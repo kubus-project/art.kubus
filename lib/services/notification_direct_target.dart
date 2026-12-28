@@ -28,6 +28,14 @@ ResolvedDestination? directNotificationDestination(Map<dynamic, dynamic> raw) {
         ShareDeepLinkTarget(type: ShareEntityType.marker, id: markerId));
     return AppConfig.allowsDestination(destination) ? destination : null;
   }
+  if (type == 'spatial_scan_offered') {
+    // The server's alert opens the answer page itself, also for someone signed
+    // out: the page asks them to sign in first.
+    final destination = AppDestination.resolve(data);
+    final id = destination.id;
+    if (id == null || id.length > 128) return null;
+    return AppConfig.allowsDestination(destination) ? destination : null;
+  }
   if (data[notificationDirectTargetKey] != true) return null;
   final destination = AppDestination.resolve(data);
   if (!AppConfig.allowsDestination(destination)) return null;
@@ -66,6 +74,10 @@ String? directNotificationWebPath(Map<dynamic, dynamic> data) {
   if (destination.kind == AppDestination.messages) {
     return safeNotificationClickPath(
         '/messages?conversationId=${Uri.encodeQueryComponent(id)}');
+  }
+  if (destination.kind == AppDestination.preparedScan) {
+    return safeNotificationClickPath(
+        '/prepared-scan/${Uri.encodeComponent(id)}');
   }
   final type = destination.kind.entityType;
   if (type == null) return null;

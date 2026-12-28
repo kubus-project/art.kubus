@@ -32,6 +32,11 @@ class ARIntegrationService {
   static const double _markerRefreshDistanceMeters = 40;
   final Distance _distanceCalculator = const Distance();
 
+  @visibleForTesting
+  void setCurrentLocationForTesting(LatLng? location) {
+    _currentLocation = location;
+  }
+
   // Callbacks for UI updates
   Function(ArtMarker)? onMarkerActivated;
   Function(Artwork)? onArtworkDiscovered;
@@ -219,9 +224,11 @@ class ARIntegrationService {
 
     try {
       // Update artwork status
+      final reportedDiscoveryCount = artwork.reportedDiscoveryCount;
       final discoveredArtwork = artwork.copyWith(
         status: ArtworkStatus.discovered,
-        discoveryCount: artwork.discoveryCount + 1,
+        discoveryCount:
+            reportedDiscoveryCount == null ? null : reportedDiscoveryCount + 1,
         discoveredAt: DateTime.now(),
       );
 

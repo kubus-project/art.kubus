@@ -85,6 +85,15 @@ else
   ssh-add "$key_file" </dev/null >/dev/null 2>&1 || die "could not load the deployment key"
 fi
 
+# The runner heartbeat uses the same pinned SSH setup without opening a proxy.
+if [[ ${1:-} == --agent-only ]]; then
+  rm -f "$key_file"
+  timeout -k 5s 25s ssh -n -o BatchMode=yes -o ConnectTimeout=10 \
+    -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null \
+    -o UserKnownHostsFile="$known_hosts" -p "$SFTP_PORT" "$SFTP_USERNAME@$SFTP_SERVER" true
+  exit 0
+fi
+
 # --- Start the dynamic (SOCKS5) tunnel ---------------------------------------
 ssh -N -D "127.0.0.1:$socks_port" \
   -o BatchMode=yes \
@@ -102,8 +111,8 @@ for _ in 1 2 3 4 5 6 7 8 9 10 12 13 14 15; do
   if ! kill -0 "$ssh_pid" 2>/dev/null; then
     die "the SSH tunnel process exited before it carried traffic (authentication or forwarding failure)"
   fi
-  status="$(curl --proxy "$proxy" --silent --output /dev/null --write-out '%{http_code}' --max-time 10 "$origin/" 2>/dev/null || printf '000')"
-  if [ "$status" != 000 ]; then
+  if status="$(curl --proxy "$proxy" --silent --output /dev/null --write-out '%{http_code}' --max-time 10 "$origin/" 2>/dev/null)" &&
+      [[ $status =~ ^[1-5][0-9]{2}$ ]]; then
     tunnel_ok=1
     echo "ssh smoke egress: tunnel established; origin answered $status through the host."
     break

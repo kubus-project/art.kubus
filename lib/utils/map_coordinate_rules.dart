@@ -9,10 +9,18 @@ import 'package:latlong2/latlong.dart';
 bool isValidMapCoordinate(LatLng position) {
   final latitude = position.latitude;
   final longitude = position.longitude;
+  return isUsableMapCoordinate(latitude, longitude) &&
+      !(latitude.abs() < 0.0001 && longitude.abs() < 0.0001);
+}
+
+/// Checks whether supplied coordinates can describe a geographic position.
+/// Zero is valid in either component, including the point (0, 0).
+bool isUsableMapCoordinate(double? latitude, double? longitude) {
+  if (latitude == null || longitude == null) return false;
   if (!latitude.isFinite || !longitude.isFinite) return false;
   if (latitude < -90 || latitude > 90) return false;
   if (longitude < -180 || longitude > 180) return false;
-  return !(latitude.abs() < 0.0001 && longitude.abs() < 0.0001);
+  return true;
 }
 
 /// The one serialization of a coordinate component for display text and for

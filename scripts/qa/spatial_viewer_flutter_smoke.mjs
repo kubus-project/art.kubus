@@ -218,7 +218,7 @@ async function run(browserType, name) {
         const m = ready?.matrix || [];
         check(`${tag}: manifest transform.matrix reached the mesh`, m.length === 16 && Math.abs(m[1] - 1) < 1e-6 && Math.abs(m[4] + 1) < 1e-6, JSON.stringify(m));
         await s.page.waitForTimeout(1500);
-        const frameEl = s.page.locator('iframe[title="Spatial archive"]');
+        const frameEl = s.page.locator('iframe[title="Model"]');
         check(`${tag}: one viewer iframe in the page`, (await frameEl.count()) === 1, `${await frameEl.count()}`);
         const shot = await frameEl.screenshot();
         fs.writeFileSync(path.join(OUT, `${tag.replace('/', '-')}-inline.png`), shot);
@@ -303,7 +303,7 @@ async function run(browserType, name) {
         check(`${tag}: no CSP violation or page error`, s.problems.length === 0, s.problems.join(' | '));
         check(`${tag}: no public gateway is contacted`, s.seen.gateway.length === 0, s.seen.gateway.join(','));
         const label = await viewerFrame(s.page).evaluate(() => document.querySelector('canvas').getAttribute('aria-label'));
-        check(`${tag}: the canvas carries the app's localized label`, label === 'Spatial archive' || /spatial/i.test(label || ''), String(label));
+        check(`${tag}: the canvas carries the app's localized label`, label === 'Model', String(label));
         await s.context.close();
       }
 
@@ -330,9 +330,9 @@ async function run(browserType, name) {
         await s.page.goto(`${origin}/?spacer=0`);
         await s.page.waitForSelector('flt-semantics-placeholder', { state: 'attached', timeout: 30000 });
         await s.page.evaluate(() => document.querySelector('flt-semantics-placeholder')?.click());
-        const retry = s.page.getByRole('button', { name: 'Try again' });
+        const retry = s.page.getByRole('button', { name: 'Retry' });
         const failed = await retry.waitFor({ timeout: 60000 }).then(() => true, () => false);
-        check(`${tag}: unreachable bytes end in the Flutter failure notice (Try again offered)`, failed);
+        check(`${tag}: unreachable bytes end in the Flutter failure notice (Retry offered)`, failed);
         // A final failure empties the iframe so a stalled page stops downloading.
         const emptied = await waitFor(async () => ((await s.page.locator('iframe').getAttribute('src')) === 'about:blank' ? true : null), 10000);
         check(`${tag}: a failed viewer is emptied (about:blank) and hidden`, !!emptied && (await s.page.locator('iframe').evaluate((el) => getComputedStyle(el).visibility)) === 'hidden');
@@ -443,14 +443,14 @@ async function run(browserType, name) {
         await s.page.goto(`${origin}/?spacer=0&timeout=2`);
         await s.page.waitForSelector('flt-semantics-placeholder', { state: 'attached', timeout: 30000 });
         await s.page.evaluate(() => document.querySelector('flt-semantics-placeholder')?.click());
-        const failed = await s.page.getByRole('button', { name: 'Try again' }).waitFor({ timeout: 30000 }).then(() => true, () => false);
+        const failed = await s.page.getByRole('button', { name: 'Retry' }).waitFor({ timeout: 30000 }).then(() => true, () => false);
         check(`${tag}: a load that outlives its budget ends in the failure notice`, failed);
         // Let the delayed response (6 s) arrive and settle well after the 2 s budget.
         await s.page.waitForTimeout(8000);
         const blobs = await s.page.evaluate(() => window.__blobs);
         const outstanding = blobs.created.filter((u) => !blobs.revoked.includes(u));
         check(`${tag}: a response that arrives after the timeout leaves no object URL behind`, outstanding.length === 0, `created=${blobs.created.length} revoked=${blobs.revoked.length}`);
-        check(`${tag}: ...and does not bring the failed viewer back`, (await s.page.locator('iframe').getAttribute('src')) === 'about:blank' && !viewerFrame(s.page) && (await s.page.getByRole('button', { name: 'Try again' }).count()) === 1);
+        check(`${tag}: ...and does not bring the failed viewer back`, (await s.page.locator('iframe').getAttribute('src')) === 'about:blank' && !viewerFrame(s.page) && (await s.page.getByRole('button', { name: 'Retry' }).count()) === 1);
         check(`${tag}: no CSP violation or page error after a late response`, s.problems.length === 0, s.problems.join(' | '));
         await s.context.close();
       }

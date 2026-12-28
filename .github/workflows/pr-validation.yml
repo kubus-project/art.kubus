@@ -60,6 +60,7 @@ jobs:
       ci: ${{ steps.classify.outputs.ci }}
       deployment: ${{ steps.classify.outputs.deployment }}
       agents: ${{ steps.classify.outputs.agents }}
+      store: ${{ steps.classify.outputs.store }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with: { fetch-depth: 0, submodules: false }
@@ -109,9 +110,16 @@ jobs:
         run: |
           npm run verify:toolchain:node
           npm run verify:architecture
-          node --test scripts/ci/workflow_contracts.test.mjs scripts/ci/locale_shells.test.mjs test/public_flutter_takeover.test.js test/takeover_locale_sanitizer.test.js test/takeover_status_design_parity.test.js test/takeover_design_sync.test.js test/flutter_bootstrap_engine_gate.test.js test/flutter_bootstrap_failure_signal.test.js scripts/qa/web_runtime_contract.test.mjs scripts/qa/map_request_policy.test.mjs test/spatial_viewer_asset_contract.test.js
+          node --test scripts/ci/workflow_contracts.test.mjs scripts/ci/ios_store_contract.test.mjs scripts/ci/locale_shells.test.mjs test/public_flutter_takeover.test.js test/takeover_locale_sanitizer.test.js test/takeover_status_design_parity.test.js test/takeover_design_sync.test.js test/flutter_bootstrap_engine_gate.test.js test/flutter_bootstrap_failure_signal.test.js scripts/qa/web_runtime_contract.test.mjs scripts/qa/map_request_policy.test.mjs test/spatial_viewer_asset_contract.test.js test/spatial_viewer_walk_logic.test.js test/spatial_viewer_walk_view.test.js
           node --test scripts/qa/staging/isolation.test.mjs
           node scripts/ci/backend_gitlink_contract.mjs
+      - name: Check the store package and native profile
+        if: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.store == 'true' }}
+        run: |
+          node scripts/prepare_store_pubspec.mjs --check
+          node scripts/assert_store_lock.mjs pubspec.store.lock
+          node scripts/prepare_store_native.mjs --check
+          node --test scripts/prepare_store_native.test.mjs scripts/assert_store_build_define.test.mjs scripts/scan_store_artifact.test.mjs scripts/store_profile_scripts.test.mjs
       - name: Validate deployment contracts locally
         if: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.deployment == 'true' }}
         run: npm run verify:ci
@@ -167,14 +175,15 @@ jobs:
             exit 1
           fi
 
-  flutter_quality:
-    name: Flutter analysis, lint, format, and tests
+  # The Flutter check runs as independent parts side by side. `flutter_quality` below carries the
+  # check name and stands for all of them; a new part goes into its `needs` and into
+  # FLUTTER_QUALITY_PARTS in scripts/ci/flutter_quality_gate.mjs.
+  flutter_static:
+    name: Flutter generated files, format, and analysis
     needs: [changes, guardrails]
     if: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.frontend == 'true' }}
     runs-on: ubuntu-24.04
-    # A release candidate runs the whole suite with coverage (about 36 minutes),
-    # then the motion and Community checks: together a little over an hour.
-    timeout-minutes: 90
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with: { fetch-depth: 0, submodules: false }
@@ -217,53 +226,209 @@ jobs:
           flutter analyze --fatal-infos --fatal-warnings
           dart run custom_lint
           node scripts/kubus-lint-ratchet.mjs --check
+
+  flutter_tests:
+    name: Flutter test suite (shard ${{ matrix.shard }})
+    needs: [changes, guardrails]
+    if: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.frontend == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every index from 0 to the count minus one: the file list of a shard is dealt by
+        # scripts/ci/flutter_test_shard.mjs with the matrix size as the total.
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with: { fetch-depth: 0, submodules: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - run: npm install --global "npm@${NPM_VERSION}"
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Resolve locked dependencies
+        run: |
+          flutter pub get
+          git diff --exit-code -- pubspec.lock
+      - name: Generate localizations as the static part checks them
+        # `flutter pub get` regenerates l10n without the hand-kept locale guard (issue #196).
+        run: |
+          flutter gen-l10n
+          dart format lib/l10n/app_localizations*.dart
+          node scripts/l10n/locale_guard.mjs --fix
       - name: Flutter test suite
+        # Whole files per shard. `flutter test --total-shards` splits inside each file, so every
+        # shard would still compile the whole suite.
         shell: bash
         env:
           RELEASE_CANDIDATE: ${{ github.base_ref == 'master' || github.event_name == 'workflow_dispatch' }}
+          SHARD_TOTAL: ${{ strategy.job-total }}
+          SHARD_INDEX: ${{ matrix.shard }}
         run: |
           set -euo pipefail
-          if [ "$RELEASE_CANDIDATE" = true ]; then flutter test --coverage; else flutter test; fi
-      - name: PRODUCT motion acceptance (real browser pointer)
-        if: ${{ needs.changes.outputs.tier == 'full' }}
-        # Measures what is painted, not what is built: lift, continuous float,
-        # accent shadow and return to rest for every tile layout, in Chromium
-        # and Firefox, with and without prefers-reduced-motion.
-        # See docs/DESIGN_SYSTEM.md for the canonical PRODUCT motion contract.
-        shell: bash
-        run: |
-          set -euo pipefail
-          npm --prefix scripts/qa ci --no-audit --no-fund
-          node --test scripts/qa/product_motion_sampling.test.mjs
-          npm --prefix scripts/qa exec -- playwright install --with-deps chromium firefox
-          flutter build web --release -t tool/qa/product_motion_gallery_main.dart --output build/motion-gallery
-          for browser in chromium firefox; do
-            for reduced in 0 1; do
-              QA_WEB_ROOT=build/motion-gallery QA_BROWSER="$browser" QA_REDUCED="$reduced" node scripts/qa/product_motion_acceptance.mjs
-            done
-          done
-      - name: Upload motion diagnostics on failure
-        if: ${{ failure() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: product-motion-diagnostics-${{ github.sha }}
-          path: output/playwright/product-motion
-          if-no-files-found: ignore
-          retention-days: 3
+          node scripts/ci/flutter_test_shard.mjs --total "$SHARD_TOTAL" --index "$SHARD_INDEX" > "$RUNNER_TEMP/test-files.txt"
+          mapfile -t files < "$RUNNER_TEMP/test-files.txt"
+          echo "Shard $SHARD_INDEX of $SHARD_TOTAL: ${#files[@]} test files"
+          if [ "$RELEASE_CANDIDATE" = true ]; then flutter test --coverage "${files[@]}"; else flutter test "${files[@]}"; fi
       - name: Retain Flutter golden comparison images on failure
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: flutter-golden-comparisons-${{ github.sha }}
+          name: flutter-golden-comparisons-${{ github.sha }}-shard-${{ matrix.shard }}
           path: test/**/failures/*.png
           if-no-files-found: ignore
           retention-days: 3
+      - name: Keep the coverage of this shard for the merge
+        if: ${{ github.base_ref == 'master' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flutter-coverage-part-${{ github.sha }}-${{ matrix.shard }}
+          path: coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+
+  flutter_contracts:
+    name: Flutter store-profile, analytics, and Community contracts
+    needs: [changes, guardrails]
+    if: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.frontend == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with: { fetch-depth: 0, submodules: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - run: npm install --global "npm@${NPM_VERSION}"
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Resolve locked dependencies
+        run: |
+          flutter pub get
+          git diff --exit-code -- pubspec.lock
+      - name: Generate localizations as the static part checks them
+        # `flutter pub get` regenerates l10n without the hand-kept locale guard (issue #196).
+        run: |
+          flutter gen-l10n
+          dart format lib/l10n/app_localizations*.dart
+          node scripts/l10n/locale_guard.mjs --fix
+      - name: Store-profile tests in disabled profile
+        run: flutter test --dart-define=KUBUS_WEB3_ENABLED=false test/store_profile
+      - name: Consented analytics contracts with analytics enabled
+        # The suite above runs with analytics compiled out, so these tests skip there.
+        run: flutter test --dart-define=ANALYTICS_APP_ENABLED=true test/services/attribution_actor_transition_test.dart test/services/consented_attribution_contract_test.dart
       - name: Community feature flag contracts in both configurations
         if: ${{ needs.changes.outputs.tier == 'full' }}
         run: |
           node --test scripts/prepare_public_build_config.test.mjs scripts/verify_community_backend_contract.test.mjs
           flutter test --dart-define=COMMUNITY_MULTI_MEDIA_ENABLED=true test/community test/widgets/community
           flutter test --dart-define=COMMUNITY_MULTI_MEDIA_ENABLED=false test/community test/widgets/community
+      - name: Retain Flutter golden comparison images on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flutter-golden-comparisons-${{ github.sha }}-contracts
+          path: test/**/failures/*.png
+          if-no-files-found: ignore
+          retention-days: 3
+
+  flutter_motion:
+    name: PRODUCT motion acceptance (${{ matrix.browser }})
+    needs: [changes, guardrails]
+    if: ${{ needs.changes.outputs.tier == 'full' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.frontend == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with: { fetch-depth: 0, submodules: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - run: npm install --global "npm@${NPM_VERSION}"
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Resolve locked dependencies
+        run: |
+          flutter pub get
+          git diff --exit-code -- pubspec.lock
+      - name: Generate localizations as the static part checks them
+        # `flutter pub get` regenerates l10n without the hand-kept locale guard (issue #196).
+        run: |
+          flutter gen-l10n
+          dart format lib/l10n/app_localizations*.dart
+          node scripts/l10n/locale_guard.mjs --fix
+      - name: PRODUCT motion acceptance (real browser pointer)
+        # Measures what is painted, not what is built: lift, continuous float,
+        # accent shadow and return to rest for every tile layout, in Chromium
+        # and Firefox, with and without prefers-reduced-motion.
+        # See docs/DESIGN_SYSTEM.md for the canonical PRODUCT motion contract.
+        shell: bash
+        env:
+          QA_BROWSER: ${{ matrix.browser }}
+        run: |
+          set -euo pipefail
+          npm --prefix scripts/qa ci --no-audit --no-fund
+          node --test scripts/qa/product_motion_sampling.test.mjs
+          npm --prefix scripts/qa exec -- playwright install --with-deps "$QA_BROWSER"
+          flutter build web --release -t tool/qa/product_motion_gallery_main.dart --output build/motion-gallery
+          for reduced in 0 1; do
+            QA_WEB_ROOT=build/motion-gallery QA_REDUCED="$reduced" node scripts/qa/product_motion_acceptance.mjs
+          done
+      - name: Upload motion diagnostics on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: product-motion-diagnostics-${{ github.sha }}-${{ matrix.browser }}
+          path: output/playwright/product-motion
+          if-no-files-found: ignore
+          retention-days: 3
+
+  flutter_quality:
+    name: Flutter analysis, lint, format, and tests
+    needs: [changes, guardrails, flutter_static, flutter_tests, flutter_contracts, flutter_motion]
+    if: ${{ always() && (needs.changes.outputs.full == 'true' || needs.changes.outputs.frontend == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with: { submodules: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Require every part of the Flutter check
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          TIER: ${{ needs.changes.outputs.tier }}
+        run: node scripts/ci/flutter_quality_gate.mjs
+      - name: Collect the coverage of every shard
+        if: ${{ github.base_ref == 'master' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: flutter-coverage-part-${{ github.sha }}-*
+          path: coverage-parts
+      - name: Merge the release-candidate coverage
+        if: ${{ github.base_ref == 'master' }}
+        run: node scripts/ci/merge_lcov.mjs coverage/lcov.info coverage-parts/*/lcov.info
       - name: Upload release-candidate coverage
         if: ${{ github.base_ref == 'master' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -445,6 +610,18 @@ jobs:
             sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
           fi
       - run: flutter pub get
+      - name: Type-check the store profile
+        # The store build swaps the wallet packages for a stand-in. Nothing else on
+        # Linux compiles lib against it, so a member the stand-in lacks would first
+        # show up in a store build.
+        run: |
+          set -euo pipefail
+          cp pubspec.store.yaml pubspec.yaml
+          cp pubspec.store.lock pubspec.lock
+          flutter pub get --enforce-lockfile
+          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib
+          git checkout -- pubspec.yaml pubspec.lock
+          flutter pub get --enforce-lockfile
       - name: Retry transient Gradle dependency resolution
         shell: bash
         working-directory: android
@@ -515,6 +692,14 @@ jobs:
     if: ${{ needs.changes.outputs.tier == 'full' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.ios == 'true') }}
     runs-on: macos-15
     timeout-minutes: 45
+    # The App Store build has its own dependencies and native inputs, so a
+    # change can compile as one profile and break the other. Each profile gets
+    # a clean machine: Flutter and CocoaPods leave files in ios/ that belong to
+    # the dependencies of the build before.
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [standard, store]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with: { submodules: false }
@@ -523,7 +708,22 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      - run: flutter pub get
+      - if: ${{ matrix.profile == 'standard' }}
+        run: flutter pub get
+      - name: Prepare the store profile
+        if: ${{ matrix.profile == 'store' }}
+        env:
+          KUBUS_BUILD_PROFILE: store
+          KUBUS_WEB3_ENABLED: 'false'
+        run: |
+          set -euo pipefail
+          node scripts/prepare_store_pubspec.mjs --check
+          cp pubspec.store.yaml pubspec.yaml
+          cp pubspec.store.lock pubspec.lock
+          flutter pub get --enforce-lockfile
+          node scripts/assert_store_lock.mjs pubspec.store.lock
+          node scripts/prepare_store_native.mjs --apply
+          node scripts/prepare_store_native.mjs --check
       - name: Select and record the iOS toolchain
         run: |
           set -euo pipefail
@@ -538,7 +738,22 @@ jobs:
             xcodebuild -version
             echo "iphoneos SDK $(xcrun --sdk iphoneos --show-sdk-version)"
           } | tee -a "$GITHUB_STEP_SUMMARY"
-      - run: flutter build ios --release --no-codesign
+      # Without a signing team Flutter reports every failed Xcode build as a
+      # missing team, so the build's own errors are printed from its full log.
+      - name: Compile the ${{ matrix.profile }} profile
+        env:
+          KUBUS_BUILD_PROFILE: ${{ matrix.profile == 'store' && 'store' || '' }}
+          WEB3_DEFINE: ${{ matrix.profile == 'store' && '--dart-define=KUBUS_WEB3_ENABLED=false' || '' }}
+        run: |
+          log="$RUNNER_TEMP/ios-build.log"
+          status=0
+          # shellcheck disable=SC2086 # empty for the standard profile
+          flutter build ios --release --no-codesign -v $WEB3_DEFINE > "$log" 2>&1 || status=$?
+          if [ "$status" -ne 0 ]; then
+            grep -nE '(error|fatal error|Error): |BUILD FAILED|build commands failed' -A 4 "$log" | head -n 120 || true
+          fi
+          tail -n 25 "$log"
+          exit "$status"
 
   web_routing:
     name: Apache production routing contract

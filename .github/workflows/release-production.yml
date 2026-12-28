@@ -1,4 +1,5 @@
 name: Release production web
+run-name: Production web attempt for ${{ github.sha }}
 
 on:
   workflow_dispatch:
@@ -59,7 +60,7 @@ jobs:
     name: Promote protected production artifact
     needs: [source, build]
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 240
     environment:
       name: production-web
       url: ${{ vars.WEB_SMOKE_URL }}

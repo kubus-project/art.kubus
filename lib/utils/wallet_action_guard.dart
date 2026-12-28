@@ -5,8 +5,10 @@ import 'package:art_kubus/models/pending_action_intent.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/contextual_auth_gate.dart';
+import 'package:art_kubus/features/web3/web3_entry_gate.dart';
 import 'package:art_kubus/utils/wallet_presentation_state.dart';
 import 'package:art_kubus/utils/wallet_reconnect_action.dart';
+import '../widgets/kubus_snackbar.dart';
 
 enum WalletSignerActionBlock {
   signInRequired,
@@ -148,6 +150,24 @@ class WalletActionGuard {
     bool requireSignedIn = true,
     bool refreshBackendSession = true,
   }) async {
+    if (!Web3EntryGate.enabled) {
+      if (profileProvider.isSignedIn) return true;
+      final route = (returnRoute ?? '').trim().isNotEmpty
+          ? returnRoute!.trim()
+          : (ModalRoute.of(context)?.settings.name ?? '/main');
+      final safeRoute =
+          PendingActionIntent.isSafeInternalRoute(route) ? route : '/main';
+      await const ContextualAuthGate().ensureAuthenticated(
+        context,
+        actionLabel: AppLocalizations.of(context)!.commonContinue,
+        returnRoute: safeRoute,
+        returnArguments:
+            PendingActionIntent.sanitizeReturnArguments(returnArguments),
+        requirements: ProtectedActionRequirements.accountOnly,
+      );
+      return false;
+    }
+
     final access = WalletSessionAccessSnapshot.fromProviders(
       profileProvider: profileProvider,
       walletProvider: walletProvider,
@@ -164,7 +184,7 @@ class WalletActionGuard {
       // one, so report the unsettled state and stop here.
       final l10n = AppLocalizations.of(context);
       if (l10n != null) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        ScaffoldMessenger.maybeOf(context)?.showKubusSnackBar(
           SnackBar(content: Text(access.blockMessage(l10n, block))),
         );
       }
@@ -188,10 +208,12 @@ class WalletActionGuard {
     final modalRoute = ModalRoute.of(context)?.settings.name ?? '';
     final resolvedRoute = explicitRoute.isNotEmpty
         ? explicitRoute
-        : (modalRoute.isNotEmpty ? modalRoute : '/wallet');
+        : (modalRoute.isNotEmpty
+            ? modalRoute
+            : (Web3EntryGate.enabled ? '/wallet' : '/main'));
     final safeRoute = PendingActionIntent.isSafeInternalRoute(resolvedRoute)
         ? resolvedRoute
-        : '/wallet';
+        : (Web3EntryGate.enabled ? '/wallet' : '/main');
     final safeArguments =
         PendingActionIntent.sanitizeReturnArguments(returnArguments);
 

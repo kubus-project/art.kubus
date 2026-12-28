@@ -21,6 +21,19 @@ class WalletUtils {
   /// - Other base58/base64 identifiers (>= 32 chars, no spaces or special chars)
   ///
   /// Returns false for display names, usernames, or obviously non-wallet strings.
+  /// An address, whole or shortened ("7xKX...AsU"), which is never a name.
+  /// A short form counts only when one of [wallets] starts with it.
+  static bool isAddressText(String? text, Iterable<String> wallets) {
+    final value = (text ?? '').trim();
+    if (value.isEmpty) return false;
+    if (looksLikeWallet(value)) return true;
+    final parts = value.split(RegExp(r'\.\.\.|\u2026'));
+    final head = parts.first.toLowerCase();
+    return parts.length > 1 &&
+        head.length >= 4 &&
+        wallets.any((wallet) => wallet.trim().toLowerCase().startsWith(head));
+  }
+
   static bool looksLikeWallet(String? wallet) {
     final normalized = normalize(wallet);
     if (normalized.isEmpty) return false;

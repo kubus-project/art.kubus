@@ -6,7 +6,7 @@ import 'design_tokens.dart';
 ///
 /// Usage:
 ///   final roles = KubusColorRoles.of(context);
-///   Icon(Icons.favorite, color: roles.likeAction);
+///   KubusIcon(KubusGlyph.like, color: roles.likeAction);
 ///   Chip(backgroundColor: roles.tagChipBackground);
 @immutable
 class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
@@ -41,6 +41,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
     required this.lockedFeature,
     required this.statTeal,
     required this.statCoral,
+    required this.event,
     required this.statGreen,
     required this.statAmber,
     required this.statPurple,
@@ -80,6 +81,23 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
   /// Optional personalized accent, exposed only for explicit highlighting.
   final Color userAccent;
   final Color onUserAccent;
+
+  /// A contrast-resolved shade for decorative surfaces that follow a personal
+  /// choice. Keep [userAccent] itself unchanged for persisted/theme semantics.
+  /// This role is not for active, focus, unread, status, or category colors.
+  Color get userAccentSurface => _userAccentSurface(
+        // A stored value may carry transparency. Contrast is only true of what
+        // is painted, so the shade starts from the composited, opaque colour.
+        selected: Color.alphaBlend(userAccent, ground),
+        ground: ground,
+        foreground: foreground,
+      );
+
+  /// [userAccentSurface] once a person chose an accent, null while the family's
+  /// own blue stands. Nobody who never chose sees a tinted block.
+  Color? get chosenAccentSurface =>
+      userAccent == active ? null : userAccentSurface;
+
   final Color focus;
   final Color destructive;
   final Color onDestructive;
@@ -112,6 +130,9 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
   /// Stat card accent colors (consistent palette)
   final Color statTeal;
   final Color statCoral;
+
+  /// Programme event accent, separate from errors and analytics coral.
+  final Color event;
   final Color statGreen;
   final Color statAmber;
   final Color statPurple;
@@ -288,6 +309,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
     lockedFeature: KubusColors.accentOrangeDark,
     statTeal: KubusColors.accentTealDark,
     statCoral: KubusColors.errorDark,
+    event: Color(0xFFFF6B6B),
     statGreen: KubusColors.successDark,
     statAmber: KubusColors.warningDark,
     statPurple: KubusColors.primaryVariantDark,
@@ -329,6 +351,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
     lockedFeature: KubusColors.accentOrangeLight,
     statTeal: KubusColors.accentTealLight,
     statCoral: KubusColors.error, // Red 600
+    event: Color(0xFFE53935),
     statGreen: KubusColors.success, // Green 600
     statAmber: KubusColors.warning, // Amber 700
     statBlue: KubusColors.accentBlue,
@@ -337,6 +360,67 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
     exhibition: KubusColors.exhibitionLight,
     artistStudioRed: KubusColors.error,
   );
+
+  static (int, int, int)? _userAccentSurfaceCacheKey;
+  static Color? _userAccentSurfaceCacheValue;
+
+  static Color _userAccentSurface({
+    required Color selected,
+    required Color ground,
+    required Color foreground,
+  }) {
+    final cacheKey = (
+      selected.toARGB32(),
+      ground.toARGB32(),
+      foreground.toARGB32(),
+    );
+    if (_userAccentSurfaceCacheKey == cacheKey) {
+      final cached = _userAccentSurfaceCacheValue;
+      if (cached != null) return cached;
+    }
+
+    Color memoize(Color value) {
+      _userAccentSurfaceCacheKey = cacheKey;
+      _userAccentSurfaceCacheValue = value;
+      return value;
+    }
+
+    const steps = 128;
+
+    bool hasRequiredContrast(Color candidate) {
+      final againstGround = _contrastRatio(candidate, ground);
+      final againstInk = _contrastRatio(candidate, foreground);
+      return againstGround >= 3 && againstInk >= 4.5;
+    }
+
+    // Start from the page ground and follow the selected hue until it reads as
+    // a decorative surface while its normal ink remains readable.
+    for (var step = 0; step <= steps; step++) {
+      final candidate = Color.lerp(ground, selected, step / steps)!;
+      if (hasRequiredContrast(candidate)) return memoize(candidate);
+    }
+
+    // A dark selected shade can be too close to the ground in dark mode.
+    // Continue toward the theme's foreground so the same hue becomes visible.
+    for (var step = 1; step <= steps; step++) {
+      final candidate = Color.lerp(selected, foreground, step / steps)!;
+      if (hasRequiredContrast(candidate)) return memoize(candidate);
+    }
+
+    // The family ground and foreground have ample separation; this fallback is
+    // only for a custom extension with an unusual, incompatible color pair.
+    return memoize(selected);
+  }
+
+  static double _contrastRatio(Color first, Color second) {
+    final firstLuminance = first.computeLuminance();
+    final secondLuminance = second.computeLuminance();
+    final lighter =
+        firstLuminance > secondLuminance ? firstLuminance : secondLuminance;
+    final darker =
+        firstLuminance > secondLuminance ? secondLuminance : firstLuminance;
+    return (lighter + 0.05) / (darker + 0.05);
+  }
 
   /// Convenience accessor from BuildContext
   static KubusColorRoles of(BuildContext context) {
@@ -377,6 +461,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
     Color? lockedFeature,
     Color? statTeal,
     Color? statCoral,
+    Color? event,
     Color? statGreen,
     Color? statAmber,
     Color? statPurple,
@@ -416,6 +501,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
       lockedFeature: lockedFeature ?? this.lockedFeature,
       statTeal: statTeal ?? this.statTeal,
       statCoral: statCoral ?? this.statCoral,
+      event: event ?? this.event,
       statGreen: statGreen ?? this.statGreen,
       statAmber: statAmber ?? this.statAmber,
       statPurple: statPurple ?? this.statPurple,
@@ -463,6 +549,7 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
       lockedFeature: Color.lerp(lockedFeature, other.lockedFeature, t)!,
       statTeal: Color.lerp(statTeal, other.statTeal, t)!,
       statCoral: Color.lerp(statCoral, other.statCoral, t)!,
+      event: Color.lerp(event, other.event, t)!,
       statGreen: Color.lerp(statGreen, other.statGreen, t)!,
       statAmber: Color.lerp(statAmber, other.statAmber, t)!,
       statPurple: Color.lerp(statPurple, other.statPurple, t)!,

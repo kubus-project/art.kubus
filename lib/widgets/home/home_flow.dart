@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/home/home_quick_action_models.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_pressable.dart';
 
@@ -11,6 +13,7 @@ import '../common/kubus_offset_block.dart';
 import '../common/kubus_square_title.dart';
 import '../navigation/kubus_island.dart';
 import 'home_parts.dart';
+import '../../widgets/kubus_snackbar.dart';
 
 const _homeHeaderCompactIdentityWidth = 150.0;
 const _homeHeaderSeparateIdentityWidth = 340.0;
@@ -21,7 +24,7 @@ class HomeHeader extends StatelessWidget {
       {super.key,
       required this.name,
       required this.greeting,
-      required this.photo,
+      this.photo,
       required this.unread,
       required this.account,
       required this.search,
@@ -30,7 +33,9 @@ class HomeHeader extends StatelessWidget {
       this.role});
   final String name, greeting;
   final String? role;
-  final Widget photo;
+
+  /// Null for a guest: no square stands where a portrait would.
+  final Widget? photo;
   final int unread;
   final VoidCallback account, search, notifications, settings;
 
@@ -50,8 +55,10 @@ class HomeHeader extends StatelessWidget {
         child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
             child: Row(children: [
-              if (!wide) SizedBox.square(dimension: 34, child: photo),
-              const SizedBox(width: KubusSpace.s13),
+              if (!wide && photo != null) ...[
+                SizedBox.square(dimension: 34, child: photo),
+                const SizedBox(width: KubusSpace.s13),
+              ],
               Expanded(
                   child: Text(name,
                       style: type.rowTitle,
@@ -59,7 +66,7 @@ class HomeHeader extends StatelessWidget {
                       overflow:
                           wide ? TextOverflow.ellipsis : TextOverflow.clip,
                       textAlign: wide ? TextAlign.end : TextAlign.start)),
-              if (wide) ...[
+              if (wide && photo != null) ...[
                 const SizedBox(width: KubusSpace.s13),
                 SizedBox.square(dimension: 48, child: photo)
               ]
@@ -170,13 +177,15 @@ class HomeChapter extends StatelessWidget {
       this.stair = const [],
       this.link,
       this.centered = false,
-      this.columns = 8});
+      this.columns = 8,
+      this.headingFocusNode});
   final int columns;
   final String title;
   final Widget child;
   final bool falls, centered;
   final List<KubusCubeItem> stair;
   final Widget? link;
+  final FocusNode? headingFocusNode;
   @override
   Widget build(BuildContext context) {
     final grid = KubusGrid.of(context);
@@ -188,7 +197,8 @@ class HomeChapter extends StatelessWidget {
         stair: stair,
         underHighEnd: grid.isDesktop || separateLink ? null : link,
         contentGap: grid.isDesktop ? homeNoSpacing : KubusSpace.s34,
-        gutter: grid.isDesktop ? homeNoSpacing : grid.gutter);
+        gutter: grid.isDesktop ? homeNoSpacing : grid.gutter,
+        headingFocusNode: headingFocusNode);
     if (grid.isDesktop) {
       return Padding(
           padding: EdgeInsets.only(left: grid.titleX, right: grid.gutter),
@@ -236,13 +246,8 @@ class HomeReading extends StatelessWidget {
 }
 
 class HomeTabs extends StatefulWidget {
-  const HomeTabs(
-      {super.key,
-      required this.stats,
-      required this.feed,
-      required this.community});
+  const HomeTabs({super.key, required this.stats, required this.feed});
   final Widget stats, feed;
-  final VoidCallback community;
   @override
   State<HomeTabs> createState() => _HomeTabsState();
 }
@@ -256,19 +261,50 @@ class _HomeTabsState extends State<HomeTabs> {
       HomeChoices([l.gallerySectionStats, l.commonFeed], tab,
           (i) => setState(() => tab = i)),
       const SizedBox(height: KubusSpace.s21),
-      if (tab == 0)
-        widget.stats
-      else ...[
-        widget.feed,
-        Align(
-            alignment: Alignment.centerLeft,
-            child: HomeLink(l.mobileNavCommunity, widget.community))
-      ]
+      if (tab == 0) widget.stats else widget.feed
     ]);
   }
 }
 
 typedef HomeSection = ({String id, String label, Widget child});
+
+class HomeSectionFocusController {
+  Object? _owner;
+  Future<bool> Function(HomeSectionFocusTarget)? _focus;
+
+  void attach(
+    Object owner,
+    Future<bool> Function(HomeSectionFocusTarget) focus,
+  ) {
+    _owner = owner;
+    _focus = focus;
+  }
+
+  void detach(Object owner) {
+    if (!identical(_owner, owner)) return;
+    _owner = null;
+    _focus = null;
+  }
+
+  Future<bool> focus(HomeSectionFocusTarget section) async =>
+      _focus?.call(section) ?? false;
+}
+
+/// Whether the desktop opening is really on the page. It needs more room than
+/// the desktop Home itself, so what it carries must stand elsewhere without it.
+class HomeOpeningShown extends InheritedWidget {
+  const HomeOpeningShown(
+      {super.key, required this.shown, required super.child});
+
+  final bool shown;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<HomeOpeningShown>()?.shown ??
+      false;
+
+  @override
+  bool updateShouldNotify(HomeOpeningShown old) => old.shown != shown;
+}
 
 class HomeFlow extends StatefulWidget {
   const HomeFlow(
@@ -279,34 +315,89 @@ class HomeFlow extends StatefulWidget {
       required this.owner,
       required this.slot,
       required this.shortcutsTitle,
+      this.opening,
       this.desktopRailInset,
+      this.sectionFocusController,
+      this.programmeHeadingFocusNode,
       this.refresh});
 
   /// Null on the phone route, zero where the host already keeps the rail clear.
   final double? desktopRailInset;
   final VoidCallback? refresh;
   final Widget header;
+  final Widget? opening;
   final List<HomeSection> sections, shortcuts;
   final String owner, shortcutsTitle;
   final String slot;
+  final HomeSectionFocusController? sectionFocusController;
+  final FocusNode? programmeHeadingFocusNode;
   @override
   State<HomeFlow> createState() => _HomeFlowState();
 }
 
 class _HomeFlowState extends State<HomeFlow> {
+  final ScrollController _scrollController = ScrollController();
+  final GlobalKey _programmeTargetKey = GlobalKey();
+
+  /// Screens laid out beyond the visible one while the page looks for a
+  /// chapter. Null in ordinary use.
+  int? _reach;
+  Future<bool>? _journey;
+  bool _visitorScrolled = false;
+  bool _visitorTouched = false;
   List<String> order = [], actions = [];
   bool _arranging = false;
   List<HomeSection>? _draftSections, _draftShortcuts;
+  // The shell's rail, where the desktop arrange view puts its Back.
+  void Function(Object, VoidCallback?)? _setRailStep;
+  bool _railStepShown = false, _visible = true;
   String get prefix => 'home.${widget.owner}';
   @override
   void initState() {
     super.initState();
+    widget.sectionFocusController?.attach(this, _focusSection);
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final report = KubusIslandScope.maybeOf(context)?.setRailStep;
+    if (report != null) _setRailStep = report;
+    // Behind another place Home is kept but not shown.
+    _visible = TickerMode.valuesOf(context).enabled;
+    _syncRailStep();
+  }
+
+  void _syncRailStep() {
+    bool wanted() => _arranging && _visible;
+    if (_setRailStep == null || wanted() == _railStepShown) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || wanted() == _railStepShown) return;
+      _railStepShown = wanted();
+      _setRailStep!(this, _railStepShown ? _cancelDesktopArrange : null);
+    });
+  }
+
+  @override
+  void dispose() {
+    if (_railStepShown) {
+      final report = _setRailStep;
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => report?.call(this, null));
+    }
+    widget.sectionFocusController?.detach(this);
+    _scrollController.dispose();
+    super.dispose();
   }
 
   @override
   void didUpdateWidget(HomeFlow old) {
     super.didUpdateWidget(old);
+    if (old.sectionFocusController != widget.sectionFocusController) {
+      old.sectionFocusController?.detach(this);
+      widget.sectionFocusController?.attach(this, _focusSection);
+    }
     if (old.owner != widget.owner) {
       order = [];
       actions = [];
@@ -315,6 +406,96 @@ class _HomeFlowState extends State<HomeFlow> {
       _draftShortcuts = null;
       _load();
     }
+  }
+
+  /// A second tap joins the movement that is already under way.
+  Future<bool> _focusSection(HomeSectionFocusTarget target) =>
+      _journey ??= _travelTo(target).whenComplete(() => _journey = null);
+
+  Future<bool> _travelTo(HomeSectionFocusTarget target) async {
+    if (!sorted(widget.sections, order)
+            .any((section) => section.id == target.name) ||
+        !_scrollController.hasClients) {
+      return false;
+    }
+    _visitorScrolled = false;
+    try {
+      // Something on the way may grow or change place: then settle again.
+      for (var pass = 0; pass < 4; pass++) {
+        final goal = await _findProgramme();
+        // The visitor took hold of the page: it is theirs, focus included.
+        if (_visitorScrolled) return true;
+        if (goal == null || !mounted || !_scrollController.hasClients) {
+          return false;
+        }
+        final position = _scrollController.position;
+        final distance = (goal - position.pixels).abs();
+        if (distance <= 1) break;
+        if (pass == 3 || MediaQuery.disableAnimationsOf(context)) {
+          position.jumpTo(goal);
+          continue;
+        }
+        final pages = distance / position.viewportDimension;
+        _visitorTouched = false;
+        await position.animateTo(
+          goal,
+          duration: Duration(
+              milliseconds: (240 + 120 * pages).clamp(240, 720).round()),
+          curve: Curves.easeInOutCubic,
+        );
+        if (!mounted || !_scrollController.hasClients) return false;
+        // Stopped short under a finger: the page stays there. Without one it
+        // became shorter on the way and is measured again.
+        final short = (_scrollController.position.pixels - goal).abs() > 1;
+        if (short && _visitorTouched) return true;
+      }
+      if (_visitorScrolled) return true;
+      widget.programmeHeadingFocusNode?.requestFocus();
+      return true;
+    } finally {
+      if (mounted && _reach != null) setState(() => _reach = null);
+    }
+  }
+
+  /// A far section is not laid out, so its place is unknown. Look one screen
+  /// further each frame, only until it is found: one movement follows, never
+  /// a series. One screen more is laid out below it, because the end of the
+  /// page is only an estimate until then and the page would spring back.
+  Future<double?> _findProgramme() async {
+    var offset = _programmeOffset();
+    var below = _reach != null && offset != null;
+    for (var reach = _reach ?? 0; (offset == null || !below) && reach < 60;) {
+      below = offset != null;
+      reach++;
+      setState(() => _reach = reach);
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || !_scrollController.hasClients || _visitorScrolled) {
+        return null;
+      }
+      offset = _programmeOffset();
+    }
+    return offset;
+  }
+
+  /// Where the page must stand to show the programme, or null while the list
+  /// has not laid it out.
+  double? _programmeOffset() {
+    final target = _programmeTargetKey.currentContext?.findRenderObject();
+    if (target == null || !target.attached) return null;
+    for (RenderObject? node = target; node != null; node = node.parent) {
+      final data = node.parentData;
+      // A visited chapter that left the screen is kept, but its place is old.
+      if (data is SliverMultiBoxAdaptorParentData && data.keptAlive) {
+        return null;
+      }
+      if (node is RenderAbstractViewport) break;
+    }
+    final position = _scrollController.position;
+    return RenderAbstractViewport.of(target)
+        .getOffsetToReveal(target, 0)
+        .offset
+        .clamp(position.minScrollExtent, position.maxScrollExtent)
+        .toDouble();
   }
 
   Future<void> _load() async {
@@ -368,8 +549,8 @@ class _HomeFlowState extends State<HomeFlow> {
       prefs.setStringList('$key.actions', actions)
     ]);
     if (mounted && ok.contains(false)) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l.commonSomethingWentWrong)));
+      ScaffoldMessenger.of(context).showKubusSnackBar(
+          SnackBar(content: Text(l.commonSomethingWentWrong)));
     }
   }
 
@@ -398,13 +579,22 @@ class _HomeFlowState extends State<HomeFlow> {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (_, box) {
+        _syncRailStep();
         final grid = KubusGrid.forWidth(box.maxWidth);
         final wide = grid.isDesktop;
         final sections = sorted(widget.sections, order);
-        final shortcuts = sorted(widget.shortcuts, actions);
+        final shortcuts = sorted(widget.shortcuts, actions)
+            .where((shortcut) =>
+                shortcut.id != 'events' ||
+                sections.any((section) => section.id == 'programme'))
+            .toList();
         final l = AppLocalizations.of(context)!;
         double sectionGap(int index, String id) {
-          if (wide) return index == 0 ? KubusSpace.s55 : KubusSpace.s89;
+          // The panels bring their own air, and none when nothing is in them.
+          if (id == 'panels') {
+            return wide ? KubusSpace.s55 : homeNoSpacing;
+          }
+          if (wide) return KubusSpace.s55;
           if (index == 0) return KubusSpace.s13;
           return id == 'labs' ? KubusSpace.s34 : KubusSpace.s55;
         }
@@ -417,7 +607,12 @@ class _HomeFlowState extends State<HomeFlow> {
           'artwork',
         };
         final content = <Widget>[
-          if (wide) HomeReading(widget.header) else widget.header,
+          if (wide && widget.opening != null)
+            widget.opening!
+          else if (wide)
+            HomeReading(widget.header)
+          else
+            widget.header,
         ];
         var index = 0;
         while (index < sections.length) {
@@ -456,7 +651,12 @@ class _HomeFlowState extends State<HomeFlow> {
                           HomeHeading(widget.shortcutsTitle),
                           for (final action in shortcuts) action.child,
                         ]))
-                  : section.child));
+                  : section.id == 'programme'
+                      ? KeyedSubtree(
+                          key: _programmeTargetKey,
+                          child: section.child,
+                        )
+                      : section.child));
           index++;
         }
         if (widget.refresh != null) {
@@ -485,52 +685,81 @@ class _HomeFlowState extends State<HomeFlow> {
                                     style: KubusFamilyType.of(context).control))
                           ]))))));
 
-        return ColoredBox(
-            color: KubusFamilyColors.of(context).ground,
-            child: MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(size: Size(box.maxWidth, box.maxHeight)),
-                child: Stack(children: [
-                  ListView(
-                      padding: EdgeInsets.only(
-                          top: MediaQuery.paddingOf(context).top +
-                              (wide ? KubusSpace.s34 : homeNoSpacing),
-                          bottom: wide
-                              ? KubusSpace.s89
-                              : KubusIslandMetrics.contentClearance(context)),
-                      children: [
-                        for (final section in content)
-                          _HomeSectionLifetime(
-                              key: section.key == null
-                                  ? null
-                                  : ValueKey(section.key),
-                              child: section),
-                      ]),
-                  if (_arranging &&
-                      _draftSections != null &&
-                      _draftShortcuts != null)
-                    Positioned.fill(
-                        child: Focus(
-                            autofocus: true,
-                            onKeyEvent: (_, event) {
-                              if (event is KeyDownEvent &&
-                                  event.logicalKey ==
-                                      LogicalKeyboardKey.escape) {
-                                _cancelDesktopArrange();
-                                return KeyEventResult.handled;
-                              }
-                              return KeyEventResult.ignored;
-                            },
-                            child: _Arrange(
-                              _draftSections!,
-                              _draftShortcuts!,
-                              widget.shortcutsTitle,
-                              railInset:
-                                  widget.desktopRailInset ?? homeNoSpacing,
-                              onCancel: _cancelDesktopArrange,
-                              onDone: _saveDesktopArrange,
-                            ))),
-                ])));
+        final openingShown = wide && widget.opening != null;
+        return HomeRetryStyle(
+            retryInk: !openingShown,
+            child: HomeOpeningShown(
+                shown: openingShown,
+                child: ColoredBox(
+                    color: KubusFamilyColors.of(context).ground,
+                    child: MediaQuery(
+                        data: MediaQuery.of(context)
+                            .copyWith(size: Size(box.maxWidth, box.maxHeight)),
+                        child: Stack(children: [
+                          Listener(
+                              onPointerDown: (_) => _visitorTouched = true,
+                              child: NotificationListener<
+                                      UserScrollNotification>(
+                                  onNotification: (moved) {
+                                    if (moved.depth == 0 &&
+                                        moved.direction !=
+                                            ScrollDirection.idle) {
+                                      _visitorScrolled = true;
+                                    }
+                                    return false;
+                                  },
+                                  child: ListView(
+                                      controller: _scrollController,
+                                      scrollCacheExtent: _reach == null
+                                          ? null
+                                          : ScrollCacheExtent.viewport(
+                                              _reach!.toDouble()),
+                                      padding: EdgeInsets.only(
+                                          top: MediaQuery.paddingOf(context)
+                                                  .top +
+                                              (wide && widget.opening != null
+                                                  ? homeNoSpacing
+                                                  : wide
+                                                      ? KubusSpace.s34
+                                                      : homeNoSpacing),
+                                          bottom: wide
+                                              ? KubusSpace.s89
+                                              : KubusIslandMetrics
+                                                  .contentClearance(context)),
+                                      children: [
+                                        for (final section in content)
+                                          _HomeSectionLifetime(
+                                              key: section.key == null
+                                                  ? null
+                                                  : ValueKey(section.key),
+                                              child: section),
+                                      ]))),
+                          if (_arranging &&
+                              _draftSections != null &&
+                              _draftShortcuts != null)
+                            Positioned.fill(
+                                child: Focus(
+                                    autofocus: true,
+                                    onKeyEvent: (_, event) {
+                                      if (event is KeyDownEvent &&
+                                          event.logicalKey ==
+                                              LogicalKeyboardKey.escape) {
+                                        _cancelDesktopArrange();
+                                        return KeyEventResult.handled;
+                                      }
+                                      return KeyEventResult.ignored;
+                                    },
+                                    child: _Arrange(
+                                      _draftSections!,
+                                      _draftShortcuts!,
+                                      railBack: _setRailStep != null,
+                                      widget.shortcutsTitle,
+                                      railInset: widget.desktopRailInset ??
+                                          homeNoSpacing,
+                                      onCancel: _cancelDesktopArrange,
+                                      onDone: _saveDesktopArrange,
+                                    ))),
+                        ])))));
       });
 }
 
@@ -557,7 +786,13 @@ class _HomeSectionLifetimeState extends State<_HomeSectionLifetime>
 
 class _Arrange extends StatefulWidget {
   const _Arrange(this.sections, this.shortcuts, this.title,
-      {this.onCancel, this.onDone, this.railInset = homeNoSpacing});
+      {this.onCancel,
+      this.onDone,
+      this.railInset = homeNoSpacing,
+      this.railBack = false});
+
+  /// The shell's rail carries the Back, so none is drawn beside the title.
+  final bool railBack;
   final double railInset;
   final List<HomeSection> sections, shortcuts;
   final String title;
@@ -597,8 +832,9 @@ class _ArrangeState extends State<_Arrange> {
                     KubusSpace.s21, KubusSpace.s21, KubusSpace.s21),
                 children: [
               Row(children: [
-                HomeSquare(KubusGlyph.back, l.commonBack,
-                    widget.onCancel ?? () => Navigator.pop(context)),
+                if (!widget.railBack)
+                  HomeSquare(KubusGlyph.back, l.commonBack,
+                      widget.onCancel ?? () => Navigator.pop(context)),
                 Expanded(child: HomeHeading(l.homeBoardArrange))
               ]),
               list(widget.sections),
@@ -618,7 +854,10 @@ class PhoneHomeSummary extends StatelessWidget {
       required this.activity,
       required this.metrics});
   final Widget? wallet;
-  final Widget activity, metrics;
+
+  /// Null with no activity: the block is left out with its gap.
+  final Widget? activity;
+  final Widget metrics;
   @override
   Widget build(BuildContext context) =>
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -626,8 +865,10 @@ class PhoneHomeSummary extends StatelessWidget {
           wallet!,
           const SizedBox(height: KubusSpace.s55)
         ],
-        activity,
-        const SizedBox(height: KubusSpace.s21),
+        if (activity != null) ...[
+          activity!,
+          const SizedBox(height: KubusSpace.s21)
+        ],
         metrics
       ]);
 }

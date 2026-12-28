@@ -22,6 +22,24 @@ class GoogleAuthResult {
   final String? displayName;
 }
 
+enum GoogleSignInAttemptStatus { completed, cancelled, timedOut }
+
+class GoogleSignInAttempt {
+  const GoogleSignInAttempt._(this.status, this.result);
+
+  const GoogleSignInAttempt.completed(GoogleAuthResult result)
+      : this._(GoogleSignInAttemptStatus.completed, result);
+  const GoogleSignInAttempt.cancelled()
+      : this._(GoogleSignInAttemptStatus.cancelled, null);
+  const GoogleSignInAttempt.timedOut()
+      : this._(GoogleSignInAttemptStatus.timedOut, null);
+
+  final GoogleSignInAttemptStatus status;
+  final GoogleAuthResult? result;
+
+  bool get timedOut => status == GoogleSignInAttemptStatus.timedOut;
+}
+
 class _GoogleAuthConfigurationException implements Exception {
   const _GoogleAuthConfigurationException(this.message);
 
@@ -37,6 +55,11 @@ class GoogleAuthService {
   factory GoogleAuthService() => _instance;
 
   bool _initialized = false;
+
+  /// How long a sheet or window of Google's may stay unanswered before the
+  /// page stops waiting for it. A later answer is dropped.
+  static const Duration interactiveLimit = Duration(minutes: 3);
+
   Future<GoogleAuthResult?> Function()? _signInOverrideForTesting;
 
   @visibleForTesting
@@ -119,7 +142,7 @@ class GoogleAuthService {
       _initialized = true;
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('GoogleAuthService: Failed to initialize: $e');
+        debugPrint('GoogleAuthService: Failed to initialize: ${e.runtimeType}');
       }
       rethrow;
     }
@@ -192,12 +215,13 @@ class GoogleAuthService {
         throw Exception(_configurationExceptionMessage(e));
       }
       if (kDebugMode) {
-        debugPrint('GoogleAuthService: sign-in cancelled or unavailable: $e');
+        debugPrint(
+            'GoogleAuthService: sign-in cancelled or unavailable: ${e.runtimeType}');
       }
       return null;
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('GoogleAuthService: sign-in failed: $e');
+        debugPrint('GoogleAuthService: sign-in failed: ${e.runtimeType}');
       }
       return null;
     }
@@ -210,11 +234,7 @@ class GoogleAuthService {
   }
 
   String _configurationExceptionMessage(GoogleSignInException exception) {
-    final description = (exception.description ?? '').trim();
-    if (description.isEmpty) {
-      return 'Google sign-in configuration error: ${exception.code.name}.';
-    }
-    return 'Google sign-in configuration error: $description';
+    return 'Google sign-in configuration error: ${exception.code.name}.';
   }
 
   /// Sign out the current user.
@@ -229,7 +249,7 @@ class GoogleAuthService {
       await GoogleSignIn.instance.signOut();
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('GoogleAuthService.signOut: $e');
+        debugPrint('GoogleAuthService.signOut: ${e.runtimeType}');
       }
     }
   }
@@ -246,8 +266,30 @@ class GoogleAuthService {
       await GoogleSignIn.instance.disconnect();
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('GoogleAuthService.disconnect: $e');
+        debugPrint('GoogleAuthService.disconnect: ${e.runtimeType}');
       }
     }
   }
 }
+
+/// Keeps an unanswered Google prompt distinct from a prompt the person closed.
+Future<GoogleSignInAttempt> runGoogleSignInAttempt({
+  required Future<GoogleAuthResult?> Function() signIn,
+  Duration timeout = GoogleAuthService.interactiveLimit,
+}) async {
+  try {
+    final result = await signIn().timeout(timeout);
+    return result == null
+        ? const GoogleSignInAttempt.cancelled()
+        : GoogleSignInAttempt.completed(result);
+  } on TimeoutException {
+    return const GoogleSignInAttempt.timedOut();
+  }
+}
+
+/// A timeout has a retry message; a deliberate close stays quiet.
+String? googleSignInAttemptProblem(
+  GoogleSignInAttempt attempt, {
+  required String timeoutMessage,
+}) =>
+    attempt.timedOut ? timeoutMessage : null;

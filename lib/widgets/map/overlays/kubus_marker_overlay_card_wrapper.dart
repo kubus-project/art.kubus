@@ -169,6 +169,7 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
     this.maxHeightResolver = _defaultMaxHeightResolver,
     this.heightResolver = _defaultHeightResolver,
     this.fallbackAnchorResolver,
+    this.markerExtent,
     this.horizontalPadding = 16,
     this.topPadding = 12,
     this.bottomPadding = 12,
@@ -191,6 +192,10 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
   final KubusMarkerOverlayMaxHeightResolver maxHeightResolver;
   final KubusMarkerOverlayHeightResolver heightResolver;
   final KubusMarkerOverlayFallbackAnchorResolver? fallbackAnchorResolver;
+
+  /// How much of the selected marker shows, read when the card is placed: its
+  /// size follows the zoom and the pitch.
+  final MapMarkerExtent Function()? markerExtent;
 
   final double horizontalPadding;
   final double topPadding;
@@ -407,6 +412,8 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
               bottomPadding: bottomPadding,
               markerOffset: markerOffset,
               coverLift: MarkerOverlayCardMetrics.coverLift,
+              hasCover: coverInset > 0,
+              markerExtent: markerExtent?.call() ?? const MapMarkerExtent(),
             );
             final left = anchoredLayout.card.left;
             final top = anchoredLayout.card.top;
@@ -436,7 +443,15 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
               child: SizedBox(
                 width: cardWidth,
                 height: overlayHeight,
-                child: card,
+                // Above its marker the card stands on the slot's foot, where
+                // the line meets it, however tall its content is.
+                child: Align(
+                  alignment:
+                      anchoredLayout.side == MapMarkerOverlayAnchorSide.above
+                          ? Alignment.bottomLeft
+                          : Alignment.topLeft,
+                  child: card,
+                ),
               ),
             );
 
@@ -444,22 +459,6 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
               key: const ValueKey<String>('kubus_marker_overlay_anchored'),
               child: Stack(
                 children: [
-                  if (anchored == liveAnchor &&
-                      connectorStart != null &&
-                      connectorEnd != null)
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: CustomPaint(
-                          key: const ValueKey<String>(
-                              'marker_overlay_connector'),
-                          painter: _MarkerOverlayConnector(
-                            connectorStart,
-                            connectorEnd,
-                            Theme.of(context).colorScheme.onSurface,
-                          ),
-                        ),
-                      ),
-                    ),
                   if (resolvedAnimation.allowsSpatialTransform &&
                       resolvedAnimation.duration > Duration.zero)
                     _KubusMarkerOverlayAnimatedPositioned(
@@ -489,6 +488,24 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
                       top: overlayTop,
                       child: positionedCard,
                       resolvedLayout: resolvedLayout,
+                    ),
+                  // Painted last: a line ends at the card's face, so it runs
+                  // over the shadow the face throws (R59/4).
+                  if (anchored == liveAnchor &&
+                      connectorStart != null &&
+                      connectorEnd != null)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          key: const ValueKey<String>(
+                              'marker_overlay_connector'),
+                          painter: _MarkerOverlayConnector(
+                            connectorStart,
+                            connectorEnd,
+                            Theme.of(context).colorScheme.onSurface,
+                          ),
+                        ),
+                      ),
                     ),
                 ],
               ),

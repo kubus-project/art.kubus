@@ -156,6 +156,21 @@ class _GatedSavedItemsRepository extends _FakeSavedItemsRepository {
   }
 }
 
+class _GatedSessionSavedItemsRepository extends _FakeSavedItemsRepository {
+  final Completer<void> sessionLookupRequested = Completer<void>();
+  final Completer<bool> sessionLookup = Completer<bool>();
+
+  void releaseSession(bool hasSession) => sessionLookup.complete(hasSession);
+
+  @override
+  Future<bool> hasBackendSession() {
+    if (!sessionLookupRequested.isCompleted) {
+      sessionLookupRequested.complete();
+    }
+    return sessionLookup.future;
+  }
+}
+
 class _GatedSavedMutationRepository extends _FakeSavedItemsRepository {
   _GatedSavedMutationRepository() : super();
 
@@ -1016,6 +1031,26 @@ void main() {
     expect(provider.isPostSaved('post-1'), isTrue);
     expect(provider.savedArtistsCount, equals(0));
     expect(provider.savedPostsCount, equals(1));
+  });
+
+  test('initial read stays in flight through session restoration', () async {
+    final repository = _GatedSessionSavedItemsRepository();
+    final provider = SavedItemsProvider(repository: repository);
+    addTearDown(provider.dispose);
+
+    final initialization = provider.initialize();
+    await repository.sessionLookupRequested.future;
+
+    expect(provider.isInitialized, isTrue);
+    expect(provider.isInitializationInFlight, isTrue);
+    expect(provider.totalSavedCount, 0);
+
+    repository.releaseSession(true);
+    await initialization;
+
+    expect(provider.isInitializationInFlight, isFalse);
+    expect(provider.isRefreshInFlight, isFalse);
+    expect(provider.syncFailed, isFalse);
   });
 
   test(

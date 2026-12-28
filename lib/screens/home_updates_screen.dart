@@ -21,6 +21,7 @@ import '../widgets/navigation/kubus_family_header.dart';
 import '../widgets/navigation/kubus_page.dart';
 import '../widgets/navigation/kubus_place.dart';
 import 'desktop/desktop_shell_scope.dart';
+import '../widgets/kubus_snackbar.dart';
 
 void openHomeUpdates(BuildContext context) {
   final shell = DesktopShellScope.of(context);
@@ -50,6 +51,7 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
     _dayClock = HomeDayClock()..addListener(_onDayChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
+          context.read<ProfileProvider>().isSignedIn &&
           !(context.read<AppModeProvider?>()?.isIpfsFallbackMode ?? false)) {
         unawaited(_refresh());
       }
@@ -69,6 +71,8 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
 
   Future<void> _refresh() =>
       context.read<RecentActivityProvider>().refresh(force: true);
+
+  void _openSignIn() => Navigator.of(context).pushNamed('/sign-in');
 
   Future<void> _mark() async {
     if (marking) return;
@@ -111,7 +115,7 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
       opened = false;
     }
     if (mounted && !opened) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      ScaffoldMessenger.of(context).showKubusSnackBar(SnackBar(
           content: Text(AppLocalizations.of(context)!.homeBoardActionFailed)));
     }
   }
@@ -150,7 +154,9 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
               title: l.homeBoardNotify,
               place: KubusPlace.community,
               onBack: shell?.popScreen,
-              slivers: const [SliverToBoxAdapter(child: _Preferences())]);
+              slivers: const [
+                SliverToBoxAdapter(child: _Preferences(heading: false))
+              ]);
           if (shell != null) {
             shell.pushScreen(page);
           } else {
@@ -158,31 +164,28 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
           }
         },
         mark: offline || !unread || marking ? null : _mark,
-        refresh: offline ? null : _refresh,
+        refresh: offline || !signedIn ? null : _refresh,
         body: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: KubusSpace.s21,
+            spacing: KubusSpace.s34,
             children: [
               if (failed && !offline && unread)
                 HomeMessage(l.commonSomethingWentWrong,
                     retry: marking ? null : _mark),
-              if (provider.error != null && rows.isNotEmpty)
-                HomeMessage(l.homeNotificationsMayBeOutOfDate,
-                    retry: offline ? null : _refresh)
-              else if (provider.error != null ||
-                  shouldShowHomeUpdatesUnavailableInFallback(
-                    isIpfsFallbackMode: offline,
-                    activityCount: rows.length,
-                  ))
-                HomeMessage(l.homeUnableToLoadNotificationsTitle,
-                    retry: offline ? null : _refresh)
+              if (!signedIn)
+                HomeLink(l.communityUpdatesSignIn, _openSignIn, start: true)
+              else if (offline)
+                HomeMessage(l.commonOffline)
+              else if (provider.error != null)
+                HomeMessage(l.commonDidNotLoad, retry: _refresh)
+              else if (rows.isEmpty &&
+                  (provider.isLoading || !provider.initialized))
+                HomeMessage(l.commonLoading)
               else if (rows.isEmpty)
-                HomeMessage(provider.isLoading
-                    ? l.commonLoading
-                    : l.homeNoNotificationsTitle)
+                HomeMessage(l.homeNoNotificationsTitle)
               else if (!unread)
                 HomeMessage(l.homeBoardAllRead),
-              if (rows.isNotEmpty)
+              if (signedIn && rows.isNotEmpty)
                 UpdateList(
                     [for (final a in rows) updateEntry(a, () => _open(a))],
                     now,
@@ -223,7 +226,8 @@ UpdateEntry updateEntry(RecentActivity a, VoidCallback open) =>
             : a.metadata['message']?.toString() ?? '');
 
 class _Preferences extends StatelessWidget {
-  const _Preferences();
+  const _Preferences({this.heading = true});
+  final bool heading;
   @override
   Widget build(BuildContext context) {
     final profile = context.watch<ProfileProvider>();
@@ -232,6 +236,7 @@ class _Preferences extends StatelessWidget {
     }
     return UpdatePreferences(profile.preferences.notificationPreferences,
         profile.updateNotificationPreferences,
+        heading: heading,
         busy: profile.isSavingPreferences,
         retry: profile.hasPendingPreferenceSync
             ? profile.retryPreferenceSync

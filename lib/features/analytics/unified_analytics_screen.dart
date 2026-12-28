@@ -2,40 +2,39 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../../models/stats/stats_models.dart';
 import '../../providers/analytics_filters_provider.dart';
 import '../../providers/config_provider.dart';
 import '../../providers/account_verification_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/stats_provider.dart';
-import '../../providers/web3provider.dart';
 import '../../utils/wallet_utils.dart';
-import '../../widgets/kubus_snackbar.dart';
+import '../web3/web3_entry_gate.dart';
 import '../../screens/settings_screen.dart';
 import '../../screens/desktop/desktop_settings_screen.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
 import '../../core/shell_routes.dart';
 import '../../services/backend_api_service.dart';
-import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/common/kubus_empty_state.dart';
+import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_problem_line.dart';
+import '../../widgets/home/home_parts.dart';
+import '../../widgets/navigation/kubus_page.dart';
+import '../../widgets/navigation/kubus_place.dart';
 import 'analytics_blocked_copy.dart';
 import 'analytics_capability_resolver.dart';
 import 'analytics_entity_registry.dart';
+import 'analytics_export.dart';
 import 'analytics_metric_registry.dart';
 import 'analytics_presets.dart';
 import 'analytics_time.dart';
 import 'analytics_view_models.dart';
-import 'widgets/analytics_compare_panel.dart';
-import 'widgets/analytics_filter_bar.dart';
-import 'widgets/analytics_filter_summary_bar.dart';
-import 'widgets/analytics_header.dart';
-import 'widgets/analytics_insights_panel.dart';
-import 'widgets/analytics_overview_grid.dart';
-import 'widgets/analytics_shell_scaffold.dart';
-import 'widgets/analytics_state_widgets.dart';
-import 'widgets/analytics_trend_panel.dart';
+import 'widgets/analytics_figure.dart';
+import 'widgets/analytics_findings.dart';
+import 'widgets/analytics_period.dart';
+import 'widgets/analytics_period_bars.dart';
 
 @visibleForTesting
 void handleAnalyticsBack(BuildContext context, {required bool hasAuthSession}) {
@@ -83,45 +82,6 @@ class AnalyticsStandaloneBackScope extends StatelessWidget {
   }
 }
 
-class AnalyticsStandaloneStatePage extends StatelessWidget {
-  const AnalyticsStandaloneStatePage({
-    super.key,
-    required this.onBack,
-    required this.child,
-  });
-
-  final VoidCallback onBack;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: IconButton(
-                key: const ValueKey<String>('analytics_standalone_back'),
-                onPressed: onBack,
-                tooltip: l10n.commonBack,
-                constraints: const BoxConstraints.tightFor(
-                  width: KubusSizes.iconActionSize,
-                  height: KubusSizes.iconActionSize,
-                ),
-                icon: const Icon(Icons.arrow_back),
-              ),
-            ),
-            Expanded(child: child),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class UnifiedAnalyticsScreen extends StatefulWidget {
   const UnifiedAnalyticsScreen({
     super.key,
@@ -129,6 +89,7 @@ class UnifiedAnalyticsScreen extends StatefulWidget {
     this.entityId,
     this.initialMetricId,
     this.availablePresetKinds,
+    this.profileFigures = false,
     this.embedded = false,
   });
 
@@ -136,6 +97,7 @@ class UnifiedAnalyticsScreen extends StatefulWidget {
   final String? entityId;
   final String? initialMetricId;
   final List<AnalyticsPresetKind>? availablePresetKinds;
+  final bool profileFigures;
   final bool embedded;
 
   @override
@@ -160,11 +122,6 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
     }
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-  }
-
   void _handleBack() {
     handleAnalyticsBack(
       context,
@@ -180,10 +137,103 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
     );
   }
 
-  Widget _standaloneStatePage(Widget state) {
-    return _withStandaloneSystemBack(
-      AnalyticsStandaloneStatePage(onBack: _handleBack, child: state),
+  /// The head of the page, or nothing of it where a host has drawn one: the
+  /// Studio's own page, or a shell that names the page itself.
+  Widget _frame({
+    required KubusPlace place,
+    required List<Widget> slivers,
+    List<Widget> side = const <Widget>[],
+    Widget? actions,
+    Future<void> Function()? onRefresh,
+  }) {
+    final l10n = AppLocalizations.of(context)!;
+    final hosted = widget.embedded &&
+        (context.findAncestorWidgetOfExactType<KubusPage>() != null ||
+            DesktopPagePresentation.maybeOf(context)?.owner ==
+                DesktopHeadOwner.shell);
+    if (!hosted) {
+      return _withStandaloneSystemBack(
+        KubusPage(
+          title: l10n.analyticsFiguresTitle,
+          place: place,
+          embedded: widget.embedded,
+          shellMenu: widget.embedded,
+          onBack: widget.embedded ? null : _handleBack,
+          actions: actions,
+          onRefresh: onRefresh,
+          side: side,
+          slivers: slivers,
+        ),
+      );
+    }
+    Widget body = CustomScrollView(
+      slivers: <Widget>[
+        if (actions != null)
+          SliverToBoxAdapter(
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: actions,
+            ),
+          ),
+        for (final part in side) SliverToBoxAdapter(child: part),
+        // On a phone the period brings this space itself.
+        if (side.isNotEmpty && KubusGrid.of(context).isDesktop)
+          const SliverToBoxAdapter(child: SizedBox(height: KubusSpace.s55)),
+        ...slivers,
+        const SliverToBoxAdapter(child: SizedBox(height: KubusSpace.s55)),
+      ],
     );
+    if (onRefresh != null) {
+      body = RefreshIndicator(onRefresh: onRefresh, child: body);
+    }
+    return body;
+  }
+
+  KubusPlace _placeFor(AnalyticsPresetKind kind) => switch (kind) {
+        AnalyticsPresetKind.profile ||
+        AnalyticsPresetKind.platform =>
+          KubusPlace.profile,
+        AnalyticsPresetKind.artist => KubusPlace.studio,
+        AnalyticsPresetKind.institution => KubusPlace.institution,
+        AnalyticsPresetKind.community => KubusPlace.community,
+        AnalyticsPresetKind.dao => KubusPlace.governance,
+      };
+
+  Widget _emptyPage(String message, String actionLabel, VoidCallback action) {
+    return _frame(
+      place: _placeFor(_activePresetKind),
+      slivers: <Widget>[
+        SliverToBoxAdapter(
+          child: KubusEmptyState(
+            message: message,
+            actionLabel: actionLabel,
+            onAction: action,
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _openSettings() {
+    final shellScope = DesktopShellScope.of(context);
+    if (shellScope != null) {
+      shellScope.pushScreen(
+        const DesktopSettingsScreen(embeddedInShell: true),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const SettingsScreen()),
+    );
+  }
+
+  void _openMap() {
+    final shellScope = DesktopShellScope.of(context);
+    if (shellScope != null) {
+      shellScope.navigateToRoute(ShellRoutes.map);
+      return;
+    }
+    Navigator.of(context).pushReplacementNamed(ShellRoutes.map);
   }
 
   @override
@@ -195,10 +245,9 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
     final configProvider = context.watch<ConfigProvider>();
     final filtersProvider = context.watch<AnalyticsFiltersProvider>();
     final profileProvider = context.watch<ProfileProvider>();
-    final web3Provider = context.watch<Web3Provider>();
     final verification = context.watch<AccountVerificationProvider>();
 
-    final viewerWallet = _resolveViewerWallet(profileProvider, web3Provider);
+    final viewerWallet = _resolveViewerWallet(profileProvider);
     final subjectId = _resolveSubjectId(preset, viewerWallet);
     final currentProfile = profileProvider.currentUser;
     final isOwner = WalletUtils.equals(viewerWallet, subjectId);
@@ -220,42 +269,41 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
     );
 
     if (!capabilities.canView) {
-      final reason =
+      final blocked =
           capabilities.blockedReason ?? AnalyticsBlockedReason.privateOnly;
-      final permissionState = AnalyticsPermissionState(
-        title: AnalyticsBlockedCopy.title(l10n, reason),
-        description: AnalyticsBlockedCopy.description(l10n, reason),
-        actionLabel:
-            reason == AnalyticsBlockedReason.analyticsDisabledByPreference
-                ? l10n.analyticsBlockedOpenSettings
-                : null,
-        onAction: reason == AnalyticsBlockedReason.analyticsDisabledByPreference
-            ? () {
-                final shellScope = DesktopShellScope.of(context);
-                if (shellScope != null) {
-                  shellScope.pushScreen(
-                    const DesktopSettingsScreen(embeddedInShell: true),
-                  );
-                  return;
-                }
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
-                );
-              }
-            : null,
-      );
-      if (widget.embedded) return permissionState;
-      return _standaloneStatePage(permissionState);
+      // The store version has no wallet to connect and never names one.
+      final reason = blocked == AnalyticsBlockedReason.walletRequired &&
+              !Web3EntryGate.canOpenRoute('/connect-wallet')
+          ? AnalyticsBlockedReason.analyticsUnavailable
+          : blocked;
+      return switch (reason) {
+        AnalyticsBlockedReason.analyticsDisabledByPreference => _emptyPage(
+            widget.profileFigures
+                ? l10n.analyticsProfileDisabledMessage
+                : AnalyticsBlockedCopy.description(l10n, reason),
+            l10n.analyticsBlockedOpenSettings,
+            _openSettings,
+          ),
+        AnalyticsBlockedReason.walletRequired => _emptyPage(
+            AnalyticsBlockedCopy.description(l10n, reason),
+            l10n.authConnectWalletButton,
+            () => Navigator.of(context).pushNamed('/connect-wallet'),
+          ),
+        _ => _emptyPage(
+            AnalyticsBlockedCopy.description(l10n, reason),
+            l10n.analyticsBlockedOpenMap,
+            _openMap,
+          ),
+      };
     }
 
     final metrics = capabilities.allowedMetrics;
     if (metrics.isEmpty) {
-      final empty = AnalyticsPermissionState(
-        title: l10n.analyticsNoMetricsTitle,
-        description: l10n.analyticsNoMetricsDescription,
+      return _emptyPage(
+        l10n.analyticsNoMetricsDescription,
+        l10n.analyticsBlockedOpenMap,
+        _openMap,
       );
-      if (widget.embedded) return empty;
-      return _standaloneStatePage(empty);
     }
 
     final selectedMetric = _selectedMetric(
@@ -306,6 +354,16 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
           scope: scopeValue,
         ) &&
         snapshot == null;
+    final snapshotFailed = subjectId.isNotEmpty &&
+        snapshot == null &&
+        !snapshotLoading &&
+        statsProvider.snapshotError(
+              entityType: entityType,
+              entityId: subjectId,
+              metrics: snapshotMetricIds,
+              scope: scopeValue,
+            ) !=
+            null;
 
     final canLoadSeries = AnalyticsMetricRegistry.supportsSeriesFor(
           metric: selectedMetric,
@@ -368,29 +426,6 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
             scope: scopeValue,
           )
         : null;
-    final seriesLoading = canLoadSeries &&
-        (statsProvider.isSeriesLoading(
-              entityType: entityType,
-              entityId: subjectId,
-              metric: selectedMetric.id,
-              bucket: window.bucket,
-              timeframe: window.timeframe,
-              from: window.currentFrom.toIso8601String(),
-              to: window.currentTo.toIso8601String(),
-              groupBy: groupBy?.apiValue,
-              scope: scopeValue,
-            ) ||
-            statsProvider.isSeriesLoading(
-              entityType: entityType,
-              entityId: subjectId,
-              metric: selectedMetric.id,
-              bucket: window.bucket,
-              timeframe: window.timeframe,
-              from: window.previousFrom.toIso8601String(),
-              to: window.previousTo.toIso8601String(),
-              groupBy: groupBy?.apiValue,
-              scope: scopeValue,
-            ));
     final seriesError = canLoadSeries
         ? statsProvider.seriesError(
               entityType: entityType,
@@ -422,111 +457,219 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
       window: window,
     );
 
-    final overviewCards = _overviewCards(
-      l10n: l10n,
-      snapshot: snapshot,
-      overviewMetrics: overviewMetrics,
-      selectedMetric: selectedMetric,
-      summary: summary,
+    // A figure nobody counted is not a zero.
+    AnalyticsFigureData figure(AnalyticsMetricDefinition metric, num? value) =>
+        AnalyticsFigureData(
+          metricId: metric.id,
+          title: metric.localizedLabel(l10n),
+          value: value == null
+              ? '\u2013'
+              : metric.formatValue(value, locale: l10n.localeName),
+          description: metric.localizedDescription(l10n),
+        );
+    final shown = overviewMetrics.take(4).toList(growable: false);
+    final selectedShown = shown.any((m) => m.id == selectedMetric.id);
+    final chosen = figure(
+      selectedMetric,
+      snapshot?.countFor(selectedMetric.id) ??
+          (selectedShown || series == null ? null : summary.currentTotal),
     );
-    final insights = _insights(selectedMetric, summary, timeframe, l10n);
-    final comparisons = _comparisons(selectedMetric, summary, l10n);
+    final others = <AnalyticsFigureData>[
+      for (final metric in shown)
+        if (metric.id != selectedMetric.id)
+          figure(metric, snapshot?.countFor(metric.id)),
+    ];
 
-    return _withStandaloneSystemBack(
-      AnalyticsShellScaffold(
-        embedded: widget.embedded,
-        header: AnalyticsHeader(
-          title: preset.localizedTitle(l10n),
-          subtitle: preset.localizedSubtitle(l10n),
-          scopeLabel: preset.localizedScopeLabel(l10n),
-          icon: preset.icon,
-          scopeBadge: capabilities.scope.localizedLabel(l10n),
-          availablePresets: availablePresets,
-          activePreset: preset,
-          onPresetSelected: (kind) {
-            setState(() => _activePresetKind = kind);
-          },
-          canExport: capabilities.canExport,
-          onBack: widget.embedded ? null : _handleBack,
-          onExport: () => unawaited(
-            _exportAnalytics(
-              preset: preset,
-              metric: selectedMetric,
-              summary: summary,
-              window: window,
-            ),
+    // A period nobody read has no peak, no average and nothing to compare.
+    final seriesRead = series != null && previousSeries != null;
+    final seriesFailed = !seriesRead && seriesError != null;
+    final bothFailed = snapshotFailed && seriesFailed;
+
+    void chooseMetric(String metricId) => filtersProvider.setMetricFor(
+          preset.contextKey,
+          metricId,
+          allowedMetrics: metrics.map((metric) => metric.id),
+        );
+
+    Future<void> readSnapshotAgain() async {
+      if (subjectId.isEmpty) return;
+      await statsProvider.ensureSnapshot(
+        entityType: entityType,
+        entityId: subjectId,
+        metrics: snapshotMetricIds,
+        scope: scopeValue,
+        forceRefresh: true,
+      );
+    }
+
+    Future<void> readSeriesAgain() async {
+      if (!canLoadSeries) return;
+      await Future.wait<void>(<Future<void>>[
+        for (final (from, to) in [
+          (window.currentFrom, window.currentTo),
+          (window.previousFrom, window.previousTo),
+        ])
+          statsProvider.ensureSeries(
+            entityType: entityType,
+            entityId: subjectId,
+            metric: selectedMetric.id,
+            bucket: window.bucket,
+            timeframe: window.timeframe,
+            from: from.toIso8601String(),
+            to: to.toIso8601String(),
+            groupBy: groupBy?.apiValue,
+            scope: scopeValue,
+            forceRefresh: true,
           ),
-          onShare: () => unawaited(
-            _shareAnalytics(
-              preset: preset,
-              metric: selectedMetric,
-              summary: summary,
-              timeframe: timeframe,
-            ),
-          ),
-        ),
-        filterBar: AnalyticsFilterBar(
-          metrics: metrics,
-          selectedMetricId: selectedMetric.id,
-          timeframe: timeframe,
-          onMetricChanged: (metricId) {
-            filtersProvider.setMetricFor(
-              preset.contextKey,
-              metricId,
-              allowedMetrics: metrics.map((metric) => metric.id),
-            );
-          },
-          onTimeframeChanged: (next) {
-            filtersProvider.setTimeframeFor(preset.contextKey, next);
-          },
-        ),
-        filterSummary: AnalyticsFilterSummaryBar(
-          metrics: metrics,
-          selectedMetricId: selectedMetric.id,
-          timeframe: timeframe,
-          onMetricChanged: (metricId) {
-            filtersProvider.setMetricFor(
-              preset.contextKey,
-              metricId,
-              allowedMetrics: metrics.map((metric) => metric.id),
-            );
-          },
-          onTimeframeChanged: (next) {
-            filtersProvider.setTimeframeFor(preset.contextKey, next);
-          },
-        ),
-        overview: AnalyticsOverviewGrid(
-          cards: overviewCards,
-          isLoading: snapshotLoading,
-          selectedMetricId: selectedMetric.id,
-          onMetricSelected: (metricId) {
-            filtersProvider.setMetricFor(
-              preset.contextKey,
-              metricId,
-              allowedMetrics: metrics.map((metric) => metric.id),
-            );
-          },
-        ),
-        trend: canLoadSeries
-            ? AnalyticsTrendPanel(
-                metric: selectedMetric,
-                summary: summary,
-                labels: window.labels(),
-                timeframe: timeframe,
-                isLoading: seriesLoading,
-                error: seriesError,
-              )
-            : AnalyticsInlineEmptyState(
-                title: l10n.analyticsSeriesUnavailableTitle,
-                description: l10n.analyticsSeriesUnavailableDescription,
-                kind: AnalyticsInlineStateKind.unsupported,
+      ]);
+    }
+
+    Future<void> readAgain() async {
+      await Future.wait<void>(
+        <Future<void>>[readSnapshotAgain(), readSeriesAgain()],
+      );
+    }
+
+    Widget problem(Future<void> Function() again) => KubusProblemLine(
+          l10n.commonDidNotLoad,
+          retryLabel: l10n.commonRetry,
+          onRetry: () => unawaited(again()),
+        );
+
+    final side = <Widget>[
+      Builder(
+        builder: (context) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            if (availablePresets.length > 1) ...<Widget>[
+              HomeChoices(
+                <String>[
+                  for (final item in availablePresets)
+                    item.localizedScopeLabel(l10n),
+                ],
+                availablePresets.indexWhere((p) => p.kind == preset.kind),
+                (index) => setState(
+                  () => _activePresetKind = availablePresets[index].kind,
+                ),
+                choiceKeyPrefix: 'analytics-preset',
               ),
-        insights: AnalyticsInsightsPanel(insights: insights),
-        comparison: AnalyticsComparePanel(
-          comparisons: comparisons,
-          groupTotals: summary.groupTotals,
+              const SizedBox(height: KubusSpace.s21),
+            ],
+            if (bothFailed)
+              problem(readAgain)
+            else if (snapshotFailed)
+              problem(readSnapshotAgain)
+            else
+              AnalyticsFigure(
+                chosen: chosen,
+                others: others,
+                isLoading: snapshotLoading,
+                onChosen: chooseMetric,
+                onAll: metrics.length > others.length + 1
+                    ? () => showAnalyticsFiguresSheet(
+                          context: context,
+                          figures: <AnalyticsFigureData>[
+                            for (final metric in metrics) figure(metric, null),
+                          ],
+                          chosenId: selectedMetric.id,
+                          onChosen: chooseMetric,
+                        )
+                    : null,
+              ),
+          ],
         ),
       ),
+    ];
+
+    final actions = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: <Widget>[
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            HomeSquare(
+              key: const ValueKey<String>('analytics-share'),
+              KubusGlyph.share,
+              l10n.commonShare,
+              () => unawaited(
+                _shareAnalytics(
+                  preset: preset,
+                  metric: selectedMetric,
+                  summary: summary,
+                  timeframe: timeframe,
+                ),
+              ),
+            ),
+            if (capabilities.canExport)
+              HomeSquare(
+                key: const ValueKey<String>('analytics-export'),
+                KubusGlyph.download,
+                l10n.analyticsExportAction,
+                () => unawaited(
+                  _exportAnalytics(
+                    preset: preset,
+                    metric: selectedMetric,
+                    summary: summary,
+                    window: window,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        // Ends with the page's column, as the marks of the squares do.
+        Padding(
+          padding: const EdgeInsetsDirectional.only(end: KubusSpace.s13),
+          child: Builder(
+            builder: (context) => Text(
+              capabilities.scope.localizedLabel(l10n),
+              style: KubusFamilyType.of(context).small,
+            ),
+          ),
+        ),
+      ],
+    );
+
+    return _frame(
+      place: _placeFor(preset.kind),
+      actions: actions,
+      onRefresh: readAgain,
+      side: side,
+      slivers: <Widget>[
+        if (!bothFailed)
+          SliverToBoxAdapter(
+            child: Builder(
+              builder: (context) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  if (!KubusGrid.of(context).isDesktop)
+                    const SizedBox(height: KubusSpace.s55),
+                  AnalyticsPeriod(
+                    metric: selectedMetric,
+                    window: window,
+                    summary: summary,
+                    hasSeries: canLoadSeries,
+                    isRead: seriesRead,
+                    failed: seriesFailed,
+                    onRetry: () => unawaited(readSeriesAgain()),
+                    onTimeframeChanged: (next) => filtersProvider
+                        .setTimeframeFor(preset.contextKey, next),
+                  ),
+                  if (seriesRead && summary.hasData) ...<Widget>[
+                    const SizedBox(height: KubusSpace.s55),
+                    AnalyticsFindings(
+                      insights:
+                          _insights(selectedMetric, summary, window, l10n),
+                      comparisons:
+                          _comparisons(selectedMetric, summary, window, l10n),
+                      groupTotals: summary.groupTotals,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -600,7 +743,6 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
 
   String _resolveViewerWallet(
     ProfileProvider profileProvider,
-    Web3Provider web3Provider,
   ) {
     // "Me" is the signed-in account; a stored wallet with no session is not.
     return WalletUtils.canonical(profileProvider.currentUser?.walletAddress);
@@ -614,136 +756,77 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
     return viewerWallet.trim();
   }
 
-  List<AnalyticsOverviewCardData> _overviewCards({
-    required AppLocalizations l10n,
-    required StatsSnapshot? snapshot,
-    required List<AnalyticsMetricDefinition> overviewMetrics,
-    required AnalyticsMetricDefinition selectedMetric,
-    required AnalyticsSeriesSummary summary,
-  }) {
-    final counters = snapshot?.counters ?? const <String, int>{};
-    final cards = <AnalyticsOverviewCardData>[];
-    for (final metric in overviewMetrics.take(4)) {
-      final raw = counters[metric.id];
-      cards.add(
-        AnalyticsOverviewCardData(
-          metricId: metric.id,
-          title: metric.localizedLabel(l10n),
-          value: metric.formatValue(raw ?? 0),
-          icon: metric.icon,
-          subtitle: metric.localizedDescription(l10n),
-        ),
-      );
-    }
-    final selectedAlreadyShown =
-        overviewMetrics.take(4).any((metric) => metric.id == selectedMetric.id);
-    if (!selectedAlreadyShown) {
-      final raw = counters[selectedMetric.id];
-      cards.add(
-        AnalyticsOverviewCardData(
-          metricId: selectedMetric.id,
-          title: selectedMetric.localizedLabel(l10n),
-          value: selectedMetric.formatValue(
-            raw ?? (summary.hasData ? summary.currentTotal : 0),
-          ),
-          icon: selectedMetric.icon,
-          subtitle: selectedMetric.localizedDescription(l10n),
-          changeLabel: summary.hasData
-              ? _formatChange(l10n, summary.changePercent)
-              : null,
-          // A flat period is neither a gain nor a loss (see _formatChange).
-          isPositive:
-              summary.changePercent == null || summary.changePercent == 0
-                  ? null
-                  : summary.changePercent! >= 0,
-        ),
-      );
-    }
-    return cards;
-  }
-
   List<AnalyticsInsightData> _insights(
     AnalyticsMetricDefinition metric,
     AnalyticsSeriesSummary summary,
-    String timeframe,
+    AnalyticsTimeWindow window,
     AppLocalizations l10n,
   ) {
-    if (!summary.hasData) return const <AnalyticsInsightData>[];
-    final activeBuckets = summary.values.where((value) => value > 0).length;
-    final totalBuckets = summary.values.length;
-    final trend = summary.changePercent;
-    final metricLabel = metric.localizedLabel(l10n);
-    final insights = <AnalyticsInsightData>[
+    final active = summary.values.where((value) => value > 0).length;
+    final total = summary.values.length;
+    final label = metric.localizedLabel(l10n);
+    final peakAt = summary.values.indexOf(summary.peak);
+    final peakDate = analyticsColumnName(
+      analyticsColumnDates(window)[peakAt],
+      window.bucket,
+      l10n.localeName,
+    );
+    final peak = metric.formatValue(summary.peak, locale: l10n.localeName);
+    return <AnalyticsInsightData>[
       AnalyticsInsightData(
-        title: l10n.analyticsInsightActivePatternTitle(timeframe.toUpperCase()),
-        description: l10n.analyticsInsightActivePatternDescription(
-          activeBuckets,
-          totalBuckets,
-          metricLabel.toLowerCase(),
-        ),
-        icon: Icons.calendar_today_outlined,
+        title: switch (window.bucket) {
+          'hour' => l10n.analyticsFindingHoursTitle(label, active, total),
+          'week' => l10n.analyticsFindingWeeksTitle(label, active, total),
+          _ => l10n.analyticsFindingDaysTitle(label, active, total),
+        },
+        description: l10n.analyticsFindingRestBody(total - active),
       ),
       AnalyticsInsightData(
-        title: l10n.analyticsInsightPeakTitle,
-        description: l10n.analyticsInsightPeakDescription(
-          metric.formatValue(summary.peak),
-        ),
-        icon: Icons.trending_up_outlined,
+        title: switch (window.bucket) {
+          'hour' => l10n.analyticsFindingPeakHour(peak),
+          'week' => l10n.analyticsFindingPeakWeek(peak),
+          _ => l10n.analyticsFindingPeakDay(peak),
+        },
+        description: l10n.analyticsFindingPeakBody(peakDate),
       ),
     ];
-    if (trend != null) {
-      insights.add(
-        AnalyticsInsightData(
-          title: trend >= 0
-              ? l10n.analyticsInsightMomentumUpTitle
-              : l10n.analyticsInsightMomentumDownTitle,
-          description: l10n.analyticsInsightMomentumDescription(
-            metricLabel,
-            _formatChange(l10n, trend),
-          ),
-          icon: trend >= 0
-              ? Icons.arrow_upward_outlined
-              : Icons.arrow_downward_outlined,
-        ),
-      );
-    }
-    return insights;
   }
 
   List<AnalyticsComparisonData> _comparisons(
     AnalyticsMetricDefinition metric,
     AnalyticsSeriesSummary summary,
+    AnalyticsTimeWindow window,
     AppLocalizations l10n,
   ) {
-    if (summary.values.isEmpty && summary.previousValues.isEmpty) {
-      return const <AnalyticsComparisonData>[];
-    }
+    String format(num value) =>
+        metric.formatValue(value, locale: l10n.localeName);
+    int active(List<double> values) =>
+        values.where((value) => value > 0).length;
     return <AnalyticsComparisonData>[
       AnalyticsComparisonData(
         label: l10n.analyticsComparisonTotal,
-        currentValue: metric.formatValue(summary.currentTotal),
-        previousValue: metric.formatValue(summary.previousTotal),
-        isPositive: summary.currentTotal >= summary.previousTotal,
+        currentValue: format(summary.currentTotal),
+        previousValue: format(summary.previousTotal),
       ),
       AnalyticsComparisonData(
-        label: l10n.analyticsComparisonAverageBucketLabel,
-        currentValue: metric.formatValue(summary.average),
-        previousValue: metric.formatValue(summary.previousAverage),
-        isPositive: summary.average >= summary.previousAverage,
+        label: switch (window.bucket) {
+          'hour' => l10n.analyticsComparisonAveragePerHour,
+          'week' => l10n.analyticsComparisonAveragePerWeek,
+          _ => l10n.analyticsComparisonAveragePerDay,
+        },
+        currentValue: format(summary.average),
+        previousValue: format(summary.previousAverage),
       ),
       AnalyticsComparisonData(
-        label: l10n.analyticsKeyMetricConsistency,
-        currentValue: '${(summary.consistency * 100).toStringAsFixed(0)}%',
-        previousValue: l10n.analyticsComparisonActivityCoverage,
-        isPositive: summary.consistency >= 0.5,
+        label: switch (window.bucket) {
+          'hour' => l10n.analyticsActiveHoursLabel,
+          'week' => l10n.analyticsActiveWeeksLabel,
+          _ => l10n.analyticsActiveDaysLabel,
+        },
+        currentValue: '${active(summary.values)}',
+        previousValue: '${active(summary.previousValues)}',
       ),
     ];
-  }
-
-  String _formatChange(AppLocalizations l10n, double? value) {
-    if (value == null) return l10n.commonNotAvailableShort;
-    if (value == 0) return '0.0%';
-    return '${value >= 0 ? '+' : '-'}${value.abs().toStringAsFixed(1)}%';
   }
 
   Future<void> _shareAnalytics({
@@ -752,37 +835,18 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
     required AnalyticsSeriesSummary summary,
     required String timeframe,
   }) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     final metricLabel = metric.localizedLabel(l10n);
     final presetTitle = preset.localizedTitle(l10n);
-    final text = StringBuffer()
-      ..writeln(presetTitle)
-      ..writeln(l10n.analyticsShareMetricValue(metricLabel))
-      ..writeln(l10n.analyticsSharePeriodValue(timeframe.toUpperCase()))
-      ..writeln(
-        l10n.analyticsShareTotalValue(metric.formatValue(summary.currentTotal)),
-      )
-      ..writeln(
-        l10n.analyticsShareChangeValue(
-          _formatChange(l10n, summary.changePercent),
-        ),
-      );
-
-    try {
-      await SharePlus.instance.share(
-        ShareParams(text: text.toString(), subject: presetTitle),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.analyticsShareUnavailable),
-          backgroundColor: scheme.error,
-        ),
-      );
-    }
+    await AnalyticsExport.shareSummary(
+      context,
+      title: presetTitle,
+      metricLabel: metricLabel,
+      timeframe: timeframe,
+      totalValue:
+          metric.formatValue(summary.currentTotal, locale: l10n.localeName),
+      changeValue: analyticsChangeLabel(l10n, summary.changePercent),
+    );
   }
 
   Future<void> _exportAnalytics({
@@ -791,53 +855,16 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
     required AnalyticsSeriesSummary summary,
     required AnalyticsTimeWindow window,
   }) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     final metricLabel = metric.localizedLabel(l10n);
-    if (!summary.hasData) {
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.analyticsExportNoDataToast),
-          backgroundColor: scheme.error,
-        ),
-      );
-      return;
-    }
-
-    final labels = window.labels();
-    final buffer = StringBuffer()
-      ..writeln('bucket,value,previous')
-      ..writeAll(
-        List<String>.generate(summary.values.length, (index) {
-          final current = summary.values[index].toStringAsFixed(0);
-          final previous = index < summary.previousValues.length
-              ? summary.previousValues[index].toStringAsFixed(0)
-              : '0';
-          final label =
-              index < labels.length ? labels[index] : index.toString();
-          return '$label,$current,$previous\n';
-        }),
-      );
-
-    try {
-      await SharePlus.instance.share(
-        ShareParams(
-          text: buffer.toString(),
-          subject: l10n.analyticsExportSubjectLabel(
-            preset.localizedTitle(l10n),
-            metricLabel,
-          ),
-        ),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.analyticsExportFailedToast),
-          backgroundColor: scheme.error,
-        ),
-      );
-    }
+    await AnalyticsExport.exportCsv(
+      context,
+      title: preset.localizedTitle(l10n),
+      metricLabel: metricLabel,
+      labels: window.labels(),
+      values: summary.values,
+      previousValues: summary.previousValues,
+      hasData: summary.hasData,
+    );
   }
 }

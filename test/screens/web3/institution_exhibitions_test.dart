@@ -2,11 +2,16 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
 import 'package:art_kubus/screens/web3/institution/institution_exhibitions.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
+import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -136,7 +141,8 @@ Future<void> _pump(
   await tester.pump();
   await tester.pump();
   if (child == null) {
-    await tester.drag(find.byType(ListView).first, const Offset(0, -600));
+    await tester.drag(
+        find.byType(CustomScrollView).first, const Offset(0, -600));
   }
   await tester.pump(const Duration(milliseconds: 500));
   await tester.pump();
@@ -146,6 +152,9 @@ Future<void> _pump(
 }
 
 void main() {
+  // The record reads load the stored session first; without a mock the secure
+  // storage plugin never answers in a widget test.
+  setUp(() => FlutterSecureStorage.setMockInitialValues(<String, String>{}));
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     BackendApiService().setAuthTokenForTesting(null);
@@ -166,9 +175,10 @@ void main() {
     expect(
         _requests.any((r) => r.url.path == '/api/institutions/$_venue/events'),
         isTrue);
-    expect(find.text('Exhibitions'), findsOneWidget);
+    // Packet 3.1: the programme reads "On now" and "Coming up".
+    expect(find.text('On now'), findsOneWidget);
     expect(find.text('No upcoming events'), findsNothing);
-    expect(find.text('Upcoming events'), findsNothing);
+    expect(find.text('Coming up'), findsNothing);
     expect(find.text('No artworks to display.'), findsNothing);
     expect(find.text('Gallery unavailable.'), findsNothing);
     expect(find.text('Gallery'), findsOneWidget,
@@ -190,9 +200,34 @@ void main() {
             .widget<ExhibitionDetailScreen>(find.byType(ExhibitionDetailScreen))
             .exhibitionId,
         _second);
+    expect(find.byType(KubusPhoneIsland), findsOneWidget);
+    expect(find.byKey(const Key('page_back')), findsOneWidget);
+
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(DesktopSubScreen), findsOneWidget);
+    expect(find.byType(KubusPhoneIsland), findsNothing);
+    expect(find.byType(KubusBackSquare), findsOneWidget);
+    expect(find.byKey(const Key('page_back')), findsOneWidget);
+
+    tester.view.physicalSize = const Size(350, 800);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(DesktopSubScreen), findsNothing);
+    expect(find.byType(KubusPhoneIsland), findsOneWidget);
+    expect(find.byKey(const Key('page_back')), findsOneWidget);
     // The detail's collaborators panel probes credential storage for one second.
     await tester.pump(const Duration(seconds: 2));
     await tester.pump();
+    await tester.pageBack();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(ExhibitionDetailScreen), findsNothing);
+    expect(find.byType(InstitutionDetailScreen), findsOneWidget);
   });
 
   testWidgets(
@@ -215,7 +250,12 @@ void main() {
               {..._show(_second, 'Event'), 'type': 'event'},
             ]),
         locale: 'sl');
-    expect(find.text('Razstave'), findsOneWidget);
+    // With nothing on now the page's word says what is coming (R77).
+    expect(
+        find.byWidgetPredicate(
+            (w) => w is KubusSquareTitle && w.title.startsWith('Kmalu')),
+        findsOneWidget);
+    expect(find.text('Kmalu'), findsNothing);
     expect(find.text('Future room'), findsOneWidget);
     for (final title in [
       'Past',
@@ -243,11 +283,12 @@ void main() {
             .where((r) => r.url.path == '/api/institutions/$_venue/events'),
         hasLength(1));
     expect(find.text('No upcoming events'), findsNothing);
-    expect(find.text('Exhibitions'), findsNothing);
+    expect(find.text('On now'), findsNothing);
+    expect(find.text('Coming up'), findsNothing);
     expect(find.text('Retry'), findsNothing);
   });
 
-  testWidgets('both venue programmes precede the description', (tester) async {
+  testWidgets('both venue programmes follow the description', (tester) async {
     await _pump(
         tester, (id) async => _programme(id, [_show(_first, 'Show title')]),
         venueEvents: _json({
@@ -262,11 +303,12 @@ void main() {
           ],
           'pagination': {'hasMore': false}
         }));
-    final description = tester.getTopLeft(find.text('Venue description')).dy;
-    expect(tester.getBottomLeft(find.text('Show title')).dy,
-        lessThan(description));
-    expect(tester.getBottomLeft(find.text('Artist talk')).dy,
-        lessThan(description));
+    // Packet 3.1: the description is read before the programme.
+    final description = tester.getBottomLeft(find.text('Venue description')).dy;
+    expect(tester.getTopLeft(find.text('Show title')).dy,
+        greaterThan(description));
+    expect(tester.getTopLeft(find.text('Artist talk')).dy,
+        greaterThan(description));
   });
 
   testWidgets('failed programme reads remain visible with retry',
@@ -274,9 +316,12 @@ void main() {
     await _pump(tester, (id) async => _programme(id, []),
         gallery: _json({'success': false}, 503),
         venueEvents: _json({'success': false}, 503));
-    expect(find.text('Upcoming events'), findsOneWidget);
-    expect(find.text('Retry'), findsOneWidget);
-    expect(find.text('Gallery unavailable.'), findsOneWidget);
+    // R61: one failure line and one Retry for what failed together.
+    // R69: the works that did not load say the same, with their own Retry.
+    expect(find.text('This did not load.'), findsNWidgets(2));
+    expect(find.text('Coming up'), findsNothing);
+    expect(find.text('Retry'), findsNWidgets(2));
+    expect(find.text('Gallery unavailable.'), findsNothing);
   });
 
   testWidgets('a failed read retries only shows and rejects a different venue',
@@ -290,8 +335,7 @@ void main() {
               _ => _programme(id, [_show(_second, 'Recovered')]),
             });
     for (var i = 0; i < 2; i++) {
-      expect(
-          find.text('Exhibitions are currently unavailable.'), findsOneWidget);
+      expect(find.text('This did not load.'), findsOneWidget);
       expect(find.text('Wrong venue'), findsNothing);
       await tester.ensureVisible(find.text('Retry'));
       await tester.pump();

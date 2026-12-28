@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn by scripts/brand/draw_start_art.py; change it there. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <path
+        android:fillColor="@color/kubus_mark_ink"
+        android:pathData="M97.235,102L107.627,108L107.627,96L118.019,102L128.412,108L128.412,120L128.412,132L128.412,144L128.412,156L118.019,150L107.627,144L107.627,132L97.235,126L97.235,114ZM107.627,108L107.627,120L107.627,132L118.019,138L118.019,126L118.019,114ZM159.588,102L169.981,108L169.981,120L169.981,132L169.981,144L180.373,150L180.373,138L190.765,144L190.765,156L180.373,150L180.373,162L169.981,156L169.981,168L169.981,180L159.588,174L159.588,162L159.588,150L159.588,138L159.588,126L159.588,114Z" />
+    <path
+        android:fillColor="@color/kubus_mark_art"
+        android:pathData="M138.804,150L149.196,156L149.196,168L138.804,162Z" />
+    <path
+        android:fillColor="@color/kubus_mark_kubus"
+        android:pathData="M180.373,174L190.765,180L190.765,192L180.373,186Z" />
+</vector>

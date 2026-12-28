@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -103,29 +102,18 @@ Future<void> _waitForFollowingPost(
       provider.posts.items.any((post) => post.id == postId);
   if (hasExpectedPost()) return;
 
-  final loaded = Completer<bool>();
-  void onProviderChanged() {
-    if (hasExpectedPost() && !loaded.isCompleted) loaded.complete(true);
+  // The posts arrive in real time, this account's block list in the test's.
+  for (var attempt = 0; attempt < 40 && !hasExpectedPost(); attempt++) {
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+    await tester.pump();
   }
-
-  provider.addListener(onProviderChanged);
-  try {
-    onProviderChanged();
-    final didLoad = await tester.runAsync(
-      () => loaded.future.timeout(
-        const Duration(seconds: 5),
-        onTimeout: () => false,
-      ),
-    );
-    expect(
-      didLoad,
-      isTrue,
-      reason: 'HomeFollowingProvider did not load post $postId for account '
-          '$accountId after the app account transition.',
-    );
-  } finally {
-    provider.removeListener(onProviderChanged);
-  }
+  expect(
+    hasExpectedPost(),
+    isTrue,
+    reason: 'HomeFollowingProvider did not load post $postId for account '
+        '$accountId after the app account transition.',
+  );
 }
 
 void main() {
@@ -134,6 +122,13 @@ void main() {
 
   late BackendApiService api;
   late HomeFollowingProvider provider;
+
+  // The one clean-up of old records runs outside the fake clock, or every
+  // later read of the block list would wait for it.
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await AccountIdentity.adoptLegacyRecords(_account);
+  });
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});

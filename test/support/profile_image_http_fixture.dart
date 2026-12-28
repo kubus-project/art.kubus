@@ -11,6 +11,15 @@ class ProfileImageHttpFixture extends HttpOverrides {
 
   int requests = 0;
   final Map<String, Uint8List> _images = <String, Uint8List>{};
+  final Set<String> _pendingNames = <String>{};
+
+  void registerImage(String name, Uint8List bytes) {
+    _images[name] = bytes;
+  }
+
+  void keepPending(String name) {
+    _pendingNames.add(name);
+  }
 
   /// Generate image bytes outside the widget test's fake-async frame. Image
   /// decoding then receives a completed byte response instead of awaiting
@@ -74,9 +83,12 @@ class _ProfileFixtureHttpClient implements HttpClient {
   @override
   Future<HttpClientRequest> getUrl(Uri url) async {
     fixture.requests++;
-    final isFailure = url.path.endsWith('/failure.png');
-    final bytes =
-        isFailure ? Uint8List(0) : fixture._images[url.path.split('/').last]!;
+    final name = url.pathSegments.isEmpty ? '' : url.pathSegments.last;
+    if (fixture._pendingNames.contains(name)) {
+      return Completer<HttpClientRequest>().future;
+    }
+    final isFailure = name == 'failure.png';
+    final bytes = isFailure ? Uint8List(0) : fixture._images[name]!;
     return _ProfileFixtureHttpClientRequest(
       bytes: bytes,
       statusCode: isFailure ? 404 : 200,

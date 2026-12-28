@@ -56,6 +56,20 @@ class MapFilterCheck extends StatelessWidget {
   }
 }
 
+/// What a marker's kind is called, in Filters and in the Near list.
+String mapMarkerKindLabel(AppLocalizations l10n, ArtMarkerType type) =>
+    switch (type) {
+      ArtMarkerType.artwork => l10n.mapMarkerLayerArtwork,
+      ArtMarkerType.streetArt => l10n.analyticsMetricPublicStreetArtAddedLabel,
+      ArtMarkerType.institution => l10n.mapFilterInstitution,
+      ArtMarkerType.event => l10n.mapMarkerLayerEvent,
+      ArtMarkerType.exhibition => l10n.mapMarkerSubjectTypeExhibition,
+      ArtMarkerType.residency => l10n.mapMarkerLayerResidency,
+      ArtMarkerType.drop => l10n.mapFilterDrop,
+      ArtMarkerType.experience => l10n.mapFilterArExperience,
+      ArtMarkerType.other => l10n.mapMarkerLayerOther,
+    };
+
 class KubusMapMarkerLayerChips extends StatelessWidget {
   final AppLocalizations l10n;
   final Map<ArtMarkerType, bool> visibility;
@@ -77,28 +91,16 @@ class KubusMapMarkerLayerChips extends StatelessWidget {
       for (final type in ArtMarkerType.values)
         MapFilterCheck(
             key: ValueKey('map_filter_${type.name}'),
-            label: switch (type) {
-              ArtMarkerType.artwork => l10n.mapMarkerLayerArtwork,
-              ArtMarkerType.streetArt =>
-                l10n.analyticsMetricPublicStreetArtAddedLabel,
-              ArtMarkerType.institution => l10n.mapFilterInstitution,
-              ArtMarkerType.event => l10n.mapMarkerLayerEvent,
-              ArtMarkerType.exhibition => l10n.mapMarkerSubjectTypeExhibition,
-              ArtMarkerType.residency => l10n.mapMarkerLayerResidency,
-              ArtMarkerType.drop => l10n.mapFilterDrop,
-              ArtMarkerType.experience => l10n.mapFilterArExperience,
-              ArtMarkerType.other => l10n.mapMarkerLayerOther,
-            },
+            label: mapMarkerKindLabel(l10n, type),
             active: visibility[type] ?? true,
             tap: () => onToggle(type, !(visibility[type] ?? true)),
-            // 008/045 position each miniature's centre 14 px below the label.
-            leading: Transform.translate(
-                offset: const Offset(0, 14),
-                child: SvgPicture.asset(
-                    'assets/map_filters/${type.name}_$theme.svg',
-                    width: 54,
-                    height: 48,
-                    excludeFromSemantics: true)))
+            // Each drawing (assets/map_filters) has its ink centred, so it
+            // stands on the word's line.
+            leading: SvgPicture.asset(
+                'assets/map_filters/${type.name}_$theme.svg',
+                width: 54,
+                height: 48,
+                excludeFromSemantics: true))
     ]);
   }
 }

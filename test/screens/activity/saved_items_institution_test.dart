@@ -12,6 +12,7 @@ import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dar
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/saved_items_repository.dart';
+import 'package:art_kubus/widgets/profile/profile_gone_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -31,6 +32,10 @@ class _InstitutionRecordsProvider extends SavedItemsProvider {
   int reloadCalls = 0;
   int? reportedInstitutionCount;
   bool failRemove = false;
+
+  /// A library that has been read: only then is "nothing saved" said (R61.1).
+  @override
+  bool get isInitialized => true;
 
   @override
   List<SavedItemRecord> get savedInstitutionItems =>
@@ -204,8 +209,8 @@ void main() {
     final errors = await _pumpSavedItems(tester, provider: provider);
 
     expect(errors, isEmpty);
-    expect(find.text('Nothing saved yet'), findsOneWidget);
-    expect(find.text('Saved institutions'), findsNothing);
+    expect(find.textContaining('Nothing saved yet.'), findsOneWidget);
+    expect(find.text('Institutions'), findsNothing);
   });
 
   testWidgets('institution section has its own empty state in Slovene', (
@@ -242,14 +247,9 @@ void main() {
     );
 
     expect(errors, isEmpty);
-    expect(find.text('Tu še ni shranjenih vsebin'), findsOneWidget);
-    expect(
-      find.text(
-        'Shrani umetnine, institucije in druge vsebine, da jih pozneje najdeš na enem mestu.',
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('TVOJA KNJIŽNICA'), findsOneWidget);
+    // The shared empty state: one sentence and an action addressed with "ti".
+    expect(find.textContaining('Nič še ni shranjeno.'), findsOneWidget);
+    expect(find.text('Raziskuj zemljevid'), findsOneWidget);
   });
 
   testWidgets('institution section heading is grammatical in Slovene', (
@@ -267,7 +267,7 @@ void main() {
     );
 
     expect(errors, isEmpty);
-    expect(find.text('Shranjene institucije'), findsOneWidget);
+    expect(find.text('Institucije'), findsOneWidget);
   });
 
   testWidgets('saved institution row shows its snapshot and opens detail', (
@@ -293,7 +293,7 @@ void main() {
 
     final errors = await _pumpSavedItems(tester, provider: provider);
     expect(errors, isEmpty);
-    expect(find.text('Saved institutions'), findsOneWidget);
+    expect(find.text('Institutions'), findsOneWidget);
     expect(find.text('Synthetic Museum'), findsOneWidget);
     expect(find.text('Synthetic Street 1'), findsOneWidget);
     final portrait =
@@ -305,7 +305,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(InstitutionDetailScreen), findsOneWidget);
-    expect(find.text('Institution not found'), findsOneWidget);
+    expect(find.byType(ProfileGoneBody), findsOneWidget);
     expect(find.byType(ErrorWidget), findsNothing);
   });
 
@@ -415,12 +415,13 @@ void main() {
 
     await tester.tap(find.byTooltip('Remove'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Remove'));
-    await tester.pumpAndSettle();
 
+    expect(find.byType(AlertDialog), findsNothing);
     expect(provider.records, isEmpty);
-    expect(find.text('Saved institutions'), findsNothing);
-    expect(find.text('Nothing saved yet'), findsOneWidget);
+    expect(find.text('Removed from saved items'), findsOneWidget);
+    expect(find.text('Undo'), findsOneWidget);
+    expect(find.text('Institutions'), findsNothing);
+    expect(find.textContaining('Nothing saved yet.'), findsOneWidget);
   });
 
   testWidgets('failed institution removal shows error and keeps the row', (
@@ -441,8 +442,6 @@ void main() {
     expect(errors, isEmpty);
     await tester.tap(find.byTooltip('Remove'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Remove'));
-    await tester.pumpAndSettle();
 
     expect(find.text('Synthetic Reading Room'), findsOneWidget);
     expect(
@@ -458,6 +457,8 @@ void main() {
     final provider = SavedItemsProvider(repository: repository);
     addTearDown(provider.dispose);
     final record = _institutionRecord(id: id, title: 'Synthetic Atrium');
+    // The app reads the library at startup, before anything can be saved.
+    await provider.initialize(syncBackend: false);
 
     final firstSave =
         provider.setInstitutionSaved(id, true, title: record.title);
@@ -466,8 +467,6 @@ void main() {
     expect(errors, isEmpty);
 
     await tester.tap(find.byTooltip('Remove'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Remove'));
     await tester.pumpAndSettle();
     final lastSave =
         provider.setInstitutionSaved(id, true, title: record.title);
@@ -491,6 +490,7 @@ void main() {
     final provider = SavedItemsProvider(repository: repository);
     addTearDown(provider.dispose);
     final record = _institutionRecord(id: id, title: 'Synthetic Museum');
+    await provider.initialize(syncBackend: false);
 
     final firstSave =
         provider.setInstitutionSaved(id, true, title: record.title);
@@ -499,8 +499,6 @@ void main() {
     expect(errors, isEmpty);
 
     await tester.tap(find.byTooltip('Remove'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Remove'));
     await tester.pumpAndSettle();
     repository.releaseSave(record);
 
@@ -544,7 +542,8 @@ void main() {
     final errors = await _pumpSavedItems(tester, provider: provider);
     expect(errors, isEmpty);
 
-    await tester.drag(find.byType(ListView).first, const Offset(0, 360));
+    await tester.drag(
+        find.byType(CustomScrollView).first, const Offset(0, 360));
     await tester.pumpAndSettle();
 
     expect(provider.reloadCalls, 1);
@@ -572,6 +571,8 @@ void main() {
     expect(find.text('Synthetic Institution 50'), findsNothing);
     expect(find.text('Load more'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Load more'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Load more'));
     await tester.pumpAndSettle();
 

@@ -143,6 +143,57 @@ void main() {
   });
 
   group('serialisation', () {
+    test('round-trips comment draft and reply target, clipped to limits', () {
+      final intent = PendingActionIntent.create(
+        actionType: PendingActionType.comment,
+        targetType: PendingActionTargetType.post,
+        targetId: 'post-1',
+        returnRoute: '/p/post-1',
+        sourceScreen: 'community_feed',
+        draftText: '  ${'x' * 2100}  ',
+        replyToCommentId: '  parent-1  ',
+        replyToAuthorName: '  Ana  ',
+      )!;
+
+      final decoded = PendingActionIntent.decode(intent.encode())!;
+
+      expect(decoded.draftText, 'x' * 2000);
+      expect(decoded.replyToCommentId, 'parent-1');
+      expect(decoded.replyToAuthorName, 'Ana');
+      expect(decoded.toJson()['draft_text'], 'x' * 2000);
+    });
+
+    test('drops comment draft data for non-comment and done records', () {
+      final comment = PendingActionIntent.create(
+        actionType: PendingActionType.comment,
+        targetType: PendingActionTargetType.post,
+        targetId: 'post-1',
+        returnRoute: '/p/post-1',
+        sourceScreen: 'post_detail',
+        draftText: 'Reply words',
+        replyToCommentId: 'parent-1',
+        replyToAuthorName: 'Ana',
+      )!;
+      final done = comment.copyWith(status: PendingActionStatus.done);
+      final save = PendingActionIntent.create(
+        actionType: PendingActionType.save,
+        targetType: PendingActionTargetType.artwork,
+        targetId: 'artwork-1',
+        returnRoute: '/a/artwork-1',
+        sourceScreen: 'artwork',
+        draftText: 'Must not persist',
+        replyToCommentId: 'parent-1',
+        replyToAuthorName: 'Ana',
+      )!;
+
+      expect(done.draftText, isNull);
+      expect(done.replyToCommentId, isNull);
+      expect(done.toJson().containsKey('draft_text'), isFalse);
+      expect(save.draftText, isNull);
+      expect(save.replyToCommentId, isNull);
+      expect(PendingActionIntent.decode(done.encode())!.draftText, isNull);
+    });
+
     test('round-trips a collection save action', () {
       final intent = PendingActionIntent.create(
         actionType: PendingActionType.save,
@@ -178,6 +229,51 @@ void main() {
       expect(decoded.returnRoute, '/en/institutions/fake-institution-1');
     });
 
+    test('round-trips institution and marker entry actions through storage',
+        () {
+      final intents = <PendingActionIntent>[
+        PendingActionIntent.create(
+          actionType: PendingActionType.claimInstitution,
+          targetType: PendingActionTargetType.institution,
+          targetId: 'institution-claim-1',
+          targetLabel: 'Synthetic Museum',
+          returnRoute: '/main',
+          sourceScreen: 'institution_detail',
+        )!,
+        PendingActionIntent.create(
+          actionType: PendingActionType.claimMarker,
+          targetType: PendingActionTargetType.marker,
+          targetId: 'marker-claim-1',
+          markerId: 'marker-claim-1',
+          targetLabel: 'Blue Door',
+          returnRoute: '/map',
+          sourceScreen: 'map_marker_claim',
+        )!,
+        PendingActionIntent.create(
+          actionType: PendingActionType.addMarker,
+          targetType: PendingActionTargetType.marker,
+          targetId: 'new-marker-46.050000-14.500000',
+          targetLabel: 'Add map marker',
+          returnRoute: '/map',
+          sourceScreen: 'map_add_marker',
+          returnArguments: const <String, String>{
+            'lat': '46.050000',
+            'lng': '14.500000',
+          },
+        )!,
+      ];
+
+      for (final intent in intents) {
+        final decoded = PendingActionIntent.decode(intent.encode())!;
+        expect(decoded.actionType, intent.actionType);
+        expect(decoded.targetType, intent.targetType);
+        expect(decoded.targetId, intent.targetId);
+        expect(decoded.markerId, intent.markerId);
+        expect(decoded.returnArguments, intent.returnArguments);
+        expect(decoded.actionType.requiresCrossTabClaim, isTrue);
+      }
+    });
+
     test('round-trips through storage', () {
       final intent = PendingActionIntent.create(
         actionType: PendingActionType.follow,
@@ -201,6 +297,37 @@ void main() {
       expect(decoded.markerId, 'marker-3');
       expect(decoded.sessionId, 'session-1');
       expect(decoded.returnArguments['tab'], 'about');
+    });
+
+    test('preserves the account-bound start of the extended retention window',
+        () {
+      final boundAt = DateTime.utc(2026, 12, 24, 12);
+      final intent = _intent(createdAt: DateTime.utc(2026, 12, 23)).copyWith(
+        capturedByUserId: 'owner-a',
+        accountBoundAtUtc: boundAt,
+      );
+
+      final decoded = PendingActionIntent.decode(intent.encode())!;
+
+      expect(decoded.capturedByUserId, 'owner-a');
+      expect(decoded.accountBoundAtUtc, boundAt);
+      expect(decoded.isExpiredAt(DateTime.utc(2027, 1, 22)), isFalse);
+      expect(decoded.isExpiredAt(DateTime.utc(2027, 1, 24)), isTrue);
+    });
+
+    test('an unclaimed guest intent expires at 24 hours', () {
+      final capturedAt = DateTime.utc(2026, 12, 24, 12);
+      final intent = _intent(createdAt: capturedAt);
+
+      expect(PendingActionIntent.ttl, const Duration(hours: 24));
+      expect(
+        intent.isExpiredAt(capturedAt.add(const Duration(hours: 23))),
+        isFalse,
+      );
+      expect(
+        intent.isExpiredAt(capturedAt.add(const Duration(hours: 24))),
+        isTrue,
+      );
     });
 
     test('rejects corrupt, unknown or unsafe stored values', () {
@@ -267,34 +394,6 @@ void main() {
     });
   });
 
-  group('expiry', () {
-    test('is live inside the TTL', () {
-      // Comfortably inside the window an email verification round trip needs.
-      final intent = _intent(
-        createdAt: DateTime.now().toUtc().subtract(const Duration(minutes: 30)),
-      );
-      expect(intent.isExpired, isFalse);
-    });
-
-    test('the window is short enough to bound an unattended device', () {
-      // A guest intent has no account to pin it to, so the TTL is its only
-      // bound against a stranger picking the device up later.
-      expect(
-        PendingActionIntent.ttl,
-        lessThanOrEqualTo(const Duration(hours: 4)),
-      );
-    });
-
-    test('expires after the TTL', () {
-      final intent = _intent(
-        createdAt: DateTime.now().toUtc().subtract(
-              PendingActionIntent.ttl + const Duration(minutes: 1),
-            ),
-      );
-      expect(intent.isExpired, isTrue);
-    });
-  });
-
   group('PendingActionService', () {
     const service = PendingActionService();
 
@@ -307,17 +406,47 @@ void main() {
       expect(read!.targetId, 'artwork-1');
     });
 
-    test('drops an expired intent on read instead of returning it', () async {
+    test('keeps the original target context across a restart length delay',
+        () async {
       final stale = _intent(
-        createdAt: DateTime.now().toUtc().subtract(
-              PendingActionIntent.ttl + const Duration(hours: 1),
-            ),
+        createdAt: DateTime.now().toUtc().subtract(const Duration(days: 3)),
+      );
+      final withContext = PendingActionIntent(
+        actionType: stale.actionType,
+        targetType: stale.targetType,
+        targetId: stale.targetId,
+        targetLabel: 'The Dragon Bridge',
+        targetImageUrl: 'https://media.example/dragon.jpg?size=small',
+        returnRoute: stale.returnRoute,
+        returnArguments: const <String, String>{'tab': 'artwork'},
+        sourceScreen: stale.sourceScreen,
+        markerId: 'marker-42',
+        createdAtUtc: stale.createdAtUtc,
+        accountBoundAtUtc:
+            DateTime.now().toUtc().subtract(const Duration(days: 2)),
+        capturedByUserId: 'account-dragon-bridge',
+      );
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        PendingActionService.storageKey,
+        withContext.encode(),
+      );
+
+      final restored = await service.read();
+      expect(restored?.targetLabel, 'The Dragon Bridge');
+      expect(restored?.targetImageUrl, 'https://media.example/dragon.jpg');
+      expect(restored?.returnArguments['tab'], 'artwork');
+      expect(restored?.markerId, 'marker-42');
+    });
+
+    test('clears an unclaimed guest intent after 24 hours', () async {
+      final stale = _intent(
+        createdAt: DateTime.now().toUtc().subtract(const Duration(hours: 25)),
       );
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(PendingActionService.storageKey, stale.encode());
 
       expect(await service.read(), isNull);
-      // ...and the stale value is cleared, not left to be re-read.
       expect(prefs.getString(PendingActionService.storageKey), isNull);
     });
 
@@ -337,7 +466,32 @@ void main() {
       await service.markCompleted(intent);
 
       expect(await service.isCompleted(intent), isTrue);
-      expect(await service.read(), isNull);
+      expect((await service.read())?.status, PendingActionStatus.done);
+    });
+
+    test('email wait survives a fresh service instance', () async {
+      final intent = _intent();
+      await service.save(intent);
+      await service.markWaitingForEmail(intent);
+
+      final restored = await const PendingActionService().read();
+
+      expect(restored?.status, PendingActionStatus.waitingForEmail);
+      expect(restored?.targetId, intent.targetId);
+    });
+
+    test('failed action keeps its action sentence key and safe failure stage',
+        () async {
+      final intent = _intent();
+      await service.save(intent);
+      await service.markFailed(intent, failureStage: 'target_unavailable');
+
+      final restored = await service.read();
+
+      expect(restored?.status, PendingActionStatus.failed);
+      expect(restored?.failureStage, 'target_unavailable');
+      expect(restored?.failureMessageId, 'pendingActionSaveFailed');
+      expect(restored?.targetId, intent.targetId);
     });
 
     test('saving a fresh intent clears a previous completion marker', () async {

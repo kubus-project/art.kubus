@@ -57,6 +57,38 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
   bool _replaceNextAddress = false;
   ShellRouteNavigation? _shellRouteNavigation;
 
+  final List<_PageAddress> _pages = <_PageAddress>[];
+
+  /// A page's own address while it is the page on screen, where it shows more
+  /// than its route names (an open thread in Messages). [restore] is asked
+  /// first when the browser goes to an address, so the page stays as it is.
+  Object claimPageAddress(
+    BuildContext context, {
+    required String? Function() address,
+    required bool Function(Uri uri) restore,
+  }) {
+    final page =
+        _PageAddress(ModalRoute.of(context), context, address, restore);
+    _pages.add(page);
+    return page;
+  }
+
+  void releasePageAddress(Object? token) {
+    if (_pages.remove(token)) notifyListeners();
+  }
+
+  _PageAddress? get _topPage {
+    for (var i = _pages.length - 1; i >= 0; i--) {
+      if (_pages[i].isVisible) return _pages[i];
+    }
+    return null;
+  }
+
+  String? get visiblePageAddress => _topPage?.address();
+
+  /// Whether the page on screen showed [uri] itself.
+  bool restorePageAddress(Uri uri) => _topPage?.restore(uri) ?? false;
+
   /// How the app leaves the page; replaced in tests.
   @visibleForTesting
   Future<void> Function() exitApp = SystemNavigator.pop;
@@ -173,6 +205,10 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
       isShowing: isShowing,
       openedAt: openedAt ?? clock(),
     );
+    final entry = _entry;
+    if (entry != null && entry.matches(type, claim.entityId)) {
+      entry.route = claim.route ?? entry.route;
+    }
     // The visitor is now looking at a different entity while the entry they
     // arrived on was never shown (it failed to resolve, or needs a sign-in):
     // that entry can no longer pin its address.
@@ -214,6 +250,11 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
   /// Re-evaluates claims after a visibility input outside the route stack
   /// (for example a map selection) changed.
   void visibilityChanged() => notifyListeners();
+
+  /// Tells that a page, dialog or sheet came or went. Kept apart from this
+  /// notifier's own listeners: the address follows those, and a sheet over a
+  /// shared record must never move the address.
+  final RouteStackSignal routeStack = RouteStackSignal();
 
   /// Records a desktop-shell navigation direction for the URL observer.
   void recordShellRouteNavigation(ShellRouteNavigation navigation) {
@@ -324,6 +365,84 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
         entry.matches(claim.type, claim.entityId);
   }
 
+  /// Whether the named route for the exact public entry is the current route,
+  /// including the short interval before its entity screen has claimed it.
+  bool get entryRouteIsTop {
+    final entry = _entry;
+    final route = entry?.route;
+    return entry != null &&
+        !_exitAttempted &&
+        route != null &&
+        route.isCurrent &&
+        route.settings.name == entry.browserRoute;
+  }
+
+  /// Whether the original public entry route still exists anywhere in the
+  /// Navigator, including while another page, sheet or dialog covers it.
+  bool get entryRouteIsActive {
+    final entry = _entry;
+    final route = entry?.route;
+    return entry != null &&
+        route != null &&
+        route.isActive &&
+        route.settings.name == entry.browserRoute;
+  }
+
+  /// Whether a deferred resize handoff may resume after a cover leaves.
+  bool shouldResumeDesktopHandoff({
+    required bool waitingForTop,
+    required bool isDesktopLayout,
+    required bool addressStillNamesEntry,
+  }) =>
+      waitingForTop &&
+      isDesktopLayout &&
+      addressStillNamesEntry &&
+      entryRouteIsTop;
+
+  /// Associates the named Navigator route before its entity screen builds.
+  void trackEntryRoute(Route<dynamic> route) {
+    final entry = _entry;
+    if (entry != null && route.settings.name == entry.browserRoute) {
+      entry.route = route;
+    }
+  }
+
+  /// Removes the exact named route that currently presents the public entry,
+  /// keeping the entry pending so the desktop shell can claim its address
+  /// while it opens the same record inside the shell.
+  bool removeTopEntryRoute({
+    required ShareEntityType type,
+    required String entityId,
+    required String entryPath,
+    required bool addressStillNamesEntry,
+  }) {
+    final entry = _entry;
+    final claim = _topVisibleClaim;
+    if (entry != null &&
+        claim != null &&
+        !entry.matches(claim.type, claim.entityId)) {
+      return false;
+    }
+    final route = claim?.route ?? entry?.route;
+    if (entry == null ||
+        route is! PageRoute<dynamic> ||
+        !route.isCurrent ||
+        route.settings.name != entry.browserRoute ||
+        route.navigator == null ||
+        !entry.matches(type, entityId.trim()) ||
+        (claim != null && !entry.matches(claim.type, claim.entityId)) ||
+        Uri.tryParse(entry.browserRoute)?.path != entryPath ||
+        !addressStillNamesEntry) {
+      return false;
+    }
+
+    // Keep the entry alive while this route releases its claim. The desktop
+    // screen will claim it after the shell dispatch below.
+    _entryWasClaimed = false;
+    route.navigator!.removeRoute(route);
+    return true;
+  }
+
   /// Account gates a public entry can hand off to before its shell appears
   /// (AppInitializer's sign-in redirect for an account-only entity).
   static const Set<String> _accountGatePaths = <String>{
@@ -410,6 +529,7 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
   void resetForTest() {
     clock = DateTime.now;
     _claims.clear();
+    _pages.clear();
     _entry = null;
     _shellReturn = null;
     _startupBrowserRoute = null;
@@ -422,16 +542,33 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
   }
 }
 
+/// See [PublicEntryNavigation.routeStack].
+class RouteStackSignal extends ChangeNotifier {
+  void changed() => notifyListeners();
+}
+
 class _Entry {
-  const _Entry(this.type, this.entityId, this.browserRoute, this.shellRoute);
+  _Entry(this.type, this.entityId, this.browserRoute, this.shellRoute);
 
   final ShareEntityType type;
   final String entityId;
   final String browserRoute;
   final String shellRoute;
+  Route<dynamic>? route;
 
   bool matches(ShareEntityType candidateType, String candidateId) =>
       candidateType == type && candidateId == entityId;
+}
+
+class _PageAddress {
+  _PageAddress(this.route, this.element, this.address, this.restore);
+
+  final ModalRoute<dynamic>? route;
+  final BuildContext element;
+  final String? Function() address;
+  final bool Function(Uri uri) restore;
+
+  bool get isVisible => element.mounted && (route?.isCurrent ?? true);
 }
 
 class _EntityClaim {

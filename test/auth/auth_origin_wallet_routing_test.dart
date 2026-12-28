@@ -32,7 +32,8 @@ void main() {
     expect(result.onboardingStepId, isNull);
   });
 
-  test('new wallet user stops at the account with wallet origin', () async {
+  test('new wallet account starts the introduction with wallet origin',
+      () async {
     final prefs = await SharedPreferences.getInstance();
     final result = await const AuthRedirectController().resolvePostAuthRedirect(
       prefs: prefs,
@@ -47,9 +48,10 @@ void main() {
       userId: 'user-wallet-2',
     );
 
-    expect(result.state, PostAuthRouteState.ready);
-    expect(result.routeName, '/main');
-    expect(result.onboardingStepId, isNull);
+    expect(result.state, PostAuthRouteState.onboardingRequired);
+    expect(result.routeName, '/onboarding');
+    expect(result.onboardingStepId, 'welcome');
+    expect(result.isNewAccountJourney, isTrue);
   });
 
   test('wallet auth with redirect route honored', () async {

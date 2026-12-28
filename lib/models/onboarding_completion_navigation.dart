@@ -26,3 +26,21 @@ enum OnboardingCompletionNavigation {
     return OnboardingCompletionNavigation.replaceWithDestination;
   }
 }
+
+/// Outcome of the only operation that marks an introduction complete.
+class OnboardingFinishResult {
+  const OnboardingFinishResult.completed()
+      : didComplete = true,
+        failure = null;
+
+  const OnboardingFinishResult.failed(this.failure) : didComplete = false;
+
+  final bool didComplete;
+  final OnboardingFinishFailure? failure;
+}
+
+enum OnboardingFinishFailure {
+  alreadyFinishing,
+  profileSaveFailed,
+  sessionRestoreFailed,
+}

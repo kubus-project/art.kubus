@@ -23,6 +23,18 @@ abstract final class AccountIdentity {
 
   /// Device-level records kept per account. The unscoped keys are the legacy
   /// form; unowned legacy records are discarded without attributing them.
+  static const _historyKey = 'artwork_view_history_v1';
+  static const _guestHistoryKey = '$_historyKey.guest.local';
+
+  // Keep the guest list outside the account namespace. Legacy entries
+  // contain only artwork, marker and time, so no owner can be established.
+  static String get viewHistoryKey {
+    if (_accountKey.isEmpty) return _guestHistoryKey;
+    // Keep distinct ids distinct, including dots in the guest suffix.
+    final id = Uri.encodeComponent(_accountKey).replaceAll('.', '%2E');
+    return '$_historyKey.$id';
+  }
+
   static const String blockedWalletsKey = 'blocked_wallets_v1';
   static const String reportedPostsKey = 'reported_posts';
 
@@ -30,7 +42,7 @@ abstract final class AccountIdentity {
   /// account must not leave behind for the next one on this device.
   static const List<String> _purgedKeys = <String>[
     // Artwork view history: what the previous account browsed.
-    'artwork_view_history_v1',
+    _historyKey,
     blockedWalletsKey,
     reportedPostsKey,
     // Unowned pre-account history is discarded, never adopted by a new user.
@@ -43,8 +55,10 @@ abstract final class AccountIdentity {
     'institution_events_v1',
   ];
 
-  /// Key prefixes purged the same way, for per-event registration records.
+  /// History and per-event registration records. The guest history survives
+  /// sign-out and is purged only on a direct account switch.
   static const List<String> _purgedKeyPrefixes = <String>[
+    '$_historyKey.',
     'event_registrations_v1_',
   ];
 
@@ -126,6 +140,7 @@ abstract final class AccountIdentity {
       final prefs = await SharedPreferences.getInstance();
       var complete = true;
       for (final key in const [
+        _historyKey,
         blockedWalletsKey,
         reportedPostsKey,
         'user_action_history',
@@ -168,9 +183,9 @@ abstract final class AccountIdentity {
 
   /// Announces an identity change. Listeners run now; the returned future
   /// completes once the device-level account keys are purged.
-  static Future<void> notifyChanged() async {
+  static Future<void> notifyChanged({bool accountSwitch = false}) async {
     notifyListenersChanged();
-    await purgeChangedAccount();
+    await purgeChangedAccount(accountSwitch: accountSwitch);
   }
 
   /// Invalidates providers synchronously without beginning asynchronous cache
@@ -191,7 +206,7 @@ abstract final class AccountIdentity {
   /// Purges device-level account data after identity listeners have been
   /// notified. Callers can serialize this phase after any in-flight local
   /// account commit.
-  static Future<void> purgeChangedAccount() async {
+  static Future<void> purgeChangedAccount({bool accountSwitch = false}) async {
     final cacheCleanup = AccountCacheStore.purge();
     await cacheCleanup;
     try {
@@ -200,6 +215,9 @@ abstract final class AccountIdentity {
         await prefs.remove(key);
       }
       for (final key in prefs.getKeys().toList(growable: false)) {
+        if (key == _guestHistoryKey && !accountSwitch) continue;
+        // A held purge can run after the next account wrote its own list.
+        if (_accountKey.isNotEmpty && key == viewHistoryKey) continue;
         if (_purgedKeyPrefixes.any(key.startsWith)) {
           await prefs.remove(key);
         }

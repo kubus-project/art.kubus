@@ -48,5 +48,22 @@ void main() {
       expect(identity.username, isNull);
       expect(identity.handle, isNull);
     });
+
+    test('hides provisional user identifiers as handles', () {
+      final identity = UserIdentityDisplayUtils.fromProfileMap({
+        'displayName': 'New member',
+        'username': 'user_9f3a2b',
+      });
+      expect(identity.handle, isNull);
+    });
+
+    test('hides wallet addresses as handles', () {
+      const wallet = '0x742d35Cc6634C0532925a3b844Bc9e7595f88941';
+      final identity = UserIdentityDisplayUtils.fromProfileMap({
+        'displayName': 'Member',
+        'username': wallet,
+      });
+      expect(identity.handle, isNull);
+    });
   });
 }

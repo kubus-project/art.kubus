@@ -1,492 +1,306 @@
-import 'package:art_kubus/screens/desktop/desktop_shell.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
-import 'package:art_kubus/utils/kubus_color_roles.dart';
-import 'package:art_kubus/providers/themeprovider.dart';
-import 'package:art_kubus/utils/keyboard_inset_resolver.dart';
-import 'package:art_kubus/widgets/app_logo.dart';
-import 'package:art_kubus/widgets/auth/auth_atmosphere.dart';
-import 'package:art_kubus/widgets/auth_entry_controls.dart';
-import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
-import 'package:art_kubus/widgets/common/keyboard_inset_padding.dart';
-import 'package:flutter/material.dart';
+import 'dart:math' as math;
 
-class AuthEntryShell extends StatelessWidget {
+import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
+import 'package:art_kubus/utils/keyboard_inset_resolver.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/auth_entry_controls.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/widgets/navigation/kubus_page.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+
+/// The one frame of account entry (sign-in, register, verify, forgot, reset,
+/// secure account): the family page on flat ground, one heading, one Back, and
+/// one column of at most [formWidth] holding the form.
+/// The one drawing beside a desktop form, fixed for each page.
+enum AuthDrawing { frames, bunting, work1, work2, work3 }
+
+class AuthEntryShell extends StatefulWidget {
   const AuthEntryShell({
     super.key,
     required this.title,
-    required this.subtitle,
     required this.form,
-    required this.heroIcon,
-    this.highlights = const <String>[],
-    this.topAction,
-    this.footer,
-    this.eyebrow,
-    this.allowMobilePageScroll = true,
+    required this.onBack,
+    this.lead,
+    this.footer = const <Widget>[],
+    this.drawing = AuthDrawing.frames,
+    this.controls = true,
+    this.announceLead = false,
+    this.backHeld = false,
   });
 
+  /// A request is out: Back stands, greyed, and does nothing.
+  final bool backHeld;
+
+  /// True when the lead is news: it is said aloud as it arrives.
+  final bool announceLead;
+
+  final AuthDrawing drawing;
+
+  static const double formWidth = 400;
+
+  /// The desktop page stops widening here and stands in the middle.
+  static const double desktopWidth = 1440;
+
+  /// The plain word; the family title adds the stop.
   final String title;
-  final String subtitle;
+
+  /// What happens next, in one or two sentences. Put away while the keyboard
+  /// is up, so the first field stays above it.
+  final String? lead;
   final Widget form;
-  final IconData heroIcon;
-  final List<String> highlights;
-  final Widget? topAction;
-  final Widget? footer;
-  final String? eyebrow;
-  final bool allowMobilePageScroll;
+  final VoidCallback? onBack;
+
+  /// Language and theme, top right.
+  final bool controls;
+
+  /// The ways elsewhere, under the form.
+  final List<Widget> footer;
+
+  /// Back for a page that may be the first one in its window (an emailed
+  /// link, a typed address): the page below, else [otherwise].
+  static void back(BuildContext context, VoidCallback otherwise) {
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+    } else {
+      otherwise();
+    }
+  }
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDesktop = DesktopBreakpoints.isDesktop(context);
-    final keyboardVisible =
-        !isDesktop && KeyboardInsetResolver.isKeyboardVisible(context);
-    final shellTheme = theme.copyWith(
-      textButtonTheme: TextButtonThemeData(
-        // Keeps the family focus side that the app theme gives text buttons.
-        style: ThemeProvider.keyboardFocusTextButtonStyle(
-          KubusColorRoles.of(context).focus,
-        ).merge(
-          TextButton.styleFrom(
-            foregroundColor: theme.colorScheme.onSurface,
-            textStyle: theme.textTheme.labelLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ),
-    );
+  State<AuthEntryShell> createState() => _AuthEntryShellState();
+}
 
-    // Account entry is an entry state and a focused transitional context: one
-    // of the few places the product earns an atmospheric ground. It is the
-    // same restrained field the whole auth family uses, so Sign in and
-    // Register cannot drift from Forgot/Reset/Verify. The form surface and
-    // type still carry the hierarchy.
-    return AuthAtmosphere(
-      child: Theme(
-        data: shellTheme,
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          resizeToAvoidBottomInset: false,
-          body: SafeArea(
-            child: KeyboardInsetPadding(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final compactSurface = !isDesktop &&
-                      (constraints.maxWidth < 430 ||
-                          keyboardVisible ||
-                          constraints.maxHeight < 700);
+class _AuthEntryShellState extends State<AuthEntryShell> {
+  // The column changes parents at 1024 and must keep what it is doing.
+  final _column = GlobalKey();
 
-                  return Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: isDesktop ? KubusSpacing.xl : KubusSpacing.md,
-                      vertical: isDesktop
-                          ? KubusSpacing.lg
-                          : (compactSurface
-                              ? KubusSpacing.sm
-                              : KubusSpacing.md),
-                    ),
-                    child: Align(
-                      alignment: Alignment.center,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1180),
-                        child: Column(
-                          children: [
-                            _ShellTopBar(
-                              compact: compactSurface,
-                              title: title,
-                              action: topAction,
-                            ),
-                            SizedBox(
-                              height:
-                                  isDesktop ? KubusSpacing.xl : KubusSpacing.md,
-                            ),
-                            Expanded(
-                              child: isDesktop
-                                  ? Center(
-                                      child: ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          maxWidth: 1120,
-                                        ),
-                                        child: Row(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Expanded(
-                                              child: _HeroColumn(
-                                                title: title,
-                                                subtitle: subtitle,
-                                                eyebrow: eyebrow,
-                                                highlights: highlights,
-                                                heroIcon: heroIcon,
-                                                compact: compactSurface,
-                                              ),
-                                            ),
-                                            const SizedBox(
-                                                width: KubusSpacing.xl),
-                                            SizedBox(
-                                              width: 440,
-                                              child: _FormSurface(
-                                                footer: footer,
-                                                compact: compactSurface,
-                                                child: form,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    )
-                                  : Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        Expanded(
-                                          child: Center(
-                                            child: allowMobilePageScroll
-                                                ? SingleChildScrollView(
-                                                    padding: EdgeInsets.only(
-                                                      bottom: keyboardVisible
-                                                          ? KubusSpacing.sm
-                                                          : 0,
-                                                    ),
-                                                    child: ConstrainedBox(
-                                                      constraints:
-                                                          const BoxConstraints(
-                                                        maxWidth: 560,
-                                                      ),
-                                                      child: Column(
-                                                        mainAxisSize:
-                                                            MainAxisSize.min,
-                                                        crossAxisAlignment:
-                                                            CrossAxisAlignment
-                                                                .stretch,
-                                                        children: [
-                                                          if (!keyboardVisible) ...[
-                                                            Text(
-                                                              subtitle,
-                                                              style: theme
-                                                                  .textTheme
-                                                                  .bodyMedium
-                                                                  ?.copyWith(
-                                                                color: theme
-                                                                    .colorScheme
-                                                                    .onSurface
-                                                                    .withValues(
-                                                                        alpha:
-                                                                            0.72),
-                                                                height: 1.45,
-                                                              ),
-                                                            ),
-                                                            const SizedBox(
-                                                              height:
-                                                                  KubusSpacing
-                                                                      .md,
-                                                            ),
-                                                          ],
-                                                          _FormSurface(
-                                                            footer:
-                                                                keyboardVisible
-                                                                    ? null
-                                                                    : footer,
-                                                            compact:
-                                                                compactSurface,
-                                                            child: form,
-                                                          ),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                  )
-                                                : ConstrainedBox(
-                                                    constraints:
-                                                        const BoxConstraints(
-                                                      maxWidth: 560,
-                                                    ),
-                                                    child: LayoutBuilder(
-                                                      builder: (context,
-                                                          mobileConstraints) {
-                                                        final contentWidth =
-                                                            mobileConstraints
-                                                                        .maxWidth <
-                                                                    560
-                                                                ? mobileConstraints
-                                                                    .maxWidth
-                                                                : 560.0;
-                                                        return FittedBox(
-                                                          fit: BoxFit.scaleDown,
-                                                          alignment: Alignment
-                                                              .topCenter,
-                                                          child: SizedBox(
-                                                            width: contentWidth,
-                                                            child: Column(
-                                                              mainAxisSize:
-                                                                  MainAxisSize
-                                                                      .min,
-                                                              crossAxisAlignment:
-                                                                  CrossAxisAlignment
-                                                                      .stretch,
-                                                              children: [
-                                                                if (!keyboardVisible) ...[
-                                                                  Text(
-                                                                    subtitle,
-                                                                    style: theme
-                                                                        .textTheme
-                                                                        .bodyMedium
-                                                                        ?.copyWith(
-                                                                      color: theme
-                                                                          .colorScheme
-                                                                          .onSurface
-                                                                          .withValues(
-                                                                              alpha: 0.72),
-                                                                      height:
-                                                                          1.45,
-                                                                    ),
-                                                                  ),
-                                                                  const SizedBox(
-                                                                    height:
-                                                                        KubusSpacing
-                                                                            .md,
-                                                                  ),
-                                                                ],
-                                                                _FormSurface(
-                                                                  footer:
-                                                                      keyboardVisible
-                                                                          ? null
-                                                                          : footer,
-                                                                  compact:
-                                                                      compactSurface,
-                                                                  child: form,
-                                                                ),
-                                                              ],
-                                                            ),
-                                                          ),
-                                                        );
-                                                      },
-                                                    ),
-                                                  ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                            ),
-                          ],
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) {
+          final grid = KubusGrid.forWidth(constraints.maxWidth);
+          return grid.isDesktop
+              ? _desktop(
+                  context,
+                  KubusGrid.forWidth(math.min(
+                      constraints.maxWidth, AuthEntryShell.desktopWidth)),
+                  math.max(KubusSpace.s144, (constraints.maxHeight - 720) / 2),
+                )
+              : KubusPage(
+                  title: widget.title,
+                  place: KubusPlace.home,
+                  island: false,
+                  onBack: widget.onBack,
+                  showBack: widget.onBack != null,
+                  backHeld: widget.backHeld,
+                  actions: widget.controls ? const AuthEntryControls() : null,
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Align(
+                        alignment: AlignmentDirectional.topStart,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                              maxWidth: AuthEntryShell.formWidth),
+                          child: _content(context, desktop: false),
                         ),
                       ),
                     ),
-                  );
-                },
+                  ],
+                );
+        },
+      );
+
+  /// Title in columns 1 to 4, the form in 5 to 8, one drawing in 9 to 12.
+  Widget _desktop(BuildContext context, KubusGrid grid, double top) {
+    final colors = KubusFamilyColors.of(context);
+    // One rule for every word: its stop, the high end, stands on the middle of
+    // the reading column's first line, so the word rises into the sentence.
+    final lede = KubusFamilyType.of(context).lede;
+    final line =
+        MediaQuery.textScalerOf(context).scale(lede.fontSize!) * lede.height!;
+    final ramp = KubusSquareTitle.rampOf(
+      context,
+      widget.title,
+      slant: KubusSlant.rising,
+      room: grid.span(4),
+      square: 13,
+    );
+    final lift =
+        ramp == null ? 0.0 : line / 2 - ramp.overshoot - ramp.stopMiddle;
+    return Scaffold(
+      backgroundColor: colors.ground,
+      body: SafeArea(
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.only(top: top, bottom: KubusSpace.s55),
+                child: Center(
+                    child: SizedBox(
+                  width: grid.width,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: grid.gutter),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: grid.span(4),
+                          child: Transform.translate(
+                            offset: Offset(0, lift),
+                            child: KubusSquareTitle(
+                              title: widget.title,
+                              square: 13,
+                              maxWidth: grid.span(4),
+                            ),
+                          ),
+                        ),
+                        SizedBox(width: grid.gap),
+                        SizedBox(
+                          width: grid.span(4),
+                          child: _content(context, desktop: true),
+                        ),
+                        SizedBox(width: grid.gap),
+                        SizedBox(
+                          width: grid.span(4),
+                          height: 610,
+                          child: _Drawing(widget.drawing),
+                        ),
+                      ],
+                    ),
+                  ),
+                )),
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ShellTopBar extends StatelessWidget {
-  const _ShellTopBar({
-    required this.compact,
-    required this.title,
-    this.action,
-  });
-
-  final bool compact;
-  final String title;
-  final Widget? action;
-
-  @override
-  Widget build(BuildContext context) {
-    final controls = AuthEntryControls(compact: compact);
-
-    if (compact) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          KubusFamilyBrandText(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurface,
-                  fontWeight: FontWeight.w800,
-                  height: 1.05,
+            if (widget.onBack != null)
+              PositionedDirectional(
+                start: grid.gutter - KubusSpace.s13,
+                top: KubusSpace.s21,
+                child: IconButton(
+                  key: const Key('page_back'),
+                  tooltip: AppLocalizations.of(context)!.commonBack,
+                  onPressed: widget.backHeld ? null : widget.onBack,
+                  icon: KubusIcon(KubusGlyph.back,
+                      color: widget.backHeld ? colors.secondary : colors.ink),
                 ),
-          ),
-          const SizedBox(height: KubusSpacing.xs),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (action != null) ...[
-                Flexible(child: action!),
-                const SizedBox(width: KubusSpacing.xs),
-              ],
-              controls,
-            ],
-          ),
-        ],
-      );
-    }
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const AppLogo(width: 42, height: 42),
-        const SizedBox(width: KubusSpacing.md),
-        Expanded(
-          child: Wrap(
-            alignment: WrapAlignment.end,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: KubusSpacing.sm,
-            runSpacing: KubusSpacing.sm,
-            children: [
-              if (action != null) action!,
-              controls,
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _HeroColumn extends StatelessWidget {
-  const _HeroColumn({
-    required this.title,
-    required this.subtitle,
-    required this.highlights,
-    required this.heroIcon,
-    this.eyebrow,
-    this.compact = false,
-  });
-
-  final String title;
-  final String subtitle;
-  final List<String> highlights;
-  final IconData heroIcon;
-  final String? eyebrow;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final roles = KubusColorRoles.of(context);
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if ((eyebrow ?? '').trim().isNotEmpty) ...[
-          Text(
-            eyebrow!.toUpperCase(),
-            style: KubusTextStyles.structuralLabel.copyWith(
-              color: roles.foregroundMuted,
-              letterSpacing: 0.8,
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.sm),
-        ],
-        Semantics(
-          header: true,
-          child: KubusFamilyBrandText(
-            title,
-            softWrap: true,
-            style: (compact
-                    ? theme.textTheme.headlineMedium
-                    : theme.textTheme.displaySmall)
-                ?.copyWith(
-              color: roles.foreground,
-              fontWeight: FontWeight.w800,
-              height: 1.05,
-            ),
-          ),
-        ),
-        const SizedBox(height: KubusSpacing.md),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: Text(
-            subtitle,
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: roles.foregroundMuted,
-              height: 1.5,
-            ),
-          ),
-        ),
-        if (highlights.isNotEmpty) ...[
-          SizedBox(height: compact ? KubusSpacing.lg : KubusSpacing.xl),
-          for (final highlight in highlights) _HighlightChip(label: highlight),
-        ],
-      ],
-    );
-  }
-}
-
-/// A plain reassurance line (check + text); not a pill or a button.
-class _HighlightChip extends StatelessWidget {
-  const _HighlightChip({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Icon(Icons.check, size: 18, color: roles.success),
-          ),
-          const SizedBox(width: KubusSpacing.sm),
-          Flexible(
-            child: Text(
-              label,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: roles.foreground,
-                  ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _FormSurface extends StatelessWidget {
-  const _FormSurface({
-    required this.child,
-    this.footer,
-    this.compact = false,
-  });
-
-  final Widget child;
-  final Widget? footer;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: roles.surfaceRaised,
-        borderRadius: BorderRadius.circular(KubusRadius.sheet),
-        border: Border.all(color: roles.rule, width: KubusSizes.hairline),
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(compact ? KubusSpacing.md : KubusSpacing.lg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            child,
-            if (footer != null) ...[
-              SizedBox(height: compact ? KubusSpacing.sm : KubusSpacing.lg),
-              footer!,
-            ],
+              ),
+            if (widget.controls)
+              PositionedDirectional(
+                end: grid.gutter,
+                top: KubusSpace.s21,
+                child: const AuthEntryControls(),
+              ),
           ],
         ),
       ),
     );
+  }
+
+  Widget _content(BuildContext context, {required bool desktop}) {
+    final keyboard = KeyboardInsetResolver.isKeyboardVisible(context);
+    final type = KubusFamilyType.of(context);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final theme = Theme.of(context);
+    final muted = TextStyle(color: KubusFamilyColors.of(context).secondary);
+    // Words in a link start on the column's edge; the target stays 44.
+    final links = TextButton.styleFrom(
+      padding: EdgeInsets.zero,
+      minimumSize: const Size(48, 48),
+      alignment: AlignmentDirectional.centerStart,
+    ).merge(theme.textButtonTheme.style).copyWith(
+          foregroundColor:
+              authTextActionStyle(context, text: type.link).foregroundColor,
+          textStyle: authTextActionStyle(context, text: type.link).textStyle,
+        );
+    // Nothing under 15 px: a floating label is drawn at three quarters.
+    final flat = theme.copyWith(
+      textTheme: theme.textTheme.copyWith(
+        bodyLarge: theme.textTheme.bodyLarge?.copyWith(fontSize: 17),
+      ),
+      inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+        labelStyle: muted.copyWith(fontSize: 17),
+        floatingLabelStyle: muted.copyWith(fontSize: 20),
+        helperStyle: muted.copyWith(fontSize: 15),
+        errorStyle: TextStyle(fontSize: 15, color: theme.colorScheme.error),
+        errorMaxLines: 3,
+      ),
+      textButtonTheme: TextButtonThemeData(style: links),
+    );
+    final column = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if ((widget.lead ?? '').isNotEmpty && !keyboard) ...[
+          Semantics(
+            liveRegion: widget.announceLead,
+            child: KubusFamilyBrandText(widget.lead!,
+                style: desktop ? type.lede : type.body),
+          ),
+          const SizedBox(height: KubusSpace.s21),
+        ],
+        // Keyed: it stays the same form when its neighbours leave for the
+        // keyboard.
+        KeyedSubtree(
+          key: const ValueKey('auth_entry_form'),
+          child: widget.form,
+        ),
+        if (widget.footer.isNotEmpty && !keyboard) ...[
+          const SizedBox(height: KubusSpace.s34),
+          for (final item in widget.footer)
+            Align(alignment: AlignmentDirectional.centerStart, child: item),
+        ],
+      ],
+    );
+
+    return Theme(
+      key: _column,
+      data: flat,
+      // Arriving content rises once; with reduced motion it is there.
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: reduceMotion ? 0 : 1, end: 0),
+        duration:
+            reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        builder: (context, t, child) => Transform.translate(
+          offset: Offset(0, t * KubusSpace.s8),
+          child: child,
+        ),
+        child: column,
+      ),
+    );
+  }
+}
+
+class _Drawing extends StatelessWidget {
+  const _Drawing(this.drawing);
+
+  final AuthDrawing drawing;
+
+  @override
+  Widget build(BuildContext context) {
+    final work = switch (drawing) {
+      AuthDrawing.frames => null,
+      AuthDrawing.bunting => null,
+      AuthDrawing.work1 => 1,
+      AuthDrawing.work2 => 2,
+      AuthDrawing.work3 => 3,
+    };
+    if (work == null) {
+      return ProgrammeCoverFallback(
+        kind: drawing == AuthDrawing.bunting
+            ? ProgrammeCoverKind.event
+            : ProgrammeCoverKind.exhibition,
+        wide: true,
+      );
+    }
+    final theme =
+        Theme.of(context).brightness == Brightness.dark ? 'dark' : 'light';
+    final asset = 'assets/programme_covers/artwork-$work-gallery-$theme.svg';
+    return SvgPicture.asset(asset,
+        key: ValueKey(asset), excludeFromSemantics: true, fit: BoxFit.contain);
   }
 }

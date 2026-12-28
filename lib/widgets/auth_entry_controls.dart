@@ -1,26 +1,83 @@
 import 'dart:async';
 
+import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/locale_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
-import 'package:art_kubus/utils/kubus_color_roles.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-class AuthEntryControls extends StatelessWidget {
-  const AuthEntryControls({
-    super.key,
-    this.compact = false,
+class AuthEmailSignInAlternatives {
+  const AuthEmailSignInAlternatives({
+    required this.googleEnabled,
+    required this.walletEnabled,
   });
 
-  final bool compact;
+  factory AuthEmailSignInAlternatives.fromConfig() {
+    return AuthEmailSignInAlternatives(
+      googleEnabled: AppConfig.enableGoogleAuth,
+      walletEnabled: AppConfig.allowsDestination(AppDestination.wallet) &&
+          AppConfig.enableWalletConnect,
+    );
+  }
+
+  final bool googleEnabled;
+  final bool walletEnabled;
+
+  String refusedEmailSignInMessage(AppLocalizations l10n) {
+    if (googleEnabled && walletEnabled) {
+      return l10n.authEmailSignInMismatchWithWallet;
+    }
+    if (googleEnabled) return l10n.authEmailSignInMismatchWithGoogle;
+    if (walletEnabled) return l10n.authEmailSignInMismatchWithWalletOnly;
+    return l10n.authEmailSignInMismatch;
+  }
+}
+
+/// R64 for the pages that set their own text button theme: a text that does
+/// something is blue and underlined; off, it is secondary without a line.
+/// [color] is for words that stand on a picture or a gradient, where blue
+/// cannot be read; they keep the line.
+ButtonStyle authTextActionStyle(
+  BuildContext context, {
+  required TextStyle? text,
+  Color? color,
+}) {
+  final colors = KubusFamilyColors.of(context);
+  return ButtonStyle(
+    foregroundColor: WidgetStateProperty.resolveWith(
+      (states) => states.contains(WidgetState.disabled)
+          ? (color ?? colors.secondary)
+          : (color ?? colors.active),
+    ),
+    textStyle: WidgetStateProperty.resolveWith((states) {
+      final off = states.contains(WidgetState.disabled);
+      return text?.copyWith(
+        decoration: off ? TextDecoration.none : TextDecoration.underline,
+      );
+    }),
+  );
+}
+
+class AuthEntryControls extends StatelessWidget {
+  const AuthEntryControls({super.key, this.compact});
+
+  /// Icons without their words; below desktop when not said.
+  final bool? compact;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final themeProvider = context.watch<ThemeProvider>();
-    final localeProvider = context.watch<LocaleProvider>();
+    final compact = this.compact ?? !KubusGrid.of(context).isDesktop;
+    final themeProvider = context.watch<ThemeProvider?>();
+    final localeProvider = context.watch<LocaleProvider?>();
+    // A host that cannot change either has no controls to offer.
+    if (themeProvider == null || localeProvider == null) {
+      return const SizedBox.shrink();
+    }
     final controls = <Widget>[
       PopupMenuButton<String>(
         tooltip: l10n.settingsLanguageTitle,
@@ -44,8 +101,9 @@ class AuthEntryControls extends StatelessWidget {
           ),
         ],
         child: _AuthEntryControlChip(
-          icon: Icons.language,
-          label: localeProvider.languageCode.toUpperCase(),
+          glyph: KubusGlyph.globe,
+          // The language on the page, however it was chosen.
+          label: Localizations.localeOf(context).languageCode.toUpperCase(),
           compact: compact,
         ),
       ),
@@ -78,34 +136,16 @@ class AuthEntryControls extends StatelessWidget {
           ),
         ],
         child: _AuthEntryControlChip(
-          icon: _themeIcon(),
+          glyph: KubusGlyph.dark,
           label: _themeLabel(l10n, themeProvider.themeMode),
           compact: compact,
         ),
       ),
     ];
 
-    if (compact) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          controls[0],
-          const SizedBox(width: 2),
-          controls[1],
-        ],
-      );
-    }
-
-    return Wrap(
-      spacing: KubusSpacing.sm,
-      runSpacing: KubusSpacing.sm,
-      alignment: WrapAlignment.end,
-      children: controls,
-    );
-  }
-
-  static IconData _themeIcon() {
-    return Icons.brightness_6_outlined;
+    return compact
+        ? Row(mainAxisSize: MainAxisSize.min, children: controls)
+        : Wrap(spacing: KubusSpace.s8, children: controls);
   }
 
   static String _themeLabel(AppLocalizations l10n, ThemeMode mode) {
@@ -122,65 +162,34 @@ class AuthEntryControls extends StatelessWidget {
 
 class _AuthEntryControlChip extends StatelessWidget {
   const _AuthEntryControlChip({
-    required this.icon,
+    required this.glyph,
     required this.label,
     required this.compact,
   });
 
-  final IconData icon;
+  final KubusGlyph glyph;
   final String label;
   final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final roles = KubusColorRoles.of(context);
-    final iconColor = roles.foreground;
+    final colors = KubusFamilyColors.of(context);
 
-    // Flat control with a hairline and a 44 px target; no glass or shadow.
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: roles.surface,
-        borderRadius: BorderRadius.circular(KubusRadius.control + 2),
-        border: Border.all(color: roles.rule, width: KubusSizes.hairline),
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: compact ? 12 : 14,
-            vertical: compact ? 12 : 10,
-          ),
-          child: compact
-              ? Icon(
-                  icon,
-                  size: 20,
-                  color: iconColor,
-                )
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      icon,
-                      size: 18,
-                      color: iconColor,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      label,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                            color: scheme.onSurface.withValues(alpha: 0.88),
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      Icons.expand_more_rounded,
-                      size: 18,
-                      color: scheme.onSurface.withValues(alpha: 0.58),
-                    ),
-                  ],
-                ),
+    // Flat: the words and drawings stand on the page, in a 44 px target.
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            KubusIcon(glyph, size: 24, color: colors.ink),
+            if (!compact) ...[
+              const SizedBox(width: KubusSpace.s8),
+              Text(label, style: KubusFamilyType.of(context).body),
+            ],
+          ],
         ),
       ),
     );
@@ -201,12 +210,11 @@ class _PopupMenuRow extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Row(
       children: [
-        Icon(
-          selected ? Icons.check_rounded : Icons.circle_outlined,
-          size: 18,
-          color: selected
-              ? scheme.primary
-              : scheme.onSurface.withValues(alpha: 0.4),
+        SizedBox.square(
+          dimension: 24,
+          child: selected
+              ? KubusIcon(KubusGlyph.check, size: 24, color: scheme.primary)
+              : null,
         ),
         const SizedBox(width: KubusSpacing.sm),
         Text(label),

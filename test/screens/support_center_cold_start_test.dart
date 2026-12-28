@@ -6,7 +6,11 @@ import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/support_center_provider.dart';
 import 'package:art_kubus/screens/support_center_screen.dart';
+import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/browser_session/browser_session_api.dart';
+import 'package:art_kubus/services/browser_session/browser_session_controller.dart';
+import 'package:art_kubus/services/browser_session/browser_session_lock.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -17,6 +21,8 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Shape-only session token; the backend is faked, so only presence matters.
+import '../support/support_page_fixture.dart';
+
 const _authToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
     'eyJleHAiOjQ3MzM4NTYwMDAsIndhbGxldEFkZHJlc3MiOiJXYWxsZXRUZXN0MTExMTExMTExMTExMTExMTExMTExMTExMTExMSJ9.'
     'signature';
@@ -50,11 +56,40 @@ Map<String, Object?> _ticket() => <String, Object?>{
       ],
     };
 
+/// The browser's own session, as a reload finds it: no bearer in the tab.
+class _BrowserSession implements BrowserSessionApi {
+  _BrowserSession({required this.signedIn});
+  final bool signedIn;
+  int restores = 0;
+
+  @override
+  Future<BrowserSessionResult> restore() async {
+    restores += 1;
+    return signedIn
+        ? BrowserSessionResult.success(<String, dynamic>{
+            'success': true,
+            'data': <String, dynamic>{
+              'token': _authToken,
+              'user': <String, dynamic>{'id': 'acct-1'},
+            },
+          })
+        : BrowserSessionResult.success(<String, dynamic>{'success': false});
+  }
+
+  @override
+  Future<BrowserSessionResult> issue({required String loginToken}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<BrowserSessionResult> logout() => throw UnimplementedError();
+}
+
 /// Mounts the Support screen as a cold entry: no AppInitializer, no prior
 /// session in memory. Only the stored preferences decide signed in or guest.
 Widget _coldApp(SupportSection section) {
   return MultiProvider(
     providers: [
+      ...islandProviders(),
       ChangeNotifierProvider<SupportCenterProvider>(
         create: (_) => SupportCenterProvider(supportEnabled: true),
       ),
@@ -118,7 +153,7 @@ void main() {
     }
   }
 
-  Finder field(String label) => find.widgetWithText(TextFormField, label);
+  Finder field(String label) => supportField(label);
 
   bool hasAuthorization(http.Request request) =>
       request.headers.keys.any((k) => k.toLowerCase() == 'authorization');
@@ -155,6 +190,35 @@ void main() {
     expect(hasAuthorization(ticketListCalls().single), isTrue);
   });
 
+  for (final signedIn in <bool>[true, false]) {
+    testWidgets(
+        'a reload on the web asks the browser session first, '
+        'signed in: $signedIn', (tester) async {
+      tester.view.physicalSize = const Size(800, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      api.resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
+      final session = _BrowserSession(signedIn: signedIn);
+      api.debugSetBrowserSessionForTesting(
+        BrowserSessionController(
+            api: session, lock: InProcessBrowserSessionLock()),
+        isWeb: () => true,
+      );
+      addTearDown(() => api.debugSetBrowserSessionForTesting(null));
+      fakeBackend((_) async => _ok(<Object?>[_ticket()]));
+
+      await tester.pumpWidget(_coldApp(SupportSection.requests));
+      await settle(tester);
+
+      expect(session.restores, 1);
+      expect(find.text(l10n.supportSignInTitle),
+          signedIn ? findsNothing : findsOneWidget);
+      expect(find.text('Login help'), signedIn ? findsWidgets : findsNothing);
+      expect(ticketListCalls(), hasLength(signedIn ? 1 : 0));
+    });
+  }
+
   testWidgets('a cold open with no stored session stays a guest',
       (tester) async {
     tester.view.physicalSize = const Size(800, 1000);
@@ -186,6 +250,8 @@ void main() {
     await tester.pumpWidget(_coldApp(SupportSection.contact));
     await settle(tester);
     await fillContactForm(tester);
+    await tester.ensureVisible(find.text('Send request'));
+    await tester.pump();
     await tester.tap(find.text('Send request'));
     await settle(tester);
     await settle(tester);
@@ -211,6 +277,8 @@ void main() {
     await tester.pumpWidget(_coldApp(SupportSection.contact));
     await tester.pump();
     await fillContactForm(tester);
+    await tester.ensureVisible(find.text('Send request'));
+    await tester.pump();
     await tester.tap(find.text('Send request'));
     await settle(tester);
     await settle(tester);
@@ -231,6 +299,8 @@ void main() {
     await tester.pumpWidget(_coldApp(SupportSection.contact));
     await settle(tester);
     await fillContactForm(tester);
+    await tester.ensureVisible(find.text('Send request'));
+    await tester.pump();
     await tester.tap(find.text('Send request'));
     await settle(tester);
 

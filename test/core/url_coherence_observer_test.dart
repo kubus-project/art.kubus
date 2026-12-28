@@ -132,6 +132,149 @@ void main() {
     expect(harness.reports, isEmpty);
   });
 
+  testWidgets('a page under an open sheet keeps its address until it closes',
+      (tester) async {
+    final navigation = PublicEntryNavigation.instance;
+    final harness = _Harness();
+    var entity = 'a1';
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: harness.navigatorKey,
+      navigatorObservers: <NavigatorObserver>[harness.observer],
+      initialRoute: '/main',
+      onGenerateRoute: (settings) => MaterialPageRoute<void>(
+        settings: settings,
+        builder: (context) => Text('page ${settings.name}'),
+      ),
+    ));
+    harness.browserUrl = '/en/artworks/a1';
+    final claims = <Object?>[];
+    void claimEntity() => claims.add(navigation.claim(
+          tester.element(find.text('page /main')),
+          type: ShareEntityType.artwork,
+          entityId: entity,
+          localizedPath: (_) => '/en/artworks/$entity',
+        ));
+    claimEntity();
+    await tester.pumpAndSettle();
+    expect(harness.reports, isEmpty);
+
+    showDialog<void>(
+      context: harness.navigator.context,
+      builder: (_) => const AlertDialog(title: Text('gate')),
+    );
+    await tester.pumpAndSettle();
+    // The covered page redraws and tells the observer: a resize, a late load.
+    navigation.visibilityChanged();
+    await tester.pumpAndSettle();
+    expect(harness.reports, isEmpty, reason: 'not the shell address');
+
+    // A change made under the sheet counts once the sheet is gone.
+    navigation.release(claims.removeLast());
+    entity = 'a2';
+    claimEntity();
+    await tester.pumpAndSettle();
+    expect(harness.reports, isEmpty);
+    harness.navigator.pop();
+    await tester.pumpAndSettle();
+    expect(harness.reports, <String>['/en/artworks/a2']);
+
+    // A page opened from a sheet lies on top and names the address.
+    showDialog<void>(
+      context: harness.navigator.context,
+      builder: (_) => const AlertDialog(title: Text('gate')),
+    );
+    await tester.pumpAndSettle();
+    harness.navigator.pushNamed('/sign-in');
+    await tester.pumpAndSettle();
+    expect(harness.reports.last, '/sign-in');
+    navigation.release(claims.removeLast());
+  });
+
+  testWidgets('a sheet replaced by a page leaves nothing behind',
+      (tester) async {
+    final navigation = PublicEntryNavigation.instance;
+    final harness = _Harness();
+    await tester.pumpWidget(harness.build(initialRoute: '/main'));
+    await tester.pump();
+
+    showDialog<void>(
+      context: harness.navigator.context,
+      builder: (_) => const AlertDialog(title: Text('gate')),
+    );
+    await tester.pumpAndSettle();
+    navigation.visibilityChanged();
+    await tester.pumpAndSettle();
+    harness.navigator.pushReplacementNamed('/sign-in');
+    await tester.pumpAndSettle();
+    expect(harness.reports, <String>['/sign-in']);
+    harness.navigator.pop();
+    await tester.pumpAndSettle();
+    expect(harness.reports, <String>['/sign-in', '/main']);
+  });
+
+  testWidgets('a sheet opened between the two address checks is respected',
+      (tester) async {
+    final navigation = PublicEntryNavigation.instance;
+    final harness = _Harness();
+    await tester.pumpWidget(harness.build(initialRoute: '/main'));
+    await tester.pumpAndSettle();
+    Object claim(String id) => navigation.claim(
+          tester.element(find.text('page /main')),
+          type: ShareEntityType.artwork,
+          entityId: id,
+          localizedPath: (_) => '/en/artworks/$id',
+        );
+
+    // The first check runs in this frame, the second one in the next.
+    final token = claim('a1');
+    await tester.pump();
+    expect(harness.reports, <String>['/en/artworks/a1']);
+    showDialog<void>(
+      context: harness.navigator.context,
+      builder: (_) => const AlertDialog(title: Text('gate')),
+    );
+    await tester.pump();
+    navigation.release(token);
+    await tester.pumpAndSettle();
+    expect(harness.reports, <String>['/en/artworks/a1']);
+    harness.navigator.pop();
+    await tester.pumpAndSettle();
+    expect(harness.reports, <String>['/en/artworks/a1', '/main']);
+  });
+
+  testWidgets('two sheets closed in the wrong order end on the page below',
+      (tester) async {
+    final harness = _Harness();
+    await tester.pumpWidget(harness.build(initialRoute: '/main'));
+    await tester.pump();
+    final navigator = harness.navigator;
+    final page = MaterialPageRoute<void>(
+      settings: const RouteSettings(name: '/sign-in'),
+      builder: (_) => const Text('sign in'),
+    );
+    navigator.push(page);
+    await tester.pumpAndSettle();
+    Route<void> sheet(String title) => RawDialogRoute<void>(
+          pageBuilder: (_, __, ___) => Text(title),
+        );
+    final first = sheet('first');
+    final second = sheet('second');
+    navigator.push(first);
+    navigator.push(second);
+    await tester.pumpAndSettle();
+    expect(harness.reports, <String>['/sign-in']);
+
+    // The page leaves from under both; then the lower sheet goes first.
+    navigator.removeRoute(page);
+    await tester.pumpAndSettle();
+    navigator.removeRoute(first);
+    await tester.pumpAndSettle();
+    expect(harness.reports, <String>['/sign-in'], reason: 'one sheet is open');
+    navigator.removeRoute(second);
+    await tester.pumpAndSettle();
+    expect(harness.reports, <String>['/sign-in', '/main']);
+  });
+
   testWidgets('a replaced page is reported as its replacement', (tester) async {
     final harness = _Harness();
     await tester.pumpWidget(harness.build(initialRoute: '/main'));

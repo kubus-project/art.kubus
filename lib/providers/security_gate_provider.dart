@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/config.dart';
 import '../core/app_navigator.dart';
 import '../l10n/app_localizations.dart';
 import '../services/account_identity.dart';
@@ -14,12 +15,14 @@ import '../services/backend_api_service.dart';
 import '../services/onboarding_state_service.dart';
 import '../services/pin_hashing.dart';
 import '../services/settings_service.dart';
+import '../services/stored_wallet_address.dart';
 import '../providers/notification_provider.dart';
 import '../providers/profile_provider.dart';
 import '../providers/saved_items_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../screens/auth/sign_in_screen.dart';
 import '../widgets/glass_components.dart';
+import '../widgets/kubus_snackbar.dart';
 
 enum SecurityLockReason {
   autoLock,
@@ -57,12 +60,26 @@ class SecurityGateProvider extends ChangeNotifier
 
   Completer<AuthReauthResult>? _inFlight;
   Future<AuthReauthResult>? _inactiveSessionEnd;
-  DateTime? _cooldownUntil;
+
+  /// The pause after a prompt belongs to the bearer it was about: the same
+  /// person's new sign-in is judged by itself.
+  DateTime? _cooldownEnd;
+  String? _cooldownBearer;
+  DateTime? get _cooldownUntil =>
+      _cooldownBearer == BackendApiService().getAuthToken()
+          ? _cooldownEnd
+          : null;
+  set _cooldownUntil(DateTime? end) {
+    _cooldownEnd = end;
+    _cooldownBearer = BackendApiService().getAuthToken();
+  }
+
   bool _busy = false;
 
   // Bumped on every identity change. An unlock, renewal or re-auth that started
   // under one identity may apply nothing once the identity has moved on.
   int _identityEpoch = 0;
+  int? _askedToSignInAtEpoch;
 
   static const AuthReauthResult _staleReauth = AuthReauthResult(
     AuthReauthOutcome.cancelled,
@@ -603,8 +620,39 @@ class SecurityGateProvider extends ChangeNotifier
     notifyListeners();
   }
 
+  /// The session is over on the server: the sign-in page, and why.
+  AuthReauthResult _askToSignInAgain() {
+    _askedToSignInAtEpoch = BackendApiService().authSessionEpoch;
+    final navigator = appNavigatorKey.currentState;
+    if (navigator != null && navigator.mounted) {
+      navigator.pushNamedAndRemoveUntil('/sign-in', (_) => false);
+      final epoch = BackendApiService().authSessionEpoch;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!navigator.mounted) return;
+        final page = navigator.overlay?.context;
+        if (page == null ||
+            !page.mounted ||
+            epoch != BackendApiService().authSessionEpoch) {
+          return;
+        }
+        final l = AppLocalizations.of(page);
+        if (l == null) return;
+        ScaffoldMessenger.maybeOf(page)?.showKubusSnackBar(
+          SnackBar(content: Text(l.authReauthDialogMessage)),
+        );
+      });
+    }
+    return const AuthReauthResult(AuthReauthOutcome.failed);
+  }
+
   @override
   Future<AuthReauthResult> handleAuthFailure(AuthFailureContext context) async {
+    // The confirmation endpoint explicitly revoked the session. The API has
+    // invalidated its bearer synchronously, even if its JWT expiry was later.
+    if (context.path == '/session/confirmation' &&
+        !BackendApiService().hasAuthSession) {
+      return _askToSignInAgain();
+    }
     // A suspended account cannot be repaired by signing in again, and its
     // still-valid token must not be mistaken for a live session below.
     if (context.isAccountInactive) return _endSessionForInactiveAccount();
@@ -686,6 +734,22 @@ class SecurityGateProvider extends ChangeNotifier
     final hasValidInMemorySession = _tokenHasFutureExpiry(inMemoryToken);
     if (hasValidInMemorySession) {
       _cooldownUntil = DateTime.now().add(_promptCooldown);
+      // Unless the server has ended it: signed out from another device or
+      // after a password reset, the token itself runs on for days.
+      final api = BackendApiService();
+      if (context.statusCode == 401 && await api.isSessionRefused()) {
+        if (api.hasAuthSession) {
+          if (!_isCurrent(epoch)) return _staleReauth;
+          unawaited(api.clearAuth());
+        } else if (api.hasPendingAccountSwitch ||
+            _askedToSignInAtEpoch == api.authSessionEpoch) {
+          // Somebody signs in already, or was asked to a moment ago.
+          return _staleReauth;
+        }
+        return _askToSignInAgain();
+      }
+      // Undecided while somebody signs in: the next refusal asks again at once.
+      if (api.signInIsUnderWay) _cooldownUntil = null;
       return const AuthReauthResult(AuthReauthOutcome.notEnabled,
           message: 'Session still valid; not an expiry');
     }
@@ -788,6 +852,8 @@ class SecurityGateProvider extends ChangeNotifier
       unawaited(showKubusDialog<void>(
         context: context,
         builder: (dialogContext) => KubusAlertDialog(
+// Part of signing out: it stays while the account leaves.
+          closesWithAccount: false,
           title: Text(l10n.authAccountSuspendedTitle),
           content: Text(l10n.authAccountSuspendedMessage),
           actions: [
@@ -871,6 +937,7 @@ class SecurityGateProvider extends ChangeNotifier
       final result = await navigator.push<bool>(
         MaterialPageRoute(
           fullscreenDialog: true,
+          settings: const RouteSettings(name: '/sign-in'),
           builder: (_) => const SignInScreen(onAuthSuccess: _noOpAuthCallback),
         ),
       );
@@ -1088,6 +1155,7 @@ class SecurityGateProvider extends ChangeNotifier
   // The wallet the lock screen and PIN are filed under: device key material,
   // not who is signed in, so it may resolve without a live session.
   Future<String?> _resolveWalletAddress() async {
+    if (!AppConfig.web3Enabled) return null;
     final fromProfile = _profileProvider?.currentUser?.walletAddress;
     if (fromProfile != null && fromProfile.trim().isNotEmpty) {
       return fromProfile;
@@ -1097,13 +1165,14 @@ class SecurityGateProvider extends ChangeNotifier
 
     try {
       final prefs = await SharedPreferences.getInstance();
-      final stored = prefs.getString('wallet_address') ??
-          prefs.getString('wallet') ??
-          prefs.getString('walletAddress');
-      if (stored != null && stored.trim().isNotEmpty) return stored.trim();
+      return StoredWalletAddress.read(
+          prefs, const <String>['wallet_address', 'wallet', 'walletAddress']);
     } catch (_) {}
     return null;
   }
+
+  @visibleForTesting
+  Future<String?> resolveWalletAddressForTesting() => _resolveWalletAddress();
 
   /// Resolves the pending lock as the overlay would after a successful unlock
   /// ([localAuthentication] true: PIN or biometric) or after signing in again.

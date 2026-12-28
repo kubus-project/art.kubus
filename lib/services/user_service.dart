@@ -9,6 +9,7 @@ import 'backend_api_service.dart';
 import 'account_cache_store.dart';
 import 'account_identity.dart';
 import 'profile_package_mutation_tracker.dart';
+import 'stored_wallet_address.dart';
 import 'stats_api_service.dart';
 import 'achievement_service.dart' as achievement_svc;
 import '../utils/avatar_media.dart';
@@ -256,6 +257,12 @@ class UserService {
   /// Some endpoints (like detailed achievements) are intentionally self-only on
   /// the backend and return 403 for other wallets. Public profile viewing must
   /// not call those endpoints.
+  static const List<String> _storedWalletAliases = <String>[
+    'wallet_address',
+    'wallet',
+    'walletAddress',
+  ];
+
   // The device wallet, not the signed-in account: this static service has no
   // provider access. It only decides whether to skip self-only endpoints.
   static Future<bool> _isCurrentUserWallet(String walletAddress) async {
@@ -264,12 +271,8 @@ class UserService {
 
     try {
       final prefs = await SharedPreferences.getInstance();
-      final stored = (prefs.getString(PreferenceKeys.walletAddress) ??
-              prefs.getString('wallet_address') ??
-              prefs.getString('wallet') ??
-              prefs.getString('walletAddress') ??
-              '')
-          .trim();
+      final stored =
+          StoredWalletAddress.read(prefs, _storedWalletAliases) ?? '';
       if (stored.isEmpty) return false;
       return WalletUtils.equals(stored, normalizedTarget);
     } catch (_) {
@@ -281,16 +284,15 @@ class UserService {
     try {
       final prefs = await SharedPreferences.getInstance();
       return WalletUtils.canonical(
-        prefs.getString(PreferenceKeys.walletAddress) ??
-            prefs.getString('wallet_address') ??
-            prefs.getString('wallet') ??
-            prefs.getString('walletAddress') ??
-            '',
-      );
+          StoredWalletAddress.read(prefs, _storedWalletAliases) ?? '');
     } catch (_) {
       return '';
     }
   }
+
+  @visibleForTesting
+  static Future<String> activeWalletAddressFromPrefsForTesting() =>
+      _activeWalletAddressFromPrefs();
 
   static String _followingKeyForWallet(String walletAddress) {
     final canonical = WalletUtils.canonical(walletAddress);
@@ -301,11 +303,14 @@ class UserService {
     String walletAddress, {
     bool fallbackToLocalOverlay = false,
   }) async {
+    final scope = AccountCacheScope.capture();
     final targetWallet = WalletUtils.canonical(walletAddress);
     if (targetWallet.isEmpty) return false;
     if (await _isCurrentUserWallet(targetWallet)) return false;
+    if (!scope.isCurrent) return false;
 
     final remote = await fetchAuthoritativeFollowState(targetWallet);
+    if (!scope.isCurrent) return false;
     if (remote != null) return remote;
     if (kDebugMode) {
       debugPrint(
@@ -314,7 +319,8 @@ class UserService {
     }
     if (fallbackToLocalOverlay) {
       final local = await _loadFollowingUsersFromPrefs();
-      return local.map(WalletUtils.canonical).contains(targetWallet);
+      return scope.isCurrent &&
+          local.map(WalletUtils.canonical).contains(targetWallet);
     }
     return false;
   }
@@ -324,12 +330,19 @@ class UserService {
   static Future<bool?> fetchAuthoritativeFollowState(
     String walletAddress,
   ) async {
+    final scope = AccountCacheScope.capture();
     final targetWallet = WalletUtils.canonical(walletAddress);
     if (targetWallet.isEmpty) return null;
-    if (await _isCurrentUserWallet(targetWallet)) return false;
+    if (await _isCurrentUserWallet(targetWallet)) {
+      return scope.isCurrent ? false : null;
+    }
+    if (!scope.isCurrent) return null;
     try {
-      return await BackendApiService().isFollowing(targetWallet);
+      final result =
+          await BackendApiService().isFollowingAuthoritatively(targetWallet);
+      return scope.isCurrent ? result : null;
     } catch (e) {
+      if (!scope.isCurrent) return null;
       if (kDebugMode) {
         debugPrint(
           'UserService.fetchAuthoritativeFollowState: failed for $targetWallet: $e',
@@ -350,11 +363,15 @@ class UserService {
 
   static Future<bool?> fetchAuthoritativeFollowStateByUserId(
       String userId) async {
+    final scope = AccountCacheScope.capture();
     final accountId = _verifiedAccountId(userId);
     if (accountId == null) return null;
     try {
-      return await BackendApiService().isFollowingAccount(accountId);
+      final result = await BackendApiService()
+          .isFollowingAccountAuthoritatively(accountId);
+      return scope.isCurrent ? result : null;
     } catch (e) {
+      if (!scope.isCurrent) return null;
       if (kDebugMode) {
         debugPrint(
             'UserService.fetchAuthoritativeFollowStateByUserId failed: $e');
@@ -436,6 +453,7 @@ class UserService {
   static Future<User?> getUserById(String userId,
       {bool forceRefresh = false,
       bool includeAchievements = true,
+      bool includeFollowState = true,
       bool rethrowErrors = false}) async {
     _ensureCacheScope();
     final sessionEpoch = BackendApiService().authSessionEpoch;
@@ -531,12 +549,15 @@ class UserService {
               profile['following_count'] ??
               profile['following'])
           : 0;
-      final isFollowing = profileIsFollowing
-          ? true
-          : accountUserId != null
-              ? (await fetchAuthoritativeFollowStateByUserId(accountUserId) ??
-                  false)
-              : await _fetchAuthoritativeFollowState(resolvedWallet);
+      final isFollowing = !includeFollowState
+          ? false
+          : profileIsFollowing
+              ? true
+              : accountUserId != null
+                  ? (await fetchAuthoritativeFollowStateByUserId(
+                          accountUserId) ??
+                      false)
+                  : await _fetchAuthoritativeFollowState(resolvedWallet);
       // Try to parse embedded stats if the profile payload contains them
       int followersFromProfile = topLevelFollowers;
       int followingFromProfile = topLevelFollowing;
@@ -1257,6 +1278,7 @@ class UserService {
   static Future<User?> getUserByUsername(
     String username, {
     bool includeAchievements = true,
+    bool includeFollowState = true,
   }) async {
     _ensureCacheScope();
     final sessionEpoch = BackendApiService().authSessionEpoch;
@@ -1347,7 +1369,9 @@ class UserService {
         followersCount: followers,
         followingCount: following,
         postsCount: 0,
-        isFollowing: await _fetchAuthoritativeFollowState(wallet),
+        isFollowing: includeFollowState
+            ? await _fetchAuthoritativeFollowState(wallet)
+            : false,
         isVerified: profileRoles.isVerified,
         isVerifiedSpecified: profileRoles.isVerifiedSpecified,
         isArtist: profileRoles.isArtist,
@@ -1553,8 +1577,9 @@ class UserService {
     String? displayName,
     String? username,
     String? avatarUrl,
+    AccountCacheScope? scope,
   }) async {
-    final scope = AccountCacheScope.capture();
+    final actionScope = scope ?? AccountCacheScope.capture();
     if (walletAddress.isEmpty) {
       return const UserFollowMutationResult(
         isFollowing: false,
@@ -1578,19 +1603,24 @@ class UserService {
         );
 
     final actorWallet = await _activeWalletAddressFromPrefs();
-    if (!scope.isCurrent) return staleResult();
+    if (!actionScope.isCurrent) return staleResult();
     final backendApi = BackendApiService();
     final followingList = await _loadFollowingUsersFromPrefs();
-    if (!scope.isCurrent) return staleResult();
+    if (!actionScope.isCurrent) return staleResult();
     final wasFollowingLocally = followingList.contains(targetWallet);
 
     FollowMutationRecord? mutation;
-    if (shouldFollow) {
-      mutation = await backendApi.followUserWithResponse(targetWallet);
-    } else {
-      mutation = await backendApi.unfollowUserWithResponse(targetWallet);
+    try {
+      if (shouldFollow) {
+        mutation = await backendApi.followUserWithResponse(targetWallet);
+      } else {
+        mutation = await backendApi.unfollowUserWithResponse(targetWallet);
+      }
+    } catch (_) {
+      if (!actionScope.isCurrent) return staleResult();
+      rethrow;
     }
-    if (!scope.isCurrent) return staleResult();
+    if (!actionScope.isCurrent) return staleResult();
 
     if (mutation == null || mutation.pending || mutation.fromFallback) {
       return UserFollowMutationResult(
@@ -1628,14 +1658,14 @@ class UserService {
       await _saveFollowingUsers(
         followingList,
         walletAddress: actorWallet,
-        scope: scope,
+        scope: actionScope,
       );
     } catch (e) {
       if (kDebugMode) {
         debugPrint('UserService.setFollowState: save following failed: $e');
       }
     }
-    if (!scope.isCurrent) return staleResult();
+    if (!actionScope.isCurrent) return staleResult();
 
     final resolvedChanged =
         mutation.changed ?? (resolvedIsFollowing != wasFollowingResolved);
@@ -1654,7 +1684,7 @@ class UserService {
         debugPrint('UserService.setFollowState: cache reconcile failed: $e');
       }
     }
-    if (!scope.isCurrent) return staleResult();
+    if (!actionScope.isCurrent) return staleResult();
 
     final resolvedFollowCreated = mutation.followCreated ??
         (resolvedIsFollowing && !wasFollowingResolved);
@@ -1687,7 +1717,7 @@ class UserService {
         }
       }
     }
-    if (!scope.isCurrent) return staleResult();
+    if (!actionScope.isCurrent) return staleResult();
 
     return UserFollowMutationResult(
       isFollowing: resolvedIsFollowing,
@@ -1701,41 +1731,6 @@ class UserService {
       removed: resolvedRemoved,
       hasCanonicalPayload: mutation.hasCanonicalPayload,
       requestedIsFollowing: shouldFollow,
-    );
-  }
-
-  static Future<UserFollowMutationResult> toggleFollowWithResult(
-    String walletAddress, {
-    String? displayName,
-    String? username,
-    String? avatarUrl,
-  }) async {
-    if (walletAddress.isEmpty) {
-      return const UserFollowMutationResult(
-        isFollowing: false,
-        targetWallet: '',
-      );
-    }
-
-    final targetWallet = WalletUtils.canonical(walletAddress);
-    if (targetWallet.isEmpty) {
-      return const UserFollowMutationResult(
-        isFollowing: false,
-        targetWallet: '',
-      );
-    }
-
-    final isCurrentlyFollowing = await _fetchAuthoritativeFollowState(
-      targetWallet,
-      fallbackToLocalOverlay: true,
-    );
-
-    return setFollowState(
-      targetWallet,
-      shouldFollow: !isCurrentlyFollowing,
-      displayName: displayName,
-      username: username,
-      avatarUrl: avatarUrl,
     );
   }
 
@@ -1753,16 +1748,31 @@ class UserService {
   static Future<UserFollowMutationResult> setFollowStateByUserId(
     String userId, {
     required bool shouldFollow,
+    AccountCacheScope? scope,
   }) async {
+    final actionScope = scope ?? AccountCacheScope.capture();
     final accountId = _verifiedAccountId(userId);
     if (accountId == null) {
       throw ArgumentError.value(
           userId, 'userId', 'A canonical account UUID is required');
     }
+    UserFollowMutationResult staleResult() => UserFollowMutationResult(
+          isFollowing: !shouldFollow,
+          targetWallet: '',
+          pending: true,
+          requestedIsFollowing: shouldFollow,
+        );
     final api = BackendApiService();
-    final mutation = shouldFollow
-        ? await api.followAccountWithResponse(accountId)
-        : await api.unfollowAccountWithResponse(accountId);
+    late FollowMutationRecord? mutation;
+    try {
+      mutation = shouldFollow
+          ? await api.followAccountWithResponse(accountId)
+          : await api.unfollowAccountWithResponse(accountId);
+    } catch (_) {
+      if (!actionScope.isCurrent) return staleResult();
+      rethrow;
+    }
+    if (!actionScope.isCurrent) return staleResult();
     if (mutation == null || mutation.pending || mutation.fromFallback) {
       return UserFollowMutationResult(
         isFollowing: !shouldFollow,
@@ -1782,17 +1792,26 @@ class UserService {
     final targetWallet = WalletUtils.canonical(
         mutation.targetWallet ?? _knownWalletForAccount(accountId) ?? '');
     final actorWallet = await _activeWalletAddressFromPrefs();
+    if (!actionScope.isCurrent) return staleResult();
     // Unknown change: keep counts unless the server reported them.
     final changed = mutation.changed ?? false;
     if (targetWallet.isNotEmpty) {
       try {
-        final followingList = await _loadFollowingUsersFromPrefs();
+        final followingList = await _loadFollowingUsersFromPrefs(
+          walletAddress: actorWallet,
+        );
+        if (!actionScope.isCurrent) return staleResult();
         if (resolvedIsFollowing && !followingList.contains(targetWallet)) {
           followingList.add(targetWallet);
         } else if (!resolvedIsFollowing) {
           followingList.remove(targetWallet);
         }
-        await _saveFollowingUsers(followingList);
+        await _saveFollowingUsers(
+          followingList,
+          walletAddress: actorWallet,
+          scope: actionScope,
+        );
+        if (!actionScope.isCurrent) return staleResult();
       } catch (e) {
         if (kDebugMode) {
           debugPrint(
@@ -1800,6 +1819,7 @@ class UserService {
         }
       }
     }
+    if (!actionScope.isCurrent) return staleResult();
     try {
       _reconcileFollowMutationCache(
         targetWallet: targetWallet,
@@ -1832,6 +1852,7 @@ class UserService {
             'UserService.setFollowStateByUserId: cache reconcile failed: $e');
       }
     }
+    if (!actionScope.isCurrent) return staleResult();
     ProfilePackageMutationTracker.followStateChanged(
       targetWallet: targetWallet,
       targetAccountId: accountId,
@@ -1853,21 +1874,6 @@ class UserService {
       hasCanonicalPayload: mutation.hasCanonicalPayload,
       requestedIsFollowing: shouldFollow,
     );
-  }
-
-  static Future<bool> toggleFollow(
-    String walletAddress, {
-    String? displayName,
-    String? username,
-    String? avatarUrl,
-  }) async {
-    final mutation = await toggleFollowWithResult(
-      walletAddress,
-      displayName: displayName,
-      username: username,
-      avatarUrl: avatarUrl,
-    );
-    return mutation.isFollowing;
   }
 
   static Future<List<User>> getFollowingUsersList() async {
@@ -2223,9 +2229,9 @@ class UserService {
               item['current_progress'] ??
               item['progress'],
         ).clamp(0, requiredCount);
-        final completed = item['isCompleted'] == true ||
-            item['is_completed'] == true ||
-            currentProgress >= requiredCount;
+        // Given by the server only: a full count alone is not a badge given.
+        final completed =
+            item['isCompleted'] == true || item['is_completed'] == true;
         progressEntries[code] = AchievementProgress(
           achievementId: code,
           currentProgress: completed && currentProgress < requiredCount
@@ -2243,7 +2249,9 @@ class UserService {
                 item['achievement_code'])
             ?.toString()
             .trim();
-        if (code == null || code.isEmpty || progressEntries.containsKey(code)) {
+        if (code == null ||
+            code.isEmpty ||
+            progressEntries[code]?.isCompleted == true) {
           continue;
         }
         final definition = definitionsByCode[code];

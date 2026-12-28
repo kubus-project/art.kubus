@@ -70,7 +70,8 @@ void main() {
   test(
       'desktop suppresses native MapLibre attribution while keeping the '
       'custom button', () {
-    final indexHtml = File('web/index.html').readAsStringSync();
+    final indexHtml =
+        File('web/index.html').readAsStringSync().replaceAll('\r\n', '\n');
     // The native MapLibre attribution must be hidden on desktop so only the
     // custom attribution button is visible.
     expect(

@@ -3,94 +3,68 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/spatial_library_store.dart';
 import '../../utils/node_state_presentation.dart';
-import '../../widgets/kubus_kit.dart';
+import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/inline_loading.dart';
+import '../../widgets/spatial/spatial_library_parts.dart';
 import 'spatial_failure_messages.dart';
 import 'spatial_status_presentation.dart';
 
-/// A titled block on the spatial detail screen.
-///
-/// The detail screen is a content-management surface, so it reads as sections
-/// with one job each — Capture, Processing, Archive — rather than a metadata
-/// table followed by a wall of equally weighted buttons.
+/// A titled group of facts on the record page.
 class SpatialDetailSection extends StatelessWidget {
   const SpatialDetailSection({
     super.key,
     required this.title,
     required this.children,
-    this.trailing,
   });
 
   final String title;
   final List<Widget> children;
-  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
-    return KubusCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  title,
-                  style: KubusTextStyles.detailSectionTitle,
-                ),
-              ),
-              if (trailing != null) trailing!,
-            ],
-          ),
-          const SizedBox(height: KubusSpacing.sm),
-          ...children,
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Semantics(
+          header: true,
+          child: Text(title, style: KubusFamilyType.of(context).section),
+        ),
+        const SizedBox(height: KubusSpace.s13),
+        ...children,
+      ],
     );
   }
 }
 
-/// A label/value row inside a section.
+/// A fact as label and value in two columns.
 class SpatialDetailMetric extends StatelessWidget {
   const SpatialDetailMetric({
     super.key,
     required this.label,
     required this.value,
-    this.emphasis,
+    this.strong = false,
   });
 
   final String label;
   final String value;
 
-  /// Optional semantic accent for a value that carries state.
-  final Color? emphasis;
+  /// Marks the row of the record on screen.
+  final bool strong;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final type = KubusFamilyType.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: KubusSpacing.xs),
+      padding: const EdgeInsets.only(bottom: KubusSpace.s8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Expanded(
-            child: Text(
-              label,
-              style: KubusTextStyles.detailBody.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
+            child: Text(label, style: strong ? type.smallStrong : type.small),
           ),
-          const SizedBox(width: KubusSpacing.md),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: KubusTextStyles.detailBody.copyWith(
-                color: emphasis ?? scheme.onSurface,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
+          const SizedBox(width: KubusSpace.s13),
+          Expanded(child: Text(value, style: type.smallStrong)),
         ],
       ),
     );
@@ -106,40 +80,21 @@ class SpatialCaptureQuality extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final roles = KubusColorRoles.of(context);
     final coverage = _coverageFraction;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        if (coverage != null) ...<Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  l10n.spatialLibraryCoverage,
-                  style: KubusTextStyles.detailBody.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              Text(
-                l10n.spatialLibraryCoveragePercent((coverage * 100).round()),
-                style: KubusTextStyles.detailBody.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
+        if (coverage != null)
+          SpatialDetailMetric(
+            label: l10n.spatialLibraryCoverage,
+            value: l10n.spatialLibraryCoveragePercent((coverage * 100).round()),
           ),
-          const SizedBox(height: KubusSpacing.xs),
-          KubusMeterBar(
-            progress: coverage,
-            color: coverage >= 0.8 ? roles.positiveAction : roles.statTeal,
-          ),
-          const SizedBox(height: KubusSpacing.sm),
-        ],
         SpatialDetailMetric(
-          label: l10n.spatialLibraryTrackedViews(record.sampleCount),
+          label: l10n.spatialLibraryTrackedViews,
+          value: '${record.sampleCount}',
+        ),
+        SpatialDetailMetric(
+          label: l10n.spatialLibraryDepthLabel,
           value: record.hasDepth
               ? l10n.spatialLibraryDepthAvailable
               : l10n.spatialLibraryDepthUnavailable,
@@ -149,7 +104,6 @@ class SpatialCaptureQuality extends StatelessWidget {
           value: record.rawPresent
               ? NodeStatePresentation.formatBytes(record.sourceBytes)
               : l10n.spatialLibraryRawSourceDeleted,
-          emphasis: record.rawPresent ? null : scheme.onSurfaceVariant,
         ),
         SpatialDetailMetric(
           label: l10n.spatialLibraryCapturedOnLabel,
@@ -173,7 +127,8 @@ class SpatialCaptureQuality extends StatelessWidget {
   }
 }
 
-/// The processing block: what is happening, or what could.
+/// Where the record stands, in a sentence: the state, a line of work, what
+/// failed and what can be repeated.
 class SpatialProcessingStatus extends StatelessWidget {
   const SpatialProcessingStatus({super.key, required this.record});
 
@@ -182,7 +137,7 @@ class SpatialProcessingStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final type = KubusFamilyType.of(context);
     final request = record.networkRequest;
     final status = SpatialStatusPresentation.forRecord(l10n, record);
     final failure = SpatialFailureMessages.reason(l10n, record.lastErrorCode);
@@ -196,38 +151,22 @@ class SpatialProcessingStatus extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
+        SpatialStateLine(status.label, status.accent(context)),
         if (!showsStatus)
-          Text(
-            l10n.spatialLibraryNotProcessed,
-            style: KubusTextStyles.detailBody.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          )
-        else ...<Widget>[
-          Row(
-            children: <Widget>[
-              KubusBadge(
-                text: status.label,
-                icon: status.icon,
-                variant: KubusBadgeVariant.status,
-                accent: status.accent(context),
-              ),
-            ],
+          Text(l10n.spatialLibraryNotProcessed, style: type.small),
+        if (status.busy || status.progress != null) ...<Widget>[
+          const SizedBox(height: KubusSpace.s8),
+          // Measured where the pipeline reports a fraction, indeterminate
+          // where it does not. A fabricated percentage is worse than none.
+          InlineLoading(
+            height: KubusSizes.meterStandard,
+            progress: status.progress,
+            animate: status.progress == null,
+            color: status.accent(context),
           ),
-          if (status.busy || status.progress != null) ...<Widget>[
-            const SizedBox(height: KubusSpacing.sm),
-            // Measured where the pipeline reports a fraction, indeterminate
-            // where it does not. A fabricated percentage is worse than none.
-            InlineLoading(
-              height: KubusSizes.meterStandard,
-              progress: status.progress,
-              animate: status.progress == null,
-              color: status.accent(context),
-            ),
-          ],
         ],
         if (request != null && request.providerLabel != null) ...<Widget>[
-          const SizedBox(height: KubusSpacing.sm),
+          const SizedBox(height: KubusSpace.s13),
           SpatialDetailMetric(
             label: l10n.spatialProviderLabel,
             value: request.providerLabel!,
@@ -250,20 +189,17 @@ class SpatialProcessingStatus extends StatelessWidget {
             ),
         ],
         if (record.hasStaleResult) ...<Widget>[
-          const SizedBox(height: KubusSpacing.sm),
-          _Advisory(
-            message: l10n.spatialLibraryStaleResultWarning,
-            tone: SpatialStatusTone.warning,
-          ),
+          const SizedBox(height: KubusSpace.s13),
+          Text(l10n.spatialLibraryStaleResultWarning, style: type.body),
         ],
         if (failure != null) ...<Widget>[
-          const SizedBox(height: KubusSpacing.sm),
-          _Advisory(message: failure, tone: SpatialStatusTone.negative),
+          const SizedBox(height: KubusSpace.s13),
+          Text(failure, style: type.body),
           // An unfinished upload is the one failure with a remedy the app can
           // name: the source is still here, so what is missing can be sent.
           // Saying that is the difference between a dead end and a next step.
           if (repairable && record.totalFiles > 0) ...<Widget>[
-            const SizedBox(height: KubusSpacing.xs),
+            const SizedBox(height: KubusSpace.s8),
             Text(
               l10n.spatialUploadIncompleteBody(
                 (record.totalFiles - record.uploadedFiles).clamp(
@@ -271,66 +207,22 @@ class SpatialProcessingStatus extends StatelessWidget {
                   record.totalFiles,
                 ),
               ),
-              style: KubusTextStyles.detailBody,
+              style: type.body,
             ),
-            const SizedBox(height: KubusSpacing.xxs),
             Text(
               l10n.spatialUploadAvailableFiles(
                 record.uploadedFiles,
                 record.totalFiles,
               ),
-              style: KubusTextStyles.detailCaption.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+              style: type.small,
             ),
           ],
           if (record.rawPresent) ...<Widget>[
-            const SizedBox(height: KubusSpacing.xs),
-            Text(
-              l10n.spatialFailureRawIntact,
-              style: KubusTextStyles.detailCaption.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
+            const SizedBox(height: KubusSpace.s8),
+            Text(l10n.spatialFailureRawIntact, style: type.small),
           ],
         ],
       ],
-    );
-  }
-}
-
-class _Advisory extends StatelessWidget {
-  const _Advisory({required this.message, required this.tone});
-
-  final String message;
-  final SpatialStatusTone tone;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = tone.of(context);
-    return Container(
-      padding: const EdgeInsets.all(KubusSpacing.sm),
-      decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(KubusRadius.sm),
-        border: KubusBorders.accentTint(accent),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Icon(
-            tone == SpatialStatusTone.negative
-                ? Icons.error_outline_rounded
-                : Icons.info_outline_rounded,
-            size: KubusHeaderMetrics.actionIcon,
-            color: accent,
-          ),
-          const SizedBox(width: KubusSpacing.sm),
-          Expanded(
-            child: Text(message, style: KubusTextStyles.detailCaption),
-          ),
-        ],
-      ),
     );
   }
 }

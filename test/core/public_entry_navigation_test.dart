@@ -106,6 +106,321 @@ void main() {
         '/main');
   });
 
+  group('phone public entry route removal', () {
+    const records = <(ShareEntityType, String, String)>[
+      (ShareEntityType.event, 'event-1', '/sl/dogodki/event-1'),
+      (
+        ShareEntityType.exhibition,
+        'exhibition-1',
+        '/sl/razstave/exhibition-1',
+      ),
+      (ShareEntityType.artwork, 'artwork-1', '/sl/umetnine/artwork-1'),
+      (
+        ShareEntityType.institution,
+        'venue-1',
+        '/sl/institucije/venue-1',
+      ),
+      (ShareEntityType.profile, 'profile-1', '/sl/profili/profile-1'),
+      (
+        ShareEntityType.collection,
+        'collection-1',
+        '/sl/zbirke/collection-1',
+      ),
+    ];
+
+    for (final (type, id, path) in records) {
+      testWidgets('${type.name} removes only its current named entry route',
+          (tester) async {
+        final browserRoute = '$path?source=resize#details';
+        final navigatorKey = GlobalKey<NavigatorState>();
+        Route<dynamic>? entryRoute;
+        navigation.setEntry(
+          type: type,
+          entityId: id,
+          browserRoute: browserRoute,
+          shellRoute: '/main',
+        );
+
+        await tester.pumpWidget(MaterialApp(
+          navigatorKey: navigatorKey,
+          initialRoute: '/main',
+          onGenerateRoute: (settings) {
+            if (settings.name == browserRoute) {
+              final route = MaterialPageRoute<void>(
+                settings: settings,
+                builder: (_) => _PublicEntryClaimPage(
+                  navigation: navigation,
+                  type: type,
+                  entityId: id,
+                  path: path,
+                ),
+              );
+              entryRoute = route;
+              return route;
+            }
+            return MaterialPageRoute<void>(
+              settings: settings,
+              builder: (_) => Text('page ${settings.name}'),
+            );
+          },
+        ));
+        await tester.pumpAndSettle();
+        for (var crossing = 0; crossing < 2; crossing++) {
+          navigatorKey.currentState!.pushNamed(browserRoute);
+          await tester.pumpAndSettle();
+
+          expect(navigation.entryIsTop, isTrue);
+          expect(navigation.entryRouteIsActive, isTrue);
+          expect(entryRoute, isNotNull);
+          expect(
+            navigation.removeTopEntryRoute(
+              type: type,
+              entityId: id,
+              entryPath: path,
+              addressStillNamesEntry: true,
+            ),
+            isTrue,
+          );
+          expect(entryRoute!.isActive, isFalse);
+          expect(navigation.entryRouteIsActive, isFalse);
+
+          await tester.pumpAndSettle();
+          expect(find.text('page /main'), findsOneWidget);
+          expect(navigation.pendingEntryUrl, browserRoute,
+              reason: 'query and fragment survive the shell handoff');
+        }
+      });
+    }
+
+    testWidgets('a tracked route is removable before its screen claims entry',
+        (tester) async {
+      const path = '/en/artworks/artwork-1';
+      const browserRoute = '$path?source=resize#details';
+      final navigatorKey = GlobalKey<NavigatorState>();
+      navigation.setEntry(
+        type: ShareEntityType.artwork,
+        entityId: 'artwork-1',
+        browserRoute: browserRoute,
+        shellRoute: '/main',
+      );
+
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: navigatorKey,
+        home: const Text('shell'),
+      ));
+      final route = MaterialPageRoute<void>(
+        settings: const RouteSettings(name: browserRoute),
+        builder: (_) => const Text('unclaimed entry frame'),
+      );
+      navigation.trackEntryRoute(route);
+      navigatorKey.currentState!.push(route);
+      await tester.pump();
+
+      expect(navigation.entryRouteIsTop, isTrue);
+      expect(navigation.entryRouteIsActive, isTrue);
+      expect(
+        navigation.removeTopEntryRoute(
+          type: ShareEntityType.artwork,
+          entityId: 'artwork-1',
+          entryPath: path,
+          addressStillNamesEntry: true,
+        ),
+        isTrue,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('shell'), findsOneWidget);
+      expect(navigation.pendingEntryUrl, browserRoute);
+    });
+
+    testWidgets('leaves the entry and the page above it in place',
+        (tester) async {
+      const path = '/en/events/event-1';
+      const browserRoute = '$path?source=resize#details';
+      final navigatorKey = GlobalKey<NavigatorState>();
+      Route<dynamic>? entryRoute;
+      navigation.setEntry(
+        type: ShareEntityType.event,
+        entityId: 'event-1',
+        browserRoute: browserRoute,
+        shellRoute: '/main',
+      );
+
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: navigatorKey,
+        initialRoute: '/main',
+        onGenerateRoute: (settings) {
+          if (settings.name == browserRoute) {
+            final route = MaterialPageRoute<void>(
+              settings: settings,
+              builder: (_) => _PublicEntryClaimPage(
+                navigation: PublicEntryNavigation.instance,
+                type: ShareEntityType.event,
+                entityId: 'event-1',
+                path: path,
+              ),
+            );
+            entryRoute = route;
+            return route;
+          }
+          return MaterialPageRoute<void>(
+            settings: settings,
+            builder: (_) => Text('page ${settings.name}'),
+          );
+        },
+      ));
+      await tester.pumpAndSettle();
+      navigatorKey.currentState!.pushNamed(browserRoute);
+      await tester.pumpAndSettle();
+      navigatorKey.currentState!.pushNamed('/sign-in');
+      await tester.pumpAndSettle();
+
+      expect(
+        navigation.removeTopEntryRoute(
+          type: ShareEntityType.event,
+          entityId: 'event-1',
+          entryPath: path,
+          addressStillNamesEntry: true,
+        ),
+        isFalse,
+      );
+      expect(entryRoute!.isActive, isTrue);
+      expect(navigation.entryRouteIsActive, isTrue,
+          reason: 'the shared entry remains under the page above it');
+      expect(find.text('page /sign-in'), findsOneWidget);
+    });
+
+    testWidgets('covered entry resumes once after it becomes current',
+        (tester) async {
+      const path = '/en/events/event-1';
+      const browserRoute = '$path?source=resize#details';
+      final navigatorKey = GlobalKey<NavigatorState>();
+      final reported = <String>[];
+      final observer = UrlCoherenceObserver(
+        enabled: true,
+        report: reported.add,
+        entityUrls: navigation,
+      );
+      addTearDown(observer.dispose);
+      navigation.setEntry(
+        type: ShareEntityType.event,
+        entityId: 'event-1',
+        browserRoute: browserRoute,
+        shellRoute: '/main',
+      );
+
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: navigatorKey,
+        navigatorObservers: <NavigatorObserver>[observer],
+        initialRoute: '/main',
+        onGenerateRoute: (settings) {
+          if (settings.name == browserRoute) {
+            final route = MaterialPageRoute<void>(
+              settings: settings,
+              builder: (_) => _PublicEntryClaimPage(
+                navigation: navigation,
+                type: ShareEntityType.event,
+                entityId: 'event-1',
+                path: path,
+              ),
+            );
+            navigation.trackEntryRoute(route);
+            return route;
+          }
+          return MaterialPageRoute<void>(
+            settings: settings,
+            builder: (_) => Text('page ${settings.name}'),
+          );
+        },
+      ));
+      await tester.pumpAndSettle();
+      navigatorKey.currentState!.pushNamed(browserRoute);
+      await tester.pumpAndSettle();
+
+      var routeVisibilityNotifications = 0;
+      void countRouteVisibility() => routeVisibilityNotifications++;
+      navigation.routeStack.addListener(countRouteVisibility);
+      addTearDown(
+          () => navigation.routeStack.removeListener(countRouteVisibility));
+      expect(observer.shownUrl, browserRoute);
+      reported.clear();
+      final recordContext = tester.element(find.byType(_PublicEntryClaimPage));
+      showDialog<void>(
+        context: recordContext,
+        builder: (_) => const AlertDialog(content: Text('cover')),
+      );
+      await tester.pumpAndSettle();
+      final notificationsAfterCover = routeVisibilityNotifications;
+      expect(notificationsAfterCover, greaterThan(0));
+      expect(reported, isEmpty,
+          reason: 'a dialog over a shared record leaves its address alone');
+      expect(observer.shownUrl, browserRoute);
+      expect(navigation.entryRouteIsActive, isTrue);
+      expect(navigation.entryRouteIsTop, isFalse);
+      expect(
+        navigation.shouldResumeDesktopHandoff(
+          waitingForTop: true,
+          isDesktopLayout: true,
+          addressStillNamesEntry: true,
+        ),
+        isFalse,
+        reason: 'a covered record stays in place during the resize',
+      );
+
+      navigatorKey.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(
+          routeVisibilityNotifications, greaterThan(notificationsAfterCover));
+      expect(
+        navigation.shouldResumeDesktopHandoff(
+          waitingForTop: true,
+          isDesktopLayout: true,
+          addressStillNamesEntry: true,
+        ),
+        isTrue,
+        reason: 'the pending handoff resumes once its route is current',
+      );
+      expect(
+        navigation.shouldResumeDesktopHandoff(
+          waitingForTop: true,
+          isDesktopLayout: false,
+          addressStillNamesEntry: true,
+        ),
+        isFalse,
+        reason: 'a return to phone width cancels the handoff',
+      );
+      expect(
+        navigation.shouldResumeDesktopHandoff(
+          waitingForTop: true,
+          isDesktopLayout: true,
+          addressStillNamesEntry: false,
+        ),
+        isFalse,
+        reason: 'a different browser address cannot claim this entry',
+      );
+      expect(
+        navigation.removeTopEntryRoute(
+          type: ShareEntityType.event,
+          entityId: 'event-1',
+          entryPath: path,
+          addressStillNamesEntry: true,
+        ),
+        isTrue,
+      );
+      expect(
+        navigation.removeTopEntryRoute(
+          type: ShareEntityType.event,
+          entityId: 'event-1',
+          entryPath: path,
+          addressStillNamesEntry: true,
+        ),
+        isFalse,
+        reason: 'the exact entry route can be removed only once',
+      );
+      await tester.pumpAndSettle();
+      expect(navigation.pendingEntryUrl, browserRoute);
+    });
+  });
+
   testWidgets('disabled URL observer keeps native navigation unchanged',
       (tester) async {
     const entryUrl = '/en/artworks/a1?campaign=native#detail';
@@ -420,6 +735,47 @@ class _Harness {
       ),
     );
   }
+}
+
+class _PublicEntryClaimPage extends StatefulWidget {
+  const _PublicEntryClaimPage({
+    required this.navigation,
+    required this.type,
+    required this.entityId,
+    required this.path,
+  });
+
+  final PublicEntryNavigation navigation;
+  final ShareEntityType type;
+  final String entityId;
+  final String path;
+
+  @override
+  State<_PublicEntryClaimPage> createState() => _PublicEntryClaimPageState();
+}
+
+class _PublicEntryClaimPageState extends State<_PublicEntryClaimPage> {
+  Object? _claim;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _claim ??= widget.navigation.claim(
+      context,
+      type: widget.type,
+      entityId: widget.entityId,
+      localizedPath: (_) => widget.path,
+    );
+  }
+
+  @override
+  void dispose() {
+    widget.navigation.release(_claim, retireEntryIfUnused: true);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Text('entry ${widget.path}');
 }
 
 class _EntryPage extends StatefulWidget {

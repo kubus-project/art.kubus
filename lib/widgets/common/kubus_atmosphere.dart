@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import 'kubus_stock_icon.dart';
 
 /// Optional texture painted inside a [KubusAtmosphere].
 enum KubusAtmosphereTexture {
@@ -479,7 +480,7 @@ class _KubusGhostGlyphState extends State<KubusGhostGlyph>
                           );
                         },
                       ),
-                      child: Icon(
+                      child: KubusStockIcon(
                         icon,
                         size: glyphSize,
                         color: color.withValues(alpha: alpha),

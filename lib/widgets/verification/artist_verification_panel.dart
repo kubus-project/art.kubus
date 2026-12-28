@@ -8,12 +8,15 @@ import '../../config/config.dart';
 import '../../providers/account_verification_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../utils/design_tokens.dart';
-import '../common/keyboard_inset_padding.dart';
-import '../common/kubus_screen_header.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_sheet.dart';
 import '../dashboard/kubus_dashboard_chrome.dart';
-import '../inline_loading.dart';
+import '../common/kubus_flat_link.dart';
+import '../creator/flat/creator_fields.dart';
 import '../kubus_button.dart';
 import '../kubus_snackbar.dart';
+import '../../widgets/common/kubus_account_watch.dart';
+import 'verification_standing.dart';
 
 /// Normalises a portfolio entry the way the backend does: a bare host gets
 /// `https://`. Returns null when the result is not an http(s) URL with a host.
@@ -53,7 +56,6 @@ class ArtistVerificationPanel extends StatelessWidget {
     final KubusStatusTone tone;
     final String? detail;
     final String ctaLabel;
-    final IconData ctaIcon;
     VoidCallback? onPressed;
     var primary = false;
 
@@ -62,14 +64,12 @@ class ArtistVerificationPanel extends StatelessWidget {
       tone = KubusStatusTone.neutral;
       detail = l10n.verificationUnavailable;
       ctaLabel = l10n.verificationCtaRetry;
-      ctaIcon = Icons.refresh_rounded;
       onPressed = () => provider.refresh();
     } else if (!provider.isReady) {
       statusLabel = null;
       tone = KubusStatusTone.neutral;
       detail = null;
       ctaLabel = l10n.verificationArtistCtaApply;
-      ctaIcon = Icons.send_rounded;
     } else {
       switch (status) {
         case ArtistVerificationStatus.notApplied:
@@ -79,33 +79,28 @@ class ArtistVerificationPanel extends StatelessWidget {
               ? l10n.verificationArtistDetailNotApplied
               : l10n.storeArtistApply;
           ctaLabel = l10n.verificationArtistCtaApply;
-          ctaIcon = Icons.send_rounded;
           primary = true;
         case ArtistVerificationStatus.pending:
           statusLabel = l10n.verificationStatusPending;
           tone = KubusStatusTone.warning;
           detail = l10n.verificationArtistDetailPending;
           ctaLabel = l10n.verificationArtistCtaPending;
-          ctaIcon = Icons.hourglass_bottom;
         case ArtistVerificationStatus.approved:
           statusLabel = l10n.verificationStatusApproved;
           tone = KubusStatusTone.positive;
           detail = l10n.verificationArtistDetailApproved;
           ctaLabel = l10n.verificationArtistCtaApproved;
-          ctaIcon = Icons.verified_outlined;
         case ArtistVerificationStatus.rejected:
           statusLabel = l10n.verificationStatusRejected;
           tone = KubusStatusTone.negative;
           detail = notes ?? l10n.verificationArtistDetailRejected;
           ctaLabel = l10n.verificationArtistCtaReapply;
-          ctaIcon = Icons.send_rounded;
           primary = true;
         case ArtistVerificationStatus.revoked:
           statusLabel = l10n.verificationStatusRevoked;
           tone = KubusStatusTone.negative;
           detail = notes ?? l10n.verificationArtistDetailRevoked;
           ctaLabel = l10n.verificationArtistCtaReapply;
-          ctaIcon = Icons.send_rounded;
           primary = true;
       }
       if (primary) {
@@ -116,23 +111,29 @@ class ArtistVerificationPanel extends StatelessWidget {
       }
     }
 
-    return KubusStatusPanel(
+    // A state that offers nothing is said by its square and words alone.
+    final offers = primary || provider.isUnavailable || !provider.isReady;
+    return VerificationStanding(
       title: l10n.verificationArtistCardTitle,
-      description: AppConfig.allowsDestination('wallet')
-          ? l10n.verificationArtistCardSubtitle
-          : l10n.storeArtistReview,
+      description:
+          AppConfig.web3Enabled && AppConfig.allowsDestination('wallet')
+              ? l10n.verificationArtistCardSubtitle
+              : l10n.storeArtistReview,
       statusLabel: statusLabel,
       tone: tone,
       isLoading: provider.isLoading,
       detail: detail,
-      action: KubusButton(
-        onPressed: onPressed,
-        label: ctaLabel,
-        icon: ctaIcon,
-        isFullWidth: true,
-        variant:
-            primary ? KubusButtonVariant.primary : KubusButtonVariant.secondary,
-      ),
+      actions: [
+        if (primary || !provider.isReady && !provider.isUnavailable)
+          KubusButton(
+            form: true,
+            onPressed: onPressed,
+            label: ctaLabel,
+            isFullWidth: true,
+          )
+        else if (offers)
+          KubusFlatLink(onPressed: onPressed, label: ctaLabel),
+      ],
     );
   }
 }
@@ -142,11 +143,9 @@ class ArtistVerificationPanel extends StatelessWidget {
 /// pending or approved, so a double tap or a replay cannot queue twice.
 Future<bool> showArtistApplicationSheet(BuildContext context) async {
   final provider = context.read<AccountVerificationProvider>();
-  final result = await showModalBottomSheet<bool>(
+  final result = await showKubusSheet<bool>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
+    title: AppLocalizations.of(context)!.verificationArtistFormTitle,
     builder: (_) => ChangeNotifierProvider<AccountVerificationProvider>.value(
       value: provider,
       child: const _ArtistApplicationSheet(),
@@ -183,7 +182,6 @@ class _ArtistApplicationSheetState extends State<_ArtistApplicationSheet> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
     final provider = context.read<AccountVerificationProvider>();
     final portfolio = normalizeArtistPortfolioUrl(_portfolio.text);
     if (portfolio == null) return;
@@ -198,10 +196,10 @@ class _ArtistApplicationSheetState extends State<_ArtistApplicationSheet> {
       // Null means the signed-in account changed while the request was in
       // flight: the result belongs to nobody on this screen, so say nothing.
       if (sent == null) {
-        navigator.pop(false);
+        closeKubusRoute(context, false);
         return;
       }
-      navigator.pop(true);
+      closeKubusRoute(context, true);
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.verificationArtistSubmitted)),
       );
@@ -210,7 +208,7 @@ class _ArtistApplicationSheetState extends State<_ArtistApplicationSheet> {
       // 409: an open application already exists. Show its real state.
       if (error.statusCode == 409) {
         await provider.refresh();
-        if (mounted) navigator.pop(false);
+        if (mounted) closeKubusRoute(context, false);
         return;
       }
       setState(() => _sending = false);
@@ -230,98 +228,73 @@ class _ArtistApplicationSheetState extends State<_ArtistApplicationSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    return KeyboardInsetPadding(
-      child: Container(
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          borderRadius: const BorderRadius.only(
-            topLeft: Radius.circular(KubusRadius.xl),
-            topRight: Radius.circular(KubusRadius.xl),
+    return Form(
+      key: _formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l10n.verificationArtistFormSubtitle,
+            style: KubusFamilyType.of(context).small,
           ),
-        ),
-        child: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(KubusSpacing.lg),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    KubusSheetHeader(
-                      title: l10n.verificationArtistFormTitle,
-                      subtitle: l10n.verificationArtistFormSubtitle,
-                      showHandle: false,
-                    ),
-                    const SizedBox(height: KubusSpacing.sm),
-                    TextFormField(
-                      key: const ValueKey('artist-application-portfolio'),
-                      controller: _portfolio,
-                      enabled: !_sending,
-                      keyboardType: TextInputType.url,
-                      decoration: InputDecoration(
-                        labelText:
-                            l10n.artistStudioApplicationFieldPortfolioLabel,
-                      ),
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return l10n
-                              .artistStudioApplicationValidationPortfolio;
-                        }
-                        if (normalizeArtistPortfolioUrl(value) == null) {
-                          return l10n.artistStudioAccountPortfolioInvalid;
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: KubusSpacing.md),
-                    TextFormField(
-                      key: const ValueKey('artist-application-medium'),
-                      controller: _medium,
-                      enabled: !_sending,
-                      decoration: InputDecoration(
-                        labelText: l10n.artistStudioApplicationFieldMediumLabel,
-                      ),
-                      validator: (value) =>
-                          (value == null || value.trim().isEmpty)
-                              ? l10n.artistStudioApplicationValidationMedium
-                              : null,
-                    ),
-                    const SizedBox(height: KubusSpacing.md),
-                    TextFormField(
-                      key: const ValueKey('artist-application-statement'),
-                      controller: _statement,
-                      enabled: !_sending,
-                      maxLines: 4,
-                      decoration: InputDecoration(
-                        labelText:
-                            l10n.artistStudioApplicationFieldStatementLabel,
-                        alignLabelWithHint: true,
-                      ),
-                      validator: (value) => (value == null ||
-                              value.trim().length < 20)
-                          ? l10n
-                              .artistStudioApplicationValidationStatementMinChars(
-                                  20)
-                          : null,
-                    ),
-                    const SizedBox(height: KubusSpacing.lg),
-                    FilledButton(
-                      key: const ValueKey('artist-application-submit'),
-                      onPressed: _sending ? null : _send,
-                      child: _sending
-                          ? const InlineLoading(width: 18, height: 18)
-                          : Text(l10n.artistStudioApplicationSubmitButton),
-                    ),
-                  ],
-                ),
-              ),
+          const SizedBox(height: KubusSpacing.sm),
+          CreatorTextBox(
+            key: const ValueKey('artist-application-portfolio'),
+            controller: _portfolio,
+            enabled: !_sending,
+            keyboardType: TextInputType.url,
+            label: l10n.artistStudioApplicationFieldPortfolioLabel,
+            validator: (value) {
+              if (value == null || value.trim().isEmpty) {
+                return l10n.artistStudioApplicationValidationPortfolio;
+              }
+              if (normalizeArtistPortfolioUrl(value) == null) {
+                return l10n.artistStudioAccountPortfolioInvalid;
+              }
+              return null;
+            },
+          ),
+          const SizedBox(height: KubusSpace.s21),
+          CreatorTextBox(
+            key: const ValueKey('artist-application-medium'),
+            controller: _medium,
+            enabled: !_sending,
+            label: l10n.artistStudioApplicationFieldMediumLabel,
+            validator: (value) => (value == null || value.trim().isEmpty)
+                ? l10n.artistStudioApplicationValidationMedium
+                : null,
+          ),
+          const SizedBox(height: KubusSpace.s21),
+          CreatorTextBox(
+            key: const ValueKey('artist-application-statement'),
+            controller: _statement,
+            enabled: !_sending,
+            maxLines: 4,
+            label: l10n.artistStudioApplicationFieldStatementLabel,
+            validator: (value) => (value == null || value.trim().length < 20)
+                ? l10n.artistStudioApplicationValidationStatementMinChars(20)
+                : null,
+          ),
+          const SizedBox(height: KubusSpace.s34),
+          KubusButton(
+            key: const ValueKey('artist-application-submit'),
+            form: true,
+            isFullWidth: true,
+            isLoading: _sending,
+            onPressed: _sending ? null : _send,
+            label: l10n.artistStudioApplicationSubmitButton,
+          ),
+          const SizedBox(height: KubusSpace.s8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: KubusFlatLink(
+              onPressed:
+                  _sending ? null : () => Navigator.of(context).pop(false),
+              label: l10n.commonCancel,
             ),
           ),
-        ),
+        ],
       ),
     );
   }

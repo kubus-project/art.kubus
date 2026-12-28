@@ -17,6 +17,8 @@ void main() {
   const keys = <String>[
     'settingsTermsDialogBody',
     'settingsPrivacyPolicyDialogBody',
+    'settingsTermsDialogBodyStore',
+    'settingsPrivacyPolicyDialogBodyStore',
     'supportFaqQuestion6',
     'supportFaqAnswer6',
     'reportContentRightsNote',
@@ -34,6 +36,19 @@ void main() {
     expect(en['settingsTermsDialogBody'], contains('no legal action'));
     expect(sl['settingsTermsDialogBody'], contains('support@kubus.site'));
     expect(sl['settingsTermsDialogBody'], contains('sodnega postopka'));
+  });
+
+  test('the store summaries keep the same takedown statements', () {
+    for (final arb in [en, sl]) {
+      final terms = arb['settingsTermsDialogBodyStore'] as String;
+      final privacy = arb['settingsPrivacyPolicyDialogBodyStore'] as String;
+      String noticeOf(String body) => body
+          .split('\n')
+          .firstWhere((line) => line.contains(RegExp('takedown|Obvestilo')));
+      expect(privacy,
+          contains(noticeOf(arb['settingsPrivacyPolicyDialogBody'] as String)));
+      expect(terms, contains('support@kubus.site'));
+    }
   });
 
   test('the Privacy summary says what a notice holds and that no period is set',

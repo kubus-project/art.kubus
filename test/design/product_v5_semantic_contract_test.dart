@@ -1,5 +1,3 @@
-import 'package:art_kubus/features/analytics/analytics_view_models.dart';
-import 'package:art_kubus/features/analytics/widgets/analytics_overview_grid.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
@@ -15,9 +13,8 @@ import 'package:art_kubus/screens/web3/institution/institution_hub.dart';
 import 'package:art_kubus/screens/web3/wallet/wallet_home.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/widgets/artist_badge.dart';
-import 'package:art_kubus/widgets/common/kubus_atmosphere.dart';
-import 'package:art_kubus/widgets/common/kubus_context_icon.dart';
 import 'package:art_kubus/widgets/empty_state_card.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/institution_badge.dart';
 import 'package:art_kubus/widgets/wallet_custody_status_panel.dart';
 import 'package:flutter/material.dart';
@@ -39,112 +36,6 @@ void main() {
       'DAO_onboarding_completed': true,
     }),
   );
-
-  group('analytics overview', () {
-    const cards = <AnalyticsOverviewCardData>[
-      AnalyticsOverviewCardData(
-        metricId: 'viewsReceived',
-        title: 'Artwork views received from the public map',
-        value: '12,480',
-        icon: Icons.visibility_outlined,
-        subtitle: 'Last 30 days',
-        changeLabel: '+18%',
-        isPositive: true,
-      ),
-      AnalyticsOverviewCardData(
-        metricId: 'followers',
-        title: 'Followers',
-        value: '1,284',
-        icon: Icons.people_outline,
-        changeLabel: '+4%',
-        isPositive: true,
-      ),
-      AnalyticsOverviewCardData(
-        metricId: 'likesReceived',
-        title: 'Likes received on published artworks',
-        value: '3,912',
-        icon: Icons.favorite_border,
-        changeLabel: '-2%',
-        isPositive: false,
-      ),
-      AnalyticsOverviewCardData(
-        metricId: 'artworks',
-        title: 'Published artworks',
-        value: '42',
-        icon: Icons.image_outlined,
-      ),
-    ];
-
-    Future<void> pumpGrid(WidgetTester tester, Size size, double scale) async {
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: MediaQuery(
-            data: MediaQueryData(
-              size: size,
-              textScaler: TextScaler.linear(scale),
-            ),
-            child: Scaffold(
-              body: SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
-                child: AnalyticsOverviewGrid(
-                  cards: cards,
-                  isLoading: false,
-                  selectedMetricId: 'viewsReceived',
-                  onMetricSelected: (_) {},
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-    }
-
-    for (final size in const [
-      Size(320, 900),
-      Size(390, 900),
-      Size(1440, 900),
-    ]) {
-      for (final scale in const [1.0, 1.3, 2.0]) {
-        testWidgets(
-            'no overflow at ${size.width.toInt()} px, ${scale}x text, '
-            'lead stays dominant', (tester) async {
-          await pumpGrid(tester, size, scale);
-          expect(tester.takeException(), isNull);
-
-          // The lead value is the largest figure; supporting values smaller.
-          final lead = tester.widget<Text>(find.text('12,480'));
-          final support = tester.widget<Text>(find.text('1,284'));
-          expect(lead.style!.fontSize!, greaterThan(support.style!.fontSize!));
-          // Every value is fully on screen, never pushed out or clipped away.
-          for (final value in const ['12,480', '1,284', '3,912', '42']) {
-            final rect = tester.getRect(find.text(value));
-            expect(rect.right, lessThanOrEqualTo(size.width));
-            expect(rect.width, greaterThan(0));
-          }
-        });
-      }
-    }
-
-    testWidgets('one identity layer per metric, no icon tiles', (tester) async {
-      await pumpGrid(tester, const Size(1440, 900), 1);
-      expect(find.byType(KubusContextIcon), findsNothing);
-      // The lead's glyph is its only icon; supporting metrics use a colour
-      // key, not a second copy of their symbol.
-      expect(find.byType(KubusGhostGlyph), findsOneWidget);
-      expect(find.byIcon(Icons.visibility_outlined), findsOneWidget);
-      expect(find.byIcon(Icons.people_outline), findsNothing);
-      expect(
-        find.byKey(const ValueKey<String>('analytics_metric_key')),
-        findsNWidgets(3),
-      );
-    });
-  });
 
   group('role badges', () {
     Future<void> pumpBadge(WidgetTester tester, Widget badge) async {
@@ -225,6 +116,8 @@ void main() {
           extraProviders: [qaWalletProvider()],
         );
         expect(textCount(tester, l10n.walletSessionSignerMissing), 1);
+        await tester.tap(find.byTooltip(l10n.commonMore));
+        await tester.pumpAndSettle();
         expect(textCount(tester, l10n.commonRefresh), 1);
         expect(find.byType(WalletCustodyStatusPanel), findsOneWidget);
         await drain(tester);
@@ -279,17 +172,29 @@ void main() {
         signedIn: qaOwner(isInstitution: true),
         extraProviders: [qaAccountVerification()],
       );
-      expect(textCount(tester, l10n.verificationInstitutionClaimTitle), 1);
-      expect(find.text(l10n.institutionHubLockedTitle), findsOneWidget);
+      expect(textCount(tester, l10n.hubFindPlace), 1);
+      expect(find.text(l10n.hubOpenTitle), findsOneWidget);
       // The page title is said by the dashboard header, not again by the bar.
-      expect(textCount(tester, l10n.navigationScreenInstitutionHub), 1);
+      // draft5: the page's one title is the word "Hub" in squares.
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is KubusSquareTitle && widget.title == l10n.hubTitle,
+        ),
+        findsOneWidget,
+      );
+      expect(textCount(tester, l10n.navigationScreenInstitutionHub), 0);
       await drain(tester);
     });
 
     testWidgets('artwork editor: one explicit cover upload action', (
       tester,
     ) async {
-      final artworks = ArtworkProvider()..addOrUpdateArtwork(qaArtwork());
+      final artworks = ArtworkProvider()
+        // The editor opens only for the one whose work it is.
+        ..addOrUpdateArtwork(qaArtwork().copyWith(
+          walletAddress: qaOwner().walletAddress,
+        ));
       final l10n = await pumpScreen(
         tester,
         qaShellHost(
@@ -345,7 +250,9 @@ void main() {
         size: const Size(1440, 1500),
         signedIn: qaOwner(isArtist: true),
       );
-      expect(find.byType(EmptyStateCard), findsWidgets);
+      // R61.2 (packet section 4): an empty section of a profile is left out,
+      // so there is no empty card to be found at all.
+      expect(find.byType(EmptyStateCard), findsNothing);
       expect(
         find.descendant(
           of: find.byType(DesktopCard),

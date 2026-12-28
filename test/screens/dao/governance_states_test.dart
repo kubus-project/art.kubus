@@ -6,11 +6,9 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/web3/dao/governance_hub.dart';
 import 'package:art_kubus/services/encrypted_wallet_backup_service.dart';
 import 'package:art_kubus/widgets/common/kubus_action_tile.dart';
+import 'package:art_kubus/widgets/dao/governance_parts.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
-import 'package:art_kubus/widgets/dashboard/kubus_dashboard_chrome.dart';
-import 'package:art_kubus/utils/kubus_color_roles.dart';
-import 'package:art_kubus/widgets/common/kubus_stat_card.dart';
-import 'package:art_kubus/widgets/dao/dao_metric_strip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -33,6 +31,9 @@ class _FakeDao extends DAOProvider {
 
   @override
   List<Delegate> get delegates => const <Delegate>[];
+
+  @override
+  List<Vote> get votes => const <Vote>[];
 
   @override
   bool get isLoading => false;
@@ -154,7 +155,8 @@ void main() {
       tester,
       _FakeDao(failure: Exception('SocketException: Failed host lookup')),
     );
-    expect(find.text("You're offline"), findsOneWidget);
+    expect(find.text('This did not load.'), findsOneWidget);
+    expect(find.text('No open proposals.'), findsNothing);
     expect(find.text('Retry'), findsOneWidget);
     expect(find.textContaining('SocketException'), findsNothing);
   });
@@ -163,48 +165,41 @@ void main() {
       (tester) async {
     await _pump(tester, _FakeDao());
     expect(find.text('Retry'), findsNothing);
-    expect(find.text('No active proposals'), findsWidgets);
+    expect(find.text('No open proposals.'), findsOneWidget);
   });
 
   testWidgets(
-      'proposal card: title, status, timeline, quorum requirement, results; '
+      'proposal entry: title, state, timeline, quorum requirement, results; '
       'never an invented quorum status', (tester) async {
     await _pump(tester, _FakeDao(active: [_proposal()]));
     expect(find.text('Open the winter mural fund'), findsOneWidget);
-    expect(find.text('VOTING OPEN'), findsOneWidget);
-    expect(find.textContaining('Voting ends'), findsOneWidget);
-    expect(find.text('Quorum required: 10% of voting power'), findsOneWidget);
+    expect(find.text('Community · Voting open'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Voting ends')), findsOneWidget);
+    expect(find.text('Quorum: 10% of voting power'), findsOneWidget);
     expect(find.text('Quorum reached'), findsNothing);
     expect(find.text('Quorum pending'), findsNothing);
-    expect(find.textContaining('75.0% support'), findsOneWidget);
+    expect(find.text('30 yes, 10 no, 0 abstained'), findsOneWidget);
   });
 
-  testWidgets('header metrics use the expressive DAO stat language',
+  testWidgets('the head counts what is open and who can be trusted',
       (tester) async {
     await _pump(tester, _FakeDao(active: [_proposal()]));
-    expect(find.byType(DaoMetricStrip), findsOneWidget);
-    final cards = tester
-        .widgetList<KubusStatCard>(
-          find.descendant(
-            of: find.byType(DaoMetricStrip),
-            matching: find.byType(KubusStatCard),
-          ),
-        )
+    final rows = tester
+        .widgetList<GovernanceFigureRow>(find.byType(GovernanceFigureRow))
+        .map((row) => '${row.label}: ${row.value}')
         .toList();
-    expect(cards, isNotEmpty);
-    final context = tester.element(find.byType(DaoMetricStrip));
-    final daoAccent = KubusColorRoles.of(context).web3DaoAccent;
-    for (final card in cards) {
-      expect(card.icon, isNotNull, reason: '${card.title} needs a glyph');
-      expect(card.expressive, isTrue, reason: card.title);
-      expect(card.layout, KubusStatCardLayout.centered);
-      expect(card.accent, daoAccent, reason: card.title);
-      expect(card.minHeight, greaterThanOrEqualTo(96),
-          reason: 'not a 64 px utility row');
-    }
+    expect(rows, ['Open proposals: 1', 'Delegates: 0']);
   });
 
-  group('governance does not print its tabs a second time', () {
+  testWidgets('a count nobody read is a dash', (tester) async {
+    await _pump(tester, _FakeDao(failure: Exception('500')));
+    final values = tester
+        .widgetList<GovernanceFigureRow>(find.byType(GovernanceFigureRow))
+        .map((row) => row.value);
+    expect(values, everyElement('–'));
+  });
+
+  group('governance does not print its sections a second time', () {
     const tabDuplicates = <String>[
       'dao_destination_treasury',
       'dao_destination_delegation',
@@ -213,51 +208,37 @@ void main() {
     ];
 
     testWidgets(
-        'with proposals, no tile merely repeats a tab; proposals stay '
-        'content and the numbers stay metrics', (tester) async {
+        'with proposals, no tile merely repeats a section; proposals stay '
+        'content', (tester) async {
       await _pump(tester, _FakeDao(active: [_proposal()]));
 
       for (final key in tabDuplicates) {
         expect(find.byKey(ValueKey<String>(key)), findsNothing, reason: key);
       }
       expect(find.byType(KubusActionTile), findsNothing);
-
-      // A proposal is content, not a shortcut.
       expect(find.text('Open the winter mural fund'), findsOneWidget);
-      expect(
-        find.ancestor(
-          of: find.text('Open the winter mural fund'),
-          matching: find.byType(KubusActionTile),
-        ),
-        findsNothing,
-      );
-
-      // The header numbers stay metrics.
-      expect(find.byType(KubusStatCard), findsWidgets);
     });
 
     testWidgets('an empty list offers no signing task without the capability',
         (tester) async {
       await _pump(tester, _FakeDao());
 
-      expect(find.text('No active proposals'), findsWidgets);
+      expect(find.text('No open proposals.'), findsOneWidget);
       for (final key in tabDuplicates) {
         expect(find.byKey(ValueKey<String>(key)), findsNothing, reason: key);
       }
-      // The create-proposal task is gated exactly as its tab is: with no
-      // wallet the tab is absent, so the task is too.
       expect(
         find.byKey(const ValueKey<String>('dao_task_create_proposal')),
         findsNothing,
       );
-      final createTab = find
-          .descendant(
-            of: find.byType(KubusDashboardTabs),
-            matching: find.text('Create proposal'),
-          )
-          .evaluate()
-          .isNotEmpty;
-      expect(createTab, isFalse);
+      expect(find.text('New proposal'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(HomeChoices),
+          matching: find.text('Create'),
+        ),
+        findsNothing,
+      );
     });
   });
 

@@ -1,10 +1,13 @@
-import 'package:art_kubus/widgets/detail/profile_relationship_actions.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/profile_screen_harness.dart';
 
 void main() {
+  const follow = ValueKey<String>('profile-follow-button');
+  const message = ValueKey<String>('profile-message-button');
+
   // A signed-in owner who opens their own canonical public profile URL lands on
   // the public screen (so the SSR frame can hand over); it must not offer them
   // Follow or Message on themselves.
@@ -18,11 +21,17 @@ void main() {
         tester,
         surface: entry.key,
         size: entry.value,
-        canonicalPublicEntry: true,
+        publicEntityView: true,
+        phoneMenu: entry.key == ProfileSurface.mobilePublic,
         viewerIsSubject: true,
       );
 
-      expect(find.byType(ProfileRelationshipActions), findsNothing);
+      expect(find.byKey(follow), findsNothing);
+      expect(find.byKey(message), findsNothing);
+      if (entry.key == ProfileSurface.mobilePublic) {
+        expect(find.byType(KubusPhoneIsland), findsOneWidget);
+        expect(find.text('art.kubus'), findsNothing);
+      }
     });
 
     testWidgets('${entry.key.name}: another visitor still sees follow/message',
@@ -31,10 +40,16 @@ void main() {
         tester,
         surface: entry.key,
         size: entry.value,
-        canonicalPublicEntry: true,
+        publicEntityView: true,
+        phoneMenu: entry.key == ProfileSurface.mobilePublic,
       );
 
-      expect(find.byType(ProfileRelationshipActions), findsWidgets);
+      expect(find.byKey(follow), findsOneWidget);
+      expect(find.byKey(message), findsOneWidget);
+      if (entry.key == ProfileSurface.mobilePublic) {
+        expect(find.byType(KubusPhoneIsland), findsOneWidget);
+        expect(find.text('art.kubus'), findsNothing);
+      }
     });
   }
 }

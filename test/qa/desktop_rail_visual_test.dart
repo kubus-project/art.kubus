@@ -6,6 +6,7 @@ import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_panel.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_side_tooltip_mount.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -20,7 +21,7 @@ final _root =
     Platform.environment['KUBUS_RAIL_OUTPUT'] ?? 'output/qa/desktop-rail';
 const _sizes = [Size(1440, 900), Size(2400, 1300)];
 const _themes = [Brightness.light, Brightness.dark];
-const _views = ['map', 'home', 'event', 'community', 'longest'];
+const _views = ['map', 'home', 'event', 'community'];
 
 String _prefix(String language, Size size, Brightness theme) =>
     '$language-${size.width.toInt()}x${size.height.toInt()}-${theme.name}';
@@ -54,20 +55,11 @@ void main() {
               locale: Locale(language),
               brightness: theme,
               signedIn: false, run: () async {
-            final entries =
-                tester.widget<KubusIsland>(railPlates.first).entries;
-            double length(KubusIslandEntry entry) =>
-                KubusIsland.measureUprightName(
-                    tester.element(railPlates.first), [entry]);
-            final longest =
-                entries.reduce((a, b) => length(a) >= length(b) ? a : b).place;
             for (final view in _views) {
               final shell = railScope(tester);
               final place = switch (view) {
-                'map' => KubusPlace.map,
                 'home' || 'event' => KubusPlace.home,
-                'community' => KubusPlace.community,
-                _ => longest,
+                _ => KubusPlace.values.byName(view),
               };
               if (view == 'event') {
                 shell.pushScreen(const DesktopSubScreen(
@@ -95,11 +87,10 @@ void main() {
               final selected =
                   main.entries.singleWhere((entry) => entry.selected);
               expect(selected.place, place);
-              final label = find.descendant(
-                  of: railPlates.first, matching: find.byType(Text));
-              final width = tester.getSize(label).width;
-              debugPrint(
-                  '$prefix-$view ${selected.label} width=$width slot=${main.uprightNameHeight} '
+              expect(
+                  find.descendant(of: railPlates, matching: find.byType(Text)),
+                  findsNothing);
+              debugPrint('$prefix-$view ${selected.label} '
                   'main=${tester.getRect(railPlates.first)} yours=${tester.getRect(railPlates.last)}');
               final boundary = tester
                   .renderObject<RenderRepaintBoundary>(find.byKey(railCapture));
@@ -119,7 +110,54 @@ void main() {
     }
     test('rail comparisons $language', () => _sheet(language));
   }
+  for (final (place, interaction) in [
+    (KubusPlace.community, 'hover'),
+    (KubusPlace.ar, 'focus'),
+  ]) {
+    final name = 'en-1440x900-light-home-$interaction-${place.name}';
+    testWidgets('rail tooltip $name', (tester) async {
+      await withRail(tester,
+          size: const Size(1440, 900),
+          initialIndex: 0,
+          locale: const Locale('en'),
+          brightness: Brightness.light,
+          signedIn: false, run: () async {
+        final entries = tester.widget<KubusIsland>(railPlates.first).entries;
+        expect(entries.singleWhere((entry) => entry.selected).place,
+            KubusPlace.home);
+        final entry = entries.singleWhere((e) => e.place == place);
+        final target = find.byKey(entry.key);
+        if (interaction == 'hover') {
+          final mouse =
+              await tester.createGesture(kind: PointerDeviceKind.mouse);
+          await mouse.addPointer(location: Offset.zero);
+          addTearDown(mouse.removePointer);
+          await mouse.moveTo(tester.getCenter(target));
+        } else {
+          // Family, Map, AR.
+          for (var i = 0; i < 3; i++) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+            await tester.pump();
+          }
+          expect(
+              FocusManager.instance.primaryFocus!.rect, tester.getRect(target));
+        }
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pumpAndSettle();
+        final tip = find.descendant(
+          of: find.byType(KubusIslandSideTooltipHost),
+          matching: find.text(entry.label),
+        );
+        expect(tip, findsOneWidget);
+        debugPrint(
+            '$name cell=${tester.getRect(target)} tooltip=${tester.getRect(tip)}');
+        await _saveOverlay(tester, name);
+      });
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+  }
   for (final (language, height, theme) in [
+    ('en', 280.0, Brightness.light),
+    ('en', 560.0, Brightness.light),
     for (final height in [280.0, 336.0, 560.0, 700.0])
       ('sl', height, Brightness.light),
     ('en', 250.0, Brightness.light),
@@ -166,17 +204,21 @@ void main() {
           kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
       await tester.pumpAndSettle();
       expect(find.byType(KubusIslandPanel), findsOneWidget);
-      // The dialog is on the root navigator, outside the shell capture.
-      final root = tester.binding.rootElement!.renderObject!;
-      final layer = root.debugLayer! as OffsetLayer;
-      await tester.runAsync(() async {
-        await _save(await layer.toImage(root.paintBounds),
-            'en-1024x250-light-home-panel');
-      });
+      await _saveOverlay(tester, 'en-1024x250-light-home-panel');
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
     });
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+  test('rail contact sheet', _contactSheet);
+}
+
+// The panel and tooltips paint in the root overlay, outside the shell capture.
+Future<void> _saveOverlay(WidgetTester tester, String name) async {
+  final root = tester.binding.rootElement!.renderObject!;
+  final layer = root.debugLayer! as OffsetLayer;
+  await tester.runAsync(() async {
+    await _save(await layer.toImage(root.paintBounds), name);
+  });
 }
 
 Future<void> _save(ui.Image image, String name) async {
@@ -197,30 +239,8 @@ Future<void> _sheet(String language) async {
     for (final theme in _themes) {
       final prefix = _prefix(language, size, theme);
       for (final view in _views) {
-        final caption = TextPainter(
-          textDirection: TextDirection.ltr,
-          text: TextSpan(
-            text: '${size.width.toInt()}  ${theme.name}\n$view',
-            style: const TextStyle(
-                fontFamily: 'Sofia Sans',
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-                color: Colors.black),
-          ),
-        )..layout();
-        caption.paint(canvas, Offset(left + 8.0, top + 8.0));
-        caption.dispose();
-        final codec = await ui.instantiateImageCodec(
-            File('$_root/$prefix-$view.png').readAsBytesSync());
-        final image = (await codec.getNextFrame()).image;
-        final strip = Rect.fromLTWH(0, 0, width.toDouble(), size.height);
-        canvas.drawImageRect(
-            image,
-            strip,
-            strip.translate(left.toDouble(), (top + header).toDouble()),
-            Paint());
-        image.dispose();
-        codec.dispose();
+        await _strip(canvas, '$prefix-$view',
+            '${size.width.toInt()}  ${theme.name}\n$view', left, top, width);
         left += width;
       }
     }
@@ -230,5 +250,62 @@ Future<void> _sheet(String language) async {
   await _save(
       await picture.toImage(width * _views.length * _themes.length, top),
       'contact-$language');
+  picture.dispose();
+}
+
+Future<void> _strip(Canvas canvas, String name, String caption, int left,
+    int top, int width) async {
+  final text = TextPainter(
+    textDirection: TextDirection.ltr,
+    text: TextSpan(
+      text: caption,
+      style: const TextStyle(
+          fontFamily: 'Sofia Sans',
+          fontSize: 17,
+          fontWeight: FontWeight.w800,
+          color: Colors.black),
+    ),
+  )..layout();
+  text.paint(canvas, Offset(left + 8.0, top + 8.0));
+  text.dispose();
+  final codec = await ui
+      .instantiateImageCodec(File('$_root/$name.png').readAsBytesSync());
+  final image = (await codec.getNextFrame()).image;
+  final strip = Rect.fromLTWH(0, 0, width.toDouble(), image.height.toDouble());
+  canvas.drawImageRect(
+      image, strip, strip.translate(left.toDouble(), top + 55.0), Paint());
+  image.dispose();
+  codec.dispose();
+}
+
+Future<void> _contactSheet() async {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder)..drawColor(Colors.white, BlendMode.src);
+  var left = 0;
+  for (final language in ['en', 'sl']) {
+    for (final theme in _themes) {
+      for (final view in ['home', 'map']) {
+        await _strip(canvas, '$language-1440x900-${theme.name}-$view',
+            '${language.toUpperCase()}  ${theme.name}\n$view', left, 0, 125);
+        left += 125;
+      }
+    }
+  }
+  for (final interaction in ['hover-community', 'focus-ar']) {
+    await _strip(
+        canvas,
+        'en-1440x900-light-home-$interaction',
+        'EN  light  home\n${interaction == 'focus-ar' ? 'Focus on AR' : 'Hover over Community'}',
+        left,
+        0,
+        240);
+    left += 240;
+  }
+  for (final height in [560, 280]) {
+    await _strip(canvas, 'en-1024x$height-light-home',
+        'EN  light  home\n1024 × $height', left, height == 560 ? 0 : 615, 144);
+  }
+  final picture = recorder.endRecording();
+  await _save(await picture.toImage(left + 144, 955), 'contact');
   picture.dispose();
 }

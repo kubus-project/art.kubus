@@ -2,10 +2,13 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
-import '../../utils/design_tokens.dart';
+import '../common/kubus_check_square.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../detail/poap_detail_card.dart';
 import 'creator_kit.dart';
+import 'flat/creator_fields.dart';
 
 /// Mutable POAP badge configuration shared by the event and exhibition
 /// creators. Persisted through PUT /api/{events|exhibitions}/:id/poap after
@@ -119,17 +122,16 @@ class CreatorPoapSection extends StatelessWidget {
 
     final fields = <Widget>[
       if (inlineTitle != null)
-        CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(inlineTitle!,
-                style: KubusTypography.content(
-                    fontSize: 17, fontWeight: FontWeight.w800)),
-            subtitle: inlineSubtitle == null
-                ? null
-                : Text(inlineSubtitle!,
-                    style: KubusTypography.content(fontSize: 15)),
+        KubusCheckRow(
+            label: [
+              inlineTitle!,
+              if (inlineSubtitle != null) inlineSubtitle!,
+            ].join(', '),
+            title:
+                Text(inlineTitle!, style: KubusFamilyType.of(context).rowTitle),
+            subtitle: inlineSubtitle == null ? null : Text(inlineSubtitle!),
             value: config.enabled,
-            onChanged: enabled ? (value) => toggle(value ?? false) : null)
+            onChanged: enabled ? toggle : null)
       else
         CreatorSwitchTile(
             title: l10n.creatorPoapEnableTitle,
@@ -139,11 +141,10 @@ class CreatorPoapSection extends StatelessWidget {
             activeColor: accentColor),
       if (config.enabled) ...[
         const CreatorFieldSpacing(),
-        CreatorTextField(
+        CreatorTextBox(
           controller: config.titleController,
           label: l10n.creatorPoapTitleLabel,
           enabled: enabled,
-          accentColor: accentColor,
           onChanged: (_) => onChanged(),
           validator: (v) {
             if (config.enabled && (v ?? '').trim().isEmpty) {
@@ -153,58 +154,59 @@ class CreatorPoapSection extends StatelessWidget {
           },
         ),
         const CreatorFieldSpacing(),
-        CreatorDescriptionTextField(
+        CreatorTextBox(
           controller: config.descriptionController,
           label: l10n.creatorPoapDescriptionLabel,
           enabled: enabled,
-          accentColor: accentColor,
+          maxLines: 4,
+          maxLength: CreatorDescriptionTextField.maxDescriptionLength,
+          keyboardType: TextInputType.multiline,
+          textInputAction: TextInputAction.newline,
           onChanged: (_) => onChanged(),
         ),
         const CreatorFieldSpacing(),
-        _CreatorDropdownField<String>(
+        CreatorChoice<String>(
           label: l10n.creatorPoapRarityLabel,
-          value: config.rarity,
-          items: kPoapRarities,
-          itemLabelBuilder: (code) => localizedPoapRarityLabel(l10n, code),
-          enabled: enabled,
-          onChanged: (value) {
-            if (value == null) return;
-            config.rarity = value;
-            onChanged();
-          },
+          options: [
+            for (final code in kPoapRarities)
+              (code, localizedPoapRarityLabel(l10n, code)),
+          ],
+          selected: config.rarity,
+          onSelected: enabled
+              ? (value) {
+                  config.rarity = value;
+                  onChanged();
+                }
+              : null,
         ),
-        const CreatorFieldSpacing(),
-        CreatorTextField(
-          controller: config.rewardController,
-          label: l10n.creatorPoapRewardLabel,
-          keyboardType: TextInputType.number,
-          enabled: enabled,
-          accentColor: accentColor,
-          onChanged: (_) => onChanged(),
-        ),
-        const CreatorFieldSpacing(),
-        _CreatorDropdownField<String>(
-          label: l10n.creatorPoapProofTypeLabel,
-          value: config.proofType,
-          items: const <String>['marker_attendance', 'scan_proof'],
-          itemLabelBuilder: (code) => code == 'scan_proof'
-              ? l10n.creatorPoapProofScan
-              : l10n.creatorPoapProofMarkerAttendance,
-          enabled: enabled,
-          onChanged: (value) {
-            if (value == null) return;
-            config.proofType = value;
-            onChanged();
-          },
-        ),
-        const CreatorFieldSpacing(),
-        Text(
-          l10n.creatorPoapIconLabel,
-          style: KubusTextStyles.detailLabel.copyWith(
-            color: Theme.of(context).colorScheme.onSurface,
+        if (AppConfig.web3Enabled) ...[
+          const CreatorFieldSpacing(),
+          CreatorTextBox(
+            controller: config.rewardController,
+            label: l10n.creatorPoapRewardLabel,
+            keyboardType: TextInputType.number,
+            enabled: enabled,
+            onChanged: (_) => onChanged(),
           ),
+          const CreatorFieldSpacing(),
+        ],
+        CreatorChoice<String>(
+          label: l10n.creatorPoapProofTypeLabel,
+          options: [
+            ('marker_attendance', l10n.creatorPoapProofMarkerAttendance),
+            ('scan_proof', l10n.creatorPoapProofScan),
+          ],
+          selected: config.proofType,
+          onSelected: enabled
+              ? (value) {
+                  config.proofType = value;
+                  onChanged();
+                }
+              : null,
         ),
-        const SizedBox(height: KubusSpacing.xs),
+        const CreatorFieldSpacing(),
+        CreatorLabel(l10n.creatorPoapIconLabel),
+        const SizedBox(height: KubusSpace.s8),
         CreatorCoverImagePicker(
           imageBytes: config.iconBytes,
           imageUrl: config.iconUrl,
@@ -221,13 +223,8 @@ class CreatorPoapSection extends StatelessWidget {
           enabled: enabled,
         ),
         const CreatorFieldSpacing(),
-        Text(
-          l10n.creatorPoapPreviewLabel,
-          style: KubusTextStyles.detailLabel.copyWith(
-            color: Theme.of(context).colorScheme.onSurface,
-          ),
-        ),
-        const SizedBox(height: KubusSpacing.xs),
+        CreatorLabel(l10n.creatorPoapPreviewLabel),
+        const SizedBox(height: KubusSpace.s8),
         PoapDetailCard(
           title: config.titleController.text.trim().isNotEmpty
               ? config.titleController.text.trim()
@@ -237,8 +234,9 @@ class CreatorPoapSection extends StatelessWidget {
               : l10n.creatorPoapSectionSubtitle,
           iconUrl: config.iconUrl,
           rarityLabel: localizedPoapRarityLabel(l10n, config.rarity),
-          rewardLabel:
-              config.rewardKub8 > 0 ? '+${config.rewardKub8} KUB8' : null,
+          rewardLabel: AppConfig.web3Enabled && config.rewardKub8 > 0
+              ? '+${config.rewardKub8} KUB8'
+              : null,
           eligibilityLabel: config.proofType == 'scan_proof'
               ? l10n.creatorPoapProofScan
               : l10n.creatorPoapProofMarkerAttendance,
@@ -251,64 +249,5 @@ class CreatorPoapSection extends StatelessWidget {
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch, children: fields)
         : CreatorSection(title: l10n.creatorPoapSectionTitle, children: fields);
-  }
-}
-
-class _CreatorDropdownField<T> extends StatelessWidget {
-  final String label;
-  final T value;
-  final List<T> items;
-  final String Function(T) itemLabelBuilder;
-  final ValueChanged<T?>? onChanged;
-  final bool enabled;
-
-  const _CreatorDropdownField({
-    required this.label,
-    required this.value,
-    required this.items,
-    required this.itemLabelBuilder,
-    this.onChanged,
-    this.enabled = true,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: KubusTextStyles.detailLabel.copyWith(
-            color: scheme.onSurface,
-          ),
-        ),
-        const SizedBox(height: KubusSpacing.xs),
-        Container(
-          padding: const EdgeInsets.symmetric(
-              horizontal: KubusSpacing.sm + KubusSpacing.xs),
-          decoration: BoxDecoration(
-            color: scheme.onSurface.withValues(alpha: 0.04),
-            borderRadius: BorderRadius.circular(KubusRadius.md),
-            border: Border.all(color: scheme.outline.withValues(alpha: 0.25)),
-          ),
-          child: DropdownButton<T>(
-            value: value,
-            isExpanded: true,
-            underline: const SizedBox(),
-            dropdownColor: scheme.surfaceContainerHighest,
-            style: TextStyle(color: scheme.onSurface),
-            items: items
-                .map((item) => DropdownMenuItem<T>(
-                      value: item,
-                      child: Text(itemLabelBuilder(item),
-                          overflow: TextOverflow.ellipsis),
-                    ))
-                .toList(),
-            onChanged: enabled ? onChanged : null,
-          ),
-        ),
-      ],
-    );
   }
 }

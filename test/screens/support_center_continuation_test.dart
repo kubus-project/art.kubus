@@ -1,6 +1,8 @@
 import 'dart:convert';
 
+import 'package:art_kubus/core/public_entry_navigation.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/main.dart' show ArtKubus;
 import 'package:art_kubus/models/pending_action_intent.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/pending_action_provider.dart';
@@ -19,6 +21,8 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Answers at once with nothing stored in secure storage (see the screen test).
+import '../support/support_page_fixture.dart';
+
 const _secureStorage =
     MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
 
@@ -96,6 +100,7 @@ Widget _app({
 }) {
   return MultiProvider(
     providers: [
+      ...islandProviders(),
       ChangeNotifierProvider<SupportCenterProvider>.value(value: support),
       ChangeNotifierProvider<PendingActionProvider>.value(value: pending),
       ChangeNotifierProvider<ArtworkProvider>.value(value: artworks),
@@ -114,24 +119,10 @@ Widget _app({
       routes: <String, WidgetBuilder>{
         '/sign-in': (_) => _FakeSignIn(pending: pending),
       },
-      // Same mapping as main.dart's '/support' route.
-      onGenerateRoute: (settings) {
-        if (settings.name != '/support') return null;
-        final args = settings.arguments;
-        final map = args is Map ? args : const <Object?, Object?>{};
-        final section =
-            SupportSection.values.asNameMap()[map['section']?.toString()] ??
-                SupportSection.faq;
-        final ticketId = map['ticketId']?.toString();
-        return MaterialPageRoute<void>(
-          settings: settings,
-          builder: (_) => SupportCenterScreen(
-            initialSection: section,
-            resumeInterrupted: true,
-            resumeTicketId: ticketId,
-          ),
-        );
-      },
+      // The app's own route table, so a change there is noticed here.
+      onGenerateRoute: (settings) => settings.name == '/support'
+          ? ArtKubus.buildRouteForTesting(settings)
+          : null,
       home: home,
     ),
   );
@@ -170,7 +161,7 @@ void main() {
     }
   }
 
-  Finder field(String label) => find.widgetWithText(TextFormField, label);
+  Finder field(String label) => supportField(label);
 
   String fieldText(WidgetTester tester, String label) =>
       tester.widget<TextFormField>(field(label)).controller!.text;
@@ -203,6 +194,8 @@ void main() {
     // 1. The guest fills the form and sends it. The gate interrupts.
     await tester.enterText(field('Subject'), 'Login help');
     await tester.enterText(field('Message'), 'I cannot sign in on Android.');
+    await tester.ensureVisible(find.text('Send request'));
+    await tester.pump();
     await tester.tap(find.text('Send request'));
     await settle(tester);
     expect(
@@ -238,7 +231,9 @@ void main() {
     expect(find.text('Continue your support request?'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
     await settle(tester);
-    expect(pending.pending, isNull);
+    // What stays is the account's receipt: it never runs again.
+    expect(pending.pending?.status, PendingActionStatus.done);
+    expect(pending.isAwaitingConfirmation, isFalse);
     expect(
       requests.where((r) => r.method == 'POST'),
       isEmpty,
@@ -246,6 +241,8 @@ void main() {
     );
 
     // 4. The visitor sends the restored request. It goes out exactly once.
+    await tester.ensureVisible(find.text('Send request'));
+    await tester.pump();
     await tester.tap(find.text('Send request'));
     await settle(tester);
     final posts = requests.where((r) => r.method == 'POST').toList();
@@ -254,6 +251,37 @@ void main() {
     expect(body['subject'], 'Login help');
     expect(body['message'], 'I cannot sign in on Android.');
     expect(body['kind'], 'support');
+  });
+
+  testWidgets('going back in the browser shows the part the address names',
+      (tester) async {
+    tester.view.physicalSize = const Size(800, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    fakeBackend((request) async => _ok(const <Object?>[]));
+    await tester.pumpWidget(_app(
+      navKey: GlobalKey<NavigatorState>(),
+      support: SupportCenterProvider(supportEnabled: true),
+      pending: PendingActionProvider(),
+      artworks: ArtworkProvider(),
+      saved: SavedItemsProvider(),
+      home: const SupportCenterScreen(initialSection: SupportSection.contact),
+    ));
+    await settle(tester);
+    expect(field('Subject'), findsOneWidget);
+    final entry = PublicEntryNavigation.instance;
+    expect(entry.visiblePageAddress, '/support?section=contact');
+
+    expect(entry.restorePageAddress(Uri.parse('/support?section=bug')), isTrue);
+    await settle(tester);
+    expect(find.text('What happened?'), findsWidgets);
+    expect(entry.visiblePageAddress, '/support?section=bug');
+
+    expect(entry.restorePageAddress(Uri.parse('/support')), isTrue);
+    await settle(tester);
+    expect(field('Subject'), findsNothing);
+    expect(entry.visiblePageAddress, '/support');
+    expect(entry.restorePageAddress(Uri.parse('/saved')), isFalse);
   });
 
   testWidgets('an ordinary open never restores a draft the gate interrupted',
@@ -323,7 +351,7 @@ void main() {
 
     expect(
       tester
-          .widget<TextField>(find.widgetWithText(TextField, 'Reply'))
+          .widget<TextField>(supportField('Reply', type: TextField))
           .controller!
           .text,
       'Still broken after the update',

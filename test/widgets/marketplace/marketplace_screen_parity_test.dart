@@ -3,13 +3,17 @@ import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/collectible.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/collectibles_provider.dart';
+import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/navigation_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_marketplace_screen.dart';
 import 'package:art_kubus/screens/web3/marketplace/marketplace.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -117,6 +121,9 @@ Widget _buildApp({
       ChangeNotifierProvider.value(value: navigationProvider),
       ChangeNotifierProvider.value(value: web3Provider),
       ChangeNotifierProvider.value(value: resolvedWalletProvider),
+      // The phone's island reads these.
+      ChangeNotifierProvider(create: (_) => NotificationProvider()),
+      ChangeNotifierProvider(create: (_) => CollabProvider()),
       ChangeNotifierProvider<ProfileProvider>(
         create: (_) => ProfileProvider(),
       ),
@@ -267,22 +274,31 @@ void main() {
     expect(find.text('Sculpture Series'), findsNothing);
 
     await tester.tap(find.byKey(const Key('desktop-editions-reset')));
+    await tester.pump();
     await tester.tap(find.byKey(const Key('desktop-editions-ar-filter')));
     await tester.pump();
     expect(find.text('Marketplace Series'), findsNothing);
     expect(find.text('Sculpture Series'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('desktop-editions-reset')));
-    await tester.tap(find.byKey(const Key('desktop-editions-sort')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Title').last);
+    await tester.pump();
+    await tester.ensureVisible(find.descendant(
+        of: find.byKey(const Key('desktop-editions-sort')),
+        matching: find.text('Title')));
+    await tester.tap(find.descendant(
+        of: find.byKey(const Key('desktop-editions-sort')),
+        matching: find.text('Title')));
     await tester.pumpAndSettle();
     expect(
       tester.getTopLeft(find.text('Marketplace Series')).dx,
       lessThan(tester.getTopLeft(find.text('Sculpture Series')).dx),
     );
 
-    await tester.tap(find.byIcon(Icons.view_list));
+    final rows = find.descendant(
+        of: find.byKey(const Key('desktop-editions-view-toggle')),
+        matching: find.text('Rows'));
+    await tester.ensureVisible(rows);
+    await tester.tap(rows);
     await tester.pump();
     expect(find.byKey(const Key('desktop-editions-list')), findsOneWidget);
     expect(find.byKey(const Key('desktop-editions-grid')), findsNothing);
@@ -321,7 +337,14 @@ void main() {
         .toList(growable: false);
     expect(owned, hasLength(2));
     for (final collectible in owned) {
-      expect(find.text('Token #${collectible.tokenId}'), findsOneWidget);
+      expect(find.text('No. ${collectible.tokenId}'), findsOneWidget);
     }
+    // The shared sheet closes by its own mark, never by a filled button.
+    expect(find.widgetWithText(KubusButton, 'Close'), findsNothing);
+    final close = find.byTooltip('Close');
+    expect(close, findsOneWidget);
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(find.byType(KubusAlertDialog), findsNothing);
   });
 }

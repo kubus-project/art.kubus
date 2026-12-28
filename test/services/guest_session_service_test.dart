@@ -8,6 +8,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    GuestSessionService.resetLaunchSnapshotForTest();
   });
 
   test('isGuestActiveSync defaults to false with no stored flag', () async {
@@ -23,12 +24,19 @@ void main() {
     expect(GuestSessionService.isGuestActiveSync(prefs), isTrue);
   });
 
-  test('entryIntentSync returns the persisted intent', () async {
+  test('capture removes obsolete stored intent and preserves guest mode',
+      () async {
     SharedPreferences.setMockInitialValues(<String, Object>{
-      GuestSessionService.intentKey: 'contribute',
+      'kubus_entry_intent_v1': 'contribute',
+      GuestSessionService.guestModeKey: true,
     });
     final prefs = await SharedPreferences.getInstance();
-    expect(GuestSessionService.entryIntentSync(prefs), 'contribute');
+
+    GuestSessionService.resetLaunchSnapshotForTest();
+    await GuestSessionService.captureFromLaunchUrl(prefs: prefs);
+
+    expect(prefs.containsKey('kubus_entry_intent_v1'), isFalse);
+    expect(GuestSessionService.isGuestActiveSync(prefs), isTrue);
   });
 
   test('entryUtmSync returns only the persisted UTM values', () async {

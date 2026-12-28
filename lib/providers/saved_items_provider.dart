@@ -76,6 +76,7 @@ class SavedItemsProvider extends ChangeNotifier {
   void Function(String postId, bool isSaved)? onCommunityPostSaved;
 
   bool _isInitialized = false;
+  int _initializationCount = 0;
   // The account the held items were loaded for. A same-account identity change
   // (wallet link, re-issued token) keeps the items, the cache and the outbox.
   String _heldAccountKey = AccountIdentity.accountKey;
@@ -91,6 +92,14 @@ class SavedItemsProvider extends ChangeNotifier {
       <String, _InstitutionMutationQueue>{};
 
   bool get isInitialized => _isInitialized;
+
+  /// Covers the complete first read, including disk and restored account
+  /// session checks that finish after the local cache becomes available.
+  bool get isInitializationInFlight => _initializationCount > 0;
+
+  /// Whether the last read of the account's saved items did not arrive.
+  bool get syncFailed => _syncFailed;
+  bool _syncFailed = false;
   bool get isSyncing => _isSyncing;
   bool get isRefreshInFlight => _refreshInFlight || _isSyncing;
 
@@ -113,6 +122,7 @@ class SavedItemsProvider extends ChangeNotifier {
     _loadMoreRequests.clear();
     _isSyncing = false;
     _refreshInFlight = false;
+    _initializationCount = 0;
     AccountIdentity.removeListener(_handleAccountIdentityChanged);
     AccountIdentity.removeSessionStartListener(_handleAccountIdentityChanged);
     _repository.dispose();
@@ -201,6 +211,7 @@ class SavedItemsProvider extends ChangeNotifier {
     _loadMoreRequests.clear();
     _replaceAll(const <SavedItemRecord>[]);
     _isInitialized = false;
+    _syncFailed = false;
     _legacyMigrationAttempted = false;
     _isSyncing = false;
     _refreshInFlight = false;
@@ -262,34 +273,42 @@ class SavedItemsProvider extends ChangeNotifier {
 
   Future<void> initialize({bool syncBackend = true}) async {
     if (_disposed) return;
+    _initializationCount++;
+    notifyListeners();
     final generation = _identityGeneration;
-    await _identityCleanup;
-    if (!_isCurrentIdentity(generation)) return;
-    if (!_isInitialized) {
-      _prefs = await SharedPreferences.getInstance();
+    try {
+      await _identityCleanup;
       if (!_isCurrentIdentity(generation)) return;
-      final cached = await _repository.loadCachedItems();
-      if (!_isCurrentIdentity(generation)) return;
-      final legacy = _loadLegacyItems();
-      _replaceAll(_mergeRecords([...cached, ...legacy]));
-      _heldAccountKey = AccountIdentity.accountKey;
-      _isInitialized = true;
-      notifyListeners();
-    }
+      if (!_isInitialized) {
+        _prefs = await SharedPreferences.getInstance();
+        if (!_isCurrentIdentity(generation)) return;
+        final cached = await _repository.loadCachedItems();
+        if (!_isCurrentIdentity(generation)) return;
+        final legacy = _loadLegacyItems();
+        _replaceAll(_mergeRecords([...cached, ...legacy]));
+        _heldAccountKey = AccountIdentity.accountKey;
+        _isInitialized = true;
+        notifyListeners();
+      }
 
-    if (!syncBackend) return;
-    final hasBackendSession = await _repository.hasBackendSession();
-    if (!_isCurrentIdentity(generation) || !hasBackendSession) return;
-    if (!_legacyMigrationAttempted) {
-      _legacyMigrationAttempted = true;
-      await _serializePersistence<void>(() async {
-        if (_isCurrentIdentity(generation)) {
-          await _repository.migrateLegacyItems(_loadLegacyItems());
-        }
-      });
-      if (!_isCurrentIdentity(generation)) return;
+      if (!syncBackend) return;
+      final hasBackendSession = await _repository.hasBackendSession();
+      if (!_isCurrentIdentity(generation) || !hasBackendSession) return;
+      if (!_legacyMigrationAttempted) {
+        _legacyMigrationAttempted = true;
+        await _serializePersistence<void>(() async {
+          if (_isCurrentIdentity(generation)) {
+            await _repository.migrateLegacyItems(_loadLegacyItems());
+          }
+        });
+        if (!_isCurrentIdentity(generation)) return;
+      }
+      await refreshFromBackend();
+    } finally {
+      _initializationCount--;
+      if (_initializationCount < 0) _initializationCount = 0;
+      if (!_disposed) notifyListeners();
     }
-    await refreshFromBackend();
   }
 
   Future<void> refreshFromBackend() async {
@@ -298,6 +317,7 @@ class SavedItemsProvider extends ChangeNotifier {
     final generation = _identityGeneration;
     final mutationSequence = _postMutationSequence;
     _refreshInFlight = true;
+    _syncFailed = false;
     notifyListeners();
     final sessionIds = <SavedItemType, int>{
       for (final type in SavedItemType.values)
@@ -374,6 +394,7 @@ class SavedItemsProvider extends ChangeNotifier {
       succeeded = true;
     } catch (_) {
       // Cached state remains authoritative for offline display until replay.
+      if (_isCurrentIdentity(generation)) _syncFailed = true;
     } finally {
       final pendingLoads = <Future<void>>[];
       if (_isCurrentIdentity(generation)) {

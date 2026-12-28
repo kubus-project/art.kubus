@@ -45,6 +45,7 @@ class _ProfilePostsApi implements BackendApiService {
     String? tag,
     String? sort,
     void Function(int rawPageCount)? onRawPageCount,
+    bool publicOnly = false,
   }) async {
     requestedPages.add(page);
     if (responses.isEmpty) return <CommunityPost>[];

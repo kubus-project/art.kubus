@@ -76,7 +76,8 @@ void main() {
 
     expect(
       community,
-      matches(RegExp(r'finally\s*\{[\s\S]*_isPostingNew\s*=\s*false')),
+      matches(
+          RegExp(r'finally\s*\{[\s\S]*composerDraft\.isPosting\s*=\s*false')),
     );
     expect(
       groupFeed,

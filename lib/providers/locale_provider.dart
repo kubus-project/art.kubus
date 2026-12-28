@@ -96,14 +96,32 @@ class LocaleProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> setLanguageCode(String languageCode) async {
+  /// Shows the app in [languageCode] and remembers it. A device that refuses
+  /// to remember still gets the language for this visit, unless [mustStore]:
+  /// then the language stays and the refusal is thrown.
+  Future<void> setLanguageCode(String languageCode,
+      {bool mustStore = false}) async {
     final next = _fromCode(languageCode);
     if (_locale.languageCode == next.languageCode) return;
+    if (!mustStore) {
+      _locale = next;
+      notifyListeners();
+      await _persist(next.languageCode);
+      return;
+    }
 
+    final prefs = await SharedPreferences.getInstance();
+    try {
+      if (!await prefs.setString(
+          PreferenceKeys.selectedLanguage, next.languageCode)) {
+        throw StateError('Language not stored');
+      }
+    } catch (_) {
+      await prefs.reload();
+      rethrow;
+    }
     _locale = next;
     notifyListeners();
-
-    await _persist(_locale.languageCode);
   }
 
   Future<void> _persist(String languageCode) async {

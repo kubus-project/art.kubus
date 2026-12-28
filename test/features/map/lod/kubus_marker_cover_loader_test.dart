@@ -455,6 +455,30 @@ void main() {
     expect(calls, 2);
   });
 
+  test('failed URL records are bounded and expire during later loader work',
+      () async {
+    var now = DateTime.utc(2026, 1, 1);
+    final loader = KubusMarkerCoverLoader(
+      maxFailedRecords: 2,
+      failureRetry: const Duration(minutes: 5),
+      now: () => now,
+      fetch: (url, width) async => null,
+    );
+    addTearDown(loader.dispose);
+
+    await loader.load('bad-a', targetPx: 96);
+    await loader.load('bad-b', targetPx: 96);
+    await loader.load('bad-c', targetPx: 96);
+    expect(loader.failedCount, 2);
+    expect(loader.hasFailed('bad-a'), isFalse,
+        reason: 'the oldest record is evicted at the configured bound');
+
+    now = now.add(const Duration(minutes: 6));
+    await loader.load('bad-d', targetPx: 96);
+    expect(loader.failedCount, 1,
+        reason: 'expired records are pruned on the next loader activity');
+  });
+
   test('a throwing fetch counts as a failure, never an exception', () async {
     final loader = KubusMarkerCoverLoader(
       fetch: (url, width) async => throw StateError('boom'),
@@ -491,8 +515,40 @@ void main() {
 
 void coverUrlCacheTests() {
   group('KubusCoverUrlCache', () {
+    test('metadata has a finite lifetime and a fixed entry bound', () {
+      var now = DateTime.utc(2026, 1, 1);
+      var resolves = 0;
+      final cache = KubusCoverUrlCache(
+        maxEntries: 2,
+        entryLifetime: const Duration(minutes: 5),
+        now: () => now,
+      );
+      addTearDown(cache.dispose);
+      String? lookup(String id) => cache.lookup(
+            markerId: id,
+            signature: 'same',
+            resolve: () {
+              resolves += 1;
+              return 'https://example.invalid/$id.jpg';
+            },
+          );
+
+      lookup('a');
+      lookup('b');
+      lookup('c');
+      expect(cache.length, 2);
+
+      now = now.add(const Duration(minutes: 6));
+      expect(lookup('c'), 'https://example.invalid/c.jpg');
+      expect(resolves, 4,
+          reason:
+              'even an unchanged signature expires instead of living forever');
+      expect(cache.length, 1);
+    });
+
     test('resolves once while the signature is unchanged', () {
       final cache = KubusCoverUrlCache();
+      addTearDown(cache.dispose);
       var calls = 0;
       String? lookup() => cache.lookup(
             markerId: 'm1',
@@ -509,6 +565,7 @@ void coverUrlCacheTests() {
 
     test('a marker without a cover is remembered until its data changes', () {
       final cache = KubusCoverUrlCache();
+      addTearDown(cache.dispose);
       var calls = 0;
       String? lookup(String signature, String? url) => cache.lookup(
             markerId: 'm1',
@@ -529,6 +586,7 @@ void coverUrlCacheTests() {
 
     test('a refreshed record with a new cover replaces the old one', () {
       final cache = KubusCoverUrlCache();
+      addTearDown(cache.dispose);
       expect(
         cache.lookup(
           markerId: 'm1',

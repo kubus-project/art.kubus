@@ -45,6 +45,7 @@ class MarkerSelect<T> extends StatelessWidget {
     return MarkerFieldFrame(
         label: label,
         child: DropdownButton<T>(
+            icon: const KubusIcon(KubusGlyph.chevron),
             dropdownColor: c.ground,
             isExpanded: true,
             itemHeight: null,

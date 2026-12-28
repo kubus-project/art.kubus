@@ -10,7 +10,7 @@ void main() {
   const contractPath = 'docs/DESIGN_SYSTEM.md';
 
   Map<String, double> constants() {
-    final doc = File(contractPath).readAsStringSync();
+    final doc = File(contractPath).readAsStringSync().replaceAll('\r\n', '\n');
     final block = RegExp(r'```text\n((?:\w+: [\d.]+\n)+)```').firstMatch(doc);
     expect(block, isNotNull, reason: 'the constants block is missing');
     return {

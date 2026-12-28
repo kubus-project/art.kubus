@@ -6,10 +6,15 @@ import '../../l10n/app_localizations.dart';
 import '../../utils/app_animations.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../collaboration_panel.dart';
 import '../glass_components.dart';
+import '../common/kubus_flat_link.dart';
+import '../common/kubus_icon.dart';
 import '../common/subject_options_sheet.dart';
 import '../forms/kubus_form.dart';
+import '../navigation/kubus_island.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// Shared building blocks for all creator / editor / manager screens.
 ///
@@ -216,12 +221,15 @@ class CreatorScaffold extends StatelessWidget {
             ? AppBar(
                 backgroundColor: Colors.transparent,
                 elevation: 0,
-                leading: onBack != null
-                    ? IconButton(
-                        icon: const Icon(Icons.arrow_back),
-                        onPressed: onBack,
-                      )
-                    : null,
+                automaticallyImplyLeading:
+                    !KubusIslandScope.railHasBackOf(context),
+                leading:
+                    onBack != null && !KubusIslandScope.railHasBackOf(context)
+                        ? IconButton(
+                            icon: const KubusStockIcon(Icons.arrow_back),
+                            onPressed: onBack,
+                          )
+                        : null,
                 title: Text(
                   title,
                   style: KubusTextStyles.detailScreenTitle,
@@ -425,9 +433,11 @@ class CreatorFooterActions extends StatelessWidget {
         : OutlinedButton(
             onPressed: onDestructive,
             style: OutlinedButton.styleFrom(
-              foregroundColor: scheme.error,
+              foregroundColor: KubusColorRoles.of(context).destructive,
               side: BorderSide(
-                color: scheme.error.withValues(alpha: 0.5),
+                color: KubusColorRoles.of(context)
+                    .destructive
+                    .withValues(alpha: 0.5),
               ),
               padding: const EdgeInsets.symmetric(vertical: KubusSpacing.md),
               shape: RoundedRectangleBorder(
@@ -437,7 +447,7 @@ class CreatorFooterActions extends StatelessWidget {
             child: Text(
               destructiveLabel!,
               style: KubusTextStyles.detailButton.copyWith(
-                color: scheme.error,
+                color: KubusColorRoles.of(context).destructive,
               ),
             ),
           );
@@ -524,10 +534,10 @@ class CreatorSearchField extends StatelessWidget {
       onChanged: onChanged,
       style: TextStyle(color: scheme.onSurface),
       decoration: InputDecoration(
-        prefixIcon: const Icon(Icons.search),
+        prefixIcon: const KubusStockIcon(Icons.search),
         suffixIcon: (onClear != null && hasText)
             ? IconButton(
-                icon: const Icon(Icons.close, size: 18),
+                icon: const KubusStockIcon(Icons.close, size: 18),
                 onPressed: enabled ? onClear : null,
               )
             : null,
@@ -713,7 +723,7 @@ class CreatorSubjectActionsButton extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     return IconButton(
       tooltip: tooltip ?? l10n.commonActions,
-      icon: const Icon(Icons.more_horiz),
+      icon: const KubusIcon(KubusGlyph.more),
       onPressed: () => showSubjectOptionsSheet(
         context: context,
         title: title,
@@ -769,7 +779,7 @@ class DesktopCreatorSubjectActionsSection extends StatelessWidget {
             subtitle: subtitle,
             actions: actions,
           ),
-          icon: const Icon(Icons.more_horiz),
+          icon: const KubusStockIcon(Icons.more_horiz),
           style: OutlinedButton.styleFrom(
             foregroundColor: colors.accent,
             side: BorderSide(color: colors.border),
@@ -928,46 +938,19 @@ class CreatorCoverImagePicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final colors = KubusFamilyColors.of(context);
     final hasImage =
         imageBytes != null || (imageUrl?.trim().isNotEmpty ?? false);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: enabled ? onPick : null,
-                icon: const Icon(Icons.image_outlined),
-                style: OutlinedButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(KubusRadius.md),
-                  ),
-                ),
-                label: Text(
-                  hasImage ? changeLabel : uploadLabel,
-                  style: KubusTextStyles.detailButton,
-                ),
-              ),
-            ),
-            const SizedBox(width: KubusSpacing.sm),
-            IconButton(
-              tooltip: removeTooltip,
-              onPressed: (enabled && hasImage) ? onRemove : null,
-              icon: const Icon(Icons.delete_outline),
-            ),
-          ],
-        ),
         if (hasImage) ...[
-          const SizedBox(height: KubusSpacing.sm),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(KubusRadius.md),
-            child: Container(
-              height: 150,
-              width: double.infinity,
-              color: scheme.surfaceContainerHighest,
+          SizedBox(
+            height: 144,
+            width: double.infinity,
+            child: ColoredBox(
+              color: colors.offset,
               child: imageBytes != null
                   ? Image.memory(
                       imageBytes!,
@@ -976,14 +959,32 @@ class CreatorCoverImagePicker extends StatelessWidget {
                   : Image.network(
                       imageUrl!.trim(),
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Icon(
-                        Icons.broken_image_outlined,
-                        color: scheme.onSurface.withValues(alpha: 0.4),
+                      errorBuilder: (_, __, ___) => Center(
+                        child: KubusIcon(
+                          KubusGlyph.nopicture,
+                          color: colors.secondary,
+                        ),
                       ),
                     ),
             ),
           ),
+          const SizedBox(height: KubusSpace.s8),
         ],
+        // Words to press, under the picture they act on.
+        Wrap(
+          spacing: KubusSpace.s13,
+          children: [
+            KubusFlatLink(
+              onPressed: enabled ? onPick : null,
+              label: hasImage ? changeLabel : uploadLabel,
+            ),
+            if (hasImage)
+              KubusFlatLink(
+                onPressed: enabled ? onRemove : null,
+                label: removeTooltip,
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -1056,7 +1057,7 @@ class CreatorDateField extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
-                          Icon(
+                          KubusStockIcon(
                             Icons.calendar_today_outlined,
                             size: 16,
                             color: scheme.onSurface.withValues(alpha: 0.6),
@@ -1081,7 +1082,7 @@ class CreatorDateField extends StatelessWidget {
             IconButton(
               tooltip: clearTooltip,
               onPressed: value == null ? null : onClear,
-              icon: Icon(
+              icon: KubusStockIcon(
                 Icons.close,
                 color: scheme.onSurface.withValues(alpha: 0.5),
               ),
@@ -1147,7 +1148,7 @@ class CreatorTimeField extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Icon(
+                    KubusStockIcon(
                       Icons.access_time,
                       size: 16,
                       color: scheme.onSurface.withValues(alpha: 0.6),
@@ -1205,7 +1206,7 @@ class CreatorInfoBox extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(icon, color: accent, size: 20),
+          KubusStockIcon(icon, color: accent, size: 20),
           const SizedBox(width: KubusSpacing.sm + KubusSpacing.xs),
           Expanded(
             child: Text(
@@ -1385,15 +1386,19 @@ class DesktopCreatorShell extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                if (onBack != null)
-                  IconButton(
-                    tooltip: backTooltip,
-                    onPressed: onBack,
-                    icon: Icon(Icons.arrow_back, color: roles.foreground),
-                  )
-                else
-                  const SizedBox(width: KubusHeaderMetrics.actionHitArea),
-                const SizedBox(width: KubusSpacing.sm),
+                // With the Back on the rail the title starts on the edge.
+                if (!KubusIslandScope.railHasBackOf(context)) ...[
+                  if (onBack != null)
+                    IconButton(
+                      tooltip: backTooltip,
+                      onPressed: onBack,
+                      icon: KubusStockIcon(Icons.arrow_back,
+                          color: roles.foreground),
+                    )
+                  else
+                    const SizedBox(width: KubusHeaderMetrics.actionHitArea),
+                  const SizedBox(width: KubusSpacing.sm),
+                ],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1625,7 +1630,7 @@ class DesktopCreatorReadinessChecklist extends StatelessWidget {
                 children: [
                   Padding(
                     padding: const EdgeInsets.only(top: KubusSpacing.xxs),
-                    child: Icon(
+                    child: KubusStockIcon(
                       item.complete
                           ? Icons.check_circle_rounded
                           : Icons.radio_button_unchecked_rounded,
@@ -1830,7 +1835,7 @@ class DesktopCreatorSummaryRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (icon != null) ...[
-            Icon(
+            KubusStockIcon(
               icon,
               size: 16,
               color: scheme.onSurface.withValues(alpha: 0.55),

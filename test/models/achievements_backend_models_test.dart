@@ -46,4 +46,17 @@ void main() {
     expect(summary.unlocked.single.rewardCurrency, 'KUB8');
     expect(summary.totalKub8Earned, 5);
   });
+
+  test('a reward that is switched off is not promised', () {
+    AchievementDefinition read(Object? enabled) =>
+        AchievementDefinition.fromJson({
+          'code': 'good_eye',
+          'title': 'Good eye',
+          'kub8Reward': 10,
+          'rewardEnabled': enabled,
+        });
+    expect(read(false).kub8Reward, 0);
+    expect(read(true).kub8Reward, 10);
+    expect(read(null).kub8Reward, 10);
+  });
 }

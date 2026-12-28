@@ -4,7 +4,11 @@ import '../../community/community_interactions.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../common/kubus_family_brand.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_icon.dart';
 import '../profile_identity_summary.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// One comment in a discussion thread (PRODUCT v5).
 ///
@@ -26,6 +30,8 @@ class CommunityCommentRow extends StatelessWidget {
     this.onReply,
     this.onEdit,
     this.onDelete,
+    this.familyGlyphs = false,
+    this.flat = false,
   });
 
   final Comment comment;
@@ -38,14 +44,20 @@ class CommunityCommentRow extends StatelessWidget {
   final VoidCallback? onReply;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
+  final bool familyGlyphs;
+
+  /// Name left, time right and the words under them, with no portrait: a full
+  /// width row in a narrow column.
+  final bool flat;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final roles = KubusColorRoles.of(context);
     final textTheme = Theme.of(context).textTheme;
-    final metaStyle = textTheme.labelSmall?.copyWith(
-      color: roles.foregroundSubtle,
+    final metaStyle = KubusTypography.content(
+      fontSize: 15,
+      color: roles.foregroundMuted,
     );
 
     final body = Column(
@@ -54,24 +66,79 @@ class CommunityCommentRow extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Expanded(
-              child: ProfileIdentitySummary(
-                identity: comment.authorIdentityData,
-                avatarRadius: isReply ? 12 : 16,
-                allowFabricatedFallback: true,
-                fetchMissingAvatar: false,
-                onTap: onOpenAuthor,
-                titleStyle: textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: roles.foreground,
+            if (flat) ...[
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: InkWell(
+                    onTap: onOpenAuthor,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      child: Align(
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          comment.authorName,
+                          style: textTheme.bodyMedium?.copyWith(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: roles.foreground,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-                subtitleStyle: metaStyle,
               ),
-            ),
+              const SizedBox(width: KubusSpace.s13),
+              Text(
+                comment.isEdited
+                    ? '$timeLabel  ·  ${l10n.commonEditedTag}'
+                    : timeLabel,
+                style: metaStyle,
+              ),
+            ] else
+              Expanded(
+                child: ProfileIdentitySummary(
+                  identity: comment.authorIdentityData,
+                  avatarRadius: isReply ? 12 : 16,
+                  allowFabricatedFallback: true,
+                  fetchMissingAvatar: false,
+                  onTap: onOpenAuthor,
+                  titleStyle: textTheme.bodyMedium?.copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: roles.foreground,
+                  ),
+                  subtitleStyle: metaStyle,
+                  wrapTitle: true,
+                  titleSuffix: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: timeLabel),
+                        if (comment.isEdited)
+                          TextSpan(text: '  ·  ${l10n.commonEditedTag}'),
+                      ],
+                    ),
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: metaStyle,
+                  ),
+                ),
+              ),
             if (onEdit != null || onDelete != null)
               PopupMenuButton<String>(
                 tooltip: l10n.commonMore,
-                icon: Icon(Icons.more_horiz, color: roles.foregroundMuted),
+                icon: familyGlyphs
+                    ? KubusIcon(
+                        KubusGlyph.more,
+                        size: 24,
+                        color: roles.foregroundMuted,
+                      )
+                    : KubusStockIcon(Icons.more_horiz,
+                        color: roles.foregroundMuted),
                 constraints: const BoxConstraints(minWidth: 140),
                 onSelected: (value) {
                   if (value == 'edit') onEdit?.call();
@@ -93,27 +160,18 @@ class CommunityCommentRow extends StatelessWidget {
           ],
         ),
         Padding(
-          padding: EdgeInsets.only(left: isReply ? 32 : 40),
+          padding: EdgeInsets.only(left: flat ? 0 : (isReply ? 36 : 44)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(text: timeLabel),
-                    if (comment.isEdited)
-                      TextSpan(text: '  ·  ${l10n.commonEditedTag}'),
-                  ],
-                ),
-                style: metaStyle,
-              ),
-              const SizedBox(height: KubusSpacing.xs),
+              if (!flat) const SizedBox(height: KubusSpace.s8),
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: onShowHistory,
-                child: Text(
+                child: KubusFamilyBrandText(
                   comment.content,
-                  style: textTheme.bodyMedium?.copyWith(
+                  style: KubusTypography.content(
+                    fontSize: 15,
                     color: roles.foreground,
                     height: 1.4,
                   ),
@@ -123,9 +181,13 @@ class CommunityCommentRow extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   _CommentAction(
-                    icon: comment.isLiked
-                        ? Icons.favorite
-                        : Icons.favorite_border,
+                    icon: familyGlyphs
+                        ? null
+                        : comment.isLiked
+                            ? Icons.favorite
+                            : Icons.favorite_border,
+                    glyph:
+                        familyGlyphs ? KubusGlyph.heart(comment.isLiked) : null,
                     iconColor: comment.isLiked
                         ? roles.likeAction
                         : roles.foregroundMuted,
@@ -178,6 +240,7 @@ class _CommentAction extends StatelessWidget {
   const _CommentAction({
     required this.label,
     this.icon,
+    this.glyph,
     this.iconColor,
     this.toggled,
     this.onTap,
@@ -185,6 +248,7 @@ class _CommentAction extends StatelessWidget {
 
   final String label;
   final IconData? icon;
+  final KubusGlyph? glyph;
   final Color? iconColor;
   final bool? toggled;
   final VoidCallback? onTap;
@@ -192,10 +256,11 @@ class _CommentAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
-    final textStyle = Theme.of(context).textTheme.labelMedium?.copyWith(
-          color: roles.foregroundMuted,
-          fontWeight: FontWeight.w600,
-        );
+    final textStyle = KubusTypography.content(
+      fontSize: 15,
+      color: roles.foregroundMuted,
+      fontWeight: FontWeight.w600,
+    );
     return Semantics(
       container: true,
       button: true,
@@ -215,8 +280,10 @@ class _CommentAction extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (icon != null)
-                    Icon(icon, size: 18, color: iconColor)
+                  if (glyph != null)
+                    KubusIcon(glyph!, size: 20, color: iconColor)
+                  else if (icon != null)
+                    KubusStockIcon(icon, size: 18, color: iconColor)
                   else
                     Text(label, style: textStyle),
                 ],

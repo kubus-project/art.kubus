@@ -1,3 +1,5 @@
+import 'package:art_kubus/l10n/app_localizations_en.dart';
+import 'package:art_kubus/models/institution.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/search_service.dart';
 import 'package:art_kubus/widgets/search/kubus_search_config.dart';
@@ -5,6 +7,7 @@ import 'package:art_kubus/widgets/search/kubus_search_result.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeBackendApiService implements BackendApiService {
@@ -46,9 +49,103 @@ class _FakeBackendApiService implements BackendApiService {
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _NoSuggestions extends _FakeBackendApiService {
+  _NoSuggestions() : super(const <Map<String, dynamic>>[]);
+  @override
+  Future<List<Map<String, dynamic>>> getSearchSuggestions({
+    required String query,
+    int limit = 10,
+    bool includeCollections = false,
+    bool throwOnFailure = false,
+  }) async =>
+      throw Exception('Rate limit exceeded');
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('map search propagates request failure and accepts an empty success',
+  test('a repeated event is one result with its next date', () async {
+    await initializeDateFormatting('en');
+    final now = DateTime.now();
+    final noon = DateTime(now.year, now.month, now.day, 12);
+    Event event(String id, String title, int? days) => Event.fromBackendJson({
+          'id': id,
+          'title': title,
+          'locationName': 'Villa',
+          'lat': 46.0,
+          'lng': 14.5,
+          if (days != null)
+            'startsAt':
+                noon.add(Duration(days: days)).toUtc().toIso8601String(),
+        });
+    final results = await SearchService(
+      backendApi: _FakeBackendApiService(const []),
+    ).fetchResults(
+      snapshot: SearchContextSnapshot(events: [
+        event('tour-past', 'Tour', -7),
+        event('tour-later', 'Tour', 9),
+        event('tour-next', 'Tour', 2),
+        event('old-1', 'Old tour', -20),
+        event('old-2', 'Old tour', -6),
+        event('undated', 'Undated tour', null),
+        event('tour-undated', 'Tour', null),
+      ]),
+      query: 'tour',
+      config: const KubusSearchConfig(scope: KubusSearchScope.map),
+    );
+    expect(results.map((r) => r.id), ['tour-next', 'old-2', 'undated']);
+
+    final l10n = AppLocalizationsEn();
+    final next = noon.add(const Duration(days: 2));
+    expect(results.first.eventDetailText(l10n),
+        allOf(contains('${next.day}, ${next.year}'), endsWith(' · Villa')));
+    expect(results.last.eventDetailText(l10n), 'Villa');
+  });
+
+  test('an event is dated by its own schedule, also from the saved copy',
+      () async {
+    await initializeDateFormatting('en');
+    final today = DateTime.now();
+    String day(int offset) => DateTime(today.year, today.month, today.day)
+        .add(Duration(days: offset, hours: 12))
+        .toIso8601String()
+        .split('T')
+        .first;
+    Event event(String id, String title, String startsAt, {String? zone}) =>
+        Event.fromBackendJson({
+          'id': id,
+          'title': title,
+          'locationName': 'Villa',
+          'startsAt': startsAt,
+          if (zone != null) 'timeZone': zone,
+        });
+    final events = [
+      event('tokyo', 'Tour abroad', '2027-05-01T16:00:00Z', zone: 'Asia/Tokyo'),
+      event('today', 'Tour', day(0)),
+      event('next-week', 'Tour', day(7)),
+    ];
+    for (final held in [
+      events,
+      [for (final e in events) Event.fromJson(e.toJson())],
+    ]) {
+      final results = await SearchService(
+        backendApi: _FakeBackendApiService(const []),
+      ).fetchResults(
+        snapshot: SearchContextSnapshot(events: held),
+        query: 'tour',
+        config: const KubusSearchConfig(scope: KubusSearchScope.map),
+      );
+      // A day without an hour is over with that day, not at three in the night.
+      expect(results.map((r) => r.id), unorderedEquals(['tokyo', 'today']));
+      // Four in the afternoon in Greenwich is the next day in Tokyo.
+      expect(
+          results
+              .firstWhere((r) => r.id == 'tokyo')
+              .eventDetailText(AppLocalizationsEn()),
+          'May 2, 2027 · Villa');
+    }
+  });
+
+  test('search propagates request failure and accepts an empty success',
       () async {
     SharedPreferences.setMockInitialValues({});
     var fail = true;
@@ -63,11 +160,33 @@ void main() {
             snapshot: const SearchContextSnapshot(),
             query: 'synthetic',
             config: KubusSearchConfig(scope: scope));
-    expect(await fetch(KubusSearchScope.home), isEmpty);
-    await expectLater(fetch(KubusSearchScope.map), throwsA(isA<Exception>()));
+    // R61.1: every scope says "nothing" only after a successful, empty answer.
+    for (final scope in [KubusSearchScope.home, KubusSearchScope.map]) {
+      await expectLater(fetch(scope), throwsA(isA<MapSearchFailure>()));
+    }
     fail = false;
-    expect(await fetch(KubusSearchScope.map), isEmpty);
+    for (final scope in [KubusSearchScope.home, KubusSearchScope.map]) {
+      expect(await fetch(scope), isEmpty);
+    }
   });
+  test('a failed suggestions call keeps the posts that arrived', () async {
+    final backend = _NoSuggestions()
+      ..posts = <Map<String, dynamic>>[
+        <String, dynamic>{'id': 'p1', 'content': 'clip'},
+      ];
+    await expectLater(
+      SearchService(backendApi: backend).fetchResults(
+        snapshot: const SearchContextSnapshot(),
+        query: 'cl',
+        config: const KubusSearchConfig(scope: KubusSearchScope.community),
+      ),
+      throwsA(isA<MapSearchFailure>().having(
+          (failure) => failure.localResults.map((hit) => hit.id),
+          'hits',
+          contains('p1'))),
+    );
+  });
+
   group('community post rows', () {
     const video = 'https://cdn.kubus.site/uploads/clip.mp4';
     const poster = 'https://cdn.kubus.site/uploads/clip-still.jpg';

@@ -276,7 +276,11 @@ void main() {
       'lib/screens/desktop/art/desktop_artwork_detail_screen.dart',
     ]) {
       final source = File(path).readAsStringSync();
-      expect(source, contains('ArtworkAuthorLine('), reason: path);
+      expect(source, contains('ArtworkDetailPage('), reason: path);
+      expect(
+          File('lib/widgets/artwork_detail/composition.dart')
+              .readAsStringSync(),
+          contains('ArtworkAuthorLine('));
       expect(source, isNot(contains('ArtworkCreatorByline(')), reason: path);
     }
   });

@@ -28,6 +28,15 @@ class StatsApiService {
 
   StatsApiService({BackendApiService? api}) : _api = api ?? BackendApiService();
 
+  /// The cache is shared by the whole process, so one test sees another's.
+  @visibleForTesting
+  static void resetCacheForTesting() {
+    _snapshotCache.clear();
+    _seriesCache.clear();
+    _inFlightSnapshots.clear();
+    _inFlightSeries.clear();
+  }
+
   static String _snapshotKey({
     required String entityType,
     required String entityId,

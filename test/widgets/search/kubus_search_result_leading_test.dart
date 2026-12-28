@@ -1,7 +1,9 @@
 import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:art_kubus/widgets/search/kubus_search_result.dart';
 import 'package:art_kubus/widgets/search/kubus_general_search.dart';
+import 'package:art_kubus/widgets/common/artwork_cover_fallback.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _ipfsCid = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi';
@@ -128,7 +130,7 @@ void main() {
     },
   );
 
-  testWidgets('a failed image shows the kind glyph in the same 44 px slot', (
+  testWidgets('a failed image shows the work drawing in the same 44 px slot', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -146,7 +148,14 @@ void main() {
     await _settle(tester);
 
     expect(find.byIcon(Icons.broken_image_outlined), findsNothing);
-    expect(find.byIcon(Icons.auto_awesome), findsOneWidget);
+    expect(find.byIcon(Icons.auto_awesome), findsNothing);
+    expect(find.byType(SvgPicture), findsOneWidget);
+    // In a row the drawing is cut to the object, so it fills the box.
+    expect(
+        tester
+            .widget<ArtworkCoverFallback>(find.byType(ArtworkCoverFallback))
+            .small,
+        isTrue);
     final slot = tester.getSize(find.byType(KubusSearchResultLeading));
     expect(slot, const Size(44, 44));
   });
@@ -197,7 +206,7 @@ void main() {
   );
 
   testWidgets(
-    'an unsafe reference renders the glyph and never a network image',
+    'an unsafe reference renders the drawing and never a network image',
     (tester) async {
       await tester.pumpWidget(
         _wrap(
@@ -213,7 +222,7 @@ void main() {
       );
 
       expect(find.byType(Image), findsNothing);
-      expect(find.byIcon(Icons.auto_awesome), findsOneWidget);
+      expect(find.byType(SvgPicture), findsOneWidget);
     },
   );
 }

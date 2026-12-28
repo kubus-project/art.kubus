@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../utils/design_tokens.dart';
 import '../utils/kubus_color_roles.dart';
+import 'common/kubus_stock_icon.dart';
 
 /// Small pill badge to mark DAO-approved artists.
 class ArtistBadge extends StatelessWidget {
@@ -36,7 +37,8 @@ class ArtistBadge extends StatelessWidget {
       return Semantics(
         label: label,
         child: ExcludeSemantics(
-          child: Icon(Icons.brush_rounded, size: fontSize + 4, color: accent),
+          child: KubusStockIcon(Icons.brush_rounded,
+              size: fontSize + 4, color: accent),
         ),
       );
     }

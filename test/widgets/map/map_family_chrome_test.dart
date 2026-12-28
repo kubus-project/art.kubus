@@ -73,6 +73,78 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+  testWidgets('the search field keeps its place in the spoken order',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    final focus = FocusNode();
+    final search = KubusSearchController(
+        config: const KubusSearchConfig(scope: KubusSearchScope.map));
+    addTearDown(search.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+          body: SizedBox(
+              width: 318,
+              child: MapSearchRow(
+                  controller: search,
+                  focus: focus,
+                  filters: 0,
+                  toggle: () {}))),
+    ));
+    await tester.pumpAndSettle();
+    final l = await AppLocalizations.delegate.load(const Locale('en'));
+    // The order is stated, not guessed from what is drawn around the row: in
+    // the app the guess changed when Clear appeared (seen in Chrome).
+    List<String> order() {
+      final stated = <(OrdinalSortKey, String)>[];
+      void visit(SemanticsNode node) {
+        if (node.sortKey case final OrdinalSortKey key
+            when key.name == 'map_search') {
+          final spoken = StringBuffer();
+          void read(SemanticsNode part) {
+            spoken.write('${part.label} ${part.tooltip} ');
+            part.visitChildren((child) {
+              read(child);
+              return true;
+            });
+          }
+
+          read(node);
+          stated.add((key, '$spoken'));
+        }
+        node.visitChildren((child) {
+          visit(child);
+          return true;
+        });
+      }
+
+      visit(tester.getSemantics(find.byType(Scaffold)));
+      stated.sort((a, b) => a.$1.compareTo(b.$1));
+      return [
+        for (final (_, spoken) in stated)
+          [
+            l.mapClearSearchTooltip,
+            l.mapShowFiltersTooltip,
+            l.mapSearchFieldLabel,
+          ].firstWhere(spoken.contains, orElse: () => spoken),
+      ];
+    }
+
+    expect(order(), [l.mapSearchFieldLabel, l.mapShowFiltersTooltip]);
+    await tester.tap(find.byType(TextField));
+    tester.testTextInput.enterText('H');
+    await tester.pump();
+    expect(order(), [
+      l.mapSearchFieldLabel,
+      l.mapClearSearchTooltip,
+      l.mapShowFiltersTooltip,
+    ]);
+    search.dismissOverlay();
+    await tester.pumpWidget(const SizedBox.shrink());
+    handle.dispose();
+  });
   for (final width in [320.0, 390.0]) {
     for (final scale in [1.0, 2.0]) {
       for (final locale in ['en', 'sl']) {

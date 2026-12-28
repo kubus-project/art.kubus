@@ -32,8 +32,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
         final rail = _rail(theme);
         final l = AppLocalizations.of(context)!;
         final tag = _activeTag;
-        final panel =
-            _showMessagesPanel || (_paneStack.isNotEmpty && tag == null);
+        final panel = _paneStack.isNotEmpty && tag == null;
         final top = MediaQuery.paddingOf(context).top + board.gutter;
         final controls = _controls(theme);
         Widget scroll(Widget child) => SingleChildScrollView(
@@ -46,8 +45,10 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           ConstrainedBox(
               constraints: BoxConstraints(
-                  maxHeight: box.maxHeight *
-                      (narrow || _isComposerExpanded ? .8 : .5)),
+                  // Someone writing gets the page; the feed waits below.
+                  maxHeight: _isComposerExpanded
+                      ? box.maxHeight
+                      : box.maxHeight * (narrow ? .8 : .5)),
               child: SingleChildScrollView(
                   controller: _feedScroll,
                   child: Padding(
@@ -124,23 +125,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
           if (panel)
             Padding(
                 padding: EdgeInsets.only(left: narrow ? 0 : inset),
-                child: Row(children: [
-                  if (_paneStack.isNotEmpty && tag == null)
-                    Expanded(child: _buildPaneView(_paneStack.last, theme)),
-                  if (_showMessagesPanel &&
-                      (!narrow || _paneStack.isEmpty || tag != null))
-                    SizedBox(
-                        width: _paneStack.isEmpty || tag != null
-                            ? box.maxWidth - (narrow ? 0 : inset)
-                            : board.span(3),
-                        child: Column(children: [
-                          Align(
-                              alignment: Alignment.centerLeft,
-                              child: _feedLink(l.commonFeed,
-                                  () => _handleSidebarTabChange(false))),
-                          Expanded(child: _buildMessagesPanel(theme))
-                        ]))
-                ])),
+                child: _buildPaneView(_paneStack.last, theme)),
         ]);
       });
 
@@ -165,20 +150,31 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                           color: KubusFamilyColors.of(context).active))),
           ]));
 
-  Widget _feedLink(String label, VoidCallback tap,
-          {EdgeInsets inset = EdgeInsets.zero}) =>
+  Widget _feedLink(
+    String label,
+    VoidCallback tap, {
+    EdgeInsets inset = EdgeInsets.zero,
+  }) =>
       KubusFlatTap(
-          onTap: tap,
-          semanticLabel: label,
-          child: Container(
-              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-              padding: inset,
-              child: Align(
-                  widthFactor: 1,
-                  heightFactor: 1,
-                  alignment: Alignment.centerLeft,
-                  child:
-                      Text(label, style: KubusFamilyType.of(context).link))));
+        onTap: tap,
+        semanticLabel: label,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+          padding: inset,
+          child: Align(
+            widthFactor: 1,
+            heightFactor: 1,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              label,
+              style: KubusFamilyType.of(context).link.copyWith(
+                    decoration: TextDecoration.underline,
+                    decorationColor: KubusFamilyColors.of(context).active,
+                  ),
+            ),
+          ),
+        ),
+      );
 
   Widget _feedLoading(String message) => MediaQuery.disableAnimationsOf(context)
       ? _feedNotice(message)
@@ -222,8 +218,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
         _applyState(() => _searchOpen = !closing);
         if (_feedScroll.hasClients) _feedScroll.jumpTo(0);
       }),
-      _feedIcon(
-          KubusGlyph.mail, l.messagesTitle, () => _handleSidebarTabChange(true),
+      _feedIcon(KubusGlyph.mail, l.messagesTitle, _openMessages,
           unread: unread),
       _feedIcon(KubusGlyph.add, l.communityFabNewPost, () {
         if (_tabController.index < 2) {
@@ -274,8 +269,6 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
       }),
       if (_createOpen) ...[
         if (tab == 'groups') ...[
-          _feedLink(l.desktopCommunityCreateOptionCreateGroup,
-              () => _requestCreateGroup()),
           _feedLink(
               l.desktopCommunityCreateOptionGroupPost,
               () => _requestComposer(
@@ -297,11 +290,6 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
       if (_tabController.index < 2 || _activeTag != null) ...[
         const SizedBox(height: KubusSpace.s21),
         _filters(tab, l),
-        if (tab == 'discover')
-          const Padding(
-              padding: EdgeInsets.only(top: KubusSpace.s34),
-              child: ContextualContributionCard(
-                  returnRoute: '/community', desktopFeed: true)),
       ]
     ]);
   }
@@ -456,8 +444,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                       showStatusIndicator: false),
               onComposer: _toggleComposerExpansion),
           if (_isComposerExpanded)
-            _buildExpandedComposer(
-                theme, user, context.read<CommunityHubProvider>()),
+            _buildExpandedComposer(context.read<CommunityHubProvider>()),
         ]);
   }
 
@@ -514,9 +501,9 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                Text(title, style: type.rowTitle),
+                KubusFamilyBrandText(title, style: type.rowTitle),
                 if (detail.isNotEmpty)
-                  Text(detail,
+                  KubusFamilyBrandText(detail,
                       style: type.small,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis)
@@ -566,7 +553,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                   shape: const RoundedRectangleBorder(),
                   minimumSize: const Size.square(48)),
               onPressed: () => _toggleEvent(id, title),
-              icon: KubusIcon(KubusGlyph.save,
+              icon: KubusIcon(KubusGlyph.bookmark(saved),
                   color: saved ? colors.active : colors.ink),
             ),
           );
@@ -623,15 +610,14 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
     final sections = <Widget>[
       if (signedIn && chat != null && chat.conversations.isNotEmpty)
         section([
-          _railHeading(l.messagesTitle, l.commonViewAll,
-              () => _handleSidebarTabChange(true)),
+          _railHeading(l.messagesTitle, l.commonViewAll, _openMessages),
           for (final (index, item) in chat.conversations.take(3).indexed)
             Padding(
                 padding: EdgeInsets.only(top: index == 0 ? 0 : KubusSpace.s13),
                 child: _railEntry(
                     item.title ?? l.messagesFallbackConversationTitle,
                     item.lastMessage ?? '',
-                    () => _openConversation(item),
+                    () => _openMessages(item.id),
                     unread: (chat.unreadCounts[item.id] ?? 0) > 0,
                     leading: KubusIdentityAvatar(
                         wallet: _resolveConversationOtherWallet(item),
@@ -643,7 +629,8 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                         enableProfileNavigation: false,
                         fetchMissingAvatar: false))),
         ]),
-      if (signedIn && joined.isNotEmpty)
+      // The Groups tab lists these itself, with its own way to start one.
+      if (tab != 'groups' && signedIn && joined.isNotEmpty)
         section([
           _railHeading(l.desktopCommunityYourGroups, l.desktopCommunityNewGroup,
               () => _requestCreateGroup()),
@@ -683,7 +670,10 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                   _eventSave(ref.id, ref.title!),
                 ])),
         ]),
-      if (tab == 'discover' || tab == 'art')
+      if ((tab == 'discover' || tab == 'art') &&
+          (_isLoadingTrending ||
+              _trendingError != null ||
+              _trendingTopics.isNotEmpty))
         section([
           _railHeading(l.desktopCommunityTrendingTitle, l.commonRefresh,
               _loadTrendingTopics,
@@ -693,8 +683,6 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
           else if (_trendingError != null)
             _feedNotice(
                 l.commonFailedToLoadLabel, l.commonRetry, _loadTrendingTopics)
-          else if (_trendingTopics.isEmpty)
-            _feedNotice(l.desktopCommunityNoTags)
           else ...[
             if (_trendingFromFeed)
               Text(l.desktopCommunityTrendingBasedOnRecentPostsLabel,
@@ -702,7 +690,10 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
             for (final topic in _trendingTopics.take(5)) _tagRow(topic, hub, l)
           ]
         ]),
-      if (tab == 'discover' || tab == 'following')
+      if ((tab == 'discover' || tab == 'following') &&
+          (_isLoadingSuggestions ||
+              _suggestionsError != null ||
+              _suggestedArtists.isNotEmpty))
         section([
           _railHeading(l.desktopCommunityWhoToFollowTitle, l.commonRefresh,
               _loadSuggestions,
@@ -712,8 +703,6 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
           else if (_suggestionsError != null)
             _feedNotice(
                 l.commonFailedToLoadLabel, l.commonRetry, _loadSuggestions)
-          else if (_suggestedArtists.isEmpty)
-            _feedNotice(l.desktopCommunityNoSuggestions)
           else
             for (final artist in _suggestedArtists.take(4)) _suggestion(artist),
         ]),
@@ -728,10 +717,10 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                 spacing: KubusSpace.s34,
                 children: sections),
           if (tab != 'groups' &&
-              (!signedIn ||
-                  active.isNotEmpty ||
-                  groups.isEmpty ||
-                  hub.groupsError != null))
+              (active.isNotEmpty ||
+                  hub.groupsLoading ||
+                  hub.groupsError != null ||
+                  (!signedIn && groups.isNotEmpty)))
             section([
               _railHeading(l.desktopCommunityActiveCommunitiesTitle,
                   l.commonViewAll, () => _selectSection(2),
@@ -741,9 +730,8 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
               else if (hub.groupsError != null)
                 _feedNotice(
                     l.communityGroupsLoadFailed, l.commonRetry, hub.retryGroups)
-              else if (groups.isEmpty)
-                _feedNotice(l.desktopCommunityNoCommunitiesFoundLabel),
-              for (final g in (signedIn ? active : groups).take(3)) group(g)
+              else
+                for (final g in (signedIn ? active : groups).take(3)) group(g)
             ])
         ]);
   }

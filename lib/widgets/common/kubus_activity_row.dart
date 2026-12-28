@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import 'kubus_family_brand.dart';
+import 'kubus_stock_icon.dart';
 
 /// Flat notification/activity row shared by `NotificationTile` and
 /// `RecentActivityTile`.
@@ -84,7 +86,8 @@ class KubusActivityRow extends StatelessWidget {
                           children: [
                             Padding(
                               padding: const EdgeInsets.only(top: 2),
-                              child: Icon(icon, size: 20, color: iconColor),
+                              child: KubusStockIcon(icon,
+                                  size: 20, color: iconColor),
                             ),
                             const SizedBox(width: KubusSpacing.sm + 4),
                             Expanded(
@@ -94,7 +97,7 @@ class KubusActivityRow extends StatelessWidget {
                                   Row(
                                     children: [
                                       Expanded(
-                                        child: Text(
+                                        child: KubusFamilyBrandText(
                                           title,
                                           style: KubusTextStyles.sectionTitle
                                               .copyWith(
@@ -121,7 +124,7 @@ class KubusActivityRow extends StatelessWidget {
                                   ),
                                   if (description.isNotEmpty) ...[
                                     const SizedBox(height: KubusSpacing.xxs),
-                                    Text(
+                                    KubusFamilyBrandText(
                                       description,
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,

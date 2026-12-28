@@ -6,6 +6,7 @@ import '../community/community_post_media.dart';
 import '../models/artwork.dart';
 import '../models/institution.dart';
 import '../utils/artwork_media_resolver.dart';
+import '../utils/programme_schedule.dart';
 import '../utils/search_suggestions.dart';
 import '../utils/wallet_utils.dart';
 import '../widgets/search/kubus_search_config.dart';
@@ -41,7 +42,8 @@ class SearchContextSnapshot {
   final List<SearchScreenRecord> screenRecords;
 }
 
-/// Map search can show matching local records while the request is retried.
+/// The request failed. Matching local records can still be shown while it is
+/// retried.
 class MapSearchFailure implements Exception {
   const MapSearchFailure(this.localResults);
   final List<KubusSearchResult> localResults;
@@ -71,13 +73,16 @@ class SearchService {
 
     final merged = <KubusSearchResult>[];
     var failed = false;
-    try {
-      for (final part in await Future.wait(remoteTasks)) {
-        merged.addAll(part);
+    // Each remote read fails alone: what the others found is still shown.
+    for (final part in await Future.wait(remoteTasks.map((task) async {
+      try {
+        return await task;
+      } catch (_) {
+        failed = true;
+        return const <KubusSearchResult>[];
       }
-    } catch (_) {
-      if (config.scope != KubusSearchScope.map) rethrow;
-      failed = true;
+    }))) {
+      merged.addAll(part);
     }
     merged.addAll(_localFallback(trimmed, snapshot, config));
     final results = _dedupeAndRank(merged, query: trimmed, config: config)
@@ -91,45 +96,36 @@ class SearchService {
     String query,
     KubusSearchConfig config,
   ) async {
-    try {
-      final raw = await _backendApi.getSearchSuggestions(
-        query: query,
-        limit: config.limit,
-        throwOnFailure: config.scope == KubusSearchScope.map,
-        includeCollections:
-            config.effectiveKinds.contains(KubusSearchResultKind.collection),
-      );
-      final normalized = _backendApi.normalizeSearchSuggestions(raw);
-      return normalized
-          .map(KubusSearchResult.tryFromMap)
-          .whereType<KubusSearchResult>()
-          .where((result) => _includeResult(result, config))
-          .toList(growable: false);
-    } catch (_) {
-      if (config.scope == KubusSearchScope.map) rethrow;
-      return const <KubusSearchResult>[];
-    }
+    final raw = await _backendApi.getSearchSuggestions(
+      query: query,
+      limit: config.limit,
+      throwOnFailure: true,
+      includeCollections:
+          config.effectiveKinds.contains(KubusSearchResultKind.collection),
+    );
+    final normalized = _backendApi.normalizeSearchSuggestions(raw);
+    return normalized
+        .map(KubusSearchResult.tryFromMap)
+        .whereType<KubusSearchResult>()
+        .where((result) => _includeResult(result, config))
+        .toList(growable: false);
   }
 
   Future<List<KubusSearchResult>> _fetchCommunityPostResults(
     String query,
     int limit,
   ) async {
-    try {
-      final response = await _backendApi.search(
-        query: query,
-        type: 'posts',
-        limit: limit,
-        page: 1,
-      );
-      final rows = _extractSearchResults(response, 'posts');
-      return rows
-          .map(_communityPostResultFromMap)
-          .whereType<KubusSearchResult>()
-          .toList(growable: false);
-    } catch (_) {
-      return const <KubusSearchResult>[];
-    }
+    final response = await _backendApi.search(
+      query: query,
+      type: 'posts',
+      limit: limit,
+      page: 1,
+    );
+    final rows = _extractSearchResults(response, 'posts');
+    return rows
+        .map(_communityPostResultFromMap)
+        .whereType<KubusSearchResult>()
+        .toList(growable: false);
   }
 
   List<KubusSearchResult> _localFallback(
@@ -236,17 +232,53 @@ class SearchService {
         .toList(growable: false);
   }
 
+  /// A tour given every week is one result: its next date, or its last one
+  /// when all are over.
+  static List<Event> _nextOfEach(Iterable<Event> events) {
+    final now = DateTime.now();
+    bool isOver(Event event) {
+      final schedule = event.schedule;
+      return schedule == null
+          ? !event.endDate.isAfter(now)
+          : ProgrammeScheduleProjection.eventHasEnded(schedule, now: now);
+    }
+
+    final kept = <(String, String), Event>{};
+    for (final event in events) {
+      final key = (
+        event.title.trim().toLowerCase(),
+        event.location.trim().toLowerCase(),
+      );
+      kept.update(
+        key,
+        (held) {
+          if (held.startKnown != event.startKnown) {
+            return held.startKnown ? held : event;
+          }
+          final heldIsOver = isOver(held);
+          if (heldIsOver != isOver(event)) {
+            return heldIsOver ? event : held;
+          }
+          return event.startDate.isBefore(held.startDate) == heldIsOver
+              ? held
+              : event;
+        },
+        ifAbsent: () => event,
+      );
+    }
+    return kept.values.toList(growable: false);
+  }
+
   List<KubusSearchResult> _localEventResults(
     String query,
     List<Event> events,
   ) {
-    return events
-        .where(
-          (event) =>
-              event.title.toLowerCase().contains(query) ||
-              event.description.toLowerCase().contains(query) ||
-              event.location.toLowerCase().contains(query),
-        )
+    return _nextOfEach(events.where(
+      (event) =>
+          event.title.toLowerCase().contains(query) ||
+          event.description.toLowerCase().contains(query) ||
+          event.location.toLowerCase().contains(query),
+    ))
         .map(
           (event) => KubusSearchResult(
             label: event.title,
@@ -259,6 +291,11 @@ class SearchService {
             data: <String, dynamic>{
               'type': event.type.name,
               'location': event.location,
+              if (event.startKnown)
+                'startsAt': event.schedule?.startsAtRaw ??
+                    event.startDate.toIso8601String(),
+              if (event.schedule?.timeZone != null)
+                'timeZone': event.schedule!.timeZone,
               'subjectType': 'event',
               'subjectId': event.id,
               if (event.heroImageRef != null) 'imageUrl': event.heroImageRef,

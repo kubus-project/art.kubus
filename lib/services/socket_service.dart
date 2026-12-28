@@ -30,6 +30,8 @@ class SocketService {
   final List<NotificationCallback> _messageListeners = [];
   final List<NotificationCallback> _messageReadListeners = [];
   final List<NotificationCallback> _conversationListeners = [];
+  // Apart from the list above: those listeners read any event as a conversation.
+  final List<NotificationCallback> _conversationDeletedListeners = [];
   final List<NotificationCallback> _collabListeners = [];
   final List<VoidCallback> _connectListeners = [];
   final List<NotificationCallback> _markerListeners = [];
@@ -122,6 +124,12 @@ class SocketService {
 
   void removeMessageReadListener(NotificationCallback cb) =>
       _removeFromListeners(_messageReadListeners, cb);
+
+  void addConversationDeletedListener(NotificationCallback cb) =>
+      _addToListeners(_conversationDeletedListeners, cb);
+
+  void removeConversationDeletedListener(NotificationCallback cb) =>
+      _removeFromListeners(_conversationDeletedListeners, cb);
 
   void addConversationListener(NotificationCallback cb) =>
       _addToListeners(_conversationListeners, cb);
@@ -244,7 +252,7 @@ class SocketService {
 
       // Fail fast on connection errors.
       _socket!.on('connect_error', (err) {
-        _log('connect_error: $err');
+        _log('connect_error');
         if (AccountInactiveSignal.isSocketError(err)) {
           _handleAccountInactive();
           return;
@@ -257,7 +265,7 @@ class SocketService {
 
       // Event-time rejection: the server emits `auth:error` and disconnects.
       _socket!.on('auth:error', (data) {
-        _log('auth:error: $data');
+        _log('auth:error');
         if (AccountInactiveSignal.isSocketError(data)) _handleAccountInactive();
       });
     }
@@ -951,6 +959,22 @@ class SocketService {
         }
       } catch (e) {
         _log('message:reaction handler error: $e');
+      }
+    });
+
+    _socket!.on('chat:conversation-deleted', (data) {
+      try {
+        if (data is! Map) return;
+        final mapped = Map<String, dynamic>.from(data);
+        for (final l in _conversationDeletedListeners) {
+          try {
+            l(mapped);
+          } catch (e) {
+            _log('conversation-deleted listener error: $e');
+          }
+        }
+      } catch (e) {
+        _log('chat:conversation-deleted handler error: $e');
       }
     });
 

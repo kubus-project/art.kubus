@@ -42,12 +42,18 @@ class ArtworkAuthorLine extends StatelessWidget {
     required this.artwork,
     this.style,
     this.maxLines = 1,
+    this.detail = false,
+    this.suffix = '',
     this.openProfile = _openProfile,
   });
 
+  /// Written straight after the maker's name, such as the year of the work.
+  final String suffix;
+
+  final bool detail;
   final Artwork artwork;
   final TextStyle? style;
-  final int maxLines;
+  final int? maxLines;
   final ArtworkAuthorProfileOpener openProfile;
 
   @override
@@ -73,9 +79,11 @@ class ArtworkAuthorLine extends StatelessWidget {
       final handle = ProfileHandle.secondary(author.username, label: name);
       if (name.isNotEmpty || handle != null) {
         return _AuthorProfileLink(
+          detail: detail,
           author: author,
           name: name,
           handle: handle,
+          suffix: suffix,
           style: style,
           maxLines: maxLines,
           openProfile: openProfile,
@@ -87,16 +95,22 @@ class ArtworkAuthorLine extends StatelessWidget {
       artwork: artwork,
       style: style,
       maxLines: maxLines,
-      linkToProfile: multipleCredits,
+      linkToProfile: multipleCredits || detail,
+      includeByPrefix: !detail,
+      detail: detail,
+      suffix: suffix,
     );
   }
 }
 
 class _AuthorProfileLink extends StatelessWidget {
+  final bool detail;
   const _AuthorProfileLink({
+    required this.detail,
     required this.author,
     required this.name,
     required this.handle,
+    required this.suffix,
     required this.style,
     required this.maxLines,
     required this.openProfile,
@@ -105,8 +119,9 @@ class _AuthorProfileLink extends StatelessWidget {
   final ArtworkAuthorProfile author;
   final String name;
   final String? handle;
+  final String suffix;
   final TextStyle? style;
-  final int maxLines;
+  final int? maxLines;
   final ArtworkAuthorProfileOpener openProfile;
 
   @override
@@ -115,9 +130,9 @@ class _AuthorProfileLink extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final baseStyle = style ?? DefaultTextStyle.of(context).style;
     final nameStyle = baseStyle.copyWith(
-      color: scheme.primary,
+      color: detail ? scheme.onSurface : scheme.primary,
       decoration: TextDecoration.underline,
-      decorationColor: scheme.primary,
+      decorationColor: detail ? scheme.onSurface : scheme.primary,
     );
     final handleStyle = baseStyle.copyWith(color: scheme.onSurfaceVariant);
     final spoken = <String>[
@@ -134,7 +149,7 @@ class _AuthorProfileLink extends StatelessWidget {
     return Semantics(
       container: true,
       button: true,
-      label: l10n.artworkAuthorOpenProfile(spoken),
+      label: '${l10n.artworkAuthorOpenProfile(spoken)}$suffix',
       excludeSemantics: true,
       onTap: open,
       child: ConstrainedBox(
@@ -159,10 +174,13 @@ class _AuthorProfileLink extends StatelessWidget {
                       text: handle,
                       style: name.isEmpty ? nameStyle : handleStyle,
                     ),
+                  if (suffix.isNotEmpty)
+                    TextSpan(text: suffix, style: baseStyle),
                 ],
               ),
               maxLines: maxLines,
-              overflow: TextOverflow.ellipsis,
+              overflow:
+                  maxLines == null ? TextOverflow.clip : TextOverflow.ellipsis,
             ),
           ),
         ),

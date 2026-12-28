@@ -110,7 +110,9 @@ void main() {
 
     expect(executor.calls, 1);
     expect(executor.lastIntent?.identityKey, 'like:post:post-1');
-    expect(pendingActions.pending, isNull);
+    // What stays is the account's receipt: it never runs again.
+    expect(pendingActions.pending?.status, PendingActionStatus.done);
+    expect(pendingActions.isAwaitingConfirmation, isFalse);
   });
 
   testWidgets('the post like confirmation reads in Slovenian', (tester) async {

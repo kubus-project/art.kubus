@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
-import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -122,7 +121,8 @@ Future<void> _pumpOwner(
 }
 
 AppLocalizations _l10n(WidgetTester tester) => AppLocalizations.of(
-      tester.element(find.byType(ProfileIdentityBlock).first),
+      // Packet 3.5: your own page has no shared identity block.
+      tester.element(find.byType(Scaffold).first),
     )!;
 
 void main() {

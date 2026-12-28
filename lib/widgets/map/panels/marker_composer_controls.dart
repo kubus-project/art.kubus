@@ -21,44 +21,25 @@ class MarkerField extends StatelessWidget {
   final ValueChanged<String>? onChanged;
   @override
   Widget build(BuildContext context) {
-    final c = KubusFamilyColors.of(context);
-    final border = OutlineInputBorder(
-        borderRadius: BorderRadius.zero,
-        borderSide: BorderSide(width: 2, color: c.ink));
     return MarkerFieldFrame(
         label: label,
-        child: TextFormField(
-            controller: controller,
-            validator: validator,
-            onChanged: onChanged,
-            readOnly: readOnly,
-            keyboardType: numeric
-                ? const TextInputType.numberWithOptions(
-                    decimal: true, signed: true)
-                : null,
-            style: KubusFamilyType.of(context).body,
-            minLines: lines,
-            maxLines: lines == 1 ? 1 : null,
-            decoration: InputDecoration(
-                constraints: BoxConstraints(minHeight: lines == 1 ? 48 : 96),
-                visualDensity: VisualDensity.standard,
-                isDense: false,
-                helperStyle: KubusFamilyType.of(context).small,
-                errorStyle: KubusFamilyType.of(context)
-                    .small
-                    .copyWith(color: c.artMember),
-                border: border,
-                enabledBorder: border,
-                focusedBorder: border.copyWith(
-                    borderSide: BorderSide(width: 2, color: c.active)),
-                filled: true,
-                fillColor: c.ground,
-                hintText: hint,
-                helperText: helper,
-                helperMaxLines: 5,
-                errorMaxLines: 5,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 13, vertical: 10))));
+        child: CreatorTextBox(
+          label: label,
+          controller: controller,
+          fieldHeight: 48,
+          validator: validator,
+          onChanged: onChanged,
+          readOnly: readOnly,
+          keyboardType: numeric
+              ? const TextInputType.numberWithOptions(
+                  decimal: true,
+                  signed: true,
+                )
+              : null,
+          maxLines: lines,
+          hint: hint,
+          helper: helper,
+        ));
   }
 }
 
@@ -142,62 +123,73 @@ class _SubjectGrid extends StatelessWidget {
               ? 2
               : 1;
       final gap = wide ? 13.0 : 10.0;
-      return Wrap(spacing: gap, runSpacing: wide ? 13 : 12, children: [
-        for (final item in items)
-          Builder(builder: (context) {
-            final combined = other.contains(item) && group.length > 1;
-            final selected =
-                combined ? other.contains(subject) : subject == item;
-            final label =
-                combined ? l.mapMarkerGroupOther : markerSubjectLabel(l, item);
-            return KubusPressable(
-                label: label,
-                selected: selected,
-                onPressed: () async {
-                  if (!combined) {
-                    if (!selected) change(item);
-                    return;
-                  }
-                  final choice = await showModalBottomSheet<MarkerSubjectType>(
-                      context: context,
-                      backgroundColor: c.ground,
-                      shape: const RoundedRectangleBorder(),
-                      builder: (context) => SafeArea(
-                              child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                for (final type in group)
-                                  ListTile(
-                                      title: Text(markerSubjectLabel(l, type),
-                                          style: KubusFamilyType.of(context)
-                                              .control),
-                                      onTap: () => Navigator.pop(context, type))
-                              ])));
-                  if (context.mounted && choice != null && choice != subject) {
-                    change(choice);
-                  }
-                },
-                child: Container(
-                    width: !wide && cols == 3
-                        ? (box.maxWidth - 30) / cols
-                        : (box.maxWidth - (cols - 1) * gap) / cols,
-                    constraints: BoxConstraints(minHeight: wide ? 98 : 92),
-                    padding: const EdgeInsets.fromLTRB(2, 8, 2, 6),
-                    decoration: BoxDecoration(
-                        color: selected ? c.ground : c.panel,
-                        border: selected
-                            ? Border.all(color: c.ink, width: 3)
-                            : null),
-                    child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          MarkerMiniature(item),
-                          Text(label,
-                              textAlign: TextAlign.center,
-                              style: KubusFamilyType.of(context).smallStrong)
-                        ])));
-          })
-      ]);
+      return Wrap(
+          key: const Key('marker_kind_grid'),
+          spacing: gap,
+          runSpacing: wide ? 13 : 12,
+          children: [
+            for (final item in items)
+              Builder(builder: (context) {
+                final combined = other.contains(item) && group.length > 1;
+                final selected =
+                    combined ? other.contains(subject) : subject == item;
+                final label = combined
+                    ? l.mapMarkerGroupOther
+                    : markerSubjectLabel(l, item);
+                return KubusPressable(
+                    label: label,
+                    selected: selected,
+                    onPressed: () async {
+                      if (!combined) {
+                        if (!selected) change(item);
+                        return;
+                      }
+                      final choice = await showAccountModalBottomSheet<
+                              MarkerSubjectType>(
+                          context: context,
+                          backgroundColor: c.ground,
+                          shape: const RoundedRectangleBorder(),
+                          builder: (context) => SafeArea(
+                                  child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                    for (final type in group)
+                                      ListTile(
+                                          title: Text(
+                                              markerSubjectLabel(l, type),
+                                              style: KubusFamilyType.of(context)
+                                                  .control),
+                                          onTap: () =>
+                                              Navigator.pop(context, type))
+                                  ])));
+                      if (context.mounted &&
+                          choice != null &&
+                          choice != subject) {
+                        change(choice);
+                      }
+                    },
+                    child: Container(
+                        width: !wide && cols == 3
+                            ? (box.maxWidth - 30) / cols
+                            : (box.maxWidth - (cols - 1) * gap) / cols,
+                        constraints: BoxConstraints(minHeight: wide ? 98 : 92),
+                        padding: const EdgeInsets.fromLTRB(2, 8, 2, 6),
+                        decoration: BoxDecoration(
+                            color: selected ? c.ground : c.panel,
+                            border: selected
+                                ? Border.all(color: c.ink, width: 3)
+                                : null),
+                        child: Column(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              MarkerMiniature(item),
+                              Text(label,
+                                  textAlign: TextAlign.center,
+                                  style:
+                                      KubusFamilyType.of(context).smallStrong)
+                            ])));
+              })
+          ]);
     });
   }
 }
@@ -207,10 +199,12 @@ class MarkerDisclosure extends StatefulWidget {
       {super.key,
       required this.label,
       required this.child,
+      this.trailing,
       this.icon = KubusGlyph.add,
       this.open = false});
   final String label;
   final Widget child;
+  final Widget? trailing;
   final KubusGlyph icon;
   final bool open;
   @override
@@ -233,14 +227,15 @@ class _MarkerDisclosureState extends State<MarkerDisclosure> {
                   : null,
               child: Container(
                   constraints: const BoxConstraints(minHeight: 55),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 13, vertical: 5),
+                  padding: EdgeInsetsDirectional.fromSTEB(
+                      13, 5, widget.trailing == null ? 13 : 0, 5),
                   child: Row(children: [
                     KubusIcon(open ? KubusGlyph.minus : widget.icon, size: 21),
                     const SizedBox(width: 13),
                     Expanded(
                         child: Text(widget.label,
-                            style: KubusFamilyType.of(context).control))
+                            style: KubusFamilyType.of(context).control)),
+                    if (widget.trailing != null) widget.trailing!
                   ])))),
       Offstage(
           offstage: !open,

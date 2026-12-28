@@ -15,6 +15,7 @@ import '../../../providers/profile_provider.dart';
 import '../../../utils/authored_by_self.dart';
 import '../../../utils/marker_subject_utils.dart';
 import '../../../utils/map_marker_subject_loader.dart';
+import '../../home/home_parts.dart';
 import '../../map_marker_dialog.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'kubus_marker_form_content_parts.dart';
@@ -64,6 +65,7 @@ class KubusMarkerFormContent extends StatefulWidget {
 class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
   late MarkerSubjectData _subjectData;
   late Map<MarkerSubjectType, List<MarkerSubjectOption>> _subjectOptionsByType;
+  String? _optionsLocale;
   late List<Artwork> _arEnabledArtworks;
 
   late final Set<MarkerSubjectType> _allowedTypes;
@@ -108,7 +110,6 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
     }
     _allowedTypes = widget.allowedSubjectTypes ?? defaultTypes;
     _subjectData = widget.subjectData;
-    _subjectOptionsByType = _buildOptions(_subjectData);
     _arEnabledArtworks = _subjectData.artworks
         .where(artworkSupportsAR)
         .where((art) => !widget.blockedArtworkIds.contains(art.id))
@@ -116,17 +117,9 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
 
     _selectedSubjectType =
         _resolveInitialSubjectType(widget.initialSubjectType);
-    _selectedSubject =
-        _subjectOptionsByType[_selectedSubjectType]?.isNotEmpty == true
-            ? _subjectOptionsByType[_selectedSubjectType]!.first
-            : null;
-    _selectedArAsset =
-        _resolveDefaultAsset(_selectedSubjectType, _selectedSubject);
     _selectedMarkerType = _selectedSubjectType.defaultMarkerType;
     _isCommunity = _isStreetArtSelection();
     _categoryController.text = _selectedSubjectType.defaultCategory;
-    _titleController.text = _selectedSubject?.title ?? '';
-    _descriptionController.text = _selectedSubject?.subtitle ?? '';
     _latController = TextEditingController(
         text: widget.initialPosition.latitude.toStringAsFixed(6));
     _lngController = TextEditingController(
@@ -135,6 +128,31 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scheduleRefresh(force: true);
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    if (_optionsLocale == locale) return;
+    final firstLoad = _optionsLocale == null;
+    _optionsLocale = locale;
+    _subjectOptionsByType = _buildOptions(_subjectData, locale);
+    final options = _subjectOptionsByType[_selectedSubjectType];
+    if (firstLoad) {
+      _selectedSubject = options?.firstOrNull;
+      _selectedArAsset =
+          _resolveDefaultAsset(_selectedSubjectType, _selectedSubject);
+      _titleController.text = _selectedSubject?.title ?? '';
+      _descriptionController.text = _selectedSubject?.subtitle ?? '';
+    } else {
+      // Rebind translated options without replacing the user's draft or AR choice.
+      final selectedId = _selectedSubject?.id;
+      if (selectedId != null) {
+        _selectedSubject =
+            options?.where((option) => option.id == selectedId).firstOrNull;
+      }
+    }
   }
 
   @override
@@ -153,6 +171,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
 
   Map<MarkerSubjectType, List<MarkerSubjectOption>> _buildOptions(
     MarkerSubjectData data,
+    String locale,
   ) {
     return {
       for (final type in MarkerSubjectType.values)
@@ -168,6 +187,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
             institutions: data.institutions,
             events: data.events,
             delegates: data.delegates,
+            locale: locale,
           ),
     };
   }
@@ -218,7 +238,8 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
       if (!mounted) return;
       if (fresh != null) {
         _subjectData = fresh;
-        _subjectOptionsByType = _buildOptions(_subjectData);
+        _subjectOptionsByType = _buildOptions(
+            _subjectData, Localizations.localeOf(context).toLanguageTag());
         _arEnabledArtworks = _subjectData.artworks
             .where(artworkSupportsAR)
             .where((art) => !widget.blockedArtworkIds.contains(art.id))
@@ -339,6 +360,14 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
     final l = AppLocalizations.of(context)!;
     final choices = _subjectOptionsByType[_selectedSubjectType] ?? [];
     final requiredSubject = _subjectSelectionRequired(_selectedSubjectType);
+    final subjectsFailed = requiredSubject &&
+        !_refreshing &&
+        _subjectData.failed.contains(_selectedSubjectType);
+    // The works that carry a 3D model come from another read than the record.
+    final arFailed = !subjectsFailed &&
+        _showOptionalArAsset(_selectedSubjectType) &&
+        !_refreshing &&
+        _subjectData.failed.contains(MarkerSubjectType.artwork);
     final street = _isStreetArtSelection();
     final position = markerCoordinates(
         _latController, _lngController, widget.initialPosition);
@@ -362,27 +391,32 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
             key: ValueKey(_selectedSubjectType),
             label: l.mapMarkerLinkExisting,
             open: requiredSubject,
+            // The failed read brings its own Retry.
+            trailing: subjectsFailed || arFailed
+                ? null
+                : MarkerRefresh(
+                    refreshing: _refreshing,
+                    refresh: () => _scheduleRefresh(force: true)),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(children: [
-                    Expanded(
-                        child: Text(l.mapMarkerDialogAttachHint,
-                            style: KubusFamilyType.of(context).small)),
-                    MarkerRefresh(
-                        refreshing: _refreshing,
-                        refresh: () => _scheduleRefresh(force: true))
-                  ]),
                   if (!requiredSubject)
                     MarkerLinkOptions(
                         types: _allowedTypes, select: _applySubjectType),
                   if (requiredSubject) ...[
-                    if (choices.isEmpty)
+                    if (subjectsFailed) ...[
+                      HomeMessage(l.commonDidNotLoad,
+                          retry: () => _scheduleRefresh(force: true)),
+                      if (choices.isNotEmpty)
+                        const SizedBox(height: KubusSpace.s13),
+                    ],
+                    if (choices.isEmpty && !subjectsFailed)
                       Text(
                           l.mapMarkerDialogNoSubjectsAvailable(
                               markerSubjectLabel(l, _selectedSubjectType)),
-                          style: KubusFamilyType.of(context).body)
-                    else
+                          style: KubusFamilyType.of(context).body),
+                    // A failed refresh keeps what was read before.
+                    if (choices.isNotEmpty)
                       MarkerSelect<MarkerSubjectOption>(
                         label: l.mapMarkerDialogSubjectRequiredLabel(
                             markerSubjectLabel(l, _selectedSubjectType)),
@@ -414,10 +448,13 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
                             : l.mapMarkerDialogMiscHint,
                         style: KubusFamilyType.of(context).body),
                   if (_showOptionalArAsset(_selectedSubjectType)) ...[
-                    if (_arEnabledArtworks.isEmpty)
-                      Text(l.mapMarkerDialogNoArEnabledArtworksHint,
-                          style: KubusFamilyType.of(context).body)
-                    else
+                    if (arFailed) ...[
+                      HomeMessage(l.commonDidNotLoad,
+                          retry: () => _scheduleRefresh(force: true)),
+                      if (_arEnabledArtworks.isNotEmpty)
+                        const SizedBox(height: KubusSpace.s13),
+                    ],
+                    if (_arEnabledArtworks.isNotEmpty)
                       MarkerSelect<Artwork>(
                           label: l.mapMarkerDialogLinkedArAssetTitle,
                           values: _arEnabledArtworks,
@@ -425,6 +462,10 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
                           title: (v) => v.title,
                           change: (value) =>
                               setState(() => _selectedArAsset = value))
+                    else if (!_subjectData.failed
+                        .contains(MarkerSubjectType.artwork))
+                      Text(l.mapMarkerDialogNoArEnabledArtworksHint,
+                          style: KubusFamilyType.of(context).body)
                   ],
                 ])),
         cover: street

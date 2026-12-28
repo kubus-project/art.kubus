@@ -57,13 +57,14 @@ void main() {
       MapMarkerOverlayAnchorPreference.phone,
       const Size(390, 844),
       const Offset(239, 320),
-      const Rect.fromLTWH(21, 445, 348, 288),
+      // R59/2: the card is as tall as its content.
+      const Rect.fromLTWH(21, 445, 348, 208),
     ),
     (
       MapMarkerOverlayAnchorPreference.desktop,
       const Size(1440, 900),
       const Offset(820, 389),
-      const Rect.fromLTWH(930, 311, 348, 288),
+      const Rect.fromLTWH(930, 311, 348, 208),
     ),
   ]) {
     testWidgets('lifted ${mode.name} cover intercepts only its painted area',
@@ -126,7 +127,6 @@ void main() {
                   onClose: () {},
                   onCardTap: () => coverTaps++,
                   onPrimaryAction: () => detailsTaps++,
-                  primaryActionIcon: Icons.arrow_forward,
                   primaryActionLabel: 'View details',
                   onHorizontalDragEnd: (_) {},
                   maxHeight: layout.maxCardHeight,

@@ -1,18 +1,19 @@
 import 'dart:async';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/utils/creator_display_format.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/utils/search_suggestions.dart';
-import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
-import 'package:art_kubus/widgets/common/kubus_glass_icon_button.dart';
-import 'package:art_kubus/widgets/common/kubus_screen_header.dart';
-import 'package:art_kubus/widgets/empty_state_card.dart';
-import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
+
+import '../common/kubus_family_brand.dart';
+import '../common/programme_load_failure.dart';
+import '../creator/flat/creator_fields.dart';
+import '../identity/kubus_identity_avatar.dart';
 import '../inline_loading.dart';
 
 class ShareMessageSheet extends StatefulWidget {
@@ -36,9 +37,12 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
   late final TextEditingController _searchController;
   late final TextEditingController _messageController;
   Timer? _debounce;
+  int _searchGeneration = 0;
 
   bool _isSearching = false;
+  bool _searchFailed = false;
   bool _isSending = false;
+  Map<String, dynamic>? _sendingProfile;
   List<Map<String, dynamic>> _searchResults = const [];
 
   @override
@@ -56,38 +60,89 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
     super.dispose();
   }
 
-  Future<void> _search(String query) async {
+  void _onSearchChanged(String value) {
+    _debounce?.cancel();
+    final generation = ++_searchGeneration;
+    final query = value.trim();
+    if (query.isEmpty) {
+      setState(() {
+        _searchResults = const [];
+        _isSearching = false;
+        _searchFailed = false;
+      });
+      return;
+    }
+
+    setState(() {
+      _searchResults = const [];
+      _isSearching = true;
+      _searchFailed = false;
+    });
+    _debounce = Timer(
+      const Duration(milliseconds: 350),
+      () => unawaited(_search(query, generation: generation)),
+    );
+  }
+
+  Future<void> _search(String query, {required int generation}) async {
     final q = query.trim();
     if (q.isEmpty) {
-      if (mounted) {
+      if (mounted && generation == _searchGeneration) {
         setState(() {
           _searchResults = const [];
           _isSearching = false;
+          _searchFailed = false;
         });
       }
       return;
     }
 
-    setState(() => _isSearching = true);
     try {
-      final resp = await BackendApiService()
+      final response = await BackendApiService()
           .search(query: q, type: 'profiles', limit: 20);
-      final list = <Map<String, dynamic>>[];
-      if (resp['success'] == true && resp['results'] is Map) {
-        final profiles = (resp['results']['profiles'] as List?) ?? [];
-        for (final p in profiles) {
-          if (p is Map<String, dynamic>) list.add(p);
-        }
+      if (!mounted || generation != _searchGeneration) return;
+
+      final results = response['results'];
+      if (response['success'] != true || results is! Map) {
+        _finishFailedSearch(generation);
+        return;
       }
-      if (!mounted) return;
+      final profiles = results['profiles'];
+      if (profiles is! List) {
+        _finishFailedSearch(generation);
+        return;
+      }
+
+      final list = <Map<String, dynamic>>[];
+      for (final profile in profiles) {
+        if (profile is Map<String, dynamic>) list.add(profile);
+      }
       setState(() {
         _searchResults = list;
         _isSearching = false;
+        _searchFailed = false;
       });
     } catch (_) {
-      if (!mounted) return;
-      setState(() => _isSearching = false);
+      _finishFailedSearch(generation);
     }
+  }
+
+  void _finishFailedSearch(int generation) {
+    if (!mounted || generation != _searchGeneration) return;
+    setState(() {
+      _searchResults = const [];
+      _isSearching = false;
+      _searchFailed = true;
+    });
+  }
+
+  void _retrySearch() {
+    final generation = ++_searchGeneration;
+    setState(() {
+      _isSearching = true;
+      _searchFailed = false;
+    });
+    unawaited(_search(_searchController.text, generation: generation));
   }
 
   Future<void> _sendTo(Map<String, dynamic> profile) async {
@@ -109,7 +164,10 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
         (walletAddr?.isNotEmpty == true ? walletAddr! : username).trim();
     if (recipientWallet.isEmpty) return;
 
-    setState(() => _isSending = true);
+    setState(() {
+      _isSending = true;
+      _sendingProfile = profile;
+    });
     try {
       final message = _messageController.text.trim().isEmpty
           ? widget.initialMessage
@@ -118,215 +176,163 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
       if (!mounted) return;
       Navigator.of(context).pop();
     } finally {
-      if (mounted) setState(() => _isSending = false);
+      if (mounted) {
+        setState(() {
+          _isSending = false;
+          _sendingProfile = null;
+        });
+      }
     }
+  }
+
+  Widget _profileRow(
+    BuildContext context,
+    AppLocalizations l10n,
+    Map<String, dynamic> profile,
+  ) {
+    final walletAddr = (profile['wallet_address'] ??
+            profile['walletAddress'] ??
+            profile['wallet'] ??
+            profile['walletAddr'] ??
+            profile['id'])
+        ?.toString()
+        .trim();
+    final rawUsername = (profile['username'] ?? '').toString().trim();
+    final username = rawUsername.startsWith('@')
+        ? rawUsername.substring(1).trim()
+        : rawUsername;
+    final displayName =
+        (profile['displayName'] ?? profile['display_name'])?.toString().trim();
+    final avatar = (profile['avatar'] ?? profile['avatar_url'])?.toString();
+    final statedRoles = ProfileIdentityRoles.fromProfileMap(profile);
+    final formatted = CreatorDisplayFormat.format(
+      fallbackLabel: l10n.commonUnknown,
+      displayName: displayName,
+      username: username,
+      wallet: walletAddr,
+    );
+    // Two people may carry the same name: without a handle the shortened
+    // wallet tells them apart, where the app shows wallets at all.
+    final secondary = formatted.secondary ??
+        (AppConfig.web3Enabled &&
+                username.isEmpty &&
+                walletAddr != null &&
+                walletAddr.isNotEmpty
+            ? maskWallet(walletAddr)
+            : null);
+    final isSending = identical(profile, _sendingProfile);
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
+
+    return ListTile(
+      enabled: !_isSending,
+      contentPadding: EdgeInsets.zero,
+      minTileHeight: KubusSpace.s55,
+      leading: KubusIdentityAvatar(
+        wallet: (walletAddr != null && walletAddr.isNotEmpty)
+            ? walletAddr
+            : username,
+        avatarUrl: avatar,
+        isArtist: statedRoles.isArtist,
+        isInstitution: statedRoles.isInstitution,
+        isVerified: statedRoles.isVerified,
+        radius: 22,
+        allowFabricatedFallback: false,
+      ),
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          KubusFamilyBrandText(
+            formatted.primary,
+            style: type.rowTitle.copyWith(color: colors.ink),
+          ),
+          if (secondary != null)
+            Text(
+              secondary,
+              style: type.small.copyWith(color: colors.secondary),
+            ),
+          if (isSending)
+            Text(
+              l10n.supportFormSending,
+              style: type.small.copyWith(color: colors.secondary),
+            ),
+        ],
+      ),
+      onTap: _isSending ? null : () => _sendTo(profile),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final height = MediaQuery.of(context).size.height;
+    final media = MediaQuery.of(context);
+    final availableHeight = (media.size.height - media.viewInsets.bottom)
+        .clamp(0.0, media.size.height)
+        .toDouble();
+    final sheetHeight = availableHeight * 0.75;
+    final type = KubusFamilyType.of(context);
 
-    final inputDecoration = InputDecoration(
-      filled: true,
-      fillColor: scheme.surface.withValues(alpha: 0.20),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(KubusRadius.md),
-        borderSide: BorderSide(
-          color: scheme.outline.withValues(alpha: 0.18),
-        ),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(KubusRadius.md),
-        borderSide: BorderSide(
-          color: scheme.outline.withValues(alpha: 0.18),
-        ),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(KubusRadius.md),
-        borderSide: BorderSide(
-          color: scheme.primary.withValues(alpha: 0.52),
-        ),
-      ),
-    );
-
-    return SizedBox(
-      height: height * 0.75,
-      child: BackdropGlassSheet(
-        showBorder: false,
-        padding: EdgeInsets.zero,
-        backgroundColor: scheme.surface,
+    return PopScope(
+      canPop: !_isSending,
+      // The sheet scrolls the whole form, so nothing is cut off with large
+      // letters or an open keyboard; the least height keeps it from jumping
+      // while answers come and go.
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: sheetHeight),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            KubusSheetHeader(
-              title: l10n.shareMessageTitle,
-              trailing: KubusGlassIconButton(
-                icon: Icons.close,
-                tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                onPressed:
-                    _isSending ? null : () => Navigator.of(context).pop(),
-              ),
+            CreatorTextBox(
+              label: l10n.shareMessageSearchHint,
+              controller: _searchController,
+              enabled: !_isSending,
+              textInputAction: TextInputAction.search,
+              onChanged: _onSearchChanged,
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
-              child: LiquidGlassCard(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: KubusSpacing.sm,
-                ),
-                borderRadius: BorderRadius.circular(KubusRadius.md),
-                child: TextField(
-                  controller: _searchController,
-                  enabled: !_isSending,
-                  decoration: inputDecoration.copyWith(
-                    prefixIcon: const Icon(Icons.search),
-                    hintText: l10n.shareMessageSearchHint,
-                  ),
-                  onChanged: (value) {
-                    _debounce?.cancel();
-                    _debounce = Timer(
-                      const Duration(milliseconds: 350),
-                      () => _search(value),
-                    );
-                  },
-                ),
-              ),
+            const SizedBox(height: KubusSpace.s13),
+            CreatorTextBox(
+              label: l10n.shareMessageNoteHint,
+              controller: _messageController,
+              keyboardType: TextInputType.multiline,
+              textInputAction: TextInputAction.newline,
+              maxLines: 3,
             ),
-            const SizedBox(height: KubusSpacing.sm),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
-              child: LiquidGlassCard(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: KubusSpacing.sm,
+            const SizedBox(height: KubusSpace.s13),
+            if (_isSearching)
+              const Center(
+                child: InlineLoading(
+                  width: KubusSpace.s34,
+                  height: KubusSpace.s34,
                 ),
-                borderRadius: BorderRadius.circular(KubusRadius.md),
-                child: TextField(
-                  controller: _messageController,
-                  enabled: !_isSending,
-                  minLines: 1,
-                  maxLines: 3,
-                  decoration: inputDecoration.copyWith(
-                    hintText: l10n.shareMessageNoteHint,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: KubusSpacing.sm),
-            Expanded(
-              child: _isSearching
-                  ? const Center(child: InlineLoading(width: 40, height: 40))
-                  : _searchController.text.trim().isEmpty
-                      ? const SizedBox.shrink()
-                      : _searchResults.isEmpty
-                          ? Center(
-                              child: Padding(
-                                padding: const EdgeInsets.all(KubusSpacing.lg),
-                                child: EmptyStateCard(
-                                  icon: Icons.search_off,
-                                  title: l10n.postDetailNoProfilesFoundTitle,
-                                  description:
-                                      l10n.postDetailNoProfilesFoundDescription,
-                                ),
-                              ),
-                            )
-                          : ListView.builder(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: KubusSpacing.md,
-                              ),
-                              itemCount: _searchResults.length,
-                              itemBuilder: (ctx, idx) {
-                                final profile = _searchResults[idx];
-                                final walletAddr = (profile['wallet_address'] ??
-                                        profile['walletAddress'] ??
-                                        profile['wallet'] ??
-                                        profile['walletAddr'] ??
-                                        profile['id'])
-                                    ?.toString()
-                                    .trim();
-                                final rawUsername = (profile['username'] ?? '')
-                                    .toString()
-                                    .trim();
-                                final username = rawUsername.startsWith('@')
-                                    ? rawUsername.substring(1).trim()
-                                    : rawUsername;
-                                final displayName = (profile['displayName'] ??
-                                        profile['display_name'])
-                                    ?.toString()
-                                    .trim();
-                                final avatar =
-                                    (profile['avatar'] ?? profile['avatar_url'])
-                                        ?.toString();
-                                final statedRoles =
-                                    ProfileIdentityRoles.fromProfileMap(
-                                        profile);
-
-                                final formatted = CreatorDisplayFormat.format(
-                                  fallbackLabel: l10n.commonUnknown,
-                                  displayName: displayName,
-                                  username: username,
-                                  wallet: walletAddr,
-                                );
-
-                                final subtitle = formatted.secondary ??
-                                    ((walletAddr != null &&
-                                            walletAddr.isNotEmpty)
-                                        ? maskWallet(walletAddr)
-                                        : null);
-                                return Padding(
-                                  padding: const EdgeInsets.only(
-                                    bottom: KubusSpacing.sm,
-                                  ),
-                                  child: LiquidGlassCard(
-                                    onTap: () => _sendTo(profile),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: KubusSpacing.sm,
-                                      vertical: KubusSpacing.xs,
-                                    ),
-                                    borderRadius:
-                                        BorderRadius.circular(KubusRadius.md),
-                                    child: ListTile(
-                                      enabled: !_isSending,
-                                      contentPadding: EdgeInsets.zero,
-                                      leading: KubusIdentityAvatar(
-                                        wallet: (walletAddr != null &&
-                                                walletAddr.isNotEmpty)
-                                            ? walletAddr
-                                            : username,
-                                        avatarUrl: avatar,
-                                        isArtist: statedRoles.isArtist,
-                                        isInstitution:
-                                            statedRoles.isInstitution,
-                                        isVerified: statedRoles.isVerified,
-                                        radius: 20,
-                                        allowFabricatedFallback: false,
-                                      ),
-                                      title: Text(
-                                        formatted.primary,
-                                        style: KubusTypography
-                                            .textTheme.bodyMedium,
-                                      ),
-                                      subtitle: subtitle == null
-                                          ? null
-                                          : Text(
-                                              subtitle,
-                                              style:
-                                                  KubusTextStyles.navMetaLabel,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                      trailing: _isSending
-                                          ? const SizedBox(
-                                              width: 16,
-                                              height: 16,
-                                              child: InlineLoading(tileSize: 4),
-                                            )
-                                          : null,
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-            ),
+              )
+            else if (_searchController.text.trim().isNotEmpty)
+              if (_searchFailed)
+                ProgrammeLoadFailure(
+                  message: l10n.stateReadFailedTitle,
+                  onRetry: _retrySearch,
+                )
+              else if (_searchResults.isEmpty)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.postDetailNoProfilesFoundTitle,
+                      style: type.rowTitle,
+                    ),
+                    const SizedBox(height: KubusSpace.s8),
+                    Text(
+                      l10n.postDetailNoProfilesFoundDescription,
+                      style: type.body.copyWith(
+                        color: KubusFamilyColors.of(context).secondary,
+                      ),
+                    ),
+                  ],
+                )
+              else
+                for (final profile in _searchResults)
+                  _profileRow(context, l10n, profile),
           ],
         ),
       ),

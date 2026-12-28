@@ -9,6 +9,7 @@ import 'package:art_kubus/screens/web3/institution/institution_programme.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -58,6 +59,9 @@ class _EditingApi extends Fake implements BackendApiService {
 }
 
 void main() {
+  // The record reads load the stored session first; without a mock the secure
+  // storage plugin never answers in a widget test.
+  setUp(() => FlutterSecureStorage.setMockInitialValues(<String, String>{}));
   setUp(() => SharedPreferences.setMockInitialValues({}));
   tearDown(() => BackendApiService().setHttpClient(createPlatformHttpClient()));
 
@@ -124,7 +128,7 @@ void main() {
               'id': 'event-$offset',
               'title': 'Museum event $offset',
               'status': 'published',
-              'startsAt': '2026-12-12T19:00:00Z',
+              'startsAt': '2099-12-12T19:00:00Z',
               'locationName': 'Cukrarna, Ljubljana',
             },
           ],
@@ -137,7 +141,7 @@ void main() {
     await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
     expect(find.text('Museum event 0'), findsOneWidget);
-    expect(find.text('Cukrarna, Ljubljana'), findsOneWidget);
+    expect(find.textContaining('Cukrarna, Ljubljana'), findsOneWidget);
     expect(find.text('Published'), findsNothing);
     expect(find.text('Scheduled'), findsNothing);
     expect(find.text('Sat'), findsOneWidget);
@@ -158,7 +162,7 @@ void main() {
       'title': 'First listing',
       'status': 'published',
       'scheduleStatus': 'scheduled',
-      'startsAt': '2026-12-11T12:00:00Z',
+      'startsAt': '2099-12-11T12:00:00Z',
       'locationName': 'First room'
     };
     final offsets = <String>[];
@@ -192,7 +196,7 @@ void main() {
               'title': 'Updated listing',
               'status': status,
               'locationName': 'New room',
-              'startsAt': '2026-12-14T12:00:00Z',
+              'startsAt': '2099-12-14T12:00:00Z',
               'scheduleStatus': 'cancelled',
               'myRole': 'editor',
               'description': 'Full detail'
@@ -207,7 +211,8 @@ void main() {
     }));
     await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
-    expect(find.text('Scheduled'), findsOneWidget);
+    // R48.5: nothing is written for an ordinary future event.
+    expect(find.text('Scheduled'), findsNothing);
     final provider = tester
         .element(find.byType(InstitutionProgramme))
         .read<EventsProvider>();
@@ -217,7 +222,7 @@ void main() {
     await tester.pump();
     expect(find.text('Updated listing'), findsOneWidget);
     expect(find.text('Mon'), findsOneWidget);
-    expect(find.text('New room'), findsOneWidget);
+    expect(find.textContaining('New room'), findsOneWidget);
     expect(find.text('Cancelled'), findsOneWidget);
     expect(find.text('First listing'), findsNothing);
     await tester.tap(find.text('Load more'));

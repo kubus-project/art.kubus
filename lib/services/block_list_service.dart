@@ -31,6 +31,7 @@ class BlockListService extends ChangeNotifier {
   /// so two of them cannot each hold a different copy of the same set.
   String? _pendingFor;
   Future<Set<String>>? _pendingLoad;
+  Future<Set<String>> Function(String accountKey)? _readOverrideForTesting;
 
   void _handleIdentityChanged() {
     // The previous account's blocks leave memory now, before anything awaits.
@@ -87,6 +88,8 @@ class BlockListService extends ChangeNotifier {
   /// Reads one account's stored set. A failed read throws rather than yielding
   /// an empty set, so a later write cannot overwrite the stored blocks.
   Future<Set<String>> _readAccountSet(String key) async {
+    final override = _readOverrideForTesting;
+    if (override != null) return Set<String>.of(await override(key));
     await AccountIdentity.adoptLegacyRecords(key);
     final scoped = AccountIdentity.scopedKey(
       AccountIdentity.blockedWalletsKey,
@@ -95,6 +98,19 @@ class BlockListService extends ChangeNotifier {
     if (scoped == null) return <String>{};
     final prefs = await SharedPreferences.getInstance();
     return AccountIdentity.decodeWalletList(prefs.getString(scoped));
+  }
+
+  /// Test seam for the persisted read. The account-scoped cache and retry
+  /// behavior still run through [_current].
+  @visibleForTesting
+  void setReadAccountSetOverrideForTesting(
+    Future<Set<String>> Function(String accountKey)? read,
+  ) {
+    _readOverrideForTesting = read;
+    _loadedFor = null;
+    _blocked = <String>{};
+    _pendingFor = null;
+    _pendingLoad = null;
   }
 
   /// Whether [blocked] covers a post author, by wallet or by account id. A
@@ -118,10 +134,17 @@ class BlockListService extends ChangeNotifier {
       _loadedFor == AccountIdentity.accountKey &&
       blocksAuthor(_blocked, wallet: wallet, accountId: accountId);
 
+  /// Reads the current account's block list and preserves storage failures.
+  /// Feed reads use this so an unavailable safety list cannot look empty.
+  Future<Set<String>> readBlockedWallets() async {
+    final current = await _current();
+    return Set<String>.of(current.blocked);
+  }
+
+  /// Legacy convenience read for callers that intentionally tolerate failure.
   Future<Set<String>> loadBlockedWallets() async {
     try {
-      final current = await _current();
-      return Set<String>.of(current.blocked);
+      return await readBlockedWallets();
     } catch (e) {
       debugPrint('BlockListService.loadBlockedWallets failed: $e');
       return <String>{};

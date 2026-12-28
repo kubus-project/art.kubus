@@ -110,6 +110,80 @@ void main() {
     };
   }
 
+  for (final leaveAfter in const <String>['cover', 'artwork', 'marker']) {
+    test('another account after the $leaveAfter write stops the flow',
+        () async {
+      var current = true;
+      final steps = <String>[];
+      void done(String step) {
+        steps.add(step);
+        if (step == leaveAfter) current = false;
+      }
+
+      final coordinator = KubusMapMarkerCreationCoordinator(
+        coverUploader: ({
+          required Uint8List fileBytes,
+          required String? fileName,
+          required String? fileType,
+          required String? walletAddress,
+          required String source,
+          required String debugLabel,
+        }) async {
+          done('cover');
+          return 'https://cdn.example/cover.jpg';
+        },
+        artworkCreator: artworkCreator(artwork(), onRequest: (_, __) {
+          done('artwork');
+        }),
+        artworkRollback: (
+          Artwork? artwork, {
+          required bool markerPersistenceAttempted,
+        }) async {
+          steps.add('rollback');
+        },
+        markerPersister: ({
+          required LatLng location,
+          required String title,
+          required String description,
+          required ArtMarkerType type,
+          required String category,
+          required String? artworkId,
+          required Map<String, dynamic>? metadata,
+          required List<String> tags,
+          required bool isPublic,
+          required double scale,
+          required String? modelCID,
+          required String? modelURL,
+          required bool isActive,
+          required bool requiresProximity,
+          required double activationRadius,
+        }) async {
+          done('marker');
+          return marker();
+        },
+      );
+
+      final outcome = await coordinator.createMarker(
+        position: const LatLng(46.0, 14.0),
+        currentZoom: 16,
+        form: form(),
+        walletAddress: 'wallet-1',
+        messages: messages,
+        ingestMarker: (_) => steps.add('ingest'),
+        upsertArtwork: (_) => steps.add('upsert'),
+        linkExhibitionMarkers: (_, __) async {},
+        linkExhibitionArtworks: (_, __) async {},
+        snapToVisibleGrid: (_, __) => snappedPosition,
+        isAccountCurrent: () => current,
+      );
+
+      const order = <String>['cover', 'artwork', 'marker'];
+      expect(steps, order.sublist(0, order.indexOf(leaveAfter) + 1));
+      expect(outcome.marker, isNull);
+      expect(outcome.error, isNull);
+    });
+  }
+
   test(
     'persists street art and synchronizes shared provider callbacks',
     () async {

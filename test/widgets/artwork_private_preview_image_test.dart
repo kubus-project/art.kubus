@@ -104,6 +104,53 @@ void main() {
     },
   );
 
+  testWidgets('without a descriptor the detail decides about the picture',
+      (tester) async {
+    Widget preview(ArtworkPrivatePreviewClient client,
+            {ArtworkMediaPreviewDescriptor? named}) =>
+        _app(
+          ArtworkPrivatePreviewImage(
+            artworkId: _artworkId,
+            isPublic: false,
+            slot: 'cover',
+            publicFallback: const Text('public media'),
+            missingFallback: const Text('drawing'),
+            descriptor: named,
+            descriptorProvided: named != null,
+            client: client,
+          ),
+        );
+    final api = _PreviewApi()
+      ..onDetail =
+          () async => _draftArtwork().copyWith(clearMediaPreview: true);
+    var client =
+        ArtworkPrivatePreviewClient(api: api, listenForIdentityChanges: false);
+    await tester.pumpWidget(preview(client));
+    expect(find.text('drawing'), findsOneWidget);
+    await tester.pump();
+    await tester.pump();
+    expect(api.detailCalls, 1);
+    expect(api.byteCalls, 0);
+    expect(find.text('drawing'), findsOneWidget);
+    expect(find.byIcon(Icons.lock_outline), findsNothing);
+    client.dispose();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    final refused = _PreviewApi()
+      ..onBytes = () async => throw const BackendApiRequestException(
+          statusCode: 403, path: _coverPath);
+    client = ArtworkPrivatePreviewClient(
+        api: refused, listenForIdentityChanges: false);
+    await tester
+        .pumpWidget(preview(client, named: _draftArtwork().mediaPreview));
+    await tester.pump();
+    await tester.pump();
+    expect(refused.byteCalls, 1);
+    expect(find.text('drawing'), findsNothing);
+    expect(find.byIcon(Icons.lock_outline), findsOneWidget);
+    client.dispose();
+  });
+
   testWidgets(
     'a supplied private descriptor overrides a missing public flag',
     (tester) async {

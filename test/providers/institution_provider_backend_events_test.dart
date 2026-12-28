@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/models/institution.dart';
@@ -24,6 +25,37 @@ void main() {
   tearDown(() {
     BackendApiService().setAuthTokenForTesting(null);
     BackendApiService().setHttpClient(createPlatformHttpClient());
+  });
+
+  test('an institution read by itself stays when the general list arrives',
+      () async {
+    final list = Completer<void>();
+    BackendApiService().setHttpClient(MockClient((request) async {
+      switch (request.url.path) {
+        case '/api/institutions':
+          await list.future;
+          return _jsonResponse({
+            'institutions': [_institutionPayload(id: 'inst-1')],
+          });
+        case '/api/institutions/inst-far':
+          return _jsonResponse(
+              {'institution': _institutionPayload(id: 'inst-far')});
+        default:
+          return _jsonResponse({
+            'data': <String, dynamic>{'events': []}
+          });
+      }
+    }));
+
+    final provider = InstitutionProvider();
+    final loading = provider.initialize();
+    await pumpEventQueue();
+    expect((await provider.fetchInstitution('inst-far'))?.id, 'inst-far');
+    list.complete();
+    await loading;
+
+    expect(provider.getInstitutionById('inst-1'), isNotNull);
+    expect(provider.getInstitutionById('inst-far'), isNotNull);
   });
 
   test('initialize parses backend-shaped events through institution adapter',
@@ -87,6 +119,73 @@ void main() {
     expect(event.institution, isNull);
     expect(event.location, 'Studio 2');
     expect(event.coverUrl, '/uploads/events/backend.png');
+  });
+
+  test('the event read keeps past events beside what is on now', () async {
+    final starts = <String?>[];
+    Map<String, dynamic> row(String id, String startsAt) =>
+        {'id': id, 'title': id, 'startsAt': startsAt};
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/institutions') {
+        return _jsonResponse({'institutions': <Object>[]});
+      }
+      if (request.url.path != '/api/events') {
+        return _jsonResponse({'data': <String, Object>{}});
+      }
+      final from = request.url.queryParameters['from'];
+      starts.add(from);
+      final offset = int.parse(request.url.queryParameters['offset']!);
+      return _jsonResponse({
+        'data': {
+          'events': from == null
+              ? [row('past', '2020-01-01T10:00:00Z')]
+              : [
+                  for (var i = offset; i < offset + 100 && i < 130; i++)
+                    row('now-$i', '2099-01-01T10:00:00Z'),
+                ]
+        }
+      });
+    }));
+
+    final before = DateTime.now();
+    final provider = InstitutionProvider();
+    await provider.initialize();
+    final after = DateTime.now();
+
+    expect(provider.events.map((event) => event.id),
+        [for (var i = 0; i < 130; i++) 'now-$i', 'past']);
+    final from = DateTime.parse(starts.whereType<String>().toSet().single);
+    expect(starts, hasLength(3));
+    expect([
+      for (final at in [before, after])
+        DateTime(at.year, at.month, at.day - 1).toUtc(),
+    ], contains(from));
+  });
+
+  test('events that did not all arrive do not replace the ones held', () async {
+    var broken = false;
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/institutions') {
+        return _jsonResponse({'institutions': <Object>[]});
+      }
+      final past = request.url.queryParameters['from'] == null;
+      if (broken && past) return http.Response('{}', 400);
+      return _jsonResponse({
+        'data': {
+          'events': [
+            {'id': past ? 'past' : 'now', 'startsAt': '2099-01-01T10:00:00Z'},
+          ]
+        }
+      });
+    }));
+    final first = InstitutionProvider();
+    await first.initialize();
+    expect(first.events.map((event) => event.id), ['now', 'past']);
+
+    broken = true;
+    final second = InstitutionProvider();
+    await second.initialize();
+    expect(second.events.map((event) => event.id), ['now', 'past']);
   });
 
   test('legacy cached institutions without dataSources are not shown offline',

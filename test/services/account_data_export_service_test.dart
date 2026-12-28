@@ -2,16 +2,30 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' show Rect;
 
+import 'dart:async';
+
 import 'package:art_kubus/services/account_data_export_service.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/account_session_fixture.dart';
 
 BackendApiRequestException _status(int code) => BackendApiRequestException(
       statusCode: code,
       path: '/api/account/data-export',
     );
 
+/// What a sign-out or another sign-in does to the session.
+void _session(String? accountId) {
+  accountId == null
+      ? AccountSessionFixture.end()
+      : AccountSessionFixture.start(accountId: accountId);
+  AccountIdentity.notifyListenersChanged();
+}
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   final fixedNow = DateTime.utc(2026, 10, 31, 23, 59);
   final payload = utf8.encode('{"format":"art.kubus-account-data-export"}');
 
@@ -132,5 +146,48 @@ void main() {
 
     expect(outcome, AccountDataExportOutcome.saved);
     expect(origin, const Rect.fromLTWH(10, 20, 120, 40));
+  });
+
+  for (final (name, after, saved) in <(String, List<String?>, bool)>[
+    ('a sign-out', [null], false),
+    ('another account', ['other'], false),
+    ('a sign-out and back in', [null, 'sample'], false),
+    ('a renewed bearer', ['sample'], true),
+  ]) {
+    test('an export that finishes after $name', () async {
+      AccountSessionFixture.start(accountId: 'sample');
+      addTearDown(AccountSessionFixture.end);
+      final answer = Completer<List<int>>();
+      var delivered = 0;
+      final service = AccountDataExportService(
+        fetch: () => answer.future,
+        deliver: (_, __) async => delivered++,
+      );
+      final run = service.run();
+      after.forEach(_session);
+      answer.complete(payload);
+
+      expect(
+          await run,
+          saved
+              ? AccountDataExportOutcome.saved
+              : AccountDataExportOutcome.dropped);
+      expect(delivered, saved ? 1 : 0);
+    });
+  }
+
+  test('a too large export is its own outcome, not a retry', () async {
+    Future<AccountDataExportOutcome> answer(String? body) =>
+        AccountDataExportService(
+          fetch: () async => throw BackendApiRequestException(
+              statusCode: 413, path: '/api/account/data-export', body: body),
+          deliver: (_, __) async {},
+        ).run();
+
+    expect(await answer('{"success":false,"errorCode":"EXPORT_TOO_LARGE"}'),
+        AccountDataExportOutcome.tooLarge);
+    // A proxy's own 413 says nothing about the export.
+    expect(await answer('<html>too large</html>'),
+        AccountDataExportOutcome.failed);
   });
 }

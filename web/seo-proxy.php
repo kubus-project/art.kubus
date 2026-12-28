@@ -206,7 +206,7 @@ function takeoverEscape(string $value): string
 /**
  * Inline loading section for the PHP gateway path. The backend renders the same markup and
  * attribute names (web/public_flutter_takeover.js reads them), so the two paths behave alike.
- * The section starts hidden; the takeover script reveals it at once.
+ * Fresh visits keep it hidden until the page's own app link is tapped.
  */
 // Pending: the message and the globe only. The actions (Retry, Open in art.kubus) stay hidden until the section
 // fails, so the pending panel has no link (contract 7.2). The inline display rule keeps them hidden before the script runs.
@@ -258,6 +258,17 @@ function injectTakeoverShell(string $html, array $target): ?string
         return null;
     }
 
+    // Server entity pages warm main.dart.js only through the ordered, low-priority idle prefetch.
+    $html = preg_replace(
+        '~<link\b(?=[^>]*\brel=["\']preload["\'])(?=[^>]*\bas=["\']script["\'])(?=[^>]*\bhref=["\'](?:/)?main\.dart\.js(?:[?#][^"\']*)?["\'])[^>]*>~i',
+        '',
+        $html,
+        1
+    );
+    if (!is_string($html)) {
+        return null;
+    }
+
     // The host carries the backend's bytes too (escapeHtml): takeoverEscape writes the apostrophe as &#39;.
     $type = takeoverEscape((string) $target['type']);
     $id = takeoverEscape((string) $target['id']);
@@ -277,7 +288,7 @@ function injectTakeoverShell(string $html, array $target): ?string
         }
     }
     $takeoverStyle = '<base href="/"><style id="kubus-takeover-edge-style">#flutter-takeover-status{font-size:16px}#public-document{display:flex;flex-direction:column;flex:1 0 auto}#flutter-host{position:fixed;inset:0;width:100%;height:100%;z-index:1000;visibility:visible;opacity:1;pointer-events:none;background:inherit}#public-document{position:relative;z-index:1001;min-height:100vh;background:inherit;opacity:1;transition:opacity 200ms ease}html.kubus-takeover-active #flutter-host{pointer-events:auto}html.kubus-takeover-active #public-document{opacity:0;pointer-events:none}html.kubus-takeover-complete #public-document{visibility:hidden}@media(prefers-reduced-motion:reduce){#public-document{transition-duration:.01ms!important}}' . KUBUS_TAKEOVER_STATUS_CSS . '</style>';
-    // The capability handshake runs before first paint, so the section can be painted with no layout shift.
+    // The capability handshake reserves the fixed band's page space before first paint and keeps fresh visits silent.
     // It is emitted once; a page that already carries it keeps its own tag.
     $capabilityScript = stripos($html, 'takeover_capability.js') === false
         ? '<script src="/takeover_capability.js"></script>'

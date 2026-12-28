@@ -3,8 +3,9 @@ import 'dart:convert';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
-import 'package:art_kubus/widgets/kubus_card.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/profile/profile_account_notice.dart';
+import 'package:art_kubus/widgets/profile/profile_account_rows.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -14,7 +15,12 @@ class SecureAccountBannerCard extends StatefulWidget {
     this.padding = EdgeInsets.zero,
     this.bottomSpacing = 0,
     this.onVisibilityResolved,
+    this.asRow = false,
   });
+
+  /// A quiet row of the profile's account part. It is a place rather than a
+  /// prompt, so it stays for as long as there is no password.
+  final bool asRow;
 
   final EdgeInsetsGeometry padding;
   final double bottomSpacing;
@@ -48,8 +54,8 @@ class _SecureAccountBannerCardState extends State<SecureAccountBannerCard> {
       final prefs = await SharedPreferences.getInstance();
       final dismissed =
           prefs.getBool(PreferenceKeys.secureAccountPromptDismissedV1) ?? false;
-      final storedEmail =
-          (prefs.getString(PreferenceKeys.secureAccountEmail) ?? '').trim();
+      // Read and kept for this account only.
+      final account = BackendApiService().authAccountKey;
       var hasEmail = false;
       var hasPassword = false;
       var emailAuthEnabled = true;
@@ -67,7 +73,9 @@ class _SecureAccountBannerCardState extends State<SecureAccountBannerCard> {
         if (cacheAgeMs >= 0 && cacheAgeMs <= _statusCacheTtl.inMilliseconds) {
           try {
             final decoded = jsonDecode(cachedRaw);
-            if (decoded is Map<String, dynamic>) {
+            if (decoded is Map<String, dynamic> &&
+                account.isNotEmpty &&
+                decoded['accountId'] == account) {
               hasEmail = decoded['hasEmail'] == true;
               hasPassword = decoded['hasPassword'] == true;
               emailAuthEnabled = decoded['emailAuthEnabled'] != false;
@@ -94,6 +102,7 @@ class _SecureAccountBannerCardState extends State<SecureAccountBannerCard> {
             await prefs.setString(
               PreferenceKeys.secureAccountStatusCacheV1,
               jsonEncode({
+                'accountId': api.authAccountKey,
                 'hasEmail': hasEmail,
                 'hasPassword': hasPassword,
                 'emailAuthEnabled': emailAuthEnabled,
@@ -107,8 +116,12 @@ class _SecureAccountBannerCardState extends State<SecureAccountBannerCard> {
             );
           }
         } catch (_) {
-          final tokenEmail =
-              (BackendApiService().getCurrentAuthEmail() ?? '').trim();
+          final api = BackendApiService();
+          final tokenEmail = (api.getCurrentAuthEmail() ?? '').trim();
+          final storedEmail =
+              ((await api.getCachedSecureAccountStatus())['email'] ?? '')
+                  .toString()
+                  .trim();
           hasEmail = storedEmail.isNotEmpty || tokenEmail.isNotEmpty;
           // Legacy backend fallback: if we can only infer email, assume password is set too.
           hasPassword = hasEmail;
@@ -120,8 +133,9 @@ class _SecureAccountBannerCardState extends State<SecureAccountBannerCard> {
         _loaded = true;
         _hasEmail = hasEmail;
         _hasPassword = hasPassword;
-        _shouldShow =
-            emailAuthEnabled && !dismissed && !(hasEmail && hasPassword);
+        _shouldShow = emailAuthEnabled &&
+            (widget.asRow || !dismissed) &&
+            !(hasEmail && hasPassword);
       });
       widget.onVisibilityResolved?.call(_shouldShow);
     } catch (_) {
@@ -156,7 +170,6 @@ class _SecureAccountBannerCardState extends State<SecureAccountBannerCard> {
       return const SizedBox.shrink();
     }
 
-    final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     final title = _hasEmail && !_hasPassword
         ? l10n.authSecureAccountAddPasswordTitle
@@ -165,96 +178,22 @@ class _SecureAccountBannerCardState extends State<SecureAccountBannerCard> {
         ? l10n.authSecureAccountBannerAddPasswordSubtitle
         : l10n.authSecureAccountFormDefaultSubtitle;
 
-    Widget card = KubusCard(
-      padding: const EdgeInsets.all(KubusSpacing.md),
-      color: scheme.surfaceContainerHigh,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.lock_outline,
-                  color: scheme.onSurface.withValues(alpha: 0.85), size: 20),
-              const SizedBox(width: KubusSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: KubusTextStyles.sectionTitle.copyWith(
-                        fontSize: KubusChromeMetrics.navLabel,
-                        fontWeight: FontWeight.w800,
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: KubusSpacing.xs),
-                    Text(
-                      subtitle,
-                      style: KubusTextStyles.navMetaLabel.copyWith(
-                        height: 1.3,
-                        color: scheme.onSurface.withValues(alpha: 0.75),
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                onPressed: _dismiss,
-                icon: Icon(
-                  Icons.close_rounded,
-                  color: scheme.onSurface.withValues(alpha: 0.55),
-                  size: 18,
-                ),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                tooltip: l10n.commonDismiss,
-              ),
-            ],
-          ),
-          const SizedBox(height: KubusSpacing.sm),
-          Row(
-            children: [
-              TextButton(
-                onPressed: _dismiss,
-                child: Text(
-                  l10n.commonNotNow,
-                  style: KubusTextStyles.navLabel.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: scheme.onSurface.withValues(alpha: 0.7),
-                  ),
-                ),
-              ),
-              const Spacer(),
-              OutlinedButton.icon(
-                onPressed: _openSecureAccount,
-                icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-                label: Text(
-                  l10n.authSecureAccountBannerCta,
-                  style: KubusTextStyles.navLabel.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: scheme.primary,
-                  side:
-                      BorderSide(color: scheme.primary.withValues(alpha: 0.45)),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: KubusSpacing.md,
-                    vertical: KubusSpacing.sm,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(KubusRadius.md),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+    if (widget.asRow) {
+      return ProfileAccountRow(
+        glyph: KubusGlyph.lock,
+        label: title,
+        onPressed: _openSecureAccount,
+      );
+    }
+
+    Widget card = ProfileAccountNotice(
+      glyph: KubusGlyph.lock,
+      title: title,
+      text: subtitle,
+      action: l10n.authSecureAccountBannerCta,
+      onAction: _openSecureAccount,
+      dismissLabel: l10n.commonNotNow,
+      onDismiss: _dismiss,
     );
 
     if (widget.padding != EdgeInsets.zero) {

@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:art_kubus/models/saved_item.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
-import 'package:art_kubus/widgets/empty_state_card.dart';
+import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
+import 'package:art_kubus/widgets/common/kubus_pressable.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,10 +30,12 @@ void main() {
       );
 
       expect(errors, isEmpty);
-      expect(find.byType(EmptyStateCard), findsOneWidget);
-      expect(find.text('Nothing saved yet'), findsOneWidget);
-      // The app bar names the page once; the header does not repeat it.
-      expect(find.text('Saved items'), findsOneWidget);
+      // One shared empty state: the word, one sentence and one action.
+      expect(find.byType(KubusEmptyState), findsOneWidget);
+      expect(find.textContaining('Nothing saved yet.'), findsOneWidget);
+      expect(
+          tester.widget<KubusSquareTitle>(find.byType(KubusSquareTitle)).title,
+          'Saved');
       // No per-type sections are rendered while nothing is saved.
       expect(find.textContaining('Saved artworks'), findsNothing);
       expect(find.textContaining('Saved events'), findsNothing);
@@ -53,15 +57,42 @@ void main() {
     );
 
     expect(errors, isEmpty);
-    expect(find.textContaining('Saved artworks'), findsOneWidget);
+    // Closing D: a heading is only the kind.
+    expect(find.text('Artworks'), findsOneWidget);
     for (final other in const <String>[
-      'Saved events',
-      'Saved collections',
-      'Saved exhibitions',
-      'Saved posts',
+      'Events',
+      'Collections',
+      'Exhibitions',
+      'Posts',
     ]) {
       expect(find.textContaining(other), findsNothing, reason: other);
     }
+  });
+
+  testWidgets(
+      'an empty cache stays loading while account restoration is pending',
+      (tester) async {
+    final provider = _PendingEmptySaved();
+    await pumpProductSurface(
+      tester,
+      child: const SavedItemsScreen(),
+      size: const Size(390, 800),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>.value(value: provider),
+      ],
+    );
+
+    expect(find.byType(KubusEmptyState), findsNothing);
+    expect(
+      find.textContaining('Nothing saved yet.'),
+      findsNothing,
+    );
+
+    provider.completeRead();
+    await tester.pump();
+
+    expect(find.byType(KubusEmptyState), findsOneWidget);
+    provider.dispose();
   });
 
   testWidgets('saved-item load more stays disabled during refresh',
@@ -87,8 +118,11 @@ void main() {
     expect(provider.refreshing, isTrue);
 
     final buttonFinder = find.text('Load more');
-    final button = tester.widget<KubusButton>(
-      find.ancestor(of: buttonFinder, matching: find.byType(KubusButton)),
+    // Closing D: a text action with the chevron, no rounded button.
+    expect(find.ancestor(of: buttonFinder, matching: find.byType(KubusButton)),
+        findsNothing);
+    final button = tester.widget<KubusPressable>(
+      find.ancestor(of: buttonFinder, matching: find.byType(KubusPressable)),
     );
     expect(button.onPressed, isNull);
     await tester.ensureVisible(buttonFinder);
@@ -140,6 +174,21 @@ class _OneArtworkSaved extends SavedItemsProvider {
 
   @override
   int get totalSavedCount => 1;
+}
+
+class _PendingEmptySaved extends SavedItemsProvider {
+  bool _pendingRead = true;
+
+  @override
+  bool get isInitialized => true;
+
+  @override
+  bool get isInitializationInFlight => _pendingRead;
+
+  void completeRead() {
+    _pendingRead = false;
+    notifyListeners();
+  }
 }
 
 class _ManyPostsSaved extends SavedItemsProvider {

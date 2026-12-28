@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -125,9 +126,83 @@ class EventScheduleTime {
         hasTime);
   }
 
+  /// Stands for the zone of this device in tests, which may run in UTC.
+  @visibleForTesting
+  static tz.Location? deviceZoneForTesting;
+
+  /// The clock a reader sees: an instant in [zone] or, without one, on this
+  /// device; a civil value as it is.
   DateTime forDisplay(tz.Location? zone) {
     if (!isInstant) return value;
-    return zone == null ? value.toLocal() : tz.TZDateTime.from(value, zone);
+    final shown = zone ?? deviceZoneForTesting;
+    return shown == null ? value.toLocal() : tz.TZDateTime.from(value, shown);
+  }
+
+  /// The clock to show for a stored event or exhibition value. Every screen
+  /// that prints a date or an hour of one reads it here.
+  ///
+  /// A named [timeZone] shows an instant in that zone. Without one an instant
+  /// is shown on this device, and a civil date or clock stays as stored. A
+  /// zone that is named but unknown here keeps the stated clock. The result
+  /// carries the clock in its fields; it is not an instant.
+  static DateTime? wall(Object? raw, {String? timeZone, bool? hasTime}) =>
+      shown(parse(raw, hasTime: hasTime), raw, timeZone);
+
+  /// [wall] for a value that is already parsed from [raw].
+  static DateTime? shown(
+      EventScheduleTime? schedule, Object? raw, String? timeZone) {
+    if (schedule == null) return null;
+    final zone = location(timeZone);
+    final unknownZone = zone == null && (timeZone?.trim().isNotEmpty ?? false);
+    if (zone == null && (!schedule.isInstant || unknownZone)) {
+      final stated = _stated(raw);
+      if (stated != null) return stated;
+    }
+    final at = schedule.forDisplay(zone);
+    return DateTime.utc(at.year, at.month, at.day, at.hour, at.minute,
+        at.second, at.millisecond, at.microsecond);
+  }
+
+  /// The date and clock as the source wrote them, its offset left aside.
+  static DateTime? _stated(Object? raw) {
+    final match = RegExp(
+      r'^([+-]?\d{4,6})-?(\d{2})-?(\d{2})(?:[Tt ](\d{2})(?::?(\d{2}))?(?::?(\d{2})(?:[.,](\d+))?)?)?',
+    ).firstMatch(raw is DateTime ? raw.toIso8601String() : '${raw ?? ''}');
+    if (match == null) return null;
+    return DateTime.utc(
+      int.parse(match[1]!),
+      int.parse(match[2]!),
+      int.parse(match[3]!),
+      int.parse(match[4] ?? '0'),
+      int.parse(match[5] ?? '0'),
+      int.parse(match[6] ?? '0'),
+      int.tryParse((match[7] ?? '').padRight(3, '0').substring(0, 3)) ?? 0,
+    );
+  }
+
+  /// The instant a clock chosen by a person names: in [zone] or, without one,
+  /// on this device. Null when that clock does not exist there.
+  DateTime? instantIn(tz.Location? zone) {
+    final named = zone ?? deviceZoneForTesting;
+    if (isInstant || named != null) return resolve(named);
+    final local = DateTime(value.year, value.month, value.day, value.hour,
+        value.minute, value.second, value.millisecond, value.microsecond);
+    return local.hour == value.hour && local.minute == value.minute
+        ? local.toUtc()
+        : null;
+  }
+
+  /// The instant this chosen clock names where the zone is named but unknown
+  /// here: in the offset that [raw], the stored value, was written with, UTC
+  /// without one. [shown] then shows the chosen clock again.
+  DateTime instantBesideStated(Object? raw) {
+    if (isInstant) return value;
+    final offset = RegExp(r'[Tt ]\d{2}.*([+-])(\d{2}):?(\d{2})?$')
+        .firstMatch(raw is String ? raw.trim() : '');
+    if (offset == null) return value;
+    final ahead = Duration(
+        hours: int.parse(offset[2]!), minutes: int.parse(offset[3] ?? '0'));
+    return offset[1] == '-' ? value.add(ahead) : value.subtract(ahead);
   }
 
   /// UTC when a zone or offset was supplied, otherwise the floating clock.
@@ -321,6 +396,16 @@ class KubusEvent {
   final String? scheduleStatus;
   final EventVenue? venue;
   final EventLocationProvenance? locationProvenance;
+
+  /// Stored facts of an event; null means unknown, and an unknown price is not
+  /// free. The codes are the server's.
+  final String? eventType;
+  final String? category;
+  final int? capacity;
+  final double? priceAmount;
+  final String? priceCurrency;
+  final bool? isFree;
+  final String? registrationUrl;
   final Set<String>? _responseFields;
 
   /// Program relation context, present when this event was loaded through an
@@ -354,6 +439,13 @@ class KubusEvent {
     this.scheduleStatus,
     this.venue,
     this.locationProvenance,
+    this.eventType,
+    this.category,
+    this.capacity,
+    this.priceAmount,
+    this.priceCurrency,
+    this.isFree,
+    this.registrationUrl,
     this.relationType,
     this.sortOrder = 0,
     Set<String>? responseFields,
@@ -365,6 +457,12 @@ class KubusEvent {
       EventScheduleTime._from(startsAt, startsAtRaw, startsAtHasTime);
   EventScheduleTime? get endSchedule =>
       EventScheduleTime._from(endsAt, endsAtRaw, endsAtHasTime);
+
+  /// The start and end as they are shown; see [EventScheduleTime.wall].
+  DateTime? get startWall =>
+      EventScheduleTime.shown(startSchedule, startsAtRaw ?? startsAt, timeZone);
+  DateTime? get endWall =>
+      EventScheduleTime.shown(endSchedule, endsAtRaw ?? endsAt, timeZone);
 
   DateTime? get startInstant => _knownInstant(startSchedule, startsAtHasTime);
   DateTime? get endInstant => _knownInstant(endSchedule, endsAtHasTime);
@@ -382,6 +480,10 @@ class KubusEvent {
     final iso = parsed.toIso8601String();
     return hasTime ? iso : iso.split('T').first;
   }
+
+  /// The event names a zone that is not known here.
+  bool get hasUnknownZone =>
+      scheduleLocation == null && (timeZone?.trim().isNotEmpty ?? false);
 
   tz.Location? get scheduleLocation {
     return EventScheduleTime.location(timeZone);
@@ -443,6 +545,20 @@ class KubusEvent {
       locationProvenance: EventLocationProvenance.fromJson(
         json['locationProvenance'],
       ),
+      eventType: _optionalText(json['eventType'] ?? json['event_type']),
+      category: _optionalText(json['category']),
+      capacity: (_toNum(json['capacity']))?.toInt(),
+      priceAmount:
+          (_toNum(json['priceAmount'] ?? json['price_amount']))?.toDouble(),
+      priceCurrency:
+          _optionalText(json['priceCurrency'] ?? json['price_currency']),
+      isFree: json['isFree'] is bool
+          ? json['isFree'] as bool
+          : json['is_free'] is bool
+              ? json['is_free'] as bool
+              : null,
+      registrationUrl:
+          _optionalText(json['registrationUrl'] ?? json['registration_url']),
       relationType: (json['relationType'] ?? json['relation_type'])?.toString(),
       sortOrder:
           (_toNum(json['sortOrder'] ?? json['sort_order']))?.toInt() ?? 0,
@@ -498,6 +614,11 @@ class KubusEvent {
         'my_role' => 'myRole',
         'relation_type' => 'relationType',
         'sort_order' => 'sortOrder',
+        'event_type' => 'eventType',
+        'price_amount' => 'priceAmount',
+        'price_currency' => 'priceCurrency',
+        'is_free' => 'isFree',
+        'registration_url' => 'registrationUrl',
         _ => field,
       };
 
@@ -526,6 +647,13 @@ class KubusEvent {
       if (venue != null) 'venue': venue!.toJson(),
       if (locationProvenance != null)
         'locationProvenance': locationProvenance!.toJson(),
+      if (eventType != null) 'eventType': eventType,
+      if (category != null) 'category': category,
+      if (capacity != null) 'capacity': capacity,
+      if (priceAmount != null) 'priceAmount': priceAmount,
+      if (priceCurrency != null) 'priceCurrency': priceCurrency,
+      if (isFree != null) 'isFree': isFree,
+      if (registrationUrl != null) 'registrationUrl': registrationUrl,
       if (relationType != null) 'relationType': relationType,
       'sortOrder': sortOrder,
     };
@@ -579,6 +707,13 @@ class KubusEvent {
       locationProvenance: locationProvenance,
       relationType: relationType ?? this.relationType,
       sortOrder: sortOrder ?? this.sortOrder,
+      eventType: eventType,
+      category: category,
+      capacity: capacity,
+      priceAmount: priceAmount,
+      priceCurrency: priceCurrency,
+      isFree: isFree,
+      registrationUrl: registrationUrl,
     );
   }
 }

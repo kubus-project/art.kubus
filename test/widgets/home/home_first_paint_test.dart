@@ -10,10 +10,11 @@ const _url = 'https://images.example.test/artist-1.png';
 Future<void> _expectFirstFrame(
   WidgetTester tester,
   Widget widget,
-  Finder fallback,
-) async {
+  Finder fallback, {
+  ImageProvider<Object> source = const NetworkImage(_url),
+}) async {
   // Supply an undecoded network image without a real request or wall-clock waits.
-  const key = NetworkImage(_url);
+  final key = await source.obtainKey(ImageConfiguration.empty);
   final frame = Completer<ImageInfo>();
   imageCache.putIfAbsent(key, () => OneFrameImageStreamCompleter(frame.future));
   addTearDown(() => imageCache.evict(key));
@@ -54,5 +55,7 @@ void main() {
           tester,
           const HomePhoto(_url),
           find.descendant(
-              of: find.byType(HomePhoto), matching: find.byType(ColoredBox))));
+              of: find.byType(HomePhoto), matching: find.byType(ColoredBox)),
+          // Decoded at the drawn size: 96 px, half as wide again, three times.
+          source: const ResizeImage(NetworkImage(_url), width: 432)));
 }

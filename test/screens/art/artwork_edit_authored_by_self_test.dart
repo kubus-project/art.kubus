@@ -8,11 +8,14 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/art/artwork_edit_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
+import 'package:art_kubus/widgets/states/kubus_product_states.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import '../../support/account_session_fixture.dart';
+import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 
 const _artworkId = 'artwork-1';
 const _profileId = '8c03b35a-a4d6-4c08-95fc-503c879fbc45';
@@ -137,14 +140,26 @@ Future<_FakeApi> _open(
   return api;
 }
 
+Future<void> _enterVisible(
+  WidgetTester tester,
+  Finder field,
+  String value,
+) async {
+  await tester.ensureVisible(field);
+  await tester.pump();
+  await tester.enterText(field, value);
+  await tester.pump();
+}
+
 Finder get _toggle => find.text('I am the creator');
-Finder get _checkbox => find.byType(Checkbox);
-Finder get _saveButton => find.widgetWithText(FilledButton, 'Save');
+Finder get _checkbox => find.byType(KubusCheckSquare);
+Finder get _saveButton => find.widgetWithText(CreatorButton, 'Save');
 
 TextField _artistTextField(WidgetTester tester) {
-  return tester.widget<TextField>(find.byWidgetPredicate(
-    (w) => w is TextField && w.decoration?.labelText == 'Artist / author',
-  ));
+  return tester.widget<TextField>(find.descendant(
+      of: find.byWidgetPredicate(
+          (w) => w is CreatorTextBox && w.label == 'Artist / author'),
+      matching: find.byType(TextField)));
 }
 
 /// Runs [body], then unmounts the editor and lets any one-shot timer it started
@@ -176,7 +191,7 @@ void main() {
       artwork: _artwork(authorProfileId: _profileId),
       profile: _signedInProfile(),
     );
-    expect(tester.widget<Checkbox>(_checkbox).value, isTrue);
+    expect(tester.widget<KubusCheckSquare>(_checkbox).value, isTrue);
     final field = _artistTextField(tester);
     expect(field.readOnly, isTrue);
     // The recorded cultural credit is shown as recorded, never replaced by the
@@ -192,14 +207,15 @@ void main() {
       artwork: _artwork(authorProfileId: _profileId, artist: 'turrdl'),
       profile: _signedInProfile(),
     );
-    expect(tester.widget<Checkbox>(_checkbox).value, isTrue);
+    expect(tester.widget<KubusCheckSquare>(_checkbox).value, isTrue);
     expect(_artistTextField(tester).controller!.text, 'turrdl');
-    await tester.enterText(
+    await _enterVisible(
+      tester,
       find.widgetWithText(TextField, 'Original title'),
       'New title',
     );
-    await tester.pump();
     await tester.ensureVisible(_saveButton);
+    await tester.pump();
     await tester.tap(_saveButton);
     await _settle(tester);
 
@@ -219,12 +235,13 @@ void main() {
       profile: _signedInProfile(),
     );
     expect(_artistTextField(tester).controller!.text, 'Damjan Stevovic');
-    await tester.enterText(
+    await _enterVisible(
+      tester,
       find.widgetWithText(TextField, 'Original title'),
       'New title',
     );
-    await tester.pump();
     await tester.ensureVisible(_saveButton);
+    await tester.pump();
     await tester.tap(_saveButton);
     await _settle(tester);
 
@@ -239,7 +256,7 @@ void main() {
       artwork: _artwork(authorProfileId: _otherProfileId),
       profile: _signedInProfile(),
     );
-    expect(tester.widget<Checkbox>(_checkbox).value, isFalse);
+    expect(tester.widget<KubusCheckSquare>(_checkbox).value, isFalse);
     final field = _artistTextField(tester);
     expect(field.readOnly, isFalse);
     expect(field.controller!.text, 'Someone');
@@ -253,15 +270,17 @@ void main() {
       profile: _signedInProfile(),
     );
     await tester.ensureVisible(_toggle);
+    await tester.pump();
     await tester.tap(_toggle);
     await tester.pump();
 
-    expect(tester.widget<Checkbox>(_checkbox).value, isTrue);
+    expect(tester.widget<KubusCheckSquare>(_checkbox).value, isTrue);
     final field = _artistTextField(tester);
     expect(field.readOnly, isTrue);
     expect(field.controller!.text, 'Damjan Stevovic');
 
     await tester.ensureVisible(_saveButton);
+    await tester.pump();
     await tester.tap(_saveButton);
     await _settle(tester);
 
@@ -286,12 +305,14 @@ void main() {
       profile: _signedInProfile(),
     );
     await tester.ensureVisible(_toggle);
+    await tester.pump();
     await tester.tap(_toggle);
     await tester.pump();
-    expect(tester.widget<Checkbox>(_checkbox).value, isFalse);
+    expect(tester.widget<KubusCheckSquare>(_checkbox).value, isFalse);
     expect(_artistTextField(tester).readOnly, isFalse);
 
     await tester.ensureVisible(_saveButton);
+    await tester.pump();
     await tester.tap(_saveButton);
     await _settle(tester);
 
@@ -305,12 +326,13 @@ void main() {
       artwork: _artwork(authorProfileId: _profileId, artist: 'Damjan Stevovic'),
       profile: _signedInProfile(),
     );
-    await tester.enterText(
+    await _enterVisible(
+      tester,
       find.widgetWithText(TextField, 'Original title'),
       'New title',
     );
-    await tester.pump();
     await tester.ensureVisible(_saveButton);
+    await tester.pump();
     await tester.tap(_saveButton);
     await _settle(tester);
 
@@ -325,11 +347,12 @@ void main() {
       artwork: _artwork(),
       profile: _signedInProfile(displayName: '  '),
     );
-    expect(tester.widget<Checkbox>(_checkbox).onChanged, isNull);
+    expect(tester.widget<KubusCheckSquare>(_checkbox).enabled, isFalse);
     await tester.ensureVisible(_toggle);
+    await tester.pump();
     await tester.tap(_toggle);
     await tester.pump();
-    expect(tester.widget<Checkbox>(_checkbox).value, isFalse);
+    expect(tester.widget<KubusCheckSquare>(_checkbox).value, isFalse);
     expect(_artistTextField(tester).readOnly, isFalse);
     expect(
       find.textContaining('add a display name to your profile'),
@@ -337,12 +360,14 @@ void main() {
     );
   });
 
-  _editorTest('a guest cannot tick the box', (tester) async {
+  _editorTest('a guest cannot open the artwork editor', (tester) async {
+    AccountSessionFixture.end();
     await _open(tester, artwork: _artwork(), profile: ProfileProvider());
-    expect(tester.widget<Checkbox>(_checkbox).onChanged, isNull);
-    await tester.ensureVisible(_toggle);
-    await tester.tap(_toggle);
-    await tester.pump();
-    expect(tester.widget<Checkbox>(_checkbox).value, isFalse);
+    final state = find.byType(KubusStateBody);
+    expect(state, findsOneWidget);
+    final l10n = AppLocalizations.of(tester.element(state))!;
+    expect(find.text(l10n.statePermissionTitle), findsOneWidget);
+    expect(find.byType(CreatorTextBox), findsNothing);
+    expect(find.byType(KubusCheckSquare), findsNothing);
   });
 }

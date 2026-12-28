@@ -7,15 +7,20 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../../config/config.dart';
 import '../../l10n/app_localizations.dart';
+import '../../utils/design_tokens.dart';
 import '../../models/kubus_node_models.dart';
 import '../../providers/kubus_node_provider.dart';
-import '../../utils/design_tokens.dart';
+import '../../services/account_identity.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/node_state_presentation.dart';
-import '../../widgets/common/kubus_glass_icon_button.dart';
-import '../../widgets/glass_components.dart';
+import '../../widgets/common/kubus_family_brand.dart';
+import '../../widgets/common/kubus_offset_block.dart';
 import '../../widgets/inline_loading.dart';
-import '../../widgets/kubus_button.dart';
+import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/navigation/kubus_page.dart';
+import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/node/node_ui.dart';
 
 /// Connecting the app to a kubus Node.
@@ -28,7 +33,7 @@ import '../../widgets/node/node_ui.dart';
 /// Typing an endpoint by hand is not part of the normal path. It is available
 /// under "Enter code manually" for the case where a camera is unavailable —
 /// a desktop browser, a denied permission — and nowhere else.
-class NodePairingScreen extends StatefulWidget {
+class NodePairingScreen extends StatefulWidget implements KubusIslandAware {
   const NodePairingScreen({super.key});
 
   @override
@@ -46,11 +51,16 @@ class _NodePairingScreenState extends State<NodePairingScreen> {
   String? _message;
   bool _handledCode = false;
 
+  /// Raised when the account changes: a scanned code belongs to who scanned it.
+  int _epoch = 0;
+
   AppLocalizations get _l10n => AppLocalizations.of(context)!;
 
   @override
   void initState() {
     super.initState();
+    AccountIdentity.addListener(_forget);
+    AccountIdentity.addSessionStartListener(_forget);
     // Defensive: this screen never wants an inherited focus (no field here
     // uses autofocus). Clearing explicitly on entry means a stray focus
     // carried over from wherever the visitor came from can never leave the
@@ -73,10 +83,25 @@ class _NodePairingScreenState extends State<NodePairingScreen> {
 
   @override
   void dispose() {
+    AccountIdentity.removeListener(_forget);
+    AccountIdentity.removeSessionStartListener(_forget);
     unawaited(WakelockPlus.disable());
     unawaited(_disposeScanner());
     _manualController.dispose();
     super.dispose();
+  }
+
+  void _forget() {
+    if (!mounted) return;
+    _epoch++;
+    final held = _handledCode || _stage != _PairingStage.scanning;
+    setState(() {
+      _payload = null;
+      _handledCode = false;
+      _message = null;
+      _manualController.clear();
+      if (held) _stage = _PairingStage.manual;
+    });
   }
 
   Future<void> _disposeScanner() async {
@@ -152,13 +177,14 @@ class _NodePairingScreenState extends State<NodePairingScreen> {
   }
 
   Future<void> _accept(String raw) async {
+    final epoch = _epoch;
     final controller = _controller;
     if (controller != null) {
       try {
         await controller.stop();
       } catch (_) {}
     }
-    if (!mounted) return;
+    if (!mounted || epoch != _epoch) return;
     try {
       final payload = KubusNodePairingPayload.parse(raw);
       setState(() {
@@ -184,19 +210,24 @@ class _NodePairingScreenState extends State<NodePairingScreen> {
   Future<void> _connect() async {
     final payload = _payload;
     if (payload == null) return;
+    final epoch = _epoch;
     setState(() {
       _stage = _PairingStage.connecting;
       _message = null;
     });
     try {
       await context.read<KubusNodeProvider>().pair(payload);
-      if (!mounted) return;
+      if (!mounted || epoch != _epoch) return;
       setState(() => _stage = _PairingStage.connected);
     } catch (error) {
-      if (!mounted) return;
+      // Only the kind of fault is logged: the message can carry the endpoint
+      // or the pairing secret.
+      AppConfig.debugPrint('NodePairingScreen: pairing failed '
+          '(${error.runtimeType})');
+      if (!mounted || epoch != _epoch) return;
       setState(() {
         _stage = _PairingStage.confirming;
-        _message = '${_l10n.kubusNodePairFailed}: $error';
+        _message = _l10n.kubusNodePairRefused;
       });
     }
   }
@@ -210,23 +241,34 @@ class _NodePairingScreenState extends State<NodePairingScreen> {
     if (_stage == _PairingStage.scanning) {
       return _buildScannerScreen();
     }
-    return Scaffold(
-      appBar: AppBar(title: Text(_l10n.kubusNodePairTitle)),
-      body: SafeArea(
-        child: switch (_stage) {
-          _PairingStage.manual => _buildManual(),
-          _PairingStage.confirming ||
-          _PairingStage.connecting =>
-            _buildConfirm(),
-          _PairingStage.connected => _buildConnected(),
-          _PairingStage.scanning => const SizedBox.shrink(),
-        },
-      ),
+    return KubusPage(
+      title: _l10n.kubusNodePairCube,
+      place: KubusPlace.node,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Align(
+            alignment: AlignmentDirectional.topStart,
+            child: SizedBox(
+              width: 480,
+              child: Builder(
+                builder: (context) => switch (_stage) {
+                  _PairingStage.manual => _buildManual(context),
+                  _PairingStage.confirming ||
+                  _PairingStage.connecting =>
+                    _buildConfirm(context),
+                  _PairingStage.connected => _buildConnected(context),
+                  _PairingStage.scanning => const SizedBox.shrink(),
+                },
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
   /// Camera fills the literal screen root — status bar and all — with a
-  /// floating glass back button top-left and one instruction + escape hatch
+  /// flat square back control top-left and one instruction + escape hatch
   /// docked at the bottom. `SafeArea` wraps only that floating chrome, never
   /// the camera itself.
   ///
@@ -255,129 +297,94 @@ class _NodePairingScreenState extends State<NodePairingScreen> {
             MobileScanner(controller: controller, onDetect: _onDetect),
             const _ScannerReticle(),
           ],
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(KubusSpacing.md),
-              child: Align(
-                alignment: Alignment.topLeft,
-                child: KubusGlassIconButton(
-                  icon: Icons.arrow_back_rounded,
-                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                  onPressed: () => Navigator.of(context).maybePop(),
-                ),
-              ),
-            ),
-          ),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(KubusSpacing.lg),
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_message != null) ...[
-                      _ScannerMessage(message: _message!),
-                      const SizedBox(height: KubusSpacing.md),
-                    ],
-                    _ScannerMessage(message: _l10n.kubusNodeScanBody),
-                    const SizedBox(height: KubusSpacing.sm),
-                    GlassSurface(
-                      borderRadius: BorderRadius.circular(KubusRadius.xl),
-                      child: TextButton(
-                        onPressed: () => unawaited(_enterManual()),
-                        style: TextButton.styleFrom(
-                          foregroundColor: Colors.white,
-                        ),
-                        child: Text(_l10n.kubusNodeScanManualAction),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          NodeScannerChrome(
+            message: _message,
+            onBack: () => Navigator.of(context).maybePop(),
+            onManual: () => unawaited(_enterManual()),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildManual() {
-    return ListView(
-      padding: const EdgeInsets.all(KubusSpacing.lg),
+  Widget _buildManual(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
+    final edge = OutlineInputBorder(
+      borderRadius: BorderRadius.zero,
+      borderSide: BorderSide(color: colors.ink, width: 2),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          _l10n.kubusNodeScanTitle,
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
-        const SizedBox(height: KubusSpacing.sm),
-        Text(_l10n.kubusNodePairBody),
-        const SizedBox(height: KubusSpacing.lg),
+        Text(_l10n.kubusNodeScanTitle, style: type.subheading),
+        const SizedBox(height: KubusSpace.s8),
+        KubusFamilyBrandText(_l10n.kubusNodePairBody, style: type.body),
+        const SizedBox(height: KubusSpace.s21),
         TextField(
           controller: _manualController,
           minLines: 2,
           maxLines: 4,
           autocorrect: false,
           enableSuggestions: false,
+          style: type.machine,
           decoration: InputDecoration(
             labelText: _l10n.kubusNodePairingPayload,
             errorText: _message,
-            border: const OutlineInputBorder(),
+            errorMaxLines: 3,
+            filled: false,
+            border: edge,
+            enabledBorder: edge,
           ),
           onSubmitted: (value) => unawaited(_accept(value)),
         ),
-        const SizedBox(height: KubusSpacing.md),
-        KubusButton(
-          onPressed: () => unawaited(_accept(_manualController.text)),
+        const SizedBox(height: KubusSpace.s21),
+        NodeButton(
           label: _l10n.kubusNodePairAction,
-          variant: KubusButtonVariant.accent,
-          isFullWidth: true,
+          wide: true,
+          onPressed: () => unawaited(_accept(_manualController.text)),
         ),
-        if (!kIsWeb) ...[
-          const SizedBox(height: KubusSpacing.sm),
-          KubusOutlineButton(
+        if (!kIsWeb)
+          NodeButton(
+            label: _l10n.kubusNodeScanTitle,
+            solid: false,
             onPressed: () {
               setState(() => _message = null);
               unawaited(_startCamera());
             },
-            icon: Icons.qr_code_scanner_rounded,
-            label: _l10n.kubusNodeScanTitle,
-            isFullWidth: true,
           ),
-        ],
       ],
     );
   }
 
   /// What the operator is agreeing to, before the credential is exchanged.
-  Widget _buildConfirm() {
+  Widget _buildConfirm(BuildContext context) {
+    final type = KubusFamilyType.of(context);
     final payload = _payload!;
     final busy = _stage == _PairingStage.connecting;
     final label = (payload.label ?? '').trim();
     final fingerprint = (payload.fingerprint ?? '').trim();
 
-    return ListView(
-      padding: const EdgeInsets.all(KubusSpacing.lg),
-      children: [
-        Text(
-          _l10n.kubusNodeConfirmTitle,
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
-        const SizedBox(height: KubusSpacing.sm),
-        Text(_l10n.kubusNodeConfirmBody),
-        const SizedBox(height: KubusSpacing.lg),
-        NodePanel(
+    return Padding(
+      padding: const EdgeInsets.only(
+        right: KubusOffsetBlock.desktopDepth,
+        bottom: KubusOffsetBlock.desktopDepth,
+      ),
+      child: KubusOffsetBlock(
+        child: Padding(
+          padding: const EdgeInsets.all(KubusSpace.s21),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
+              Text(_l10n.kubusNodeConfirmTitle, style: type.subheading),
+              const SizedBox(height: KubusSpace.s13),
+              KubusFamilyBrandText(
                 label.isEmpty ? _l10n.kubusNodeEntryTitle : label,
-                style: Theme.of(context)
-                    .textTheme
-                    .titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w600),
+                style: type.rowTitle,
               ),
-              const SizedBox(height: KubusSpacing.sm),
+              const SizedBox(height: KubusSpace.s8),
+              Text(_l10n.kubusNodeConfirmBody, style: type.body),
+              const SizedBox(height: KubusSpace.s13),
               NodeDetailRow(
                 label: _l10n.kubusNodeEntryTitle,
                 value: payload.endpoint.host,
@@ -388,74 +395,64 @@ class _NodePairingScreenState extends State<NodePairingScreen> {
                   value: NodeStatePresentation.shortId(fingerprint,
                       head: 6, tail: 6),
                 ),
+              if (_message != null) ...[
+                const SizedBox(height: KubusSpace.s13),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _message!,
+                    style: type.body
+                        .copyWith(color: Theme.of(context).colorScheme.error),
+                  ),
+                ),
+              ],
+              const SizedBox(height: KubusSpace.s21),
+              NodeButton(
+                label: _l10n.kubusNodeConfirmAction,
+                busy: busy,
+                onPressed: busy ? null : _connect,
+              ),
+              NodeButton(
+                label: MaterialLocalizations.of(context).cancelButtonLabel,
+                solid: false,
+                onPressed: busy ? null : () => Navigator.of(context).maybePop(),
+              ),
             ],
           ),
-        ),
-        if (_message != null) ...[
-          const SizedBox(height: KubusSpacing.md),
-          Text(
-            _message!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-        ],
-        const SizedBox(height: KubusSpacing.lg),
-        KubusButton(
-          onPressed: busy ? null : _connect,
-          label: _l10n.kubusNodeConfirmAction,
-          isLoading: busy,
-          variant: KubusButtonVariant.accent,
-          isFullWidth: true,
-        ),
-        const SizedBox(height: KubusSpacing.sm),
-        KubusOutlineButton(
-          onPressed: busy ? null : () => Navigator.of(context).maybePop(),
-          label: MaterialLocalizations.of(context).cancelButtonLabel,
-          isFullWidth: true,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildConnected() {
-    final label = (_payload?.label ?? '').trim();
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(KubusSpacing.lg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.check_circle_rounded,
-              size: 48,
-              color: nodeSeverityColor(context, NodeSeverity.good),
-            ),
-            const SizedBox(height: KubusSpacing.md),
-            Text(
-              _l10n.kubusNodeConnectedTitle,
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: KubusSpacing.sm),
-            Text(
-              _l10n.kubusNodeConnectedBody(
-                label.isEmpty ? _l10n.kubusNodeEntryTitle : label,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: KubusSpacing.lg),
-            KubusButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              label: MaterialLocalizations.of(context).okButtonLabel,
-              variant: KubusButtonVariant.accent,
-              isFullWidth: true,
-            ),
-          ],
         ),
       ),
     );
   }
+
+  Widget _buildConnected(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    final label = (_payload?.label ?? '').trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        NodeStatusLabel(
+          label: _l10n.kubusNodeConnectedTitle,
+          severity: NodeSeverity.good,
+        ),
+        const SizedBox(height: KubusSpace.s8),
+        KubusFamilyBrandText(
+          _l10n.kubusNodeConnectedBody(
+            label.isEmpty ? _l10n.kubusNodeEntryTitle : label,
+          ),
+          style: type.body,
+        ),
+        const SizedBox(height: KubusSpace.s21),
+        NodeButton(
+          label: MaterialLocalizations.of(context).okButtonLabel,
+          wide: true,
+          onPressed: () => Navigator.of(context).pop(true),
+        ),
+      ],
+    );
+  }
 }
 
-/// A single framing guide. One shape, no chrome — the camera is the interface.
+/// A single framing guide. One square, no chrome: the camera is the interface.
 class _ScannerReticle extends StatelessWidget {
   const _ScannerReticle();
 
@@ -465,40 +462,8 @@ class _ScannerReticle extends StatelessWidget {
           width: 240,
           height: 240,
           decoration: BoxDecoration(
-            border: Border.all(
-              color: KubusColors.glassBorderLight,
-              width: KubusBorders.emphasisWidth,
-            ),
-            borderRadius: BorderRadius.circular(KubusRadius.lg),
+            border: KubusBorders.outline(Colors.white),
           ),
-        ),
-      );
-}
-
-/// Readable text over an unpredictable camera image needs its own ground.
-///
-/// Uses the canonical floating-chrome glass ([FrostedContainer]) rather than
-/// a plain scrim, but keeps an explicit dark tint (not the theme surface
-/// colour): the background here is a live camera feed, not app content, so
-/// contrast has to hold regardless of what the camera happens to be pointed
-/// at, not just the current theme.
-class _ScannerMessage extends StatelessWidget {
-  const _ScannerMessage({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) => FrostedContainer(
-        backgroundColor: Colors.black,
-        borderRadius: BorderRadius.circular(KubusRadius.sm),
-        padding: const EdgeInsets.symmetric(
-          horizontal: KubusSpacing.md,
-          vertical: KubusSpacing.sm,
-        ),
-        child: Text(
-          message,
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: Colors.white),
         ),
       );
 }

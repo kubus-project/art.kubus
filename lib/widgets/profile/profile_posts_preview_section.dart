@@ -1,21 +1,24 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 
-import '../../l10n/app_localizations.dart';
 import '../../community/community_interactions.dart';
-import '../../utils/design_tokens.dart';
-import '../../utils/kubus_color_roles.dart';
+import '../../l10n/app_localizations.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../common/programme_load_failure.dart';
 import '../community/community_post_card.dart';
-import '../empty_state_card.dart';
+import '../home/home_parts.dart';
 import '../inline_loading.dart';
-import '../kubus_button.dart';
+import 'profile_opening_geometry.dart';
 
 /// A **bounded** preview of a profile's most recent posts.
 ///
-/// The profile composition deliberately ends on the large kubus statistics, so
-/// posts cannot be an unbounded feed sitting immediately above them: a visitor
-/// who scrolls would never predictably reach the bottom of the page. The
-/// profile shows the two or three most recent posts and hands the complete
-/// history to a dedicated screen, which is where paging belongs.
+/// Posts cannot be an unbounded feed above the later parts of the page: a
+/// visitor who scrolls would never predictably reach the bottom. The profile
+/// shows the two or three most recent posts and hands the complete history to
+/// a dedicated screen, which is where paging belongs.
+///
+/// It is given [CommunityPostCard.flatActionReach] more room on the left than
+/// the column it stands in, as every list of flat posts is.
 class ProfilePostsPreviewSection extends StatelessWidget {
   const ProfilePostsPreviewSection({
     super.key,
@@ -26,11 +29,9 @@ class ProfilePostsPreviewSection extends StatelessWidget {
     required this.onViewAll,
     this.error,
     this.onRetry,
-    this.emptyTitle,
-    this.emptyDescription,
-    this.padding = EdgeInsets.zero,
     this.totalCount,
-    this.showHeading = true,
+    this.desktop = false,
+    this.sideBySideDesktop = false,
   });
 
   final List<CommunityPost> posts;
@@ -40,17 +41,14 @@ class ProfilePostsPreviewSection extends StatelessWidget {
   final Color accentColor;
   final void Function(CommunityPost post) onOpenPost;
   final VoidCallback onViewAll;
-  final String? emptyTitle;
-  final String? emptyDescription;
-  final EdgeInsetsGeometry padding;
 
   /// The profile's real post count where it is known, so "View all posts"
   /// appears even when the first page happens to be shorter than the preview.
   final int? totalCount;
 
-  /// The section's own "Posts" title. A host that already prints a richer
-  /// header (title and subtitle) turns it off rather than repeat the word.
-  final bool showHeading;
+  /// Desktop uses the board's type scale and spacing for a post.
+  final bool desktop;
+  final bool sideBySideDesktop;
 
   /// How many posts the preview shows. Two on a phone, three once there is a
   /// column wide enough to read three without the section swallowing the page.
@@ -59,73 +57,130 @@ class ProfilePostsPreviewSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final desktopPair = desktop && sideBySideDesktop;
+        // The pair sets its cards back itself; the list's host has done so.
+        Widget onColumn(Widget child) => Padding(
+              padding: EdgeInsets.only(
+                left: desktopPair ? 0 : CommunityPostCard.flatActionReach,
+              ),
+              child: child,
+            );
+        final limit = desktopPair
+            ? 2
+            : desktop
+                ? 3
+                : previewCountFor(
+                    constraints.maxWidth - CommunityPostCard.flatActionReach,
+                  );
+        final preview = posts.take(limit).toList(growable: false);
+        final known = totalCount ?? posts.length;
+        final hasMore = preview.isNotEmpty && known > preview.length;
+        final failed = error != null ||
+            (!isLoading && preview.isEmpty && (totalCount ?? 0) > 0);
 
-    return Padding(
-      padding: padding,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final limit = previewCountFor(constraints.maxWidth);
-          final preview = posts.take(limit).toList(growable: false);
-          final known = totalCount ?? posts.length;
-          final hasMore = known > preview.length;
-
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (showHeading) ...[
-                Text(
-                  l10n.userProfilePostsTitle,
-                  style: KubusTextStyles.sectionTitle.copyWith(
-                    color: roles.foreground,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (isLoading)
+              onColumn(
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: KubusSpace.s21),
+                  child: SizedBox.square(
+                    dimension: 24,
+                    child: InlineLoading(tileSize: 4),
                   ),
                 ),
-                const SizedBox(height: KubusSpacing.md),
-              ],
-              if (isLoading)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: KubusSpacing.lg),
-                  child: Center(child: InlineLoading(width: 40, height: 40)),
-                )
-              else if (error != null)
-                EmptyStateCard(
-                  icon: Icons.cloud_off,
-                  title: l10n.userProfilePostsLoadFailedTitle,
-                  description: error!,
-                  showAction: onRetry != null,
-                  actionLabel: onRetry == null ? null : l10n.commonRetry,
-                  onAction: onRetry == null ? null : () => onRetry!(),
-                )
-              else if (preview.isEmpty)
-                EmptyStateCard(
-                  icon: Icons.article,
-                  title: emptyTitle ?? l10n.userProfileNoPostsTitle,
-                  description: emptyDescription ?? '',
-                )
+              )
+            else if (failed)
+              onColumn(
+                ProgrammeLoadFailure(
+                  message: l10n.commonDidNotLoad,
+                  onRetry: onRetry == null ? null : () => onRetry!(),
+                ),
+              ),
+            if (!isLoading && preview.isNotEmpty)
+              if (desktopPair)
+                _desktopPair(context, preview)
               else
-                for (var i = 0; i < preview.length; i++) ...[
-                  if (i > 0) const SizedBox(height: KubusSpacing.sm),
+                for (var i = 0; i < preview.length; i++)
                   CommunityPostCard(
                     post: preview[i],
                     accentColor: accentColor,
                     onOpenPostDetail: onOpenPost,
+                    profileRow: true,
                   ),
-                ],
-              if (hasMore) ...[
-                const SizedBox(height: KubusSpacing.md),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: KubusButton(
-                    onPressed: onViewAll,
-                    label: l10n.userProfileViewAllPostsLabel,
-                    icon: Icons.arrow_forward,
-                    variant: KubusButtonVariant.secondary,
-                  ),
+            if (hasMore) ...[
+              const SizedBox(height: KubusSpace.s8),
+              onColumn(
+                HomeLink(
+                  l10n.userProfileViewAllPostsLabel,
+                  onViewAll,
+                  start: true,
                 ),
-              ],
+              ),
             ],
-          );
-        },
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _desktopPair(BuildContext context, List<CommunityPost> preview) {
+    final geometry = ProfileOpeningGeometry.desktop(
+      width:
+          MediaQuery.sizeOf(context).width > ProfileOpeningGeometry.maxPageWidth
+              ? ProfileOpeningGeometry.maxPageWidth
+              : MediaQuery.sizeOf(context).width,
+    );
+    final firstWidth = geometry.coverWidth - geometry.contentLeft;
+    final secondWidth = geometry.pageWidth - 40 - geometry.personLeft;
+    Widget card(CommunityPost post) => CommunityPostCard(
+          post: post,
+          accentColor: accentColor,
+          onOpenPostDetail: onOpenPost,
+          profileRow: true,
+        );
+    Widget onEdge(Widget child, double width) =>
+        ProfilePostsReach(width: width, child: child);
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        onEdge(card(preview.first), firstWidth),
+        const SizedBox(width: KubusSpace.s21),
+        if (preview.length > 1) onEdge(card(preview[1]), secondWidth),
+      ],
+    );
+  }
+}
+
+/// Stands a post list [CommunityPostCard.flatActionReach] left of its column,
+/// so a post's words are on the column's edge and its right end stays on the
+/// column's right edge.
+class ProfilePostsReach extends StatelessWidget {
+  const ProfilePostsReach({
+    super.key,
+    required this.width,
+    required this.child,
+  });
+
+  /// The column's width.
+  final double width;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final reached = width + CommunityPostCard.flatActionReach;
+    return SizedBox(
+      width: width,
+      child: OverflowBox(
+        alignment: Alignment.topRight,
+        minWidth: reached,
+        maxWidth: reached,
+        fit: OverflowBoxFit.deferToChild,
+        child: child,
       ),
     );
   }

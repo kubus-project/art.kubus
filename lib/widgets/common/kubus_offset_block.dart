@@ -13,6 +13,7 @@ class KubusOffsetBlock extends StatelessWidget {
     super.key,
     required this.child,
     this.color,
+    this.offsetColor,
     this.depth,
   });
 
@@ -20,6 +21,9 @@ class KubusOffsetBlock extends StatelessWidget {
 
   /// The plate under [child]. Defaults to the ground colour.
   final Color? color;
+
+  /// The offset block colour. Defaults to the shared neutral offset.
+  final Color? offsetColor;
 
   /// Defaults to [depthOf].
   final double? depth;
@@ -36,7 +40,7 @@ class KubusOffsetBlock extends StatelessWidget {
     return CustomPaint(
       painter: KubusOffsetBlockPainter(
         plate: color ?? colors.ground,
-        block: colors.offset,
+        block: offsetColor ?? colors.offset,
         depth: depth ?? depthOf(context),
       ),
       child: child,

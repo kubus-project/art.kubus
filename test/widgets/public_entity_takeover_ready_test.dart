@@ -14,6 +14,7 @@ void main() {
   tearDown(navigation.resetForTest);
 
   const cases = <(ShareEntityType, String)>[
+    (ShareEntityType.artwork, 'artworks'),
     (ShareEntityType.profile, 'profiles'),
     (ShareEntityType.event, 'events'),
     (ShareEntityType.exhibition, 'exhibitions'),
@@ -50,6 +51,11 @@ void main() {
       );
       await tester.pump();
       expect(provider.isReady, isTrue);
+      expect(navigation.visibleEntityUrl, '/en/$segment/entity-1');
+
+      await provider.markEntityReady(type, 'entity-1');
+      expect(provider.isReady, isTrue,
+          reason: 'readiness stays idempotent after this exact screen paints');
     });
   }
 

@@ -1,3 +1,4 @@
+import 'package:art_kubus/widgets/search/kubus_search_result_row.dart';
 import 'dart:async';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -75,8 +76,6 @@ class _SearchHarness extends StatelessWidget {
               KubusSearchResultsOverlay(
                 controller: controller,
                 minCharsHint: 'Type at least 2 characters',
-                noResultsText: 'No results',
-                accentColor: Colors.teal,
                 onResultTap: onResultTap,
               ),
             ],
@@ -133,11 +132,13 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    final oceanResultTile = find.widgetWithText(ListTile, 'Ocean Light');
+    final oceanResultTile =
+        find.widgetWithText(KubusSearchResultRow, 'Ocean Light');
     expect(oceanResultTile, findsOneWidget);
 
-    final oceanTileWidget = tester.widget<ListTile>(oceanResultTile);
-    oceanTileWidget.onTap?.call();
+    final oceanTileWidget =
+        tester.widget<KubusSearchResultRow>(oceanResultTile);
+    oceanTileWidget.onTap();
     await tester.pumpAndSettle();
 
     expect(tappedResult?.id, 'art-1');
@@ -181,7 +182,7 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    final adaResultTile = find.widgetWithText(ListTile, 'Ada');
+    final adaResultTile = find.widgetWithText(KubusSearchResultRow, 'Ada');
     expect(adaResultTile, findsOneWidget);
     expect(
       find.descendant(of: adaResultTile, matching: find.byType(AvatarWidget)),
@@ -230,7 +231,7 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    final emptyFinder = find.bySemanticsLabel('No results');
+    final emptyFinder = find.bySemanticsLabel('Nothing found for “Ocean”.');
     expect(emptyFinder, findsOneWidget);
     expect(
       tester.getSemantics(emptyFinder).flagsCollection.isLiveRegion,

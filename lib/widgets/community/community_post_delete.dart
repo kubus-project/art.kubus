@@ -11,10 +11,10 @@ import '../../providers/community_interactions_provider.dart';
 import '../../providers/community_session.dart';
 import '../../services/backend_api_service.dart';
 import '../../utils/design_tokens.dart';
-import '../../utils/kubus_color_roles.dart';
 import '../glass_components.dart';
-import '../kubus_button.dart';
+import '../inline_loading.dart';
 import '../kubus_snackbar.dart';
+import '../creator/flat/creator_fields.dart';
 
 /// Why a post deletion did not complete. Drives the localized, actionable
 /// message shown inside the confirmation dialog.
@@ -165,14 +165,14 @@ class _DeletePostDialogState extends State<_DeletePostDialog> {
     _deleteInFlight.add(widget.postId);
     try {
       await widget.perform();
-      if (!mounted) return;
+      if (!mounted || !_stillOpen) return;
       if (!widget.isSessionCurrent()) {
         Navigator.of(context).pop(false);
         return;
       }
       Navigator.of(context).pop(true);
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || !_stillOpen) return;
       if (!widget.isSessionCurrent()) {
         Navigator.of(context).pop(false);
         return;
@@ -196,10 +196,12 @@ class _DeletePostDialogState extends State<_DeletePostDialog> {
     }
   }
 
+  /// The dialog may already be leaving (its account went).
+  bool get _stillOpen => ModalRoute.of(context)?.isActive ?? false;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
     final failure = _failure;
 
     return PopScope(
@@ -214,28 +216,24 @@ class _DeletePostDialogState extends State<_DeletePostDialog> {
             Text(l10n.postDetailDeletePostBody),
             if (failure != null) ...[
               const SizedBox(height: KubusSpacing.md),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _failureMessage(l10n, failure),
-                  style: TextStyle(color: roles.destructive),
-                ),
-              ),
+              CreatorProblem(_failureMessage(l10n, failure)),
             ],
           ],
         ),
         actions: [
-          KubusButton(
+          TextButton(
             onPressed: _pending ? null : () => Navigator.of(context).pop(false),
-            label: l10n.commonCancel,
-            variant: KubusButtonVariant.quiet,
+            child: Text(l10n.commonCancel),
           ),
-          const SizedBox(width: KubusSpacing.sm),
-          KubusButton(
+          ElevatedButton(
+            style: kubusDestructiveStyle(context),
             onPressed: _pending ? null : _delete,
-            label: l10n.commonDelete,
-            variant: KubusButtonVariant.destructive,
-            isLoading: _pending,
+            child: _pending
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: InlineLoading(tileSize: 4),
+                  )
+                : Text(l10n.commonDelete),
           ),
         ],
       ),

@@ -49,6 +49,25 @@ void main() {
     }
   });
 
+  test('OpenGL ES 3.0 is optional even though the AR plugin requires it', () {
+    final feature = manifest.findAllElements('uses-feature').singleWhere(
+          (element) =>
+              element.getAttribute('glEsVersion',
+                  namespace: 'http://schemas.android.com/apk/res/android') ==
+              '0x00030000',
+        );
+    expect(
+      feature.getAttribute('required',
+          namespace: 'http://schemas.android.com/apk/res/android'),
+      'false',
+    );
+    expect(
+      feature.getAttribute('replace',
+          namespace: 'http://schemas.android.com/tools'),
+      'android:required',
+    );
+  });
+
   test('identity and platform requirements are unchanged', () {
     final gradle = File('android/app/build.gradle').readAsStringSync();
     expect(gradle, contains('applicationId = "com.art.kubus"'));

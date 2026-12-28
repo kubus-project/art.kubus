@@ -5,7 +5,8 @@ import 'package:art_kubus/utils/kubus_entity_semantics.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/common/kubus_atmosphere.dart';
 import 'package:art_kubus/widgets/common/kubus_entity_card.dart';
-import 'package:art_kubus/widgets/profile/profile_posts_preview_section.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/profile/profile_page_body.dart';
 import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -68,17 +69,16 @@ void main() {
   });
 
   group('profile posts preview heading', () {
-    Future<AppLocalizations> pump(
-      WidgetTester tester, {
-      required bool showHeading,
-    }) async {
+    Future<AppLocalizations> pump(WidgetTester tester, String? error) async {
       await tester.pumpWidget(
         _host(
-          ProfilePostsPreviewSection(
-            showHeading: showHeading,
+          ProfilePostsPreviewBlock(
             posts: const <CommunityPost>[],
             isLoading: false,
+            error: error,
+            totalCount: 0,
             accentColor: Colors.teal,
+            onRetry: () async {},
             onOpenPost: (_) {},
             onViewAll: () {},
           ),
@@ -88,15 +88,20 @@ void main() {
       return AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
     }
 
-    testWidgets('prints its own title by default', (tester) async {
-      final l10n = await pump(tester, showHeading: true);
-      expect(find.text(l10n.userProfilePostsTitle), findsOneWidget);
+    Finder title(AppLocalizations l10n) => find.byWidgetPredicate((widget) =>
+        widget is KubusSquareTitle &&
+        widget.title == l10n.userProfilePostsTitle);
+
+    testWidgets('prints one title above a read that failed', (tester) async {
+      final l10n = await pump(tester, 'down');
+      expect(title(l10n), findsOneWidget);
+      expect(find.text(l10n.commonRetry), findsOneWidget);
     });
 
-    testWidgets('leaves the title to a host that prints a richer header',
-        (tester) async {
-      final l10n = await pump(tester, showHeading: false);
-      expect(find.text(l10n.userProfilePostsTitle), findsNothing);
+    testWidgets('a profile without posts prints no title', (tester) async {
+      final l10n = await pump(tester, null);
+      expect(title(l10n), findsNothing);
+      expect(find.text(l10n.commonRetry), findsNothing);
     });
   });
 

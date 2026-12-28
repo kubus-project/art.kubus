@@ -9,20 +9,23 @@ import '../config/config.dart';
 import '../models/user_presence.dart';
 import '../providers/presence_provider.dart';
 import '../utils/artwork_navigation.dart';
+import '../utils/creator_shell_navigation.dart';
 import '../screens/art/collection_detail_screen.dart';
-import '../screens/events/event_detail_screen.dart';
-import '../screens/events/exhibition_detail_screen.dart';
 
 class UserActivityStatusLine extends StatefulWidget {
   final String walletAddress;
   final TextAlign textAlign;
   final TextStyle? textStyle;
 
+  /// Room around the line; it takes none while there is nothing to say.
+  final EdgeInsetsGeometry padding;
+
   const UserActivityStatusLine({
     super.key,
     required this.walletAddress,
     this.textAlign = TextAlign.start,
     this.textStyle,
+    this.padding = EdgeInsets.zero,
   });
 
   @override
@@ -91,8 +94,15 @@ class _UserActivityStatusLineState extends State<UserActivityStatusLine> {
 
   @override
   Widget build(BuildContext context) {
+    final line = _line(context);
+    return line == null
+        ? const SizedBox.shrink()
+        : Padding(padding: widget.padding, child: line);
+  }
+
+  Widget? _line(BuildContext context) {
     if (!AppConfig.isFeatureEnabled('presence')) {
-      return const SizedBox.shrink();
+      return null;
     }
 
     final l10n = AppLocalizations.of(context)!;
@@ -115,7 +125,7 @@ class _UserActivityStatusLineState extends State<UserActivityStatusLine> {
     final presenceEntry = presence;
     if (presenceEntry == null || presenceEntry.visible != true) {
       _stopToggleTimer();
-      return const SizedBox.shrink();
+      return null;
     }
 
     final p = presenceEntry;
@@ -134,7 +144,7 @@ class _UserActivityStatusLineState extends State<UserActivityStatusLine> {
     final lastSeenAt = p.lastSeenAt;
     if (lastSeenAt == null) {
       _stopToggleTimer();
-      return const SizedBox.shrink();
+      return null;
     }
 
     final timeAgo = _timeAgo(l10n, lastSeenAt);
@@ -228,12 +238,20 @@ class _UserActivityStatusLineState extends State<UserActivityStatusLine> {
         openArtwork(context, id, source: 'user_activity_status');
         return;
       case 'exhibition':
-        Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => ExhibitionDetailScreen(exhibitionId: id)));
+        unawaited(
+          CreatorShellNavigation.openExhibitionDetailWorkspace(
+            context,
+            exhibitionId: id,
+          ),
+        );
         return;
       case 'event':
-        Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => EventDetailScreen(eventId: id)));
+        unawaited(
+          CreatorShellNavigation.openEventDetailWorkspace(
+            context,
+            eventId: id,
+          ),
+        );
         return;
       case 'collection':
         Navigator.of(context).push(MaterialPageRoute(

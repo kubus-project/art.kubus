@@ -1,8 +1,11 @@
+import 'package:art_kubus/widgets/common/kubus_glyph.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_password_visibility_toggle.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
+import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 
 class EmailRegistrationForm extends StatefulWidget {
   const EmailRegistrationForm({
@@ -25,8 +28,13 @@ class EmailRegistrationForm extends StatefulWidget {
     this.showUsername = true,
     this.showEmailField = true,
     this.autofocusEmail = false,
-    this.icon = Icons.person_add_alt,
+    this.passwordVisibilityResetVersion = 0,
+    this.glyph = KubusGlyph.invite,
+    this.problem,
   });
+
+  /// What stopped the last send, said directly above the button.
+  final String? problem;
 
   final TextEditingController emailController;
   final TextEditingController passwordController;
@@ -35,7 +43,7 @@ class EmailRegistrationForm extends StatefulWidget {
 
   final String submitLabel;
   final String submittingLabel;
-  final IconData icon;
+  final KubusGlyph glyph;
 
   final String? usernameError;
   final String? emailError;
@@ -50,6 +58,7 @@ class EmailRegistrationForm extends StatefulWidget {
   final bool showUsername;
   final bool showEmailField;
   final bool autofocusEmail;
+  final int passwordVisibilityResetVersion;
 
   @override
   State<EmailRegistrationForm> createState() => _EmailRegistrationFormState();
@@ -64,6 +73,18 @@ class _EmailRegistrationFormState extends State<EmailRegistrationForm> {
   bool _obscureConfirmPassword = true;
 
   @override
+  void didUpdateWidget(covariant EmailRegistrationForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.passwordVisibilityResetVersion !=
+        widget.passwordVisibilityResetVersion) {
+      _obscurePassword = true;
+      _obscureConfirmPassword = true;
+      _passwordFocusNode.unfocus();
+      _confirmPasswordFocusNode.unfocus();
+    }
+  }
+
+  @override
   void dispose() {
     _emailFocusNode.dispose();
     _passwordFocusNode.dispose();
@@ -75,22 +96,10 @@ class _EmailRegistrationFormState extends State<EmailRegistrationForm> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-    final submitBackground =
-        isDark ? Colors.white.withValues(alpha: 0.96) : KubusColors.surfaceDark;
-    final submitForeground = isDark ? KubusColors.surfaceDark : Colors.white;
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(widget.compact ? 14 : 18),
-      borderSide: BorderSide(
-        color: colorScheme.outlineVariant.withValues(alpha: 0.14),
-      ),
-    );
-    final fieldSpacing = widget.compact ? KubusSpacing.sm : KubusSpacing.md;
-    final showOptionalUsernameSection = widget.showUsername &&
+    const fieldSpacing = KubusSpace.s13;
+    final asksUsername = widget.showUsername &&
         widget.usernameController != null &&
-        !widget.requireUsername;
+        (!widget.compact || widget.showUsernameInCompact);
 
     return AutofillGroup(
       child: Column(
@@ -110,9 +119,6 @@ class _EmailRegistrationFormState extends State<EmailRegistrationForm> {
               decoration: _decoration(
                 labelText: l10n.commonEmail,
                 errorText: widget.emailError,
-                border: border,
-                colorScheme: colorScheme,
-                compact: widget.compact,
               ),
             ),
             SizedBox(height: fieldSpacing),
@@ -134,9 +140,6 @@ class _EmailRegistrationFormState extends State<EmailRegistrationForm> {
                   setState(() => _obscurePassword = !_obscurePassword);
                 },
               ),
-              border: border,
-              colorScheme: colorScheme,
-              compact: widget.compact,
             ),
           ),
           SizedBox(height: fieldSpacing),
@@ -145,12 +148,10 @@ class _EmailRegistrationFormState extends State<EmailRegistrationForm> {
             focusNode: _confirmPasswordFocusNode,
             obscureText: _obscureConfirmPassword,
             textInputAction:
-                widget.showUsername && widget.usernameController != null
-                    ? TextInputAction.next
-                    : TextInputAction.done,
+                asksUsername ? TextInputAction.next : TextInputAction.done,
             autofillHints: const [AutofillHints.newPassword],
             onSubmitted: (_) {
-              if (widget.showUsername && widget.usernameController != null) {
+              if (asksUsername) {
                 _usernameFocusNode.requestFocus();
                 return;
               }
@@ -167,75 +168,39 @@ class _EmailRegistrationFormState extends State<EmailRegistrationForm> {
                       () => _obscureConfirmPassword = !_obscureConfirmPassword);
                 },
               ),
-              border: border,
-              colorScheme: colorScheme,
-              compact: widget.compact,
             ),
           ),
-          if (widget.showUsername &&
-              widget.usernameController != null &&
-              (!widget.compact || widget.showUsernameInCompact)) ...[
+          if (asksUsername) ...[
             SizedBox(height: fieldSpacing),
-            if (showOptionalUsernameSection)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colorScheme.surface
-                      .withValues(alpha: isDark ? 0.18 : 0.62),
-                  borderRadius: BorderRadius.circular(widget.compact ? 14 : 16),
-                  border: Border.all(
-                    color: colorScheme.outlineVariant.withValues(alpha: 0.16),
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(KubusSpacing.sm),
-                  child: TextField(
-                    controller: widget.usernameController,
-                    focusNode: _usernameFocusNode,
-                    textInputAction: TextInputAction.done,
-                    autofillHints: const [AutofillHints.username],
-                    onSubmitted: (_) => widget.onSubmit?.call(),
-                    onTapOutside: (_) =>
-                        FocusManager.instance.primaryFocus?.unfocus(),
-                    decoration: _decoration(
-                      labelText: l10n.commonUsernameOptional,
-                      errorText: widget.usernameError,
-                      border: border,
-                      colorScheme: colorScheme,
-                      compact: widget.compact,
-                    ),
-                  ),
-                ),
-              )
-            else
-              TextField(
-                controller: widget.usernameController,
-                focusNode: _usernameFocusNode,
-                textInputAction: TextInputAction.done,
-                autofillHints: const [AutofillHints.username],
-                onSubmitted: (_) => widget.onSubmit?.call(),
-                onTapOutside: (_) =>
-                    FocusManager.instance.primaryFocus?.unfocus(),
-                decoration: _decoration(
-                  labelText: widget.requireUsername
-                      ? l10n.profileEditUsernameHint
-                      : l10n.commonUsernameOptional,
-                  errorText: widget.usernameError,
-                  border: border,
-                  colorScheme: colorScheme,
-                  compact: widget.compact,
-                ),
+            TextField(
+              controller: widget.usernameController,
+              focusNode: _usernameFocusNode,
+              textInputAction: TextInputAction.done,
+              autofillHints: const [AutofillHints.username],
+              onSubmitted: (_) => widget.onSubmit?.call(),
+              onTapOutside: (_) =>
+                  FocusManager.instance.primaryFocus?.unfocus(),
+              decoration: _decoration(
+                labelText: widget.requireUsername
+                    ? l10n.profileEditUsernameHint
+                    : l10n.commonUsernameOptional,
+                errorText: widget.usernameError,
               ),
+            ),
           ],
-          SizedBox(height: fieldSpacing),
+          const SizedBox(height: KubusSpace.s21),
+          if (widget.problem != null) ...[
+            KubusProblemLine(widget.problem!),
+            const SizedBox(height: KubusSpace.s13),
+          ],
           KubusButton(
+            form: true,
             onPressed: widget.isSubmitting ? null : widget.onSubmit,
             isLoading: widget.isSubmitting,
-            icon: widget.isSubmitting ? null : widget.icon,
+            glyph: widget.isSubmitting ? null : widget.glyph,
             label: widget.isSubmitting
                 ? widget.submittingLabel
                 : widget.submitLabel,
-            backgroundColor: submitBackground,
-            foregroundColor: submitForeground,
             isFullWidth: true,
           ),
           if (widget.compact) const SizedBox(height: KubusSpacing.xs),
@@ -246,9 +211,6 @@ class _EmailRegistrationFormState extends State<EmailRegistrationForm> {
 
   InputDecoration _decoration({
     required String labelText,
-    required OutlineInputBorder border,
-    required ColorScheme colorScheme,
-    bool compact = false,
     String? errorText,
     Widget? suffixIcon,
   }) {
@@ -257,20 +219,6 @@ class _EmailRegistrationFormState extends State<EmailRegistrationForm> {
       errorText: errorText,
       errorMaxLines: 3,
       suffixIcon: suffixIcon,
-      filled: true,
-      fillColor: colorScheme.surface.withValues(alpha: 0.54),
-      hoverColor: colorScheme.surface.withValues(alpha: 0.62),
-      contentPadding: EdgeInsets.symmetric(
-        horizontal: KubusSpacing.md,
-        vertical: compact ? 14 : 18,
-      ),
-      enabledBorder: border,
-      border: border,
-      focusedBorder: border.copyWith(
-        borderSide: BorderSide(
-          color: colorScheme.primary.withValues(alpha: 0.52),
-        ),
-      ),
     );
   }
 }

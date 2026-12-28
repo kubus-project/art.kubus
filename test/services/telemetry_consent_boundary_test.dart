@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:art_kubus/services/guest_session_service.dart';
 import 'package:art_kubus/services/meta/meta_conversion_adapter.dart';
+import 'package:art_kubus/services/telemetry/browser_privacy_signal.dart';
+import 'package:art_kubus/services/telemetry/kubus_client_context.dart';
 import 'package:art_kubus/services/telemetry/optional_analytics_consent.dart';
 import 'package:art_kubus/services/telemetry/telemetry_config.dart';
 import 'package:art_kubus/services/telemetry/telemetry_event.dart';
@@ -32,6 +34,21 @@ class _DelayedPeek extends InMemoryTelemetryEventQueue {
   }
 }
 
+class _DelayedEnqueue extends InMemoryTelemetryEventQueue {
+  Completer<void>? started;
+  Completer<void>? gate;
+
+  @override
+  Future<void> enqueue(AppTelemetryEvent event) async {
+    final pendingStart = started;
+    if (pendingStart != null && !pendingStart.isCompleted) {
+      pendingStart.complete();
+    }
+    await super.enqueue(event);
+    await gate?.future;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const receipt = '{"v":2,"granted":true,"revision":"synthetic-choice"}';
@@ -40,6 +57,13 @@ void main() {
     await consent.resetForTesting();
     SharedPreferences.setMockInitialValues({});
     GuestSessionService.resetLaunchSnapshotForTest();
+    browserPrivacySignalOverrideForTesting = null;
+  });
+
+  tearDown(() {
+    GuestSessionService.resetLaunchSnapshotForTest();
+    browserPrivacySignalOverrideForTesting = null;
+    KubusClientContext.instance.setEnabled(false);
   });
 
   Future<TelemetryService> service(TelemetryEventQueue queue, _Sender sender,
@@ -122,6 +146,106 @@ void main() {
     expect(await queue.count(), 0);
   });
 
+  test('live DNT/GPC during event persistence clears it before scheduling',
+      () async {
+    SharedPreferences.setMockInitialValues(
+        {OptionalAnalyticsConsent.prefsKey: receipt});
+    final queue = _DelayedEnqueue();
+    final sender = _Sender();
+    final svc = await service(queue, sender);
+    queue.started = Completer<void>();
+    queue.gate = Completer<void>();
+
+    final tracking = svc.trackEvent(AppTelemetryEventTypes.screenView,
+        extra: {'sentinel': 'privacy-race'});
+    await queue.started!.future;
+    expect(await queue.count(), 1);
+
+    browserPrivacySignalOverrideForTesting = true;
+    queue.gate!.complete();
+    await tracking;
+    await svc.flushNow();
+
+    expect(await queue.count(), 0);
+    expect(sender.batches, isEmpty);
+    expect(svc.optionalCollectionPossible, isFalse);
+  });
+
+  test('live DNT/GPC before event capture records nothing', () async {
+    SharedPreferences.setMockInitialValues(
+        {OptionalAnalyticsConsent.prefsKey: receipt});
+    final queue = InMemoryTelemetryEventQueue();
+    final sender = _Sender();
+    final svc = await service(queue, sender);
+
+    browserPrivacySignalOverrideForTesting = true;
+    await svc.trackEvent(AppTelemetryEventTypes.screenView);
+
+    expect(await queue.count(), 0);
+    expect(sender.batches, isEmpty);
+  });
+
+  test('live DNT/GPC while queue peek is pending prevents handoff', () async {
+    SharedPreferences.setMockInitialValues(
+        {OptionalAnalyticsConsent.prefsKey: receipt});
+    final queue = _DelayedPeek();
+    final sender = _Sender();
+    final svc = await service(queue, sender);
+    await svc.trackEvent(AppTelemetryEventTypes.screenView);
+    queue.gate = Completer<void>();
+    final flushing = svc.flushNow();
+    await Future<void>.delayed(Duration.zero);
+
+    browserPrivacySignalOverrideForTesting = true;
+    queue.gate!.complete();
+    await flushing;
+
+    expect(sender.batches, isEmpty);
+    expect(await queue.count(), 0);
+  });
+
+  test('live DNT/GPC before telemetry dispatch drops the batch', () async {
+    SharedPreferences.setMockInitialValues(
+        {OptionalAnalyticsConsent.prefsKey: receipt});
+    await consent.refresh();
+    final event = AppTelemetryEvent(
+      eventId: 'synthetic-privacy-dispatch',
+      eventTimeUtc: DateTime.now().toUtc(),
+      eventType: AppTelemetryEventTypes.screenView,
+      sessionId: 'synthetic-session',
+      metadata: const {},
+    );
+
+    final sending = BackendTelemetrySender().sendBatch([event]);
+    browserPrivacySignalOverrideForTesting = true;
+    final result = await sending;
+
+    expect(result.shouldDrop, isTrue);
+  });
+
+  test('client context headers read the live DNT/GPC signal', () async {
+    SharedPreferences.setMockInitialValues(
+        {OptionalAnalyticsConsent.prefsKey: receipt});
+    await consent.refresh();
+    final context = KubusClientContext.instance;
+    context.setEnabled(true);
+    context.update(
+      sessionId: 'synthetic-session',
+      screenName: 'Map',
+      screenRoute: '/map',
+      flowStage: 'main',
+    );
+    final snapshot = context.snapshot!;
+    expect(context.headers, isNotEmpty);
+
+    browserPrivacySignalOverrideForTesting = true;
+
+    expect(context.headers, isEmpty);
+    expect(context.snapshot, isNull);
+    expect(snapshot.toHeaders(), isEmpty);
+    context.setEnabled(false);
+  });
+
   test('failure of an already handed-off request cannot retry an old period',
       () async {
     SharedPreferences.setMockInitialValues(
@@ -180,6 +304,27 @@ void main() {
         (await SharedPreferences.getInstance())
             .containsKey('app_telemetry_queue_v2'),
         isFalse);
+  });
+
+  test('a fresh event queued by an earlier version is removed, not sent',
+      () async {
+    final earlier = AppTelemetryEvent(
+        eventId: 'synthetic-earlier',
+        eventTimeUtc: DateTime.now().toUtc(),
+        eventType: AppTelemetryEventTypes.screenView,
+        sessionId: 'earlier',
+        metadata: {'utm_source': 'person@example.invalid'});
+    SharedPreferences.setMockInitialValues({
+      OptionalAnalyticsConsent.prefsKey: receipt,
+      'app_telemetry_queue_v3': [earlier.toJsonString()],
+      'app_telemetry_queue_v3_scope': 'guest:$receipt',
+    });
+    final queue = SharedPreferencesTelemetryEventQueue();
+    await queue.init();
+    expect(await queue.peekBatch(10), isEmpty);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.containsKey('app_telemetry_queue_v3'), isFalse);
+    expect(prefs.containsKey('app_telemetry_queue_v3_scope'), isFalse);
   });
 
   test(

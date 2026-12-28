@@ -191,9 +191,18 @@ void main() {
         );
         expect(tester.takeException(), isNull);
         final grid = KubusGrid.forWidth(1440);
-        final word = tester.getRect(title);
+        // R42.2: a 48 px target over the word starts 12 px before the word's
+        // edge, so the title's box does too. The word keeps its column.
+        final box = tester.getRect(title);
+        final word = tester.getRect(find.descendant(
+          of: title,
+          matching: find.byWidgetPredicate((widget) =>
+              widget is Semantics && widget.properties.header == true),
+        ));
+        expect(box.left, closeTo(155.08 - 12, 0.1));
+        expect(box.top, 40);
+        expect(box.right - 12, lessThanOrEqualTo(grid.readingX));
         expect(word.left, closeTo(155.08, 0.1));
-        expect(word.top, 40);
         expect(word.right, lessThanOrEqualTo(grid.readingX));
         final content = tester.getRect(first());
         expect(content.left, closeTo(500, 1));
@@ -291,5 +300,20 @@ void main() {
       expect(find.byType(KubusPage), findsOneWidget);
       expect(tabs.index, 3);
     });
+  });
+
+  testWidgets('a turned phone keeps the place on the page', (tester) async {
+    await pumpWithIsland(tester, _page(), size: const Size(430, 932));
+    ScrollPosition position() =>
+        tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+    position().jumpTo(300);
+    await tester.pumpAndSettle();
+    for (final size in const [Size(932, 430), Size(430, 932)]) {
+      tester.view.physicalSize = size * tester.view.devicePixelRatio;
+      await tester.pumpAndSettle();
+      expect(find.byType(KubusFamilyPull),
+          size.width < 900 ? findsOneWidget : findsNothing);
+      expect(position().pixels, 300, reason: '$size');
+    }
   });
 }

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:art_kubus/models/promotion.dart';
 import 'package:art_kubus/providers/promotion_provider.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -15,6 +16,126 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     BackendApiService().setAuthTokenForTesting(null);
+  });
+
+  test('a missing server switch means promotion is closed', () {
+    final config = PromotionPolicyConfig.fromJson(<String, dynamic>{
+      'paymentMethods': <String, Object?>{
+        'fiat': <String, Object?>{'enabled': true},
+        'kub8': <String, Object?>{'enabled': true},
+      },
+    });
+
+    expect(config.enabled, isFalse);
+    expect(config.fiatEnabled, isTrue);
+    expect(config.kub8Enabled, isTrue);
+  });
+
+  test('promotion is open only after an enabled config read succeeds',
+      () async {
+    final api = BackendApiService();
+    final firstResponse = Completer<http.Response>();
+    final secondResponse = Completer<http.Response>();
+    var configRequest = 0;
+    api.setHttpClient(
+      MockClient((request) async {
+        expect(request.method, 'GET');
+        expect(request.url.path, '/api/app/promotion-config');
+        configRequest += 1;
+        if (configRequest == 1) return firstResponse.future;
+        return secondResponse.future;
+      }),
+    );
+    final provider = PromotionProvider(api: api);
+    addTearDown(provider.dispose);
+
+    final firstLoad = provider.loadConfig(force: true);
+    expect(provider.isOpen, isFalse);
+    firstResponse.complete(
+      http.Response(
+        jsonEncode(<String, Object?>{
+          'success': true,
+          'data': <String, Object?>{
+            'enabled': true,
+            'paymentMethods': <String, Object?>{
+              'fiat': <String, Object?>{'enabled': true},
+              'kub8': <String, Object?>{'enabled': true},
+            },
+          },
+        }),
+        200,
+        headers: const <String, String>{'content-type': 'application/json'},
+      ),
+    );
+    await firstLoad;
+    expect(provider.isOpen, isTrue);
+
+    final failedRefresh = provider.loadConfig(force: true);
+    expect(provider.configLoaded, isFalse);
+    expect(provider.isOpen, isFalse);
+    secondResponse.complete(
+      http.Response(
+        jsonEncode(<String, Object?>{
+          'success': false,
+          'error': 'promotion config unavailable',
+        }),
+        503,
+        headers: const <String, String>{'content-type': 'application/json'},
+      ),
+    );
+    await failedRefresh;
+    expect(provider.configLoaded, isFalse);
+    expect(provider.isOpen, isFalse);
+  });
+
+  test('a late promotion request read is dropped after the account changes',
+      () async {
+    final api = BackendApiService();
+    final firstResponse = Completer<http.Response>();
+    var requestCount = 0;
+    api.setAuthTokenForTesting('test-token');
+    api.setHttpClient(
+      MockClient((request) async {
+        expect(request.url.path, '/api/app/promotion-requests/me');
+        requestCount += 1;
+        if (requestCount == 1) return firstResponse.future;
+        return http.Response(
+          jsonEncode(<String, Object?>{'success': true, 'data': <Object?>[]}),
+          200,
+          headers: const <String, String>{'content-type': 'application/json'},
+        );
+      }),
+    );
+    AccountIdentity.setAccountKey('account-a');
+    final provider = PromotionProvider(api: api);
+    addTearDown(provider.dispose);
+
+    final firstRead = provider.loadMyRequests(force: true);
+    AccountIdentity.setAccountKey('account-b');
+    await provider.loadMyRequests(force: true);
+    firstResponse.complete(
+      http.Response(
+        jsonEncode(<String, Object?>{
+          'success': true,
+          'data': <Object?>[
+            <String, Object?>{
+              'id': 'account-a-request',
+              'targetEntityId': 'profile-a',
+              'entityType': 'profile',
+              'reviewStatus': 'pending_review',
+            },
+          ],
+        }),
+        200,
+        headers: const <String, String>{'content-type': 'application/json'},
+      ),
+    );
+    await firstRead;
+
+    expect(provider.requestsLoaded, isTrue);
+    expect(provider.myRequests, isEmpty);
+    await provider.loadMyRequests();
+    expect(requestCount, 2);
   });
 
   test('loadHomeRails stores ranked rails from the public home endpoint',
@@ -350,6 +471,167 @@ void main() {
 
     provider.invalidateQuote();
     expect(provider.currentQuote, isNull);
+  });
+
+  test('an answer to a sent request is not kept for the next account',
+      () async {
+    final api = BackendApiService();
+    final answers = <Completer<http.Response>>[];
+    api.setAuthTokenForTesting('test-token');
+    api.setHttpClient(MockClient((request) {
+      answers.add(Completer<http.Response>());
+      return answers.last.future;
+    }));
+    http.Response request() => http.Response(
+          jsonEncode(<String, Object?>{
+            'success': true,
+            'data': <String, Object?>{
+              'id': 'account-a-request',
+              'targetEntityId': 'profile-a',
+              'entityType': 'profile',
+              'reviewStatus': 'pending_review',
+            },
+          }),
+          201,
+          headers: const <String, String>{'content-type': 'application/json'},
+        );
+    AccountIdentity.setAccountKey('account-a');
+    final provider = PromotionProvider(api: api);
+    addTearDown(provider.dispose);
+
+    final sent = provider.submitPromotionRequest(
+      quoteId: 'quote-1',
+      paymentMethod: PromotionPaymentMethod.fiatCard,
+      idempotencyKey: 'idem-1',
+    );
+    await pumpEventQueue();
+    AccountIdentity.setAccountKey('account-b');
+    answers.single.complete(request());
+    await sent;
+    expect(provider.myRequests, isEmpty);
+
+    AccountIdentity.setAccountKey('account-a');
+    final verified = provider.verifyPendingKub8Payment(
+      requestId: 'account-a-request',
+      signature: 'signature-1',
+    );
+    await pumpEventQueue();
+    AccountIdentity.setAccountKey('account-b');
+    answers.last.complete(request());
+    final outcome = await verified;
+    expect(outcome.stage, Kub8PaymentStage.confirmed);
+    expect(provider.myRequests, isEmpty);
+  });
+
+  test('a payment signed before an account switch stays with its payer',
+      () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    Map<String, Object?> paid() => <String, Object?>{
+          'id': 'account-a-request',
+          'targetEntityId': 'profile-a',
+          'entityType': 'profile',
+          'reviewStatus': 'pending_review',
+        };
+    final api = BackendApiService();
+    api.setAuthTokenForTesting('test-token');
+    api.setHttpClient(MockClient((request) async => http.Response(
+          jsonEncode(<String, Object?>{
+            'success': true,
+            'data': request.method == 'GET' ? <Object?>[paid()] : paid(),
+          }),
+          200,
+          headers: const <String, String>{'content-type': 'application/json'},
+        )));
+    AccountIdentity.setAccountKey('account-a');
+    final provider = PromotionProvider(api: api);
+    addTearDown(provider.dispose);
+
+    final signed = Completer<String>();
+    final payment = provider.payPromotionWithKub8(
+      submission: PromotionRequestSubmission(
+        request: PromotionRequest(
+          id: 'account-a-request',
+          targetEntityId: 'profile-a',
+          entityType: PromotionEntityType.profile,
+          rateCardId: 'rate-1',
+          placementTier: PromotionPlacementTier.boost,
+          durationDays: 7,
+          calculatedFiatPrice: 28.0,
+          calculatedKub8Price: 14.0,
+          discountAppliedPercent: 0,
+          paymentMethod: PromotionPaymentMethod.kub8Spl,
+          paymentStatus: 'awaiting_payment',
+          reviewStatus: 'pending_review',
+        ),
+        kub8Payment: PromotionQuoteKub8(
+          mintAddress: 'BnRyTep3pLBJrBDt9UxbRYeh3jzQt4nrG99FT3yoKXrm',
+          decimals: 6,
+          amountRaw: BigInt.parse('14000000'),
+          amount: '14',
+          cluster: 'devnet',
+          destinationOwner: 'F81jSXoiB15kcEERt8nxYabm5kgZ37jGbC9fmAQZMSws',
+        ),
+      ),
+      signer: ({
+        required String mintAddress,
+        required String destinationOwner,
+        required BigInt rawAmount,
+        required int decimals,
+      }) =>
+          signed.future,
+    );
+    AccountIdentity.setAccountKey('account-b');
+    signed.complete('signature-1');
+    final outcome = await payment;
+    expect(outcome.stage, Kub8PaymentStage.confirmed);
+    expect(provider.myRequests, isEmpty);
+
+    AccountIdentity.setAccountKey('account-a');
+    await provider.loadMyRequests(force: true);
+    expect(provider.myRequests.single.id, 'account-a-request');
+  });
+
+  test('a payment kept over a restart is listed for its payer only', () async {
+    final api = BackendApiService();
+    api.setAuthTokenForTesting('test-token');
+    api.setHttpClient(MockClient((request) async => http.Response(
+          jsonEncode(<String, Object?>{
+            'success': true,
+            'data': <String, Object?>{
+              'id': 'account-a-request',
+              'targetEntityId': 'profile-a',
+              'entityType': 'profile',
+              'reviewStatus': 'pending_review',
+            },
+          }),
+          200,
+          headers: const <String, String>{'content-type': 'application/json'},
+        )));
+
+    for (final (account, own) in const [
+      ('account-b', false),
+      ('account-a', true),
+    ]) {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'promotion_pending_kub8_payment_v1': jsonEncode(<String, String>{
+          'requestId': 'account-a-request',
+          'signature': 'signature-1',
+          'account': 'account-a',
+        }),
+      });
+      AccountIdentity.setAccountKey(account);
+      final restarted = PromotionProvider(api: api);
+      final requestId = await restarted.restorePendingKub8Payment();
+      expect(requestId, 'account-a-request');
+      final outcome = await restarted.verifyPendingKub8Payment(
+        requestId: requestId!,
+        signature: restarted.pendingKub8Signature!,
+      );
+      expect(outcome.stage, Kub8PaymentStage.confirmed);
+      expect(restarted.myRequests, own ? hasLength(1) : isEmpty,
+          reason: 'signed in as $account');
+      restarted.dispose();
+    }
   });
 
   test('submitPromotionRequest sends the quote id and the idempotency key',

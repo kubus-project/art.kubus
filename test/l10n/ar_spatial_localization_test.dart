@@ -37,6 +37,8 @@ String guidanceString(AppLocalizations l10n, SpatialCaptureGuidance guidance) {
       return l10n.spatialCaptureGuideDetails;
     case SpatialCaptureGuidance.coverageReady:
       return l10n.spatialCaptureGuideReady;
+    case SpatialCaptureGuidance.finishFailed:
+      return l10n.spatialCaptureFinishFailed;
   }
 }
 
@@ -80,6 +82,13 @@ void main() {
         expect(slovene.length, lessThan(160));
       });
     }
+
+    test('idle capture guidance warns that a recording can show a face or home',
+        () {
+      expect(en.spatialCaptureGuideIdle, contains("person's face or home"));
+      expect(sl.spatialCaptureGuideIdle, contains('obraz osebe'));
+      expect(sl.spatialCaptureGuideIdle, contains('njen dom'));
+    });
   });
 
   group('placement guidance exists in EN and SL', () {

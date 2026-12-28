@@ -96,15 +96,15 @@ void main() {
   });
 
   group('QR scanner app bar controls', () {
-    testWidgets('close, torch and switch camera expose tooltips (EN)',
-        (tester) async {
+    testWidgets('back, torch and switch camera are named (EN)', (tester) async {
       await _pumpLocalized(tester, const QRScannerScreen());
 
-      expect(find.byTooltip('Close'), findsOneWidget);
+      // The page's own Back closes it; the other two carry their words.
+      expect(find.byKey(const Key('page_back')), findsOneWidget);
       // Torch starts off, so the control offers to turn it on.
-      expect(find.byTooltip('Turn on flashlight'), findsOneWidget);
-      expect(find.byTooltip('Turn off flashlight'), findsNothing);
-      expect(find.byTooltip('Switch camera'), findsOneWidget);
+      expect(find.text('Turn on flashlight'), findsOneWidget);
+      expect(find.text('Turn off flashlight'), findsNothing);
+      expect(find.text('Switch camera'), findsOneWidget);
     });
   });
 }

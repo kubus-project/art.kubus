@@ -4,6 +4,7 @@ import '../models/artwork.dart';
 import '../models/dao.dart';
 import '../models/event.dart';
 import '../models/institution.dart';
+import '../models/map_marker_subject.dart';
 import '../models/exhibition.dart';
 import '../providers/events_provider.dart';
 import '../providers/exhibitions_provider.dart';
@@ -21,6 +22,22 @@ List<Institution> markerSubjectInstitutions(List<Institution> institutions) {
   return List<Institution>.unmodifiable(institutions);
 }
 
+/// A marker is public, and the providers also hold the drafts their owner has
+/// opened: a draft is never offered as its subject.
+@visibleForTesting
+List<Exhibition> markerSubjectExhibitions(List<Exhibition> exhibitions) => [
+      for (final exhibition in exhibitions)
+        if (!_isDraft(exhibition.status)) exhibition,
+    ];
+
+@visibleForTesting
+List<KubusEvent> markerSubjectEvents(List<KubusEvent> events) => [
+      for (final event in events)
+        if (!_isDraft(event.status)) event,
+    ];
+
+bool _isDraft(String? status) => status?.trim().toLowerCase() == 'draft';
+
 class MarkerSubjectData {
   final List<Artwork> artworks;
   final List<Exhibition> exhibitions;
@@ -29,6 +46,9 @@ class MarkerSubjectData {
   final List<Delegate> delegates;
   final bool wasRefreshed;
 
+  /// The kinds whose last read failed: their empty list is no answer.
+  final Set<MarkerSubjectType> failed;
+
   const MarkerSubjectData({
     required this.artworks,
     required this.exhibitions,
@@ -36,6 +56,7 @@ class MarkerSubjectData {
     required this.events,
     required this.delegates,
     this.wasRefreshed = false,
+    this.failed = const <MarkerSubjectType>{},
   });
 
   bool get hasOwnedArtworks => artworks.isNotEmpty;
@@ -51,7 +72,7 @@ class MarkerSubjectLoader {
     final artworkProvider = context.read<ArtworkProvider>();
     final institutionProvider = context.read<InstitutionProvider>();
     final eventsProvider = _tryReadEventsProvider();
-    final daoProvider = context.read<DAOProvider>();
+    final daoProvider = context.read<DAOProvider?>();
     final exhibitionsProvider = context.read<ExhibitionsProvider>();
     final walletProvider = context.read<WalletProvider>();
     final wallet = walletProvider.currentWalletAddress;
@@ -59,20 +80,37 @@ class MarkerSubjectLoader {
     return MarkerSubjectData(
       artworks: _filterOwnedArtworks(artworkProvider.artworks, wallet),
       exhibitions: AppConfig.isFeatureEnabled('exhibitions')
-          ? List<Exhibition>.from(exhibitionsProvider.exhibitions)
+          ? markerSubjectExhibitions(exhibitionsProvider.exhibitions)
           : const <Exhibition>[],
       institutions: markerSubjectInstitutions(institutionProvider.institutions),
       events:
-          List<KubusEvent>.from(eventsProvider?.events ?? const <KubusEvent>[]),
-      delegates: List<Delegate>.from(daoProvider.delegates),
+          markerSubjectEvents(eventsProvider?.events ?? const <KubusEvent>[]),
+      delegates:
+          List<Delegate>.from(daoProvider?.delegates ?? const <Delegate>[]),
+      failed: _failedKinds(),
     );
   }
+
+  Set<MarkerSubjectType> _failedKinds() => <MarkerSubjectType>{
+        if (context.read<ArtworkProvider>().walletArtworksReadFailed(
+              context.read<WalletProvider>().currentWalletAddress,
+            ))
+          MarkerSubjectType.artwork,
+        if (context.read<InstitutionProvider>().institutionsReadFailed)
+          MarkerSubjectType.institution,
+        if (_tryReadEventsProvider()?.error != null) MarkerSubjectType.event,
+        if (AppConfig.isFeatureEnabled('exhibitions') &&
+            context.read<ExhibitionsProvider>().error != null)
+          MarkerSubjectType.exhibition,
+        if (context.read<DAOProvider?>()?.loadError != null)
+          MarkerSubjectType.group,
+      };
 
   Future<MarkerSubjectData?> refresh({bool force = false}) async {
     final artworkProvider = context.read<ArtworkProvider>();
     final institutionProvider = context.read<InstitutionProvider>();
     final eventsProvider = _tryReadEventsProvider();
-    final daoProvider = context.read<DAOProvider>();
+    final daoProvider = context.read<DAOProvider?>();
     final exhibitionsProvider = context.read<ExhibitionsProvider>();
     final walletProvider = context.read<WalletProvider>();
     final wallet = walletProvider.currentWalletAddress;
@@ -83,7 +121,8 @@ class MarkerSubjectLoader {
         force || institutionProvider.institutions.isEmpty;
     final shouldLoadEvents =
         eventsProvider != null && (force || !eventsProvider.initialized);
-    final shouldLoadDelegates = force || daoProvider.delegates.isEmpty;
+    final shouldLoadDelegates =
+        daoProvider != null && (force || daoProvider.delegates.isEmpty);
     final exhibitionsEnabled = AppConfig.isFeatureEnabled('exhibitions');
     final shouldLoadExhibitions =
         exhibitionsEnabled && (force || !exhibitionsProvider.initialized);
@@ -101,7 +140,7 @@ class MarkerSubjectLoader {
     if (shouldLoadEvents) {
       fetches.add(eventsProvider.initialize(refresh: true));
     }
-    if (shouldLoadDelegates) {
+    if (daoProvider != null && shouldLoadDelegates) {
       fetches.add(daoProvider.refreshData(force: true));
     }
 
@@ -115,17 +154,20 @@ class MarkerSubjectLoader {
 
     try {
       await Future.wait(fetches);
+      if (!context.mounted) return null;
       return MarkerSubjectData(
         artworks: _filterOwnedArtworks(artworkProvider.artworks, wallet),
         exhibitions: exhibitionsEnabled
-            ? List<Exhibition>.from(exhibitionsProvider.exhibitions)
+            ? markerSubjectExhibitions(exhibitionsProvider.exhibitions)
             : const <Exhibition>[],
         institutions:
             markerSubjectInstitutions(institutionProvider.institutions),
-        events: List<KubusEvent>.from(
-            eventsProvider?.events ?? const <KubusEvent>[]),
-        delegates: List<Delegate>.from(daoProvider.delegates),
+        events:
+            markerSubjectEvents(eventsProvider?.events ?? const <KubusEvent>[]),
+        delegates:
+            List<Delegate>.from(daoProvider?.delegates ?? const <Delegate>[]),
         wasRefreshed: true,
+        failed: _failedKinds(),
       );
     } catch (e) {
       debugPrint('MarkerSubjectLoader.refresh error: $e');

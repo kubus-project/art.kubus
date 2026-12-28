@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="54" height="48" viewBox="21 617 54 48">
-  <polygon points="39.34,645.86 48.00,650.86 48.00,649.66 39.34,644.66" fill="#ff6b6b"></polygon>
-  <polygon points="56.66,645.86 48.00,650.86 48.00,649.66 56.66,644.66" fill="#c75353"></polygon>
-  <polygon points="48.00,639.66 56.66,644.66 48.00,649.66 39.34,644.66" fill="#ff9494"></polygon>
-  <polygon points="41.76,644.46 42.63,644.96 42.63,630.46 41.76,629.96" fill="#eaece7"></polygon>
-  <polygon points="43.50,644.46 42.63,644.96 42.63,630.46 43.50,629.96" fill="#b7b8b4"></polygon>
-  <polygon points="42.63,629.46 43.50,629.96 42.63,630.46 41.76,629.96" fill="#f0f1ee"></polygon>
-  <polygon points="42.89,636.51 50.25,640.76 50.25,634.76 42.89,630.51" fill="#ff6b6b"></polygon>
-  <polygon points="50.68,640.51 50.25,640.76 50.25,634.76 50.68,634.51" fill="#c75353"></polygon>
-  <polygon points="43.32,630.26 50.68,634.51 50.25,634.76 42.89,630.51" fill="#ff9494"></polygon>
+  <polygon points="39.34,645.50 48.00,650.50 48.00,651.70 39.34,646.70" fill="#ff6b6b"></polygon>
+  <polygon points="56.66,645.50 48.00,650.50 48.00,651.70 56.66,646.70" fill="#c75353"></polygon>
+  <polygon points="48.00,640.50 56.66,645.50 48.00,650.50 39.34,645.50" fill="#ff9494"></polygon>
+  <polygon points="41.76,630.80 42.63,631.30 42.63,645.80 41.76,645.30" fill="#eaece7"></polygon>
+  <polygon points="43.50,630.80 42.63,631.30 42.63,645.80 43.50,645.30" fill="#b7b8b4"></polygon>
+  <polygon points="42.63,630.30 43.50,630.80 42.63,631.30 41.76,630.80" fill="#f0f1ee"></polygon>
+  <polygon points="42.89,631.35 50.25,635.60 50.25,641.60 42.89,637.35" fill="#ff6b6b"></polygon>
+  <polygon points="50.68,635.35 50.25,635.60 50.25,641.60 50.68,641.35" fill="#c75353"></polygon>
+  <polygon points="43.32,631.10 50.68,635.35 50.25,635.60 42.89,631.35" fill="#ff9494"></polygon>
 </svg>

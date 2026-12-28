@@ -183,7 +183,7 @@ void main() {
     await _pump(tester, _marker());
     await tester.pump(const Duration(milliseconds: 600));
 
-    await tester.tap(find.byIcon(Icons.directions));
+    await tester.tap(find.byTooltip('Get directions'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
 

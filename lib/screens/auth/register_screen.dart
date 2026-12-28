@@ -1,4 +1,5 @@
 import 'package:art_kubus/widgets/auth_methods_panel.dart';
+import 'package:art_kubus/models/protected_action_requirements.dart';
 import 'package:flutter/material.dart';
 
 class RegisterScreen extends StatelessWidget {
@@ -11,7 +12,12 @@ class RegisterScreen extends StatelessWidget {
     this.onSwitchToSignIn,
     this.redirectRoute,
     this.redirectArguments,
+    this.requirements,
+    this.signInBelow = false,
   });
+
+  /// Opened from sign-in, which still stands below.
+  final bool signInBelow;
 
   final bool embedded;
   final Future<void> Function()? onAuthCompleted;
@@ -24,14 +30,25 @@ class RegisterScreen extends StatelessWidget {
   /// they were trying to act on instead of a generic shell.
   final String? redirectRoute;
   final Object? redirectArguments;
+  final ProtectedActionRequirements? requirements;
 
   @override
   Widget build(BuildContext context) {
+    final routeArguments = ModalRoute.of(context)?.settings.arguments;
+    final routeRequirements = routeArguments is Map
+        ? ProtectedActionRequirements.fromStorage(
+            routeArguments['requirements']?.toString(),
+          )
+        : null;
     return AuthMethodsPanel(
       embedded: embedded,
       googleAuthOrigin: embedded ? 'onboarding' : 'register',
       redirectRoute: redirectRoute,
       redirectArguments: redirectArguments,
+      requirements: requirements ??
+          routeRequirements ??
+          ProtectedActionRequirements.accountOnly,
+      signInBelow: signInBelow,
       onAuthSuccess: onAuthCompleted == null
           ? null
           : (_) async {

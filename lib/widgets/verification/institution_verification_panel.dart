@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -11,12 +12,21 @@ import '../../providers/account_verification_provider.dart';
 import '../../screens/web3/institution/institution_claim_sheet.dart';
 import '../../services/backend_api_service.dart';
 import '../../utils/design_tokens.dart';
-import '../common/keyboard_inset_padding.dart';
-import '../common/kubus_screen_header.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_family_brand.dart';
+import '../common/kubus_sheet.dart';
+import '../common/kubus_icon.dart';
+import '../common/kubus_flat_link.dart';
+import '../common/kubus_problem_line.dart';
+import '../creator/flat/creator_fields.dart';
 import '../dashboard/kubus_dashboard_chrome.dart';
+import '../glass_components.dart';
 import '../inline_loading.dart';
 import '../kubus_button.dart';
 import '../kubus_snackbar.dart';
+import '../../widgets/common/kubus_account_watch.dart';
+import '../../widgets/common/kubus_whole_words.dart';
+import 'verification_standing.dart';
 
 /// Institution access for an account that is not yet a member of one.
 ///
@@ -61,56 +71,49 @@ class InstitutionVerificationPanel extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        KubusStatusPanel(
+        VerificationStanding(
           title: l10n.verificationInstitutionCardTitle,
-          description: l10n.verificationInstitutionCardSubtitle,
+          description: AppConfig.web3Enabled
+              ? l10n.verificationInstitutionCardSubtitle
+              : null,
           statusLabel: statusLabel,
           tone: tone,
           isLoading: provider.isLoading,
           detail: detail,
-          action: provider.isUnavailable
-              ? KubusButton(
-                  onPressed: () => provider.refresh(),
-                  label: l10n.verificationCtaRetry,
-                  icon: Icons.refresh_rounded,
-                  isFullWidth: true,
-                  variant: KubusButtonVariant.secondary,
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    KubusButton(
-                      key: const ValueKey('verification-claim-action'),
-                      onPressed: canAct
-                          ? () async {
-                              final sent =
-                                  await showInstitutionDirectorySheet(context);
-                              if (sent) onRequestSent?.call();
-                            }
-                          : null,
-                      label: l10n.verificationInstitutionClaimTitle,
-                      icon: Icons.search_rounded,
-                      isFullWidth: true,
-                      variant: KubusButtonVariant.primary,
-                    ),
-                    const SizedBox(height: KubusSpacing.sm),
-                    KubusButton(
-                      key: const ValueKey('verification-request-action'),
-                      onPressed: canAct
-                          ? () async {
-                              final sent =
-                                  await showInstitutionPresenceRequestSheet(
-                                      context);
-                              if (sent) onRequestSent?.call();
-                            }
-                          : null,
-                      label: l10n.verificationInstitutionRequestTitle,
-                      icon: Icons.add_business_outlined,
-                      isFullWidth: true,
-                      variant: KubusButtonVariant.secondary,
-                    ),
-                  ],
-                ),
+          actions: provider.isUnavailable
+              ? [
+                  KubusFlatLink(
+                    onPressed: () => provider.refresh(),
+                    label: l10n.verificationCtaRetry,
+                  ),
+                ]
+              : [
+                  KubusButton(
+                    key: const ValueKey('verification-claim-action'),
+                    form: true,
+                    onPressed: canAct
+                        ? () async {
+                            final sent =
+                                await showInstitutionDirectorySheet(context);
+                            if (sent) onRequestSent?.call();
+                          }
+                        : null,
+                    label: l10n.verificationInstitutionClaimTitle,
+                    isFullWidth: true,
+                  ),
+                  KubusFlatLink(
+                    key: const ValueKey('verification-request-action'),
+                    onPressed: canAct
+                        ? () async {
+                            final sent =
+                                await showInstitutionPresenceRequestSheet(
+                                    context);
+                            if (sent) onRequestSent?.call();
+                          }
+                        : null,
+                    label: l10n.verificationInstitutionRequestTitle,
+                  ),
+                ],
         ),
         if (provider.isReady &&
             (provider.claims.isNotEmpty ||
@@ -129,7 +132,6 @@ class _RequestsList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final rows = <Widget>[
       for (final request in provider.presenceRequests)
         _RequestRow(
@@ -160,7 +162,7 @@ class _RequestsList extends StatelessWidget {
         ),
     ];
     return Padding(
-      padding: const EdgeInsets.only(top: KubusSpacing.md),
+      padding: const EdgeInsets.only(top: KubusSpace.s21),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -168,11 +170,10 @@ class _RequestsList extends StatelessWidget {
             header: true,
             child: Text(
               l10n.verificationInstitutionRequestsTitle,
-              style: KubusTextStyles.detailSectionTitle
-                  .copyWith(color: scheme.onSurface),
+              style: KubusFamilyType.of(context).subheading,
             ),
           ),
-          const SizedBox(height: KubusSpacing.sm),
+          const SizedBox(height: KubusSpace.s8),
           ...rows,
         ],
       ),
@@ -216,36 +217,38 @@ class _RequestRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (title.isNotEmpty)
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
+    // A ruled row: what, then what kind and where it stands.
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: colors.offset, width: 2)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (title.isNotEmpty)
+                    KubusFamilyBrandText(title, style: type.rowTitle),
                   Text(
-                    title,
-                    style: KubusTextStyles.detailBody
-                        .copyWith(color: scheme.onSurface),
+                    '$kind · $status',
+                    style: type.small.copyWith(color: colors.secondary),
                   ),
-                Text(
-                  '$kind · $status',
-                  style: KubusTextStyles.detailBody.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.7),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          if (onWithdraw != null)
-            TextButton(
-              onPressed: onWithdraw,
-              child: Text(l10n.verificationRequestWithdraw),
-            ),
-        ],
+            if (onWithdraw != null)
+              KubusFlatLink(
+                onPressed: onWithdraw,
+                label: l10n.verificationRequestWithdraw,
+                padding: const EdgeInsets.only(left: KubusSpace.s13),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -264,31 +267,42 @@ class InstitutionSelector extends StatelessWidget {
     if (memberships.length < 2) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context)!;
     final selected = provider.selectedMembership;
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: KubusSpacing.md,
-        vertical: KubusSpacing.sm,
-      ),
-      child: DropdownButtonFormField<String>(
-        key: const ValueKey('institution-selector'),
-        initialValue: selected?.institutionId,
-        isExpanded: true,
-        decoration:
-            InputDecoration(labelText: l10n.verificationInstitutionActingFor),
-        items: [
-          for (final membership in memberships)
-            DropdownMenuItem<String>(
-              value: membership.institutionId,
-              child: Text(
-                '${membership.institutionName} · ${roleLabel(l10n, membership.role)}',
-                overflow: TextOverflow.ellipsis,
+    return DropdownButtonFormField<String>(
+      key: const ValueKey('institution-selector'),
+      initialValue: selected?.institutionId,
+      isExpanded: true,
+      icon: const KubusIcon(KubusGlyph.chevron),
+      // Two lines: as tall as its words.
+      isDense: false,
+      itemHeight: null,
+      decoration:
+          InputDecoration(labelText: l10n.verificationInstitutionActingFor),
+      items: [
+        for (final membership in memberships)
+          DropdownMenuItem<String>(
+            value: membership.institutionId,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: KubusSpacing.xs),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  KubusFamilyBrandText(
+                    membership.institutionName,
+                    style: KubusFamilyType.of(context).body,
+                  ),
+                  Text(
+                    roleLabel(l10n, membership.role),
+                    style: KubusFamilyType.of(context).small,
+                  ),
+                ],
               ),
             ),
-        ],
-        onChanged: (value) {
-          if (value != null) provider.selectInstitution(value);
-        },
-      ),
+          ),
+      ],
+      onChanged: (value) {
+        if (value != null) provider.selectInstitution(value);
+      },
     );
   }
 }
@@ -306,14 +320,6 @@ String roleLabel(AppLocalizations l10n, String role) {
   }
 }
 
-BoxDecoration _sheetDecoration(ColorScheme scheme) => BoxDecoration(
-      color: scheme.surface,
-      borderRadius: const BorderRadius.only(
-        topLeft: Radius.circular(KubusRadius.xl),
-        topRight: Radius.circular(KubusRadius.xl),
-      ),
-    );
-
 // --------------------------------------------------------------------------
 // Find an existing listing and claim it
 // --------------------------------------------------------------------------
@@ -322,11 +328,9 @@ BoxDecoration _sheetDecoration(ColorScheme scheme) => BoxDecoration(
 /// was sent.
 Future<bool> showInstitutionDirectorySheet(BuildContext context) async {
   final provider = context.read<AccountVerificationProvider>();
-  final sent = await showModalBottomSheet<bool>(
+  final sent = await showKubusSheet<bool>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
+    title: AppLocalizations.of(context)!.verificationInstitutionClaimTitle,
     builder: (_) => ChangeNotifierProvider<AccountVerificationProvider>.value(
       value: provider,
       child: const _InstitutionDirectorySheet(),
@@ -350,6 +354,7 @@ class _InstitutionDirectorySheetState
   int _searchGeneration = 0;
   bool _searching = false;
   bool _searched = false;
+  bool _searchFailed = false;
   List<Institution> _results = const [];
 
   @override
@@ -362,7 +367,10 @@ class _InstitutionDirectorySheetState
   void _onChanged(String value) {
     _debounce?.cancel();
     if (value.trim().length < 2) {
+      // A search still under way answers a name that is no longer there.
+      _searchGeneration++;
       setState(() {
+        _searchFailed = false;
         _results = const [];
         _searched = false;
         _searching = false;
@@ -376,6 +384,7 @@ class _InstitutionDirectorySheetState
     final generation = ++_searchGeneration;
     setState(() => _searching = true);
     List<Institution> parsed = const [];
+    var failed = false;
     try {
       final raw = await BackendApiService().listInstitutions(
         limit: 10,
@@ -383,12 +392,14 @@ class _InstitutionDirectorySheetState
       );
       parsed = raw.map(Institution.fromJson).toList(growable: false);
     } catch (error) {
+      failed = true;
       if (kDebugMode) debugPrint('Institution search failed: $error');
     }
     // A slower earlier search must not overwrite a newer one.
     if (!mounted || generation != _searchGeneration) return;
     setState(() {
       _results = parsed;
+      _searchFailed = failed;
       _searching = false;
       _searched = true;
     });
@@ -397,104 +408,84 @@ class _InstitutionDirectorySheetState
   Future<void> _claim(Institution institution) async {
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
     final provider = context.read<AccountVerificationProvider>();
+    final accountStillHeld = kubusAccountHeld(context);
     final result =
         await showInstitutionClaimSheet(context, institution: institution);
     if (result == null) return;
     await provider.refresh();
+    // What was sent is not told to the account that came after.
+    if (!accountStillHeld()) return;
     if (result == InstitutionClaimSheetResult.submitted) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.verificationClaimSent)),
       );
     }
-    navigator.pop(true);
+    // The sheet may have left with its account while the list was read again.
+    if (mounted) closeKubusRoute(context, true);
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    return KeyboardInsetPadding(
-      child: Container(
-        decoration: _sheetDecoration(scheme),
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(KubusSpacing.lg),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560, maxHeight: 560),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  KubusSheetHeader(
-                    title: l10n.verificationInstitutionClaimTitle,
-                    subtitle: l10n.verificationInstitutionClaimBody,
-                    showHandle: false,
-                  ),
-                  const SizedBox(height: KubusSpacing.sm),
-                  TextField(
-                    key: const ValueKey('institution-directory-search'),
-                    controller: _controller,
-                    autofocus: true,
-                    textInputAction: TextInputAction.search,
-                    onChanged: _onChanged,
-                    decoration: InputDecoration(
-                      labelText: l10n.verificationInstitutionSearchHint,
-                      prefixIcon: const Icon(Icons.search_rounded),
-                    ),
-                  ),
-                  const SizedBox(height: KubusSpacing.sm),
-                  if (_searching)
-                    const Padding(
-                      padding: EdgeInsets.all(KubusSpacing.md),
-                      child:
-                          Center(child: InlineLoading(width: 24, height: 24)),
-                    )
-                  else if (_searched && _results.isEmpty)
-                    Padding(
-                      padding:
-                          const EdgeInsets.symmetric(vertical: KubusSpacing.md),
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          l10n.verificationInstitutionSearchEmpty,
-                          key: const ValueKey('institution-directory-empty'),
-                          style: KubusTextStyles.detailBody.copyWith(
-                            color: scheme.onSurface.withValues(alpha: 0.75),
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    Flexible(
-                      child: ListView(
-                        shrinkWrap: true,
-                        children: [
-                          for (final institution in _results)
-                            _DirectoryRow(
-                              institution: institution,
-                              onClaim: institution.claimState == 'unclaimed'
-                                  ? () => _claim(institution)
-                                  : null,
-                            ),
-                        ],
-                      ),
-                    ),
-                  const SizedBox(height: KubusSpacing.sm),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: () => Navigator.of(context).pop(false),
-                      child: Text(l10n.commonCancel),
-                    ),
-                  ),
-                ],
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l10n.verificationInstitutionClaimBody,
+          style: KubusFamilyType.of(context).small,
+        ),
+        const SizedBox(height: KubusSpacing.sm),
+        CreatorTextBox(
+          key: const ValueKey('institution-directory-search'),
+          controller: _controller,
+          textInputAction: TextInputAction.search,
+          onChanged: _onChanged,
+          label: l10n.verificationInstitutionSearchHint,
+        ),
+        const SizedBox(height: KubusSpacing.sm),
+        if (_searching)
+          const Padding(
+            padding: EdgeInsets.all(KubusSpacing.md),
+            child: Center(child: InlineLoading(width: 24, height: 24)),
+          )
+        else if (_searchFailed)
+          KubusProblemLine(
+            l10n.commonDidNotLoad,
+            key: const ValueKey('institution-directory-failed'),
+            retryLabel: l10n.commonRetry,
+            onRetry: () => _search(_controller.text),
+          )
+        else if (_searched && _results.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: KubusSpacing.md),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                l10n.verificationInstitutionSearchEmpty,
+                key: const ValueKey('institution-directory-empty'),
+                style: KubusFamilyType.of(context).body,
               ),
             ),
+          )
+        else
+          for (final institution in _results)
+            _DirectoryRow(
+              institution: institution,
+              onClaim: institution.claimState == 'unclaimed'
+                  ? () => _claim(institution)
+                  : null,
+            ),
+        const SizedBox(height: KubusSpacing.sm),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: KubusFlatLink(
+            onPressed: () => Navigator.of(context).pop(false),
+            label: l10n.commonCancel,
           ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -508,26 +499,59 @@ class _DirectoryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
     final location =
         institution.address.trim().isEmpty ? null : institution.address.trim();
-    return ListTile(
+    return Container(
       key: ValueKey('directory-${institution.id}'),
-      contentPadding: EdgeInsets.zero,
-      title: Text(institution.name),
-      subtitle: location == null
-          ? null
-          : Text(location,
-              style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.7))),
-      trailing: onClaim != null
-          ? FilledButton(
-              onPressed: onClaim,
-              child: Text(l10n.verificationInstitutionClaimAction),
-            )
-          : Text(
-              l10n.verificationInstitutionAlreadyManaged,
-              style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.7)),
+      constraints: const BoxConstraints(minHeight: KubusSpace.s55),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: colors.offset, width: 2)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  KubusFamilyBrandText(
+                    institution.name,
+                    style: type.rowTitle.copyWith(color: colors.ink),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (location != null)
+                    KubusFamilyBrandText(
+                      location,
+                      style: type.small.copyWith(color: colors.secondary),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                ],
+              ),
             ),
+            const SizedBox(width: KubusSpace.s13),
+            if (onClaim != null)
+              KubusFlatLink(
+                onPressed: onClaim,
+                label: l10n.verificationInstitutionClaimAction,
+                padding: const EdgeInsets.only(left: KubusSpace.s13),
+              )
+            else
+              Flexible(
+                child: Text(
+                  l10n.verificationInstitutionAlreadyManaged,
+                  style: type.small.copyWith(color: colors.secondary),
+                  textAlign: TextAlign.end,
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -566,11 +590,9 @@ String _kindLabel(AppLocalizations l10n, InstitutionKind kind) {
 /// a request was sent.
 Future<bool> showInstitutionPresenceRequestSheet(BuildContext context) async {
   final provider = context.read<AccountVerificationProvider>();
-  final sent = await showModalBottomSheet<bool>(
+  final sent = await showKubusSheet<bool>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
+    title: AppLocalizations.of(context)!.verificationInstitutionRequestTitle,
     builder: (_) => ChangeNotifierProvider<AccountVerificationProvider>.value(
       value: provider,
       child: const _PresenceRequestSheet(),
@@ -640,7 +662,6 @@ class _PresenceRequestSheetState extends State<_PresenceRequestSheet> {
       return;
     }
     final l10n = AppLocalizations.of(context)!;
-    final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final provider = context.read<AccountVerificationProvider>();
     setState(() {
@@ -660,10 +681,10 @@ class _PresenceRequestSheetState extends State<_PresenceRequestSheet> {
       );
       if (!mounted) return;
       if (sent == null) {
-        navigator.pop(false);
+        closeKubusRoute(context, false);
         return;
       }
-      navigator.pop(true);
+      closeKubusRoute(context, true);
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.verificationPresenceSubmitted)),
       );
@@ -703,10 +724,11 @@ class _PresenceRequestSheetState extends State<_PresenceRequestSheet> {
     AppLocalizations l10n,
     List<Map<String, dynamic>> candidates,
   ) {
-    return showDialog<bool>(
+    return showAccountDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.verificationPresenceDuplicateTitle),
+      builder: (dialogContext) => KubusAlertDialog(
+        title: KubusWholeWords(
+            child: Text(l10n.verificationPresenceDuplicateTitle)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -746,167 +768,122 @@ class _PresenceRequestSheetState extends State<_PresenceRequestSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    return KeyboardInsetPadding(
-      child: Container(
-        decoration: _sheetDecoration(scheme),
-        child: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(KubusSpacing.lg),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    KubusSheetHeader(
-                      title: l10n.verificationInstitutionRequestTitle,
-                      subtitle: l10n.verificationInstitutionRequestBody,
-                      showHandle: false,
-                    ),
-                    const SizedBox(height: KubusSpacing.sm),
-                    TextFormField(
-                      key: const ValueKey('presence-name'),
-                      controller: _name,
-                      enabled: !_sending,
-                      maxLength: 255,
-                      textInputAction: TextInputAction.next,
-                      decoration: InputDecoration(
-                        labelText: l10n.verificationPresenceFieldName,
-                        counterText: '',
-                      ),
-                      validator: (value) => (value?.trim().length ?? 0) < 2
-                          ? l10n.verificationPresenceValidationName
-                          : null,
-                    ),
-                    const SizedBox(height: KubusSpacing.sm),
-                    DropdownButtonFormField<String>(
-                      key: const ValueKey('presence-kind'),
-                      initialValue: _kind,
-                      isExpanded: true,
-                      decoration: InputDecoration(
-                        labelText: l10n.verificationPresenceFieldKind,
-                      ),
-                      items: [
-                        for (final (code, kind) in _requestKinds)
-                          DropdownMenuItem(
-                            value: code,
-                            child: Text(_kindLabel(l10n, kind)),
-                          ),
-                      ],
-                      onChanged: _sending
-                          ? null
-                          : (value) => setState(() => _kind = value ?? _kind),
-                    ),
-                    const SizedBox(height: KubusSpacing.sm),
-                    TextFormField(
-                      key: const ValueKey('presence-website'),
-                      controller: _website,
-                      enabled: !_sending,
-                      keyboardType: TextInputType.url,
-                      textInputAction: TextInputAction.next,
-                      decoration: InputDecoration(
-                        labelText: l10n.verificationPresenceFieldWebsite,
-                      ),
-                      validator: (value) {
-                        final urlError = _validateUrl(value, l10n);
-                        if (urlError != null) return urlError;
-                        final hasEvidence = _evidence.text.trim().isNotEmpty;
-                        if ((value?.trim().isEmpty ?? true) && !hasEvidence) {
-                          return l10n.verificationPresenceValidationContact;
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: KubusSpacing.sm),
-                    TextFormField(
-                      key: const ValueKey('presence-location'),
-                      controller: _location,
-                      enabled: !_sending,
-                      textInputAction: TextInputAction.next,
-                      decoration: InputDecoration(
-                        labelText: l10n.verificationPresenceFieldLocation,
-                      ),
-                    ),
-                    const SizedBox(height: KubusSpacing.sm),
-                    TextFormField(
-                      key: const ValueKey('presence-role'),
-                      controller: _role,
-                      enabled: !_sending,
-                      textInputAction: TextInputAction.next,
-                      decoration: InputDecoration(
-                        labelText: l10n.verificationPresenceFieldRole,
-                      ),
-                    ),
-                    const SizedBox(height: KubusSpacing.sm),
-                    TextFormField(
-                      key: const ValueKey('presence-message'),
-                      controller: _message,
-                      enabled: !_sending,
-                      minLines: 3,
-                      maxLines: 6,
-                      maxLength: 4000,
-                      keyboardType: TextInputType.multiline,
-                      decoration: InputDecoration(
-                        labelText: l10n.verificationPresenceFieldMessage,
-                        alignLabelWithHint: true,
-                        counterText: '',
-                      ),
-                      validator: (value) => (value?.trim().length ?? 0) < 20
-                          ? l10n.verificationPresenceValidationMessage
-                          : null,
-                    ),
-                    const SizedBox(height: KubusSpacing.sm),
-                    TextFormField(
-                      key: const ValueKey('presence-evidence'),
-                      controller: _evidence,
-                      enabled: !_sending,
-                      keyboardType: TextInputType.url,
-                      decoration: InputDecoration(
-                        labelText: l10n.verificationPresenceFieldEvidence,
-                      ),
-                      validator: (value) => _validateUrl(value, l10n),
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: KubusSpacing.sm),
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          _error!,
-                          key: const ValueKey('presence-error'),
-                          style: KubusTextStyles.detailBody
-                              .copyWith(color: scheme.error),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: KubusSpacing.md),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton(
-                          onPressed: _sending
-                              ? null
-                              : () => Navigator.of(context).pop(false),
-                          child: Text(l10n.commonCancel),
-                        ),
-                        const SizedBox(width: KubusSpacing.sm),
-                        FilledButton(
-                          key: const ValueKey('presence-submit'),
-                          onPressed: _sending ? null : () => _send(),
-                          child: _sending
-                              ? const InlineLoading(width: 18, height: 18)
-                              : Text(l10n.verificationPresenceSubmit),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+    return Form(
+      key: _formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l10n.verificationInstitutionRequestBody,
+            style: KubusFamilyType.of(context).small,
+          ),
+          const SizedBox(height: KubusSpacing.sm),
+          CreatorTextBox(
+            key: const ValueKey('presence-name'),
+            controller: _name,
+            enabled: !_sending,
+            label: l10n.verificationPresenceFieldName,
+            maxLength: 255,
+            textInputAction: TextInputAction.next,
+            validator: (value) => (value?.trim().length ?? 0) < 2
+                ? l10n.verificationPresenceValidationName
+                : null,
+          ),
+          const SizedBox(height: KubusSpace.s21),
+          CreatorChoice<String>(
+            key: const ValueKey('presence-kind'),
+            label: l10n.verificationPresenceFieldKind,
+            options: [
+              for (final (code, kind) in _requestKinds)
+                (code, _kindLabel(l10n, kind)),
+            ],
+            selected: _kind,
+            onSelected:
+                _sending ? null : (value) => setState(() => _kind = value),
+          ),
+          const SizedBox(height: KubusSpace.s21),
+          CreatorTextBox(
+            key: const ValueKey('presence-website'),
+            controller: _website,
+            enabled: !_sending,
+            label: l10n.verificationPresenceFieldWebsite,
+            keyboardType: TextInputType.url,
+            textInputAction: TextInputAction.next,
+            validator: (value) {
+              final urlError = _validateUrl(value, l10n);
+              if (urlError != null) return urlError;
+              final hasEvidence = _evidence.text.trim().isNotEmpty;
+              if ((value?.trim().isEmpty ?? true) && !hasEvidence) {
+                return l10n.verificationPresenceValidationContact;
+              }
+              return null;
+            },
+          ),
+          const SizedBox(height: KubusSpace.s21),
+          CreatorTextBox(
+            key: const ValueKey('presence-location'),
+            controller: _location,
+            enabled: !_sending,
+            label: l10n.verificationPresenceFieldLocation,
+            textInputAction: TextInputAction.next,
+          ),
+          const SizedBox(height: KubusSpace.s21),
+          CreatorTextBox(
+            key: const ValueKey('presence-role'),
+            controller: _role,
+            enabled: !_sending,
+            label: l10n.verificationPresenceFieldRole,
+            textInputAction: TextInputAction.next,
+          ),
+          const SizedBox(height: KubusSpace.s21),
+          CreatorTextBox(
+            key: const ValueKey('presence-message'),
+            controller: _message,
+            enabled: !_sending,
+            label: l10n.verificationPresenceFieldMessage,
+            maxLines: 4,
+            maxLength: 4000,
+            keyboardType: TextInputType.multiline,
+            validator: (value) => (value?.trim().length ?? 0) < 20
+                ? l10n.verificationPresenceValidationMessage
+                : null,
+          ),
+          const SizedBox(height: KubusSpace.s21),
+          CreatorTextBox(
+            key: const ValueKey('presence-evidence'),
+            controller: _evidence,
+            enabled: !_sending,
+            label: l10n.verificationPresenceFieldEvidence,
+            keyboardType: TextInputType.url,
+            validator: (value) => _validateUrl(value, l10n),
+          ),
+          const SizedBox(height: KubusSpace.s34),
+          if (_error != null) ...[
+            KubusProblemLine(
+              _error!,
+              key: const ValueKey('presence-error'),
+            ),
+            const SizedBox(height: KubusSpace.s13),
+          ],
+          KubusButton(
+            key: const ValueKey('presence-submit'),
+            form: true,
+            isFullWidth: true,
+            isLoading: _sending,
+            onPressed: _sending ? null : () => _send(),
+            label: l10n.verificationPresenceSubmit,
+          ),
+          const SizedBox(height: KubusSpace.s8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: KubusFlatLink(
+              onPressed:
+                  _sending ? null : () => Navigator.of(context).pop(false),
+              label: l10n.commonCancel,
             ),
           ),
-        ),
+        ],
       ),
     );
   }

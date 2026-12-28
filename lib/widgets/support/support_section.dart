@@ -10,6 +10,7 @@ import '../../utils/support_links.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../home/home_parts.dart';
+import '../../widgets/kubus_snackbar.dart';
 
 /// The closing section on Home. Let translated actions wrap independently.
 class SupportSectionCard extends StatelessWidget {
@@ -61,7 +62,7 @@ class SupportSectionCard extends StatelessWidget {
       // The platform may reject a missing or blocked external handler.
     }
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+    ScaffoldMessenger.of(context).showKubusSnackBar(SnackBar(
         content: Text(AppLocalizations.of(context)!.commonSomethingWentWrong)));
   }
 

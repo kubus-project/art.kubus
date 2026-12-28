@@ -33,6 +33,8 @@ function runCapability({ language, languages, htmlLanguage = '' }) {
     },
     addEventListener() {},
     getElementById() { return null; },
+    createElement: () => ({}),
+    head: { appendChild() {} },
   };
   vm.runInNewContext(CAPABILITY, {
     document,
@@ -74,11 +76,11 @@ test('valid locale values and their order are preserved while invalid entries ar
   assert.equal(result.htmlLanguage, 'sl');
 });
 
-test('ordinary and SSR shells load the same blocking capability before Flutter', () => {
+test('ordinary shell inlines the SSR locale guard before Flutter', () => {
   const index = fs.readFileSync(path.join(ROOT, 'web', 'index.html'), 'utf8');
-  const standardCapability = index.indexOf(
-    '<script src="/takeover_capability.js"></script>',
-  );
+  const standardCapability = index.indexOf('<script id="kubus-capability">');
+  const handshake = CAPABILITY.slice(CAPABILITY.indexOf('(function () {'), CAPABILITY.indexOf('  // Safety:')).trim();
+  assert.ok(index.replaceAll('\r', '').includes(handshake.replaceAll('\r', '')));
   const standardBootstrap = index.indexOf('src="flutter_bootstrap.js"');
   assert.ok(standardCapability >= 0, 'the standard shell loads the shared guard');
   assert.ok(standardCapability < standardBootstrap);

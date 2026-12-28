@@ -6,6 +6,9 @@ import '../../services/ar_error_messages.dart';
 
 /// What the AR session is doing right now, as a case rather than a sentence.
 enum ArStatusKind {
+  /// Discover mode is waiting for a code rather than a tracked surface.
+  scanning,
+
   /// The session is coming up.
   starting,
 
@@ -60,6 +63,7 @@ class ArStatusPresentation {
   /// thing worth saying.
   static ArStatusPresentation resolve(
     AppLocalizations l10n, {
+    String modeId = 'place',
     String? sessionErrorCode,
     bool isSwitchingCamera = false,
     bool isCapturing = false,
@@ -93,6 +97,13 @@ class ArStatusPresentation {
       return ArStatusPresentation(
         kind: ArStatusKind.switchingCamera,
         label: l10n.arStatusSwitching,
+        tone: SpatialStatusTone.pending,
+      );
+    }
+    if (modeId == 'scan') {
+      return ArStatusPresentation(
+        kind: ArStatusKind.scanning,
+        label: l10n.arStatusScanning,
         tone: SpatialStatusTone.pending,
       );
     }

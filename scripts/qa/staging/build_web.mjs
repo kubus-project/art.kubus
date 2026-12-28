@@ -46,7 +46,7 @@ async function main() {
     console.error(`staging build: ${error.message}`);
     process.exit(2);
   }
-  const env = { ...process.env, KUBUS_BACKEND_URL: origin };
+  const env = { ...process.env, KUBUS_BACKEND_URL: origin, KUBUS_BUILD_PROFILE: 'web' };
   delete env.KUBUS_REQUIRE_STAGING_BACKEND; // that switch is for deployed development builds (public HTTPS only)
   try {
     run(process.execPath, [path.join('scripts', 'prepare_public_build_config.mjs'), '--web'], env);

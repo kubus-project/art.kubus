@@ -9,6 +9,8 @@ import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/account_closure_status_screen.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/common/kubus_flat_link.dart';
+import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -123,6 +125,51 @@ void main() {
         findsOneWidget);
     expect(find.text(AppLocalizationsEn().accountClosureCompletedManaged),
         findsNothing);
+  });
+
+  // R68: a failed check is said directly above what was pressed; a failed
+  // load keeps its place at the top.
+  for (final stored in [false, true]) {
+    testWidgets(
+        'a refused receipt is said above Check receipt'
+        '${stored ? ' beside a stored one' : ''}', (tester) async {
+      if (stored) await api.saveAccountClosureReceipt(receipt);
+      api.setHttpClient(MockClient(
+          (_) async => http.Response('{"data":{"state":"processing"}}', 200)));
+      await show(tester, 'en');
+      final l10n = AppLocalizationsEn();
+      await tester.enterText(find.byType(TextField), 'not a receipt');
+      final check = find.ancestor(
+          of: find.text(l10n.accountClosureCheckReceipt),
+          matching: find.byType(stored ? KubusFlatLink : FilledButton));
+      await tester.ensureVisible(check);
+      await tester.tap(check);
+      await tester.pumpAndSettle();
+
+      final problem = find.ancestor(
+          of: find.text(l10n.accountClosureStatusUnavailable),
+          matching: find.byType(CreatorProblem));
+      expect(problem, findsOneWidget);
+      final above = tester.getRect(problem);
+      expect(above.top,
+          greaterThan(tester.getRect(find.byType(TextField)).bottom));
+      expect(tester.getRect(check).top - above.bottom, inInclusiveRange(0, 34));
+    });
+  }
+
+  testWidgets('a failed load is said at the top', (tester) async {
+    await api.saveAccountClosureReceipt(receipt);
+    api.setHttpClient(
+        MockClient((_) async => http.Response('{"error":"unavailable"}', 503)));
+    await show(tester, 'en');
+    expect(
+        tester
+            .getRect(
+                find.text(AppLocalizationsEn().accountClosureStatusUnavailable))
+            .bottom,
+        lessThan(tester
+            .getRect(find.text(AppLocalizationsEn().accountClosureRefresh))
+            .top));
   });
 
   for (final size in [const Size(360, 1000), const Size(1200, 900)]) {

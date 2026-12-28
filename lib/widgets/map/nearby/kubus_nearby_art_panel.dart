@@ -11,6 +11,8 @@ import '../../../providers/themeprovider.dart';
 
 import '../../map_overlay_blocker.dart';
 
+import '../../../features/map/shared/map_marker_read.dart';
+import 'kubus_nearby_art_panel_states.dart';
 import 'kubus_nearby_art_panel_body.dart';
 import 'kubus_nearby_art_panel_types.dart';
 
@@ -29,13 +31,17 @@ class KubusNearbyArtPanel extends StatefulWidget {
     required this.controller,
     required this.layout,
     required this.artworks,
+    this.allArtworks,
     required this.markers,
     required this.basePosition,
-    required this.isLoading,
+    this.markerRead = MapMarkerRead.done,
+    this.onRetry,
+    this.location,
     required this.viewportScope,
     required this.radiusKm,
     this.titleKey,
     this.headerMeasurementKey,
+    this.collapsedHeight,
     this.discoveryProgress,
     this.onClose,
     this.onRadiusTap,
@@ -50,13 +56,26 @@ class KubusNearbyArtPanel extends StatefulWidget {
   final NearbyArtController controller;
   final KubusNearbyArtPanelLayout layout;
   final List<Artwork> artworks;
+
+  /// The unfiltered works; [artworks] when not given.
+  final List<Artwork>? allArtworks;
   final List<ArtMarker> markers;
   final LatLng? basePosition;
-  final bool isLoading;
+
+  /// The state of the marker read the list is drawn from.
+  final MapMarkerRead markerRead;
+
+  /// Repeats a failed marker read.
+  final VoidCallback? onRetry;
+  final MapLocationProblem? location;
   final bool viewportScope;
   final double radiusKm;
   final Key? titleKey;
   final Key? headerMeasurementKey;
+
+  /// How tall the lowered sheet stands: its bar grows with what it says, and
+  /// it stays the bar at that height.
+  final double? collapsedHeight;
   final double? discoveryProgress;
   final VoidCallback? onClose;
   final VoidCallback? onRadiusTap;
@@ -103,13 +122,17 @@ class _KubusNearbyArtPanelState extends State<KubusNearbyArtPanel> {
       controller: widget.controller,
       layout: widget.layout,
       artworks: widget.artworks,
+      allArtworks: widget.allArtworks,
       markers: widget.markers,
       basePosition: widget.basePosition,
-      isLoading: widget.isLoading,
+      markerRead: widget.markerRead,
+      onRetry: widget.onRetry,
+      location: widget.location,
       viewportScope: widget.viewportScope,
       radiusKm: widget.radiusKm,
       titleKey: widget.titleKey,
       headerMeasurementKey: widget.headerMeasurementKey,
+      collapsedHeight: widget.collapsedHeight,
       discoveryProgress: widget.discoveryProgress,
       sort: _sort,
       useGrid: _useGrid,

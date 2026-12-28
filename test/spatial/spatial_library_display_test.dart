@@ -8,6 +8,12 @@ import 'package:art_kubus/providers/spatial_library_provider.dart';
 import 'package:art_kubus/screens/spatial/spatial_library_screen.dart';
 import 'package:art_kubus/services/kubus_node_service.dart';
 import 'package:art_kubus/services/spatial_library_store.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
+import 'package:art_kubus/providers/collab_provider.dart';
+import 'package:art_kubus/providers/app_refresh_provider.dart';
+import 'package:art_kubus/providers/recent_activity_provider.dart';
+import 'package:art_kubus/providers/main_tab_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,6 +34,7 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    signInSpatialAccount();
     root = await Directory.systemTemp.createTemp('kubus_spatial_display_');
     store = SpatialLibraryStore(root: root);
   });
@@ -76,6 +83,12 @@ void main() {
         providers: [
           ChangeNotifierProvider<ArtworkProvider>.value(value: artworks),
           ChangeNotifierProvider<SpatialLibraryProvider>.value(value: library),
+          ChangeNotifierProvider(create: (_) => ProfileProvider()),
+          ChangeNotifierProvider(create: (_) => NotificationProvider()),
+          ChangeNotifierProvider(create: (_) => CollabProvider()),
+          ChangeNotifierProvider(create: (_) => AppRefreshProvider()),
+          ChangeNotifierProvider(create: (_) => RecentActivityProvider()),
+          ChangeNotifierProvider(create: (_) => MainTabProvider()),
           ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),
           ChangeNotifierProvider<KubusNodeProvider>(
             create: (_) => KubusNodeProvider(

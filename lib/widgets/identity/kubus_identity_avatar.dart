@@ -9,6 +9,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/wallet_utils.dart';
 import '../avatar_widget.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// The one drawing of an account's artist / institution / verified marks.
 ///
@@ -116,19 +117,19 @@ class KubusAvatarRoleBadge extends StatelessWidget {
                         ? Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
+                              KubusStockIcon(
                                 Icons.brush_rounded,
                                 color: foreground,
                                 size: glyph,
                               ),
-                              Icon(
+                              KubusStockIcon(
                                 Icons.account_balance_rounded,
                                 color: foreground,
                                 size: glyph,
                               ),
                             ],
                           )
-                        : Icon(
+                        : KubusStockIcon(
                             isInstitution
                                 ? Icons.account_balance_rounded
                                 : isArtist
@@ -152,7 +153,7 @@ class KubusAvatarRoleBadge extends StatelessWidget {
                             width: KubusSizes.hairline,
                           ),
                         ),
-                        child: Icon(
+                        child: KubusStockIcon(
                           Icons.check_rounded,
                           size: check,
                           color: roles.onActive,
@@ -203,7 +204,11 @@ class KubusIdentityAvatar extends StatefulWidget {
     this.borderColor,
     this.cornerRadiusFactor = AvatarWidget.defaultCornerRadiusFactor,
     this.speakInitials = true,
+    this.showRoleBadge = true,
   });
+
+  /// Off where the picture is a drawing in a list and a sticker only hides it.
+  final bool showRoleBadge;
 
   /// A venue owns its portrait even when its row links to a manager profile.
   /// Keep the venue ID out of the account cache, avatar fetches and presence.
@@ -212,8 +217,10 @@ class KubusIdentityAvatar extends StatefulWidget {
     required String institutionId,
     required double radius,
     double cornerRadiusFactor = AvatarWidget.defaultCornerRadiusFactor,
+    bool showRoleBadge = true,
   }) =>
       KubusIdentityAvatar(
+        showRoleBadge: showRoleBadge,
         subjectId: institutionId,
         wallet: '',
         displayName: identity.label,
@@ -234,6 +241,8 @@ class KubusIdentityAvatar extends StatefulWidget {
   factory KubusIdentityAvatar.fromIdentity(
     ProfileIdentityData identity, {
     Key? key,
+    String? wallet,
+    String? subjectId,
     double radius = 20,
     bool allowFabricatedFallback = true,
     bool fetchMissingAvatar = true,
@@ -244,38 +253,43 @@ class KubusIdentityAvatar extends StatefulWidget {
     String? heroTag,
     double cornerRadiusFactor = AvatarWidget.defaultCornerRadiusFactor,
     bool speakInitials = true,
-  }) =>
-      KubusIdentityAvatar(
-        key: key,
-        wallet: identity.navigationIdentifier ??
-            identity.username ??
-            identity.walletSeed,
-        walletAliases: <String>[
-          if (identity.walletSeed.trim().isNotEmpty &&
-              identity.walletSeed.trim() !=
-                  (identity.navigationIdentifier ?? identity.username) &&
-              WalletUtils.looksLikeWallet(identity.walletSeed.trim()))
-            identity.walletSeed.trim(),
-        ],
-        avatarUrl: identity.avatarUrl,
-        displayName: identity.avatarInitialsSource,
-        radius: radius,
-        isArtist: identity.isArtist,
-        isInstitution: identity.isInstitution,
-        isVerified: identity.isVerified,
-        roleStatements: identity.statedRoles,
-        resolveCachedRoles: resolveCachedRoles,
-        allowFabricatedFallback: allowFabricatedFallback,
-        // A display-only avatar seed is not a profile identifier.
-        fetchMissingAvatar: fetchMissingAvatar && identity.canOpenProfile,
-        enableProfileNavigation:
-            enableProfileNavigation && identity.canOpenProfile,
-        showStatusIndicator: showStatusIndicator,
-        isOnline: isOnline,
-        heroTag: heroTag,
-        cornerRadiusFactor: cornerRadiusFactor,
-        speakInitials: speakInitials,
-      );
+  }) {
+    final avatarWallet = wallet ??
+        identity.navigationIdentifier ??
+        identity.username ??
+        identity.walletSeed;
+    return KubusIdentityAvatar(
+      key: key,
+      wallet: avatarWallet,
+      subjectId: subjectId,
+      walletAliases: <String>[
+        if (identity.walletSeed.trim().isNotEmpty &&
+            identity.walletSeed.trim() != avatarWallet &&
+            identity.walletSeed.trim() !=
+                (identity.navigationIdentifier ?? identity.username) &&
+            WalletUtils.looksLikeWallet(identity.walletSeed.trim()))
+          identity.walletSeed.trim(),
+      ],
+      avatarUrl: identity.avatarUrl,
+      displayName: identity.avatarInitialsSource,
+      radius: radius,
+      isArtist: identity.isArtist,
+      isInstitution: identity.isInstitution,
+      isVerified: identity.isVerified,
+      roleStatements: identity.statedRoles,
+      resolveCachedRoles: resolveCachedRoles,
+      allowFabricatedFallback: allowFabricatedFallback,
+      // A display-only avatar seed is not a profile identifier.
+      fetchMissingAvatar: fetchMissingAvatar && identity.canOpenProfile,
+      enableProfileNavigation:
+          enableProfileNavigation && identity.canOpenProfile,
+      showStatusIndicator: showStatusIndicator,
+      isOnline: isOnline,
+      heroTag: heroTag,
+      cornerRadiusFactor: cornerRadiusFactor,
+      speakInitials: speakInitials,
+    );
+  }
 
   final String wallet;
   final String? subjectId;
@@ -419,7 +433,7 @@ class _KubusIdentityAvatarState extends State<KubusIdentityAvatar> {
       isInstitution: roles.isInstitution,
       isVerified: roles.isVerified,
     );
-    if (!badge.isVisible) return avatar;
+    if (!widget.showRoleBadge || !badge.isVisible) return avatar;
     return Stack(
       clipBehavior: Clip.none,
       children: [

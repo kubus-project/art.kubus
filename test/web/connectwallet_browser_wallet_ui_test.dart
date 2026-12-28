@@ -1,6 +1,7 @@
 @TestOn('browser')
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
@@ -17,6 +18,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:web/web.dart' as web;
+
+import '../support/external_wallet_signer_matchers.dart';
 
 const _walletStandardMainnetChain = 'solana:mainnet';
 const _walletStandardDevnetChain = 'solana:devnet';
@@ -64,6 +67,26 @@ class _FakeBrowserSolanaWalletService implements BrowserSolanaWalletService {
     required String chainId,
   }) async {
     throw UnimplementedError();
+  }
+}
+
+class _HeldDiscovery extends _FakeBrowserSolanaWalletService {
+  _HeldDiscovery() : super(const <BrowserSolanaWalletDefinition>[]);
+
+  final found = Completer<List<BrowserSolanaWalletDefinition>>();
+  int connects = 0;
+
+  @override
+  Future<List<BrowserSolanaWalletDefinition>> discoverCompatibleWallets() =>
+      found.future;
+
+  @override
+  Future<BrowserSolanaWalletConnectionResult> connect({
+    required String walletId,
+    required String chainId,
+  }) async {
+    connects++;
+    throw StateError('No wallet may be asked any more.');
   }
 }
 
@@ -237,6 +260,40 @@ void main() {
     expect(find.text('Open all wallets'), findsNothing);
     expect(find.text('Scan QR code'), findsNothing);
     expect(find.text('External wallet session'), findsNothing);
+  });
+
+  testWidgets('called off while wallets are looked for: no wallet is asked',
+      (tester) async {
+    final signer = ExternalWalletSignerService.instance;
+    final wallets = _HeldDiscovery();
+    signer.replaceBrowserWalletService(wallets);
+    late BuildContext context;
+    await tester.pumpWidget(Builder(builder: (value) {
+      context = value;
+      return const SizedBox.shrink();
+    }));
+
+    Object? error;
+    final asked =
+        signer.connect(context).then<void>((_) {}, onError: (Object e) {
+      error = e;
+    });
+    await tester.pump();
+    await signer.disconnect();
+    wallets.found.complete(const <BrowserSolanaWalletDefinition>[
+      BrowserSolanaWalletDefinition(
+        id: 'phantom',
+        name: 'Phantom',
+        source: BrowserSolanaWalletSource.phantomInjected,
+        isPhantom: true,
+      ),
+    ]);
+    await tester.pump();
+    await asked;
+
+    expect(wallets.connects, 0);
+    expect(error, externalWalletNotConnectedError);
+    expect(signer.isConnected, isFalse);
   });
 
   testWidgets('web local-wallet view appears when Reown is not configured',

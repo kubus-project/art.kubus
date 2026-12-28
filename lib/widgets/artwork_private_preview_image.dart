@@ -9,6 +9,8 @@ import '../services/account_identity.dart';
 import '../services/artwork_private_preview_client.dart';
 import '../services/backend_api_service.dart';
 import 'inline_loading.dart';
+import 'common/kubus_cached_image.dart' show decodedImageSize;
+import 'common/kubus_stock_icon.dart';
 
 /// Displays an authenticated, in-memory draft artwork preview. Public artwork
 /// remains on its existing URL-based media path.
@@ -22,9 +24,20 @@ class ArtworkPrivatePreviewImage extends StatefulWidget {
     this.descriptor,
     this.descriptorProvided = false,
     this.fit = BoxFit.cover,
+    this.onImageDimensions,
     this.client,
+    this.authorizedBuilder,
+    this.missingFallback,
   });
 
+  /// Shown while the picture is read, and when the list never named one and
+  /// the detail brought none. A named picture that cannot be read keeps its
+  /// own sign.
+  final Widget? missingFallback;
+
+  /// Only an authorized image can be enlarged. Loading and denial retain
+  /// their own semantics outside the control.
+  final Widget Function(Widget image)? authorizedBuilder;
   final String artworkId;
   final bool isPublic;
   final String slot;
@@ -32,6 +45,7 @@ class ArtworkPrivatePreviewImage extends StatefulWidget {
   final bool descriptorProvided;
   final Widget publicFallback;
   final BoxFit fit;
+  final ValueChanged<Size>? onImageDimensions;
   final ArtworkPrivatePreviewClient? client;
 
   @override
@@ -164,7 +178,7 @@ class _ArtworkPrivatePreviewImageState
             ? const InlineLoading(width: 24, height: 24)
             : Tooltip(
                 message: label,
-                child: Icon(
+                child: KubusStockIcon(
                   Icons.lock_outline,
                   color: Theme.of(context).colorScheme.outline,
                 ),
@@ -179,12 +193,26 @@ class _ArtworkPrivatePreviewImageState
     final l10n = AppLocalizations.of(context)!;
     final provider = _imageProvider;
     if (_bytes != null && provider != null) {
-      return Image(
+      final image = Image(
         key: const ValueKey<String>('private-artwork-preview-bytes'),
         image: provider,
         fit: widget.fit,
+        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+          final dimensions = decodedImageSize(child);
+          if (dimensions != null && (frame != null || wasSynchronouslyLoaded)) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) widget.onImageDimensions?.call(dimensions);
+            });
+          }
+          return child;
+        },
         excludeFromSemantics: true,
       );
+      return widget.authorizedBuilder?.call(image) ?? image;
+    }
+    final missing = widget.missingFallback;
+    if (missing != null && (_loading || widget.descriptor == null)) {
+      return missing;
     }
     return _privatePlaceholder(l10n, loading: _loading);
   }

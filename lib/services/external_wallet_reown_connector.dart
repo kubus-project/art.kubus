@@ -10,15 +10,27 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:reown_appkit/reown_appkit.dart';
+import 'package:kubus_web3_runtime/reown_appkit.dart';
 
 import '../config/api_keys.dart';
+import '../config/build_features.dart';
 import '../config/config.dart';
 import 'external_wallet_chain_state.dart';
 import 'external_wallet_initialization.dart';
 import 'external_wallet_modal_connector.dart';
 
-ExternalWalletModalConnector createReownConnector() => _ReownModalConnector();
+class ReownConnectorConstructionProbe {
+  @visibleForTesting
+  static int debugConstructionCount = 0;
+}
+
+ExternalWalletModalConnector createReownConnector() {
+  assert(() {
+    ReownConnectorConstructionProbe.debugConstructionCount += 1;
+    return true;
+  }());
+  return _ReownModalConnector();
+}
 
 class _ReownModalConnector implements ExternalWalletModalConnector {
   static const String _solanaNamespace = 'solana';
@@ -53,10 +65,11 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
     BuildContext context,
     ExternalWalletModalCallbacks callbacks,
   ) async {
+    if (!BuildFeatures.web3Enabled) return;
     final rootContext = resolveExternalWalletRootContext(context);
     if (!rootContext.mounted) return;
     final projectId = ApiKeys.walletConnectProjectId.trim();
-    if (projectId.isEmpty || projectId == 'YOUR_WALLETCONNECT_PROJECT_ID') {
+    if (!ApiKeys.hasWalletConnectProjectId) {
       throw StateError('WalletConnect project ID is not configured.');
     }
     if (!ApiKeys.isValidWalletConnectProjectId(projectId)) {

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:art_kubus/providers/wallet_provider.dart';
+import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/browser_solana_wallet_service.dart';
 import 'package:art_kubus/services/external_wallet_chain_state.dart';
 import 'package:art_kubus/services/external_wallet_modal_connector.dart';
@@ -214,6 +215,9 @@ class _PausedIdentityProvider extends WalletProvider {
     bool loadData = true,
     bool syncBackend = false,
     int? expectedAuthEpoch,
+    AccountCacheScope? accountScope,
+    bool Function()? sessionStillValid,
+    String? expectedAccountKey,
   }) async {
     await super.setReadOnlyWalletIdentity(
       address,
@@ -223,6 +227,9 @@ class _PausedIdentityProvider extends WalletProvider {
       loadData: false,
       syncBackend: syncBackend,
       expectedAuthEpoch: expectedAuthEpoch,
+      accountScope: accountScope,
+      sessionStillValid: sessionStillValid,
+      expectedAccountKey: expectedAccountKey,
     );
     if (!identityReady.isCompleted) identityReady.complete();
     await resumeBinding.future;

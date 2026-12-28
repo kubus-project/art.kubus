@@ -14,10 +14,12 @@ class CommunityComposerCharacterCounter extends StatelessWidget {
     super.key,
     required this.controller,
     this.warningThreshold = 200,
+    this.alwaysVisible = false,
   });
 
   final TextEditingController controller;
   final int warningThreshold;
+  final bool alwaysVisible;
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +28,9 @@ class CommunityComposerCharacterCounter extends StatelessWidget {
       builder: (context, _) {
         final remaining = kCommunityPostMaxCharacters -
             communityPostCharacterCount(controller.text);
-        if (remaining > warningThreshold) return const SizedBox.shrink();
+        if (!alwaysVisible && remaining > warningThreshold) {
+          return const SizedBox.shrink();
+        }
 
         final l10n = AppLocalizations.of(context)!;
         final scheme = Theme.of(context).colorScheme;
@@ -46,7 +50,7 @@ class CommunityComposerCharacterCounter extends StatelessWidget {
                   : l10n.communityComposerCharactersRemaining(remaining),
               textAlign: TextAlign.end,
               style: KubusTypography.inter(
-                fontSize: 12,
+                fontSize: 15,
                 fontWeight: overLimit ? FontWeight.w600 : FontWeight.w400,
                 color: color,
               ),

@@ -100,10 +100,7 @@ class _Harness {
   }
 }
 
-Finder get _panel => find.descendant(
-      of: find.byType(KubusAlertDialog),
-      matching: find.byType(LiquidGlassPanel),
-    );
+Finder get _panel => find.byKey(const ValueKey('kubus_dialog_panel'));
 
 Finder get _deleteButton => find.widgetWithText(ElevatedButton, 'Delete');
 
@@ -217,7 +214,7 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Cancel'));
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
     await tester.pumpAndSettle();
     expect(h.result, isFalse);
     expect(find.text('Delete post'), findsNothing);

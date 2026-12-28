@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:solana/solana.dart' show Ed25519HDKeyPair;
+import 'package:kubus_web3_runtime/solana.dart' show Ed25519HDKeyPair;
 
 import '../config/api_keys.dart';
 import '../models/wallet.dart';
@@ -7,6 +7,9 @@ import '../providers/wallet_provider.dart';
 import '../services/solana_wallet_service.dart';
 
 class Web3Provider extends ChangeNotifier {
+  @visibleForTesting
+  static int debugConstructionCount = 0;
+
   final SolanaWalletService _solanaService;
   WalletProvider? _walletProvider;
   VoidCallback? _walletListener;
@@ -16,7 +19,12 @@ class Web3Provider extends ChangeNotifier {
   String? _initializeError;
 
   Web3Provider({SolanaWalletService? solanaWalletService})
-      : _solanaService = solanaWalletService ?? SolanaWalletService();
+      : _solanaService = solanaWalletService ?? SolanaWalletService() {
+    assert(() {
+      debugConstructionCount += 1;
+      return true;
+    }());
+  }
 
   void bindWalletProvider(WalletProvider walletProvider) {
     if (identical(_walletProvider, walletProvider)) return;
@@ -54,8 +62,16 @@ class Web3Provider extends ChangeNotifier {
   bool get isConnected => canTransact;
   Wallet? get wallet => _walletProvider?.wallet;
   String get walletAddress => _walletProvider?.currentWalletAddress ?? '';
-  double get solBalance => wallet?.getTokenBySymbol('SOL')?.balance ?? 0.0;
-  double get kub8Balance => wallet?.getTokenBySymbol('KUB8')?.balance ?? 0.0;
+
+  /// The KUB8 this wallet holds, known by its mint (any token may call itself
+  /// "KUB8"). Null while the balance of an existing wallet has not been read.
+  double? get kub8Balance {
+    final holdings = _walletProvider;
+    if (holdings == null || walletAddress.trim().isEmpty) return 0.0;
+    if (holdings.wallet == null || !holdings.holdingsAreCurrent) return null;
+    return holdings.getTokenByMint(ApiKeys.kub8MintAddress)?.balance ?? 0.0;
+  }
+
   String get currentNetwork =>
       _walletProvider?.currentSolanaNetwork ?? _solanaService.currentNetwork;
   List<WalletTransaction> get transactions =>
@@ -158,11 +174,11 @@ class Web3Provider extends ChangeNotifier {
 
   Future<String> sendKub8(String toAddress, double amount) async {
     final result = await _boundWalletProvider.sendTransaction(
-      token: 'KUB8',
+      token: ApiKeys.kub8MintAddress,
       amount: amount,
       toAddress: toAddress,
     );
-    return result.primarySignature;
+    return result?.primarySignature ?? '';
   }
 
   Future<String> swapSolToKub8(double solAmount) async {
@@ -170,18 +186,20 @@ class Web3Provider extends ChangeNotifier {
       throw Exception('Wallet signer required for swaps');
     }
     final quote = await _boundWalletProvider.previewSwapQuote(
-      fromToken: 'SOL',
-      toToken: 'KUB8',
+      fromToken: 'native',
+      toToken: ApiKeys.kub8MintAddress,
       amount: solAmount,
     );
+    if (quote == null) return '';
     final submission = await _boundWalletProvider.swapTokens(
-      fromToken: 'SOL',
-      toToken: 'KUB8',
+      fromToken: 'native',
+      toToken: ApiKeys.kub8MintAddress,
       fromAmount: solAmount,
       toAmount: quote.outputAmount,
       quote: quote,
       slippage: 0.005,
     );
+    if (submission == null) return '';
     await _boundWalletProvider.refreshData();
     return submission.primarySignature;
   }
@@ -193,7 +211,8 @@ class Web3Provider extends ChangeNotifier {
     if (!_boundWalletProvider.hasLocalSigner) {
       throw Exception('Local signer required for digital edition creation');
     }
-    return _boundWalletProvider.solanaWalletService.mintNft(metadata: metadata);
+    return _boundWalletProvider.solanaWalletService!
+        .mintNft(metadata: metadata);
   }
 
   String formatBalance(double balance, {int decimals = 2}) {

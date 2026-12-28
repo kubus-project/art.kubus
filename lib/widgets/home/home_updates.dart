@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
-import '../../utils/design_tokens.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_pressable.dart';
@@ -9,6 +8,7 @@ import '../common/kubus_pressable.dart';
 import '../../models/user_profile.dart';
 import '../../config/config.dart';
 import '../navigation/kubus_island.dart';
+import '../common/kubus_check_square.dart';
 import '../common/kubus_square_title.dart';
 import 'home_parts.dart';
 
@@ -91,13 +91,14 @@ class UpdateList extends StatelessWidget {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                  Text(item.title,
+                                  KubusFamilyBrandText(item.title,
                                       style: item.read
                                           ? t.body.copyWith(height: 21 / 17)
                                           : t.rowTitle),
                                   if (item.description.isNotEmpty &&
                                       item.description != item.title)
-                                    Text(item.description, style: t.small),
+                                    KubusFamilyBrandText(item.description,
+                                        style: t.body),
                                   Text(time(item.when), style: t.small),
                                 ])),
                             const SizedBox(width: KubusSpace.s13),
@@ -115,11 +116,18 @@ class UpdateList extends StatelessWidget {
 
 class UpdatePreferences extends StatelessWidget {
   const UpdatePreferences(this.value, this.save,
-      {super.key, this.busy = false, this.error = false, this.retry});
+      {super.key,
+      this.busy = false,
+      this.error = false,
+      this.retry,
+      this.heading = true});
   final VoidCallback? retry;
   final NotificationPreferenceSettings value;
   final ValueChanged<NotificationPreferenceSettings> save;
   final bool busy, error;
+
+  /// Off where the page's own title already says the same words.
+  final bool heading;
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
@@ -155,21 +163,7 @@ class UpdatePreferences extends StatelessWidget {
                               KubusFamilyBrandText(detail, style: t.small)
                             ])),
                         const SizedBox(width: KubusSpace.s13),
-                        Container(
-                            width: 24,
-                            height: 24,
-                            decoration: BoxDecoration(
-                                color: selected
-                                    ? enabled
-                                        ? c.ink
-                                        : c.secondary
-                                    : c.ground,
-                                border: KubusBorders.outline(
-                                    enabled && selected ? c.ink : c.secondary)),
-                            child: selected
-                                ? KubusIcon(KubusGlyph.check,
-                                    color: c.ground, size: 20)
-                                : null)
+                        KubusCheckSquare(value: selected, enabled: enabled)
                       ])))));
     }
 
@@ -177,9 +171,10 @@ class UpdatePreferences extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: KubusSpace.s8,
         children: [
-          Semantics(
-              header: true,
-              child: Text(l.homeBoardNotify, style: t.subheading)),
+          if (heading)
+            Semantics(
+                header: true,
+                child: Text(l.homeBoardNotify, style: t.subheading)),
           if (error)
             HomeMessage(l.commonSomethingWentWrong, retry: busy ? null : retry),
           choice(
@@ -249,6 +244,8 @@ class UpdatesLayout extends StatelessWidget {
     final grid = KubusGrid.of(context);
     final wide = grid.isDesktop;
     final l = AppLocalizations.of(context)!;
+    // Beside the rail there is no Back to draw, at any width.
+    final noBack = wide || KubusIslandScope.railHasBackOf(context);
     final underHighInset = wide
         ? grid.x(1) - grid.gutter
         : grid.isPhone
@@ -261,8 +258,8 @@ class UpdatesLayout extends StatelessWidget {
         title: l.homeBoardUpdates,
         gutter: wide ? homeNoSpacing : grid.gutter,
         overLowEnd:
-            wide ? settings : HomeSquare(KubusGlyph.back, l.commonBack, back),
-        besideHighEnd: wide ? null : settings,
+            noBack ? settings : HomeSquare(KubusGlyph.back, l.commonBack, back),
+        besideHighEnd: noBack ? null : settings,
         underHighInset: underHighInset,
         underHighEnd: mark == null
             ? null
@@ -270,15 +267,8 @@ class UpdatesLayout extends StatelessWidget {
                 alignment: wide ? Alignment.centerLeft : Alignment.centerRight,
                 child: HomeLink(l.homeMarkAllReadButton, mark!)),
         contentGap: KubusSpace.s34);
-    final contents =
-        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      body,
-      if (refresh != null)
-        Align(
-            alignment: Alignment.centerRight,
-            child: HomeSquare(
-                KubusGlyph.refresh, l.commonRefresh, () => refresh!()))
-    ]);
+    final contents = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch, children: [body]);
     Widget list = ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.only(

@@ -97,8 +97,9 @@ class _FakeArtworkApi implements ArtworkBackendApi, ArtworkCurrentMediaApi {
     required String artworkId,
     int page = 1,
     int limit = 50,
-  }) =>
-      throw UnimplementedError();
+  }) async =>
+      comments;
+  List<ArtworkComment> comments = const [];
 
   @override
   Future<ArtworkComment> createArtworkComment({
@@ -269,6 +270,49 @@ void main() {
       provider.artworks.map((artwork) => artwork.id),
       containsAll(<String>['deep-link-artwork', 'homepage-artwork']),
     );
+  });
+
+  Future<ArtworkProvider> readThenList({required int listed}) async {
+    final api = _FakeArtworkApi()
+      ..completer = Completer<Artwork>()
+      ..artworksCompleter = Completer<List<Artwork>>()
+      ..comments = [
+        ArtworkComment(
+          id: 'c1',
+          artworkId: 'opened',
+          userId: 'u1',
+          userName: 'Neža',
+          content: 'I had to step back.',
+          createdAt: DateTime.utc(2026),
+        ),
+      ];
+    final provider = ArtworkProvider(backendApi: api);
+    final detailLoad = provider.fetchArtworkIfNeeded('opened');
+    api.completer!.complete(_artwork('opened'));
+    await detailLoad;
+    expect(provider.commentsKnown('opened'), isFalse);
+
+    final listLoad = provider.loadArtworks(refresh: true);
+    await provider.loadComments('opened');
+    expect(provider.commentsKnown('opened'), isTrue);
+    api.artworksCompleter!
+        .complete([_artwork('opened').copyWith(commentsCount: listed)]);
+    await listLoad;
+    return provider;
+  }
+
+  test('a list load keeps the comments already read', () async {
+    final provider = await readThenList(listed: 1);
+    expect(provider.commentsKnown('opened'), isTrue);
+    expect(provider.getComments('opened').single.id, 'c1');
+  });
+
+  test('a list that counts another number has the comments read again',
+      () async {
+    final provider = await readThenList(listed: 0);
+    expect(provider.commentsKnown('opened'), isFalse);
+    expect(provider.getComments('opened'), isEmpty);
+    expect(provider.getArtworkById('opened')!.commentsCount, 0);
   });
 
   test('ArtworkProvider retains a deep-link detail fetched before list startup',

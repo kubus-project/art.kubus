@@ -686,6 +686,8 @@ class MapMarkerService {
         longitude: center.longitude,
         radiusKm: radiusKm,
         limit: requestedLimit,
+        // The snapshot holds no markers: its empty answer is not a read.
+        allowSnapshot: false,
       ),
       reconcile: (markers) => _reconcileFetchedMarkers(
         markers,
@@ -775,6 +777,7 @@ class MapMarkerService {
         minLng: bounds.west,
         maxLng: bounds.east,
         limit: requestedLimit,
+        allowSnapshot: false,
       ),
       onCacheHit: (_) {
         _lastQueryCenter = center;
@@ -851,6 +854,7 @@ class MapMarkerService {
           minLng: expanded.west,
           maxLng: expanded.east,
           limit: requestedLimit,
+          allowSnapshot: false,
         );
         if (PublicFallbackService().isIpfsFallbackMode) {
           return (markers: const <ArtMarker>[], failed: false);

@@ -2,12 +2,16 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 
+import '../../features/map/shared/map_marker_read.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_offset_block.dart';
 import '../common/kubus_pressable.dart';
+import '../inline_loading.dart';
+import 'map_after_delay.dart';
 import '../navigation/kubus_family_header.dart';
 import '../search/kubus_search_controller.dart';
 import 'dialogs/kubus_map_attribution_dialog.dart';
@@ -60,6 +64,12 @@ class MapSearchRow extends StatefulWidget {
 }
 
 class _MapSearchRowState extends State<MapSearchRow> {
+  /// Field, Clear, filter: one spoken order that does not depend on what is
+  /// drawn. A field that changes its place in it loses its focus in a browser,
+  /// and with it every letter typed after the results opened.
+  static OrdinalSortKey _order(double at) =>
+      OrdinalSortKey(at, name: 'map_search');
+
   final link = LayerLink();
   void sync() =>
       widget.controller.updateFieldFocus(link, widget.focus.hasFocus);
@@ -144,6 +154,7 @@ class _MapSearchRowState extends State<MapSearchRow> {
                                             const ValueKey('map_search_editor'),
                                         child: Semantics(
                                             container: true,
+                                            sortKey: _order(0),
                                             label: l.mapSearchFieldLabel,
                                             child: TextField(
                                                 controller:
@@ -188,60 +199,74 @@ class _MapSearchRowState extends State<MapSearchRow> {
                                                             height: 1.2,
                                                             color: colors.secondary))))),
                                     if (clear)
-                                      MapSquare(
-                                          l.mapClearSearchTooltip,
-                                          KubusGlyph.close,
-                                          () => controller
-                                              .clearQueryWithContext(context),
-                                          size: 18),
+                                      Semantics(
+                                          container: true,
+                                          sortKey: _order(1),
+                                          child: MapSquare(
+                                              l.mapClearSearchTooltip,
+                                              KubusGlyph.close,
+                                              () => controller
+                                                  .clearQueryWithContext(
+                                                      context),
+                                              size: 18)),
                                   ]));
                             });
                       })))),
-          KubusOffsetBlock(
-              color: widget.open ? colors.ground : colors.ink,
-              child: MapSquare(
-                  widget.open
-                      ? l.mapHideFiltersTooltip
-                      : widget.filters == 0
-                          ? l.mapShowFiltersTooltip
-                          : l.mapFilterActiveCountLabel(widget.filters),
-                  null,
-                  widget.toggle,
-                  key: widget.filterKey,
-                  selected: widget.open,
-                  child: widget.filters > 0 &&
-                          MediaQuery.textScalerOf(context).scale(15) > 19
-                      ? Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                              KubusIcon(KubusGlyph.filter,
-                                  size: 16, color: filterInk),
-                              Text('${widget.filters}',
-                                  style: type.smallStrong
-                                      .copyWith(height: 1, color: filterInk))
-                            ])
-                      : Stack(alignment: Alignment.center, children: [
-                          SizedBox.square(
-                              dimension: 48,
-                              child: Center(
-                                  child: KubusIcon(KubusGlyph.filter,
-                                      color: filterInk))),
-                          if (widget.filters > 0)
-                            Positioned(
-                                top: 0,
-                                right: 4,
-                                child: Text('${widget.filters}',
-                                    style: type.smallStrong
-                                        .copyWith(color: filterInk))),
-                        ])))
+          Semantics(
+              container: true,
+              sortKey: _order(2),
+              child: KubusOffsetBlock(
+                  color: widget.open ? colors.ground : colors.ink,
+                  child: MapSquare(
+                      widget.open
+                          ? l.mapHideFiltersTooltip
+                          : widget.filters == 0
+                              ? l.mapShowFiltersTooltip
+                              : l.mapFilterActiveCountLabel(widget.filters),
+                      null,
+                      widget.toggle,
+                      key: widget.filterKey,
+                      selected: widget.open,
+                      child: widget.filters > 0 &&
+                              MediaQuery.textScalerOf(context).scale(15) > 19
+                          ? Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                  KubusIcon(KubusGlyph.filter,
+                                      size: 16, color: filterInk),
+                                  Text('${widget.filters}',
+                                      style: type.smallStrong.copyWith(
+                                          height: 1, color: filterInk))
+                                ])
+                          : Stack(alignment: Alignment.center, children: [
+                              SizedBox.square(
+                                  dimension: 48,
+                                  child: Center(
+                                      child: KubusIcon(KubusGlyph.filter,
+                                          color: filterInk))),
+                              if (widget.filters > 0)
+                                Positioned(
+                                    top: 0,
+                                    right: 4,
+                                    child: Text('${widget.filters}',
+                                        style: type.smallStrong
+                                            .copyWith(color: filterInk))),
+                            ]))))
         ]);
   }
 }
 
 class MapNearbyPeek extends StatelessWidget {
   const MapNearbyPeek(
-      {super.key, required this.count, required this.expand, this.titleKey});
+      {super.key,
+      required this.count,
+      required this.expand,
+      this.read = MapMarkerRead.done,
+      this.retry,
+      this.titleKey});
   final int count;
+  final MapMarkerRead read;
+  final VoidCallback? retry;
   final VoidCallback expand;
   final Key? titleKey;
   @override
@@ -250,6 +275,14 @@ class MapNearbyPeek extends StatelessWidget {
     final c = KubusFamilyColors.of(context);
     final l = AppLocalizations.of(context)!;
     final near = l.mapFilterNearby;
+    final failed = read == MapMarkerRead.failed;
+    // Kept rows still make their count known while a refresh is in flight.
+    final countKnown = read == MapMarkerRead.done ||
+        (read == MapMarkerRead.reading && count > 0);
+    final unsaid = !countKnown;
+    // With no number to stand at its right end, the control ends at its word.
+    final noLocation = read == MapMarkerRead.noLocation;
+    final hugs = unsaid && (read == MapMarkerRead.overview || noLocation);
     final credits = l.mapCredits;
     final compact = MediaQuery.textScalerOf(context).scale(145) >
         (MediaQuery.sizeOf(context).width - 55) / 2;
@@ -257,26 +290,64 @@ class MapNearbyPeek extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 21),
         child: Row(spacing: 13, children: [
           Expanded(
-              child: KubusOffsetBlock(
-                  child: KubusPressable(
-                      key: titleKey,
-                      label: l.mapCardNearbyCount(count),
-                      onPressed: expand,
-                      child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 55),
-                          child: Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 13),
-                              child: Row(spacing: 13, children: [
-                                if (!compact) const KubusIcon(KubusGlyph.list),
-                                Expanded(
-                                    child: Text(near, style: type.control)),
-                                if (!compact)
-                                  Text('$count',
-                                      style: type.control
-                                          .copyWith(color: c.secondary)),
-                              ])))))),
+              // The retry words need the wider half.
+              flex: failed ? 3 : 1,
+              child: _hugged(
+                  hugs,
+                  KubusOffsetBlock(
+                      child: KubusPressable(
+                          key: titleKey,
+                          label: !unsaid
+                              ? l.mapCardNearbyCount(count)
+                              : failed
+                                  ? '$near: ${l.mapNearbyLoadFailed} '
+                                      '${l.commonRetry}'
+                                  : noLocation
+                                      ? '$near: ${l.mapLocationUnavailableToast}'
+                                      : read == MapMarkerRead.overview
+                                          ? '$near: ${l.mapGlobeOpen}'
+                                          : '$near: ${l.mapNearbyLooking}',
+                          onPressed: failed ? retry : expand,
+                          child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 55),
+                              child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 13),
+                                  child: Row(spacing: 13, children: [
+                                    if (!compact)
+                                      const KubusIcon(KubusGlyph.list),
+                                    Expanded(
+                                        child: failed
+                                            ? Wrap(
+                                                alignment:
+                                                    WrapAlignment.spaceBetween,
+                                                spacing: 13,
+                                                children: [
+                                                    Text(l.mapNearbyLoadFailed,
+                                                        style: type.control),
+                                                    Text(l.commonRetry,
+                                                        style: type.link.copyWith(
+                                                            decoration:
+                                                                TextDecoration
+                                                                    .underline,
+                                                            decorationColor:
+                                                                c.active)),
+                                                  ])
+                                            : Text(near, style: type.control)),
+                                    // The peek count is shown only when known.
+                                    if (!unsaid)
+                                      if (!compact)
+                                        Text('$count',
+                                            style: type.control
+                                                .copyWith(color: c.secondary))
+                                      else
+                                        const SizedBox.shrink()
+                                    else if (read == MapMarkerRead.reading)
+                                      const MapAfterDelay(
+                                          child: InlineLoading.square()),
+                                  ]))))))),
           Expanded(
+              flex: failed ? 2 : 1,
               child: KubusPressable(
                   label: credits,
                   onPressed: () =>
@@ -297,6 +368,12 @@ class MapNearbyPeek extends StatelessWidget {
         ]));
   }
 }
+
+/// The control at its content's width, at the left of its half.
+Widget _hugged(bool hugs, Widget child) => hugs
+    ? Align(
+        alignment: Alignment.centerLeft, child: IntrinsicWidth(child: child))
+    : child;
 
 class MapProximityNotice extends StatelessWidget {
   const MapProximityNotice(

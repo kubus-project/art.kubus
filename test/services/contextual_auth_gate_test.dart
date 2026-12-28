@@ -2,18 +2,25 @@ import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/onboarding_completion_navigation.dart';
 import 'package:art_kubus/providers/pending_action_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/contextual_auth_gate.dart';
 import 'package:art_kubus/services/pending_action_service.dart';
+import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/widgets/google_sign_in_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/account_session_fixture.dart';
+
 Widget _harness({
   required Widget child,
   PendingActionProvider? pendingActions,
+  ProfileProvider? profile,
+  WalletProvider? wallet,
   Locale locale = const Locale('en'),
   Map<String, WidgetBuilder> routes = const <String, WidgetBuilder>{},
 }) {
@@ -25,11 +32,32 @@ Widget _harness({
     routes: routes,
     home: Scaffold(body: child),
   );
-  if (pendingActions == null) return app;
-  return ChangeNotifierProvider<PendingActionProvider>.value(
-    value: pendingActions,
+  if (pendingActions == null && profile == null && wallet == null) return app;
+  return MultiProvider(
+    providers: [
+      if (pendingActions != null)
+        ChangeNotifierProvider<PendingActionProvider>.value(
+          value: pendingActions,
+        ),
+      if (profile != null)
+        ChangeNotifierProvider<ProfileProvider>.value(value: profile),
+      if (wallet != null)
+        ChangeNotifierProvider<WalletProvider>.value(value: wallet),
+    ],
     child: app,
   );
+}
+
+class _GateWallet extends WalletProvider {
+  _GateWallet({this.address}) : super(deferInit: true);
+
+  final String? address;
+
+  @override
+  String? get currentWalletAddress => address;
+
+  @override
+  bool get hasWalletIdentity => (address ?? '').isNotEmpty;
 }
 
 void main() {
@@ -96,6 +124,158 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Follow this artist'), findsOneWidget);
+  });
+
+  testWidgets('a guest sees the place wallet note before choosing sign-in', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        child: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => const ContextualAuthGate().ensureAuthenticated(
+              context,
+              actionLabel: 'add a place',
+              returnRoute: '/map',
+              actionType: PendingActionType.addMarker,
+              targetType: PendingActionTargetType.marker,
+              targetId: 'new-marker',
+              requirements: const ProtectedActionRequirements(
+                requiresProfile: true,
+                requiresWallet: true,
+              ),
+            ),
+            child: const Text('add a place'),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('add a place'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        AppLocalizations.of(tester.element(find.text('Not now')))!
+            .mapAddPlaceGateWalletNote,
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a signed-in walletless account goes straight to wallet setup', (
+    tester,
+  ) async {
+    const accountId = 'place-walletless-account';
+    AccountSessionFixture.start(accountId: accountId);
+    addTearDown(AccountSessionFixture.end);
+    final profile = ProfileProvider()
+      ..setCurrentUser(
+        UserProfile(
+          id: 'profile-$accountId',
+          userId: accountId,
+          walletAddress: '',
+          username: 'place_account',
+          displayName: 'Place account',
+          bio: '',
+          avatar: '',
+          createdAt: DateTime(2026),
+          updatedAt: DateTime(2026),
+        ),
+      );
+    Object? onboardingArguments;
+
+    await tester.pumpWidget(
+      _harness(
+        profile: profile,
+        wallet: _GateWallet(),
+        routes: <String, WidgetBuilder>{
+          '/onboarding': (context) {
+            onboardingArguments = ModalRoute.of(context)?.settings.arguments;
+            return const Scaffold(body: Text('wallet onboarding route'));
+          },
+        },
+        child: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => const ContextualAuthGate().ensureAuthenticated(
+              context,
+              actionLabel: 'add a place',
+              returnRoute: '/map',
+              actionType: PendingActionType.addMarker,
+              targetType: PendingActionTargetType.marker,
+              targetId: 'new-marker',
+              requirements: const ProtectedActionRequirements(
+                requiresProfile: true,
+                requiresWallet: true,
+              ),
+            ),
+            child: const Text('add a place'),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('add a place'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('wallet onboarding route'), findsOneWidget);
+    expect(find.text('Continue with email'), findsNothing);
+    expect((onboardingArguments as Map?)?['initialStepId'], 'walletConnect');
+    expect((onboardingArguments as Map?)?['requiresWalletSetup'], isTrue);
+    expect((onboardingArguments as Map?)?['requirements'],
+        'account,profile,wallet');
+  });
+
+  testWidgets('a profile and wallet satisfy the place gate immediately', (
+    tester,
+  ) async {
+    const accountId = 'place-wallet-ready-account';
+    AccountSessionFixture.start(accountId: accountId);
+    addTearDown(AccountSessionFixture.end);
+    final profile = ProfileProvider()
+      ..setCurrentUser(
+        UserProfile(
+          id: 'profile-$accountId',
+          userId: accountId,
+          walletAddress: '11111111111111111111111111111111',
+          username: 'place_account',
+          displayName: 'Place account',
+          bio: '',
+          avatar: '',
+          createdAt: DateTime(2026),
+          updatedAt: DateTime(2026),
+        ),
+      );
+    var allowed = false;
+
+    await tester.pumpWidget(
+      _harness(
+        profile: profile,
+        wallet: _GateWallet(address: '11111111111111111111111111111111'),
+        child: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              allowed = await const ContextualAuthGate().ensureAuthenticated(
+                context,
+                actionLabel: 'add a place',
+                returnRoute: '/map',
+                requirements: const ProtectedActionRequirements(
+                  requiresProfile: true,
+                  requiresWallet: true,
+                ),
+              );
+            },
+            child: const Text('add a place'),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('add a place'));
+    await tester.pump();
+
+    expect(allowed, isTrue);
+    expect(find.byType(BottomSheet), findsNothing);
   });
 
   testWidgets('institution save gate uses the localized institution name', (
@@ -575,6 +755,26 @@ void main() {
 
       expect(args?['requirements'], 'wallet');
       expect(args?['requiresWalletSetup'], isTrue);
+    });
+
+    testWidgets('adding a place keeps profile and wallet scope together', (
+      tester,
+    ) async {
+      final args = await scopeFor(
+        tester,
+        label: 'add a place',
+        actionType: PendingActionType.addMarker,
+        targetType: PendingActionTargetType.marker,
+        targetId: 'new-marker',
+        requirements: const ProtectedActionRequirements(
+          requiresProfile: true,
+          requiresWallet: true,
+        ),
+      );
+
+      expect(args?['requirements'], 'account,profile,wallet');
+      expect(args?['requiresWalletSetup'], isTrue);
+      expect(args?['initialStepId'], 'account');
     });
   });
 

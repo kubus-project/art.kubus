@@ -734,8 +734,65 @@ class ArtMarker {
   ArtMarkerType get displayType => switch (publicWorkMedium) {
         'sculpture' || 'painting' => ArtMarkerType.artwork,
         'mural' => ArtMarkerType.streetArt,
-        _ => type,
+        _ => switch (workKind) {
+            // Public art without a known medium is drawn as an artwork, so its
+            // card, filter and group say the same.
+            'artwork' => ArtMarkerType.artwork,
+            'streetArt' => ArtMarkerType.streetArt,
+            _ => type,
+          },
       };
+
+  /// What a work is, read from its typed fields in this order; never from a
+  /// title, biography or photo. Other records answer with their own type.
+  String get workKind {
+    if (type != ArtMarkerType.artwork && type != ArtMarkerType.streetArt) {
+      return type.name;
+    }
+    final source = metadata?['sourceCategory'] ?? metadata?['source_category'];
+    final medium = workMediumOf([subjectCategory ?? '']) ??
+        workMediumOf([if (source is String) source]) ??
+        workMediumOf([category]) ??
+        workMediumOf(tags);
+    if (medium == null &&
+        source is String &&
+        const {'street art', 'streetart'}.contains(normalWorkWord(source))) {
+      return ArtMarkerType.streetArt.name;
+    }
+    if (medium == null &&
+        [
+          subjectCategory,
+          if (source is String) source,
+          category,
+          ...tags,
+        ].any(isGenericPublicArt)) {
+      return ArtMarkerType.artwork.name;
+    }
+    return medium == null || medium.isEmpty ? type.name : medium;
+  }
+
+  static final _notWord = RegExp(r'[^a-z0-9]+');
+  static final _accents = RegExp(r'[\u0300-\u036f]');
+
+  static String normalWorkWord(String value) => value
+      .toLowerCase()
+      .replaceAll(_accents, '')
+      .replaceAll('š', 's')
+      .replaceAll('č', 'c')
+      .replaceAll('ž', 'z')
+      .replaceAll(_notWord, ' ')
+      .trim();
+
+  /// The one medium these words name, an empty text when they disagree, null
+  /// when none of them is a medium.
+  static String? workMediumOf(Iterable<String> values) {
+    final hits = values
+        .map((value) => markerWorkKinds[normalWorkWord(value)])
+        .whereType<String>()
+        .toSet();
+    if (hits.isEmpty) return null;
+    return hits.length == 1 ? hits.single : '';
+  }
 
   static bool isSculptureCategory(String? value) =>
       markerWorkKinds[value?.trim().toLowerCase()] == 'sculpture';
@@ -902,32 +959,6 @@ class ArtMarker {
         'eventEndsAt',
         'event_ends_at',
       ]);
-
-  /// `YYYY-MM-DD` (or a range) built from the marker's own schedule metadata.
-  ///
-  /// Used so an event/exhibition marker whose canonical entity has not been
-  /// hydrated (or no longer exists) can still show its date context.
-  String? get subjectDateRangeLabel =>
-      formatMarkerDateRange(subjectStartsAt, subjectEndsAt);
-
-  /// Formats a marker/subject date range using the app's compact map format.
-  static String? formatMarkerDateRange(DateTime? startsAt, DateTime? endsAt) {
-    String formatDate(DateTime value) {
-      final local = value.toLocal();
-      final month = local.month.toString().padLeft(2, '0');
-      final day = local.day.toString().padLeft(2, '0');
-      return '${local.year}-$month-$day';
-    }
-
-    if (startsAt == null && endsAt == null) return null;
-    if (startsAt != null && endsAt != null) {
-      final start = formatDate(startsAt);
-      final end = formatDate(endsAt);
-      if (start == end) return start;
-      return '$start -> $end';
-    }
-    return formatDate(startsAt ?? endsAt!);
-  }
 
   DateTime? _metadataDate(List<String> keys) {
     final raw = _metadataString(keys);

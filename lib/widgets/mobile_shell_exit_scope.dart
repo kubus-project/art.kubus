@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 
@@ -32,6 +33,11 @@ class _MobileShellExitScopeState extends State<MobileShellExitScope> {
 
   void _handleBlockedExit() {
     if (!mounted) return;
+    // Something open on this page (the Home search) closes first.
+    if (ModalRoute.of(context)?.willHandlePopInternally ?? false) {
+      Navigator.of(context).pop();
+      return;
+    }
 
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
@@ -57,8 +63,10 @@ class _MobileShellExitScopeState extends State<MobileShellExitScope> {
 
   @override
   Widget build(BuildContext context) {
+    // Only Android leaves the app on Back.
+    final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     return PopScope(
-      canPop: _allowExit,
+      canPop: !android || _allowExit,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
         _handleBlockedExit();

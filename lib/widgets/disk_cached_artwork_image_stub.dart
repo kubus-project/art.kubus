@@ -5,8 +5,14 @@ import 'inline_loading.dart';
 
 import '../utils/media_url_resolver.dart';
 import 'common/kubus_cached_image.dart';
+import 'common/kubus_stock_icon.dart';
 
 final Map<String, Future<void>> _prefetchInFlight = <String, Future<void>>{};
+
+/// Removes only temporary display images. Downloaded records and preferences stay.
+Future<void> clearTemporaryArtworkImages() async {
+  PaintingBinding.instance.imageCache.clear();
+}
 
 Future<void> prefetchDiskCachedArtworkImage(String url) {
   final normalized = MediaUrlResolver.resolveDisplayUrl(url);
@@ -78,7 +84,7 @@ class DiskCachedArtworkImage extends StatelessWidget {
         );
       },
       errorBuilder: (_, __, ___) => Center(
-        child: Icon(Icons.image_not_supported, color: errorColor),
+        child: KubusStockIcon(Icons.image_not_supported, color: errorColor),
       ),
       semanticLabel: semanticLabel,
       excludeFromSemantics: excludeFromSemantics,

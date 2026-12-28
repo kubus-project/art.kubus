@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:art_kubus/providers/wallet_provider.dart';
+import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/encrypted_wallet_backup_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
@@ -50,6 +51,8 @@ class _BackupEventFallbackWalletProvider extends WalletProvider {
     bool markBackedUp = true,
     bool syncBackend = true,
     int? expectedAuthEpoch,
+    AccountCacheScope? accountScope,
+    bool Function()? sessionStillValid,
   }) async {
     importedMnemonic = mnemonic;
     setCurrentWalletAddressForTesting(backupDefinition.walletAddress);

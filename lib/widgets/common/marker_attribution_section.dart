@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../models/art_marker.dart';
 import '../../models/artwork.dart';
 import '../../utils/artwork_media_resolver.dart';
+import 'kubus_stock_icon.dart';
 
 /// Attribution block rendered below a description: artwork artist, photo
 /// author/licence, and data source.
@@ -197,18 +198,18 @@ class MarkerAttributionSection extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, size: 14, color: scheme.onSurfaceVariant),
-              const SizedBox(width: 6),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: KubusStockIcon(icon,
+                    size: 16, color: scheme.onSurfaceVariant),
+              ),
+              const SizedBox(width: KubusSpace.s8),
               Expanded(
                 child: Text(
                   '$label: $value',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: KubusTypography.outfit(
-                    fontSize: 12,
-                    color: scheme.onSurfaceVariant,
-                    height: 1.3,
-                  ),
+                  style: KubusFamilyType.of(context).small,
                 ),
               ),
             ],
@@ -237,13 +238,7 @@ class MarkerAttributionSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: 10),
-        Divider(
-          height: 1,
-          thickness: 0.5,
-          color: scheme.outlineVariant.withValues(alpha: 0.6),
-        ),
-        const SizedBox(height: 6),
+        const SizedBox(height: KubusSpace.s8),
         ...rows,
       ],
     );

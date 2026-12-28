@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'inline_loading.dart';
@@ -9,12 +10,18 @@ import '../models/collab_member.dart';
 import '../models/user.dart';
 import '../providers/collab_provider.dart';
 import '../providers/profile_provider.dart';
+import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
 import '../services/user_service.dart';
 import '../utils/creator_display_format.dart';
 import '../utils/design_tokens.dart';
+import '../utils/kubus_family_tokens.dart';
 import '../utils/wallet_utils.dart';
 import '../utils/user_profile_navigation.dart';
+import 'common/kubus_account_watch.dart';
+import 'common/kubus_icon.dart';
+import 'creator/flat/creator_fields.dart';
+import 'creator/flat/creator_list_row.dart';
 import 'identity/kubus_identity_avatar.dart';
 import 'glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
@@ -30,6 +37,7 @@ class CollaborationPanel extends StatefulWidget {
   /// Inside a section that already names it (a creator management rail):
   /// no card and no own title, only the refresh control and the content.
   final bool embedded;
+  final void Function(Route<dynamic>?)? onOwnedRouteOpened;
 
   const CollaborationPanel({
     super.key,
@@ -37,6 +45,7 @@ class CollaborationPanel extends StatefulWidget {
     required this.entityId,
     this.myRole,
     this.embedded = false,
+    this.onOwnedRouteOpened,
   });
 
   @override
@@ -53,7 +62,14 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
   String _lastResolvedWalletsSignature = '';
   List<String> _pendingResolveWallets = const <String>[];
   bool _pendingResolveForceRefresh = false;
+  int _pendingResolveReadGeneration = 0;
   int _requestSeq = 0;
+  int _memberReadSeq = 0;
+  String _memberReadAccountKey = '';
+  bool _membersLoading = true;
+  bool _membersReadSettled = false;
+  bool _membersReadSucceeded = false;
+  bool _membersLoadFailed = false;
 
   bool _loadingSuggestions = false;
   List<_ProfileSuggestion> _suggestions = <_ProfileSuggestion>[];
@@ -66,36 +82,146 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
   @override
   void initState() {
     super.initState();
+    _memberReadAccountKey = AccountIdentity.accountKey;
+    AccountIdentity.addListener(_handleAccountIdentityChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _loadMembers();
+      unawaited(_loadMembers());
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant CollaborationPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.entityType != widget.entityType ||
+        oldWidget.entityId != widget.entityId ||
+        _memberReadAccountKey != AccountIdentity.accountKey) {
+      _resetForReadScope(AccountIdentity.accountKey);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_loadMembers());
+      });
+    }
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
     _memberProfileResolveDebounce?.cancel();
+    AccountIdentity.removeListener(_handleAccountIdentityChanged);
+    _memberReadSeq++;
     _inviteController.dispose();
     super.dispose();
   }
 
   Future<void> _loadMembers() async {
+    if (!mounted) return;
+    final entityType = widget.entityType;
+    final entityId = widget.entityId;
+    final accountKey = AccountIdentity.accountKey;
+    if (accountKey.isEmpty) return;
+    _memberReadAccountKey = accountKey;
+    final readSeq = ++_memberReadSeq;
+    setState(() {
+      _membersLoading = true;
+      if (_membersReadSucceeded) _membersLoadFailed = false;
+    });
     final collab = context.read<CollabProvider>();
     try {
-      await collab.loadCollaborators(widget.entityType, widget.entityId);
-      if (!mounted) return;
-      final members =
-          collab.collaboratorsFor(widget.entityType, widget.entityId);
-      _queueMemberProfileResolution(members, forceRefresh: true);
+      final members = await collab.loadCollaborators(
+        entityType,
+        entityId,
+        showLoadingIndicator: false,
+      );
+      if (!_isCurrentMemberRead(readSeq, entityType, entityId, accountKey)) {
+        return;
+      }
+      setState(() {
+        _membersReadSettled = true;
+        _membersReadSucceeded = true;
+        _membersLoadFailed = false;
+      });
+      _queueMemberProfileResolution(
+        members,
+        forceRefresh: true,
+        readGeneration: readSeq,
+      );
     } catch (_) {
-      // provider handles error state
+      if (!_isCurrentMemberRead(readSeq, entityType, entityId, accountKey)) {
+        return;
+      }
+      setState(() {
+        _membersReadSettled = true;
+        _membersLoadFailed = true;
+      });
+    } finally {
+      if (_isCurrentMemberRead(readSeq, entityType, entityId, accountKey)) {
+        setState(() => _membersLoading = false);
+      }
     }
+  }
+
+  bool _isCurrentMemberRead(
+    int readSeq,
+    String entityType,
+    String entityId,
+    String accountKey,
+  ) =>
+      mounted &&
+      readSeq == _memberReadSeq &&
+      entityType == widget.entityType &&
+      entityId == widget.entityId &&
+      accountKey == _memberReadAccountKey &&
+      accountKey == AccountIdentity.accountKey;
+
+  void _resetForReadScope(String accountKey) {
+    _memberReadSeq++;
+    _memberReadAccountKey = accountKey;
+    _membersLoading = true;
+    _membersReadSettled = false;
+    _membersReadSucceeded = false;
+    _membersLoadFailed = false;
+    _requestSeq++;
+    _debounce?.cancel();
+    _memberProfileResolveDebounce?.cancel();
+    _lastResolvedWalletsSignature = '';
+    _pendingResolveWallets = const <String>[];
+    _pendingResolveForceRefresh = false;
+    _pendingResolveReadGeneration = 0;
+    _suggestions = <_ProfileSuggestion>[];
+    _loadingSuggestions = false;
+    _inviteController.clear();
+    _inviteRole = 'viewer';
+    _resolvedUsersByWallet.clear();
+  }
+
+  void _handleAccountChanged(BuildContext _, bool __) {
+    final accountKey = AccountIdentity.accountKey;
+    if (accountKey == _memberReadAccountKey) return;
+    _resetForReadScope(accountKey);
+    if (!mounted) return;
+    setState(() {});
+    unawaited(_loadMembers());
+  }
+
+  void _handleAccountIdentityChanged() {
+    final accountKey = AccountIdentity.accountKey;
+    if (accountKey == _memberReadAccountKey) return;
+    scheduleMicrotask(() {
+      if (!mounted ||
+          accountKey != AccountIdentity.accountKey ||
+          accountKey == _memberReadAccountKey) {
+        return;
+      }
+      _resetForReadScope(accountKey);
+      setState(() {});
+      unawaited(_loadMembers());
+    });
   }
 
   void _queueMemberProfileResolution(
     List<CollabMember> members, {
     required bool forceRefresh,
+    required int readGeneration,
   }) {
     if (members.isEmpty) return;
 
@@ -115,6 +241,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     _lastResolvedWalletsSignature = signature;
     _pendingResolveWallets = wallets;
     _pendingResolveForceRefresh = forceRefresh;
+    _pendingResolveReadGeneration = readGeneration;
 
     if (_memberProfileResolutionQueued) return;
     _memberProfileResolutionQueued = true;
@@ -123,11 +250,14 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
       if (!mounted) return;
       final pending = _pendingResolveWallets;
       final pendingForceRefresh = _pendingResolveForceRefresh;
+      final pendingGeneration = _pendingResolveReadGeneration;
       _pendingResolveWallets = const <String>[];
       _pendingResolveForceRefresh = false;
+      _pendingResolveReadGeneration = 0;
       _scheduleWalletProfileResolution(
         pending,
         forceRefresh: pendingForceRefresh,
+        readGeneration: pendingGeneration,
       );
     });
   }
@@ -135,6 +265,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
   void _scheduleWalletProfileResolution(
     List<String> wallets, {
     required bool forceRefresh,
+    required int readGeneration,
   }) {
     if (wallets.isEmpty) return;
     if (_memberProfileResolutionInFlight) {
@@ -142,6 +273,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
       // Store the latest requested wallets and retry once the current call settles.
       _pendingResolveWallets = wallets;
       _pendingResolveForceRefresh = _pendingResolveForceRefresh || forceRefresh;
+      _pendingResolveReadGeneration = readGeneration;
       return;
     }
 
@@ -149,13 +281,19 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     _memberProfileResolveDebounce =
         Timer(const Duration(milliseconds: 120), () {
       if (!mounted) return;
-      unawaited(_resolveMemberProfiles(wallets, forceRefresh: forceRefresh));
+      if (readGeneration != _memberReadSeq) return;
+      unawaited(_resolveMemberProfiles(
+        wallets,
+        forceRefresh: forceRefresh,
+        readGeneration: readGeneration,
+      ));
     });
   }
 
   Future<void> _resolveMemberProfiles(
     List<String> wallets, {
     required bool forceRefresh,
+    required int readGeneration,
   }) async {
     if (wallets.isEmpty) return;
     if (_memberProfileResolutionInFlight) return;
@@ -169,7 +307,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
         forceRefresh: forceRefresh,
         batchFirstThreshold: 2,
       );
-      if (!mounted) return;
+      if (!mounted || readGeneration != _memberReadSeq) return;
       setState(() {
         for (final u in users) {
           final key = WalletUtils.canonical(u.id);
@@ -185,8 +323,13 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
         if (pending.isNotEmpty) {
           scheduleWallets = pending;
           scheduleForceRefresh = _pendingResolveForceRefresh;
+          final scheduleGeneration = _pendingResolveReadGeneration;
           _pendingResolveWallets = const <String>[];
           _pendingResolveForceRefresh = false;
+          _pendingResolveReadGeneration = 0;
+          if (scheduleGeneration != _memberReadSeq) {
+            scheduleWallets = const <String>[];
+          }
         }
       }
     }
@@ -196,7 +339,13 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     _scheduleWalletProfileResolution(
       scheduleWallets,
       forceRefresh: scheduleForceRefresh,
+      readGeneration: _memberReadSeq,
     );
+  }
+
+  (bool, String?) _accountSession() {
+    final profile = context.read<ProfileProvider>();
+    return (profile.isSignedIn == true, profile.currentUser?.id);
   }
 
   int? _rank(String? role) {
@@ -213,6 +362,42 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
       'creator': 5,
     };
     return ranks[r];
+  }
+
+  Widget _failedMembersRead(
+    AppLocalizations l10n, {
+    required bool retrying,
+  }) {
+    final style = KubusFamilyType.of(context)
+        .small
+        .copyWith(fontSize: 15, height: 21 / 15, letterSpacing: 0);
+    // Retry stands beside its sentence, and under it only where there is no
+    // room for both.
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: KubusSpace.s13,
+      children: [
+        Text(l10n.stateReadFailedTitle, style: style),
+        if (retrying)
+          const SizedBox(
+            width: KubusSizes.trailingChevron + KubusSpacing.xxs,
+            height: KubusSizes.trailingChevron + KubusSpacing.xxs,
+            child: InlineLoading(tileSize: 4),
+          )
+        else
+          TextButton(
+            onPressed: () => unawaited(_loadMembers()),
+            style: TextButton.styleFrom(
+              alignment: AlignmentDirectional.centerStart,
+              foregroundColor: KubusFamilyColors.of(context).active,
+              minimumSize: const Size(48, 48),
+              padding: EdgeInsets.zero,
+              textStyle: style.copyWith(decoration: TextDecoration.underline),
+            ),
+            child: Text(l10n.commonRetry),
+          ),
+      ],
+    );
   }
 
   String? _resolveMyRole(
@@ -370,6 +555,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
   }
 
   Future<void> _sendInvite() async {
+    final session = _accountSession();
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final scheme = Theme.of(context).colorScheme;
@@ -428,7 +614,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
         invitedIdentifier: identifier,
         role: _canAssignRole(myRole, _inviteRole) ? _inviteRole : 'viewer',
       );
-      if (!mounted) return;
+      if (!mounted || session != _accountSession()) return;
       setState(() {
         _inviteController.clear();
         _suggestions = <_ProfileSuggestion>[];
@@ -441,6 +627,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
         ),
       );
     } catch (_) {
+      if (!mounted || session != _accountSession()) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(l10n.collabPanelInviteFailed),
@@ -451,6 +638,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
   }
 
   Future<void> _updateMemberRole(CollabMember member, String newRole) async {
+    final session = _accountSession();
     final l10n = AppLocalizations.of(context)!;
     final collab = context.read<CollabProvider>();
     final profile = context.read<ProfileProvider>();
@@ -471,16 +659,18 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
         memberUserId: member.userId,
         role: newRole,
       );
-      if (!mounted) return;
+      if (!mounted || session != _accountSession()) return;
       messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.collabPanelRoleUpdated)));
     } catch (_) {
+      if (!mounted || session != _accountSession()) return;
       messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.collabPanelRoleUpdateFailed)));
     }
   }
 
   Future<void> _removeMember(CollabMember member) async {
+    final session = _accountSession();
     final l10n = AppLocalizations.of(context)!;
     final collab = context.read<CollabProvider>();
     final profile = context.read<ProfileProvider>();
@@ -490,24 +680,29 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     if (!_canManageMembers(myRole)) return;
 
     final messenger = ScaffoldMessenger.of(context);
+    final displayName = (member.user?.displayName ?? '').trim();
+    final username = (member.user?.username ?? '').trim();
+    final name = displayName.isNotEmpty ? displayName : username;
 
     final ok = await showKubusDialog<bool>(
       context: context,
       builder: (ctx) {
+        widget.onOwnedRouteOpened?.call(ModalRoute.of(ctx));
         final l10n = AppLocalizations.of(ctx)!;
         return KubusAlertDialog(
           size: KubusDialogSize.compact,
           title: Text(l10n.collabPanelRemoveConfirmTitle),
-          content: Text(l10n.collabPanelRemoveConfirmBody(
-            member.user?.displayName ??
-                member.user?.username ??
-                l10n.collabPanelGenericUser,
-          )),
+          content: Text(
+            name.isEmpty
+                ? l10n.workRemoveUnnamed
+                : l10n.collabPanelRemoveConfirmBody(name),
+          ),
           actions: [
             TextButton(
                 onPressed: () => Navigator.of(ctx).pop(false),
                 child: Text(l10n.commonCancel)),
             ElevatedButton(
+                style: kubusDestructiveStyle(ctx),
                 onPressed: () => Navigator.of(ctx).pop(true),
                 child: Text(l10n.commonRemove)),
           ],
@@ -515,7 +710,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
       },
     );
 
-    if (ok != true) return;
+    if (ok != true || !mounted || session != _accountSession()) return;
 
     try {
       await collab.removeCollaborator(
@@ -523,9 +718,11 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
         entityId: widget.entityId,
         memberUserId: member.userId,
       );
+      if (!mounted || session != _accountSession()) return;
       messenger
           .showKubusSnackBar(SnackBar(content: Text(l10n.collabPanelRemoved)));
     } catch (_) {
+      if (!mounted || session != _accountSession()) return;
       messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.collabPanelRemoveFailed)));
     }
@@ -533,29 +730,40 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
 
   @override
   Widget build(BuildContext context) {
+    Widget watchAccount(Widget child) => KubusAccountWatch(
+          onChanged: _handleAccountChanged,
+          child: child,
+        );
+
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final profile = context.watch<ProfileProvider>();
     if (profile.isSignedIn != true) {
       // Hide collaboration UI when the user is not authenticated.
-      return const SizedBox.shrink();
+      return watchAccount(const SizedBox.shrink());
     }
 
     final collab = context.watch<CollabProvider>();
+    if (!_membersReadSettled) {
+      return watchAccount(const InlineLoading(height: 2));
+    }
+    if (!_membersReadSucceeded) {
+      return watchAccount(_failedMembersRead(l10n, retrying: _membersLoading));
+    }
     final members = collab.collaboratorsFor(widget.entityType, widget.entityId);
     final viewerWallet = (profile.currentUser?.walletAddress ?? '').trim();
     final myRole = _resolveMyRole(widget.myRole, members, viewerWallet);
     final canManageMembers = _canManageMembers(myRole);
 
     // Keep member identities fresh (e.g. username/displayName changes).
-    _queueMemberProfileResolution(members, forceRefresh: false);
-
-    final emptyText = Text(
-      l10n.collabPanelNoCollaborators,
-      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: scheme.onSurface.withValues(alpha: 0.65),
-          ),
+    _queueMemberProfileResolution(
+      members,
+      forceRefresh: false,
+      readGeneration: _memberReadSeq,
     );
+
+    final type = KubusFamilyType.of(context);
+    final emptyText = Text(l10n.collabPanelNoCollaborators, style: type.small);
     // Embedded, the enclosing section names the panel, so the refresh
     // control shares a line with the membership status instead of a title.
     final content = Column(
@@ -565,46 +773,36 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
           children: [
             Expanded(
               child: widget.embedded
-                  ? (members.isEmpty ? emptyText : const SizedBox.shrink())
+                  ? (members.isEmpty && !_membersLoadFailed
+                      ? emptyText
+                      : const SizedBox.shrink())
                   : Text(
                       l10n.collectionSettingsCollaboration,
-                      style: KubusTextStyles.detailSectionTitle.copyWith(
-                        color: scheme.onSurface,
-                      ),
+                      style: type.subheading,
                     ),
             ),
-            if (collab.isLoading)
+            if (_membersLoading || collab.isLoading)
               SizedBox(
                 width: KubusSizes.trailingChevron + KubusSpacing.xxs,
                 height: KubusSizes.trailingChevron + KubusSpacing.xxs,
                 child: InlineLoading(tileSize: 4, color: scheme.primary),
               )
-            else
+            else if (!_membersLoadFailed)
               IconButton(
                 tooltip: AppLocalizations.of(context)!.commonRefresh,
                 onPressed: _loadMembers,
-                icon: Icon(
-                  Icons.refresh,
-                  color: scheme.onSurface.withValues(alpha: 0.75),
+                icon: KubusIcon(
+                  KubusGlyph.refresh,
+                  color: KubusFamilyColors.of(context).ink,
                 ),
               ),
           ],
         ),
-        if ((collab.error ?? '').isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
-            child: Text(
-              l10n.collabPanelLoadFailed,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.error,
-                  ),
-            ),
-          ),
-        if (canManageMembers) ...[
-          _buildInviteSection(scheme, myRole: myRole),
+        if (_membersReadSucceeded && canManageMembers) ...[
+          _buildInviteSection(myRole: myRole),
           const SizedBox(height: KubusSpacing.sm + KubusSpacing.xs),
         ],
-        if (members.isEmpty)
+        if (members.isEmpty && !_membersLoadFailed)
           widget.embedded
               ? const SizedBox.shrink()
               : Padding(
@@ -617,235 +815,120 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
             children: members
                 .map((m) => _buildMemberRow(
                       m,
-                      scheme,
                       canManageMembers: canManageMembers,
                       myRole: myRole,
                     ))
                 .toList(growable: false),
           ),
+        if (_membersLoadFailed) ...[
+          const SizedBox(height: KubusSpace.s8),
+          _failedMembersRead(l10n, retrying: _membersLoading),
+        ],
       ],
     );
 
-    if (widget.embedded) return content;
-    return LiquidGlassCard(
-      padding: const EdgeInsets.all(KubusSpacing.md),
-      margin: EdgeInsets.zero,
-      borderRadius: BorderRadius.circular(KubusRadius.lg),
-      showBorder: true,
-      child: content,
-    );
+    return watchAccount(content);
   }
 
-  Widget _buildInviteSection(ColorScheme scheme, {required String? myRole}) {
+  Widget _buildInviteSection({required String? myRole}) {
     final l10n = AppLocalizations.of(context)!;
     final canPickRole = _canManageMembers(myRole);
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          l10n.collabPanelInviteTitle,
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: scheme.onSurface,
-              ),
+        Text(l10n.collabPanelInviteHint,
+            style: KubusFamilyType.of(context).small),
+        const SizedBox(height: KubusSpace.s13),
+        CreatorTextBox(
+          label: l10n.collabPanelUsernameOrEmailHint,
+          controller: _inviteController,
+          suffix: _inviteController.text.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: l10n.commonClear,
+                  onPressed: () => setState(() {
+                    _inviteController.clear();
+                    _suggestions = <_ProfileSuggestion>[];
+                  }),
+                  icon: const KubusIcon(KubusGlyph.close),
+                ),
+          onChanged: (v) {
+            setState(() {});
+            unawaited(_onInviteChanged(v));
+          },
         ),
-        const SizedBox(height: KubusSpacing.sm),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                children: [
-                  TextField(
-                    controller: _inviteController,
-                    decoration: InputDecoration(
-                      hintText: l10n.collabPanelUsernameOrEmailHint,
-                      prefixIcon: const Icon(Icons.person_add_alt_1),
-                      suffixIcon: _loadingSuggestions
-                          ? Padding(
-                              padding: const EdgeInsets.all(
-                                KubusSpacing.sm + KubusSpacing.xs,
-                              ),
-                              child: SizedBox(
-                                width: KubusSizes.trailingChevron -
-                                    KubusSpacing.xxs,
-                                height: KubusSizes.trailingChevron -
-                                    KubusSpacing.xxs,
-                                child: InlineLoading(
-                                    tileSize: 4, color: scheme.primary),
-                              ),
-                            )
-                          : (_inviteController.text.isNotEmpty
-                              ? IconButton(
-                                  tooltip: l10n.commonClear,
-                                  onPressed: () {
-                                    setState(() {
-                                      _inviteController.clear();
-                                      _suggestions = <_ProfileSuggestion>[];
-                                    });
-                                  },
-                                  icon: const Icon(Icons.clear),
-                                )
-                              : null),
-                      filled: true,
-                      fillColor: scheme.surfaceContainerHighest
-                          .withValues(alpha: 0.35),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(
-                          KubusRadius.md + KubusSpacing.xxs,
-                        ),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                    onChanged: (v) {
-                      setState(() {});
-                      unawaited(_onInviteChanged(v));
-                    },
-                  ),
-                  if (_suggestions.isNotEmpty)
-                    Container(
-                      margin: const EdgeInsets.only(top: KubusSpacing.sm),
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHighest
-                            .withValues(alpha: 0.25),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                            color:
-                                scheme.outlineVariant.withValues(alpha: 0.6)),
-                      ),
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: _suggestions.length,
-                        separatorBuilder: (_, __) => Divider(
-                            height: 1,
-                            color:
-                                scheme.outlineVariant.withValues(alpha: 0.5)),
-                        itemBuilder: (ctx, i) {
-                          final s = _suggestions[i];
-                          final seed = s.username.isNotEmpty
-                              ? s.username
-                              : (s.displayName ?? 'user');
-                          return ListTile(
-                            dense: true,
-                            leading: KubusIdentityAvatar(
-                              avatarUrl: s.avatarUrl,
-                              wallet: seed,
-                              radius: 16,
-                              allowFabricatedFallback: true,
-                              enableProfileNavigation: false,
-                            ),
-                            title: Text(
-                              s.displayName ?? '@${s.username}',
-                              style:
-                                  Theme.of(ctx).textTheme.labelLarge?.copyWith(
-                                        color: scheme.onSurface,
-                                      ),
-                            ),
-                            subtitle: Text(
-                              '@${s.username}',
-                              style:
-                                  Theme.of(ctx).textTheme.labelMedium?.copyWith(
-                                        color: scheme.onSurface
-                                            .withValues(alpha: 0.65),
-                                      ),
-                            ),
-                            onTap: () {
-                              setState(() {
-                                _inviteController.text = s.username;
-                                _suggestions = <_ProfileSuggestion>[];
-                              });
-                            },
-                          );
-                        },
-                      ),
-                    ),
-                ],
+        if (_loadingSuggestions)
+          const Padding(
+            padding: EdgeInsets.only(top: KubusSpace.s8),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: SizedBox.square(
+                dimension: 18,
+                child: InlineLoading(tileSize: 4),
               ),
             ),
-            const SizedBox(width: 12),
-            SizedBox(
-              width: canPickRole ? 160 : 120,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (canPickRole)
-                    DropdownButtonFormField<String>(
-                      key: ValueKey<String>('inviteRole:$_inviteRole'),
-                      isExpanded: true,
-                      initialValue: _inviteRole,
-                      items: [
-                        DropdownMenuItem(
-                            value: 'viewer',
-                            child: Text(l10n.collabRoleViewer)),
-                        DropdownMenuItem(
-                            value: 'curator',
-                            child: Text(l10n.collabRoleCurator)),
-                        DropdownMenuItem(
-                            value: 'editor',
-                            child: Text(l10n.collabRoleEditor)),
-                        DropdownMenuItem(
-                            value: 'publisher',
-                            child: Text(l10n.collabRolePublisher)),
-                        DropdownMenuItem(
-                            value: 'admin', child: Text(l10n.collabRoleAdmin)),
-                      ],
-                      onChanged: (v) {
-                        if (v == null) return;
-                        if (!_canAssignRole(myRole, v)) return;
-                        setState(() => _inviteRole = v);
-                      },
-                      decoration: InputDecoration(
-                        labelText: l10n.collabRoleLabel,
-                        filled: true,
-                        fillColor: scheme.surfaceContainerHighest
-                            .withValues(alpha: 0.35),
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: BorderSide.none),
-                      ),
-                    ),
-                  if (canPickRole) const SizedBox(height: 10),
-                  ElevatedButton.icon(
-                    onPressed: () => unawaited(_sendInvite()),
-                    icon: const Icon(Icons.send),
-                    label: Text(AppLocalizations.of(context)!.commonSend),
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                          vertical: 14, horizontal: 14),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14)),
-                    ),
-                  ),
-                ],
-              ),
+          ),
+        for (final s in _suggestions)
+          CreatorListRow(
+            title: s.displayName ?? '@${s.username}',
+            meta: '@${s.username}',
+            thumb: KubusIdentityAvatar(
+              avatarUrl: s.avatarUrl,
+              wallet: s.username.isNotEmpty
+                  ? s.username
+                  : (s.displayName ?? 'user'),
+              radius: 27,
+              allowFabricatedFallback: true,
+              enableProfileNavigation: false,
             ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Text(
-          l10n.collabPanelInviteHint,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.6),
-              ),
+            onTap: () => setState(() {
+              _inviteController.text = s.username;
+              _suggestions = <_ProfileSuggestion>[];
+            }),
+          ),
+        if (canPickRole) ...[
+          const SizedBox(height: KubusSpace.s13),
+          CreatorChoice<String>(
+            label: l10n.collabRoleLabel,
+            options: [
+              for (final role in _assignableRoles) (role, _roleLabel(role)),
+            ],
+            selected: _inviteRole,
+            onSelected: (v) {
+              if (!_canAssignRole(myRole, v)) return;
+              setState(() => _inviteRole = v);
+            },
+          ),
+        ],
+        const SizedBox(height: KubusSpace.s13),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: CreatorButton(
+            label: l10n.commonSend,
+            filled: false,
+            onPressed: () => unawaited(_sendInvite()),
+          ),
         ),
       ],
     );
   }
 
   Widget _buildMemberRow(
-    CollabMember member,
-    ColorScheme scheme, {
+    CollabMember member, {
     required bool canManageMembers,
     required String? myRole,
   }) {
     final l10n = AppLocalizations.of(context)!;
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    final currentRole = member.role.trim().toLowerCase();
     final user = member.user;
     final wallet = WalletUtils.canonical(user?.walletAddress ?? member.userId);
     final resolved = wallet.isNotEmpty ? _resolvedUsersByWallet[wallet] : null;
 
     final formatted = CreatorDisplayFormat.format(
-      fallbackLabel: 'Collaborator',
+      fallbackLabel: l10n.workCollaborator,
       displayName: resolved?.name ?? user?.displayName,
       username: resolved?.username ?? user?.username,
       wallet: wallet,
@@ -868,129 +951,179 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
         ? (title.startsWith('@') ? title.substring(1) : null)
         : subtitle.substring(1);
 
-    return LiquidGlassPanel(
-      margin: const EdgeInsets.only(bottom: KubusSpacing.sm),
-      padding: const EdgeInsets.all(KubusSpacing.sm + KubusSpacing.xs),
-      borderRadius: BorderRadius.circular(KubusRadius.lg),
-      blurSigma: KubusGlassEffects.blurSigmaLight,
-      showBorder: true,
-      backgroundColor: scheme.surfaceContainerHighest.withValues(alpha: 0.16),
-      child: Row(
-        children: [
-          Expanded(
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(KubusRadius.md),
-                onTap: canOpenProfile
-                    ? () => unawaited(
-                          UserProfileNavigation.open(
-                            context,
-                            userId: navUserId,
-                            username: navUsername,
-                          ),
-                        )
-                    : null,
-                child: Row(
+    const roleWidth = 150.0;
+    const radius = KubusSizes.sidebarActionIcon - KubusSpacing.xxs;
+    const removeSize = kMinInteractiveDimension;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: KubusSpace.s8),
+      child: LayoutBuilder(builder: (context, constraints) {
+        // Where the controls would leave the name no room, they stand on a
+        // line of their own under it.
+        final narrow = canManageMembers &&
+            (constraints.maxWidth < 380 ||
+                constraints.maxWidth -
+                        2 * radius -
+                        2 * KubusSpace.s13 -
+                        roleWidth -
+                        removeSize <
+                    120);
+        // On its own line the role box grows with the text, and gives up the
+        // indent under the avatar before a role is cut.
+        final boxWidth = narrow
+            ? MediaQuery.textScalerOf(context).scale(roleWidth)
+            : roleWidth;
+        final indent = 2 * radius + KubusSpace.s13 + boxWidth + removeSize <=
+                constraints.maxWidth
+            ? 2 * radius + KubusSpace.s13
+            : 0.0;
+        final identity = InkWell(
+          onTap: canOpenProfile
+              ? () => unawaited(
+                    UserProfileNavigation.open(
+                      context,
+                      userId: navUserId,
+                      username: navUsername,
+                    ),
+                  )
+              : null,
+          child: Row(
+            children: [
+              KubusIdentityAvatar(
+                avatarUrl: avatarUrl,
+                wallet: seed,
+                radius: radius,
+                allowFabricatedFallback: true,
+                enableProfileNavigation: false,
+              ),
+              const SizedBox(width: KubusSpace.s13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    KubusIdentityAvatar(
-                      avatarUrl: avatarUrl,
-                      wallet: seed,
-                      radius: KubusSizes.sidebarActionIcon - KubusSpacing.xxs,
-                      allowFabricatedFallback: true,
-                      enableProfileNavigation: false,
+                    Text(
+                      title,
+                      style: type.rowTitle,
+                      maxLines: narrow ? 3 : 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(width: KubusSpacing.sm + KubusSpacing.xs),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelLarge
-                                ?.copyWith(
-                                  color: scheme.onSurface,
-                                ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (subtitle != null)
-                            Text(
-                              subtitle,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelMedium
-                                  ?.copyWith(
-                                    color: scheme.onSurface
-                                        .withValues(alpha: 0.65),
-                                  ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                        ],
+                    if (subtitle != null)
+                      Text(
+                        subtitle,
+                        style: type.small,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ),
                   ],
                 ),
               ),
-            ),
+            ],
           ),
-          const SizedBox(width: KubusSpacing.sm + KubusSpacing.xs),
-          if (canManageMembers)
-            SizedBox(
-              width: 150,
-              child: DropdownButtonFormField<String>(
-                key: ValueKey<String>(
-                    'memberRole:${member.userId}:${member.role}'),
-                initialValue: member.role,
-                items: [
-                  DropdownMenuItem(
-                      value: 'viewer', child: Text(l10n.collabRoleViewer)),
-                  DropdownMenuItem(
-                      value: 'curator', child: Text(l10n.collabRoleCurator)),
-                  DropdownMenuItem(
-                      value: 'editor', child: Text(l10n.collabRoleEditor)),
-                  DropdownMenuItem(
-                      value: 'publisher',
-                      child: Text(l10n.collabRolePublisher)),
-                  DropdownMenuItem(
-                      value: 'admin', child: Text(l10n.collabRoleAdmin)),
-                ],
-                onChanged: (v) {
-                  if (v == null) return;
-                  unawaited(_updateMemberRole(member, v));
-                },
-                decoration: InputDecoration(
-                  labelText: AppLocalizations.of(context)!.collabRoleLabel,
-                  filled: true,
-                  fillColor: scheme.surface.withValues(alpha: 0.2),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(KubusRadius.md),
-                    borderSide: BorderSide.none,
+        );
+        final role = !canManageMembers
+            ? null
+            : SizedBox(
+                width: boxWidth,
+                child: Semantics(
+                  label: l10n.collabRoleLabel,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border.all(color: colors.ink, width: 2),
+                    ),
+                    child: Padding(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: KubusSpace.s8),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          key: ValueKey<String>('memberRole:${member.userId}'),
+                          // Closed, the menu keeps to its box and a long role ends
+                          // in an ellipsis. Opened, it grows with the text size so
+                          // that every role can be read in full.
+                          isExpanded: true,
+                          icon: const KubusIcon(KubusGlyph.chevron, size: 18),
+                          menuWidth: math.min(
+                            MediaQuery.textScalerOf(context).scale(150),
+                            MediaQuery.sizeOf(context).width -
+                                2 * KubusSpacing.md,
+                          ),
+                          style: type.body,
+                          dropdownColor: colors.ground,
+                          borderRadius: BorderRadius.zero,
+                          // A role this list does not offer is named, never
+                          // blank.
+                          value: _assignableRoles.contains(currentRole)
+                              ? currentRole
+                              : null,
+                          hint: _closedRole(member.role),
+                          selectedItemBuilder: (_) => [
+                            for (final role in _assignableRoles)
+                              _closedRole(role),
+                          ],
+                          items: [
+                            for (final role in _assignableRoles)
+                              DropdownMenuItem(
+                                  value: role, child: Text(_roleLabel(role))),
+                          ],
+                          onChanged: (v) {
+                            if (v == null || v == currentRole) return;
+                            unawaited(_updateMemberRole(member, v));
+                          },
+                        ),
+                      ),
+                    ),
                   ),
                 ),
+              );
+        final remove = !canManageMembers
+            ? null
+            : SizedBox.square(
+                dimension: removeSize,
+                child: IconButton(
+                  tooltip: l10n.commonRemove,
+                  onPressed: () => unawaited(_removeMember(member)),
+                  icon: KubusIcon(KubusGlyph.close, color: colors.ink),
+                ),
+              );
+        if (narrow) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              identity,
+              const SizedBox(height: KubusSpace.s8),
+              Padding(
+                padding: EdgeInsetsDirectional.only(start: indent),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [Flexible(child: role!), remove!],
+                ),
               ),
-            )
-          else
-            Text(
-              _roleLabel(member.role),
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.75),
-                  ),
-            ),
-          if (canManageMembers)
-            IconButton(
-              tooltip: AppLocalizations.of(context)!.commonRemove,
-              onPressed: () => unawaited(_removeMember(member)),
-              icon: Icon(
-                Icons.person_remove,
-                color: scheme.onSurface.withValues(alpha: 0.75),
-              ),
-            ),
-        ],
-      ),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: identity),
+            const SizedBox(width: KubusSpace.s13),
+            role ?? Text(_roleLabel(member.role), style: type.small),
+            if (remove != null) remove,
+          ],
+        );
+      }),
     );
   }
+
+  static const List<String> _assignableRoles = <String>[
+    'viewer',
+    'curator',
+    'editor',
+    'publisher',
+    'admin',
+  ];
+
+  Widget _closedRole(String role) => Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(_roleLabel(role),
+            maxLines: 1, overflow: TextOverflow.ellipsis),
+      );
 
   String _roleLabel(String raw) {
     final l10n = AppLocalizations.of(context)!;
@@ -1009,8 +1142,10 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
       case 'curator':
         return l10n.collabRoleCurator;
       case 'viewer':
-      default:
         return l10n.collabRoleViewer;
+      default:
+        // Never passed off as a role it is not.
+        return raw.trim();
     }
   }
 }

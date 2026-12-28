@@ -95,8 +95,14 @@
                    {
                        "path":  "/settings",
                        "group":  "finite",
-                       "classification":  "alias",
+                       "classification":  "interactive",
                        "testUrl":  "/settings"
+                   },
+                   {
+                       "path":  "/settings/security",
+                       "group":  "finite",
+                       "classification":  "interactive",
+                       "testUrl":  "/settings/security"
                    },
                    {
                        "path":  "/marketplace",
@@ -223,6 +229,12 @@
                        "group":  "finite",
                        "classification":  "interactive",
                        "testUrl":  "/messages?conversationId=contract-conversation"
+                   },
+                   {
+                       "path":  "/prepared-scan/*",
+                       "group":  "record",
+                       "classification":  "interactive",
+                       "testUrl":  "/prepared-scan/contract-scan"
                    }
                ]
 }

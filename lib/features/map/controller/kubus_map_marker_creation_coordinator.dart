@@ -148,7 +148,12 @@ class KubusMapMarkerCreationCoordinator {
     required KubusExhibitionRelationWriter linkExhibitionMarkers,
     required KubusExhibitionRelationWriter linkExhibitionArtworks,
     LatLng Function(LatLng position, double cameraZoom)? snapToVisibleGrid,
+    bool Function()? isAccountCurrent,
   }) async {
+    // Nothing more is written or shown once the person who started this has
+    // left: the next request would be signed by another account.
+    bool left() => !(isAccountCurrent?.call() ?? true);
+    const abandoned = KubusMapMarkerCreationOutcome.failure();
     Artwork? createdStreetArtArtwork;
     var markerPersistenceAttempted = false;
 
@@ -171,6 +176,7 @@ class KubusMapMarkerCreationCoordinator {
           return const KubusMapMarkerCreationOutcome.failure();
         }
       }
+      if (left()) return abandoned;
 
       final requestedPosition = form.positionOverride ?? position;
       final gridCell = GridUtils.gridCellForZoom(
@@ -221,6 +227,7 @@ class KubusMapMarkerCreationCoordinator {
           authoredBySelf: form.authoredBySelf,
         );
         linkedArtwork = createdStreetArtArtwork;
+        if (left()) return abandoned;
       }
 
       markerPersistenceAttempted = true;
@@ -290,6 +297,7 @@ class KubusMapMarkerCreationCoordinator {
       }
 
       final persistedStreetArtArtwork = createdStreetArtArtwork;
+      if (left()) return abandoned;
       // A persisted marker may already reference the artwork. From this point
       // onward, no local/provider failure may roll that artwork back.
       createdStreetArtArtwork = null;
@@ -312,7 +320,7 @@ class KubusMapMarkerCreationCoordinator {
             action: () => linkExhibitionMarkers(exhibitionId, [marker.id]),
           );
           final linkedArtworkId = (linkedArtwork?.id ?? '').trim();
-          if (linkedArtworkId.isNotEmpty) {
+          if (linkedArtworkId.isNotEmpty && !left()) {
             await _writeRelationBestEffort(
               label: 'exhibition artwork',
               action: () =>

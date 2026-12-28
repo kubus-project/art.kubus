@@ -2,10 +2,14 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
+import 'package:art_kubus/utils/kubus_color_roles.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_flat_link.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'common/kubus_flat_panel.dart';
+
+import 'common/kubus_icon.dart';
+import 'kubus_button.dart';
 
 class WalletCustodyStatusPanel extends StatelessWidget {
   const WalletCustodyStatusPanel({
@@ -14,173 +18,177 @@ class WalletCustodyStatusPanel extends StatelessWidget {
     this.onRestoreSigner,
     this.onConnectExternalWallet,
     this.compact = false,
+    this.hasOtherInkAction = false,
+    this.summary = false,
+    this.notice,
   });
 
   final WalletAuthoritySnapshot authority;
   final VoidCallback? onRestoreSigner;
   final VoidCallback? onConnectExternalWallet;
   final bool compact;
+  final bool hasOtherInkAction;
+
+  /// On the wallet's own page signing, the backup copy, the passkey and the
+  /// address are already said; only what is said nowhere else stays.
+  final bool summary;
+
+  /// What this session cannot do, between the rows and the explanation.
+  final Widget? notice;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    // Who is signed in, and how, is the profile provider's answer. The wallet
-    // authority describes the wallet only.
+    final type = KubusFamilyType.of(context);
+    final roles = KubusColorRoles.of(context);
+    // The profile provider owns who is signed in; wallet authority owns the
+    // wallet's signing and recovery facts.
     final account = context.watch<ProfileProvider>();
-    final isSignedIn = account.isSignedIn;
-    final stateColor = _stateColor(scheme, isSignedIn: isSignedIn);
+    final narrow = KubusGrid.of(context).isPhone;
+    final showRestoreAction =
+        authority.canRestoreFromEncryptedBackup && onRestoreSigner != null;
+    final showConnectAction =
+        !authority.canTransact && onConnectExternalWallet != null;
+    final useRestoreAsPrimary = showRestoreAction && !hasOtherInkAction;
+    final useConnectAsPrimary =
+        showConnectAction && !showRestoreAction && !hasOtherInkAction;
 
-    return KubusFlatPanel(
-      padding: EdgeInsets.all(compact ? KubusSpacing.md : KubusSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          // The state is said once, by the chip (icon + sentence). A state
-          // icon tile beside the title would repeat the same glyph.
-          Text(
-            l10n.walletSecurityStatusTitle,
-            style: KubusTextStyles.sectionTitle.copyWith(
-              color: scheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.sm),
-          // The state pill sits on its own line: it carries a full sentence
-          // ("Wallet access ready on this device") and must not be squeezed
-          // by the title beside it.
-          Align(
-            alignment: Alignment.centerLeft,
-            child: WalletStatusChip(
-              label: _stateLabel(l10n, isSignedIn: isSignedIn),
-              icon: _stateIcon(isSignedIn: isSignedIn),
-              color: stateColor,
-            ),
-          ),
-          SizedBox(height: compact ? KubusSpacing.md : KubusSpacing.lg),
-          Divider(
-            height: KubusSizes.hairline,
-            thickness: KubusSizes.hairline,
-            color: scheme.outline.withValues(alpha: 0.18),
-          ),
-          SizedBox(height: compact ? KubusSpacing.md : KubusSpacing.lg),
-          _WalletStatusRow(
-            icon: Icons.login_outlined,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (summary) ...<Widget>[
+          WalletStatusRow(
             label: l10n.walletSecuritySignInMethodLabel,
             value: _signInMethodLabel(l10n, account),
+            ruled: true,
           ),
-          _WalletStatusRow(
-            icon: Icons.account_balance_wallet_outlined,
-            label: l10n.walletSecurityWalletAddressLabel,
-            value: _walletAddressLabel(l10n),
-            monospaceValue: (authority.walletAddress ?? '').trim().isNotEmpty,
-          ),
-          _WalletStatusRow(
-            icon: Icons.draw_outlined,
-            label: l10n.walletSecuritySignerStatusLabel,
-            value: _signerStatusLabel(l10n),
-            valueColor: _signerValueColor(scheme),
-          ),
-          _WalletStatusRow(
-            icon: Icons.phone_iphone_outlined,
-            label: l10n.walletSecurityLocalSignerLabel,
-            value: _localSignerLabel(l10n),
-          ),
-          _WalletStatusRow(
-            icon: Icons.wallet_outlined,
+          WalletStatusRow(
             label: l10n.walletSecurityExternalWalletLabel,
             value: _externalWalletLabel(l10n),
+            ruled: true,
           ),
-          _WalletStatusRow(
-            icon: Icons.cloud_done_outlined,
+        ] else ...<Widget>[
+          WalletStatusRow(
+            label: l10n.walletSecurityStatusTitle,
+            value: _stateLabel(l10n, isSignedIn: account.isSignedIn),
+            narrow: narrow,
+          ),
+          WalletStatusRow(
+            label: l10n.walletSecuritySignInMethodLabel,
+            value: _signInMethodLabel(l10n, account),
+            narrow: narrow,
+          ),
+          WalletStatusRow(
+            label: l10n.walletSecurityWalletAddressLabel,
+            value: _walletAddressLabel(l10n),
+            narrow: narrow,
+          ),
+          WalletStatusRow(
+            label: l10n.walletSecuritySignerStatusLabel,
+            value: _signerStatusLabel(l10n),
+            valueColor: _signerValueColor(roles),
+            narrow: narrow,
+          ),
+          WalletStatusRow(
+            label: l10n.walletSecurityLocalSignerLabel,
+            value: _localSignerLabel(l10n),
+            narrow: narrow,
+          ),
+          WalletStatusRow(
+            label: l10n.walletSecurityExternalWalletLabel,
+            value: _externalWalletLabel(l10n),
+            narrow: narrow,
+          ),
+          WalletStatusRow(
             label: l10n.walletSecurityEncryptedBackupLabel,
             value: _encryptedBackupLabel(l10n),
+            narrow: narrow,
           ),
-          _WalletStatusRow(
-            icon: Icons.fingerprint,
+          WalletStatusRow(
             label: l10n.walletSecurityPasskeyLabel,
             value: authority.hasPasskeyProtection
                 ? l10n.walletSecurityConfigured
-                : l10n.walletSecurityNotConfigured,
+                : authority.encryptedBackupStatusKnown
+                    ? l10n.walletSecurityNotConfigured
+                    : l10n.walletSecurityUnknown,
+            narrow: narrow,
           ),
-          _WalletStatusRow(
-            icon: Icons.health_and_safety_outlined,
-            label: l10n.walletSecurityRecoveryNeededLabel,
-            value: authority.recoveryNeeded
-                ? l10n.walletSecurityRecoveryNeededValue
-                : l10n.walletSecurityRecoveryNotNeededValue,
-            valueColor: authority.recoveryNeeded ? scheme.error : null,
-            isLast: true,
-          ),
-          const SizedBox(height: KubusSpacing.md),
-          Text(
-            l10n.walletSecurityBackendBackupClarifier,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurface.withValues(alpha: 0.72),
-                  height: 1.35,
-                ),
-          ),
-          if (_showActions) ...<Widget>[
-            const SizedBox(height: KubusSpacing.md),
-            Wrap(
-              spacing: KubusSpacing.sm,
-              runSpacing: KubusSpacing.sm,
-              children: <Widget>[
-                if (authority.canRestoreFromEncryptedBackup &&
-                    onRestoreSigner != null)
-                  FilledButton.tonalIcon(
-                    onPressed: onRestoreSigner,
-                    icon: const Icon(Icons.login_outlined),
-                    label: Text(l10n.walletSecurityRestoreSignerAction),
+          if (authority.recoveryNeeded)
+            Padding(
+              padding: const EdgeInsets.only(bottom: KubusSpace.s13),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const KubusIcon(KubusGlyph.warning),
+                  const SizedBox(width: KubusSpace.s13),
+                  Expanded(
+                    child: Text(
+                      '${l10n.walletSessionStateRecoveryNeeded}.',
+                      style: type.body,
+                    ),
                   ),
-                if (!authority.canTransact && onConnectExternalWallet != null)
-                  OutlinedButton.icon(
-                    onPressed: onConnectExternalWallet,
-                    icon: const Icon(Icons.wallet_outlined),
-                    label: Text(l10n.walletSecurityConnectExternalAction),
-                  ),
-              ],
+                ],
+              ),
+            )
+          else
+            WalletStatusRow(
+              label: l10n.walletSecurityRecoveryNeededLabel,
+              value: l10n.walletSecurityRecoveryNotNeededValue,
+              narrow: narrow,
+              isLast: true,
             ),
-          ],
         ],
-      ),
+        SizedBox(height: compact && !summary ? KubusSpace.s13 : KubusSpace.s21),
+        if (notice != null) ...<Widget>[
+          notice!,
+          const SizedBox(height: KubusSpace.s21),
+        ],
+        Text(
+          l10n.walletSecurityBackendBackupClarifier,
+          style: type.body,
+        ),
+        if (_showActions) ...<Widget>[
+          const SizedBox(height: KubusSpace.s21),
+          Wrap(
+            spacing: KubusSpace.s13,
+            runSpacing: KubusSpace.s13,
+            children: <Widget>[
+              if (showRestoreAction)
+                if (useRestoreAsPrimary)
+                  KubusButton(
+                    form: true,
+                    onPressed: onRestoreSigner,
+                    label: l10n.walletSecurityRestoreSignerAction,
+                  )
+                else
+                  KubusFlatLink(
+                    onPressed: onRestoreSigner,
+                    label: l10n.walletSecurityRestoreSignerAction,
+                    padding: EdgeInsets.zero,
+                  ),
+              if (showConnectAction)
+                if (useConnectAsPrimary)
+                  KubusButton(
+                    form: true,
+                    onPressed: onConnectExternalWallet,
+                    label: l10n.walletSecurityConnectExternalAction,
+                  )
+                else
+                  KubusFlatLink(
+                    onPressed: onConnectExternalWallet,
+                    label: l10n.walletSecurityConnectExternalAction,
+                    padding: EdgeInsets.zero,
+                  ),
+            ],
+          ),
+        ],
+      ],
     );
   }
 
   bool get _showActions =>
       (authority.canRestoreFromEncryptedBackup && onRestoreSigner != null) ||
       (!authority.canTransact && onConnectExternalWallet != null);
-
-  Color _stateColor(ColorScheme scheme, {required bool isSignedIn}) {
-    switch (authority.state) {
-      case WalletAuthorityState.localSignerReady:
-      case WalletAuthorityState.externalWalletReady:
-        return scheme.tertiary;
-      case WalletAuthorityState.recoveryNeeded:
-        return scheme.error;
-      case WalletAuthorityState.encryptedBackupAvailableSignerMissing:
-      case WalletAuthorityState.walletReadOnly:
-        return scheme.primary;
-      case WalletAuthorityState.noWallet:
-        return isSignedIn ? scheme.secondary : scheme.outline;
-    }
-  }
-
-  IconData _stateIcon({required bool isSignedIn}) {
-    switch (authority.state) {
-      case WalletAuthorityState.localSignerReady:
-        return Icons.key_outlined;
-      case WalletAuthorityState.externalWalletReady:
-        return Icons.wallet_outlined;
-      case WalletAuthorityState.encryptedBackupAvailableSignerMissing:
-        return Icons.cloud_done_outlined;
-      case WalletAuthorityState.recoveryNeeded:
-        return Icons.warning_amber_rounded;
-      case WalletAuthorityState.walletReadOnly:
-        return Icons.visibility_outlined;
-      case WalletAuthorityState.noWallet:
-        return isSignedIn ? Icons.person_outline : Icons.logout_outlined;
-    }
-  }
 
   String _stateLabel(AppLocalizations l10n, {required bool isSignedIn}) {
     switch (authority.state) {
@@ -236,9 +244,9 @@ class WalletCustodyStatusPanel extends StatelessWidget {
   /// A walletless account has no wallet to sign for. That is a neutral state
   /// (#437), not an access failure: only a wallet identity without signing
   /// access is shown as an error.
-  Color? _signerValueColor(ColorScheme scheme) {
-    if (authority.canTransact) return scheme.tertiary;
-    return authority.hasWalletIdentity ? scheme.error : null;
+  Color? _signerValueColor(KubusColorRoles roles) {
+    if (authority.canTransact) return roles.positiveAction;
+    return authority.hasWalletIdentity ? roles.negativeAction : null;
   }
 
   String _localSignerLabel(AppLocalizations l10n) {
@@ -286,131 +294,107 @@ class WalletCustodyStatusPanel extends StatelessWidget {
   }
 }
 
-/// Full-width state banner for the wallet's custody state.
-///
-/// This carries a whole sentence ("Wallet access ready on this device"), so it
-/// stretches instead of shrink-wrapping — a pill that narrow would break the
-/// sentence into scraps.
-class WalletStatusChip extends StatelessWidget {
-  const WalletStatusChip({
+/// One fact about the wallet: its name and its value.
+class WalletStatusRow extends StatelessWidget {
+  const WalletStatusRow({
     super.key,
     required this.label,
-    required this.icon,
-    required this.color,
-  });
-
-  final String label;
-  final IconData icon;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      constraints: const BoxConstraints(minHeight: KubusSizes.chipMinHeight),
-      padding: const EdgeInsets.symmetric(
-        horizontal: KubusSpacing.sm,
-        vertical: KubusSpacing.sm,
-      ),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(KubusRadius.sm),
-        border: KubusBorders.accentTint(color),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Icon(icon, size: KubusHeaderMetrics.actionIcon, color: color),
-          const SizedBox(width: KubusSpacing.sm),
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: KubusTextStyles.detailLabel.copyWith(
-                color: scheme.onSurface,
-                fontWeight: FontWeight.w700,
-                height: 1.3,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _WalletStatusRow extends StatelessWidget {
-  const _WalletStatusRow({
-    required this.icon,
-    required this.label,
     required this.value,
+    this.narrow = false,
     this.valueColor,
-    this.monospaceValue = false,
     this.isLast = false,
+    this.ruled = false,
+    this.spoken,
+    this.trailing,
   });
 
-  final IconData icon;
   final String label;
   final String value;
+  final bool narrow;
   final Color? valueColor;
-
-  /// Addresses read as data, not prose — set for hash-like values.
-  final bool monospaceValue;
-
   final bool isLast;
+
+  /// A row of the page's own list, closed by its rule.
+  final bool ruled;
+
+  /// Said for the row when its value is shortened.
+  final String? spoken;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final valueStyle = monospaceValue
-        ? KubusTypography.mono(
-            fontSize: KubusChromeMetrics.navMetaLabel,
-            fontWeight: FontWeight.w600,
-            color: valueColor ?? scheme.onSurface,
-          )
-        : KubusTextStyles.detailLabel.copyWith(
-            color: valueColor ?? scheme.onSurface,
-            fontWeight: FontWeight.w700,
-            height: 1.3,
-          );
-
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: isLast ? KubusSpacing.none : KubusSpacing.sm,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final type = KubusFamilyType.of(context);
+    final valueStyle = type.body.copyWith(
+      color: valueColor ?? KubusFamilyColors.of(context).ink,
+      fontWeight: FontWeight.w700,
+    );
+    if (ruled) {
+      final facts = Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: <Widget>[
-          Icon(
-            icon,
-            size: KubusSizes.chipIcon,
-            color: scheme.onSurface.withValues(alpha: 0.52),
-          ),
-          const SizedBox(width: KubusSpacing.sm),
-          Expanded(
-            flex: 4,
-            child: Text(
-              label,
-              style: KubusTextStyles.detailCaption.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.66),
-              ),
-            ),
-          ),
-          const SizedBox(width: KubusSpacing.sm),
-          Expanded(
+          Flexible(flex: 3, child: Text(label, style: type.body)),
+          const SizedBox(width: KubusSpace.s13),
+          Flexible(
             flex: 5,
             child: Text(
               value,
               textAlign: TextAlign.end,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: valueStyle,
+              style: valueStyle.copyWith(fontSize: type.smallStrong.fontSize),
             ),
           ),
         ],
-      ),
+      );
+      return Container(
+        constraints: const BoxConstraints(minHeight: KubusSpace.s55),
+        padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: KubusColorRoles.of(context).rule),
+          ),
+        ),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: spoken == null
+                  ? facts
+                  : Semantics(
+                      label: spoken,
+                      excludeSemantics: true,
+                      child: facts,
+                    ),
+            ),
+            if (trailing != null) ...<Widget>[
+              trailing!,
+            ],
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding: EdgeInsets.only(bottom: isLast ? 0 : KubusSpace.s13),
+      child: narrow
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(label, style: type.body),
+                const SizedBox(height: KubusSpace.s8),
+                Text(value, style: valueStyle),
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: Text(label, style: type.body)),
+                const SizedBox(width: KubusSpace.s13),
+                Expanded(
+                  child: Text(
+                    value,
+                    textAlign: TextAlign.end,
+                    style: valueStyle,
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }

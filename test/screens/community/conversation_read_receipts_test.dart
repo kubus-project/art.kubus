@@ -1,3 +1,5 @@
+import 'dart:ui' show Rect;
+
 import 'package:art_kubus/models/message.dart';
 import 'package:art_kubus/screens/community/conversation_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,10 +14,11 @@ ChatMessage _message(
   String? senderUserId,
   String? senderWallet,
   bool readByCurrent = false,
+  String conversationId = 'conversation-1',
 }) {
   return ChatMessage.fromJson(<String, dynamic>{
     'id': id,
-    'conversation_id': 'conversation-1',
+    'conversation_id': conversationId,
     'sender_user_id': senderUserId,
     'sender_wallet': senderWallet,
     'message': 'hello',
@@ -65,5 +68,71 @@ void main() {
 
       expect(ids, <String>['theirs']);
     });
+  });
+
+  test('only rows intersecting the actual thread viewport are marked', () {
+    final visible = _message('visible', senderUserId: _other);
+    final partial = _message('partial', senderUserId: _other);
+    final above = _message('above', senderUserId: _other);
+    final below = _message('below', senderUserId: _other);
+    final staleConversation = _message(
+      'stale',
+      senderUserId: _other,
+      conversationId: 'earlier-conversation',
+    );
+
+    expect(
+      visibleReadReceiptCandidateIds(
+        <ChatMessage>[visible, partial, above, below, staleConversation],
+        messageRects: <String, Rect>{
+          'visible': const Rect.fromLTWH(20, 120, 80, 40),
+          'partial': const Rect.fromLTWH(20, 90, 80, 30),
+          'above': const Rect.fromLTWH(20, 60, 80, 30),
+          'below': const Rect.fromLTWH(20, 300, 80, 30),
+          'stale': const Rect.fromLTWH(20, 120, 80, 40),
+        },
+        viewportRect: const Rect.fromLTWH(10, 100, 200, 200),
+        conversationId: 'conversation-1',
+        activeConversationId: 'conversation-1',
+        routeIsVisible: true,
+        accountId: _me,
+        wallet: '',
+      ),
+      <String>['visible', 'partial'],
+    );
+  });
+
+  test('covered routes and earlier conversation selections mark nothing', () {
+    final message = _message('message', senderUserId: _other);
+    final rects = <String, Rect>{
+      'message': const Rect.fromLTWH(20, 120, 80, 40),
+    };
+
+    expect(
+      visibleReadReceiptCandidateIds(
+        <ChatMessage>[message],
+        messageRects: rects,
+        viewportRect: const Rect.fromLTWH(10, 100, 200, 200),
+        conversationId: 'conversation-1',
+        activeConversationId: 'conversation-1',
+        routeIsVisible: false,
+        accountId: _me,
+        wallet: '',
+      ),
+      isEmpty,
+    );
+    expect(
+      visibleReadReceiptCandidateIds(
+        <ChatMessage>[message],
+        messageRects: rects,
+        viewportRect: const Rect.fromLTWH(10, 100, 200, 200),
+        conversationId: 'conversation-1',
+        activeConversationId: 'conversation-2',
+        routeIsVisible: true,
+        accountId: _me,
+        wallet: '',
+      ),
+      isEmpty,
+    );
   });
 }

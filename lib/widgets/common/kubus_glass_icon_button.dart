@@ -7,6 +7,7 @@ import '../glass_components.dart';
 import '../map/kubus_map_glass_surface.dart';
 import 'kubus_badge.dart';
 import 'kubus_focus_ring.dart';
+import 'kubus_stock_icon.dart';
 
 /// Reusable glass icon button used across map UIs.
 class KubusGlassIconButton extends StatefulWidget {
@@ -161,7 +162,7 @@ class _KubusGlassIconButtonState extends State<KubusGlassIconButton> {
                               : Colors.transparent,
                         ),
                         child: Center(
-                          child: Icon(
+                          child: KubusStockIcon(
                             icon,
                             size: resolvedIconSize,
                             color: resolvedIconColor,
@@ -211,7 +212,7 @@ class _KubusGlassIconButtonState extends State<KubusGlassIconButton> {
                             borderRadius: radius,
                             isDark: isDark,
                             child: Center(
-                              child: Icon(
+                              child: KubusStockIcon(
                                 icon,
                                 size: resolvedIconSize,
                                 color: resolvedIconColor,

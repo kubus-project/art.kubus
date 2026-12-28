@@ -68,6 +68,15 @@ class _FakeMapLayersController implements MapLayersController {
   }
 
   @override
+  Future<void> addDecorativeSymbolLayer(
+    String sourceId,
+    String layerId,
+    ml.SymbolLayerProperties properties,
+  ) async {
+    _record('addDecorativeSymbolLayer:$sourceId:$layerId');
+  }
+
+  @override
   Future<void> addCircleLayer(
     String sourceId,
     String layerId,
@@ -458,6 +467,63 @@ void main() {
         contains(
           'setLayerVisibility:${ids.walkingLocationSymbolLayerId}:false',
         ),
+      );
+    });
+
+    test('gang presence uses the decorative noninteractive symbol path',
+        () async {
+      final controller = _FakeMapLayersController();
+      const ids = MapLayersIds(
+        markerSourceId: 'kubus_markers',
+        markerLayerId: 'kubus_marker_layer',
+        markerHitboxLayerId: 'kubus_marker_hitbox_layer',
+        markerHitboxImageId: 'kubus_hitbox_square_transparent',
+        markerDotLayerId: 'kubus_marker_dot_layer',
+        markerPulseLayerId: 'kubus_marker_pulse_layer',
+        cubeLayerId: 'kubus_marker_cubes_layer',
+        cubeIconLayerId: 'kubus_marker_cubes_icon_layer',
+        locationSourceId: 'kubus_user_location',
+        locationLayerId: 'kubus_user_location_layer',
+      );
+      final manager = MapLayersManager(
+        controller: controller,
+        ids: ids,
+        debugTracing: false,
+      );
+      manager.onNewStyle(styleEpoch: 1);
+      manager.updateThemeSpec(
+        const MapLayersThemeSpec(
+          locationFill: Colors.blue,
+          locationStroke: Colors.white,
+        ),
+      );
+      await manager.ensureInitialized(styleEpoch: 1);
+
+      await manager.syncGangPresence(
+        styleEpoch: 1,
+        featureCollection: <String, dynamic>{
+          'type': 'FeatureCollection',
+          'features': <Map<String, dynamic>>[],
+        },
+        images: <String, Uint8List>{
+          'kubus_gang_billy_sit': Uint8List.fromList(<int>[1, 2, 3]),
+        },
+        properties: ml.SymbolLayerProperties(),
+      );
+
+      expect(
+        controller.calls,
+        contains(
+          'addDecorativeSymbolLayer:${MapLayersManager.gangPresenceSourceId}:'
+          '${MapLayersManager.gangPresenceLayerId}',
+        ),
+      );
+      expect(
+        controller.calls,
+        isNot(contains(
+          'addSymbolLayer:${MapLayersManager.gangPresenceSourceId}:'
+          '${MapLayersManager.gangPresenceLayerId}',
+        )),
       );
     });
   });

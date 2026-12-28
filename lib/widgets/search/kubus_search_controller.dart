@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -11,6 +12,7 @@ import '../../providers/artwork_provider.dart';
 import '../../providers/community_hub_provider.dart';
 import '../../providers/institution_provider.dart';
 import '../../providers/navigation_provider.dart';
+import '../../services/account_identity.dart';
 import '../../services/search_service.dart';
 import 'kubus_search_config.dart';
 import 'kubus_search_result.dart';
@@ -56,6 +58,10 @@ class KubusSearchController extends ChangeNotifier {
   })  : _searchService = searchService ?? SearchService(),
         textController = textController ?? TextEditingController() {
     _ownsTextController = textController == null;
+    // Profile refreshes use ProfileProvider; only session identity changes
+    // should invalidate this account-scoped result state.
+    AccountIdentity.addListener(_handleAccountIdentityChanged);
+    AccountIdentity.addSessionStartListener(_handleAccountIdentityChanged);
   }
 
   final KubusSearchConfig config;
@@ -70,6 +76,11 @@ class KubusSearchController extends ChangeNotifier {
   int _requestToken = 0;
   bool _disposed = false;
   LayerLink? _activeFieldLink;
+  BuildContext? _latestContext;
+  // The query the shown results (or failure) answer, and what to ask with.
+  String? _answered;
+  SearchContextSnapshot? _snapshot;
+  InstitutionProvider? _programme;
 
   KubusSearchState _state = const KubusSearchState(
     query: '',
@@ -148,6 +159,53 @@ class KubusSearchController extends ChangeNotifier {
     );
   }
 
+  /// Places and events are not read at start for a guest: the first search
+  /// asks for them, and is not held up by them.
+  void _readProgramme(BuildContext context) {
+    final kinds = config.effectiveKinds;
+    if (_programme != null ||
+        !context.mounted ||
+        !(kinds.contains(KubusSearchResultKind.event) ||
+            kinds.contains(KubusSearchResultKind.institution))) {
+      return;
+    }
+    try {
+      final programme = _programme = context.read<InstitutionProvider>();
+      programme.addListener(_askForNewProgramme);
+      unawaited(programme.ensureLoaded());
+    } on ProviderNotFoundException {
+      return;
+    }
+  }
+
+  /// Asks the open query once more when places or events came in after it was
+  /// asked. A read still under way delivers its own answer first.
+  void _askForNewProgramme() {
+    final programme = _programme;
+    final asked = _snapshot;
+    final context = _latestContext;
+    final query = _state.query.trim();
+    if (_disposed ||
+        programme == null ||
+        programme.isLoading ||
+        asked == null ||
+        context == null ||
+        !context.mounted ||
+        _state.isFetching ||
+        !(config.scope == KubusSearchScope.home || _state.isOverlayVisible) ||
+        query.length < config.minChars) {
+      return;
+    }
+    if (listEquals([for (final e in asked.events) e.id],
+            [for (final e in programme.events) e.id]) &&
+        listEquals([for (final i in asked.institutions) i.id],
+            [for (final i in programme.institutions) i.id])) {
+      return;
+    }
+    final snapshot = _snapshot = _captureSnapshot(context);
+    unawaited(_fetchResults(snapshot, query, token: ++_requestToken));
+  }
+
   /// Width of the search field currently anchoring the results panel, so the
   /// panel can match it instead of running past the screen edge.
   double? get activeFieldWidth =>
@@ -181,6 +239,7 @@ class KubusSearchController extends ChangeNotifier {
       }
     }
     final shouldShow = _shouldShowOverlayFor(_state.query);
+    if (hasFocus && shouldShow) _askAgain();
 
     // If there are no focused fields and the overlay should not remain
     // visible, clear the anchor link to avoid keeping a stale LayerLink.
@@ -198,22 +257,47 @@ class KubusSearchController extends ChangeNotifier {
     }
   }
 
+  /// A search dismissed before its answer has no "nothing found" to show:
+  /// coming back to it asks again.
+  void _askAgain() {
+    final query = _state.query.trim();
+    final snapshot = _snapshot;
+    if (snapshot == null ||
+        query.length < config.minChars ||
+        query == _answered ||
+        _state.isFetching ||
+        (_debounce?.isActive ?? false)) {
+      return;
+    }
+    _setState(_state.copyWith(
+        isFetching: true,
+        failed: false,
+        isOverlayVisible: true,
+        results: const []));
+    unawaited(_fetchResults(snapshot, query, token: ++_requestToken));
+  }
+
   void onQueryChanged(BuildContext context, String value) {
+    _latestContext = context;
     final nextQuery = value;
     final trimmed = nextQuery.trim();
-    final snapshot = _captureSnapshot(context);
+    final snapshot = _snapshot = _captureSnapshot(context);
 
     _debounce?.cancel();
     _debounce = null;
 
+    // A row found for another query is never shown, or pressed, under this one.
+    final changed = trimmed != _state.query.trim();
+    final long = trimmed.length >= config.minChars;
+    // A failed read answered nothing: a space after it asks again.
+    if (changed || _state.failed) _answered = null;
     _setState(
       _state.copyWith(
         query: nextQuery,
         isOverlayVisible: _shouldShowOverlayFor(nextQuery),
         failed: false,
-        isFetching: trimmed.length >= config.minChars &&
-            (config.scope == KubusSearchScope.map || _state.isFetching),
-        results: trimmed.length >= config.minChars ? _state.results : const [],
+        isFetching: long && (_answered != trimmed || _state.isFetching),
+        results: long && !changed ? _state.results : const [],
       ),
     );
 
@@ -225,6 +309,7 @@ class KubusSearchController extends ChangeNotifier {
     final myToken = ++_requestToken;
     _debounce = Timer(config.debounceDuration, () {
       unawaited(_fetchResults(snapshot, trimmed, token: myToken));
+      _readProgramme(context);
     });
   }
 
@@ -242,6 +327,7 @@ class KubusSearchController extends ChangeNotifier {
     if (_focusedFieldLinks.isEmpty) {
       _activeFieldLink = null;
     }
+    if (clearResults) _answered = null;
 
     _setState(
       _state.copyWith(
@@ -271,6 +357,7 @@ class KubusSearchController extends ChangeNotifier {
     _requestToken += 1;
     textController.text = value;
     textController.selection = TextSelection.collapsed(offset: value.length);
+    if (value.trim() != _state.query.trim()) _answered = null;
 
     if (_focusedFieldLinks.isEmpty) {
       _activeFieldLink = null;
@@ -288,9 +375,13 @@ class KubusSearchController extends ChangeNotifier {
 
   void retry(BuildContext context) {
     if (_disposed || !_state.failed || _state.isFetching) return;
+    _latestContext = context;
     _debounce?.cancel();
-    unawaited(_fetchResults(_captureSnapshot(context), _state.query.trim(),
-        token: ++_requestToken));
+    // The failure answered nothing: dismissed now, focus asks once more.
+    _answered = null;
+    final snapshot = _snapshot = _captureSnapshot(context);
+    unawaited(
+        _fetchResults(snapshot, _state.query.trim(), token: ++_requestToken));
   }
 
   Future<void> _fetchResults(
@@ -309,6 +400,7 @@ class KubusSearchController extends ChangeNotifier {
         config: config,
       );
       if (_disposed || token != _requestToken) return;
+      _answered = trimmedQuery;
       _setState(
         _state.copyWith(
           isFetching: false,
@@ -318,6 +410,7 @@ class KubusSearchController extends ChangeNotifier {
       );
     } catch (error) {
       if (_disposed || token != _requestToken) return;
+      _answered = trimmedQuery;
       _setState(
         _state.copyWith(
           isFetching: false,
@@ -329,13 +422,53 @@ class KubusSearchController extends ChangeNotifier {
         ),
       );
     }
+    _askForNewProgramme();
+  }
+
+  void _handleAccountIdentityChanged() {
+    if (_disposed) return;
+    _debounce?.cancel();
+    _debounce = null;
+    final changeToken = ++_requestToken;
+    _snapshot = null;
+    _answered = null;
+
+    _setState(_state.copyWith(
+      isFetching: false,
+      failed: false,
+      results: const <KubusSearchResult>[],
+    ));
+
+    // Let every account-scoped provider finish its synchronous clear before
+    // the replacement snapshot is captured.
+    scheduleMicrotask(() {
+      if (_disposed || changeToken != _requestToken) return;
+      final query = _state.query.trim();
+      final searchIsOpen = config.scope == KubusSearchScope.home ||
+          hasFocusedField ||
+          _state.isOverlayVisible;
+      final context = _latestContext;
+      if (!searchIsOpen ||
+          query.length < config.minChars ||
+          context == null ||
+          !context.mounted) {
+        return;
+      }
+
+      final snapshot = _snapshot = _captureSnapshot(context);
+      unawaited(_fetchResults(snapshot, query, token: ++_requestToken));
+    });
   }
 
   @override
   void dispose() {
     _disposed = true;
+    _programme?.removeListener(_askForNewProgramme);
+    AccountIdentity.removeListener(_handleAccountIdentityChanged);
+    AccountIdentity.removeSessionStartListener(_handleAccountIdentityChanged);
     _debounce?.cancel();
     _requestToken += 1;
+    _latestContext = null;
     _focusedFieldLinks.clear();
     _activeFieldLink = null;
     if (_ownsTextController) {

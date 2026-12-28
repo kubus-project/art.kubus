@@ -62,19 +62,37 @@ void main() {
     final expression = MapMarkerStyleConfig.iconSizeExpression();
     expect(expression, contains(7.0));
     expect(expression, contains(11.0));
+    expect(expression, contains(17.0));
     expect(expression, contains(19.0));
-    expect(expression, contains(0.58));
-    expect(expression, contains(0.72));
-    expect(expression, contains(MapMarkerStyleConfig.stableCloseScale));
+    expect(_containsExpressionNumber(expression, 0.58), isTrue);
+    expect(_containsExpressionNumber(expression, 0.72), isTrue);
+    expect(
+      _containsExpressionNumber(
+        expression,
+        MapMarkerStyleConfig.maxInstitutionSymbolScale,
+      ),
+      isTrue,
+    );
+    expect(_containsExpressionNumber(expression, 3.375), isTrue);
     for (final pitched in [false, true]) {
-      double size(double zoom) =>
-          MapMarkerStyleConfig.symbolScale(zoom, pitched: pitched);
-      expect(size(19) / size(12), greaterThanOrEqualTo(2.0));
-      expect(size(18) / size(15), greaterThan(1.35));
-      expect(size(20), greaterThan(size(19)));
-      expect(size(24), lessThanOrEqualTo(2.0));
+      double building(double zoom) => MapMarkerStyleConfig.symbolScale(
+            zoom,
+            institution: true,
+            pitched: pitched,
+          );
+      double artwork(double zoom) => MapMarkerStyleConfig.symbolScale(
+            zoom,
+            pitched: pitched,
+          );
+      expect(building(19) / building(12), greaterThanOrEqualTo(2.0));
+      expect(building(18) / building(15), greaterThan(1.35));
+      expect(building(20), greaterThan(building(19)));
+      expect(building(24), lessThanOrEqualTo(7.5));
+      expect(artwork(24), lessThanOrEqualTo(3.4));
     }
     expect(expression[2], <Object>['zoom']);
+    expect(_evaluateIconSize(expression, 18, 'institution'), 5.0);
+    expect(_evaluateIconSize(expression, 18, 'artwork'), 2.25);
   });
 
   test('density rasterization preserves marker logical size', () {
@@ -86,9 +104,13 @@ void main() {
     final two = MapMarkerStyleConfig.iconSizeExpression(
       rasterPixelRatio: 2,
     );
-    for (var i = 4; i < one.length; i += 2) {
-      expect(two[i], closeTo((one[i] as num) / 2, 1e-12));
-      expect((two[i] as num) * 2, closeTo(one[i] as num, 1e-12));
+    for (final zoom in [14.0, 16.0, 17.0, 18.0, 19.0, 21.0]) {
+      for (final kind in ['institution', 'artwork']) {
+        final oneSize = _evaluateIconSize(one, zoom, kind);
+        final twoSize = _evaluateIconSize(two, zoom, kind);
+        expect(twoSize, closeTo(oneSize / 2, 1e-12));
+        expect(twoSize * 2, closeTo(oneSize, 1e-12));
+      }
     }
     expect(
       MapMarkerStyleConfig.iconSizeExpression(rasterPixelRatio: double.nan),
@@ -116,6 +138,7 @@ void main() {
           MapMarkerStyleConfig.iconSizeExpression(
               constantScale: scale,
               rasterPixelRatio: 2.25,
+              largeImageScaleProperty: 'coverRasterScale',
               multiplier: const [
                 'coalesce',
                 ['get', 'entryScale'],
@@ -195,7 +218,14 @@ void main() {
       await controller.completed.future.timeout(const Duration(seconds: 10));
       final cover = controller.layers['marker_cover']!;
       final canonical = controller.layers[cubeVisible ? 'cube' : 'marker']!;
-      expect(cover.iconSize, canonical.iconSize);
+      // The photograph has its own raster scale; everything else is one size.
+      expect(cover.iconSize.toString(), contains('coverRasterScale'));
+      expect(
+        cover.iconSize
+            .toString()
+            .replaceAll('coverRasterScale', 'iconRasterScale'),
+        canonical.iconSize.toString(),
+      );
       expect(cover.iconOffset, canonical.iconOffset);
       expect(cover.iconTranslate, canonical.iconTranslate);
       expect(cover.iconTranslate, <Object>[0.0, 0.0]);
@@ -318,4 +348,60 @@ void main() {
       );
     });
   });
+}
+
+double _evaluateIconSize(Object expression, double zoom, String markerType) {
+  double evaluate(Object value) {
+    if (value is num) return value.toDouble();
+    final parts = value as List<Object>;
+    switch (parts.first) {
+      case 'get':
+        return markerType == 'institution' ? 1 : 0;
+      case 'coalesce':
+        for (final item in parts.skip(1)) {
+          if (item is num) return item.toDouble();
+        }
+        return 1;
+      case 'case':
+        final condition = parts[1] as List<Object>;
+        final get = condition[1] as List<Object>;
+        final matches = get.first == 'get' &&
+            get[1] == 'symbolClass' &&
+            markerType == condition[2];
+        return evaluate(matches ? parts[2] : parts[3]);
+      case '*':
+        return parts.skip(1).map(evaluate).reduce((a, b) => a * b);
+      case '/':
+        return evaluate(parts[1]) / evaluate(parts[2]);
+      case 'interpolate':
+        final stops = parts.skip(3).toList();
+        final firstZoom = (stops[0] as num).toDouble();
+        if (zoom <= firstZoom) return evaluate(stops[1]);
+        for (var index = 2; index < stops.length; index += 2) {
+          final endZoom = (stops[index] as num).toDouble();
+          if (zoom <= endZoom) {
+            final startZoom = (stops[index - 2] as num).toDouble();
+            final fraction = (zoom - startZoom) / (endZoom - startZoom);
+            final from = evaluate(stops[index - 1]);
+            final to = evaluate(stops[index + 1]);
+            return from + ((to - from) * fraction);
+          }
+        }
+        return evaluate(stops.last);
+      default:
+        throw StateError('Unsupported icon size expression: ${parts.first}');
+    }
+  }
+
+  return evaluate(expression);
+}
+
+bool _containsExpressionNumber(Object? expression, double expected) {
+  if (expression is num) return expression.toDouble() == expected;
+  if (expression is Iterable) {
+    return expression.any(
+      (value) => _containsExpressionNumber(value, expected),
+    );
+  }
+  return false;
 }

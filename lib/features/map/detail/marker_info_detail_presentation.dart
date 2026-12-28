@@ -6,7 +6,9 @@ import '../../../models/artwork.dart';
 import '../../../models/event.dart';
 import '../../../models/exhibition.dart';
 import '../../../utils/artwork_media_resolver.dart';
+import '../../../utils/kubus_date_format.dart';
 import '../shared/map_marker_overlay_presentation.dart';
+import 'work_category_label.dart';
 
 /// Everything the generic marker-detail surface renders.
 ///
@@ -79,6 +81,7 @@ MarkerInfoDetail resolveMarkerInfoDetail({
 }) {
   final presentation = resolveMarkerOverlayPresentation(
     marker: marker,
+    locale: l10n.localeName,
     artwork: artwork,
     event: event,
     exhibition: exhibition,
@@ -93,22 +96,31 @@ MarkerInfoDetail resolveMarkerInfoDetail({
   ]);
 
   final location = _firstNonEmpty(<String?>[
-    event?.locationName,
-    exhibition?.locationName,
-    marker.locationName,
+    _known(event?.locationName),
+    _known(exhibition?.locationName),
+    _known(marker.locationName),
   ]);
 
-  final dateRange = ArtMarker.formatMarkerDateRange(
-        event?.startsAt ?? exhibition?.startsAt,
-        event?.endsAt ?? exhibition?.endsAt,
+  final dateRange = KubusDateFormat.range(
+        event?.startWall ?? exhibition?.startWall,
+        event?.endWall ?? exhibition?.endWall,
+        locale: l10n.localeName,
       ) ??
-      marker.subjectDateRangeLabel;
+      KubusDateFormat.range(
+        EventScheduleTime.wall(marker.subjectStartsAt),
+        EventScheduleTime.wall(marker.subjectEndsAt),
+        locale: l10n.localeName,
+      );
 
-  final category = _firstNonEmpty(<String?>[
-    marker.subjectCategory,
-    artwork?.category == 'General' ? null : artwork?.category,
-    marker.category == 'General' ? null : marker.category,
+  final rawCategory = _firstNonEmpty(<String?>[
+    _known(marker.subjectCategory),
+    _known(artwork?.category),
+    _known(marker.category),
   ]);
+  // In the reader's words; an authored category stays as written (R59/10).
+  final category = rawCategory == null
+      ? null
+      : shortMapKind(l10n, mapCategoryLabel(l10n, rawCategory));
 
   return MarkerInfoDetail(
     marker: marker,
@@ -163,6 +175,15 @@ String? _firstNonEmpty(List<String?> candidates) {
     if (normalized != null) return normalized;
   }
   return null;
+}
+
+/// Null for a value that says nothing.
+String? _known(String? raw) {
+  final value = _normalize(raw);
+  return value == null ||
+          const {'unknown', 'general', 'n/a'}.contains(value.toLowerCase())
+      ? null
+      : value;
 }
 
 String? _normalize(String? raw) {

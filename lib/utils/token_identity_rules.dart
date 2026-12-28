@@ -13,8 +13,7 @@ abstract final class TokenIdentityRules {
   static const String nativeSolMint = 'native';
 
   /// Wrapped SOL. A real mint, and Solana's own, so it earns the mark too.
-  static const String wrappedSolMint =
-      'So11111111111111111111111111111111111111112';
+  static const String wrappedSolMint = ApiKeys.wrappedSolMintAddress;
 
   /// Whether [url] is a metadata image the wallet may load: a remote
   /// http(s) URL. The bundled asset path and empty values are not metadata.

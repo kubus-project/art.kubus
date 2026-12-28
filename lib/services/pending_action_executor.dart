@@ -129,11 +129,14 @@ class PendingActionExecutor {
             artworkProvider: artworkProvider,
           ),
         PendingActionType.follow => await _executeFollow(intent),
-        // Comment and contribution intents intentionally carry no payload —
-        // the visitor's text was never stored, so there is nothing to replay.
-        // Restoring them means landing back on the composer.
+        // Comment drafts carry local form text and a reply target, but they
+        // are never posted here. Restoring a comment or contribution means
+        // landing back on its composer for the visitor to send or finish.
         PendingActionType.comment ||
         PendingActionType.contribute ||
+        PendingActionType.claimInstitution ||
+        PendingActionType.claimMarker ||
+        PendingActionType.addMarker ||
         PendingActionType.supportContact ||
         PendingActionType.supportBug ||
         PendingActionType.supportReply =>

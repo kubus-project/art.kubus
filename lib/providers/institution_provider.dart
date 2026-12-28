@@ -20,6 +20,7 @@ class InstitutionProvider extends ChangeNotifier {
       <String, Future<Institution?>>{};
   bool _isLoading = false;
   bool _initialized = false;
+  Future<void>? _firstLoad;
 
   // Private to the live account. Never persist venue subscriptions with
   // public institution records, nor apply them to linked profile counts.
@@ -69,10 +70,12 @@ class InstitutionProvider extends ChangeNotifier {
   /// change, and the next [initialize] rebuilds the lists from the public read.
   void clearAccountScopedState() {
     final wasInitialized = _initialized;
+    _institutionsReadFailed = false;
     _accountEpoch += 1;
     _subscriptions.clear();
     final epoch = _accountEpoch;
     _institutions = [];
+    _askedFor.clear();
     _events = [];
     _selectedInstitution = null;
     _selectedEvent = null;
@@ -85,11 +88,26 @@ class InstitutionProvider extends ChangeNotifier {
     }
   }
 
+  /// Institutions a page asked for by id. The general list holds only its
+  /// first hundred and must not drop them.
+  final _askedFor = <String>{};
+
+  /// [list] plus every record a page asked for that is not in it.
+  List<Institution> _withAskedFor(List<Institution> list) {
+    final held = {for (final institution in list) institution.id};
+    return [
+      ...list,
+      ..._institutions
+          .where((i) => _askedFor.contains(i.id) && !held.contains(i.id)),
+    ];
+  }
+
   /// Requests the public institution and event lists again. The device storage
   /// is not read here: it is purged on the same identity change and may still
   /// hold the previous account's records when this runs.
   Future<void> _reloadPublicLists(int epoch) async {
     await _tryLoadFromBackendAndPersist(epoch);
+    if (epoch == _accountEpoch) notifyListeners();
   }
 
   // Getters
@@ -144,6 +162,7 @@ class InstitutionProvider extends ChangeNotifier {
     final institution = Institution.fromJson(data);
     if (institution.id.trim().isEmpty || epoch != _accountEpoch) return null;
 
+    _askedFor.add(institution.id);
     final existingIndex = _institutions.indexWhere(
       (existing) => existing.id == institution.id,
     );
@@ -158,11 +177,15 @@ class InstitutionProvider extends ChangeNotifier {
     return institution;
   }
 
+  /// The first load, started now when nothing has started it yet.
+  Future<void> ensureLoaded() => _firstLoad ?? initialize();
+
   // Institution methods
   Future<void> initialize({bool seedMockIfEmpty = false}) async {
     if (_initialized) return;
     _initialized = true;
-    await _loadData(seedMockIfEmpty: seedMockIfEmpty, tryBackend: true);
+    await (_firstLoad =
+        _loadData(seedMockIfEmpty: seedMockIfEmpty, tryBackend: true));
   }
 
   Future<void> _loadData(
@@ -177,8 +200,8 @@ class InstitutionProvider extends ChangeNotifier {
       final localEvents = await _storage.loadEvents();
       // Read for an account that has since signed out: nothing is kept.
       if (epoch != _accountEpoch) return;
-      _institutions = localInstitutions;
-      _events = localEvents;
+      _institutions = _withAskedFor(localInstitutions);
+      _events = List.of(localEvents);
 
       if (_institutions.isEmpty && seedMockIfEmpty) {
         _seedMockData();
@@ -202,7 +225,13 @@ class InstitutionProvider extends ChangeNotifier {
     }
   }
 
+  /// The last read from the server failed: an empty list then says nothing
+  /// about whether there are institutions.
+  bool get institutionsReadFailed => _institutionsReadFailed;
+  bool _institutionsReadFailed = false;
+
   Future<void> _tryLoadFromBackendAndPersist(int epoch) async {
+    _institutionsReadFailed = false;
     try {
       final api = BackendApiService();
 
@@ -211,20 +240,29 @@ class InstitutionProvider extends ChangeNotifier {
       final nextInstitutions =
           institutionsJson.map((e) => Institution.fromJson(e)).toList();
 
-      // Fetch events globally; backend validates limit max=100, so request max allowed.
-      final eventsJson = await api.listEvents(limit: 100, offset: 0);
-      final nextEvents = eventsJson
+      // What is on now is asked for by itself, so a long past never crowds it
+      // out. Past events stay findable.
+      final now = DateTime.now();
+      final from =
+          DateTime(now.year, now.month, now.day - 1).toUtc().toIso8601String();
+      final eventPages = await Future.wait([
+        api.listEventsThrough(from: from),
+        api.listEventsThrough(to: from),
+      ]).onError((_, __) => const []);
+      final seenEvents = <String>{};
+      final nextEvents = eventPages
+          .expand((page) => page)
           .map(_eventFromBackendJson)
-          .where((e) => e.id.isNotEmpty)
+          .where((e) => e.id.isNotEmpty && seenEvents.add(e.id))
           .toList();
       // A response for an account that has since signed out is not kept.
       if (epoch != _accountEpoch) return;
 
-      // If backend endpoints are unavailable (404) the API returns empty lists.
+      // An unanswered read leaves an empty list here.
       // Only overwrite local state when the backend returns real data.
       if (nextInstitutions.isNotEmpty || nextEvents.isNotEmpty) {
         if (nextInstitutions.isNotEmpty) {
-          _institutions = nextInstitutions;
+          _institutions = _withAskedFor(nextInstitutions);
         }
         if (nextEvents.isNotEmpty) {
           _events = nextEvents;
@@ -232,6 +270,7 @@ class InstitutionProvider extends ChangeNotifier {
         await _persist();
       }
     } catch (e) {
+      if (epoch == _accountEpoch) _institutionsReadFailed = true;
       if (kDebugMode) {
         debugPrint('InstitutionProvider: backend load failed (ignored): $e');
       }

@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/task_provider.dart';
 import 'package:art_kubus/screens/web3/achievements/achievements_page.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -68,9 +70,20 @@ void main() {
       }),
     );
 
+    // The head and the first series, all on screen.
+    tester.view
+      ..physicalSize = const Size(800, 1200)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
     await tester.pumpWidget(
-      ChangeNotifierProvider(
-        create: (_) => TaskProvider(),
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => TaskProvider()),
+          // The phone island of the page reads both.
+          ChangeNotifierProvider(create: (_) => ProfileProvider()),
+          ChangeNotifierProvider(create: (_) => NotificationProvider()),
+        ],
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -82,9 +95,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.text('First Post'), findsOneWidget);
+    expect(find.text('First post'), findsOneWidget);
+    expect(find.text('KUB8 earned from badges: 5'), findsOneWidget);
+    // The badge's own reward is said on the opened badge.
+    await tester.ensureVisible(find.byKey(const Key('badge_first_post')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('badge_first_post')));
+    await tester.pumpAndSettle();
     expect(find.text('+5 KUB8'), findsOneWidget);
-    expect(find.text('KUB8 earned from achievements'), findsOneWidget);
   });
 
   testWidgets(
@@ -143,8 +161,13 @@ void main() {
     );
 
     await tester.pumpWidget(
-      ChangeNotifierProvider(
-        create: (_) => TaskProvider(),
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => TaskProvider()),
+          // The phone island of the page reads both.
+          ChangeNotifierProvider(create: (_) => ProfileProvider()),
+          ChangeNotifierProvider(create: (_) => NotificationProvider()),
+        ],
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -155,9 +178,13 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.text('Unlocked'), findsOneWidget);
+    // No date is recorded: none is written, and the state is still spoken.
+    expect(find.text('Unlocked'), findsNothing);
+    expect(
+        find.bySemanticsLabel('First Walk. Earned. Common.'), findsOneWidget);
     expect(find.text('+0 KUB8'), findsNothing);
-    expect(find.text('3/10'), findsOneWidget);
-    expect(find.text('1 of 2 unlocked'), findsOneWidget);
+    expect(find.text('3 of 10'), findsOneWidget);
+    expect(find.byKey(const Key('badges_earned')), findsOneWidget);
+    expect(find.text('of 2'), findsOneWidget);
   });
 }

@@ -4,11 +4,29 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
   int _badgeCount() => markerOverlayBadgeCount(
         marker: marker,
         artwork: artwork,
-        distanceText: distanceText,
+        // The header's kind line carries the distance.
+        distanceText: null,
         canPresentExhibition: canPresentExhibition,
       );
 
-  Widget _buildMetadataTier({
+  /// Reads through `ArtMarker.subjectCategory`, so it also resolves nested and
+  /// top-level payload shapes.
+  String? _subjectCategoryLabel(AppLocalizations l10n) {
+    final subject = (marker.subjectCategory ?? '').trim();
+    if (subject.isEmpty ||
+        marker.publicWorkMedium != null ||
+        ArtMarker.isGenericPublicArt(subject)) {
+      return null;
+    }
+    return mapCategoryLabel(l10n, subject);
+  }
+
+  String? get _makerName {
+    final name = (marker.artistName ?? '').trim();
+    return name.isEmpty || name.toLowerCase() == 'unknown' ? null : name;
+  }
+
+  Widget? _buildMetadataTier({
     required BuildContext context,
     required ColorScheme scheme,
     required Color baseColor,
@@ -22,15 +40,6 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
   }) {
     final l10n = AppLocalizations.of(context)!;
     final badges = <Widget>[];
-
-    if (distanceText != null && distanceText.trim().isNotEmpty) {
-      badges.add(
-        _OverlayMetaBadge(
-          label: distanceText.trim(),
-          accent: baseColor,
-        ),
-      );
-    }
 
     if (artwork?.arEnabled ?? false) {
       badges.add(_OverlayMetaBadge(
@@ -46,28 +55,15 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
       );
     }
 
+    // The work's kind and the distance stand in the card's kind line. A second
+    // kind, when a work's own category stands there, is a badge.
     final category = _workCategory(marker, artwork, l10n) ?? '';
-    if (!coverOverhang && category.isNotEmpty && category != 'General') {
-      badges.add(
-        _OverlayMetaBadge(
-          label: category,
-          accent: baseColor,
-        ),
-      );
-    }
-
-    // Event/exhibition type badge. Reads through `ArtMarker.subjectCategory`, so
-    // it also resolves nested and top-level payload shapes.
-    final subjectCategory = (marker.subjectCategory ?? '').trim();
-    if (subjectCategory.isNotEmpty &&
-        marker.publicWorkMedium == null &&
-        !ArtMarker.isGenericPublicArt(subjectCategory)) {
-      badges.add(
-        _OverlayMetaBadge(
-          label: mapCategoryLabel(l10n, subjectCategory),
-          accent: scheme.onSurfaceVariant,
-        ),
-      );
+    final subjectLabel = _subjectCategoryLabel(l10n);
+    final inKindLine = category == subjectLabel ||
+        ((category.isEmpty || category == 'General') &&
+            (linkedSubjectTypeLabel?.trim().isEmpty ?? true));
+    if (subjectLabel != null && !inKindLine) {
+      badges.add(_OverlayMetaBadge(label: subjectLabel));
     }
 
     if (canPresentExhibition) {
@@ -79,7 +75,7 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
       );
     }
 
-    if (badges.isEmpty) return const SizedBox.shrink();
+    if (badges.isEmpty) return null;
 
     return Wrap(
         spacing: 8,

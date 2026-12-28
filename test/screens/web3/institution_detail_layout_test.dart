@@ -1,16 +1,22 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/models/institution.dart';
+import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/map_deep_link_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
+import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
-import 'package:art_kubus/widgets/profile/profile_cover_field.dart';
-import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
+import 'package:art_kubus/widgets/map/map_record_drawing.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:http/http.dart' as http;
@@ -21,14 +27,15 @@ import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import '../../support/product_surface_harness.dart';
+import '../../support/product_v5_qa_fixtures.dart';
+import '../../support/venue_photo.dart';
 
 const _validAuthToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
     'eyJleHAiOjQ3MzM4NTYwMDAsIndhbGxldEFkZHJlc3MiOiJXYWxsZXRUZXN0MTExMTExMTExMTExMTExMTExMTExMTExMTExMSJ9.'
     'signature';
 
-// The shared ProfileIdentityHero owns the cover; the institution screen does
-// not key its own cover widget.
-const _coverKey = ValueKey('profile-identity-hero-cover');
+// Packet 3.1: a venue without a loaded photograph opens on its drawing.
+const _coverKey = ValueKey('venue-cover-drawing');
 const _avatarKey = ValueKey('institution-profile-image');
 const _mapKey = ValueKey('institution-open-on-map');
 final List<String> _requestedPaths = <String>[];
@@ -50,6 +57,7 @@ Map<String, Object?> _payload({
   int activeEvents = 0,
   int artworkViews = 0,
   int totalVisitors = 0,
+  Map<String, Object?>? verifiedAccountProfile,
 }) {
   return {
     'id': 'inst-layout',
@@ -85,6 +93,8 @@ Map<String, Object?> _payload({
       'revenueGrowth': 0,
     },
     'isVerified': false,
+    if (verifiedAccountProfile != null)
+      'verifiedAccountProfile': verifiedAccountProfile,
     'createdAt': '2026-07-01T10:00:00.000Z',
   };
 }
@@ -101,48 +111,61 @@ const _osmDataSource = <String, Object?>{
   'fields': ['name', 'coordinates'],
 };
 
-void _serve(Map<String, Object?> institution, {List<Uri>? requestedUrls}) {
+void _serve(
+  Map<String, Object?> institution, {
+  List<Uri>? requestedUrls,
+  http.Client? client,
+}) {
   _requestedPaths.clear();
-  BackendApiService().setHttpClient(
-    MockClient((request) async {
-      _requestedPaths.add(request.url.path);
-      requestedUrls?.add(request.url);
-      final data = request.url.path == '/api/institutions'
-          ? {
-              'success': true,
-              'institutions': [institution],
-            }
-          : {
-              'success': true,
-              'data': {'events': <Object>[]},
-            };
-      return http.Response(
-        jsonEncode(data),
-        200,
-        headers: const {'content-type': 'application/json'},
-      );
-    }),
-  );
+  BackendApiService().setHttpClient(client ??
+      MockClient((request) async {
+        _requestedPaths.add(request.url.path);
+        requestedUrls?.add(request.url);
+        final data = request.url.path == '/api/institutions'
+            ? {
+                'success': true,
+                'institutions': [institution],
+              }
+            : {
+                'success': true,
+                'data': {'events': <Object>[]},
+              };
+        return http.Response(
+          jsonEncode(data),
+          200,
+          headers: const {'content-type': 'application/json'},
+        );
+      }));
 }
 
 Future<List<String>> _pump(
   WidgetTester tester, {
   required Map<String, Object?> institution,
-  Size size = const Size(390, 844),
+  // Tall: what follows the record opening on a phone (R77) starts under the fold.
+  Size size = const Size(390, 2400),
   Locale locale = const Locale('en'),
   List<Uri>? requestedUrls,
   SavedItemsProvider? savedItems,
+  MapDeepLinkProvider? mapDeepLinks,
+  http.Client? client,
+  UserProfile? signedInProfile,
+  Widget Function(Widget screen)? around,
 }) async {
-  _serve(institution, requestedUrls: requestedUrls);
+  _serve(institution, requestedUrls: requestedUrls, client: client);
   final prior = FlutterError.onError;
   final errors = await pumpProductSurface(
     tester,
     size: size,
     locale: locale,
-    extraProviders: savedItems == null
-        ? const []
-        : [ChangeNotifierProvider<SavedItemsProvider>.value(value: savedItems)],
-    child: const InstitutionDetailScreen(institutionId: 'inst-layout'),
+    signedInProfile: signedInProfile,
+    extraProviders: [
+      if (savedItems != null)
+        ChangeNotifierProvider<SavedItemsProvider>.value(value: savedItems),
+      if (mapDeepLinks != null)
+        ChangeNotifierProvider<MapDeepLinkProvider>.value(value: mapDeepLinks),
+    ],
+    child: (around ?? (screen) => screen)(
+        const InstitutionDetailScreen(institutionId: 'inst-layout')),
   );
   FlutterError.onError = prior;
   await tester.pump();
@@ -153,6 +176,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
+    AccountCacheStore.discardQueueForTesting();
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
     SharedPreferences.setMockInitialValues(<String, Object>{});
     BackendApiService().setAuthTokenForTesting(_validAuthToken);
   });
@@ -214,6 +239,7 @@ void main() {
     tester,
   ) async {
     final handle = tester.ensureSemantics();
+    await serveVenuePhoto(tester);
     final errors = await _pump(
       tester,
       institution: _payload(
@@ -225,6 +251,7 @@ void main() {
         },
       ),
     );
+    await settleVenuePhoto(tester);
     expect(errors, isEmpty);
     expect(find.text('Cover photo: Synthetic photographer'), findsOneWidget);
     expect(find.text('CC BY-SA 4.0'), findsOneWidget);
@@ -247,6 +274,7 @@ void main() {
   testWidgets(
     'credit without a known licence URL still offers a licence link',
     (tester) async {
+      await serveVenuePhoto(tester);
       final errors = await _pump(
         tester,
         institution: _payload(
@@ -257,6 +285,7 @@ void main() {
           },
         ),
       );
+      await settleVenuePhoto(tester);
       expect(errors, isEmpty);
       expect(find.text('Cover photo: Archive'), findsOneWidget);
       expect(find.text('Licence'), findsOneWidget);
@@ -264,9 +293,32 @@ void main() {
     },
   );
 
-  testWidgets('wide venue cover scales with the column and anchors its credit',
+  testWidgets(
+      'wide institution opening uses the record square and keeps its credit',
       (tester) async {
     final errors = await _pump(
+      tester,
+      size: const Size(1440, 900),
+      institution: _payload(
+        coverImageUrl: 'https://example.test/never.jpg',
+        coverAttribution: {'credit': 'Synthetic photographer'},
+      ),
+    );
+    expect(errors, isEmpty);
+    final cover = tester.getRect(find.byKey(_coverKey));
+    expect(cover.left, closeTo(419, 1));
+    expect(cover.width, closeTo(437, 1));
+    expect(cover.height, closeTo(437, 1));
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('venue-name'))).dx,
+      closeTo(920, 1),
+    );
+    // No credit for a photograph that is not shown.
+    expect(find.textContaining('Cover photo'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await serveVenuePhoto(tester);
+    await _pump(
       tester,
       size: const Size(1440, 900),
       institution: _payload(
@@ -274,45 +326,45 @@ void main() {
         coverAttribution: {'credit': 'Synthetic photographer'},
       ),
     );
-    expect(errors, isEmpty);
-    final cover = tester.getRect(find.byKey(_coverKey));
-    expect(
-        cover.left, greaterThan(tester.getRect(find.byKey(_avatarKey)).right));
-    expect(cover.width, greaterThan(550));
-    expect(cover.height, closeTo(cover.width / 1.55, 0.1));
-    final button = tester
-        .getRect(find.byKey(const ValueKey('institution-cover-credit-button')));
-    expect(cover.bottom - button.bottom, KubusSpacing.sm);
-    expect(cover.right - button.right, KubusSpacing.sm);
+    await settleVenuePhoto(tester);
+    final photo = tester.getRect(
+      find.byKey(const ValueKey<String>('record-opening-picture')),
+    );
+    expect(photo.left, 0);
+    // R48.3: the credit stands once under the picture, with no button over it.
+    expect(find.byKey(const ValueKey('institution-cover-credit-button')),
+        findsNothing);
     expect(find.text('Cover photo: Synthetic photographer'), findsOneWidget);
+    expect(
+        tester.getTopLeft(find.text('Cover photo: Synthetic photographer')).dy,
+        greaterThanOrEqualTo(photo.bottom));
   });
 
-  testWidgets('84 dp venue portrait sits below the full authored cover', (
+  testWidgets('the logo mark stays with the institution name without a cover', (
     tester,
   ) async {
     final errors = await _pump(
       tester,
       institution: _payload(
-        coverImageUrl: 'https://example.test/cover.jpg',
+        coverImageUrl: 'https://example.test/unread.jpg',
         logoUrl: 'https://example.test/logo.jpg',
       ),
     );
     expect(errors, isEmpty);
-    final avatar = tester.getRect(find.byKey(_avatarKey));
+    // The logo remains a separate mark under the name; it is not the profile
+    // picture shown in the square.
+    expect(find.byKey(_avatarKey), findsNothing);
+    final mark =
+        tester.getRect(find.byKey(const ValueKey('institution-logo-mark')));
     final cover = tester.getRect(find.byKey(_coverKey));
-    // The hero's avatar is the 42 dp radius mark, bare: no frame or padding.
-    expect(avatar.size, const Size(84, 84));
-    expect(cover.height, ProfileIdentityHero.coverHeightWithImage);
-    expect(avatar.top - cover.bottom, KubusSpacing.md);
-    final photo = tester.widget<KubusCachedImage>(
-      find.descendant(
-          of: find.byKey(_coverKey), matching: find.byType(KubusCachedImage)),
-    );
-    expect(photo.fit, BoxFit.contain);
-    final venue = tester.widget<AvatarWidget>(find.byKey(_avatarKey));
-    expect(venue.avatarUrl, isNull);
-    expect(venue.isInstitution, isTrue);
-    expect(venue.subjectId, isNotEmpty);
+    expect(mark.size, const Size(55, 55));
+    expect(cover.left, closeTo(21, 1));
+    expect(cover.width, closeTo(348, 1));
+    expect(cover.height, closeTo(348, 1));
+    expect(
+        mark.top,
+        greaterThan(
+            tester.getRect(find.byKey(const ValueKey('venue-name'))).bottom));
     // The separate logo retains its proportions.
     final image = tester.widget<KubusCachedImage>(
       find.descendant(
@@ -350,35 +402,27 @@ void main() {
       ),
     );
     expect(errors, isEmpty);
-    // The avatar slot stays for the identity row; it carries no second copy
-    // of the cover file, so it falls back to the neutral mark.
-    final avatar = tester.widget<AvatarWidget>(find.byKey(_avatarKey));
-    expect(avatar.avatarUrl, isNull);
+    // Neither a mark nor a portrait repeats the cover file (packet 3.1).
+    expect(find.byKey(const ValueKey('institution-logo-mark')), findsNothing);
+    expect(find.byKey(_avatarKey), findsNothing);
   });
 
-  testWidgets('without images the hero falls back without a broken icon', (
+  testWidgets('without images the drawing stands without a broken icon', (
     tester,
   ) async {
     final errors = await _pump(tester, institution: _payload());
     expect(errors, isEmpty);
     expect(find.byKey(_coverKey), findsOneWidget);
-    final avatar = tester.widget<AvatarWidget>(find.byKey(_avatarKey));
-    expect(avatar.avatarUrl, isNull);
+    expect(find.byType(AvatarWidget), findsNothing);
     expect(find.byIcon(Icons.image_outlined), findsNothing);
-    // With no approved cover the hero paints its authored role field, not an
-    // icon, so the cover is a designed surface rather than a broken image.
-    expect(find.byType(ProfileCoverField), findsOneWidget);
-    expect(
-        find.byWidgetPredicate((w) =>
-            w.key.toString().contains('assets/profile_covers/institution-')),
-        findsOneWidget);
+    expect(find.byType(MapRecordDrawing), findsOneWidget);
     expect(
       find.byKey(const ValueKey('institution-image-credits')),
       findsNothing,
     );
   });
 
-  testWidgets('institution detail header exposes the shared save control', (
+  testWidgets('institution More runs the shared save action once', (
     tester,
   ) async {
     final savedItems = _RecordingInstitutionSavedItems();
@@ -389,30 +433,63 @@ void main() {
     );
     expect(errors, isEmpty);
 
-    final button = find.byKey(
-      const ValueKey<String>('institution_save_action_button'),
-    );
-    expect(button, findsOneWidget);
-    expect(tester.getSize(button), const Size(48, 48));
-    expect(tester.widget<IconButton>(button).tooltip, 'Save institution');
-
-    await tester.tap(button);
-    await tester.pump();
+    expect(find.byKey(const ValueKey<String>('institution_save_action_button')),
+        findsNothing);
+    await tester.tap(find.byKey(const ValueKey<String>('institution-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save institution'));
+    await tester.pumpAndSettle();
 
     expect(savedItems.setCalls, 1);
     expect(savedItems.isInstitutionSaved('inst-layout'), isTrue);
-    expect(
-      tester.widget<IconButton>(button).tooltip,
-      'Remove institution from saved items',
+    await tester.tap(find.byKey(const ValueKey<String>('institution-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove institution from saved items'), findsOneWidget);
+  });
+
+  testWidgets('opening directions and website each call their handler once',
+      (tester) async {
+    final routes = <String>[];
+    final mapDeepLinks = _RecordingMapDeepLinks();
+    addTearDown(mapDeepLinks.dispose);
+    final launcher = _RecordingUrlLauncher();
+    final originalLauncher = UrlLauncherPlatform.instance;
+    UrlLauncherPlatform.instance = launcher;
+    addTearDown(() => UrlLauncherPlatform.instance = originalLauncher);
+
+    final errors = await _pump(
+      tester,
+      size: const Size(1440, 900),
+      institution: _payload(),
+      mapDeepLinks: mapDeepLinks,
+      around: (screen) => DesktopShellScope(
+        pushScreen: (_) {},
+        popScreen: () {},
+        navigateToRoute: routes.add,
+        openNotifications: () {},
+        openFunctionsPanel: (_, {Widget? content}) {},
+        setFunctionsPanelContent: (_) {},
+        closeFunctionsPanel: () {},
+        canPop: true,
+        child: screen,
+      ),
     );
-    expect(
-      tester
-          .widget<Icon>(
-            find.descendant(of: button, matching: find.byType(Icon)),
-          )
-          .icon,
-      Icons.bookmark,
+    expect(errors, isEmpty);
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('institution-website-action')),
     );
+    await tester.pumpAndSettle();
+    expect(launcher.launches, hasLength(1));
+    expect(launcher.launches.single.$1, 'https://example.test');
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('institution-directions-action')),
+    );
+    await tester.pump();
+    expect(mapDeepLinks.calls, 1);
+    expect(routes, ['/explore']);
+    expect(mapDeepLinks.takeShellRequest()!.target.subjectId, 'inst-layout');
   });
 
   testWidgets(
@@ -439,9 +516,19 @@ void main() {
         find.byKey(const ValueKey('institution-visit-section')),
         findsOneWidget,
       );
-      expect(find.text('Visit'), findsOneWidget);
+      expect(
+          find.byWidgetPredicate(
+              (w) => w is KubusSquareTitle && w.title == 'Visit'),
+          findsOneWidget);
+      // R77, the page without a photograph: the name comes right under the
+      // drawing, and the hours follow it with their label.
       expect(find.text('Opening hours'), findsOneWidget);
-      expect(find.text('Tue-Sun 10:00-18:00'), findsOneWidget);
+      final name = tester.getRect(find.text('Layout Museum').first);
+      final drawing =
+          tester.getRect(find.byKey(const ValueKey('venue-cover-drawing')));
+      expect(name.top, greaterThan(drawing.bottom));
+      expect(tester.getRect(find.text('Tue-Sun 10:00-18:00')).top,
+          greaterThan(name.bottom));
       expect(find.text('Free and paid'), findsOneWidget);
       expect(find.text('Step-free entrance.'), findsOneWidget);
       expect(
@@ -666,6 +753,154 @@ void main() {
     );
   });
 
+  testWidgets('late account follow status cannot undo a confirmed follow', (
+    tester,
+  ) async {
+    const accountId = '33333333-1234-4123-8123-333333333333';
+    final statusReadStarted = Completer<void>();
+    final releaseStatusRead = Completer<void>();
+    final client = MockClient((request) async {
+      final path = request.url.path;
+      if (path == '/api/institutions') {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'institutions': [
+              _payload(
+                verifiedAccountProfile: const {
+                  'profileId': accountId,
+                  'userId': accountId,
+                  'displayName': 'Linked artist',
+                  'allowMessages': false,
+                },
+              ),
+            ],
+          }),
+          200,
+          headers: const {'content-type': 'application/json; charset=utf-8'},
+        );
+      }
+      if (path == '/api/community/follow/account/$accountId/status') {
+        // Only the read started before the tap is stale. The follow response
+        // lacks counters, so the subsequent read confirms the new state.
+        if (statusReadStarted.isCompleted) {
+          return http.Response('{"success":true,"isFollowing":true}', 200);
+        }
+        statusReadStarted.complete();
+        await releaseStatusRead.future;
+        return http.Response('{"success":true,"isFollowing":false}', 200);
+      }
+      if (request.method == 'POST' &&
+          path == '/api/community/follow/account/$accountId') {
+        return http.Response(
+          '{"success":true,"isFollowing":true,"changed":true}',
+          200,
+        );
+      }
+      return http.Response('{"success":true,"data":[]}', 200);
+    });
+    addTearDown(() {
+      if (!releaseStatusRead.isCompleted) releaseStatusRead.complete();
+      client.close();
+    });
+
+    final errors = await _pump(
+      tester,
+      institution: _payload(
+        verifiedAccountProfile: const {
+          'profileId': accountId,
+          'userId': accountId,
+          'displayName': 'Linked artist',
+          'allowMessages': false,
+        },
+      ),
+      client: client,
+      signedInProfile: qaOwner(),
+    );
+    expect(errors, isEmpty);
+    await statusReadStarted.future;
+
+    final follow = find.text('Follow account');
+    expect(follow, findsOneWidget);
+    await tester.ensureVisible(follow);
+    await tester.tap(follow);
+    await tester.pumpAndSettle();
+    expect(find.text('Unfollow account'), findsOneWidget);
+
+    releaseStatusRead.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Unfollow account'), findsOneWidget);
+    expect(find.text('Follow account'), findsNothing);
+  });
+
+  testWidgets('institution follow state reloads after a direct account switch',
+      (tester) async {
+    const accountId = '33333333-1234-4123-8123-333333333333';
+    final initialReadStarted = Completer<void>();
+    final switchedReadStarted = Completer<void>();
+    var statusReads = 0;
+    final client = MockClient((request) async {
+      final path = request.url.path;
+      if (path == '/api/institutions') {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'institutions': [
+              _payload(
+                verifiedAccountProfile: const {
+                  'profileId': accountId,
+                  'userId': accountId,
+                  'displayName': 'Linked artist',
+                  'allowMessages': false,
+                },
+              ),
+            ],
+          }),
+          200,
+          headers: const {'content-type': 'application/json; charset=utf-8'},
+        );
+      }
+      if (path == '/api/community/follow/account/$accountId/status') {
+        statusReads++;
+        if (statusReads == 1) {
+          initialReadStarted.complete();
+          return http.Response('{"success":true,"isFollowing":false}', 200);
+        }
+        if (!switchedReadStarted.isCompleted) {
+          switchedReadStarted.complete();
+        }
+        return http.Response('{"success":true,"isFollowing":true}', 200);
+      }
+      return http.Response('{"success":true,"data":[]}', 200);
+    });
+    addTearDown(client.close);
+
+    final errors = await _pump(
+      tester,
+      institution: _payload(
+        verifiedAccountProfile: const {
+          'profileId': accountId,
+          'userId': accountId,
+          'displayName': 'Linked artist',
+          'allowMessages': false,
+        },
+      ),
+      client: client,
+      signedInProfile: qaOwner(),
+    );
+    expect(errors, isEmpty);
+    await initialReadStarted.future;
+    await tester.pumpAndSettle();
+    expect(find.text('Follow account'), findsOneWidget);
+
+    AccountIdentity.setAccountKey('account-b');
+    await AccountIdentity.notifyChanged();
+    await switchedReadStarted.future;
+    await tester.pumpAndSettle();
+    expect(find.text('Unfollow account'), findsOneWidget);
+    expect(find.text('Follow account'), findsNothing);
+  });
+
   testWidgets('no credit appears when no shown fact came from OpenStreetMap', (
     tester,
   ) async {
@@ -715,5 +950,15 @@ class _RecordingUrlLauncher extends UrlLauncherPlatform {
   Future<bool> launchUrl(String url, LaunchOptions options) async {
     launches.add((url, options.mode));
     return true;
+  }
+}
+
+class _RecordingMapDeepLinks extends MapDeepLinkProvider {
+  int calls = 0;
+
+  @override
+  void showOnMap(MapShellRequest request) {
+    calls++;
+    super.showOnMap(request);
   }
 }

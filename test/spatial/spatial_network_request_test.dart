@@ -22,6 +22,7 @@ void main() {
   late SpatialLibraryStore store;
 
   setUp(() async {
+    signInSpatialAccount();
     root = await Directory.systemTemp.createTemp('kubus_spatial_network_');
     store = SpatialLibraryStore(root: Directory('${root.path}_library'));
   });

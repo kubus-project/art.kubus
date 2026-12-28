@@ -73,6 +73,62 @@ void main() {
     );
   });
 
+  test('profile event read sends its optional host account filter', () async {
+    final requests = <Uri>[];
+    BackendApiService().setHttpClient(MockClient((request) async {
+      requests.add(request.url);
+      return _json({
+        'success': true,
+        'data': {
+          'events': [
+            {'id': 'hosted-event', 'title': 'Hosted'},
+          ],
+        },
+      });
+    }));
+
+    const hostUserId = 'c0ffee00-1111-4222-8333-123456789abc';
+    final events = await BackendApiService().listEventsForProfile(
+      limit: 100,
+      hostUserId: hostUserId,
+    );
+
+    expect(events.single['id'], 'hosted-event');
+    expect(requests, hasLength(1));
+    expect(requests.single.path, '/api/events');
+    expect(requests.single.queryParameters['hostUserId'], hostUserId);
+  });
+
+  test('a host with more than one page of events is read to the end', () async {
+    const hostUserId = 'c0ffee00-1111-4222-8333-123456789abc';
+    final offsets = <String?>[];
+    BackendApiService().setHttpClient(MockClient((request) async {
+      offsets.add(request.url.queryParameters['offset']);
+      final offset = int.parse(request.url.queryParameters['offset']!);
+      return http.Response(
+        jsonEncode({
+          'data': {
+            'events': [
+              for (var i = offset; i < offset + 100 && i < 230; i++)
+                {'id': 'e$i'},
+            ],
+          },
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    }));
+
+    final events =
+        await BackendApiService().listEventsForProfile(hostUserId: hostUserId);
+    expect(events, hasLength(230));
+    expect(offsets, ['0', '100', '200']);
+
+    offsets.clear();
+    await BackendApiService().listEventsForProfile();
+    expect(offsets, ['0']);
+  });
+
   test('listEvents reports an unavailable endpoint as empty, not as events',
       () async {
     BackendApiService().setHttpClient(MockClient((request) async {
@@ -96,6 +152,34 @@ void main() {
       api.listEventsForHome(limit: 10),
       throwsA(isA<BackendApiRequestException>()),
     );
+  });
+
+  test('a saved copy of exactly one page is a whole list', () async {
+    const cid = 'bafybeigdyrzt5bq2dp2i5m2h3x2p6g7c6f3s4n5m6p7q8r9s0t1u2v3w4';
+    PublicFallbackService().bindHttpClient(MockClient((request) async {
+      if (request.url.path.endsWith('/public-index.json')) {
+        return _json({
+          'version': '2027',
+          'generatedAt': '2027-01-01T00:00:00Z',
+          'datasets': {
+            for (final key in PublicFallbackService.requiredDatasetKeys)
+              key: {'cid': cid, 'generatedAt': '2027-01-01T00:00:00Z'},
+          },
+        });
+      }
+      if (request.url.path.contains('/ipfs/$cid')) {
+        return _json([
+          for (var i = 0; i < 100; i++) {'id': 'e$i'},
+        ]);
+      }
+      return http.Response('', 404);
+    }));
+    BackendApiService()
+        .setHttpClient(MockClient((_) async => _json({'error': 'down'}, 503)));
+
+    final events =
+        await BackendApiService().listEventsThrough(from: '2027-01-01');
+    expect(events, hasLength(100));
   });
 
   test('Home outage without an events snapshot is not reported as empty',

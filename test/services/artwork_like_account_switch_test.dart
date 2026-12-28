@@ -25,6 +25,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 const MethodChannel _secureStorageChannel =
     MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
 
+class _HeldHistory extends ArtworkProvider {
+  _HeldHistory(_ServerApi api) : super(backendApi: api);
+
+  final started = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<void> ensureHistoryLoaded() async {
+    if (!started.isCompleted) started.complete();
+    await release.future;
+    await super.ensureHistoryLoaded();
+  }
+}
+
 /// A backend that remembers what the server holds. A like the outbox queues
 /// never reaches it. A public read carries no viewer state, as the backend
 /// only reports the viewer's like and bookmark for an authenticated request.
@@ -42,6 +56,7 @@ class _ServerApi implements ArtworkBackendApi {
   Completer<List<Artwork>>? walletGate;
   Completer<Artwork>? getGate;
   Completer<void>? unlikeGate;
+  Completer<void>? likeGate;
   Completer<List<ArtworkComment>>? commentsGate;
 
   final Set<String> likedOnServer = <String>{};
@@ -59,6 +74,9 @@ class _ServerApi implements ArtworkBackendApi {
   @override
   Future<int?> likeArtwork(String artworkId) async {
     likeCalls.add(artworkId);
+    final gate = likeGate;
+    likeGate = null;
+    if (gate != null) await gate.future;
     final error = likeError;
     if (error != null) throw error;
     if (likeQueued) return null;
@@ -139,8 +157,13 @@ class _ServerApi implements ArtworkBackendApi {
     return List<ArtworkComment>.of(comments);
   }
 
+  int recordedViews = 0;
+
   @override
-  Future<int?> recordArtworkView(String artworkId) async => null;
+  Future<int?> recordArtworkView(String artworkId) async {
+    recordedViews++;
+    return null;
+  }
 
   @override
   Future<Artwork?> updateArtwork(
@@ -518,22 +541,38 @@ void main() {
 
   group('view history of the ending account', () {
     test('is removed on logout and does not come back', () async {
+      final api = BackendApiService();
+      addTearDown(() => api.setAuthTokenForTesting(null));
+      final token = _token({'user_id': 'history-a'});
+      await api.setAuthToken(token);
+      final accountHistory = AccountIdentity.viewHistoryKey;
       SharedPreferences.setMockInitialValues(<String, Object>{
         'artwork_view_history_v1': <String>[
+          '{"artworkId":"legacy","viewedAt":"2026-01-01T00:00:00.000Z"}',
+        ],
+        'artwork_view_history_v1.guest.local': <String>[
+          '{"artworkId":"guest","viewedAt":"2026-01-01T00:00:00.000Z"}',
+        ],
+        accountHistory: <String>[
           '{"artworkId":"art-1","viewedAt":"2026-01-01T00:00:00.000Z"}',
         ],
       });
       final artworks = ArtworkProvider(backendApi: _server());
       await artworks.ensureHistoryLoaded();
       expect(artworks.viewHistoryEntries, hasLength(1));
+      expect(artworks.viewHistoryEntries.single.artworkId, 'art-1');
 
       await _logout(artworks);
 
       expect(artworks.viewHistoryEntries, isEmpty);
+      await api.setAuthToken(token);
       await artworks.ensureHistoryLoaded();
       expect(artworks.viewHistoryEntries, isEmpty);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getStringList('artwork_view_history_v1'), isNull);
+      expect(prefs.getStringList(accountHistory), isNull);
+      expect(prefs.getStringList('artwork_view_history_v1.guest.local')!.single,
+          contains('"guest"'));
     });
   });
 
@@ -666,9 +705,162 @@ void main() {
       expect(ok, isTrue);
       expect(api.likeCalls, isEmpty);
     });
+
+    test('toggleLike shows its new heart before the write settles', () async {
+      final api = _server();
+      final gate = Completer<void>();
+      api.likeGate = gate;
+      final artworks = ArtworkProvider(backendApi: api);
+      addTearDown(artworks.dispose);
+      artworks.seedArtworksForTesting(<Artwork>[_artwork()]);
+      var notifications = 0;
+      artworks.addListener(() => notifications++);
+
+      final pending = artworks.toggleLike('art-1');
+
+      expect(artworks.getArtworkById('art-1')!.isLikedByCurrentUser, isTrue);
+      expect(notifications, greaterThan(0));
+      gate.complete();
+      await pending;
+    });
+
+    test('a failed toggleLike puts the heart back', () async {
+      final api = _server();
+      final gate = Completer<void>();
+      api.likeGate = gate;
+      final artworks = ArtworkProvider(backendApi: api);
+      addTearDown(artworks.dispose);
+      artworks.seedArtworksForTesting(<Artwork>[_artwork()]);
+
+      final pending = artworks.toggleLike('art-1');
+      expect(artworks.getArtworkById('art-1')!.isLikedByCurrentUser, isTrue);
+      api.likeError = StateError('synthetic request failure');
+      gate.complete();
+
+      await pending;
+
+      expect(artworks.getArtworkById('art-1')!.isLikedByCurrentUser, isFalse);
+    });
+
+    test('ordinary duplicate taps are ignored and confirmed likes wait',
+        () async {
+      final api = _server();
+      final gate = Completer<void>();
+      api.likeGate = gate;
+      final artworks = ArtworkProvider(backendApi: api);
+      artworks.seedArtworksForTesting(<Artwork>[_artwork()]);
+
+      final first = artworks.setLiked('art-1', true);
+      expect(await artworks.setLiked('art-1', false), isFalse);
+      final confirmed = artworks.setLiked('art-1', true, confirmOnServer: true);
+      expect(api.likeCalls, <String>['art-1']);
+
+      gate.complete();
+      expect(await first, isTrue);
+      expect(await confirmed, isTrue);
+      expect(api.likeCalls, <String>['art-1', 'art-1']);
+    });
+
+    test('failed like rolls back only its fields on the latest record',
+        () async {
+      final api = _server();
+      final gate = Completer<void>();
+      api.likeGate = gate;
+      final artworks = ArtworkProvider(backendApi: api);
+      artworks.seedArtworksForTesting(<Artwork>[_artwork()]);
+
+      final pending = artworks.setLiked('art-1', true);
+      final optimistic = artworks.getArtworkById('art-1')!;
+      artworks.addOrUpdateArtwork(optimistic.copyWith(
+        title: 'Updated while liking',
+        description: 'Latest server description',
+      ));
+      api.likeError = StateError('synthetic request failure');
+      gate.complete();
+
+      expect(await pending, isFalse);
+      final latest = artworks.getArtworkById('art-1')!;
+      expect(latest.title, 'Updated while liking');
+      expect(latest.description, 'Latest server description');
+      expect(latest.isLikedByCurrentUser, isFalse);
+      expect(latest.likesCount, 5);
+    });
+
+    test('failed like keeps a newer count that arrived meanwhile', () async {
+      final api = _server();
+      final gate = Completer<void>();
+      api.likeGate = gate;
+      final artworks = ArtworkProvider(backendApi: api);
+      artworks.seedArtworksForTesting(<Artwork>[_artwork()]);
+
+      final pending = artworks.setLiked('art-1', true);
+      final optimistic = artworks.getArtworkById('art-1')!;
+      expect(optimistic.likesCount, 6);
+      artworks.addOrUpdateArtwork(optimistic.copyWith(likesCount: 8));
+      api.likeError = StateError('synthetic request failure');
+      gate.complete();
+
+      expect(await pending, isFalse);
+      final latest = artworks.getArtworkById('art-1')!;
+      expect(latest.isLikedByCurrentUser, isFalse);
+      expect(latest.likesCount, 8);
+    });
+
+    test('failed like keeps an unknown count unknown', () async {
+      final api = _server();
+      final gate = Completer<void>();
+      api.likeGate = gate;
+      final artworks = ArtworkProvider(backendApi: api);
+      final unreported = Map<String, dynamic>.from(_artwork().toMap())
+        ..remove('likesCount');
+      artworks.seedArtworksForTesting(<Artwork>[Artwork.fromMap(unreported)]);
+
+      final pending = artworks.setLiked('art-1', true);
+      api.likeError = StateError('synthetic request failure');
+      gate.complete();
+
+      expect(await pending, isFalse);
+      final latest = artworks.getArtworkById('art-1')!;
+      expect(latest.reportedLikesCount, isNull);
+      expect(latest.isLikedByCurrentUser, isFalse);
+    });
   });
 
   group('writes already in flight when the account changes', () {
+    test('an unanswered like releases the next account and wakes its waiter',
+        () async {
+      final api = _server();
+      final artworks = ArtworkProvider(backendApi: api);
+      artworks.seedArtworksForTesting(<Artwork>[_artwork()]);
+      final staleGate = Completer<void>();
+      api.likeGate = staleGate;
+
+      final pending = artworks.setLiked('art-1', true);
+      final confirmed = artworks.setLiked('art-1', true, confirmOnServer: true);
+      expect(api.likeCalls, <String>['art-1']);
+
+      await _logout(artworks);
+      expect(await confirmed, isFalse);
+      artworks.seedArtworksForTesting(<Artwork>[_artwork()]);
+
+      final nextAccountLike =
+          artworks.setLiked('art-1', true, confirmOnServer: true);
+      expect(await nextAccountLike, isTrue);
+      expect(api.likeCalls, <String>['art-1', 'art-1']);
+
+      final accountBState = artworks.getArtworkById('art-1')!;
+      artworks.addOrUpdateArtwork(
+        accountBState.copyWith(title: 'Account B state', likesCount: 42),
+      );
+      staleGate.complete();
+      expect(await pending, isTrue);
+
+      final latest = artworks.getArtworkById('art-1')!;
+      expect(latest.title, 'Account B state');
+      expect(latest.likesCount, 42);
+      expect(latest.isLikedByCurrentUser, isTrue);
+    });
+
     test(
         'an unlike that fails after the switch does not restore the ending '
         'account like', () async {
@@ -720,16 +912,29 @@ void main() {
     });
 
     test('a view recorded before the switch is not written after it', () async {
-      final artworks = ArtworkProvider(backendApi: _server());
+      final api = BackendApiService();
+      addTearDown(() => api.setAuthTokenForTesting(null));
+      await api.setAuthToken(_token({'user_id': 'history-a'}));
+      final keyA = AccountIdentity.viewHistoryKey;
+      final server = _server();
+      final artworks = _HeldHistory(server);
       artworks.seedArtworksForTesting(<Artwork>[_artwork()]);
 
       final pending = artworks.incrementViewCount('art-1');
+      await artworks.started.future;
       await _logout(artworks);
+      await api.setAuthToken(_token({'user_id': 'history-b'}));
+      final keyB = AccountIdentity.viewHistoryKey;
+      expect(keyB, isNot(keyA));
+      artworks.release.complete();
       await pending;
 
       expect(artworks.viewHistoryEntries, isEmpty);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getStringList('artwork_view_history_v1'), isNull);
+      expect(prefs.getStringList(keyA), isNull);
+      expect(prefs.getStringList(keyB), isNull);
+      expect(server.recordedViews, 0);
     });
 
     test('a run that finishes after a switch does not clear a newer run flag',

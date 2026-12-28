@@ -5,11 +5,18 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../config/api_keys.dart';
+import '../config/build_features.dart';
 import '../utils/wallet_utils.dart';
 import 'browser_solana_wallet_service.dart';
 import 'external_wallet_chain_state.dart';
 import 'external_wallet_modal_connector.dart';
 import 'external_wallet_reown_connector.dart' deferred as reown_connector;
+import 'wallet_reload.dart';
+
+/// A deferred web library can belong to a newer deployment.
+class WalletReloadRequired implements Exception {
+  const WalletReloadRequired();
+}
 
 class ExternalWalletConnectionResult {
   const ExternalWalletConnectionResult({
@@ -31,7 +38,15 @@ class ExternalWalletNetworkMismatchException implements Exception {
 }
 
 class ExternalWalletSignerService extends ChangeNotifier {
-  ExternalWalletSignerService._();
+  @visibleForTesting
+  static int debugConstructionCount = 0;
+
+  ExternalWalletSignerService._() {
+    assert(() {
+      debugConstructionCount += 1;
+      return true;
+    }());
+  }
 
   static final ExternalWalletSignerService instance =
       ExternalWalletSignerService._();
@@ -42,6 +57,8 @@ class ExternalWalletSignerService extends ChangeNotifier {
 
   BrowserSolanaWalletService _browserWalletService =
       createBrowserSolanaWalletService();
+  bool? _isWebForTesting;
+  bool? _reownAvailableForTesting;
 
   // The Reown/WalletConnect stack is by far the largest optional dependency
   // in the web bundle, but it is only needed once a user connects an
@@ -61,6 +78,13 @@ class ExternalWalletSignerService extends ChangeNotifier {
   _ExternalWalletConnectorMode _connectorMode =
       _ExternalWalletConnectorMode.none;
   int _connectionGeneration = 0;
+
+  /// Counts how often the person or the app ended the connection, so a request
+  /// that was still being prepared does not go on afterwards. Unlike the
+  /// generation it stays the same when a held session is taken over.
+  int _endings = 0;
+  final Set<void Function(Object error)> _endingWaiters =
+      <void Function(Object error)>{};
 
   String? get connectedAddress => _connectedAddress;
   String? get connectedWalletName => _connectedWalletName;
@@ -150,6 +174,8 @@ class ExternalWalletSignerService extends ChangeNotifier {
     assert(() {
       _connectionGeneration++;
       _browserWalletService = createBrowserSolanaWalletService();
+      _isWebForTesting = null;
+      _reownAvailableForTesting = null;
       _connectedAddress = null;
       _connectedWalletName = null;
       _connectedSessionIdentity = null;
@@ -159,14 +185,26 @@ class ExternalWalletSignerService extends ChangeNotifier {
     }());
   }
 
+  @visibleForTesting
+  void setConnectEnvironmentForTesting({
+    required bool isWeb,
+    required bool reownAvailable,
+  }) {
+    _isWebForTesting = isWeb;
+    _reownAvailableForTesting = reownAvailable;
+  }
+
   Future<ExternalWalletModalConnector> _loadModalConnector() async {
     final existing = _modalConnector;
     if (existing != null) return existing;
     try {
       await (_connectorLibraryLoad ??= reown_connector.loadLibrary());
-    } catch (e) {
+    } catch (error) {
       _connectorLibraryLoad = null;
-      throw StateError('Wallet connector failed to load: $e');
+      if (kIsWeb && await walletReloadRequired(error)) {
+        throw const WalletReloadRequired();
+      }
+      rethrow;
     }
     return _modalConnector ??= reown_connector.createReownConnector();
   }
@@ -209,11 +247,12 @@ class ExternalWalletSignerService extends ChangeNotifier {
 
   Future<void> _initializeForContext(BuildContext context) async {
     if (!context.mounted) return;
+    final endingsAtStart = _endings;
     final previousMode = _connectorMode;
     final previousAddress = _connectedAddress;
     final previousIdentity = _connectedSessionIdentity;
     final connector = await _loadModalConnector();
-    if (!context.mounted) return;
+    if (!context.mounted || endingsAtStart != _endings) return;
 
     final callbackEpoch = ++_modalCallbackEpoch;
     bool isCurrentCallback() => callbackEpoch == _modalCallbackEpoch;
@@ -242,6 +281,7 @@ class ExternalWalletSignerService extends ChangeNotifier {
         ),
       );
     } catch (_) {
+      if (endingsAtStart != _endings) return;
       _context = null;
       if (previousMode == _ExternalWalletConnectorMode.reownModal &&
           previousAddress != null) {
@@ -249,7 +289,11 @@ class ExternalWalletSignerService extends ChangeNotifier {
       }
       rethrow;
     }
-    if (!isCurrentCallback() || !identical(_modalConnector, connector)) return;
+    if (!isCurrentCallback() ||
+        endingsAtStart != _endings ||
+        !identical(_modalConnector, connector)) {
+      return;
+    }
     _context = connector.initializedContext ?? context;
 
     final current = connector.currentSession();
@@ -400,15 +444,17 @@ class ExternalWalletSignerService extends ChangeNotifier {
   Future<ExternalWalletConnectPlan> prepareConnectionPlan(
     BuildContext context,
   ) async {
-    if (!kIsWeb) {
+    final isWeb = _isWebForTesting ?? kIsWeb;
+    final reownAvailable =
+        _reownAvailableForTesting ?? ApiKeys.hasWalletConnectProjectId;
+    if (!isWeb) {
       return buildExternalWalletConnectPlan(
         isWeb: false,
         browserWallets: const <BrowserSolanaWalletDefinition>[],
-        reownAvailable: ApiKeys.hasWalletConnectProjectId,
+        reownAvailable: reownAvailable,
       );
     }
 
-    final reownAvailable = ApiKeys.hasWalletConnectProjectId;
     List<BrowserSolanaWalletDefinition> browserWallets;
     try {
       browserWallets = await _browserWalletService.discoverCompatibleWallets();
@@ -438,32 +484,67 @@ class ExternalWalletSignerService extends ChangeNotifier {
   }) {
     final waiting = _pendingConnection;
     if (waiting != null) return waiting.future;
-    return _connect(
-      context,
-      browserWalletId: browserWalletId,
-      preferBrowserWallet: preferBrowserWallet,
-    );
+    final endings = _endings;
+    // A caller that listens later still gets the error; one that never does
+    // causes no uncaught error, as with the shared attempt itself.
+    return _raceEnding(
+      _connect(
+        context,
+        browserWalletId: browserWalletId,
+        preferBrowserWallet: preferBrowserWallet,
+        endings: endings,
+      ),
+      endings,
+    )..ignore();
+  }
+
+  Future<T> _raceEnding<T>(Future<T> operation, int endings) async {
+    if (endings != _endings) throw _notConnectedError();
+    final cancelled = Completer<T>();
+    void cancel(Object error) {
+      if (!cancelled.isCompleted) {
+        cancelled.completeError(error);
+      }
+    }
+
+    _endingWaiters.add(cancel);
+    try {
+      return await Future.any<T>(<Future<T>>[operation, cancelled.future]);
+    } finally {
+      _endingWaiters.remove(cancel);
+    }
   }
 
   Future<ExternalWalletConnectionResult> _connect(
     BuildContext context, {
     required String? browserWalletId,
     required bool preferBrowserWallet,
+    required int endings,
   }) async {
-    if (kIsWeb && preferBrowserWallet) {
+    void stopIfEnded() {
+      if (endings != _endings) throw _notConnectedError();
+    }
+
+    if ((_isWebForTesting ?? kIsWeb) && preferBrowserWallet) {
       final plan = await prepareConnectionPlan(context);
+      stopIfEnded();
       final waiting = _pendingConnection;
       if (waiting != null) return waiting.future;
       final selectedWalletId =
           (browserWalletId ?? plan.preferredBrowserWallet?.id ?? '').trim();
       if (selectedWalletId.isNotEmpty) {
+        final askedAt = _connectionGeneration;
         try {
           return await _connectBrowserWallet(
             walletId: selectedWalletId,
             chainId: _solanaChainId(),
           );
         } catch (error) {
-          if (!plan.reownAvailable) rethrow;
+          // Called off meanwhile: no second chooser opens on its own.
+          if (_isRecognizedBrowserWalletRefusal(error)) rethrow;
+          if (!plan.reownAvailable || askedAt != _connectionGeneration) {
+            rethrow;
+          }
           _log(
             'browser wallet $selectedWalletId failed: $error; '
             'falling back to Reown modal',
@@ -484,6 +565,7 @@ class ExternalWalletSignerService extends ChangeNotifier {
       throw StateError('The Reown wallet fallback is not configured.');
     }
     await initialize(context);
+    stopIfEnded();
     final waitingAfterInitialize = _pendingConnection;
     if (waitingAfterInitialize != null) return waitingAfterInitialize.future;
     final connector = _modalConnector;
@@ -551,7 +633,16 @@ class ExternalWalletSignerService extends ChangeNotifier {
 
   Future<void> disconnect() async {
     _connectionGeneration++;
-    _pendingConnection?.completeError(_notConnectedError());
+    _endings++;
+    final endingError = _notConnectedError();
+    for (final cancel in List<void Function(Object error)>.of(_endingWaiters)) {
+      cancel(endingError);
+    }
+    _modalCallbackEpoch++;
+    _context = null;
+    _initialization = null;
+    _hasInitializedModal = false;
+    _pendingConnection?.completeError(endingError);
     final connector = _modalConnector;
     _connectedAddress = null;
     _connectedWalletName = null;
@@ -741,6 +832,23 @@ class ExternalWalletSignerService extends ChangeNotifier {
   StateError _notConnectedError() =>
       StateError('External wallet signer is not connected.');
 
+  bool _isRecognizedBrowserWalletRefusal(Object error) {
+    Object? code;
+    try {
+      code = (error as dynamic).code;
+    } catch (_) {}
+    if (error == 4001 || code == 4001 || code?.toString() == '4001') {
+      return true;
+    }
+    final message = error.toString().toLowerCase();
+    return message.contains('user rejected') ||
+        message.contains('user denied') ||
+        message.contains('rejected by user') ||
+        message.contains('denied by user') ||
+        message.contains('user cancelled') ||
+        message.contains('user canceled');
+  }
+
   void _requireDevnetTransactionChain(
     ExternalWalletTransactionChainState chainState,
   ) {
@@ -761,6 +869,7 @@ class ExternalWalletSignerService extends ChangeNotifier {
   }
 
   String _solanaChainId() {
+    if (!BuildFeatures.web3Enabled) return '';
     return ApiKeys.solanaDevnetChainId;
   }
 

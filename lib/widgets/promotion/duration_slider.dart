@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
-import 'package:art_kubus/utils/kubus_color_roles.dart';
-import '../../utils/design_tokens.dart';
-import '../common/kubus_flat_panel.dart';
+import '../../utils/kubus_family_tokens.dart';
+import 'promotion_parts.dart';
 
 /// A slider for selecting promotion duration with quick pick chips
 class DurationSlider extends StatelessWidget {
@@ -25,211 +24,79 @@ class DurationSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final roles = KubusColorRoles.of(context);
     final l10n = AppLocalizations.of(context)!;
+    final colors = KubusFamilyColors.of(context);
+    final muted = promotionText(context, 15, FontWeight.w500, muted: true);
 
-    return KubusFlatPanel(
-      padding: const EdgeInsets.all(KubusChromeMetrics.compactCardPadding),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(
-                l10n.promotionBuilderDurationTitle,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const Spacer(),
-              _DurationBadge(
-                days: value,
-                discountPercent: discountPercent,
-              ),
-            ],
-          ),
-          const SizedBox(height: KubusSpacing.sm),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children:
-                  quickPicks.where((d) => d >= min && d <= max).map((days) {
-                final isSelected = value == days;
-                return Padding(
-                  padding: const EdgeInsets.only(right: KubusSpacing.sm),
-                  child: _QuickPickChip(
-                    days: days,
-                    isSelected: isSelected,
-                    onTap: () => onChanged(days),
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.md),
-          SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 6,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 10),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
-              activeTrackColor: roles.statTeal,
-              inactiveTrackColor: colors.surfaceContainerHighest,
-              thumbColor: roles.statTeal,
-              overlayColor: roles.statTeal.withValues(alpha: 0.2),
-            ),
-            child: Slider(
-              value: value.toDouble(),
-              min: min.toDouble(),
-              max: max.toDouble(),
-              divisions: max > min ? (max - min) : null,
-              onChanged: (v) => onChanged(v.round()),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.sm),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  l10n.promotionBuilderDurationDays(min),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-                Text(
-                  l10n.promotionBuilderDurationDays(max),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+    String pick(int days) => switch (days) {
+          3 => l10n.promotionBuilderQuickPick3Days,
+          7 => l10n.promotionBuilderQuickPick1Week,
+          14 => l10n.promotionBuilderQuickPick2Weeks,
+          30 => l10n.promotionBuilderQuickPick1Month,
+          _ => l10n.promotionBuilderDurationDays(days),
+        };
 
-class _DurationBadge extends StatelessWidget {
-  const _DurationBadge({
-    required this.days,
-    required this.discountPercent,
-  });
-
-  final int days;
-  final double discountPercent;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final roles = KubusColorRoles.of(context);
-    final l10n = AppLocalizations.of(context)!;
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: KubusSpacing.md,
-            vertical: KubusSpacing.xs + KubusSpacing.xxs,
-          ),
-          decoration: BoxDecoration(
-            color: colors.primaryContainer,
-            borderRadius: BorderRadius.circular(KubusRadius.xl),
-          ),
-          child: Text(
-            l10n.promotionBuilderDurationDays(days),
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: colors.onPrimaryContainer,
+        Text(
+          l10n.promotionBuilderDurationTitle,
+          style: promotionText(context, 17, FontWeight.w800),
+        ),
+        const SizedBox(height: KubusSpace.s8),
+        Text(
+          l10n.promotionBuilderDurationDays(value),
+          style: promotionText(context, 34, FontWeight.w800),
+        ),
+        if (discountPercent > 0)
+          Text(
+            l10n.promotionBuilderDiscountBadge(
+              discountPercent.toStringAsFixed(0),
             ),
+            style: muted,
+          ),
+        const SizedBox(height: KubusSpace.s8),
+        Wrap(
+          spacing: KubusSpace.s8,
+          runSpacing: KubusSpace.s8,
+          children: [
+            for (final days in quickPicks.where((d) => d >= min && d <= max))
+              PromotionChoice(
+                selected: value == days,
+                onTap: () => onChanged(days),
+                child: Text(pick(days)),
+              ),
+          ],
+        ),
+        const SizedBox(height: KubusSpace.s13),
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            trackHeight: 4,
+            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 10),
+            overlayShape: const RoundSliderOverlayShape(overlayRadius: 22),
+            activeTrackColor: colors.ink,
+            inactiveTrackColor: colors.offset,
+            thumbColor: colors.ink,
+            overlayColor: colors.offset,
+            activeTickMarkColor: colors.ink,
+            inactiveTickMarkColor: colors.offset,
+          ),
+          child: Slider(
+            value: value.toDouble(),
+            min: min.toDouble(),
+            max: max.toDouble(),
+            divisions: max > min ? (max - min) : null,
+            onChanged: (v) => onChanged(v.round()),
           ),
         ),
-        if (discountPercent > 0) ...[
-          const SizedBox(width: KubusSpacing.sm),
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: KubusSpacing.sm,
-              vertical: KubusSpacing.xxs,
-            ),
-            decoration: BoxDecoration(
-              color: roles.positiveAction.withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(KubusRadius.md),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.local_offer,
-                  size: 14,
-                  color: roles.positiveAction,
-                ),
-                const SizedBox(width: KubusSpacing.xxs + KubusSpacing.xxs),
-                Text(
-                  l10n.promotionBuilderDiscountBadge(
-                    discountPercent.toStringAsFixed(0),
-                  ),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: roles.positiveAction,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(l10n.promotionBuilderDurationDays(min), style: muted),
+            Text(l10n.promotionBuilderDurationDays(max), style: muted),
+          ],
+        ),
       ],
-    );
-  }
-}
-
-class _QuickPickChip extends StatelessWidget {
-  const _QuickPickChip({
-    required this.days,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final int days;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final roles = KubusColorRoles.of(context);
-    final l10n = AppLocalizations.of(context)!;
-
-    final label = days == 7
-        ? l10n.promotionBuilderQuickPick1Week
-        : days == 14
-            ? l10n.promotionBuilderQuickPick2Weeks
-            : days == 30
-                ? l10n.promotionBuilderQuickPick1Month
-                : days == 3
-                    ? l10n.promotionBuilderQuickPick3Days
-                    : l10n.promotionBuilderDurationDays(days);
-
-    return KubusFlatSelectable(
-      onTap: onTap,
-      selected: isSelected,
-      borderRadius: BorderRadius.circular(KubusRadius.xl),
-      padding: const EdgeInsets.symmetric(
-        horizontal: KubusSpacing.md - KubusSpacing.xxs,
-        vertical: KubusSpacing.sm,
-      ),
-      child: Text(
-        label,
-        style: theme.textTheme.labelMedium?.copyWith(
-          color: isSelected ? roles.foreground : colors.onSurfaceVariant,
-          fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-        ),
-      ),
     );
   }
 }

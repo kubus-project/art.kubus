@@ -3,6 +3,8 @@ import 'package:art_kubus/widgets/profile/profile_account_health_section.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/profile_screen_harness.dart';
+
 /// Fake notice that mimics the banner contract: resolves its visibility
 /// asynchronously and renders nothing while hidden.
 class _FakeNotice extends StatefulWidget {
@@ -65,7 +67,7 @@ void main() {
     await tester.pumpWidget(
       harness(criticalVisible: false, advisoryVisible: false),
     );
-    await tester.pumpAndSettle();
+    await pumpProfileFrames(tester);
 
     expect(find.text('Account health'), findsNothing);
     expect(find.text('Account suggestions'), findsNothing);
@@ -77,9 +79,9 @@ void main() {
     await tester.pumpWidget(
       harness(criticalVisible: true, advisoryVisible: false),
     );
-    await tester.pumpAndSettle();
+    await pumpProfileFrames(tester);
 
-    expect(find.text('Account health'), findsOneWidget);
+    expect(find.text('Account health'), findsNothing);
     expect(find.text('critical-notice'), findsOneWidget);
     expect(find.text('Account suggestions'), findsNothing);
   });
@@ -89,9 +91,9 @@ void main() {
     await tester.pumpWidget(
       harness(criticalVisible: false, advisoryVisible: true),
     );
-    await tester.pumpAndSettle();
+    await pumpProfileFrames(tester);
 
-    expect(find.text('Account health'), findsOneWidget);
+    expect(find.text('Account health'), findsNothing);
     expect(find.text('advisory-notice'), findsOneWidget);
     expect(find.text('Account suggestions'), findsNothing);
   });
@@ -102,9 +104,9 @@ void main() {
     await tester.pumpWidget(
       harness(criticalVisible: true, advisoryVisible: true),
     );
-    await tester.pumpAndSettle();
+    await pumpProfileFrames(tester);
 
-    expect(find.text('Account health'), findsOneWidget);
+    expect(find.text('Account health'), findsNothing);
     expect(find.text('critical-notice'), findsOneWidget);
     expect(find.text('Account suggestions'), findsOneWidget);
 
@@ -122,7 +124,7 @@ void main() {
     expect(advisoryOffstage.offstage, isTrue);
 
     await tester.tap(find.text('Account suggestions'));
-    await tester.pumpAndSettle();
+    await pumpProfileFrames(tester);
 
     final expanded = tester.widget<Offstage>(
       find

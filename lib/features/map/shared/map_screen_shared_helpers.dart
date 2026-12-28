@@ -22,7 +22,9 @@ import '../../../services/task_service.dart';
 import '../../../utils/app_color_utils.dart';
 import '../../../utils/category_accent_color.dart';
 import '../../../utils/design_tokens.dart';
+import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/kubus_map_tokens.dart';
+import '../../../utils/kubus_distance_format.dart';
 import '../../../utils/maplibre_style_utils.dart';
 import '../../../widgets/common/kubus_marker_overlay_card.dart';
 import '../../../widgets/map/marker_model.dart';
@@ -34,6 +36,7 @@ import 'marker_overlay_card_metrics.dart';
 import '../map_layers_manager.dart';
 import '../controller/kubus_map_controller.dart';
 import '../../../screens/map_core/map_ui_state_coordinator.dart';
+import '../../../widgets/common/kubus_stock_icon.dart';
 
 /// Shared helper utilities used by both MapScreen (mobile) and DesktopMapScreen.
 ///
@@ -717,7 +720,7 @@ class KubusMapMarkerHelpers {
           end: Alignment.bottomRight,
         ),
       ),
-      child: Icon(icon, color: scheme.onPrimary, size: 42),
+      child: KubusStockIcon(icon, color: scheme.onPrimary, size: 42),
     );
   }
 }
@@ -725,68 +728,91 @@ class KubusMapMarkerHelpers {
 class KubusMapTaskProgressRow {
   const KubusMapTaskProgressRow._();
 
+  /// The app's own tasks, by their stable id.
+  static String _taskName(AppLocalizations l10n, Task task) =>
+      switch (task.id) {
+        'discover_local_art' => l10n.mapTaskNameDiscoverLocalArt,
+        'visit_museums' => l10n.mapTaskNameVisitMuseums,
+        'ar_experiences' => l10n.mapTaskNameArExperiences,
+        'artist_interactions' => l10n.mapTaskNameArtistInteractions,
+        'build_collection' => l10n.mapTaskNameBuildCollection,
+        'become_ar_master' => l10n.mapTaskNameBecomeArMaster,
+        'world_traveler' => l10n.mapTaskNameBecomeArtMaster,
+        'community_leader' => l10n.mapTaskNameCommunityLeader,
+        'mega_collector' => l10n.mapTaskNameArchiveSupporter,
+        'web3_patron' => l10n.mapTaskNameWeb3Patron,
+        _ => task.name,
+      };
+
   static Widget build({
     required BuildContext context,
     required TaskProgress progress,
   }) {
     final task = TaskService().getTaskById(progress.taskId);
     if (task == null) return const SizedBox.shrink();
-    final scheme = Theme.of(context).colorScheme;
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
     final pct = progress.progressPercentage;
     final accent = CategoryAccentColor.resolve(context, task.category);
 
+    final name = _taskName(AppLocalizations.of(context)!, task);
+    final percent = '${(pct * 100).round()}%';
+    final scaler = MediaQuery.textScalerOf(context);
+    final meter = KubusMeterBar(
+      progress: pct,
+      height: 3,
+      borderRadius: BorderRadius.zero,
+      color: accent,
+      trackColor: colors.photo,
+    );
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.22),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: accent.withValues(alpha: 0.40),
-                width: 1.5,
+      padding: const EdgeInsets.only(bottom: KubusSpace.s13),
+      child: LayoutBuilder(builder: (context, box) {
+        TextPainter measure(String text, double width) => TextPainter(
+              text: TextSpan(text: text, style: type.smallStrong),
+              textDirection: Directionality.of(context),
+              textScaler: scaler,
+            )..layout(maxWidth: width);
+        final value = measure(percent, double.infinity);
+        // A name that needs more than two lines beside its percent takes the
+        // whole width, the percent under it (R59/11).
+        final beside = measure(
+            name,
+            math.max(
+                0,
+                box.maxWidth -
+                    13 -
+                    KubusSpace.s8 -
+                    KubusSpace.s13 -
+                    value.width));
+        final stacked = beside.computeLineMetrics().length > 2;
+        value.dispose();
+        beside.dispose();
+        return Row(
+          children: [
+            // The category's colour is its 13 px square and the meter.
+            ColoredBox(
+                color: accent, child: const SizedBox.square(dimension: 13)),
+            const SizedBox(width: KubusSpace.s8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, style: type.smallStrong),
+                  if (stacked) Text(percent, style: type.smallStrong),
+                  const SizedBox(height: 4),
+                  meter,
+                ],
               ),
             ),
-            child: Icon(task.icon, color: accent, size: 20),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  task.name,
-                  style: KubusTypography.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: scheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: KubusMeterBar(
-                    progress: pct,
-                    height: 6,
-                    color: accent,
-                    trackColor: scheme.surfaceContainerHighest,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Text(
-            '${(pct * 100).round()}%',
-            style: KubusTypography.textTheme.labelMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: scheme.onSurface,
-            ),
-          ),
-        ],
-      ),
+            if (!stacked) ...[
+              const SizedBox(width: KubusSpace.s13),
+              Text(percent, style: type.smallStrong),
+            ],
+          ],
+        );
+      }),
     );
   }
 }
@@ -806,7 +832,7 @@ class KubusMapDiscoveryCardHelpers {
     BoxConstraints? constraints,
     bool enableMouseRegion = false,
     MouseCursor mouseCursor = SystemMouseCursors.basic,
-    double expandButtonSize = 36,
+    double expandButtonSize = 48,
     double badgeGap = KubusSpacing.sm,
     double tasksTopGap = KubusSpacing.sm,
     double surfaceRadius = 0,
@@ -814,7 +840,10 @@ class KubusMapDiscoveryCardHelpers {
         KubusDiscoveryExpansionDirection.downward,
     bool compactWhenCollapsed = false,
   }) {
-    final progressList = activeProgress.toList(growable: false);
+    final progressList = activeProgress
+        .where((progress) =>
+            AppConfig.enableWeb3 || progress.taskId != 'web3_patron')
+        .toList(growable: false);
     if (progressList.isEmpty) return const SizedBox.shrink();
     final compactProgressLabel =
         '${progressList.fold<int>(0, (sum, item) => sum + item.completed)}/${progressList.fold<int>(0, (sum, item) => sum + item.total)}';
@@ -868,6 +897,7 @@ class KubusMarkerOverlayHelpers {
     required double cardWidth,
     double textScale = 1.0,
     String? distanceText,
+    String? venueFactText,
     bool canPresentExhibition = false,
     bool hasSecondaryActions = false,
     int stackCount = 1,
@@ -883,6 +913,7 @@ class KubusMarkerOverlayHelpers {
       hasSecondaryActions: hasSecondaryActions,
       stackCount: stackCount,
       isCompactWidth: isCompactWidth,
+      venueFactText: venueFactText,
     );
     final composition = MarkerOverlayCardMetrics.resolveComposition(
       spec: spec,
@@ -910,10 +941,7 @@ class KubusMarkerOverlayHelpers {
     if (userLocation == null || !marker.hasValidPosition) return null;
     final meters = distance.as(LengthUnit.Meter, userLocation, marker.position);
     if (!meters.isFinite || meters < 0) return null;
-    if (meters < 1000) {
-      return l10n.commonDistanceM(meters.round());
-    }
-    return l10n.commonDistanceKm((meters / 1000).toStringAsFixed(1));
+    return formatDistanceMeters(l10n, meters);
   }
 
   /// Whether the quick card may advertise this marker as an exhibition
@@ -932,6 +960,9 @@ class KubusMarkerOverlayHelpers {
   }) {
     final presentation = resolveMarkerOverlayPresentation(
       marker: marker,
+      // The classification is language-independent; this presentation's
+      // translated subtitle is not rendered by the eligibility check.
+      locale: 'en',
       artwork: artwork,
       event: event,
       exhibition: exhibition,
@@ -946,7 +977,8 @@ class KubusMarkerOverlayHelpers {
   }
 
   static bool canOpenStreetArtClaims(ArtMarker marker) {
-    return AppConfig.isFeatureEnabled('streetArtClaims') &&
+    return AppConfig.markerWritesEnabled &&
+        AppConfig.isFeatureEnabled('streetArtClaims') &&
         marker.type == ArtMarkerType.streetArt &&
         marker.isPublic;
   }
@@ -1033,21 +1065,6 @@ class KubusMarkerOverlayHelpers {
     }
   }
 
-  static IconData primaryActionIcon(MapMarkerOverlayPrimaryTarget target) {
-    switch (target) {
-      case MapMarkerOverlayPrimaryTarget.exhibition:
-        return AppColorUtils.exhibitionIcon;
-      case MapMarkerOverlayPrimaryTarget.event:
-        return Icons.event_outlined;
-      case MapMarkerOverlayPrimaryTarget.institution:
-        return Icons.museum_outlined;
-      case MapMarkerOverlayPrimaryTarget.artwork:
-        return Icons.arrow_forward;
-      case MapMarkerOverlayPrimaryTarget.markerInfo:
-        return Icons.info_outline;
-    }
-  }
-
   static KubusMarkerOverlayCard buildOverlayCard({
     required BuildContext context,
     required ArtMarker marker,
@@ -1057,6 +1074,7 @@ class KubusMarkerOverlayHelpers {
     required Color baseColor,
     required bool canPresentExhibition,
     required String? distanceText,
+    String? venueFactText,
     required VoidCallback onClose,
     required VoidCallback onOpenDetails,
     VoidCallback? onNearby,
@@ -1079,6 +1097,7 @@ class KubusMarkerOverlayHelpers {
       artwork: artwork,
       event: event,
       exhibition: exhibition,
+      locale: l10n.localeName,
     );
 
     final model = artwork?.model3DURL ??
@@ -1109,7 +1128,10 @@ class KubusMarkerOverlayHelpers {
       ),
       linkedSubjectTitle: presentation.linkedSubject.title,
       linkedSubjectSubtitle: presentation.linkedSubject.subtitle,
-      placeText: presentation.placeText,
+      placeText: MarkerOverlayCardMetrics.placeLine(
+        presentation.placeText,
+        venueFactText,
+      ),
       onClose: onClose,
       onPrimaryAction: !ar
           ? onOpenDetails
@@ -1120,8 +1142,6 @@ class KubusMarkerOverlayHelpers {
             },
       onCardTap: onOpenDetails,
       onTitleTap: onOpenDetails,
-      primaryActionIcon:
-          ar ? Icons.view_in_ar : primaryActionIcon(presentation.primaryTarget),
       // Exhibition markers open the more-info surface (desktop sidebar /
       // mobile full page) rather than a generic detail view.
       primaryActionLabel: ar

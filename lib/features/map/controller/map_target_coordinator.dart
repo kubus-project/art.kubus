@@ -121,6 +121,7 @@ class MapTargetCoordinator {
     required void Function(MapTargetIntent intent, MapTargetResult result)
         showFallback,
     required MapTargetTerminalCallback onTerminal,
+    VoidCallback? onTargetSubmitted,
   })  : _loadedMarkers = loadedMarkers,
         _fetchMarkerById = fetchMarkerById,
         _fetchMarkersByArtwork = fetchMarkersByArtwork,
@@ -131,7 +132,8 @@ class MapTargetCoordinator {
         _selectMarker = selectMarker,
         _setPinnedMarker = setPinnedMarker,
         _showFallback = showFallback,
-        _onTerminal = onTerminal;
+        _onTerminal = onTerminal,
+        _onTargetSubmitted = onTargetSubmitted;
 
   final List<ArtMarker> Function() _loadedMarkers;
   final Future<ArtMarker?> Function(String markerId) _fetchMarkerById;
@@ -150,6 +152,7 @@ class MapTargetCoordinator {
   final void Function(MapTargetIntent intent, MapTargetResult result)
       _showFallback;
   final MapTargetTerminalCallback _onTerminal;
+  final VoidCallback? _onTargetSubmitted;
 
   MapTargetIntent? _pending;
   MapTargetPhase _phase = MapTargetPhase.idle;
@@ -159,6 +162,9 @@ class MapTargetCoordinator {
   bool _driveAgain = false;
   bool _disposed = false;
   int _generation = 0;
+
+  /// Counts the maps that were taken away under a target.
+  int _mapEpoch = 0;
   String? _awaitingOverlayMarkerId;
   int? _awaitingOverlaySelectionToken;
   String? _pinnedMarkerId;
@@ -182,6 +188,9 @@ class MapTargetCoordinator {
       return Future<MapTargetResult>.value(MapTargetResult.notFound);
     }
     final previous = _pending;
+    if (previous == null || previous.identityKey != intent.identityKey) {
+      _onTargetSubmitted?.call();
+    }
     if (previous != null) {
       _finish(previous, MapTargetResult.superseded, clearPin: true);
     } else {
@@ -200,7 +209,10 @@ class MapTargetCoordinator {
   void setMapControllerReady(bool ready) {
     if (_disposed || _mapControllerReady == ready) return;
     _mapControllerReady = ready;
-    if (!ready) _styleReady = false;
+    if (!ready) {
+      _styleReady = false;
+      _mapEpoch += 1;
+    }
     _requestDrive();
   }
 
@@ -392,8 +404,13 @@ class MapTargetCoordinator {
           final position = intent.preferredPosition;
           if (position != null) {
             _phase = MapTargetPhase.movingCamera;
+            final map = _mapEpoch;
             await _moveCamera(position, intent.minZoom);
             if (!_isCurrent(intent, generation)) return;
+            if (map != _mapEpoch) {
+              _driveAgain = true;
+              continue;
+            }
             _showFallback(intent, MapTargetResult.coordinatesOnly);
             _finish(intent, MapTargetResult.coordinatesOnly, clearPin: true);
           } else {
@@ -406,10 +423,15 @@ class MapTargetCoordinator {
         _pin(candidate.id);
         _phase = MapTargetPhase.movingCamera;
         final focusZoom = focusZoomFor(intent);
+        final map = _mapEpoch;
         await _moveCamera(candidate.position, focusZoom);
         if (!_isCurrent(intent, generation)) return;
         await _awaitCameraArrival(candidate.position, focusZoom);
         if (!_isCurrent(intent, generation)) return;
+        if (map != _mapEpoch) {
+          _driveAgain = true;
+          continue;
+        }
 
         _awaitingOverlayMarkerId = candidate.id;
         _phase = MapTargetPhase.waitingForOverlay;

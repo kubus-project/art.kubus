@@ -79,16 +79,34 @@ class MapDesktopCredit extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = AppLocalizations.of(context)!.mapCredits;
+    final colors = KubusFamilyColors.of(context);
     return MapOverlayBlocker(
         child: KubusPressable(
             label: label,
             onPressed: open,
-            child: Padding(
-                padding: const EdgeInsets.only(top: 23),
-                child:
-                    Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [
-                  const KubusIcon(KubusGlyph.info, size: 16),
-                  Text(label, style: KubusFamilyType.of(context).small)
-                ]))));
+            // Paper under the words, so they read over any geography. No
+            // offset block: it would be louder than a credit this small.
+            child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Align(
+                    alignment: Alignment.bottomRight,
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: ColoredBox(
+                        color: colors.ground,
+                        child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
+                            child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                spacing: 5,
+                                children: [
+                                  KubusIcon(KubusGlyph.info,
+                                      size: 16, color: colors.secondary),
+                                  Text(label,
+                                      style: KubusFamilyType.of(context)
+                                          .small
+                                          .copyWith(color: colors.secondary))
+                                ])))))));
   }
 }

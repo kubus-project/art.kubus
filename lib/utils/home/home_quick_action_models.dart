@@ -16,9 +16,12 @@ enum HomeQuickActionTargetType {
   desktopShellRoute,
   pushScreen,
   pushDesktopSubscreen,
+  homeSection,
   infoDialog,
   unsupported,
 }
+
+enum HomeSectionFocusTarget { programme }
 
 typedef HomeQuickActionScreenBuilder = Widget Function(BuildContext context);
 
@@ -41,7 +44,7 @@ class HomeQuickActionTarget {
   final HomeQuickActionScreenBuilder? screenBuilder;
   final String? title;
   final String? message;
-  final String? initialSection;
+  final HomeSectionFocusTarget? initialSection;
 
   /// This target is an account surface: it opens only while someone is signed
   /// in, by the same rule as [HomeQuickActionCapability.signedIn].

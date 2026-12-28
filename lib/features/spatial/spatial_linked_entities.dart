@@ -7,8 +7,10 @@ import '../../models/art_marker.dart';
 import '../../models/artwork.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/map_navigation.dart';
-import '../../widgets/kubus_kit.dart';
-import 'spatial_artwork_thumbnail.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_pressable.dart';
+import 'spatial_detail_sections.dart';
 import 'spatial_marker_directory.dart';
 import 'spatial_record_presentation.dart';
 
@@ -42,84 +44,64 @@ class SpatialLinkedEntities extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final markerLabel = display.markerLabel;
     final canOpenMarker = marker != null &&
         markerHasMapLocation(marker!) &&
         display.markerResolved;
 
-    return KubusCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            l10n.spatialLibraryLinkedTo,
-            style: KubusTextStyles.detailSectionTitle,
-          ),
-          const SizedBox(height: KubusSpacing.sm),
+    return SpatialDetailSection(
+      title: l10n.spatialLibraryLinkedTo,
+      children: <Widget>[
+        _LinkRow(
+          label: l10n.spatialLibraryArtworkLabel,
+          title: display.artworkLabel,
+          subtitle: display.subtitle,
+          resolved: display.artworkResolved,
+          onTap: display.artworkResolved
+              ? (onOpenArtwork ??
+                  () => unawaited(
+                        openArtwork(
+                          context,
+                          artworkId,
+                          source: 'spatial_library',
+                        ),
+                      ))
+              : null,
+        ),
+        if (markerLabel != null) ...<Widget>[
+          const SizedBox(height: KubusSpace.s13),
           _LinkRow(
-            label: l10n.spatialLibraryArtworkLabel,
-            leading: SpatialArtworkThumbnail(
-              artwork: artwork,
-              size: KubusSizes.compactThumbnail,
-              semanticLabel: display.artworkLabel,
-            ),
-            title: display.artworkLabel,
-            subtitle: display.subtitle,
-            resolved: display.artworkResolved,
-            onTap: display.artworkResolved
-                ? (onOpenArtwork ??
-                    () => unawaited(
-                          openArtwork(
-                            context,
-                            artworkId,
-                            source: 'spatial_library',
-                          ),
+            label: l10n.spatialLibraryMarkerLabel,
+            title: markerLabel,
+            subtitle: display.markerResolved
+                ? (canOpenMarker
+                    ? l10n.spatialMarkerKindLocation
+                    : l10n.spatialMarkerKindConfiguration)
+                : null,
+            resolved: display.markerResolved,
+            trailingLabel: canOpenMarker ? l10n.spatialViewOnMap : null,
+            onTap: canOpenMarker
+                ? (onOpenMarker ??
+                    () => MapNavigation.open(
+                          context,
+                          center: marker!.position,
+                          initialMarkerId: marker!.id,
+                          initialArtworkId: artworkId,
+                          initialTargetLabel: marker!.name,
                         ))
                 : null,
           ),
-          if (markerLabel != null) ...<Widget>[
-            const SizedBox(height: KubusSpacing.sm),
-            _LinkRow(
-              label: l10n.spatialLibraryMarkerLabel,
-              leading: Icon(
-                display.markerResolved
-                    ? (canOpenMarker
-                        ? Icons.place_outlined
-                        : Icons.qr_code_2_rounded)
-                    : Icons.link_off_rounded,
-                color: scheme.onSurfaceVariant,
-              ),
-              title: markerLabel,
-              subtitle: display.markerResolved
-                  ? (canOpenMarker
-                      ? l10n.spatialMarkerKindLocation
-                      : l10n.spatialMarkerKindConfiguration)
-                  : null,
-              resolved: display.markerResolved,
-              trailingLabel: canOpenMarker ? l10n.spatialViewOnMap : null,
-              onTap: canOpenMarker
-                  ? (onOpenMarker ??
-                      () => MapNavigation.open(
-                            context,
-                            center: marker!.position,
-                            initialMarkerId: marker!.id,
-                            initialArtworkId: artworkId,
-                            initialTargetLabel: marker!.name,
-                          ))
-                  : null,
-            ),
-          ],
         ],
-      ),
+      ],
     );
   }
 }
 
+/// One thing the recording is linked to: what it is, its name, and the way
+/// there where there is one.
 class _LinkRow extends StatelessWidget {
   const _LinkRow({
     required this.label,
-    required this.leading,
     required this.title,
     required this.resolved,
     this.subtitle,
@@ -128,7 +110,6 @@ class _LinkRow extends StatelessWidget {
   });
 
   final String label;
-  final Widget leading;
   final String title;
   final String? subtitle;
   final bool resolved;
@@ -137,79 +118,46 @@ class _LinkRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final roles = KubusColorRoles.of(context);
-    final row = Padding(
-      padding: const EdgeInsets.symmetric(vertical: KubusSpacing.xs),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
+    final row = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
+      child: Row(
         children: <Widget>[
-          Text(
-            label,
-            style: KubusTextStyles.detailLabel.copyWith(
-              color: scheme.onSurfaceVariant,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(label, style: type.small),
+                Text(
+                  title,
+                  style: resolved
+                      ? type.rowTitle
+                      : type.rowTitle.copyWith(color: colors.secondary),
+                ),
+                if (subtitle != null) Text(subtitle!, style: type.small),
+                if (trailingLabel != null)
+                  Text(trailingLabel!, style: type.link),
+              ],
             ),
           ),
-          const SizedBox(height: KubusSpacing.xs),
-          Row(
-            children: <Widget>[
-              leading,
-              const SizedBox(width: KubusSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: KubusTextStyles.detailCardTitle.copyWith(
-                        color:
-                            resolved ? scheme.onSurface : roles.warningAction,
-                      ),
-                    ),
-                    if (subtitle != null) ...<Widget>[
-                      const SizedBox(height: KubusSpacing.xxs),
-                      Text(
-                        subtitle!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: KubusTextStyles.detailCaption.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              if (trailingLabel != null) ...<Widget>[
-                const SizedBox(width: KubusSpacing.sm),
-                Flexible(
-                  child: Text(
-                    trailingLabel!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.end,
-                    style: KubusTextStyles.detailCaption.copyWith(
-                      color: scheme.primary,
-                    ),
-                  ),
-                ),
-              ],
-              if (onTap != null)
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  size: KubusSizes.trailingChevron,
-                ),
-            ],
-          ),
+          if (onTap != null) ...<Widget>[
+            const SizedBox(width: KubusSpace.s13),
+            const KubusIcon(KubusGlyph.chevron, size: 16),
+          ],
         ],
       ),
     );
     if (onTap == null) return row;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(KubusRadius.sm),
+    return KubusPressable(
+      label: <String>[
+        label,
+        title,
+        if (subtitle != null) subtitle!,
+        if (trailingLabel != null) trailingLabel!,
+      ].join(', '),
+      focusGap: 0,
+      onPressed: onTap,
       child: row,
     );
   }

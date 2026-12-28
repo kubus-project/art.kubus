@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import '../config/config.dart';
 import '../models/kubus_node_models.dart';
 import '../models/spatial_capture_target.dart';
+import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
 import '../services/kubus_node_service.dart';
 import '../services/node/node_transfer_cancellation.dart';
@@ -15,7 +16,10 @@ import '../services/spatial_library_store.dart';
 import '../services/spatial_node_upload.dart';
 import '../services/spatial_result_importer.dart';
 import '../services/spatial_web_delivery.dart';
+import '../utils/wallet_utils.dart';
 import 'kubus_node_provider.dart';
+import 'profile_provider.dart';
+import 'wallet_provider.dart';
 
 /// How the user's own paired Node can be reached right now.
 enum SpatialOwnNodeReachability {
@@ -61,6 +65,10 @@ class BackendSpatialPublicationClient implements SpatialPublicationClient {
 /// Capture completion itself never depends on this provider or on a Node. The
 /// provider starts from already-durable records and can resume them after an
 /// app restart.
+///
+/// The phone can hold the recordings of several accounts. [records] and every
+/// call that reads or changes one record answer for the signed-in account only.
+/// Nothing of the others is removed; they are back when their account is.
 class SpatialLibraryProvider extends ChangeNotifier {
   SpatialLibraryProvider({
     SpatialLibraryStore? store,
@@ -75,6 +83,8 @@ class SpatialLibraryProvider extends ChangeNotifier {
         _pollInterval = pollInterval,
         _providerSearchInterval = providerSearchInterval {
     _importer = SpatialResultImporter(store: this.store);
+    AccountIdentity.addListener(_accountChanged);
+    AccountIdentity.addSessionStartListener(_accountChanged);
   }
 
   final SpatialLibraryStore store;
@@ -96,14 +106,65 @@ class SpatialLibraryProvider extends ChangeNotifier {
   /// How long an unmatched network request stays open before it expires.
   static const Duration networkRequestLifetime = Duration(hours: 24);
 
-  List<SpatialLibraryRecord> get records => List.unmodifiable(_records);
+  List<SpatialLibraryRecord> get records =>
+      List.unmodifiable(_records.where(_owns));
+
+  /// True when nobody is signed in and this phone holds recordings.
+  bool get signInToSee => _viewer().account.isEmpty && _records.isNotEmpty;
+
+  /// True when the signed-in account does not see everything this phone holds.
+  bool get hidesOthers =>
+      _viewer().account.isNotEmpty && _records.any((record) => !_owns(record));
+
+  /// The ids and wallets an older recording of this account may be filed under.
+  Set<String> get ownerAliases {
+    final viewer = _viewer();
+    return <String>{
+      ...viewer.aliases,
+      if (viewer.signer != null) viewer.signer!,
+    };
+  }
+
+  /// The current account and its ownership names, captured for a lookup and
+  /// the continuation that follows it.
+  SpatialLibraryOwnership get ownership {
+    final viewer = _viewer();
+    return SpatialLibraryOwnership(
+      account: viewer.account,
+      aliases: Set<String>.unmodifiable(viewer.aliases),
+      signer: viewer.signer,
+    );
+  }
+
+  /// [recordFor] read from disk, for a caller that cannot wait for the list.
+  Future<SpatialLibraryRecord?> ownedRecord(
+    String localSpatialId, {
+    SpatialLibraryOwnership? ownership,
+  }) async {
+    final owner = ownership ?? this.ownership;
+    if (owner.account.isEmpty || this.ownership.account != owner.account) {
+      return null;
+    }
+    final record = await store.get(localSpatialId);
+    final current = this.ownership;
+    return record != null &&
+            current.account == owner.account &&
+            owner.owns(record) &&
+            current.owns(record)
+        ? record
+        : null;
+  }
+
+  /// True while another account is signing in: nobody's records are shown.
+  bool get sessionChanging => BackendApiService().hasPendingAccountSwitch;
   bool get loading => _loading;
   String? get error => _error;
 
   /// One record by id, without a linear scan at every call site.
   SpatialLibraryRecord? recordFor(String localSpatialId) {
     for (final record in _records) {
-      if (record.localSpatialId == localSpatialId) return record;
+      if (record.localSpatialId != localSpatialId) continue;
+      return _owns(record) ? record : null;
     }
     return null;
   }
@@ -115,7 +176,7 @@ class SpatialLibraryProvider extends ChangeNotifier {
   List<SpatialLibraryRecord> recordsForArtwork(String artworkId) {
     final id = artworkId.trim();
     if (id.isEmpty) return const <SpatialLibraryRecord>[];
-    return _records
+    return records
         .where((record) => record.artworkId == id)
         .toList(growable: false);
   }
@@ -134,7 +195,7 @@ class SpatialLibraryProvider extends ChangeNotifier {
     var changed = true;
     while (changed) {
       changed = false;
-      for (final candidate in _records) {
+      for (final candidate in records) {
         if (lineage
             .any((item) => item.localSpatialId == candidate.localSpatialId)) {
           continue;
@@ -152,8 +213,94 @@ class SpatialLibraryProvider extends ChangeNotifier {
 
   bool _disposed = false;
 
+  ProfileProvider? _profile;
+  String _profileAliases = '';
+
+  /// The held profile names the account's profile id and wallet, which records
+  /// of earlier builds were filed under.
+  void bindProfile(ProfileProvider profile) {
+    if (identical(_profile, profile)) return;
+    _profile?.removeListener(_profileChanged);
+    _profile = profile..addListener(_profileChanged);
+  }
+
+  WalletProvider? _wallet;
+
+  /// The wallet whose key is on this phone also names older recordings.
+  void bindSigner(WalletProvider wallet) {
+    if (identical(_wallet, wallet)) return;
+    _wallet?.removeListener(_profileChanged);
+    _wallet = wallet..addListener(_profileChanged);
+  }
+
+  void _profileChanged() {
+    final aliases = ownerAliases.join('|');
+    if (aliases == _profileAliases) return;
+    _profileAliases = aliases;
+    notifyListeners();
+    if (_initialized) unawaited(_catchUpAndRead());
+  }
+
+  void _accountChanged() {
+    notifyListeners();
+    // A request left waiting for this account goes on now.
+    if (_initialized) {
+      unawaited(_catchUpAndRead());
+      unawaited(resumeNetworkRequests());
+    } else if (_initializeAsked) {
+      unawaited(initialize());
+    }
+  }
+
+  /// Who is looking: the signed-in account, and the ids and wallets that older
+  /// records may name it by. Signed out, and while another account is signing
+  /// in, it is nobody.
+  ({String account, Set<String> aliases, String? signer}) _viewer() {
+    final api = BackendApiService();
+    final account = api.hasPendingAccountSwitch ? '' : api.authAccountKey;
+    if (account.isEmpty) {
+      return (account: '', aliases: const <String>{}, signer: null);
+    }
+    final profile = _profile?.currentUser;
+    final wallet = _wallet;
+    // A remembered address is not a key: only a connected signer counts.
+    final signer = wallet != null && wallet.hasSigner
+        ? (wallet.currentWalletAddress ?? '').trim()
+        : '';
+    return (
+      account: account,
+      aliases: <String>{
+        for (final value in <String?>[
+          account,
+          api.authWalletAddress,
+          profile?.id,
+          profile?.accountId,
+          profile?.walletAddress,
+        ])
+          if ((value ?? '').trim().isNotEmpty) value!.trim(),
+      },
+      signer: signer.isEmpty ? null : signer,
+    );
+  }
+
+  bool _owns(SpatialLibraryRecord record) => ownership.owns(record);
+
+  static bool _namesAccount(String? owner, Set<String> aliases) =>
+      owner == null || aliases.any((alias) => WalletUtils.equals(alias, owner));
+
+  /// The stored record, refused to anyone it does not belong to.
+  Future<SpatialLibraryRecord> _owned(String localSpatialId) async {
+    final record = await store.get(localSpatialId);
+    if (record == null || !_owns(record)) throw StateError('record_missing');
+    return record;
+  }
+
   @override
   void dispose() {
+    AccountIdentity.removeListener(_accountChanged);
+    AccountIdentity.removeSessionStartListener(_accountChanged);
+    _profile?.removeListener(_profileChanged);
+    _wallet?.removeListener(_profileChanged);
     _disposed = true;
     super.dispose();
   }
@@ -169,24 +316,134 @@ class SpatialLibraryProvider extends ChangeNotifier {
     _node = node;
   }
 
+  bool _initializeAsked = false;
+
+  /// Runs the start-up pass and reads the list, once. While another account is
+  /// signing in it waits, and runs when that account is in.
   Future<void> initialize() async {
-    if (_initialized) return;
+    _initializeAsked = true;
+    if (_initialized || sessionChanging) return;
     _initialized = true;
-    final legacyRoot =
-        _legacyCaptureRoot ?? await SpatialCaptureStore.defaultRoot();
-    await store.migrateLegacy(legacyRoot);
-    await store.recoverInterruptedProcessing();
-    await reload();
+    _startReading();
+    await _prepare();
+    await _readRecords();
     // A request the user made before closing the app is still their request.
     await resumeNetworkRequests();
   }
 
+  /// Why the start-up pass over earlier captures failed, if it did. With nothing
+  /// to list, that is a failed read, not an empty library.
+  String? _prepareError;
+
+  Future<void>? _preparing;
+
+  Future<void> _prepare() => _preparing ??= () async {
+        try {
+          final legacyRoot =
+              _legacyCaptureRoot ?? await SpatialCaptureStore.defaultRoot();
+          await store.migrateLegacy(legacyRoot);
+          await store.recoverInterruptedProcessing();
+          await _catchUpSources();
+          _prepareError = null;
+        } catch (error) {
+          _prepareError = error.toString();
+        } finally {
+          _preparing = null;
+        }
+      }();
+
+  /// A continuation cut off before Finish left its views in the record's
+  /// source while the record still counts the earlier ones, so processing
+  /// would work from an outdated copy. The files on disk decide which indexed
+  /// views remain before the record is brought up to date. True when a record
+  /// changed.
+  Future<bool> _catchUpSources() async {
+    var changed = false;
+    for (final record in await store.list()) {
+      if (!_owns(record) || !record.rawPresent || record.sourcePath.isEmpty) {
+        continue;
+      }
+      try {
+        if (store.heldCaptureIds.contains(record.localSpatialId)) continue;
+        final source =
+            await SpatialCaptureStore.open(Directory(record.sourcePath));
+        if (source == null) continue;
+        await source.retainExistingSamples();
+        if (source.sampleCount == record.sampleCount &&
+            source.bytesWritten == record.sourceBytes &&
+            source.depthObserved == record.hasDepth) {
+          continue;
+        }
+        final quality = <String, dynamic>{
+          'acceptedSamples': source.sampleCount,
+          'depthAvailable': source.depthObserved,
+        };
+        if (source.sampleCount == 0) {
+          // No picture is left: nothing to go on with or to process.
+          await store.reconcileCaptureSource(
+            record.localSpatialId,
+            sampleCount: 0,
+            sourceBytes: source.bytesWritten,
+            hasDepth: false,
+            coverageMetadata: const <String, dynamic>{},
+            qualityMetadata: quality,
+          );
+        } else {
+          await store.applyContinuedCapture(
+            record.localSpatialId,
+            sampleCount: source.sampleCount,
+            sourceBytes: source.bytesWritten,
+            hasDepth: source.depthObserved,
+            qualityMetadata: quality,
+          );
+        }
+        changed = true;
+      } catch (error) {
+        if (kDebugMode) {
+          AppConfig.debugPrint('SpatialLibraryProvider: catch-up: $error');
+        }
+      }
+    }
+    return changed;
+  }
+
+  /// The same for an account that came in after the start-up pass.
+  Future<void> _catchUpAndRead() async {
+    try {
+      await _preparing;
+      if (!_disposed && await _catchUpSources()) await _readRecords();
+    } catch (error) {
+      if (kDebugMode) {
+        AppConfig.debugPrint('SpatialLibraryProvider: catch-up: $error');
+      }
+    }
+  }
+
+  /// Reads the list again. A start-up pass that failed and left nothing to show
+  /// is run again first; with records listed, work may be running on them and
+  /// the pass would mark it as interrupted.
   Future<void> reload() async {
+    _startReading();
+    if (_prepareError != null && _records.isEmpty) {
+      await _prepare();
+    } else {
+      // A start-up pass still running has not finished moving records in.
+      await _preparing;
+    }
+    await _readRecords();
+  }
+
+  void _startReading() {
     _loading = true;
     _error = null;
     notifyListeners();
+  }
+
+  Future<void> _readRecords() async {
+    _startReading();
     try {
       _records = await store.list();
+      if (_records.isEmpty) _error = _prepareError;
     } catch (error) {
       _error = error.toString();
     } finally {
@@ -198,6 +455,7 @@ class SpatialLibraryProvider extends ChangeNotifier {
   Future<SpatialLibraryRecord> processWithOwnNode(
     String localSpatialId,
   ) async {
+    await _owned(localSpatialId);
     final node = _requireNode();
     try {
       var record = await _uploadToNode(localSpatialId, node);
@@ -214,6 +472,8 @@ class SpatialLibraryProvider extends ChangeNotifier {
         SpatialLibraryProcessingState.queued,
         target: 'ownNode',
       );
+      // The session can have changed during the upload.
+      if (!_owns(record)) throw const NodeTransferCancelledException();
       // Choosing the user's own Node retires any open network request: two
       // processors racing on one capture is never what the user asked for.
       await _retireNetworkRequest(localSpatialId);
@@ -239,6 +499,11 @@ class SpatialLibraryProvider extends ChangeNotifier {
         state: SpatialLibraryProcessingState.queued,
       );
       while (true) {
+        // The result waits on the node until its account is back.
+        if (!_owns(record) && !_disposed) {
+          await Future<void>.delayed(_pollInterval);
+          continue;
+        }
         final current = await node.service.getJob(job.id);
         if (current.state == 'completed') {
           final spatialId = current.output?['id']?.toString() ?? '';
@@ -281,6 +546,7 @@ class SpatialLibraryProvider extends ChangeNotifier {
     String localSpatialId,
     KubusComputeCandidate provider,
   ) async {
+    await _owned(localSpatialId);
     final now = DateTime.now().toUtc();
     final opened = SpatialNetworkRequest(
       state: SpatialNetworkRequestState.networkRequested,
@@ -346,6 +612,7 @@ class SpatialLibraryProvider extends ChangeNotifier {
     String localSpatialId,
     SpatialCaptureTarget target,
   ) async {
+    await _owned(localSpatialId);
     final record = await store.updateAssociation(
       localSpatialId,
       artworkId: target.artworkId,
@@ -365,6 +632,7 @@ class SpatialLibraryProvider extends ChangeNotifier {
     String? displayName,
     String? note,
   }) async {
+    await _owned(localSpatialId);
     final record = await store.updateLocalMetadata(
       localSpatialId,
       displayName: displayName,
@@ -380,8 +648,13 @@ class SpatialLibraryProvider extends ChangeNotifier {
   /// branch starts from a copy of the parent's raw source so the user extends
   /// the archive rather than restarting it.
   Future<SpatialLibraryRecord> createRevision(String localSpatialId) async {
+    final parent = await _owned(localSpatialId);
+    final viewer = _viewer();
     final record = await store.createRevision(
       localSpatialId,
+      // A match through the phone's key alone does not claim the recording.
+      ownerAccountId:
+          _namesAccount(parent.ownerId, viewer.aliases) ? viewer.account : null,
       newLocalSpatialId:
           'capture-${DateTime.now().toUtc().microsecondsSinceEpoch}',
     );
@@ -416,8 +689,7 @@ class SpatialLibraryProvider extends ChangeNotifier {
   Future<SpatialLibraryRecord> openNetworkRequest(
     String localSpatialId,
   ) async {
-    final current = await store.get(localSpatialId);
-    if (current == null) throw StateError('record_missing');
+    final current = await _owned(localSpatialId);
     if (!current.rawPresent) throw StateError('raw_source_required');
     // Network processing still uploads the raw capture through the user's
     // own paired Node (see SpatialProcessSheet's doc comment), so failing
@@ -444,8 +716,7 @@ class SpatialLibraryProvider extends ChangeNotifier {
   Future<SpatialLibraryRecord> cancelNetworkRequest(
     String localSpatialId,
   ) async {
-    final current = await store.get(localSpatialId);
-    if (current == null) throw StateError('record_missing');
+    final current = await _owned(localSpatialId);
     final request = current.networkRequest;
     if (request == null || !request.isCancellable) {
       throw StateError('request_not_cancellable');
@@ -504,9 +775,12 @@ class SpatialLibraryProvider extends ChangeNotifier {
       var searchDelay = _providerSearchInterval;
       while (!_disposed) {
         if (await advanceNetworkRequest(localSpatialId)) return;
-        final running =
-            (await store.get(localSpatialId))?.networkRequest?.jobId != null;
-        if (running) {
+        final current = await store.get(localSpatialId);
+        // A job in flight is polled steadily, and so is a request waiting for
+        // its account to come back.
+        final steady = current?.networkRequest?.jobId != null ||
+            (current != null && !_owns(current));
+        if (steady) {
           // A job in flight reports real progress, so it is polled steadily.
           searchDelay = _providerSearchInterval;
           await Future<void>.delayed(_pollInterval);
@@ -538,6 +812,8 @@ class SpatialLibraryProvider extends ChangeNotifier {
     final record = await store.get(localSpatialId);
     final request = record?.networkRequest;
     if (record == null || request == null || !request.isActive) return true;
+    // Never under another session: the request stays open and untouched.
+    if (!_owns(record)) return false;
 
     // A request nobody ever took is expired rather than left open forever.
     if (DateTime.now().toUtc().difference(request.requestedAt) >
@@ -583,6 +859,7 @@ class SpatialLibraryProvider extends ChangeNotifier {
       );
       await reload();
     }
+    if (!_owns(record)) return null;
     try {
       final candidates = await loadNetworkCandidates(record);
       return candidates.isEmpty ? null : candidates.first;
@@ -627,6 +904,7 @@ class SpatialLibraryProvider extends ChangeNotifier {
     try {
       final node = _requireNode();
       final record = await _uploadToNode(localSpatialId, node);
+      if (!_owns(record)) throw const NodeTransferCancelledException();
       final job = await node.startRemoteReconstruction(
         captureId: record.nodeCaptureId!,
         provider: provider,
@@ -650,6 +928,16 @@ class SpatialLibraryProvider extends ChangeNotifier {
       await reload();
       return true;
     } catch (error) {
+      final current = await store.get(localSpatialId);
+      if (current != null && !_owns(current)) {
+        // Not a failure: the account left. The request goes on when it is back.
+        await store.updateProcessing(
+          localSpatialId,
+          SpatialLibraryProcessingState.waitingForProcessor,
+        );
+        await reload();
+        return true;
+      }
       await _finishNetworkRequest(
         localSpatialId,
         offered.copyWith(
@@ -683,6 +971,7 @@ class SpatialLibraryProvider extends ChangeNotifier {
       }
       return false;
     }
+    if (!_owns(record)) return false;
 
     if (const <String>{
       'OUTPUT_READY',
@@ -709,6 +998,8 @@ class SpatialLibraryProvider extends ChangeNotifier {
           spatialId: spatialId,
           node: node.service,
         );
+        // Acknowledged by the account it was made for, or on a later pass.
+        if (!_owns(record)) return false;
         await node.acknowledgeRemoteResult(jobId, accepted: true);
         await store.recordNetworkRequest(
           localSpatialId,
@@ -720,6 +1011,7 @@ class SpatialLibraryProvider extends ChangeNotifier {
         );
         await reload();
       } catch (error) {
+        if (!_owns(record)) return false;
         await _finishNetworkRequest(
           localSpatialId,
           request.copyWith(
@@ -818,14 +1110,12 @@ class SpatialLibraryProvider extends ChangeNotifier {
   }
 
   Future<SpatialContent> loadLocalContent(String localSpatialId) async {
-    final record = await store.get(localSpatialId);
-    if (record == null) throw StateError('record_missing');
-    return _importer.loadLocalContent(record);
+    return _importer.loadLocalContent(await _owned(localSpatialId));
   }
 
   Future<SpatialLibraryRecord> publish(String localSpatialId) async {
-    var record = await store.get(localSpatialId);
-    if (record == null || !record.hasLocalResult) {
+    var record = await _owned(localSpatialId);
+    if (!record.hasLocalResult) {
       throw StateError('ready_private_result_required');
     }
     if (record.resultStale) {
@@ -857,11 +1147,14 @@ class SpatialLibraryProvider extends ChangeNotifier {
       if (!_deepJsonEquals(publicManifest, decoded)) {
         throw StateError('local_manifest_not_public_safe');
       }
+      final manifestSize = await manifestFile.length();
+      // Checked last: the request is made under the session of this moment.
+      if (!_owns(record)) throw StateError('record_missing');
       final result = await _publicationClient.publish(
         spatial: <String, dynamic>{
           'id': publicManifest['id'],
           'manifestCid': record.resultManifestCid,
-          'manifestSizeBytes': await manifestFile.length(),
+          'manifestSizeBytes': manifestSize,
           'manifest': publicManifest,
         },
         artworkId: record.artworkId,
@@ -1025,18 +1318,21 @@ class SpatialLibraryProvider extends ChangeNotifier {
   }
 
   Future<SpatialLibraryRecord> deleteRaw(String id) async {
+    await _owned(id);
     final record = await store.deleteRaw(id);
     await reload();
     return record;
   }
 
   Future<SpatialLibraryRecord> deleteProcessed(String id) async {
+    await _owned(id);
     final record = await store.deleteProcessed(id);
     await reload();
     return record;
   }
 
   Future<void> deleteRecord(String id) async {
+    await _owned(id);
     await store.deleteRecord(id);
     await reload();
   }
@@ -1049,8 +1345,12 @@ class SpatialLibraryProvider extends ChangeNotifier {
       <String, SpatialTransferProgress>{};
 
   /// Live progress for [localSpatialId], or null when nothing is in flight.
-  SpatialTransferProgress? transferFor(String localSpatialId) =>
-      _transfers[localSpatialId];
+  SpatialTransferProgress? transferFor(String localSpatialId) {
+    final hidden = _records.any(
+      (record) => record.localSpatialId == localSpatialId && !_owns(record),
+    );
+    return hidden ? null : _transfers[localSpatialId];
+  }
 
   /// Publishes progress to the UI, and persists only what is durable.
   ///
@@ -1155,6 +1455,7 @@ class SpatialLibraryProvider extends ChangeNotifier {
     ).run(
       localCaptureId: record.localSpatialId,
       draftId: record.draftId ?? source.draftId,
+      stillWanted: () => _owns(record!),
       // Recorded in both places: the capture directory survives an app
       // restart, the library record is what the Spatial screen reads.
       rememberDraftId: (draft) async {

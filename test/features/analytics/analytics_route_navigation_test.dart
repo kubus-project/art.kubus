@@ -1,17 +1,19 @@
 import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/config/config.dart';
-import 'package:art_kubus/features/analytics/analytics_presets.dart';
+import 'package:art_kubus/providers/account_verification_provider.dart';
+import 'package:art_kubus/providers/config_provider.dart';
+import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/features/analytics/unified_analytics_screen.dart';
-import 'package:art_kubus/features/analytics/widgets/analytics_header.dart';
-import 'package:art_kubus/features/analytics/widgets/analytics_overview_grid.dart';
+import 'package:art_kubus/features/analytics/widgets/analytics_figure.dart';
+import 'package:art_kubus/features/analytics/widgets/analytics_period.dart';
 import 'package:art_kubus/screens/community/profile_screen.dart'
     as mobile_owner_profile;
 import 'package:art_kubus/l10n/app_localizations.dart';
-import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/analytics_filters_provider.dart';
 import 'package:art_kubus/screens/activity/advanced_analytics_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/home_screen.dart';
+import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -30,6 +32,45 @@ class _RecordingNavigatorObserver extends NavigatorObserver {
 }
 
 void main() {
+  testWidgets('disabled profile figures use the shared empty state',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final stats = _AnalyticsBuildAvailable();
+    final config = _AnalyticsOff();
+    addTearDown(stats.dispose);
+    addTearDown(config.dispose);
+    final previousOnError = FlutterError.onError;
+    final errors = await pumpProductSurface(
+      tester,
+      child: const AdvancedAnalyticsScreen(
+        statType: 'views',
+        walletAddress: 'profile-owner',
+        initialContext: AnalyticsExperienceContext.profile,
+      ),
+      extraProviders: [
+        ChangeNotifierProvider<StatsProvider>.value(value: stats),
+        ChangeNotifierProvider<ConfigProvider>.value(value: config),
+        // Both stand at the app's root; the screen reads them.
+        ChangeNotifierProvider<AnalyticsFiltersProvider>(
+          create: (_) => AnalyticsFiltersProvider(),
+        ),
+        ChangeNotifierProvider<AccountVerificationProvider>(
+          create: (_) => AccountVerificationProvider(),
+        ),
+      ],
+    );
+
+    FlutterError.onError = previousOnError;
+    expect(errors, isEmpty);
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(AdvancedAnalyticsScreen)),
+    )!;
+    expect(find.byType(KubusEmptyState), findsOneWidget);
+    expect(find.text(l10n.analyticsProfileDisabledMessage), findsOneWidget);
+    expect(find.text(l10n.analyticsBlockedOpenSettings), findsOneWidget);
+  });
+
   testWidgets('analytics back pops the desktop shell screen first', (
     tester,
   ) async {
@@ -182,13 +223,8 @@ void main() {
     FlutterError.onError = previousOnError;
 
     expect(find.byType(AdvancedAnalyticsScreen), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey<String>('analytics_standalone_back')),
-      findsOneWidget,
-    );
-    await tester.tap(
-      find.byKey(const ValueKey<String>('analytics_standalone_back')),
-    );
+    expect(find.byKey(const Key('page_back')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('page_back')));
     await tester.pumpAndSettle();
 
     expect(find.text('public-map-fallback'), findsOneWidget);
@@ -235,23 +271,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(observer.lastPushed?.settings.name, ShellRoutes.analytics);
-    if (AppConfig.isFeatureEnabled('analytics')) {
-      expect(find.byType(AnalyticsHeader), findsOneWidget);
-      expect(find.byType(AnalyticsOverviewGrid), findsOneWidget);
-    } else {
-      expect(find.byType(AnalyticsHeader), findsNothing);
-      expect(
-        find.byKey(const ValueKey<String>('analytics_standalone_back')),
-        findsOneWidget,
-      );
+    if (!AppConfig.isFeatureEnabled('analytics')) {
+      expect(find.byType(AnalyticsFigure), findsNothing);
     }
-    expect(
-      find.byKey(const ValueKey<String>('analytics_standalone_back')),
-      findsOneWidget,
-    );
-    await tester.tap(
-      find.byKey(const ValueKey<String>('analytics_standalone_back')),
-    );
+    expect(find.byKey(const Key('page_back')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('page_back')));
     await tester.pumpAndSettle();
 
     expect(find.byType(HomeScreen), findsOneWidget);
@@ -295,10 +319,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(observer.lastPushed?.settings.name, ShellRoutes.analytics);
-      expect(find.byType(AnalyticsHeader), findsOneWidget);
-      await tester.tap(
-        find.byKey(const ValueKey<String>('analytics_standalone_back')),
-      );
+      expect(find.byType(AnalyticsPeriod), findsOneWidget);
+      await tester.tap(find.byKey(const Key('page_back')));
       await tester.pumpAndSettle();
       expect(find.byType(mobile_owner_profile.ProfileScreen), findsOneWidget);
     },
@@ -324,78 +346,14 @@ void main() {
 
     expect(backCalls, 0);
   });
+}
 
-  for (final stateTitle in <String>['Access denied', 'No metrics']) {
-    for (final density in <VisualDensity>[
-      VisualDensity.standard,
-      VisualDensity.compact,
-    ]) {
-      testWidgets(
-        'standalone $stateTitle Back action meets touch size at $density',
-        (tester) async {
-          var backCalls = 0;
-          await tester.pumpWidget(
-            MaterialApp(
-              theme: ThemeData(visualDensity: density),
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
-              supportedLocales: AppLocalizations.supportedLocales,
-              home: AnalyticsStandaloneStatePage(
-                onBack: () => backCalls++,
-                child: Text(stateTitle),
-              ),
-            ),
-          );
+class _AnalyticsBuildAvailable extends StatsProvider {
+  @override
+  bool get analyticsBuildAvailable => true;
+}
 
-          final backButton =
-              find.byKey(const ValueKey<String>('analytics_standalone_back'));
-          expect(backButton, findsOneWidget);
-          final size = tester.getSize(backButton);
-          expect(size.width, greaterThanOrEqualTo(44));
-          expect(size.height, greaterThanOrEqualTo(44));
-          if (density == VisualDensity.standard) {
-            expect(size, const Size(48, 48));
-          }
-
-          await tester.tap(backButton);
-          expect(backCalls, 1);
-        },
-      );
-    }
-  }
-
-  testWidgets('analytics header exposes Back in loading and data composition', (
-    tester,
-  ) async {
-    final profile = AnalyticsPresets.byKind(AnalyticsPresetKind.profile);
-    var backCalls = 0;
-    final themeProvider = ThemeProvider();
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: themeProvider.lightTheme,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: AnalyticsHeader(
-          title: 'Profile analytics',
-          subtitle: 'Activity over time',
-          scopeLabel: 'Profile',
-          icon: profile.icon,
-          scopeBadge: 'Private',
-          availablePresets: <AnalyticsPreset>[profile],
-          activePreset: profile,
-          onPresetSelected: (_) {},
-          canExport: false,
-          onExport: () {},
-          onShare: () {},
-          onBack: () => backCalls++,
-        ),
-      ),
-    );
-
-    final back = find.byKey(
-      const ValueKey<String>('analytics_standalone_back'),
-    );
-    expect(back, findsOneWidget);
-    await tester.tap(back);
-    expect(backCalls, 1);
-  });
+class _AnalyticsOff extends ConfigProvider {
+  @override
+  bool get enableAnalytics => false;
 }

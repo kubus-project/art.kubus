@@ -11,10 +11,10 @@ import 'package:art_kubus/screens/desktop/art/desktop_artwork_detail_screen.dart
 import 'package:art_kubus/screens/art/art_detail_screen.dart';
 import 'package:art_kubus/widgets/detail/artwork_provenance_section.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
-import 'package:art_kubus/widgets/detail/detail_shell_primitives.dart';
 import 'package:art_kubus/widgets/artwork_private_preview_image.dart';
 import 'package:art_kubus/widgets/artwork_gallery_view.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -125,8 +125,8 @@ Widget _app(
   );
 }
 
-/// The shell scope a canonical public entry sits under: its header shows the
-/// brand label rather than the sub-screen title.
+/// A shell scope marking public record semantics while the normal page head
+/// owns the artwork title and Back.
 Widget _canonicalShell(Widget child) => DesktopShellScope(
       pushScreen: (_) {},
       popScreen: () {},
@@ -136,7 +136,7 @@ Widget _canonicalShell(Widget child) => DesktopShellScope(
       setFunctionsPanelContent: (_) {},
       closeFunctionsPanel: () {},
       canPop: false,
-      isCanonicalPublicEntry: true,
+      isPublicEntityView: true,
       child: child,
     );
 
@@ -149,6 +149,18 @@ void main() {
           (tester) async {
         const cover = 'https://example.test/front.jpg';
         const other = 'https://example.test/side.jpg';
+        // Seed decoded frames so zoom and the separate retry state are independent.
+        for (final url in [cover, if (extra) other]) {
+          final recorder = ui.PictureRecorder();
+          Canvas(recorder);
+          final frame = await tester
+              .runAsync(() => recorder.endRecording().toImage(4, 6));
+          imageCache.evict(NetworkImage(url));
+          imageCache.putIfAbsent(
+              NetworkImage(url),
+              () => OneFrameImageStreamCompleter(
+                  Future.value(ImageInfo(image: frame!))));
+        }
         final artwork = parseArtworkFromBackendJson({
           'id': _artworkId,
           'title': _title,
@@ -183,8 +195,9 @@ void main() {
         for (var i = 0; i < 10; i++) {
           await tester.pump(const Duration(milliseconds: 100));
         }
-        if (phone) {
-          final hero = find.bySemanticsLabel('Open $_title image');
+        {
+          final hero =
+              find.bySemanticsLabel(extra ? 'Open photo 1 of 2' : 'Open photo');
           expect(hero, findsOneWidget);
           if (extra) {
             final image = find.descendant(
@@ -202,43 +215,80 @@ void main() {
                   .widget<InteractiveViewer>(find.byType(InteractiveViewer))
                   .maxScale,
               greaterThan(1));
-          await tester.tap(find.byIcon(Icons.close).last);
+          if (extra) {
+            await tester.tap(find.byTooltip('Next photo'));
+            await tester.pump();
+            await tester.pump();
+            expect(
+                find.descendant(
+                    of: find.byType(Dialog),
+                    matching: find.textContaining('Side photographer')),
+                findsOneWidget);
+            expect(
+                find.descendant(
+                    of: find.byType(Dialog),
+                    matching: find.textContaining('Front photographer')),
+                findsNothing);
+            await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+            await tester.pump();
+            expect(
+                find.descendant(
+                    of: find.byType(Dialog),
+                    matching: find.textContaining('Front photographer')),
+                findsOneWidget);
+          }
+          await tester.tap(find.byTooltip('Close').last);
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 400));
           await tester.scrollUntilVisible(
             find.byWidgetPredicate((widget) =>
                 widget is ArtworkProvenanceSection &&
-                widget.galleryUrl == null),
+                widget.galleryUrl == null &&
+                widget.galleryIndex == null),
             350,
             scrollable: find.byType(Scrollable).first,
           );
           await tester.pump();
         }
-        final galleries = tester
-            .widgetList<ArtworkGalleryView>(find.byType(ArtworkGalleryView));
-        expect(galleries.map((gallery) => gallery.imageUrls), [
-          if (!phone) [cover],
-          if (extra) [other],
+
+        final credits = tester.widgetList<ArtworkProvenanceSection>(
+            find.byType(ArtworkProvenanceSection));
+        expect(credits.map((c) => (c.galleryUrl, c.galleryIndex)), [
+          (null, null),
+          if (extra) (null, 0),
         ]);
-        expect(find.text('Front photographer'), findsOneWidget);
-        expect(find.text('Unverified signature: Ruin 25'), findsOneWidget);
-        expect(find.text('CC BY-SA 4.0'), findsOneWidget);
-        expect(find.text('https://source.test/front'), findsOneWidget);
-        if (extra) {
-          for (final text in [
-            'Side photographer',
-            'Side credit',
-            'CC BY 4.0',
-            'https://source.test/side'
-          ]) {
+        for (final (index, fields) in <(int?, List<String>)>[
+          (
+            null,
+            [
+              'Front photographer',
+              'Unverified signature: Ruin 25',
+              'CC BY-SA 4.0',
+              'https://source.test/front'
+            ]
+          ),
+          if (extra)
+            (
+              0,
+              [
+                'Side photographer',
+                'Side credit',
+                'CC BY 4.0',
+                'https://source.test/side'
+              ]
+            )
+        ]) {
+          final section = find.byWidgetPredicate((w) =>
+              w is ArtworkProvenanceSection &&
+              w.galleryUrl == null &&
+              w.galleryIndex == index);
+          for (final field in fields) {
             expect(
                 find.descendant(
-                    of: find.byType(ArtworkGalleryView),
-                    matching: find.text(text)),
+                    of: section, matching: find.textContaining(field)),
                 findsOneWidget);
           }
-        }
-        // Let the spatial history card's session lookup time out under the test binding.
+        } // Let the spatial history card's session lookup time out under the test binding.
         await tester.pump(const Duration(seconds: 2));
         await tester.pump(const Duration(seconds: 2));
       });
@@ -259,7 +309,7 @@ void main() {
     // builds; let that complete in real time, then settle the frames.
     await tester.runAsync(() async {
       for (var i = 0; i < 200; i++) {
-        if (find.byType(DetailIdentityBlock).evaluate().isNotEmpty) break;
+        if (find.byKey(const Key('work-name')).evaluate().isNotEmpty) break;
         await Future<void>.delayed(const Duration(milliseconds: 25));
         await tester.pump(const Duration(milliseconds: 25));
       }
@@ -267,7 +317,7 @@ void main() {
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.byType(DetailIdentityBlock), findsOneWidget);
+    expect(find.byKey(const Key('work-name')), findsOneWidget);
   }
 
   testWidgets(
@@ -296,8 +346,7 @@ void main() {
     expect(_textCount(_title), 1);
   });
 
-  testWidgets(
-      'canonical public entry: the header shows the brand label, so the body keeps the title',
+  testWidgets('shared artwork uses the normal page head without a brand strip',
       (tester) async {
     await pumpAt1440(
       tester,
@@ -308,7 +357,7 @@ void main() {
       ),
     );
 
-    expect(_textCount('art.kubus'), 1);
+    expect(_textCount('art.kubus'), 0);
     expect(_textCount(_title), 1);
   });
 
@@ -427,7 +476,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
-    expect(find.byType(ElevatedButton), findsOneWidget);
+    expect(find.byKey(const Key('work-retry')), findsOneWidget);
     expect(find.byType(ArtworkGalleryView), findsNothing);
     expect(find.byType(ArtworkPrivatePreviewImage), findsNothing);
   });

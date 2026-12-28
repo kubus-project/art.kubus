@@ -1,10 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../models/art_marker.dart';
+import '../../features/map/shared/map_marker_lod.dart';
 import '../../features/map/shared/map_marker_collision_utils.dart';
+import '../map_marker_style_config.dart';
 import '../../utils/app_color_utils.dart';
 import '../../utils/grid_utils.dart';
 import '../../utils/kubus_color_roles.dart';
@@ -23,6 +27,7 @@ class KubusClusterBucket {
     required this.markers,
     required this.centroid,
     this.sameCoordinateKey,
+    this.identityKey,
   });
 
   final GridCell cell;
@@ -32,6 +37,10 @@ class KubusClusterBucket {
   /// Non-null when all markers in this bucket share the same rounded
   /// coordinate key (same-location collision group).
   final String? sameCoordinateKey;
+
+  /// Optional stable key for proximity stacks whose members do not share a
+  /// coordinate or grid cell.
+  final String? identityKey;
 }
 
 /// A single marker category present inside a cluster, with how many markers of
@@ -130,6 +139,7 @@ class KubusIconRenderTask {
     required this.cluster,
     required this.isCluster,
     required this.selected,
+    this.streetSize = false,
   });
 
   final String iconId;
@@ -137,6 +147,7 @@ class KubusIconRenderTask {
   final KubusClusterBucket? cluster;
   final bool isCluster;
   final bool selected;
+  final bool streetSize;
 }
 
 /// Clusters markers by [GridCell] at [level].
@@ -185,6 +196,159 @@ List<KubusClusterBucket> kubusClusterMarkersByGridLevel(
     result.sort((a, b) => b.markers.length.compareTo(a.markers.length));
   }
   return result;
+}
+
+/// Keeps markers that would visually overlap in a counted stack, measured by
+/// their rendered squares at [zoom] in Web Mercator screen space.
+///
+/// Every stack has one anchor and only takes markers that crowd that anchor.
+/// Joining neighbour to neighbour instead would run a whole street of murals
+/// into a single stack. Buildings are anchors first, so the works around a
+/// museum gather at the museum; the order is fixed, so a stack does not change
+/// with the order in which the records arrived.
+List<KubusClusterBucket> kubusClusterMarkersByCrowding(
+  List<ArtMarker> markers,
+  double zoom, {
+  bool sortBySizeDesc = false,
+}) {
+  if (markers.length < 2) {
+    return <KubusClusterBucket>[
+      for (final marker in markers)
+        KubusClusterBucket(
+          cell: GridUtils.gridCellForLevel(marker.position, 20),
+          markers: List<ArtMarker>.unmodifiable(<ArtMarker>[marker]),
+          centroid: marker.position,
+        ),
+    ];
+  }
+
+  final projected = <({double x, double y, double halfWidth})>[];
+  final cellSize = (512.0 * math.pow(2.0, zoom.clamp(0.0, 24.0))).toDouble();
+  final bins = <(int, int), List<int>>{};
+  final order = List<ArtMarker>.of(markers)
+    ..sort((a, b) {
+      final buildings = (b.type == ArtMarkerType.institution ? 1 : 0) -
+          (a.type == ArtMarkerType.institution ? 1 : 0);
+      return buildings != 0 ? buildings : a.id.compareTo(b.id);
+    });
+  // Bins hold the anchors only; [groups] has one entry per anchor.
+  final groups = <List<ArtMarker>>[];
+  for (final marker in order) {
+    final latitude =
+        marker.position.latitude.clamp(-85.05112878, 85.05112878).toDouble();
+    final sinLatitude = math.sin(latitude * math.pi / 180.0);
+    final x = (marker.position.longitude + 180.0) / 360.0 * cellSize;
+    final y = (0.5 -
+            math.log((1 + sinLatitude) / (1 - sinLatitude)) / (4 * math.pi)) *
+        cellSize;
+    final halfWidth = MapMarkerStyleConfig.symbolSquareWidthPx(
+          zoom,
+          institution: marker.type == ArtMarkerType.institution,
+          pitched: true,
+        ) /
+        2;
+    const binSize = 512;
+    final bin = (x ~/ binSize, y ~/ binSize);
+    int? nearest;
+    var nearestSquared = double.infinity;
+    for (var binOffsetX = -1; binOffsetX <= 1; binOffsetX++) {
+      for (var binOffsetY = -1; binOffsetY <= 1; binOffsetY++) {
+        for (final other in bins[(bin.$1 + binOffsetX, bin.$2 + binOffsetY)] ??
+            const <int>[]) {
+          final anchor = projected[other];
+          final threshold = 0.7 * (halfWidth + anchor.halfWidth);
+          final distanceX = x - anchor.x;
+          final distanceY = y - anchor.y;
+          final squared = distanceX * distanceX + distanceY * distanceY;
+          if (squared < threshold * threshold && squared < nearestSquared) {
+            nearest = other;
+            nearestSquared = squared;
+          }
+        }
+      }
+    }
+    if (nearest != null) {
+      groups[nearest].add(marker);
+      continue;
+    }
+    (bins[bin] ??= <int>[]).add(groups.length);
+    projected.add((x: x, y: y, halfWidth: halfWidth));
+    groups.add(<ArtMarker>[marker]);
+  }
+
+  final buckets = <KubusClusterBucket>[];
+  for (final group in groups) {
+    double latitude = 0;
+    double longitude = 0;
+    final ids = <String>[];
+    for (final marker in group) {
+      latitude += marker.position.latitude;
+      longitude += marker.position.longitude;
+      ids.add(marker.id);
+    }
+    ids.sort();
+    final centroid = LatLng(latitude / group.length, longitude / group.length);
+    buckets.add(
+      KubusClusterBucket(
+        cell: GridUtils.gridCellForLevel(centroid, 20),
+        markers: List<ArtMarker>.unmodifiable(group),
+        centroid: centroid,
+        sameCoordinateKey: sharedCoordinateKeyIfSameLocation(group),
+        identityKey: 'crowd:${ids.join('|')}',
+      ),
+    );
+  }
+  if (sortBySizeDesc) {
+    buckets.sort((a, b) => b.markers.length.compareTo(a.markers.length));
+  }
+  return buckets;
+}
+
+/// Keeps a selected marker visible while preserving count stacks for the
+/// remaining street crowd. A selected marker in an exact-location stack stays
+/// in that stack, matching [kubusClusterBucketsWithPinned].
+List<KubusClusterBucket> kubusCrowdingBucketsWithPinned(
+  List<ArtMarker> markers,
+  double zoom, {
+  bool sortBySizeDesc = false,
+  Set<String> pinnedMarkerIds = const <String>{},
+}) {
+  if (pinnedMarkerIds.isEmpty) {
+    return kubusClusterMarkersByCrowding(
+      markers,
+      zoom,
+      sortBySizeDesc: sortBySizeDesc,
+    );
+  }
+
+  final byCoordinate = groupMarkersByCoordinateKey(markers);
+  final pinned = <ArtMarker>[];
+  final rest = <ArtMarker>[];
+  for (final marker in markers) {
+    final alone =
+        (byCoordinate[mapMarkerCoordinateKey(marker.position)]?.length ?? 1) ==
+            1;
+    if (alone && pinnedMarkerIds.contains(marker.id)) {
+      pinned.add(marker);
+    } else {
+      rest.add(marker);
+    }
+  }
+  final buckets = kubusClusterMarkersByCrowding(
+    rest,
+    zoom,
+    sortBySizeDesc: sortBySizeDesc,
+  );
+  if (pinned.isEmpty) return buckets;
+  return <KubusClusterBucket>[
+    ...buckets,
+    for (final marker in pinned)
+      KubusClusterBucket(
+        cell: GridUtils.gridCellForLevel(marker.position, 20),
+        markers: List<ArtMarker>.unmodifiable(<ArtMarker>[marker]),
+        centroid: marker.position,
+      ),
+  ];
 }
 
 /// Clusters [markers] like [kubusClusterMarkersByGridLevel] but never lets a
@@ -249,6 +413,7 @@ Future<void> kubusPreregisterMarkerIcons({
   required List<ArtMarker> markers,
   required bool isDark,
   required bool useClustering,
+  bool useCrowding = false,
   required double zoom,
   required int Function(double zoom) clusterGridLevelForZoom,
   required bool sortClustersBySizeDesc,
@@ -259,11 +424,45 @@ Future<void> kubusPreregisterMarkerIcons({
   required Color Function(ArtMarker marker) resolveMarkerBaseColor,
   required bool Function() shouldAbort,
   Set<String> pinnedMarkerIds = const <String>{},
+  Set<String> streetImageMarkerIds = const <String>{},
+  // Grouping lags the camera on purpose; what is drawn does not.
+  double? drawnZoom,
+  KubusMarkerImageRegistrationBudget? registrationBudget,
 }) async {
   if (shouldAbort()) return;
   final toRender = <KubusIconRenderTask>[];
 
-  if (useClustering) {
+  if (useCrowding) {
+    final clusters = kubusCrowdingBucketsWithPinned(
+      markers,
+      zoom,
+      sortBySizeDesc: sortClustersBySizeDesc,
+      pinnedMarkerIds: pinnedMarkerIds,
+    );
+    for (final cluster in clusters) {
+      if (cluster.markers.length <= 1) continue;
+      final renderData = kubusClusterBadgeRenderData(
+        cluster.markers,
+        scheme: scheme,
+        roles: roles,
+        resolveIcon: resolveMarkerIcon,
+      );
+      final iconId = MapMarkerIconIds.cluster(
+        categorySignature: renderData.signature,
+        label: '${cluster.markers.length}',
+        isDark: isDark,
+      );
+      toRender.add(
+        KubusIconRenderTask(
+          iconId: iconId,
+          marker: null,
+          cluster: cluster,
+          isCluster: true,
+          selected: false,
+        ),
+      );
+    }
+  } else if (useClustering) {
     final level = clusterGridLevelForZoom(zoom);
     final clusters = kubusClusterBucketsWithPinned(
       markers,
@@ -419,6 +618,74 @@ Future<void> kubusPreregisterMarkerIcons({
     }
   }
 
+  // Street-size renderings are append-only MapLibre images. Register a base
+  // and selected pair only when that model is actually in the current view,
+  // and only while the shared street-image/cover budget has room for both.
+  final reservedStreetPairs = <(List<KubusIconRenderTask>, List<int>)>[];
+  if ((drawnZoom ?? zoom) >= MapMarkerStyleConfig.streetImageMinZoom &&
+      registrationBudget != null) {
+    final pairs = <String, List<KubusIconRenderTask>>{};
+    for (final marker in markers) {
+      if (!streetImageMarkerIds.contains(marker.id)) continue;
+      final typeName = MarkerModel.forMarker(marker).key;
+      final tier = marker.signalTier;
+      final baseId = MapMarkerIconIds.markerBase(
+        typeName: typeName,
+        tierName: tier.name,
+        isDark: isDark,
+        promoted: marker.isPromoted,
+        flagKey: marker.programmeFlags.key,
+        streetSize: true,
+      );
+      final selectedId = MapMarkerIconIds.markerSelected(
+        typeName: typeName,
+        tierName: tier.name,
+        isDark: isDark,
+        promoted: marker.isPromoted,
+        flagKey: marker.programmeFlags.key,
+        streetSize: true,
+      );
+      final missing = <KubusIconRenderTask>[
+        if (!registeredMapImages.contains(baseId))
+          KubusIconRenderTask(
+            iconId: baseId,
+            marker: marker,
+            cluster: null,
+            isCluster: false,
+            selected: false,
+            streetSize: true,
+          ),
+        if (!registeredMapImages.contains(selectedId))
+          KubusIconRenderTask(
+            iconId: selectedId,
+            marker: marker,
+            cluster: null,
+            isCluster: false,
+            selected: true,
+            streetSize: true,
+          ),
+      ];
+      if (missing.isEmpty) continue;
+      pairs.putIfAbsent('$baseId|$selectedId', () => missing);
+    }
+    for (final pair in pairs.values) {
+      final pixelBytes = <int>[
+        for (final task in pair)
+          ArtMarkerCubeIconRenderer.modelPngPixelBytes(
+            modelKey: MarkerModel.forMarker(task.marker!).image(
+              selected: task.selected,
+              zoom: MapMarkerStyleConfig.streetImageMinZoom,
+            ),
+            marker: task.marker!,
+            pixelRatio: pixelRatio,
+          ),
+      ];
+      if (!registrationBudget.tryReserveStreetPair(pixelBytes)) continue;
+      reservedStreetPairs.add((pair, pixelBytes));
+      toRender.addAll(pair);
+    }
+  }
+
   if (toRender.isEmpty) return;
 
   // De-dupe by iconId.
@@ -429,6 +696,7 @@ Future<void> kubusPreregisterMarkerIcons({
 
   final batchSize = kIsWeb ? 3 : 8;
   final tasks = uniqueTasks.values.toList(growable: false);
+  final registeredThisCall = <String>{};
   for (var i = 0; i < tasks.length; i += batchSize) {
     final batch = tasks.skip(i).take(batchSize).toList(growable: false);
 
@@ -456,8 +724,12 @@ Future<void> kubusPreregisterMarkerIcons({
           } else if (task.marker != null) {
             final marker = task.marker!;
             bytes = await ArtMarkerCubeIconRenderer.renderModelPng(
-              modelKey:
-                  MarkerModel.forMarker(marker).image(selected: task.selected),
+              modelKey: MarkerModel.forMarker(marker).image(
+                selected: task.selected,
+                zoom: task.streetSize
+                    ? MapMarkerStyleConfig.streetImageMinZoom
+                    : 0,
+              ),
               marker: marker,
               scheme: scheme,
               roles: roles,
@@ -472,6 +744,7 @@ Future<void> kubusPreregisterMarkerIcons({
           await controller.addImage(task.iconId, bytes);
           if (shouldAbort()) return;
           registeredMapImages.add(task.iconId);
+          registeredThisCall.add(task.iconId);
         } catch (e) {
           if (kDebugMode) {
             debugPrint(
@@ -481,6 +754,22 @@ Future<void> kubusPreregisterMarkerIcons({
         }
       }),
     );
+  }
+  final budget = registrationBudget;
+  if (budget != null) {
+    for (final reservation in reservedStreetPairs) {
+      final pair = reservation.$1;
+      final reservedPixelBytes = reservation.$2;
+      final registeredPixelBytes = <int>[
+        for (var index = 0; index < pair.length; index++)
+          if (registeredThisCall.contains(pair[index].iconId))
+            reservedPixelBytes[index],
+      ];
+      budget.completeStreetPair(
+        reservedPixelBytes: reservedPixelBytes,
+        registeredPixelBytes: registeredPixelBytes,
+      );
+    }
   }
 }
 

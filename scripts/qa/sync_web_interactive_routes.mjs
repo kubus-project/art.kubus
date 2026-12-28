@@ -20,11 +20,15 @@ function validateManifest(manifest) {
   const seenPaths = new Set();
   const seenTests = new Set();
   for (const route of manifest.routes) {
-    if (!['root', 'locale-root', 'app-prefix', 'finite'].includes(route.group)) {
+    if (!['root', 'locale-root', 'app-prefix', 'finite', 'record'].includes(route.group)) {
       throw new Error(`unsupported route group for ${route.path}`);
     }
     if (typeof route.path !== 'string' || !route.path.startsWith('/')) {
       throw new Error(`route path must be an absolute path: ${route.path}`);
+    }
+    // A record route is one page per id: `/name/*`.
+    if (route.group === 'record' && !/^\/[a-z0-9-]+\/\*$/.test(route.path)) {
+      throw new Error(`record route must be /name/*: ${route.path}`);
     }
     if (route.path.includes('?') || route.path.includes('#')) {
       throw new Error(`route path must not contain query or fragment: ${route.path}`);
@@ -49,12 +53,22 @@ function generatedBlock(manifest) {
     .sort((a, b) => a.localeCompare(b))
     .map(escapeApacheRegex);
   if (alternatives.length === 0) throw new Error('finite browser route set must not be empty');
+  const records = manifest.routes
+    .filter((route) => route.group === 'record')
+    .map((route) => route.path.slice(1, -2))
+    .sort((a, b) => a.localeCompare(b))
+    .map(escapeApacheRegex);
   return [
     begin,
     '  # Generated from web/web_interactive_routes.json. Do not edit this rule by hand.',
     '  RewriteCond %{REQUEST_FILENAME} !-f',
     '  RewriteCond %{REQUEST_FILENAME} !-d',
     `  RewriteRule ^(?:${alternatives.join('|')})/?$ index.html [L]`,
+    ...(records.length === 0 ? [] : [
+      '  RewriteCond %{REQUEST_FILENAME} !-f',
+      '  RewriteCond %{REQUEST_FILENAME} !-d',
+      `  RewriteRule ^(?:${records.join('|')})/[^/]+/?$ index.html [L]`,
+    ]),
     end,
   ].join('\n');
 }

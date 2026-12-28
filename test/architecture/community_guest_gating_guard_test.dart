@@ -130,10 +130,28 @@ void main() {
             contains(
                 '_requestComposer(intent:CommunityComposeIntent.$intent,open:$opener'));
       }
-      expect(controls, contains('_requestCreateGroup('));
       expect(controls, isNot(contains('_showComposeDialog=true')));
       expect(controls, isNot(contains('_openComposeDialog()')));
       expect(controls, isNot(contains('_openArtDropComposer()')));
+    });
+
+    test('New group in the rail goes through the gate', () {
+      final rail = memberBody(read(desktopBoard), 'Widget _rail(')
+          .replaceAll(RegExp(r'\s+'), '');
+      expect(rail,
+          contains('l.desktopCommunityNewGroup,()=>_requestCreateGroup()'));
+
+      // The form is opened from the gated helper only, after its refusal.
+      expect(RegExp(r'CommunityGroupCreation\.open\(').allMatches(parts),
+          hasLength(1));
+      expect(parts, isNot(contains('CommunityGroupForm(')));
+      final gate =
+          memberBody(read(desktopFeedP2), 'Future<void> _requestCreateGroup()');
+      expect(gate, contains('ensureAuthenticated('));
+      expect(gate,
+          contains('if (!allowed || !mounted || !fence.isCurrent) return;'));
+      expect(gate.indexOf('if (!allowed'),
+          lessThan(gate.indexOf('CommunityGroupCreation.open(')));
     });
 
     test('the inline composer expands only through the gate', () {
@@ -192,15 +210,11 @@ void main() {
           lessThan(body.indexOf('showKubusDialog')));
     });
 
-    test('desktop new conversation asks for an account before the dialog', () {
-      final body = memberBody(
-        read(desktopFeedP4),
-        'Future<void> _startNewConversation() async {',
-      );
-      expect(body, contains('ensureCommunityComposeAccess('));
-      expect(body, contains('CommunityComposeIntent.startChat'));
-      expect(body.indexOf('ensureCommunityComposeAccess('),
-          lessThan(body.indexOf('showKubusDialog')));
+    test('desktop has no second way to create a conversation', () {
+      // The desktop panel is gone: desktop opens the same page, whose gate is
+      // checked above.
+      expect(read(desktopFeedP4), isNot(contains('createConversation')));
+      expect(read(desktopFeedP4), contains('MessagesScreen('));
     });
   });
 
@@ -214,6 +228,10 @@ void main() {
         final body = memberBody(read(entry.$1), entry.$2, indent: entry.$3);
         expect(body, contains('rememberCommentDraftForAuth('),
             reason: entry.$1);
+        expect(body, contains('draftText: text'), reason: entry.$1);
+        expect(body, contains('replyToCommentId: parentId'), reason: entry.$1);
+        expect(body, contains('replyToAuthorName:'), reason: entry.$1);
+        expect(body, contains('parent?.authorName'), reason: entry.$1);
       }
       // A sent comment clears the draft, so it cannot come back on a later
       // visit. Mobile and desktop feeds clear it in their submit paths too.

@@ -19,6 +19,9 @@ class CollectionsProvider extends ChangeNotifier {
   // earlier account is discarded when it lands.
   int _accountEpoch = 0;
 
+  /// Rises each time the held records are dropped for another account.
+  int get accountEpoch => _accountEpoch;
+
   void _handleAccountIdentityChanged() => clearAccountScopedState();
 
   /// Drops the collections held for the account that just signed out. Without
@@ -32,6 +35,7 @@ class CollectionsProvider extends ChangeNotifier {
     _publicBootstrapSeededIds.clear();
     _loadingIds.clear();
     _errorsById.clear();
+    _goneIds.clear();
     _listInitialized = false;
     _listLoading = false;
     _listError = null;
@@ -55,6 +59,9 @@ class CollectionsProvider extends ChangeNotifier {
   // The error object, not its text: the text of a 404 can be the API's body,
   // which no longer says "404", so the status is read from the object.
   final Map<String, Object> _errorsById = <String, Object>{};
+  // Ids whose read was answered "gone" or "not for you". Only reads set this:
+  // a refused change says nothing about the collection itself.
+  final Set<String> _goneIds = <String>{};
 
   List<CollectionRecord> get collections => List.unmodifiable(_collections);
   bool get listLoading => _listLoading;
@@ -102,12 +109,9 @@ class CollectionsProvider extends ChangeNotifier {
 
   String? errorFor(String id) => _errorsById[id.trim()]?.toString();
 
-  /// Whether the last load or change of [id] was answered 404 or 410: the
-  /// collection is gone or no longer visible. Other failures are not this answer.
-  bool isNotFound(String id) {
-    final error = _errorsById[id.trim()];
-    return error != null && isEntityNotFoundError(error);
-  }
+  /// Whether the last read of [id] was answered 403, 404 or 410: the collection
+  /// is gone or no longer visible. Other failures are not this answer.
+  bool isNotFound(String id) => _goneIds.contains(id.trim());
 
   Future<void> loadCollections({
     bool refresh = false,
@@ -161,20 +165,28 @@ class CollectionsProvider extends ChangeNotifier {
       return _byId[collectionId];
     }
 
+    final epoch = _accountEpoch;
     _setLoading(collectionId, true);
     _errorsById.remove(collectionId);
+    _goneIds.remove(collectionId);
 
     try {
       final record = await _loadCollection(collectionId);
+      if (record == null) return null;
       _publicBootstrapSeededIds.remove(collectionId);
       notifyListeners();
       return record;
     } catch (e) {
+      // A failure of the previous account's read says nothing to this one.
+      if (epoch != _accountEpoch) return null;
       _errorsById[collectionId] = e;
+      if (isEntityNotFoundError(e) || isEntityForbiddenError(e)) {
+        _goneIds.add(collectionId);
+      }
       notifyListeners();
       rethrow;
     } finally {
-      _setLoading(collectionId, false);
+      if (epoch == _accountEpoch) _setLoading(collectionId, false);
     }
   }
 
@@ -340,6 +352,7 @@ class CollectionsProvider extends ChangeNotifier {
       if (extractedId != null && extractedId.isNotEmpty) {
         try {
           final record = await _loadCollection(extractedId);
+          if (record == null) throw StateError('The account changed');
           _upsertCollection(record);
           if (record.walletAddress.trim().isNotEmpty) {
             ProfilePackageMutationTracker.collectionChanged(
@@ -608,7 +621,10 @@ class CollectionsProvider extends ChangeNotifier {
       }
       CollectionRecord? record;
       try {
-        record = await _loadCollection(id);
+        final loaded = await _loadCollection(id);
+        // The account signed out while the changed record was read.
+        if (loaded == null) return null;
+        record = loaded;
       } catch (_) {
         record = _bumpArtworkCount(previous, unique.length);
       }
@@ -647,7 +663,10 @@ class CollectionsProvider extends ChangeNotifier {
       );
       CollectionRecord? record;
       try {
-        record = await _loadCollection(id);
+        final loaded = await _loadCollection(id);
+        // The account signed out while the changed record was read.
+        if (loaded == null) return null;
+        record = loaded;
       } catch (_) {
         record = _removeArtworkLocally(previous, artworkId);
       }
@@ -696,8 +715,11 @@ class CollectionsProvider extends ChangeNotifier {
     }
   }
 
-  Future<CollectionRecord> _loadCollection(String collectionId) async {
+  Future<CollectionRecord?> _loadCollection(String collectionId) async {
+    final epoch = _accountEpoch;
     final data = await _api.getCollection(collectionId);
+    // The answer was given to an account that has since signed out.
+    if (epoch != _accountEpoch) return null;
     final record = CollectionRecord.fromMap(data);
     _upsertCollection(record);
     return record;

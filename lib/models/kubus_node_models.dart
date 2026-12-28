@@ -342,7 +342,9 @@ class KubusNodeJob {
   final String id;
   final String type;
   final String state;
-  final double progress;
+
+  /// Null while the node reports none: it does not during training.
+  final double? progress;
   final Map<String, dynamic> input;
   final Map<String, dynamic>? output;
   final Map<String, dynamic>? error;
@@ -350,7 +352,7 @@ class KubusNodeJob {
         id: (json['id'] ?? '').toString(),
         type: (json['type'] ?? '').toString(),
         state: (json['state'] ?? '').toString(),
-        progress: double.tryParse((json['progress'] ?? 0).toString()) ?? 0,
+        progress: double.tryParse(json['progress'].toString()),
         input: json['input'] is Map<String, dynamic>
             ? json['input'] as Map<String, dynamic>
             : const {},

@@ -108,6 +108,12 @@ abstract class AppLocalizations {
     Locale('sl')
   ];
 
+  /// No description provided for @arNearbyArtworksTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nearby artworks'**
+  String get arNearbyArtworksTitle;
+
   /// No description provided for @homeBoardPeople.
   ///
   /// In en, this message translates to:
@@ -161,12 +167,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Use your location or zoom in on the map to see art nearby.'**
   String get homeNearChooseArea;
-
-  /// No description provided for @homeNearFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Nearby art couldn’t load.'**
-  String get homeNearFailed;
 
   /// No description provided for @homeNearEmpty.
   ///
@@ -251,6 +251,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This week'**
   String get homeBoardWeek;
+
+  /// No description provided for @homeDesktopWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Week'**
+  String get homeDesktopWeek;
+
+  /// No description provided for @homeBoardTakeALook.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a look'**
+  String get homeBoardTakeALook;
 
   /// No description provided for @homeBoardToday.
   ///
@@ -663,13 +675,13 @@ abstract class AppLocalizations {
   /// No description provided for @artworkDraftAttendanceUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'Attendance records are currently unavailable.'**
+  /// **'Attendance badges are currently unavailable.'**
   String get artworkDraftAttendanceUnavailable;
 
   /// No description provided for @artworkDraftAttendanceIdOrUrlRequired.
   ///
   /// In en, this message translates to:
-  /// **'Please provide an attendance event ID or record URL.'**
+  /// **'Enter an attendance event ID or badge URL.'**
   String get artworkDraftAttendanceIdOrUrlRequired;
 
   /// No description provided for @artworkDraftCoordinatesRequired.
@@ -687,7 +699,7 @@ abstract class AppLocalizations {
   /// No description provided for @artworkDraftAttendanceImageUploadFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed to upload attendance record image. Please try again.'**
+  /// **'Failed to upload the attendance badge image. Please try again.'**
   String get artworkDraftAttendanceImageUploadFailed;
 
   /// No description provided for @artworkDraftPublishFailed.
@@ -748,7 +760,7 @@ abstract class AppLocalizations {
   /// No description provided for @artworkCreatorAttendanceRecordUrlOptionalLabel.
   ///
   /// In en, this message translates to:
-  /// **'Attendance record URL'**
+  /// **'Attendance badge URL'**
   String get artworkCreatorAttendanceRecordUrlOptionalLabel;
 
   /// No description provided for @archiveObjectCreateFailedWithError.
@@ -766,14 +778,14 @@ abstract class AppLocalizations {
   /// No description provided for @communityAchievementUnlockedToast.
   ///
   /// In en, this message translates to:
-  /// **'Achievement unlocked\n{title}{extra}\n+{amount} {currency} recognition'**
+  /// **'Badge unlocked\n{title}{extra}\n+{amount} {currency} recognition'**
   String communityAchievementUnlockedToast(
       Object title, Object extra, Object amount, Object currency);
 
   /// No description provided for @communityViewAchievementsAction.
   ///
   /// In en, this message translates to:
-  /// **'View achievements'**
+  /// **'View badges'**
   String get communityViewAchievementsAction;
 
   /// No description provided for @markerBadgePromoted.
@@ -793,6 +805,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Painting'**
   String get markerWorkPainting;
+
+  /// No description provided for @markerWorkMosaic.
+  ///
+  /// In en, this message translates to:
+  /// **'Mosaic'**
+  String get markerWorkMosaic;
+
+  /// No description provided for @artworkCloseByTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Close by'**
+  String get artworkCloseByTitle;
 
   /// No description provided for @markerWorkMural.
   ///
@@ -900,7 +924,7 @@ abstract class AppLocalizations {
   /// No description provided for @recentActivityAchievementUnlockedTitle.
   ///
   /// In en, this message translates to:
-  /// **'Achievement unlocked'**
+  /// **'Badge unlocked'**
   String get recentActivityAchievementUnlockedTitle;
 
   /// No description provided for @recentActivitySystemTitle.
@@ -954,7 +978,7 @@ abstract class AppLocalizations {
   /// No description provided for @recentActivityAchievementUnlockedDescription.
   ///
   /// In en, this message translates to:
-  /// **'You unlocked a new achievement'**
+  /// **'You unlocked a new badge'**
   String get recentActivityAchievementUnlockedDescription;
 
   /// No description provided for @recentActivitySystemFallbackDescription.
@@ -990,7 +1014,7 @@ abstract class AppLocalizations {
   /// No description provided for @recentActivityAchievementUnlockedWithTitleDescription.
   ///
   /// In en, this message translates to:
-  /// **'New achievement: {title}'**
+  /// **'New badge: {title}'**
   String recentActivityAchievementUnlockedWithTitleDescription(Object title);
 
   /// No description provided for @recentActivityAuctionUpdateTitle.
@@ -1245,7 +1269,7 @@ abstract class AppLocalizations {
   /// No description provided for @notificationAchievementFallback.
   ///
   /// In en, this message translates to:
-  /// **'Achievement'**
+  /// **'Badge'**
   String get notificationAchievementFallback;
 
   /// No description provided for @notificationCommunityLikeTitle.
@@ -1392,7 +1416,7 @@ abstract class AppLocalizations {
   /// No description provided for @pushArchiveObjectCreatingTitle.
   ///
   /// In en, this message translates to:
-  /// **'Creating digital edition...'**
+  /// **'Creating digital edition…'**
   String get pushArchiveObjectCreatingTitle;
 
   /// No description provided for @pushArchiveObjectCreatingBody.
@@ -1464,26 +1488,14 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsMetricKub8RecognitionLabel.
   ///
   /// In en, this message translates to:
-  /// **'KUB8 from achievements'**
+  /// **'KUB8 from badges'**
   String get analyticsMetricKub8RecognitionLabel;
 
   /// No description provided for @analyticsMetricKub8RecognitionDescription.
   ///
   /// In en, this message translates to:
-  /// **'Sum of the KUB8 rewards defined on achievements this profile has unlocked. Not income or sales.'**
+  /// **'Sum of the KUB8 rewards defined on badges this profile has unlocked. Not income or sales.'**
   String get analyticsMetricKub8RecognitionDescription;
-
-  /// No description provided for @analyticsPresetArtistSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Artwork reach, community response, AR activity, and recognition.'**
-  String get analyticsPresetArtistSubtitle;
-
-  /// No description provided for @analyticsPresetInstitutionSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Visitor reach, hosted programs, exhibitions, and recognition.'**
-  String get analyticsPresetInstitutionSubtitle;
 
   /// No description provided for @analyticsExportNoDataToast.
   ///
@@ -1587,11 +1599,71 @@ abstract class AppLocalizations {
   /// **'Close'**
   String get commonClose;
 
+  /// No description provided for @introOfferTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish your profile?'**
+  String get introOfferTitle;
+
+  /// No description provided for @introOfferBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A few short steps are left. You can also do them later, on your profile.'**
+  String get introOfferBody;
+
   /// No description provided for @commonContinue.
   ///
   /// In en, this message translates to:
   /// **'Continue'**
   String get commonContinue;
+
+  /// No description provided for @noticeToneSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get noticeToneSuccess;
+
+  /// No description provided for @noticeToneWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Warning'**
+  String get noticeToneWarning;
+
+  /// No description provided for @noticeToneError.
+  ///
+  /// In en, this message translates to:
+  /// **'Error'**
+  String get noticeToneError;
+
+  /// No description provided for @goneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Oops'**
+  String get goneTitle;
+
+  /// No description provided for @commonOpenMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the map'**
+  String get commonOpenMap;
+
+  /// No description provided for @modeUnavailableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This isn\'t available right now.'**
+  String get modeUnavailableBody;
+
+  /// No description provided for @modeUnavailableSnapshotBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This isn\'t available while you are seeing a saved public copy.'**
+  String get modeUnavailableSnapshotBody;
+
+  /// No description provided for @stateReadFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This did not load.'**
+  String get stateReadFailedTitle;
 
   /// No description provided for @activationGateSaveArtworkTitle.
   ///
@@ -1665,6 +1737,24 @@ abstract class AppLocalizations {
   /// **'Contribute to the public art map'**
   String get activationGateContributeTitle;
 
+  /// No description provided for @activationGateAddMarkerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a place to the map'**
+  String get activationGateAddMarkerTitle;
+
+  /// No description provided for @activationGateClaimMarkerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Claim this place'**
+  String get activationGateClaimMarkerTitle;
+
+  /// No description provided for @activationGateClaimInstitutionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Claim this institution'**
+  String get activationGateClaimInstitutionTitle;
+
   /// No description provided for @activationGateGenericTitle.
   ///
   /// In en, this message translates to:
@@ -1680,7 +1770,7 @@ abstract class AppLocalizations {
   /// No description provided for @activationGateKeepBrowsingHint.
   ///
   /// In en, this message translates to:
-  /// **'The public map stays open — an account only adds your own collection.'**
+  /// **'The public map stays open. An account only adds your own collection.'**
   String get activationGateKeepBrowsingHint;
 
   /// No description provided for @activationGateContinueWithGoogle.
@@ -1772,6 +1862,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Write your comment?'**
   String get activationConfirmComment;
+
+  /// No description provided for @activationConfirmClaimInstitution.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the institution claim form?'**
+  String get activationConfirmClaimInstitution;
+
+  /// No description provided for @activationConfirmClaimMarker.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the marker claim form?'**
+  String get activationConfirmClaimMarker;
+
+  /// No description provided for @activationConfirmAddMarker.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the marker form at this place?'**
+  String get activationConfirmAddMarker;
 
   /// No description provided for @activationConfirmSupportRequest.
   ///
@@ -2166,7 +2274,7 @@ abstract class AppLocalizations {
   /// No description provided for @shareMessageSearchHint.
   ///
   /// In en, this message translates to:
-  /// **'Search profiles…'**
+  /// **'Search profiles'**
   String get shareMessageSearchHint;
 
   /// No description provided for @shareMessageNoteHint.
@@ -3069,11 +3177,41 @@ abstract class AppLocalizations {
   /// **'Sign in to art.kubus'**
   String get authSignInTitle;
 
+  /// No description provided for @authSignInToContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to continue.'**
+  String get authSignInToContinue;
+
+  /// No description provided for @artworkCreatorDraftOnlyUntilApproval.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft mode stays on until your account is approved.'**
+  String get artworkCreatorDraftOnlyUntilApproval;
+
   /// No description provided for @authSignInSubtitle.
   ///
   /// In en, this message translates to:
   /// **'Start with art discovery, artists, institutions and community. Add a wallet later for digital editions or governance.'**
   String get authSignInSubtitle;
+
+  /// No description provided for @authStoreSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Use email or Google to continue. Explore art, places, and community after you sign in.'**
+  String get authStoreSubtitle;
+
+  /// No description provided for @authStoreMethodsHighlight.
+  ///
+  /// In en, this message translates to:
+  /// **'Email or Google'**
+  String get authStoreMethodsHighlight;
+
+  /// No description provided for @authStoreRegisterSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a profile with email or Google. Your profile brings activity and saved places together.'**
+  String get authStoreRegisterSubtitle;
 
   /// No description provided for @authRegisterTitle.
   ///
@@ -3258,7 +3396,7 @@ abstract class AppLocalizations {
   /// No description provided for @postAuthFailedTitle.
   ///
   /// In en, this message translates to:
-  /// **'We couldn\'t finish signing you in'**
+  /// **'We couldn\'t finish signing you in.'**
   String get postAuthFailedTitle;
 
   /// No description provided for @postAuthFailedBody.
@@ -3381,6 +3519,150 @@ abstract class AppLocalizations {
   /// **'An account with this email already exists. Sign in instead.'**
   String get authAccountAlreadyExistsToast;
 
+  /// No description provided for @authSignInLead.
+  ///
+  /// In en, this message translates to:
+  /// **'Save places, follow artists, and carry on from any device.'**
+  String get authSignInLead;
+
+  /// No description provided for @authEmailSignInMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'That email and password do not match. Try again, or reset the password.'**
+  String get authEmailSignInMismatch;
+
+  /// No description provided for @authEmailSignInMismatchWithGoogle.
+  ///
+  /// In en, this message translates to:
+  /// **'That email and password do not match. Try again, or reset the password. If you joined with Google, use that button instead.'**
+  String get authEmailSignInMismatchWithGoogle;
+
+  /// No description provided for @authEmailSignInMismatchWithWalletOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'That email and password do not match. Try again, or reset the password. If you joined with a wallet, use that button instead.'**
+  String get authEmailSignInMismatchWithWalletOnly;
+
+  /// No description provided for @authEmailSignInMismatchWithWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'That email and password do not match. Try again, or reset the password. If you joined with Google or a wallet, use that button instead.'**
+  String get authEmailSignInMismatchWithWallet;
+
+  /// No description provided for @postAuthNotYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet'**
+  String get postAuthNotYet;
+
+  /// No description provided for @authVerifyLinkDeadLead.
+  ///
+  /// In en, this message translates to:
+  /// **'This link no longer works. Already confirmed? Sign in. If not, we can send you a new one.'**
+  String get authVerifyLinkDeadLead;
+
+  /// No description provided for @postAuthTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'One moment'**
+  String get postAuthTitle;
+
+  /// No description provided for @postAuthStepSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing you in.'**
+  String get postAuthStepSignIn;
+
+  /// No description provided for @postAuthStepProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting your profile.'**
+  String get postAuthStepProfile;
+
+  /// No description provided for @postAuthStepSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Bringing your saved places.'**
+  String get postAuthStepSaved;
+
+  /// No description provided for @postAuthStepNearly.
+  ///
+  /// In en, this message translates to:
+  /// **'Nearly done.'**
+  String get postAuthStepNearly;
+
+  /// No description provided for @authTitleRegister.
+  ///
+  /// In en, this message translates to:
+  /// **'New account'**
+  String get authTitleRegister;
+
+  /// No description provided for @authTitleVerify.
+  ///
+  /// In en, this message translates to:
+  /// **'Almost there'**
+  String get authTitleVerify;
+
+  /// No description provided for @authTitleNewPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'New password'**
+  String get authTitleNewPassword;
+
+  /// No description provided for @authTitleDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get authTitleDone;
+
+  /// No description provided for @authRegisterLead.
+  ///
+  /// In en, this message translates to:
+  /// **'Make a profile to save places and follow artists.'**
+  String get authRegisterLead;
+
+  /// No description provided for @authVerifyEmailSentTo.
+  ///
+  /// In en, this message translates to:
+  /// **'We sent a link to {email}. Open it to finish.'**
+  String authVerifyEmailSentTo(Object email);
+
+  /// No description provided for @authVerifyEmailOtherAccountBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your email is confirmed. Sign in to use that account.'**
+  String get authVerifyEmailOtherAccountBody;
+
+  /// No description provided for @authVerifyLinkOpened.
+  ///
+  /// In en, this message translates to:
+  /// **'I opened the link'**
+  String get authVerifyLinkOpened;
+
+  /// No description provided for @authSecureAccountChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking your account.'**
+  String get authSecureAccountChecking;
+
+  /// No description provided for @authSendAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Send again'**
+  String get authSendAgain;
+
+  /// No description provided for @authSentAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Requested again.'**
+  String get authSentAgain;
+
+  /// No description provided for @authSendAgainInMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests. Try again in about {minutes} min.'**
+  String authSendAgainInMinutes(int minutes);
+
   /// No description provided for @authEmailSignInFailed.
   ///
   /// In en, this message translates to:
@@ -3399,17 +3681,17 @@ abstract class AppLocalizations {
   /// **'Wallet sign-in failed. Please try again.'**
   String get authWalletSignInFailed;
 
-  /// No description provided for @authWalletOnlyAccountSignInHint.
-  ///
-  /// In en, this message translates to:
-  /// **'This account uses wallet sign-in. Connect the original wallet to continue.'**
-  String get authWalletOnlyAccountSignInHint;
-
   /// No description provided for @authRegistrationFailed.
   ///
   /// In en, this message translates to:
   /// **'Registration failed. Please try again.'**
   String get authRegistrationFailed;
+
+  /// No description provided for @authSecureAccountAddRefusedInline.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not add that email and password. Check the email, or try a different one.'**
+  String get authSecureAccountAddRefusedInline;
 
   /// No description provided for @authVerifyEmailRegistrationToast.
   ///
@@ -3456,13 +3738,13 @@ abstract class AppLocalizations {
   /// No description provided for @authVerifyEmailHighlightSpam.
   ///
   /// In en, this message translates to:
-  /// **'Check spam/junk if you don\'t see it'**
+  /// **'Check spam or junk if you don\'t see it.'**
   String get authVerifyEmailHighlightSpam;
 
   /// No description provided for @authVerifyEmailHighlightSecure.
   ///
   /// In en, this message translates to:
-  /// **'Links expire for security'**
+  /// **'Links expire for security.'**
   String get authVerifyEmailHighlightSecure;
 
   /// No description provided for @authVerifyEmailStatusVerifying.
@@ -3482,6 +3764,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Waiting for verification'**
   String get authVerifyEmailStatusPending;
+
+  /// No description provided for @authVerifyEmailNotConfirmedYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not confirmed yet. Open the link in the mail, then try again.'**
+  String get authVerifyEmailNotConfirmedYet;
+
+  /// No description provided for @authVerifyEmailNotSent.
+  ///
+  /// In en, this message translates to:
+  /// **'The mail was not sent. Try again.'**
+  String get authVerifyEmailNotSent;
 
   /// No description provided for @authVerifyEmailResendButton.
   ///
@@ -3510,7 +3804,7 @@ abstract class AppLocalizations {
   /// No description provided for @authVerifyEmailFailedInline.
   ///
   /// In en, this message translates to:
-  /// **'This verification link is invalid or expired.'**
+  /// **'We couldn\'t check just now. Please try again.'**
   String get authVerifyEmailFailedInline;
 
   /// No description provided for @authVerifyEmailSuccessToast.
@@ -3540,13 +3834,13 @@ abstract class AppLocalizations {
   /// No description provided for @authForgotPasswordHighlightOne.
   ///
   /// In en, this message translates to:
-  /// **'We never reveal whether an email exists'**
+  /// **'For safety we do not say whether an account exists.'**
   String get authForgotPasswordHighlightOne;
 
   /// No description provided for @authForgotPasswordHighlightTwo.
   ///
   /// In en, this message translates to:
-  /// **'Reset links expire quickly'**
+  /// **'Reset links expire quickly.'**
   String get authForgotPasswordHighlightTwo;
 
   /// No description provided for @authForgotPasswordEnterEmailInline.
@@ -3588,13 +3882,13 @@ abstract class AppLocalizations {
   /// No description provided for @authResetPasswordHighlightOne.
   ///
   /// In en, this message translates to:
-  /// **'Use a strong password'**
+  /// **'Use a strong password.'**
   String get authResetPasswordHighlightOne;
 
   /// No description provided for @authResetPasswordHighlightTwo.
   ///
   /// In en, this message translates to:
-  /// **'Reset links are single-use'**
+  /// **'A reset link works once.'**
   String get authResetPasswordHighlightTwo;
 
   /// No description provided for @authResetPasswordMissingTokenInline.
@@ -3620,6 +3914,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not reset your password. The link may be invalid or expired.'**
   String get authResetPasswordFailedInline;
+
+  /// No description provided for @authResetPasswordTryAgainInline.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not reset your password just now. Try again.'**
+  String get authResetPasswordTryAgainInline;
 
   /// No description provided for @authGoogleSignInFailed.
   ///
@@ -3924,19 +4224,19 @@ abstract class AppLocalizations {
   /// No description provided for @authSecureAccountSecuredUnverifiedSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Your password is set. Verify your email to finish securing this account.'**
+  /// **'Your password is set, now verify your email.'**
   String get authSecureAccountSecuredUnverifiedSubtitle;
 
   /// No description provided for @authSecureAccountFormAddPasswordSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Your signed-in email is already attached. Add a password for recovery without changing the Google sign-in.'**
+  /// **'Your email is already connected. Add a password so you can get in without Google too.'**
   String get authSecureAccountFormAddPasswordSubtitle;
 
   /// No description provided for @authSecureAccountFormDefaultSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Add email + password so you can recover this account if you lose your device. You can verify email later.'**
+  /// **'Add email and password so you can recover this account if you lose your device. You can verify email later.'**
   String get authSecureAccountFormDefaultSubtitle;
 
   /// No description provided for @authSecureAccountPromptAddPasswordBody.
@@ -3960,7 +4260,7 @@ abstract class AppLocalizations {
   /// No description provided for @authSecureAccountSettingsAddEmailPasswordSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Add email + password for recovery'**
+  /// **'Add email and password for recovery'**
   String get authSecureAccountSettingsAddEmailPasswordSubtitle;
 
   /// No description provided for @commonEnable.
@@ -3981,101 +4281,11 @@ abstract class AppLocalizations {
   /// **'Following'**
   String get commonFollowing;
 
-  /// No description provided for @onboardingFlowTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Your quick setup'**
-  String get onboardingFlowTitle;
-
-  /// No description provided for @onboardingFlowWelcomeTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'art.kubus is an open art platform.'**
-  String get onboardingFlowWelcomeTitle;
-
-  /// No description provided for @onboardingFlowWelcomeBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Start with art, places, and community. Account setup and wallet tools can wait.'**
-  String get onboardingFlowWelcomeBody;
-
-  /// No description provided for @onboardingFlowWelcomeInfoAccount.
-  ///
-  /// In en, this message translates to:
-  /// **'Create a profile when you want a personal feed, follows, and community participation.'**
-  String get onboardingFlowWelcomeInfoAccount;
-
-  /// No description provided for @onboardingFlowWelcomeInfoCreate.
-  ///
-  /// In en, this message translates to:
-  /// **'Share artworks, add cultural context, or keep exploring the open art map.'**
-  String get onboardingFlowWelcomeInfoCreate;
-
-  /// No description provided for @onboardingFlowWelcomeInfoFollow.
-  ///
-  /// In en, this message translates to:
-  /// **'Follow artists, institutions, exhibitions, and public-space art.'**
-  String get onboardingFlowWelcomeInfoFollow;
-
-  /// No description provided for @onboardingFlowWelcomeInfoTime.
-  ///
-  /// In en, this message translates to:
-  /// **'Most people finish this in about 2 minutes.'**
-  String get onboardingFlowWelcomeInfoTime;
-
-  /// No description provided for @onboardingFlowAccountTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Create your account'**
-  String get onboardingFlowAccountTitle;
-
-  /// No description provided for @onboardingFlowAccountBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Use email, Google, or wallet sign-in. Discovery, map browsing, and community access work without a wallet.'**
-  String get onboardingFlowAccountBody;
-
-  /// No description provided for @onboardingFlowAccountVerifyHint.
-  ///
-  /// In en, this message translates to:
-  /// **'If you registered with email, verify your email before signing in.'**
-  String get onboardingFlowAccountVerifyHint;
-
-  /// No description provided for @onboardingFlowCreateAccount.
-  ///
-  /// In en, this message translates to:
-  /// **'Create account'**
-  String get onboardingFlowCreateAccount;
-
-  /// No description provided for @onboardingFlowOpenVerification.
-  ///
-  /// In en, this message translates to:
-  /// **'Open email verification'**
-  String get onboardingFlowOpenVerification;
-
-  /// No description provided for @onboardingFlowVerifyLastTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'One last step: verify your email'**
-  String get onboardingFlowVerifyLastTitle;
-
   /// No description provided for @onboardingFlowVerifyLastBody.
   ///
   /// In en, this message translates to:
   /// **'Check your inbox and verify your email to finish creating your account.'**
   String get onboardingFlowVerifyLastBody;
-
-  /// No description provided for @onboardingFlowProfileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Create your profile'**
-  String get onboardingFlowProfileTitle;
-
-  /// No description provided for @onboardingFlowProfileBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Add a name and a photo so people can recognize you.'**
-  String get onboardingFlowProfileBody;
 
   /// No description provided for @onboardingStepWalletSetupTitle.
   ///
@@ -4088,30 +4298,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Secure your wallet'**
   String get onboardingStepWalletSecurityTitle;
-
-  /// No description provided for @onboardingFlowWalletBackupIntroTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Wallet backup'**
-  String get onboardingFlowWalletBackupIntroTitle;
-
-  /// No description provided for @onboardingFlowWalletBackupIntroBody.
-  ///
-  /// In en, this message translates to:
-  /// **'A wallet supports attribution, digital editions and future participation. Public discovery and community access remain available without one.'**
-  String get onboardingFlowWalletBackupIntroBody;
-
-  /// No description provided for @onboardingFlowWalletBackupIntroWeb3Warning.
-  ///
-  /// In en, this message translates to:
-  /// **'Discovery, profiles, and community do not require connecting a wallet.'**
-  String get onboardingFlowWalletBackupIntroWeb3Warning;
-
-  /// No description provided for @onboardingFlowWalletBackupIntroSecretWarning.
-  ///
-  /// In en, this message translates to:
-  /// **'If you use encrypted backup, store the two secrets separately: the recovery phrase restores the wallet, and the recovery password unlocks the encrypted backup.'**
-  String get onboardingFlowWalletBackupIntroSecretWarning;
 
   /// No description provided for @onboardingFlowWalletBackupIntroRecoveryPhraseLabel.
   ///
@@ -4149,101 +4335,11 @@ abstract class AppLocalizations {
   /// **'On supported browsers, add a passkey after creating the encrypted backup for stronger protection.'**
   String get onboardingFlowWalletBackupIntroPasskeyBody;
 
-  /// No description provided for @onboardingFlowWalletBackupIntroRevealAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Reveal & copy phrase'**
-  String get onboardingFlowWalletBackupIntroRevealAction;
-
-  /// No description provided for @onboardingFlowWalletBackupIntroEncryptedAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Create encrypted backup'**
-  String get onboardingFlowWalletBackupIntroEncryptedAction;
-
-  /// No description provided for @onboardingFlowWalletBackupIntroEncryptedDone.
-  ///
-  /// In en, this message translates to:
-  /// **'Encrypted backup ready'**
-  String get onboardingFlowWalletBackupIntroEncryptedDone;
-
-  /// No description provided for @onboardingFlowWalletBackupIntroPasskeyAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Add passkey'**
-  String get onboardingFlowWalletBackupIntroPasskeyAction;
-
-  /// No description provided for @onboardingFlowWalletBackupIntroPasskeyDone.
-  ///
-  /// In en, this message translates to:
-  /// **'Passkey added'**
-  String get onboardingFlowWalletBackupIntroPasskeyDone;
-
-  /// No description provided for @onboardingFlowWalletBackupTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Back up your recovery phrase'**
-  String get onboardingFlowWalletBackupTitle;
-
-  /// No description provided for @onboardingFlowWalletBackupBody.
-  ///
-  /// In en, this message translates to:
-  /// **'This phrase restores wallet access for digital editions and future participation on a new device.'**
-  String get onboardingFlowWalletBackupBody;
-
-  /// No description provided for @onboardingFlowWalletBackupPrivacyWarning.
-  ///
-  /// In en, this message translates to:
-  /// **'Keep it private. Anyone with this phrase can fully control your wallet.'**
-  String get onboardingFlowWalletBackupPrivacyWarning;
-
-  /// No description provided for @onboardingFlowWalletBackupLossWarning.
-  ///
-  /// In en, this message translates to:
-  /// **'If you lose it, we cannot restore wallet-linked access for you. Public discovery and community browsing still work.'**
-  String get onboardingFlowWalletBackupLossWarning;
-
-  /// No description provided for @onboardingFlowWalletBackupAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Reveal and confirm backup'**
-  String get onboardingFlowWalletBackupAction;
-
-  /// No description provided for @onboardingFlowWalletBackupCompleted.
-  ///
-  /// In en, this message translates to:
-  /// **'Recovery phrase backup confirmed.'**
-  String get onboardingFlowWalletBackupCompleted;
-
   /// No description provided for @onboardingFlowWalletBackupNoWallet.
   ///
   /// In en, this message translates to:
   /// **'No wallet is available for backup yet.'**
   String get onboardingFlowWalletBackupNoWallet;
-
-  /// No description provided for @onboardingFlowWalletBackupContinueHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Reveal your phrase and confirm the backup to continue.'**
-  String get onboardingFlowWalletBackupContinueHint;
-
-  /// No description provided for @onboardingFlowRoleTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Pick your role'**
-  String get onboardingFlowRoleTitle;
-
-  /// No description provided for @onboardingFlowRoleBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose the highlights you want. You can change this later in Settings.'**
-  String get onboardingFlowRoleBody;
-
-  /// No description provided for @onboardingFlowRoleRequiredHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose how you want to use art.kubus before continuing.'**
-  String get onboardingFlowRoleRequiredHint;
 
   /// No description provided for @onboardingFlowRoleSaving.
   ///
@@ -4257,66 +4353,6 @@ abstract class AppLocalizations {
   /// **'We could not save your role. Please try again.'**
   String get onboardingFlowRoleSaveFailed;
 
-  /// No description provided for @onboardingFlowPermissionsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose what to enable'**
-  String get onboardingFlowPermissionsTitle;
-
-  /// No description provided for @onboardingFlowPermissionsBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Enable location for nearby public art, camera for AR layers in development, and notifications for artists, institutions, exhibitions, and community updates.'**
-  String get onboardingFlowPermissionsBody;
-
-  /// No description provided for @onboardingFlowContinueWithoutPermissions.
-  ///
-  /// In en, this message translates to:
-  /// **'Continue'**
-  String get onboardingFlowContinueWithoutPermissions;
-
-  /// No description provided for @onboardingFlowArtworkTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Create your first artwork'**
-  String get onboardingFlowArtworkTitle;
-
-  /// No description provided for @onboardingFlowArtworkBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Start with one piece. Drafts are fine, and you can refine it anytime.'**
-  String get onboardingFlowArtworkBody;
-
-  /// No description provided for @onboardingFlowFollowTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Follow a few artists'**
-  String get onboardingFlowFollowTitle;
-
-  /// No description provided for @onboardingFlowFollowBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Pick a few creators to personalize your feed.'**
-  String get onboardingFlowFollowBody;
-
-  /// No description provided for @onboardingFlowDoneTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'You\'re all set'**
-  String get onboardingFlowDoneTitle;
-
-  /// No description provided for @onboardingFlowDoneBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Your space is ready. Start discovering public art, artists, institutions, and community activity.'**
-  String get onboardingFlowDoneBody;
-
-  /// No description provided for @onboardingFlowOpenProfile.
-  ///
-  /// In en, this message translates to:
-  /// **'Open profile setup'**
-  String get onboardingFlowOpenProfile;
-
   /// No description provided for @onboardingFlowPermissionLocation.
   ///
   /// In en, this message translates to:
@@ -4329,47 +4365,77 @@ abstract class AppLocalizations {
   /// **'Notifications'**
   String get onboardingFlowPermissionNotifications;
 
-  /// No description provided for @onboardingFlowPermissionCamera.
+  /// No description provided for @pendingActionSaveFailed.
   ///
   /// In en, this message translates to:
-  /// **'Camera'**
-  String get onboardingFlowPermissionCamera;
+  /// **'We couldn\'t save this item. Try again.'**
+  String get pendingActionSaveFailed;
 
-  /// No description provided for @onboardingFlowCreateArtwork.
+  /// No description provided for @pendingActionLikeFailed.
   ///
   /// In en, this message translates to:
-  /// **'Create artwork'**
-  String get onboardingFlowCreateArtwork;
+  /// **'We couldn\'t update this like. Try again.'**
+  String get pendingActionLikeFailed;
 
-  /// No description provided for @onboardingFlowNoSuggestions.
+  /// No description provided for @pendingActionFollowFailed.
   ///
   /// In en, this message translates to:
-  /// **'No suggestions yet. You can follow artists from Community anytime.'**
-  String get onboardingFlowNoSuggestions;
+  /// **'We couldn\'t update this follow. Try again.'**
+  String get pendingActionFollowFailed;
 
-  /// No description provided for @onboardingFlowUnknownArtist.
+  /// No description provided for @pendingActionCommentFailed.
   ///
   /// In en, this message translates to:
-  /// **'Artist'**
-  String get onboardingFlowUnknownArtist;
+  /// **'We couldn\'t send the comment. Try again.'**
+  String get pendingActionCommentFailed;
 
-  /// No description provided for @onboardingFlowFollowFailed.
+  /// No description provided for @pendingActionClaimInstitutionFailed.
   ///
   /// In en, this message translates to:
-  /// **'Couldn\'t update follow status. Please try again.'**
-  String get onboardingFlowFollowFailed;
+  /// **'We couldn\'t reopen the institution claim form. Try again.'**
+  String get pendingActionClaimInstitutionFailed;
+
+  /// No description provided for @pendingActionClaimMarkerFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t reopen the marker claim form. Try again.'**
+  String get pendingActionClaimMarkerFailed;
+
+  /// No description provided for @pendingActionAddMarkerFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t reopen the marker form. Try again.'**
+  String get pendingActionAddMarkerFailed;
+
+  /// No description provided for @pendingActionContributeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t start the contribution. Try again.'**
+  String get pendingActionContributeFailed;
+
+  /// No description provided for @pendingActionSupportContactFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t send your support message. Try again.'**
+  String get pendingActionSupportContactFailed;
+
+  /// No description provided for @pendingActionSupportBugFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t send the report. Try again.'**
+  String get pendingActionSupportBugFailed;
+
+  /// No description provided for @pendingActionSupportReplyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t send your reply. Try again.'**
+  String get pendingActionSupportReplyFailed;
 
   /// No description provided for @onboardingFlowVerifyContinue.
   ///
   /// In en, this message translates to:
-  /// **'I verified / Continue'**
+  /// **'I opened the link'**
   String get onboardingFlowVerifyContinue;
-
-  /// No description provided for @onboardingFlowWelcomeDecisionHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose one path to get started.'**
-  String get onboardingFlowWelcomeDecisionHint;
 
   /// No description provided for @onboardingFlowVerifySignInPrompt.
   ///
@@ -4436,36 +4502,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unable to select avatar right now.'**
   String get onboardingFlowProfileAvatarPickFailed;
-
-  /// No description provided for @onboardingFlowProfileInstitutionIntro.
-  ///
-  /// In en, this message translates to:
-  /// **'Add the organization details people should see first. Community governance review comes right after this.'**
-  String get onboardingFlowProfileInstitutionIntro;
-
-  /// No description provided for @onboardingFlowProfileCreatorIntro.
-  ///
-  /// In en, this message translates to:
-  /// **'Set up your public creator profile now so your review submission has the right context.'**
-  String get onboardingFlowProfileCreatorIntro;
-
-  /// No description provided for @onboardingFlowProfileOrganizationNameLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Organization name'**
-  String get onboardingFlowProfileOrganizationNameLabel;
-
-  /// No description provided for @onboardingFlowProfileInstitutionBioLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'About your institution'**
-  String get onboardingFlowProfileInstitutionBioLabel;
-
-  /// No description provided for @onboardingFlowProfileSelectingAvatar.
-  ///
-  /// In en, this message translates to:
-  /// **'Selecting...'**
-  String get onboardingFlowProfileSelectingAvatar;
 
   /// No description provided for @onboardingFlowWalletBackupCreateEncryptedTitle.
   ///
@@ -4893,12 +4929,6 @@ abstract class AppLocalizations {
   /// **'Language'**
   String get settingsLanguageTitle;
 
-  /// No description provided for @settingsLanguageDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose the app language'**
-  String get settingsLanguageDescription;
-
   /// No description provided for @languageSlovenian.
   ///
   /// In en, this message translates to:
@@ -4946,12 +4976,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not available'**
   String get commonNotAvailable;
-
-  /// No description provided for @settingsGuestUserName.
-  ///
-  /// In en, this message translates to:
-  /// **'Guest user'**
-  String get settingsGuestUserName;
 
   /// No description provided for @desktopSettingsProfileSectionSubtitle.
   ///
@@ -5019,35 +5043,11 @@ abstract class AppLocalizations {
   /// **'City, Country'**
   String get desktopSettingsLocationHint;
 
-  /// No description provided for @desktopSettingsWalletSectionSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Manage wallet access, recovery and ownership tools.'**
-  String get desktopSettingsWalletSectionSubtitle;
-
   /// No description provided for @desktopSettingsViewWalletButton.
   ///
   /// In en, this message translates to:
   /// **'View wallet'**
   String get desktopSettingsViewWalletButton;
-
-  /// No description provided for @desktopSettingsSecuritySectionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Security'**
-  String get desktopSettingsSecuritySectionTitle;
-
-  /// No description provided for @desktopSettingsDisconnectWalletTileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Disconnect wallet'**
-  String get desktopSettingsDisconnectWalletTileTitle;
-
-  /// No description provided for @desktopSettingsDisconnectWalletTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Disconnect this device from your account wallet'**
-  String get desktopSettingsDisconnectWalletTileSubtitle;
 
   /// No description provided for @desktopSettingsDisconnectWalletDialogTitle.
   ///
@@ -5085,35 +5085,11 @@ abstract class AppLocalizations {
   /// **'Check which capabilities are available on this device'**
   String get desktopSettingsPlatformSubtitle;
 
-  /// No description provided for @desktopSettingsAppearanceSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Customize the look and feel'**
-  String get desktopSettingsAppearanceSubtitle;
-
-  /// No description provided for @desktopSettingsShowFriendsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Show friends'**
-  String get desktopSettingsShowFriendsTitle;
-
-  /// No description provided for @desktopSettingsShowFriendsSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Display your friends list on your profile'**
-  String get desktopSettingsShowFriendsSubtitle;
-
   /// No description provided for @desktopSettingsShowAchievementsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Show achievements'**
+  /// **'Show badges'**
   String get desktopSettingsShowAchievementsTitle;
-
-  /// No description provided for @desktopSettingsShowAchievementsSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Display your achievements on your profile'**
-  String get desktopSettingsShowAchievementsSubtitle;
 
   /// No description provided for @desktopSettingsAllowMessagesTitle.
   ///
@@ -5127,16 +5103,10 @@ abstract class AppLocalizations {
   /// **'Allow others to message you'**
   String get desktopSettingsAllowMessagesSubtitle;
 
-  /// No description provided for @desktopSettingsDangerZoneSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Irreversible actions that require caution'**
-  String get desktopSettingsDangerZoneSubtitle;
-
   /// No description provided for @desktopSettingsAchievementsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Achievements & recognition'**
+  /// **'Badges & recognition'**
   String get desktopSettingsAchievementsTitle;
 
   /// No description provided for @desktopSettingsAchievementsSubtitle.
@@ -5166,7 +5136,7 @@ abstract class AppLocalizations {
   /// No description provided for @achievementsStatKub8Earned.
   ///
   /// In en, this message translates to:
-  /// **'KUB8 earned from achievements'**
+  /// **'KUB8 earned from badges'**
   String get achievementsStatKub8Earned;
 
   /// No description provided for @achievementUnlockedLabel.
@@ -5234,18 +5204,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Create your first digital edition'**
   String get desktopSettingsAchievementNftCreatorDescription;
-
-  /// No description provided for @desktopSettingsHelpSupportTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Help & support'**
-  String get desktopSettingsHelpSupportTitle;
-
-  /// No description provided for @desktopSettingsHelpSupportSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Get help and find answers to common questions'**
-  String get desktopSettingsHelpSupportSubtitle;
 
   /// No description provided for @desktopSettingsFaqTileTitle.
   ///
@@ -5355,23 +5313,11 @@ abstract class AppLocalizations {
   /// **'Partner with galleries and museums'**
   String get desktopSettingsFeatureInstitutionsDescription;
 
-  /// No description provided for @desktopSettingsLegalSectionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Legal'**
-  String get desktopSettingsLegalSectionTitle;
-
   /// No description provided for @settingsNoWalletConnected.
   ///
   /// In en, this message translates to:
   /// **'No wallet connected'**
   String get settingsNoWalletConnected;
-
-  /// No description provided for @settingsAppearanceSectionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Appearance'**
-  String get settingsAppearanceSectionTitle;
 
   /// No description provided for @settingsReduceEffectsTitle.
   ///
@@ -5390,6 +5336,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Automatically enabled for this device'**
   String get settingsReduceEffectsAutoSubtitle;
+
+  /// No description provided for @settingsShowGang.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the gang'**
+  String get settingsShowGang;
 
   /// No description provided for @settingsThemeModeTitle.
   ///
@@ -5414,12 +5366,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'System'**
   String get settingsThemeModeSystem;
-
-  /// No description provided for @settingsAccentColorTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Accent color'**
-  String get settingsAccentColorTitle;
 
   /// No description provided for @settingsPlatformFeaturesSectionTitle.
   ///
@@ -5534,66 +5480,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Profile settings'**
   String get settingsProfileSectionTitle;
-
-  /// No description provided for @settingsProfileVisibilityPublicLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Public'**
-  String get settingsProfileVisibilityPublicLabel;
-
-  /// No description provided for @settingsProfileVisibilityPublicDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Anyone can see your profile'**
-  String get settingsProfileVisibilityPublicDescription;
-
-  /// No description provided for @settingsProfileVisibilityPrivateLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Private'**
-  String get settingsProfileVisibilityPrivateLabel;
-
-  /// No description provided for @settingsProfileVisibilityPrivateDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Only you can see your profile'**
-  String get settingsProfileVisibilityPrivateDescription;
-
-  /// No description provided for @settingsProfileVisibilityFriendsOnlyLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Friends only'**
-  String get settingsProfileVisibilityFriendsOnlyLabel;
-
-  /// No description provided for @settingsProfileVisibilityFriendsOnlyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Only friends can see your profile'**
-  String get settingsProfileVisibilityFriendsOnlyDescription;
-
-  /// No description provided for @settingsProfileVisibilityTileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Profile visibility'**
-  String get settingsProfileVisibilityTileTitle;
-
-  /// No description provided for @settingsCurrentlyValue.
-  ///
-  /// In en, this message translates to:
-  /// **'Currently: {value}'**
-  String settingsCurrentlyValue(Object value);
-
-  /// No description provided for @settingsPrivacySettingsTileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Privacy settings'**
-  String get settingsPrivacySettingsTileTitle;
-
-  /// No description provided for @settingsPrivacySummary.
-  ///
-  /// In en, this message translates to:
-  /// **'Data: {dataState}, Ads: {adsState}'**
-  String settingsPrivacySummary(Object dataState, Object adsState);
 
   /// No description provided for @settingsSecuritySettingsTileTitle.
   ///
@@ -5842,12 +5728,6 @@ abstract class AppLocalizations {
   /// **'Export recovery phrase'**
   String get settingsExportRecoveryPhraseTileTitle;
 
-  /// No description provided for @settingsExportRecoveryPhraseTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Back up your wallet (sensitive)'**
-  String get settingsExportRecoveryPhraseTileSubtitle;
-
   /// No description provided for @settingsImportWalletTileTitle.
   ///
   /// In en, this message translates to:
@@ -5908,12 +5788,6 @@ abstract class AppLocalizations {
   /// **'Set app PIN'**
   String get settingsSetPinTileTitle;
 
-  /// No description provided for @settingsSetPinTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Protect the app with a numeric PIN'**
-  String get settingsSetPinTileSubtitle;
-
   /// No description provided for @settingsAutoLockTileTitle.
   ///
   /// In en, this message translates to:
@@ -5926,29 +5800,11 @@ abstract class AppLocalizations {
   /// **'Lock app after inactivity'**
   String get settingsAutoLockTileSubtitle;
 
-  /// No description provided for @settingsPrivacyModeTileTitle.
+  /// No description provided for @settingsAutoLockNotSignOutHint.
   ///
   /// In en, this message translates to:
-  /// **'Privacy mode'**
-  String get settingsPrivacyModeTileTitle;
-
-  /// No description provided for @settingsPrivacyModeTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Hide sensitive information'**
-  String get settingsPrivacyModeTileSubtitle;
-
-  /// No description provided for @settingsClearCacheTileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Clear cache'**
-  String get settingsClearCacheTileTitle;
-
-  /// No description provided for @settingsClearCacheTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove temporary files'**
-  String get settingsClearCacheTileSubtitle;
+  /// **'This locks the app. It does not sign you out.'**
+  String get settingsAutoLockNotSignOutHint;
 
   /// No description provided for @settingsDataAnalyticsSectionTitle.
   ///
@@ -5967,18 +5823,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Help improve the app'**
   String get settingsAnalyticsTileSubtitle;
-
-  /// No description provided for @settingsCrashReportingTileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Crash reporting'**
-  String get settingsCrashReportingTileTitle;
-
-  /// No description provided for @settingsCrashReportingTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Send crash reports automatically'**
-  String get settingsCrashReportingTileSubtitle;
 
   /// No description provided for @settingsSkipOnboardingTileTitle.
   ///
@@ -6001,20 +5845,8 @@ abstract class AppLocalizations {
   /// No description provided for @settingsDataExportTileSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Contact support to request a copy'**
+  /// **'One file with the data your account holds'**
   String get settingsDataExportTileSubtitle;
-
-  /// No description provided for @settingsResetPermissionFlagsTileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Reset permission flags'**
-  String get settingsResetPermissionFlagsTileTitle;
-
-  /// No description provided for @settingsResetPermissionFlagsTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Clear saved permission/service prompts'**
-  String get settingsResetPermissionFlagsTileSubtitle;
 
   /// No description provided for @settingsAboutSectionTitle.
   ///
@@ -6094,18 +5926,6 @@ abstract class AppLocalizations {
   /// **'View third-party licenses'**
   String get settingsAboutLicensesTileSubtitle;
 
-  /// No description provided for @settingsAboutRateTileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Rate app'**
-  String get settingsAboutRateTileTitle;
-
-  /// No description provided for @settingsAboutRateTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Rate us on the app store'**
-  String get settingsAboutRateTileSubtitle;
-
   /// No description provided for @settingsDangerZoneSectionTitle.
   ///
   /// In en, this message translates to:
@@ -6115,7 +5935,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLogoutTileTitle.
   ///
   /// In en, this message translates to:
-  /// **'Log out'**
+  /// **'Sign out'**
   String get settingsLogoutTileTitle;
 
   /// No description provided for @settingsLogoutTileSubtitle.
@@ -6127,26 +5947,14 @@ abstract class AppLocalizations {
   /// No description provided for @settingsResetAppTileTitle.
   ///
   /// In en, this message translates to:
-  /// **'Reset app'**
+  /// **'Reset the app'**
   String get settingsResetAppTileTitle;
-
-  /// No description provided for @settingsResetAppTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Clear all data and settings'**
-  String get settingsResetAppTileSubtitle;
 
   /// No description provided for @settingsDeleteAccountTileTitle.
   ///
   /// In en, this message translates to:
   /// **'Delete account'**
   String get settingsDeleteAccountTileTitle;
-
-  /// No description provided for @settingsDeleteAccountTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Permanently delete your account'**
-  String get settingsDeleteAccountTileSubtitle;
 
   /// No description provided for @settingsConnectWalletFirstToast.
   ///
@@ -6165,12 +5973,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This will reveal your recovery phrase. Anyone who sees it can control this wallet.'**
   String get settingsBackupWalletDialogIntro;
-
-  /// No description provided for @settingsSecurityWarningTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Security warning'**
-  String get settingsSecurityWarningTitle;
 
   /// No description provided for @settingsSecurityWarningBullets.
   ///
@@ -6394,54 +6196,6 @@ abstract class AppLocalizations {
   /// **'Could not remove the PIN'**
   String get settingsPinClearFailedToast;
 
-  /// No description provided for @settingsClearCacheDialogTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Clear cache'**
-  String get settingsClearCacheDialogTitle;
-
-  /// No description provided for @settingsClearCacheDialogBody.
-  ///
-  /// In en, this message translates to:
-  /// **'This will clear temporary files and may improve performance.'**
-  String get settingsClearCacheDialogBody;
-
-  /// No description provided for @settingsCacheClearedToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Cache cleared successfully'**
-  String get settingsCacheClearedToast;
-
-  /// No description provided for @settingsClearButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Clear'**
-  String get settingsClearButton;
-
-  /// No description provided for @settingsResetPermissionFlagsDialogTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Reset permission flags'**
-  String get settingsResetPermissionFlagsDialogTitle;
-
-  /// No description provided for @settingsResetPermissionFlagsDialogBody.
-  ///
-  /// In en, this message translates to:
-  /// **'This will clear the app\'s stored permission and service request flags. Use this to re-trigger permission prompts if needed.'**
-  String get settingsResetPermissionFlagsDialogBody;
-
-  /// No description provided for @settingsPermissionFlagsResetToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Permission flags reset'**
-  String get settingsPermissionFlagsResetToast;
-
-  /// No description provided for @settingsResetButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Reset'**
-  String get settingsResetButton;
-
   /// No description provided for @settingsExportDataDialogTitle.
   ///
   /// In en, this message translates to:
@@ -6469,50 +6223,44 @@ abstract class AppLocalizations {
   /// No description provided for @settingsResetAppDialogTitle.
   ///
   /// In en, this message translates to:
-  /// **'Reset app'**
+  /// **'Reset the app?'**
   String get settingsResetAppDialogTitle;
 
   /// No description provided for @settingsResetAppDialogBody.
   ///
   /// In en, this message translates to:
-  /// **'This will clear app data and settings on this device. It disconnects the wallet session here, but it does not delete the wallet itself.'**
+  /// **'You’ll be signed out on this device. The app will clear your settings on this device and restart setup.'**
   String get settingsResetAppDialogBody;
 
   /// No description provided for @settingsAppResetSuccessToast.
   ///
   /// In en, this message translates to:
-  /// **'App reset successfully. Please restart the app.'**
+  /// **'App data was reset on this device.'**
   String get settingsAppResetSuccessToast;
 
   /// No description provided for @settingsDeleteAccountDialogTitle.
   ///
   /// In en, this message translates to:
-  /// **'Delete account'**
+  /// **'Delete your account?'**
   String get settingsDeleteAccountDialogTitle;
 
   /// No description provided for @settingsDeleteAccountDialogBody.
   ///
   /// In en, this message translates to:
-  /// **'Closing your account ends your access. Some data may require further review or be retained. Your wallet remains yours and can be restored with its recovery phrase.'**
+  /// **'You’ll lose access when we accept your request. We may need to review or keep some data.'**
   String get settingsDeleteAccountDialogBody;
 
   /// No description provided for @settingsFinalConfirmationTitle.
   ///
   /// In en, this message translates to:
-  /// **'Final confirmation'**
+  /// **'Send the deletion request?'**
   String get settingsFinalConfirmationTitle;
 
   /// No description provided for @settingsDeleteAccountFinalConfirmationBody.
   ///
   /// In en, this message translates to:
-  /// **'Are you absolutely sure you want to delete your account? This action cannot be undone.'**
+  /// **'Once your account is closed, you can’t reopen it.'**
   String get settingsDeleteAccountFinalConfirmationBody;
-
-  /// No description provided for @settingsConfirmButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Confirm'**
-  String get settingsConfirmButton;
 
   /// No description provided for @settingsDeleteAccountBackendFailedToast.
   ///
@@ -6550,12 +6298,6 @@ abstract class AppLocalizations {
   /// **'Account closure requested. Some data may require further review or be retained.'**
   String get settingsAccountDeletedToast;
 
-  /// No description provided for @settingsDeleteForeverButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete forever'**
-  String get settingsDeleteForeverButton;
-
   /// No description provided for @settingsEnableNotificationsInSystemToast.
   ///
   /// In en, this message translates to:
@@ -6565,7 +6307,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLogoutDialogTitle.
   ///
   /// In en, this message translates to:
-  /// **'Log out'**
+  /// **'Sign out on this device?'**
   String get settingsLogoutDialogTitle;
 
   /// No description provided for @settingsLogoutDialogBody.
@@ -6682,12 +6424,6 @@ abstract class AppLocalizations {
   /// **'All rights reserved.'**
   String get settingsAllRightsReserved;
 
-  /// No description provided for @settingsCopyright.
-  ///
-  /// In en, this message translates to:
-  /// **'© {year} kubus'**
-  String settingsCopyright(Object year);
-
   /// No description provided for @settingsTermsDialogTitle.
   ///
   /// In en, this message translates to:
@@ -6700,6 +6436,12 @@ abstract class AppLocalizations {
   /// **'By using art.kubus, you agree to these terms:\n\n1. art.kubus is an open art platform and research-development prototype.\n2. You are responsible for protecting any wallet, recovery phrase, and recovery passwords you choose to use.\n3. Wallet-based actions can be final and irreversible.\n4. Discovery, community participation, and public cultural access should be used responsibly.\n5. If you hold rights in something shown here, or you appear in it, you can ask us to remove it: write to support@kubus.site (any content, no account needed) or use the report control on a post or profile. It costs nothing and needs no legal action. A person reads each notice, we may hide the content while we review it, and we tell you what we decided.\n6. We may update these terms over time.\n\nFor the complete terms, visit our website.'**
   String get settingsTermsDialogBody;
 
+  /// No description provided for @settingsTermsDialogBodyStore.
+  ///
+  /// In en, this message translates to:
+  /// **'By using art.kubus, you agree to these terms:\n\n1. art.kubus is an open art platform.\n2. Discovery, community participation, and public cultural access should be used responsibly.\n3. If you hold rights in something shown here, or you appear in it, you can ask us to remove it: write to support@kubus.site (any content, no account needed) or use the report control on a post or profile. It costs nothing and needs no legal action. A person reads each notice, we may hide the content while we review it, and we tell you what we decided.\n4. We may update these terms over time.\n\nFor the complete terms, visit our website.'**
+  String get settingsTermsDialogBodyStore;
+
   /// No description provided for @settingsPrivacyPolicyDialogTitle.
   ///
   /// In en, this message translates to:
@@ -6709,8 +6451,14 @@ abstract class AppLocalizations {
   /// No description provided for @settingsPrivacyPolicyDialogBody.
   ///
   /// In en, this message translates to:
-  /// **'Your privacy matters to us:\n\n• We only collect personal data when it is needed, with your consent or on another legal basis set out in the full policy\n• Your wallet keys and recovery phrase stay under your control\n• We may collect anonymous usage statistics to improve the app\n• We do not sell your data. We share it only with service providers that process it for us and with authorities where the law requires it\n• You can disable analytics in Privacy settings\n• A takedown notice holds your name, contact details and explanation. Moderators and support staff read it. The providers that run our email and servers process it on our behalf. The person concerned sees our decision and reasons, not who you are or what you wrote, unless disclosure is necessary to deal with a counter-notice or the law requires it. We keep it as long as needed to handle it, any appeal and any later claim about the same content; no fixed period is set yet\n\nFor our complete privacy policy, visit our website.'**
+  /// **'Your privacy matters to us:\n\n• We only collect personal data when it is needed, with your consent or on another legal basis set out in the full policy\n• Your wallet keys and recovery phrase stay under your control\n• We may collect anonymous usage statistics to improve the app\n• We do not sell your data. We share it only with service providers that process it for us and with authorities where the law requires it\n• You can turn analytics off in Settings, under Data and storage\n• A takedown notice holds your name, contact details and explanation. Moderators and support staff read it. The providers that run our email and servers process it on our behalf. The person concerned sees our decision and reasons, not who you are or what you wrote, unless disclosure is necessary to deal with a counter-notice or the law requires it. We keep it as long as needed to handle it, any appeal and any later claim about the same content; no fixed period is set yet\n\nFor our complete privacy policy, visit our website.'**
   String get settingsPrivacyPolicyDialogBody;
+
+  /// No description provided for @settingsPrivacyPolicyDialogBodyStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Your privacy matters to us:\n\n• We only collect personal data when it is needed, with your consent or on another legal basis set out in the full policy\n• With your consent we collect usage statistics to improve the app. While you are signed in they are linked to your account\n• When something fails, the app sends us a technical error report so that we can fix it\n• We do not sell your data. We share it only with service providers that process it for us and with authorities where the law requires it\n• You can turn analytics off in Settings, under Data and storage\n• A takedown notice holds your name, contact details and explanation. Moderators and support staff read it. The providers that run our email and servers process it on our behalf. The person concerned sees our decision and reasons, not who you are or what you wrote, unless disclosure is necessary to deal with a counter-notice or the law requires it. We keep it as long as needed to handle it, any appeal and any later claim about the same content; no fixed period is set yet\n\nFor our complete privacy policy, visit our website.'**
+  String get settingsPrivacyPolicyDialogBodyStore;
 
   /// No description provided for @settingsLegalOpenFullTerms.
   ///
@@ -6735,12 +6483,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not open {url}'**
   String settingsLegalOpenFailed(String url);
-
-  /// No description provided for @settingsSupportDialogTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Support'**
-  String get settingsSupportDialogTitle;
 
   /// No description provided for @settingsSupportDialogBody.
   ///
@@ -6784,185 +6526,11 @@ abstract class AppLocalizations {
   /// **'This app uses the following open source libraries:\n\n• Flutter SDK (BSD License)\n• Material Design Icons (Apache 2.0)\n• SharedPreferences (BSD License)\n• HTTP (BSD License)\n• Path Provider (BSD License)\n\nFull license texts are available in the app repository.'**
   String get settingsLicensesDialogBody;
 
-  /// No description provided for @settingsRateAppDialogTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Rate art.kubus'**
-  String get settingsRateAppDialogTitle;
-
-  /// No description provided for @settingsRateAppDialogBodyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Enjoying the app?'**
-  String get settingsRateAppDialogBodyTitle;
-
-  /// No description provided for @settingsRateAppDialogBodySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Please consider rating us on the app store!'**
-  String get settingsRateAppDialogBodySubtitle;
-
-  /// No description provided for @settingsMaybeLaterButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Maybe later'**
-  String get settingsMaybeLaterButton;
-
-  /// No description provided for @settingsOpeningAppStoreToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Opening app store…'**
-  String get settingsOpeningAppStoreToast;
-
-  /// No description provided for @settingsRateNowButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Rate now'**
-  String get settingsRateNowButton;
-
-  /// No description provided for @settingsChangePasswordDialogTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Change password'**
-  String get settingsChangePasswordDialogTitle;
-
-  /// No description provided for @settingsCurrentPasswordLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Current password'**
-  String get settingsCurrentPasswordLabel;
-
-  /// No description provided for @settingsNewPasswordLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'New password'**
-  String get settingsNewPasswordLabel;
-
-  /// No description provided for @settingsConfirmNewPasswordLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Confirm new password'**
-  String get settingsConfirmNewPasswordLabel;
-
-  /// No description provided for @settingsPasswordUpdatedToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Password updated successfully'**
-  String get settingsPasswordUpdatedToast;
-
-  /// No description provided for @settingsUpdateButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Update'**
-  String get settingsUpdateButton;
-
-  /// No description provided for @settingsDeactivateAccountDialogTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Deactivate account'**
-  String get settingsDeactivateAccountDialogTitle;
-
-  /// No description provided for @settingsDeactivateAccountDialogBodyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Are you sure you want to deactivate your account?'**
-  String get settingsDeactivateAccountDialogBodyTitle;
-
-  /// No description provided for @settingsDeactivateAccountDialogBodySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'You can reactivate it later by logging in.'**
-  String get settingsDeactivateAccountDialogBodySubtitle;
-
-  /// No description provided for @settingsAccountDeactivatedToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Account deactivated'**
-  String get settingsAccountDeactivatedToast;
-
-  /// No description provided for @settingsDeactivateButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Deactivate'**
-  String get settingsDeactivateButton;
-
-  /// No description provided for @settingsProfileVisibilityDialogTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Profile visibility'**
-  String get settingsProfileVisibilityDialogTitle;
-
-  /// No description provided for @settingsProfileVisibilitySetToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Profile visibility set to {value}'**
-  String settingsProfileVisibilitySetToast(Object value);
-
   /// No description provided for @settingsPrivacySettingsDialogTitle.
   ///
   /// In en, this message translates to:
   /// **'Privacy settings'**
   String get settingsPrivacySettingsDialogTitle;
-
-  /// No description provided for @settingsPrivacyDataCollectionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Data collection'**
-  String get settingsPrivacyDataCollectionTitle;
-
-  /// No description provided for @settingsPrivacyDataCollectionSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Allow app to collect usage data'**
-  String get settingsPrivacyDataCollectionSubtitle;
-
-  /// No description provided for @settingsPrivacyPersonalizedAdsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Personalized ads'**
-  String get settingsPrivacyPersonalizedAdsTitle;
-
-  /// No description provided for @settingsPrivacyPersonalizedAdsSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Show ads based on your interests'**
-  String get settingsPrivacyPersonalizedAdsSubtitle;
-
-  /// No description provided for @settingsPrivacyLocationTrackingTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Location tracking'**
-  String get settingsPrivacyLocationTrackingTitle;
-
-  /// No description provided for @settingsPrivacyLocationTrackingSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Allow location-based features'**
-  String get settingsPrivacyLocationTrackingSubtitle;
-
-  /// No description provided for @settingsPrivacySettingsUpdatedToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Privacy settings updated'**
-  String get settingsPrivacySettingsUpdatedToast;
-
-  /// No description provided for @settingsSecuritySettingsDialogTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Security settings'**
-  String get settingsSecuritySettingsDialogTitle;
-
-  /// No description provided for @settingsChangePasswordTileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Change password'**
-  String get settingsChangePasswordTileTitle;
-
-  /// No description provided for @settingsChangePasswordTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Update your account password'**
-  String get settingsChangePasswordTileSubtitle;
 
   /// No description provided for @settingsAutoLockTimeTitle.
   ///
@@ -6982,47 +6550,107 @@ abstract class AppLocalizations {
   /// **'Account management'**
   String get settingsAccountManagementDialogTitle;
 
-  /// No description provided for @settingsEmailNotificationsTitle.
+  /// No description provided for @settingsPasswordResetTileTitle.
   ///
   /// In en, this message translates to:
-  /// **'Email notifications'**
-  String get settingsEmailNotificationsTitle;
+  /// **'Reset password by email'**
+  String get settingsPasswordResetTileTitle;
 
-  /// No description provided for @settingsEmailNotificationsSubtitle.
+  /// No description provided for @settingsPasswordResetTileSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Receive updates via email'**
-  String get settingsEmailNotificationsSubtitle;
+  /// **'Opens a form. Send your email address there to get a password reset link.'**
+  String get settingsPasswordResetTileSubtitle;
+
+  /// No description provided for @settingsPrivacySettingsTileSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what appears on your profile and who can contact you.'**
+  String get settingsPrivacySettingsTileSubtitle;
+
+  /// No description provided for @settingsLegacyPrivateProfileRowSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Review the private profile choice you made earlier on this device.'**
+  String get settingsLegacyPrivateProfileRowSubtitle;
+
+  /// No description provided for @settingsLegacyPrivateProfileNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'You chose a private profile on this device before, but that choice never reached your account. Your profile is public.'**
+  String get settingsLegacyPrivateProfileNotice;
+
+  /// No description provided for @settingsLegacyPrivateProfileMakePrivateButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Make it private'**
+  String get settingsLegacyPrivateProfileMakePrivateButton;
+
+  /// No description provided for @settingsLegacyPrivateProfileKeepPublicButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep it public'**
+  String get settingsLegacyPrivateProfileKeepPublicButton;
+
+  /// No description provided for @settingsPreferenceSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving your change…'**
+  String get settingsPreferenceSaving;
+
+  /// No description provided for @settingsPreferenceUpdatedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Setting updated.'**
+  String get settingsPreferenceUpdatedToast;
+
+  /// No description provided for @settingsPreferenceUpdateFailedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save this setting. Try again.'**
+  String get settingsPreferenceUpdateFailedToast;
+
+  /// No description provided for @settingsAppResetSessionPendingToast.
+  ///
+  /// In en, this message translates to:
+  /// **'App data was reset on this device. Browser sign-out is still pending.'**
+  String get settingsAppResetSessionPendingToast;
+
+  /// No description provided for @settingsRequestDeletionButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Request deletion'**
+  String get settingsRequestDeletionButton;
+
+  /// No description provided for @settingsOpenWalletBackupProtectionButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Open wallet backup protection'**
+  String get settingsOpenWalletBackupProtectionButton;
 
   /// No description provided for @settingsPushNotificationsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Push notifications'**
+  /// **'Device notifications'**
   String get settingsPushNotificationsTitle;
 
   /// No description provided for @settingsPushNotificationsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Get notifications on your device'**
+  /// **'Show alerts on this device. Turning this off stops new alerts here and clears the scheduled ones. Your notifications stay in the app.'**
   String get settingsPushNotificationsSubtitle;
-
-  /// No description provided for @settingsMarketingEmailsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Marketing emails'**
-  String get settingsMarketingEmailsTitle;
-
-  /// No description provided for @settingsMarketingEmailsSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Receive promotional content'**
-  String get settingsMarketingEmailsSubtitle;
 
   /// No description provided for @settingsEmailPreferencesSectionTitle.
   ///
   /// In en, this message translates to:
   /// **'Email preferences'**
   String get settingsEmailPreferencesSectionTitle;
+
+  /// No description provided for @settingsEmailPreferencesLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your email settings could not be loaded.'**
+  String get settingsEmailPreferencesLoadFailed;
 
   /// No description provided for @settingsEmailPreferencesTransactionalNote.
   ///
@@ -7222,12 +6850,6 @@ abstract class AppLocalizations {
   /// **'Push and in-app alerts on this device'**
   String get settingsAppNotificationsSectionSubtitle;
 
-  /// No description provided for @settingsEmailPreferencesUpdateFailedToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not update email preferences. Please try again.'**
-  String get settingsEmailPreferencesUpdateFailedToast;
-
   /// No description provided for @settingsInAppNotificationsMasterTitle.
   ///
   /// In en, this message translates to:
@@ -7249,7 +6871,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsInAppNotificationsArtSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'In-app notifications for artwork activity and achievements.'**
+  /// **'In-app notifications for artwork activity and badges.'**
   String get settingsInAppNotificationsArtSubtitle;
 
   /// No description provided for @settingsInAppNotificationsCommunityTitle.
@@ -7324,18 +6946,6 @@ abstract class AppLocalizations {
   /// **'In-app notifications for promotion outcomes and upcoming campaign milestones.'**
   String get settingsInAppNotificationsPromotionSubtitle;
 
-  /// No description provided for @settingsPublicProfileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Public profile'**
-  String get settingsPublicProfileTitle;
-
-  /// No description provided for @settingsPublicProfileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Allow others to find your profile'**
-  String get settingsPublicProfileSubtitle;
-
   /// No description provided for @settingsProfilePrivacySectionTitle.
   ///
   /// In en, this message translates to:
@@ -7357,7 +6967,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsShowActivityStatusTitle.
   ///
   /// In en, this message translates to:
-  /// **'Show activity status'**
+  /// **'Show when you’re online'**
   String get settingsShowActivityStatusTitle;
 
   /// No description provided for @settingsShowActivityStatusSubtitle.
@@ -7369,7 +6979,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsShareLastVisitedLocationTitle.
   ///
   /// In en, this message translates to:
-  /// **'Share last visited location'**
+  /// **'Share the last place you visited'**
   String get settingsShareLastVisitedLocationTitle;
 
   /// No description provided for @settingsShareLastVisitedLocationSubtitle.
@@ -7393,7 +7003,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAllowMessagesTitle.
   ///
   /// In en, this message translates to:
-  /// **'Allow messages'**
+  /// **'Allow direct messages'**
   String get settingsAllowMessagesTitle;
 
   /// No description provided for @settingsAllowMessagesSubtitle.
@@ -7401,24 +7011,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Receive direct messages from others'**
   String get settingsAllowMessagesSubtitle;
-
-  /// No description provided for @settingsDeactivateAccountTileTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Deactivate account'**
-  String get settingsDeactivateAccountTileTitle;
-
-  /// No description provided for @settingsDeactivateAccountTileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Temporarily disable your account'**
-  String get settingsDeactivateAccountTileSubtitle;
-
-  /// No description provided for @settingsAccountSettingsUpdatedToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Account settings updated'**
-  String get settingsAccountSettingsUpdatedToast;
 
   /// No description provided for @commonStepOfTotal.
   ///
@@ -8527,7 +8119,7 @@ abstract class AppLocalizations {
   /// No description provided for @mapLocationUnavailableToast.
   ///
   /// In en, this message translates to:
-  /// **'Unable to determine your location.'**
+  /// **'Unable to determine your location. Turn on location or search for a place.'**
   String get mapLocationUnavailableToast;
 
   /// No description provided for @mapTargetMarkerUnavailableToast.
@@ -8545,8 +8137,38 @@ abstract class AppLocalizations {
   /// No description provided for @mapMarkerCreateWalletRequired.
   ///
   /// In en, this message translates to:
-  /// **'Create a profile and Wallet access before placing a marker tied to your own artwork.'**
+  /// **'To add a place, set up your wallet first.'**
   String get mapMarkerCreateWalletRequired;
+
+  /// No description provided for @mapAddPlaceGateWalletNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Adding a place also needs a wallet. After you sign in, you can make one in one step.'**
+  String get mapAddPlaceGateWalletNote;
+
+  /// No description provided for @mapMarkerWalletNotHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Your wallet is not set up on this device. Restore it, then add the place.'**
+  String get mapMarkerWalletNotHere;
+
+  /// No description provided for @mapMarkerEditWalletRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'To change a place, set up your wallet first.'**
+  String get mapMarkerEditWalletRequired;
+
+  /// No description provided for @mapMarkerEditWalletNotHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Your wallet is not set up on this device. Restore it, then try again.'**
+  String get mapMarkerEditWalletNotHere;
+
+  /// No description provided for @mapMarkerSignNotConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not confirm your wallet. Try again.'**
+  String get mapMarkerSignNotConfirmed;
 
   /// No description provided for @mapMarkerCreateNoArArtworks.
   ///
@@ -8593,7 +8215,7 @@ abstract class AppLocalizations {
   /// No description provided for @mapMarkerDialogNoSubjectsAvailable.
   ///
   /// In en, this message translates to:
-  /// **'No {subjectType} available. Create one first.'**
+  /// **'Nothing to link yet.'**
   String mapMarkerDialogNoSubjectsAvailable(Object subjectType);
 
   /// No description provided for @mapMarkerDialogMiscHint.
@@ -9382,6 +9004,12 @@ abstract class AppLocalizations {
   /// **'Location access is blocked for art.kubus. Enable it in app settings to center the map on you.'**
   String get mapCenterOnMePermissionBlocked;
 
+  /// No description provided for @mapCenterOnMePermissionBlockedBrowser.
+  ///
+  /// In en, this message translates to:
+  /// **'Location is blocked in this browser. You can allow it in the site settings.'**
+  String get mapCenterOnMePermissionBlockedBrowser;
+
   /// No description provided for @mapCenterOnMeServicesDisabled.
   ///
   /// In en, this message translates to:
@@ -9562,18 +9190,6 @@ abstract class AppLocalizations {
   /// **'{count} results · {percent}% discovered'**
   String mapResultsDiscoveredLabel(Object count, Object percent);
 
-  /// No description provided for @mapEmptyNoArtworksTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No nearby cultural markers'**
-  String get mapEmptyNoArtworksTitle;
-
-  /// No description provided for @mapEmptyNoArtworksDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Explore different areas or adjust your filters to discover art around you.'**
-  String get mapEmptyNoArtworksDescription;
-
   /// No description provided for @mapEmptyZoomOutAction.
   ///
   /// In en, this message translates to:
@@ -9691,7 +9307,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopMapDiscoveriesCount.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, one {# discovery} other {# discoveries}}'**
+  /// **'{count, plural, one {{count} discovery} other {{count} discoveries}}'**
   String desktopMapDiscoveriesCount(num count);
 
   /// No description provided for @mapMarkerTypeArtworks.
@@ -9789,18 +9405,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Mark as discovered'**
   String get mapMarkAsDiscoveredTooltip;
-
-  /// No description provided for @arWebFallbackFeature.
-  ///
-  /// In en, this message translates to:
-  /// **'AR experience'**
-  String get arWebFallbackFeature;
-
-  /// No description provided for @arWebFallbackDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Augmented Reality (AR) features require native device capabilities. Download the art.kubus app to view digital artworks in your physical space using your phone\'s camera.'**
-  String get arWebFallbackDescription;
 
   /// No description provided for @arModeScanName.
   ///
@@ -9922,29 +9526,11 @@ abstract class AppLocalizations {
   /// **'Failed to place artwork. Please try again.'**
   String get arPlaceArtworkFailedToast;
 
-  /// No description provided for @arActionScan.
-  ///
-  /// In en, this message translates to:
-  /// **'Discover artwork'**
-  String get arActionScan;
-
   /// No description provided for @arActionPlace.
   ///
   /// In en, this message translates to:
   /// **'Place artwork here'**
   String get arActionPlace;
-
-  /// No description provided for @arActionView.
-  ///
-  /// In en, this message translates to:
-  /// **'Explore spatial archive'**
-  String get arActionView;
-
-  /// No description provided for @arActionCreate.
-  ///
-  /// In en, this message translates to:
-  /// **'Capture tracked view'**
-  String get arActionCreate;
 
   /// No description provided for @arArtworkPlacedToast.
   ///
@@ -9952,23 +9538,29 @@ abstract class AppLocalizations {
   /// **'Artwork placed successfully!'**
   String get arArtworkPlacedToast;
 
-  /// No description provided for @arNearbyArtworksTitle.
+  /// No description provided for @arWorksTitle.
   ///
   /// In en, this message translates to:
-  /// **'Nearby artworks'**
-  String get arNearbyArtworksTitle;
+  /// **'Works in AR'**
+  String get arWorksTitle;
+
+  /// No description provided for @arNoWorksInAr.
+  ///
+  /// In en, this message translates to:
+  /// **'No works in AR yet.'**
+  String get arNoWorksInAr;
+
+  /// No description provided for @arPlacedLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Placed ({count})'**
+  String arPlacedLink(Object count);
 
   /// No description provided for @arSelectedArtworkToast.
   ///
   /// In en, this message translates to:
   /// **'Selected: {title}'**
   String arSelectedArtworkToast(Object title);
-
-  /// No description provided for @arSelectArtworkBeforePlacingToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Select or create an artwork before placing it.'**
-  String get arSelectArtworkBeforePlacingToast;
 
   /// No description provided for @arNoPlacedArtworksToast.
   ///
@@ -10039,7 +9631,7 @@ abstract class AppLocalizations {
   /// No description provided for @arCreateMarkerFailedToast.
   ///
   /// In en, this message translates to:
-  /// **'Failed to create AR marker. Please try again.'**
+  /// **'The AR marker was not created. Check your connection and that you can add one to this artwork, then try again.'**
   String get arCreateMarkerFailedToast;
 
   /// No description provided for @arShareText.
@@ -10137,6 +9729,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OK'**
   String get commonOk;
+
+  /// No description provided for @commonDidNotLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'This did not load.'**
+  String get commonDidNotLoad;
+
+  /// No description provided for @commonOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'You are offline.'**
+  String get commonOffline;
+
+  /// No description provided for @homeNothingCounted.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing counted yet.'**
+  String get homeNothingCounted;
+
+  /// No description provided for @homeGuestNotCounted.
+  ///
+  /// In en, this message translates to:
+  /// **'Without an account there is nothing to count here yet.'**
+  String get homeGuestNotCounted;
+
+  /// No description provided for @homeNumbersNotCounted.
+  ///
+  /// In en, this message translates to:
+  /// **'Your numbers are not counted for this account yet.'**
+  String get homeNumbersNotCounted;
 
   /// No description provided for @commonRetry.
   ///
@@ -10252,11 +9874,11 @@ abstract class AppLocalizations {
   /// **'institutions'**
   String get savedItemsInstitutionLabel;
 
-  /// No description provided for @savedItemsInstitutionsSectionTitle.
+  /// No description provided for @savedItemsFilterPlaces.
   ///
   /// In en, this message translates to:
-  /// **'Saved institutions'**
-  String get savedItemsInstitutionsSectionTitle;
+  /// **'Places'**
+  String get savedItemsFilterPlaces;
 
   /// No description provided for @savedItemsGroupLabel.
   ///
@@ -10288,23 +9910,95 @@ abstract class AppLocalizations {
   /// **'Attach a file'**
   String get messagesAttachTooltip;
 
-  /// No description provided for @messagesPrivateNotion.
+  /// No description provided for @messagesGroupNoOwner.
   ///
   /// In en, this message translates to:
-  /// **'Private'**
-  String get messagesPrivateNotion;
+  /// **'The group has no owner now.'**
+  String get messagesGroupNoOwner;
 
-  /// No description provided for @messagesUnreadSemantic.
+  /// No description provided for @messagesNewTitle.
   ///
   /// In en, this message translates to:
-  /// **'unread'**
-  String get messagesUnreadSemantic;
+  /// **'New message'**
+  String get messagesNewTitle;
 
-  /// No description provided for @messagesEmptyNoConversationsTitle.
+  /// No description provided for @messagesNewTitleShort.
   ///
   /// In en, this message translates to:
-  /// **'No conversations'**
-  String get messagesEmptyNoConversationsTitle;
+  /// **'New'**
+  String get messagesNewTitleShort;
+
+  /// No description provided for @messagesToLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'To'**
+  String get messagesToLabel;
+
+  /// No description provided for @messagesToHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Name or username'**
+  String get messagesToHint;
+
+  /// No description provided for @messagesStartConversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Start conversation'**
+  String get messagesStartConversation;
+
+  /// No description provided for @messagesCreateGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Create group'**
+  String get messagesCreateGroup;
+
+  /// No description provided for @messagesNeedsMember.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a name or username first.'**
+  String get messagesNeedsMember;
+
+  /// No description provided for @messagesNotSentRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent. Try again'**
+  String get messagesNotSentRetry;
+
+  /// No description provided for @messagesWriteFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Write the first message.'**
+  String get messagesWriteFirst;
+
+  /// No description provided for @messagesDayYesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get messagesDayYesterday;
+
+  /// No description provided for @messagesUnreadCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} unread'**
+  String messagesUnreadCount(int count);
+
+  /// No description provided for @messagesGuestTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to write to people'**
+  String get messagesGuestTitle;
+
+  /// No description provided for @messagesGuestDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'You can write to artists, institutions and other members once you are signed in.'**
+  String get messagesGuestDescription;
+
+  /// No description provided for @messagesLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your messages did not load.'**
+  String get messagesLoadFailed;
 
   /// No description provided for @messagesEmptyNoConversationsDescription.
   ///
@@ -10318,18 +10012,6 @@ abstract class AppLocalizations {
   /// **'Start a chat'**
   String get messagesEmptyStartChatAction;
 
-  /// No description provided for @messagesListHeaderTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Conversations'**
-  String get messagesListHeaderTitle;
-
-  /// No description provided for @messagesListHeaderDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Pick up direct chats and group threads with artists, collectors, and institutions.'**
-  String get messagesListHeaderDescription;
-
   /// No description provided for @messagesFallbackGroupTitle.
   ///
   /// In en, this message translates to:
@@ -10342,34 +10024,16 @@ abstract class AppLocalizations {
   /// **'Conversation'**
   String get messagesFallbackConversationTitle;
 
-  /// No description provided for @messagesFallbackConversationInitial.
-  ///
-  /// In en, this message translates to:
-  /// **'C'**
-  String get messagesFallbackConversationInitial;
-
-  /// No description provided for @messagesCreateConversationTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Create conversation'**
-  String get messagesCreateConversationTitle;
-
   /// No description provided for @messagesCreateConversationTitleOptionalLabel.
   ///
   /// In en, this message translates to:
   /// **'Title (optional)'**
   String get messagesCreateConversationTitleOptionalLabel;
 
-  /// No description provided for @messagesCreateConversationMembersLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Members (username or wallet)'**
-  String get messagesCreateConversationMembersLabel;
-
   /// No description provided for @messagesCreateConversationGroupAvatarOptionalLabel.
   ///
   /// In en, this message translates to:
-  /// **'Group avatar (optional)'**
+  /// **'Group picture (optional)'**
   String get messagesCreateConversationGroupAvatarOptionalLabel;
 
   /// No description provided for @messagesCreateConversationIsGroupLabel.
@@ -10447,7 +10111,7 @@ abstract class AppLocalizations {
   /// No description provided for @messagesDeleteConversationBody.
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to delete this conversation? This removes it from your conversations list.'**
+  /// **'It is deleted for you only. The other person keeps it, and what they write there will not reach you.'**
   String get messagesDeleteConversationBody;
 
   /// No description provided for @messagesDeleteConversationSuccessToast.
@@ -10498,17 +10162,77 @@ abstract class AppLocalizations {
   /// **'Type a message…'**
   String get messagesTypeMessageHint;
 
+  /// No description provided for @messagesConversationRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'This conversation is no longer available.'**
+  String get messagesConversationRemoved;
+
+  /// No description provided for @messagesLeaveGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave group'**
+  String get messagesLeaveGroup;
+
+  /// No description provided for @messagesLeaveGroupConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'You will get no more of its messages, and the group goes from your list. If the group is yours, you hand it over to another member first.'**
+  String get messagesLeaveGroupConfirm;
+
+  /// No description provided for @messagesOnlyOwner.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the group owner can do that.'**
+  String get messagesOnlyOwner;
+
+  /// No description provided for @messagesNotGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'This is not a group.'**
+  String get messagesNotGroup;
+
+  /// No description provided for @messagesMemberGone.
+  ///
+  /// In en, this message translates to:
+  /// **'That person is no longer in the group.'**
+  String get messagesMemberGone;
+
+  /// No description provided for @messagesHandOverFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Hand the group over to someone else before you leave.'**
+  String get messagesHandOverFirst;
+
+  /// No description provided for @messagesMemberActionUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'That is not possible right now. Nothing changed.'**
+  String get messagesMemberActionUnavailable;
+
+  /// No description provided for @messagesOlderLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading earlier messages…'**
+  String get messagesOlderLoading;
+
+  /// No description provided for @messagesOlderRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier messages did not load. Try again'**
+  String get messagesOlderRetry;
+
+  /// No description provided for @messagesTypeMessageShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Message'**
+  String get messagesTypeMessageShort;
+
   /// No description provided for @messagesAddMemberDialogTitle.
   ///
   /// In en, this message translates to:
   /// **'Add member'**
   String get messagesAddMemberDialogTitle;
-
-  /// No description provided for @messagesAddMemberIdentifierLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Username or wallet'**
-  String get messagesAddMemberIdentifierLabel;
 
   /// No description provided for @messagesAddMemberDialogLoadFailedTitle.
   ///
@@ -10567,8 +10291,8 @@ abstract class AppLocalizations {
   /// No description provided for @messagesTransferOwnershipBody.
   ///
   /// In en, this message translates to:
-  /// **'Transfer ownership to {displayName} ({wallet})?'**
-  String messagesTransferOwnershipBody(Object displayName, Object wallet);
+  /// **'Transfer ownership to {displayName}?'**
+  String messagesTransferOwnershipBody(Object displayName);
 
   /// No description provided for @messagesOwnershipTransferredToast.
   ///
@@ -10647,6 +10371,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Joined {date}'**
   String userProfileJoinedLabel(Object date);
+
+  /// No description provided for @userProfileJoinedRecentlyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Joined recently'**
+  String get userProfileJoinedRecentlyLabel;
 
   /// No description provided for @userProfileMessageButtonLabel.
   ///
@@ -10744,6 +10474,12 @@ abstract class AppLocalizations {
   /// **'Following'**
   String get userProfileFollowingStatLabel;
 
+  /// No description provided for @profileViewedFollowingCountLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Following'**
+  String get profileViewedFollowingCountLabel;
+
   /// No description provided for @userProfileNoFollowersTitle.
   ///
   /// In en, this message translates to:
@@ -10807,7 +10543,7 @@ abstract class AppLocalizations {
   /// No description provided for @userProfileAchievementsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Achievements'**
+  /// **'Badges'**
   String get userProfileAchievementsTitle;
 
   /// No description provided for @profileBadgesVerificationTitle.
@@ -10815,12 +10551,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Profile badges'**
   String get profileBadgesVerificationTitle;
-
-  /// No description provided for @profileBadgesVerificationSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Role, verification and participation signals for this profile.'**
-  String get profileBadgesVerificationSubtitle;
 
   /// No description provided for @walletBadgesVerificationTitle.
   ///
@@ -10837,7 +10567,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileAchievementsPreviewTitle.
   ///
   /// In en, this message translates to:
-  /// **'Achievements'**
+  /// **'Badges'**
   String get profileAchievementsPreviewTitle;
 
   /// No description provided for @profileAchievementsPreviewSubtitle.
@@ -10855,13 +10585,13 @@ abstract class AppLocalizations {
   /// No description provided for @userProfileAchievementsEmptyTitle.
   ///
   /// In en, this message translates to:
-  /// **'{name} hasn\'t unlocked any achievements yet.'**
+  /// **'{name} hasn\'t unlocked any badges yet.'**
   String userProfileAchievementsEmptyTitle(Object name);
 
   /// No description provided for @userProfileAchievementsEmptyDescription.
   ///
   /// In en, this message translates to:
-  /// **'Start exploring to unlock achievements'**
+  /// **'Start exploring to unlock badges'**
   String get userProfileAchievementsEmptyDescription;
 
   /// No description provided for @userProfileAchievementCompletedLabel.
@@ -11077,7 +10807,7 @@ abstract class AppLocalizations {
   /// No description provided for @artworkCreatorInviteSentPlural.
   ///
   /// In en, this message translates to:
-  /// **'Artwork created. {count} invites sent.'**
+  /// **'{count, plural, one{Artwork created. {count} invite sent.} other{Artwork created. {count} invites sent.}}'**
   String artworkCreatorInviteSentPlural(int count);
 
   /// No description provided for @artworkCreatorInviteFailedSingular.
@@ -11089,7 +10819,7 @@ abstract class AppLocalizations {
   /// No description provided for @artworkCreatorInviteFailedPlural.
   ///
   /// In en, this message translates to:
-  /// **'Artwork created. {count} invites could not be sent.'**
+  /// **'{count, plural, one{Artwork created. {count} invite could not be sent.} other{Artwork created. {count} invites could not be sent.}}'**
   String artworkCreatorInviteFailedPlural(int count);
 
   /// No description provided for @artworkCreatorInvitePartialResult.
@@ -11176,12 +10906,6 @@ abstract class AppLocalizations {
   /// **'Curate a set of artworks into a collection.'**
   String get artistStudioCreateOptionCollectionSubtitle;
 
-  /// No description provided for @collectionCreatorTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Create collection'**
-  String get collectionCreatorTitle;
-
   /// No description provided for @collectionCreatorNameRequiredError.
   ///
   /// In en, this message translates to:
@@ -11200,150 +10924,6 @@ abstract class AppLocalizations {
   /// **'Failed to create collection. Please try again.'**
   String get collectionCreatorCreateFailedWithError;
 
-  /// No description provided for @collectionCreatorShellDraftSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Shape the collection, then save it to unlock collaboration.'**
-  String get collectionCreatorShellDraftSubtitle;
-
-  /// No description provided for @collectionCreatorShellSavedSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Collection saved. Keep curating or invite collaborators in-context.'**
-  String get collectionCreatorShellSavedSubtitle;
-
-  /// No description provided for @collectionCreatorReadyBasicsLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Basics complete'**
-  String get collectionCreatorReadyBasicsLabel;
-
-  /// No description provided for @collectionCreatorReadyBasicsDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Name and description are filled in.'**
-  String get collectionCreatorReadyBasicsDescription;
-
-  /// No description provided for @collectionCreatorReadyCoverLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Cover image added'**
-  String get collectionCreatorReadyCoverLabel;
-
-  /// No description provided for @collectionCreatorReadyCoverComplete.
-  ///
-  /// In en, this message translates to:
-  /// **'Collection cover is ready.'**
-  String get collectionCreatorReadyCoverComplete;
-
-  /// No description provided for @collectionCreatorReadyCoverPending.
-  ///
-  /// In en, this message translates to:
-  /// **'Optional, but strongly recommended on desktop.'**
-  String get collectionCreatorReadyCoverPending;
-
-  /// No description provided for @collectionCreatorReadySelectionLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Artwork selection ready'**
-  String get collectionCreatorReadySelectionLabel;
-
-  /// No description provided for @collectionCreatorReadySelectionComplete.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} artwork(s) selected.'**
-  String collectionCreatorReadySelectionComplete(int count);
-
-  /// No description provided for @collectionCreatorReadySelectionPending.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose artworks to anchor the collection.'**
-  String get collectionCreatorReadySelectionPending;
-
-  /// No description provided for @collectionCreatorReadyVisibilityLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Visibility chosen'**
-  String get collectionCreatorReadyVisibilityLabel;
-
-  /// No description provided for @collectionCreatorReadyVisibilityPublic.
-  ///
-  /// In en, this message translates to:
-  /// **'Public collection visible to everyone.'**
-  String get collectionCreatorReadyVisibilityPublic;
-
-  /// No description provided for @collectionCreatorReadyVisibilityPrivate.
-  ///
-  /// In en, this message translates to:
-  /// **'Private collection is still available to collaborators.'**
-  String get collectionCreatorReadyVisibilityPrivate;
-
-  /// No description provided for @collectionCreatorStatusSavedSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Saved collection'**
-  String get collectionCreatorStatusSavedSubtitle;
-
-  /// No description provided for @collectionCreatorStatusDraftSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Draft in progress'**
-  String get collectionCreatorStatusDraftSubtitle;
-
-  /// No description provided for @collectionCreatorSummaryIdLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Collection ID'**
-  String get collectionCreatorSummaryIdLabel;
-
-  /// No description provided for @collectionCreatorSummaryNotCreatedYet.
-  ///
-  /// In en, this message translates to:
-  /// **'Not created yet'**
-  String get collectionCreatorSummaryNotCreatedYet;
-
-  /// No description provided for @collectionCreatorSummarySelectedArtworksLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Selected artworks'**
-  String get collectionCreatorSummarySelectedArtworksLabel;
-
-  /// No description provided for @collectionCreatorSummaryVisibilityLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Visibility'**
-  String get collectionCreatorSummaryVisibilityLabel;
-
-  /// No description provided for @collectionCreatorReadinessTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Readiness'**
-  String get collectionCreatorReadinessTitle;
-
-  /// No description provided for @collectionCreatorReadinessSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'A quick sanity check before saving.'**
-  String get collectionCreatorReadinessSubtitle;
-
-  /// No description provided for @collectionCreatorQuickActionsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Quick actions'**
-  String get collectionCreatorQuickActionsTitle;
-
-  /// No description provided for @collectionCreatorQuickActionsSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Keep the workflow in this creator.'**
-  String get collectionCreatorQuickActionsSubtitle;
-
-  /// No description provided for @collectionCreatorQuickActionUpdate.
-  ///
-  /// In en, this message translates to:
-  /// **'Update collection'**
-  String get collectionCreatorQuickActionUpdate;
-
   /// No description provided for @collectionCreatorQuickActionSave.
   ///
   /// In en, this message translates to:
@@ -11356,30 +10936,6 @@ abstract class AppLocalizations {
   /// **'Open collection'**
   String get collectionCreatorQuickActionOpen;
 
-  /// No description provided for @collectionCreatorCollaborationReadySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Invite co-curators without leaving the workspace.'**
-  String get collectionCreatorCollaborationReadySubtitle;
-
-  /// No description provided for @collectionCreatorCollaborationLockedSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Save once to unlock collaboration.'**
-  String get collectionCreatorCollaborationLockedSubtitle;
-
-  /// No description provided for @collectionCreatorCollaborationLockedMessage.
-  ///
-  /// In en, this message translates to:
-  /// **'Once saved, collaborators can be invited here so curation stays in context.'**
-  String get collectionCreatorCollaborationLockedMessage;
-
-  /// No description provided for @collectionCreatorSavedInfoBox.
-  ///
-  /// In en, this message translates to:
-  /// **'Collection saved. Collaboration is available from the sidebar, and you can keep refining the selection below.'**
-  String get collectionCreatorSavedInfoBox;
-
   /// No description provided for @collectionCreatorPartialSuccessToast.
   ///
   /// In en, this message translates to:
@@ -11389,13 +10945,13 @@ abstract class AppLocalizations {
   /// No description provided for @collectionCreatorPartialSuccessInfoBox.
   ///
   /// In en, this message translates to:
-  /// **'The server accepted the collection, but no collection ID was returned. Check your collections or refresh before attaching artworks.'**
+  /// **'Your collection may be saved already. Look in your collections before you save again.'**
   String get collectionCreatorPartialSuccessInfoBox;
 
   /// No description provided for @collectionCreatorPartialSuccessArtworkAttachmentInfo.
   ///
   /// In en, this message translates to:
-  /// **'Selected artworks were not attached because the collection ID is not available yet.'**
+  /// **'The works you chose were not added to it yet.'**
   String get collectionCreatorPartialSuccessArtworkAttachmentInfo;
 
   /// No description provided for @collectionCreatorPartialSuccessArtworkAttachmentFailedToast.
@@ -11403,48 +10959,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Collection saved, but selected artworks could not be attached. Open the collection and try adding them again.'**
   String get collectionCreatorPartialSuccessArtworkAttachmentFailedToast;
-
-  /// No description provided for @collectionCreatorConnectWalletLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Connect a wallet to load and curate your artwork library inside this collection creator.'**
-  String get collectionCreatorConnectWalletLabel;
-
-  /// No description provided for @collectionCreatorArtworkLibraryLoadingLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Your artwork library is still loading. If the backend is slow, you can keep editing the collection basics and come back here.'**
-  String get collectionCreatorArtworkLibraryLoadingLabel;
-
-  /// No description provided for @collectionCreatorArtworkLibraryPlaceholderLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Load your artwork library to select pieces for this collection. This keeps the first open lighter and avoids unnecessary API calls.'**
-  String get collectionCreatorArtworkLibraryPlaceholderLabel;
-
-  /// No description provided for @collectionCreatorLoadingLibraryLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Loading library…'**
-  String get collectionCreatorLoadingLibraryLabel;
-
-  /// No description provided for @collectionCreatorLoadArtworkLibraryLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Load artwork library'**
-  String get collectionCreatorLoadArtworkLibraryLabel;
-
-  /// No description provided for @collectionCreatorArtworkSelectedLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Selected'**
-  String get collectionCreatorArtworkSelectedLabel;
-
-  /// No description provided for @collectionCreatorArtworkAddLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Add'**
-  String get collectionCreatorArtworkAddLabel;
 
   /// No description provided for @collectionCreatorNoArtworksAvailable.
   ///
@@ -11457,18 +10971,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Search'**
   String get collectionCreatorSearchArtworksLabel;
-
-  /// No description provided for @collectionCreatorSearchArtworksHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Find artworks by title or description...'**
-  String get collectionCreatorSearchArtworksHint;
-
-  /// No description provided for @collectionCreatorAddArtworksTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Add artworks to your collection'**
-  String get collectionCreatorAddArtworksTitle;
 
   /// No description provided for @collectionDetailLoadFailedMessage.
   ///
@@ -11647,7 +11149,7 @@ abstract class AppLocalizations {
   /// No description provided for @collectionSettingsDeleteButton.
   ///
   /// In en, this message translates to:
-  /// **'Delete Collection'**
+  /// **'Delete collection'**
   String get collectionSettingsDeleteButton;
 
   /// No description provided for @collectionSettingsSavedToast.
@@ -11863,20 +11365,74 @@ abstract class AppLocalizations {
   /// No description provided for @arNotSupportedMessage.
   ///
   /// In en, this message translates to:
-  /// **'Your device does not support AR features. AR requires ARCore (Android) or ARKit (iOS).'**
+  /// **'Your device does not support AR features.'**
   String get arNotSupportedMessage;
+
+  /// No description provided for @arPermissionHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'AR needs your camera.'**
+  String get arPermissionHeading;
+
+  /// No description provided for @arPermissionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'art.kubus uses it to read codes and to place works around you.'**
+  String get arPermissionBody;
+
+  /// No description provided for @arPermissionAllow.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow camera'**
+  String get arPermissionAllow;
+
+  /// No description provided for @arPermissionOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open phone settings'**
+  String get arPermissionOpenSettings;
+
+  /// No description provided for @arPermissionRestricted.
+  ///
+  /// In en, this message translates to:
+  /// **'This device does not let apps use the camera.'**
+  String get arPermissionRestricted;
+
+  /// No description provided for @arUnsupportedHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'This device cannot show AR.'**
+  String get arUnsupportedHeading;
+
+  /// No description provided for @arUnsupportedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You can still find the works on the map.'**
+  String get arUnsupportedBody;
 
   /// No description provided for @arInitializationFailedTitle.
   ///
   /// In en, this message translates to:
-  /// **'AR initialization failed'**
+  /// **'AR did not start.'**
   String get arInitializationFailedTitle;
 
   /// No description provided for @arInitializationFailedMessage.
   ///
   /// In en, this message translates to:
-  /// **'Could not initialize AR. Please check camera permissions and try again.'**
+  /// **'Check that art.kubus may use the camera, then try again.'**
   String get arInitializationFailedMessage;
+
+  /// No description provided for @arSessionStoppedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'AR stopped.'**
+  String get arSessionStoppedTitle;
+
+  /// No description provided for @arSessionStoppedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again.'**
+  String get arSessionStoppedMessage;
 
   /// No description provided for @commonRequired.
   ///
@@ -12022,12 +11578,6 @@ abstract class AppLocalizations {
   /// **'AR settings'**
   String get arSettingsTitle;
 
-  /// No description provided for @arScannerSettingsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Scanner settings'**
-  String get arScannerSettingsTitle;
-
   /// No description provided for @arFlashControlTitle.
   ///
   /// In en, this message translates to:
@@ -12040,78 +11590,6 @@ abstract class AppLocalizations {
   /// **'Flash is not available on this device.'**
   String get arFlashNotAvailableToast;
 
-  /// No description provided for @arScannerOverlayTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Scanner overlay'**
-  String get arScannerOverlayTitle;
-
-  /// No description provided for @arScannerOverlaySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Show/hide scanner guide'**
-  String get arScannerOverlaySubtitle;
-
-  /// No description provided for @arScannerOverlayResetToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Scanner overlay resets automatically after 3 seconds.'**
-  String get arScannerOverlayResetToast;
-
-  /// No description provided for @arDisplayTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'AR display'**
-  String get arDisplayTitle;
-
-  /// No description provided for @arShowFeaturePointsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Show feature points'**
-  String get arShowFeaturePointsTitle;
-
-  /// No description provided for @arShowFeaturePointsSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Display tracking points on surfaces'**
-  String get arShowFeaturePointsSubtitle;
-
-  /// No description provided for @arShowPlanesTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Show planes'**
-  String get arShowPlanesTitle;
-
-  /// No description provided for @arShowPlanesSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Display detected plane surfaces'**
-  String get arShowPlanesSubtitle;
-
-  /// No description provided for @arAutoDetectSurfacesTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Auto-detect surfaces'**
-  String get arAutoDetectSurfacesTitle;
-
-  /// No description provided for @arAutoDetectSurfacesSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Automatically detect flat surfaces'**
-  String get arAutoDetectSurfacesSubtitle;
-
-  /// No description provided for @arDebugInfoTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Debug info'**
-  String get arDebugInfoTitle;
-
-  /// No description provided for @arDebugInfoSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Show technical information'**
-  String get arDebugInfoSubtitle;
-
   /// No description provided for @arModelScaleLabel.
   ///
   /// In en, this message translates to:
@@ -12123,12 +11601,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Clear all artworks'**
   String get arClearAllArtworksTitle;
-
-  /// No description provided for @arClearAllArtworksSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove all placed AR objects'**
-  String get arClearAllArtworksSubtitle;
 
   /// No description provided for @arAllArtworksClearedToast.
   ///
@@ -12682,6 +12154,12 @@ abstract class AppLocalizations {
   /// **'Waiting for external wallet approval…'**
   String get connectWalletWalletConnectWaitingApprovalToast;
 
+  /// No description provided for @walletReloadRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'A newer version is ready. Reload to continue.'**
+  String get walletReloadRequired;
+
   /// No description provided for @connectWalletWalletConnectFailedToast.
   ///
   /// In en, this message translates to:
@@ -12693,6 +12171,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Wallet'**
   String get walletHomeTitle;
+
+  /// No description provided for @walletHomeEditionsAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Editions'**
+  String get walletHomeEditionsAction;
+
+  /// No description provided for @walletHomeDigitalEditionsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Digital editions'**
+  String get walletHomeDigitalEditionsLabel;
+
+  /// No description provided for @walletHomeSafetyHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Is it safe?'**
+  String get walletHomeSafetyHeading;
+
+  /// No description provided for @walletHomeSafetySignLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'This device can sign'**
+  String get walletHomeSafetySignLabel;
+
+  /// No description provided for @walletHomeSafetyBackupLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup copy'**
+  String get walletHomeSafetyBackupLabel;
+
+  /// No description provided for @walletHomeLatelyHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Lately'**
+  String get walletHomeLatelyHeading;
+
+  /// No description provided for @walletHomeAllActivity.
+  ///
+  /// In en, this message translates to:
+  /// **'All activity'**
+  String get walletHomeAllActivity;
+
+  /// No description provided for @walletHomeTestNetworkLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Test network'**
+  String get walletHomeTestNetworkLabel;
+
+  /// No description provided for @walletHomeHideBalancesAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide balances'**
+  String get walletHomeHideBalancesAction;
+
+  /// No description provided for @walletHomeShowBalancesAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Show balances'**
+  String get walletHomeShowBalancesAction;
+
+  /// No description provided for @walletHomeConnectAnotherAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect another wallet'**
+  String get walletHomeConnectAnotherAction;
 
   /// No description provided for @walletHomeLoadingLabel.
   ///
@@ -13045,7 +12589,7 @@ abstract class AppLocalizations {
   /// No description provided for @kubusNodeRewardsBody.
   ///
   /// In en, this message translates to:
-  /// **'KUB8 contribution records are calculated from verified archive availability, uptime and successful retrieval — not simply from running the software.'**
+  /// **'KUB8 contribution records are calculated from verified archive availability, uptime and successful retrieval, not simply from running the software.'**
   String get kubusNodeRewardsBody;
 
   /// No description provided for @kubusNodeSettledKub8.
@@ -13419,6 +12963,228 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Technical details'**
   String get kubusNodeAdvancedDetails;
+
+  /// No description provided for @kubusNodeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Node'**
+  String get kubusNodeTitle;
+
+  /// No description provided for @kubusNodeStatusPaired.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · paired'**
+  String kubusNodeStatusPaired(String name);
+
+  /// No description provided for @kubusNodeAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'About the node'**
+  String get kubusNodeAbout;
+
+  /// No description provided for @kubusNodeSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Node settings'**
+  String get kubusNodeSettings;
+
+  /// No description provided for @kubusNodeJobsCube.
+  ///
+  /// In en, this message translates to:
+  /// **'Jobs'**
+  String get kubusNodeJobsCube;
+
+  /// No description provided for @kubusNodeNodesCube.
+  ///
+  /// In en, this message translates to:
+  /// **'Nodes'**
+  String get kubusNodeNodesCube;
+
+  /// No description provided for @kubusNodePairCube.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair'**
+  String get kubusNodePairCube;
+
+  /// No description provided for @kubusNodePairLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair a node'**
+  String get kubusNodePairLink;
+
+  /// No description provided for @kubusNodeSpatialHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Spatial processing'**
+  String get kubusNodeSpatialHeading;
+
+  /// No description provided for @kubusNodeRunningCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} running'**
+  String kubusNodeRunningCount(int count);
+
+  /// No description provided for @kubusNodeCaptureJob.
+  ///
+  /// In en, this message translates to:
+  /// **'3D capture'**
+  String get kubusNodeCaptureJob;
+
+  /// No description provided for @kubusNodeOptimiseJob.
+  ///
+  /// In en, this message translates to:
+  /// **'3D optimisation'**
+  String get kubusNodeOptimiseJob;
+
+  /// No description provided for @kubusNodePreviewJob.
+  ///
+  /// In en, this message translates to:
+  /// **'3D preview'**
+  String get kubusNodePreviewJob;
+
+  /// No description provided for @kubusNodeChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking your node…'**
+  String get kubusNodeChecking;
+
+  /// No description provided for @kubusNodeTryAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get kubusNodeTryAgain;
+
+  /// No description provided for @kubusNodeJobQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued'**
+  String get kubusNodeJobQueued;
+
+  /// No description provided for @kubusNodeStorageUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} of {total}'**
+  String kubusNodeStorageUsed(String used, String total);
+
+  /// No description provided for @kubusNodeRemoteHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Graphics card'**
+  String get kubusNodeRemoteHeading;
+
+  /// No description provided for @kubusNodeCapturesNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Captures are processed on your node. They leave it only if you choose network processing, as an encrypted copy for another node.'**
+  String get kubusNodeCapturesNote;
+
+  /// No description provided for @kubusNodePublishNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Publishing adds only the spatial archive you choose to the public network.'**
+  String get kubusNodePublishNote;
+
+  /// No description provided for @kubusNodeSettingsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The node did not save that setting. Try again.'**
+  String get kubusNodeSettingsFailed;
+
+  /// No description provided for @kubusNodeUnpairBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This device forgets the paired node. The node and what it stores stay as they are.'**
+  String get kubusNodeUnpairBody;
+
+  /// No description provided for @kubusNodesOnAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 node on this account} other{{count} nodes on this account}}'**
+  String kubusNodesOnAccount(int count);
+
+  /// No description provided for @kubusNodeAddTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get kubusNodeAddTitle;
+
+  /// No description provided for @kubusNodePairRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not pair this node. Check the code and try again.'**
+  String get kubusNodePairRefused;
+
+  /// No description provided for @kubusNodeOfferRemoteGpu.
+  ///
+  /// In en, this message translates to:
+  /// **'Offer your graphics card to others'**
+  String get kubusNodeOfferRemoteGpu;
+
+  /// No description provided for @kubusNodeOfferRemoteGpuHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional. Your own jobs come first.'**
+  String get kubusNodeOfferRemoteGpuHint;
+
+  /// No description provided for @kubusNodeJobRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get kubusNodeJobRunning;
+
+  /// No description provided for @kubusNodeOtherData.
+  ///
+  /// In en, this message translates to:
+  /// **'Node data'**
+  String get kubusNodeOtherData;
+
+  /// No description provided for @kubusNodeAboutCaptures.
+  ///
+  /// In en, this message translates to:
+  /// **'Your captures'**
+  String get kubusNodeAboutCaptures;
+
+  /// No description provided for @kubusNodeAboutPublishing.
+  ///
+  /// In en, this message translates to:
+  /// **'Publishing'**
+  String get kubusNodeAboutPublishing;
+
+  /// No description provided for @kubusNodeAboutRewards.
+  ///
+  /// In en, this message translates to:
+  /// **'Rewards'**
+  String get kubusNodeAboutRewards;
+
+  /// No description provided for @kubusNodeAboutArchiveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your node keeps verified public records available, so others can open them in art.kubus.'**
+  String get kubusNodeAboutArchiveBody;
+
+  /// No description provided for @kubusNodeAboutCapturesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'They are processed on your node. They leave it only if you choose network processing, as an encrypted copy for another node.'**
+  String get kubusNodeAboutCapturesBody;
+
+  /// No description provided for @kubusNodeAboutPublishingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the spatial archive you choose is added to the public network.'**
+  String get kubusNodeAboutPublishingBody;
+
+  /// No description provided for @kubusNodeAboutGpuBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Offering it to others is optional. Your own jobs come first, and your part in the archive is still required.'**
+  String get kubusNodeAboutGpuBody;
+
+  /// No description provided for @kubusNodeAboutRewardsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified jobs done for others can count towards your KUB8 reward record.'**
+  String get kubusNodeAboutRewardsBody;
 
   /// No description provided for @kubusNodeCopiedToast.
   ///
@@ -13939,7 +13705,7 @@ abstract class AppLocalizations {
   /// No description provided for @walletHomeRewardsDescription.
   ///
   /// In en, this message translates to:
-  /// **'{balance} KUB8 recorded from achievements'**
+  /// **'{balance} KUB8 recorded from badges'**
   String walletHomeRewardsDescription(Object balance);
 
   /// No description provided for @walletHomeStakeTitle.
@@ -14364,6 +14130,48 @@ abstract class AppLocalizations {
   /// **'Connect or create a wallet to select tokens for sending.'**
   String get sendTokenNoTokensMessage;
 
+  /// No description provided for @walletTokenMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'This token is not in your wallet. Choose another token.'**
+  String get walletTokenMissing;
+
+  /// No description provided for @walletFeeIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'The transaction was submitted, but part of the fee failed. Do not send it again.'**
+  String get walletFeeIncomplete;
+
+  /// No description provided for @walletAmountPrecision.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an amount this token can represent exactly.'**
+  String get walletAmountPrecision;
+
+  /// No description provided for @walletSubmissionUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'The transaction may have gone through. Check your wallet activity before sending again.'**
+  String get walletSubmissionUnknown;
+
+  /// No description provided for @walletSplitBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'Your balance is split across accounts. Enter a smaller amount or use MAX.'**
+  String get walletSplitBalance;
+
+  /// No description provided for @walletEarlierPaymentArrived.
+  ///
+  /// In en, this message translates to:
+  /// **'The earlier transaction did go through, so nothing was sent now. To send the same amount once more, enter it again.'**
+  String get walletEarlierPaymentArrived;
+
+  /// No description provided for @walletFeeUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Your transfer was submitted. Part of the fee may also have gone through. Check your activity and do not send the transfer again.'**
+  String get walletFeeUnknown;
+
   /// No description provided for @sendTokenButtonLabel.
   ///
   /// In en, this message translates to:
@@ -14698,7 +14506,7 @@ abstract class AppLocalizations {
   /// No description provided for @artDetailLoadFailedMessage.
   ///
   /// In en, this message translates to:
-  /// **'Failed to load artwork details. Please try again.'**
+  /// **'We couldn’t load this artwork.'**
   String get artDetailLoadFailedMessage;
 
   /// No description provided for @artDetailArStatusReady.
@@ -15421,6 +15229,60 @@ abstract class AppLocalizations {
   /// **'Registration'**
   String get eventCreatorReviewRegistrationLabel;
 
+  /// No description provided for @eventCreatorStartDateMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the start date.'**
+  String get eventCreatorStartDateMissing;
+
+  /// No description provided for @eventCreatorStartTimeMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the start time.'**
+  String get eventCreatorStartTimeMissing;
+
+  /// No description provided for @eventCreatorEndDateMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the end date.'**
+  String get eventCreatorEndDateMissing;
+
+  /// No description provided for @eventCreatorEndTimeMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the end time.'**
+  String get eventCreatorEndTimeMissing;
+
+  /// No description provided for @eventCreatorEndOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'The end can be left empty.'**
+  String get eventCreatorEndOptional;
+
+  /// No description provided for @eventCreatorSaveSignedOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Your sign-in has expired. Sign in again, then save.'**
+  String get eventCreatorSaveSignedOut;
+
+  /// No description provided for @eventCreatorSaveNotAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'This account is not allowed to save this event.'**
+  String get eventCreatorSaveNotAllowed;
+
+  /// No description provided for @artworkDraftPublishSignedOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Your sign-in has expired. Sign in again, then publish.'**
+  String get artworkDraftPublishSignedOut;
+
+  /// No description provided for @artworkDraftPublishNotAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'This account cannot publish artworks. It needs an artist profile.'**
+  String get artworkDraftPublishNotAllowed;
+
   /// No description provided for @eventCreatorSelectStartEndDatesToast.
   ///
   /// In en, this message translates to:
@@ -15496,7 +15358,7 @@ abstract class AppLocalizations {
   /// No description provided for @eventCreatorShellEditTitle.
   ///
   /// In en, this message translates to:
-  /// **'Edit Event'**
+  /// **'Edit event'**
   String get eventCreatorShellEditTitle;
 
   /// No description provided for @eventCreatorShellCreateTitle.
@@ -15901,12 +15763,6 @@ abstract class AppLocalizations {
   /// **'Create your first artwork to get started.'**
   String get artistGalleryEmptyDescription;
 
-  /// No description provided for @artistGalleryCreateArtworkButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Create artwork'**
-  String get artistGalleryCreateArtworkButton;
-
   /// No description provided for @artistGalleryEditingToast.
   ///
   /// In en, this message translates to:
@@ -15946,7 +15802,7 @@ abstract class AppLocalizations {
   /// No description provided for @artistGalleryDeletedToast.
   ///
   /// In en, this message translates to:
-  /// **'{title} deleted'**
+  /// **'“{title}” deleted.'**
   String artistGalleryDeletedToast(Object title);
 
   /// No description provided for @artistGalleryDeleteArtworkTitle.
@@ -15964,7 +15820,7 @@ abstract class AppLocalizations {
   /// No description provided for @artistGalleryDeleteConfirmBody.
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to delete \"{title}\"? This action cannot be undone.'**
+  /// **'Delete “{title}”? You can’t undo this.'**
   String artistGalleryDeleteConfirmBody(Object title);
 
   /// No description provided for @artistCreatorCreateArtworkButton.
@@ -16081,23 +15937,23 @@ abstract class AppLocalizations {
   /// **'Follow the 4-step process to create your AR artwork:\n\n1. Upload: Select your artwork image\n2. Details: Enter title, description, and pricing\n3. Settings: Configure location and features\n4. Review: Confirm and publish your artwork'**
   String get artistCreatorHelpBody;
 
-  /// No description provided for @artistStudioTitle.
+  /// No description provided for @artistStudioPageTitle.
   ///
   /// In en, this message translates to:
-  /// **'Artist Studio'**
-  String get artistStudioTitle;
+  /// **'Studio'**
+  String get artistStudioPageTitle;
 
-  /// No description provided for @artistStudioHeaderWelcome.
+  /// No description provided for @artistStudioArStatLabel.
   ///
   /// In en, this message translates to:
-  /// **'Welcome to your Studio'**
-  String get artistStudioHeaderWelcome;
+  /// **'in AR'**
+  String get artistStudioArStatLabel;
 
-  /// No description provided for @artistStudioHeaderSubtitle.
+  /// No description provided for @artistStudioWorksCountLabel.
   ///
   /// In en, this message translates to:
-  /// **'Create AR markers for your artwork and share them with the world'**
-  String get artistStudioHeaderSubtitle;
+  /// **'{count, plural, =1{1 work} other{{count} works}}'**
+  String artistStudioWorksCountLabel(num count);
 
   /// No description provided for @artistStudioAccountPortfolioInvalid.
   ///
@@ -16165,12 +16021,6 @@ abstract class AppLocalizations {
   /// **'Gallery'**
   String get artistStudioTabGallery;
 
-  /// No description provided for @artistStudioTabCreate.
-  ///
-  /// In en, this message translates to:
-  /// **'Create'**
-  String get artistStudioTabCreate;
-
   /// No description provided for @artistStudioTabExhibitions.
   ///
   /// In en, this message translates to:
@@ -16180,7 +16030,7 @@ abstract class AppLocalizations {
   /// No description provided for @artistStudioTabAnalytics.
   ///
   /// In en, this message translates to:
-  /// **'Analytics'**
+  /// **'Figures'**
   String get artistStudioTabAnalytics;
 
   /// No description provided for @artistStudioUnlocksAfterDaoApprovalToast.
@@ -16414,7 +16264,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopArtistStudioVerificationApprovedTitle.
   ///
   /// In en, this message translates to:
-  /// **'Verified Artist'**
+  /// **'Verified artist'**
   String get desktopArtistStudioVerificationApprovedTitle;
 
   /// No description provided for @desktopArtistStudioVerificationApprovedDescription.
@@ -16618,80 +16468,80 @@ abstract class AppLocalizations {
   /// No description provided for @commonNotAvailableShort.
   ///
   /// In en, this message translates to:
-  /// **'N/A'**
+  /// **'–'**
   String get commonNotAvailableShort;
+
+  /// No description provided for @eventManagerWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage'**
+  String get eventManagerWord;
 
   /// No description provided for @eventManagerTitle.
   ///
   /// In en, this message translates to:
-  /// **'Event Manager'**
+  /// **'Event manager'**
   String get eventManagerTitle;
 
-  /// No description provided for @eventManagerSubtitle.
+  /// No description provided for @eventManagerCountEvents.
   ///
   /// In en, this message translates to:
-  /// **'Browse public events. Edit or delete the ones you can manage.'**
-  String get eventManagerSubtitle;
+  /// **'{n, plural, one{{n} event} other{{n} events}}'**
+  String eventManagerCountEvents(int n);
 
-  /// No description provided for @eventManagerStatTotalEvents.
+  /// No description provided for @eventManagerCountEventsLabel.
   ///
   /// In en, this message translates to:
-  /// **'Total events'**
-  String get eventManagerStatTotalEvents;
+  /// **'Events'**
+  String get eventManagerCountEventsLabel;
 
-  /// No description provided for @eventManagerStatActiveNow.
+  /// No description provided for @eventManagerCountOnNow.
   ///
   /// In en, this message translates to:
-  /// **'Active now'**
-  String get eventManagerStatActiveNow;
+  /// **'On now'**
+  String get eventManagerCountOnNow;
 
-  /// No description provided for @eventManagerStatRegistrations.
+  /// No description provided for @eventManagerStartingSoon.
   ///
   /// In en, this message translates to:
-  /// **'Registrations'**
-  String get eventManagerStatRegistrations;
+  /// **'Starting soon'**
+  String get eventManagerStartingSoon;
+
+  /// No description provided for @eventManagerDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft'**
+  String get eventManagerDraft;
+
+  /// No description provided for @eventManagerNoDate.
+  ///
+  /// In en, this message translates to:
+  /// **'No date'**
+  String get eventManagerNoDate;
+
+  /// No description provided for @eventManagerNothingFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing found.'**
+  String get eventManagerNothingFound;
+
+  /// No description provided for @eventManagerMoreActions.
+  ///
+  /// In en, this message translates to:
+  /// **'More: {actions}'**
+  String eventManagerMoreActions(Object actions);
 
   /// No description provided for @eventManagerEmptyTitle.
   ///
   /// In en, this message translates to:
-  /// **'No events found'**
+  /// **'Nothing here.'**
   String get eventManagerEmptyTitle;
 
   /// No description provided for @eventManagerEmptyDescription.
   ///
   /// In en, this message translates to:
-  /// **'Create your first event to get started'**
+  /// **'You have no events yet.'**
   String get eventManagerEmptyDescription;
-
-  /// No description provided for @eventManagerOccupancyLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Occupancy: {current}/{capacity}'**
-  String eventManagerOccupancyLabel(Object current, Object capacity);
-
-  /// No description provided for @eventManagerAttendeesLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Attendees: {count}'**
-  String eventManagerAttendeesLabel(Object count);
-
-  /// No description provided for @eventManagerStatusUpcoming.
-  ///
-  /// In en, this message translates to:
-  /// **'UPCOMING'**
-  String get eventManagerStatusUpcoming;
-
-  /// No description provided for @eventManagerStatusActive.
-  ///
-  /// In en, this message translates to:
-  /// **'ACTIVE'**
-  String get eventManagerStatusActive;
-
-  /// No description provided for @eventManagerStatusCompleted.
-  ///
-  /// In en, this message translates to:
-  /// **'COMPLETED'**
-  String get eventManagerStatusCompleted;
 
   /// No description provided for @eventManagerFilterAll.
   ///
@@ -16708,13 +16558,13 @@ abstract class AppLocalizations {
   /// No description provided for @eventManagerFilterActive.
   ///
   /// In en, this message translates to:
-  /// **'Active'**
+  /// **'On now'**
   String get eventManagerFilterActive;
 
   /// No description provided for @eventManagerFilterCompleted.
   ///
   /// In en, this message translates to:
-  /// **'Completed'**
+  /// **'Done'**
   String get eventManagerFilterCompleted;
 
   /// No description provided for @eventManagerOptionsSubtitle.
@@ -16723,35 +16573,11 @@ abstract class AppLocalizations {
   /// **'Choose what to do with this event'**
   String get eventManagerOptionsSubtitle;
 
-  /// No description provided for @eventManagerCapacityAlert.
-  ///
-  /// In en, this message translates to:
-  /// **'\"{title}\" capacity at {percent}%'**
-  String eventManagerCapacityAlert(Object title, Object percent);
-
   /// No description provided for @eventManagerStartsSoonAlert.
   ///
   /// In en, this message translates to:
-  /// **'\"{title}\" starts in {hours}h'**
-  String eventManagerStartsSoonAlert(Object title, int hours);
-
-  /// No description provided for @eventManagerSoonLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Soon'**
-  String get eventManagerSoonLabel;
-
-  /// No description provided for @eventManagerNoAlerts.
-  ///
-  /// In en, this message translates to:
-  /// **'No alerts right now.'**
-  String get eventManagerNoAlerts;
-
-  /// No description provided for @eventManagerSearchTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Search Events'**
-  String get eventManagerSearchTitle;
+  /// **'“{title}” starts in {time}'**
+  String eventManagerStartsSoonAlert(Object title, String time);
 
   /// No description provided for @eventManagerSearchHint.
   ///
@@ -16768,7 +16594,7 @@ abstract class AppLocalizations {
   /// No description provided for @eventManagerDeleteBody.
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to delete \"{title}\"? This action cannot be undone.'**
+  /// **'Delete \"{title}\"? This cannot be undone.'**
   String eventManagerDeleteBody(Object title);
 
   /// No description provided for @eventManagerDeletedToast.
@@ -16828,7 +16654,7 @@ abstract class AppLocalizations {
   /// No description provided for @exhibitionListTitle.
   ///
   /// In en, this message translates to:
-  /// **'Shows'**
+  /// **'Exhibitions'**
   String get exhibitionListTitle;
 
   /// No description provided for @exhibitionListMoreActions.
@@ -16978,7 +16804,7 @@ abstract class AppLocalizations {
   /// No description provided for @collabPanelRemoveConfirmBody.
   ///
   /// In en, this message translates to:
-  /// **'This will revoke access for {name}.'**
+  /// **'{name} will lose access.'**
   String collabPanelRemoveConfirmBody(Object name);
 
   /// No description provided for @collabPanelGenericUser.
@@ -17041,35 +16867,11 @@ abstract class AppLocalizations {
   /// **'Wallet: {wallet}'**
   String marketplaceWalletLabel(Object wallet);
 
-  /// No description provided for @marketplaceConnectWalletTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Wallet connection'**
-  String get marketplaceConnectWalletTitle;
-
   /// No description provided for @marketplaceConnectWalletDescription.
   ///
   /// In en, this message translates to:
-  /// **'Connect a Solana wallet to view digital editions linked to your account.'**
+  /// **'Connect a wallet to see your editions.'**
   String get marketplaceConnectWalletDescription;
-
-  /// No description provided for @marketplaceSettingsShowArOnlyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Show AR-only collections'**
-  String get marketplaceSettingsShowArOnlyTitle;
-
-  /// No description provided for @marketplaceSettingsShowArOnlyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Filter collections that require AR interaction.'**
-  String get marketplaceSettingsShowArOnlyDescription;
-
-  /// No description provided for @marketplaceFeaturedTab.
-  ///
-  /// In en, this message translates to:
-  /// **'Featured'**
-  String get marketplaceFeaturedTab;
 
   /// No description provided for @marketplaceTrendingTab.
   ///
@@ -17077,82 +16879,10 @@ abstract class AppLocalizations {
   /// **'Trending'**
   String get marketplaceTrendingTab;
 
-  /// No description provided for @marketplaceMyListingsTab.
-  ///
-  /// In en, this message translates to:
-  /// **'My listings'**
-  String get marketplaceMyListingsTab;
-
-  /// No description provided for @marketplaceFeaturedCollectionsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Featured collections'**
-  String get marketplaceFeaturedCollectionsTitle;
-
-  /// No description provided for @marketplaceFeaturedCollectionsSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Curated digital editions and AR-ready series from the community.'**
-  String get marketplaceFeaturedCollectionsSubtitle;
-
-  /// No description provided for @marketplaceNoMintedNftsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No digital editions available yet'**
-  String get marketplaceNoMintedNftsTitle;
-
-  /// No description provided for @marketplaceNoMintedNftsDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Listings appear once an artwork has a digital edition.'**
-  String get marketplaceNoMintedNftsDescription;
-
-  /// No description provided for @marketplaceTrendingThisWeekTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Active this week'**
-  String get marketplaceTrendingThisWeekTitle;
-
-  /// No description provided for @marketplaceTrendingThisWeekSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Digital editions with recent community attention.'**
-  String get marketplaceTrendingThisWeekSubtitle;
-
-  /// No description provided for @marketplaceNoTrendingNftsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No active digital editions yet'**
-  String get marketplaceNoTrendingNftsTitle;
-
-  /// No description provided for @marketplaceNoTrendingNftsDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Check back later as digital edition activity grows.'**
-  String get marketplaceNoTrendingNftsDescription;
-
-  /// No description provided for @marketplaceMyCollectionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'My digital editions'**
-  String get marketplaceMyCollectionTitle;
-
-  /// No description provided for @marketplaceMyCollectionCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} digital editions'**
-  String marketplaceMyCollectionCount(Object count);
-
-  /// No description provided for @marketplaceListedForSaleTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Available listing'**
-  String get marketplaceListedForSaleTitle;
-
   /// No description provided for @marketplaceListNftForSaleTitle.
   ///
   /// In en, this message translates to:
-  /// **'List digital edition'**
+  /// **'Offer for sale'**
   String get marketplaceListNftForSaleTitle;
 
   /// No description provided for @marketplacePriceKub8Label.
@@ -17173,18 +16903,6 @@ abstract class AppLocalizations {
   /// **'Artwork'**
   String get marketplaceDetailArtworkLabel;
 
-  /// No description provided for @marketplaceTokenIdLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Token ID'**
-  String get marketplaceTokenIdLabel;
-
-  /// No description provided for @marketplaceMintedLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Issued as digital edition'**
-  String get marketplaceMintedLabel;
-
   /// No description provided for @marketplaceTotalSupplyLabel.
   ///
   /// In en, this message translates to:
@@ -17197,40 +16915,10 @@ abstract class AppLocalizations {
   /// **'Rarity'**
   String get marketplaceRarityLabel;
 
-  /// No description provided for @marketplaceOwnedNftStatus.
-  ///
-  /// In en, this message translates to:
-  /// **'Owned digital edition'**
-  String get marketplaceOwnedNftStatus;
-
-  /// No description provided for @marketplaceOwnedNftListedStatus.
-  ///
-  /// In en, this message translates to:
-  /// **'Owned digital edition, listed'**
-  String get marketplaceOwnedNftListedStatus;
-
-  /// No description provided for @marketplaceEmptyCollectionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No digital editions yet'**
-  String get marketplaceEmptyCollectionTitle;
-
-  /// No description provided for @marketplaceEmptyCollectionDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Create digital editions from artworks and keep them here.'**
-  String get marketplaceEmptyCollectionDescription;
-
-  /// No description provided for @marketplaceExploreArArtButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Explore art map'**
-  String get marketplaceExploreArArtButton;
-
   /// No description provided for @marketplaceListForSaleButton.
   ///
   /// In en, this message translates to:
-  /// **'List digital edition'**
+  /// **'Offer for sale'**
   String get marketplaceListForSaleButton;
 
   /// No description provided for @marketplaceListForSaleSuccessToast.
@@ -17248,13 +16936,13 @@ abstract class AppLocalizations {
   /// No description provided for @marketplaceRemoveFromSaleTitle.
   ///
   /// In en, this message translates to:
-  /// **'Remove from sale'**
+  /// **'Take off sale'**
   String get marketplaceRemoveFromSaleTitle;
 
   /// No description provided for @marketplaceRemoveFromSaleConfirmBody.
   ///
   /// In en, this message translates to:
-  /// **'Remove this digital edition from listings?'**
+  /// **'This edition will no longer be offered for sale.'**
   String get marketplaceRemoveFromSaleConfirmBody;
 
   /// No description provided for @marketplaceRemoveFromSaleSuccessToast.
@@ -17262,48 +16950,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Digital edition removed from listing.'**
   String get marketplaceRemoveFromSaleSuccessToast;
-
-  /// No description provided for @marketplaceMintConnectWalletTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Wallet required for digital editions'**
-  String get marketplaceMintConnectWalletTitle;
-
-  /// No description provided for @marketplaceMintConnectWalletDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Connect a wallet only if you want to create digital editions from artworks.'**
-  String get marketplaceMintConnectWalletDescription;
-
-  /// No description provided for @marketplaceMintSuccessTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Digital edition created'**
-  String get marketplaceMintSuccessTitle;
-
-  /// No description provided for @marketplaceMintSuccessDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Your digital edition is ready. You can view it in your wallet.'**
-  String get marketplaceMintSuccessDescription;
-
-  /// No description provided for @marketplaceViewInWalletButton.
-  ///
-  /// In en, this message translates to:
-  /// **'View in wallet'**
-  String get marketplaceViewInWalletButton;
-
-  /// No description provided for @marketplaceMintFailedTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Creation failed'**
-  String get marketplaceMintFailedTitle;
-
-  /// No description provided for @marketplaceMintFailedDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'The digital edition could not be created right now. Please try again.'**
-  String get marketplaceMintFailedDescription;
 
   /// No description provided for @marketplaceArBadgeLabel.
   ///
@@ -17317,60 +16963,6 @@ abstract class AppLocalizations {
   /// **'Listed for'**
   String get marketplaceListedForLabel;
 
-  /// No description provided for @marketplaceOwnedLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Owned'**
-  String get marketplaceOwnedLabel;
-
-  /// No description provided for @marketplacePropertiesTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Properties'**
-  String get marketplacePropertiesTitle;
-
-  /// No description provided for @marketplaceSoldOutBadgeLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'SOLD OUT'**
-  String get marketplaceSoldOutBadgeLabel;
-
-  /// No description provided for @marketplaceCardActionListed.
-  ///
-  /// In en, this message translates to:
-  /// **'Listed'**
-  String get marketplaceCardActionListed;
-
-  /// No description provided for @marketplaceCardActionMint.
-  ///
-  /// In en, this message translates to:
-  /// **'Create edition'**
-  String get marketplaceCardActionMint;
-
-  /// No description provided for @marketplaceCardActionView.
-  ///
-  /// In en, this message translates to:
-  /// **'View'**
-  String get marketplaceCardActionView;
-
-  /// No description provided for @marketplaceNftArtworkStatus.
-  ///
-  /// In en, this message translates to:
-  /// **'Digital edition artwork'**
-  String get marketplaceNftArtworkStatus;
-
-  /// No description provided for @marketplaceNftArtworkStatusArEnabled.
-  ///
-  /// In en, this message translates to:
-  /// **'Digital edition artwork - AR enabled'**
-  String get marketplaceNftArtworkStatusArEnabled;
-
-  /// No description provided for @marketplaceMintUnavailableLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Edition creation unavailable'**
-  String get marketplaceMintUnavailableLabel;
-
   /// No description provided for @marketplaceSoldOutLabel.
   ///
   /// In en, this message translates to:
@@ -17382,72 +16974,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Primary sold out'**
   String get marketplacePrimarySoldOutLabel;
-
-  /// No description provided for @marketplaceMintNftButtonLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Create digital edition'**
-  String get marketplaceMintNftButtonLabel;
-
-  /// No description provided for @marketplaceArRequiredTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Location visit required'**
-  String get marketplaceArRequiredTitle;
-
-  /// No description provided for @marketplaceArRequiredDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'This digital edition requires interaction with the artwork’s location. Visit the artwork and use the AR scanner if the artist enabled it.'**
-  String get marketplaceArRequiredDescription;
-
-  /// No description provided for @marketplaceGoToArButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Go to AR'**
-  String get marketplaceGoToArButton;
-
-  /// No description provided for @marketplaceMintDialogTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Create digital edition'**
-  String get marketplaceMintDialogTitle;
-
-  /// No description provided for @marketplaceMintConfirmCollectionDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'You are creating a digital edition from the \"{collection}\" collection.'**
-  String marketplaceMintConfirmCollectionDescription(Object collection);
-
-  /// No description provided for @marketplaceMintPriceLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Edition price:'**
-  String get marketplaceMintPriceLabel;
-
-  /// No description provided for @marketplaceConfirmMintButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Create digital edition'**
-  String get marketplaceConfirmMintButton;
-
-  /// No description provided for @marketplaceTokenNumberLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Token #{tokenId}'**
-  String marketplaceTokenNumberLabel(String tokenId);
-
-  /// No description provided for @marketplaceHelpTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Marketplace help'**
-  String get marketplaceHelpTooltip;
-
-  /// No description provided for @marketplaceSettingsTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Marketplace settings'**
-  String get marketplaceSettingsTooltip;
 
   /// No description provided for @marketplaceOpenSeriesDetailsSemantic.
   ///
@@ -17468,29 +16994,11 @@ abstract class AppLocalizations {
   /// **'Share collection'**
   String get marketplaceShareTooltip;
 
-  /// No description provided for @marketplaceListForSaleTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'List for sale'**
-  String get marketplaceListForSaleTooltip;
-
-  /// No description provided for @marketplaceRemoveFromSaleTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove from sale'**
-  String get marketplaceRemoveFromSaleTooltip;
-
   /// No description provided for @marketplaceRemoveFromSaleFailedToast.
   ///
   /// In en, this message translates to:
   /// **'Unable to remove this digital edition from listing right now.'**
   String get marketplaceRemoveFromSaleFailedToast;
-
-  /// No description provided for @marketplaceValueNotListedLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Not listed'**
-  String get marketplaceValueNotListedLabel;
 
   /// No description provided for @marketplaceValueLastSaleLabel.
   ///
@@ -17504,40 +17012,10 @@ abstract class AppLocalizations {
   /// **'Edition price'**
   String get marketplaceValueMintPriceLabel;
 
-  /// No description provided for @marketplaceOwnedCollectionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Owned collection'**
-  String get marketplaceOwnedCollectionTitle;
-
-  /// No description provided for @marketplaceOwnedCollectionSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Digital editions currently held by this wallet.'**
-  String get marketplaceOwnedCollectionSubtitle;
-
-  /// No description provided for @marketplaceListedForSaleSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Digital editions currently visible to marketplace buyers.'**
-  String get marketplaceListedForSaleSubtitle;
-
-  /// No description provided for @marketplaceArOnlyFilterActiveLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'AR only'**
-  String get marketplaceArOnlyFilterActiveLabel;
-
-  /// No description provided for @marketplaceArOnlyFilterInactiveLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'All editions'**
-  String get marketplaceArOnlyFilterInactiveLabel;
-
   /// No description provided for @marketplaceListingDialogDescription.
   ///
   /// In en, this message translates to:
-  /// **'Set a KUB8 sale price for {title}.'**
+  /// **'{title} will show as for sale at this price in KUB8.'**
   String marketplaceListingDialogDescription(Object title);
 
   /// No description provided for @marketplacePriceRequiredError.
@@ -17563,12 +17041,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Issued by'**
   String get marketplacePropertyMintedByLabel;
-
-  /// No description provided for @marketplaceNftCollectibleLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Digital edition'**
-  String get marketplaceNftCollectibleLabel;
 
   /// No description provided for @collectibleRarityCommon.
   ///
@@ -17714,36 +17186,6 @@ abstract class AppLocalizations {
   /// **'Community'**
   String get daoProposalTypeCommunity;
 
-  /// No description provided for @daoProposalRequirementsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Proposal Requirements'**
-  String get daoProposalRequirementsTitle;
-
-  /// No description provided for @daoProposalRequirementWalletConnected.
-  ///
-  /// In en, this message translates to:
-  /// **'Wallet connection required to submit'**
-  String get daoProposalRequirementWalletConnected;
-
-  /// No description provided for @daoProposalRequirementClearlyDefined.
-  ///
-  /// In en, this message translates to:
-  /// **'Proposal must be clearly defined'**
-  String get daoProposalRequirementClearlyDefined;
-
-  /// No description provided for @daoProposalRequirementVotingPeriod.
-  ///
-  /// In en, this message translates to:
-  /// **'Voting period: 3-14 days'**
-  String get daoProposalRequirementVotingPeriod;
-
-  /// No description provided for @daoProposalRequirementQuorumTargets.
-  ///
-  /// In en, this message translates to:
-  /// **'Quorum targets are enforced by DAO config'**
-  String get daoProposalRequirementQuorumTargets;
-
   /// No description provided for @daoProposalFillRequiredFieldsToast.
   ///
   /// In en, this message translates to:
@@ -17767,18 +17209,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unable to submit proposal right now.'**
   String get daoProposalSubmitFailedToast;
-
-  /// No description provided for @daoQuorumReached.
-  ///
-  /// In en, this message translates to:
-  /// **'Quorum reached'**
-  String get daoQuorumReached;
-
-  /// No description provided for @daoQuorumPending.
-  ///
-  /// In en, this message translates to:
-  /// **'Quorum pending'**
-  String get daoQuorumPending;
 
   /// No description provided for @daoVoteWalletRequiredToast.
   ///
@@ -17807,56 +17237,20 @@ abstract class AppLocalizations {
   /// No description provided for @daoVoteYesButton.
   ///
   /// In en, this message translates to:
-  /// **'Vote Yes'**
+  /// **'Vote yes'**
   String get daoVoteYesButton;
 
   /// No description provided for @daoVoteNoButton.
   ///
   /// In en, this message translates to:
-  /// **'Vote No'**
+  /// **'Vote no'**
   String get daoVoteNoButton;
-
-  /// No description provided for @daoProposalVotesYesLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Yes: {count}'**
-  String daoProposalVotesYesLabel(Object count);
-
-  /// No description provided for @daoProposalVotesNoLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'No: {count}'**
-  String daoProposalVotesNoLabel(Object count);
-
-  /// No description provided for @daoProposalVotesAbstainLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Abstain: {count}'**
-  String daoProposalVotesAbstainLabel(Object count);
 
   /// No description provided for @daoVotingHistoryUnknownProposal.
   ///
   /// In en, this message translates to:
   /// **'Unknown Proposal'**
   String get daoVotingHistoryUnknownProposal;
-
-  /// No description provided for @daoVoteChoiceYes.
-  ///
-  /// In en, this message translates to:
-  /// **'Yes'**
-  String get daoVoteChoiceYes;
-
-  /// No description provided for @daoVoteChoiceNo.
-  ///
-  /// In en, this message translates to:
-  /// **'No'**
-  String get daoVoteChoiceNo;
-
-  /// No description provided for @daoVoteChoiceAbstain.
-  ///
-  /// In en, this message translates to:
-  /// **'Abstain'**
-  String get daoVoteChoiceAbstain;
 
   /// No description provided for @daoVotingResultPassing.
   ///
@@ -17882,35 +17276,11 @@ abstract class AppLocalizations {
   /// **'No voting history yet'**
   String get daoVotingHistoryEmptyTitle;
 
-  /// No description provided for @daoVotingHistoryEmptyDescription.
+  /// No description provided for @governanceTreasuryLatestOnly.
   ///
   /// In en, this message translates to:
-  /// **'Cast your first vote on an active proposal'**
-  String get daoVotingHistoryEmptyDescription;
-
-  /// No description provided for @daoActiveProposalsEmptyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No active proposals'**
-  String get daoActiveProposalsEmptyTitle;
-
-  /// No description provided for @daoActiveProposalsEmptyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Submit a proposal or review to get governance moving.'**
-  String get daoActiveProposalsEmptyDescription;
-
-  /// No description provided for @daoTreasuryTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'DAO Treasury'**
-  String get daoTreasuryTitle;
-
-  /// No description provided for @daoTreasurySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Community-controlled funds for platform development'**
-  String get daoTreasurySubtitle;
+  /// **'Counted from the latest {count} records.'**
+  String governanceTreasuryLatestOnly(int count);
 
   /// No description provided for @daoTreasuryInflowLabel.
   ///
@@ -17933,7 +17303,7 @@ abstract class AppLocalizations {
   /// No description provided for @daoRecentTransactionsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Recent Transactions'**
+  /// **'Recent transactions'**
   String get daoRecentTransactionsTitle;
 
   /// No description provided for @daoRecentTransactionsEmptyTitle.
@@ -17941,12 +17311,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No recent transactions'**
   String get daoRecentTransactionsEmptyTitle;
-
-  /// No description provided for @daoRecentTransactionsEmptyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **''**
-  String get daoRecentTransactionsEmptyDescription;
 
   /// No description provided for @commonTimeAgoDays.
   ///
@@ -17972,47 +17336,11 @@ abstract class AppLocalizations {
   /// **'No treasury proposals yet'**
   String get daoTreasuryProposalsEmptyTitle;
 
-  /// No description provided for @daoTreasuryProposalsEmptyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Create a treasury request to allocate KUB8 to initiatives.'**
-  String get daoTreasuryProposalsEmptyDescription;
-
   /// No description provided for @daoTreasuryProposalsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Treasury Proposals'**
+  /// **'Treasury proposals'**
   String get daoTreasuryProposalsTitle;
-
-  /// No description provided for @daoCreateProposalButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Create proposal'**
-  String get daoCreateProposalButton;
-
-  /// No description provided for @daoVoteDelegationTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Vote Delegation'**
-  String get daoVoteDelegationTitle;
-
-  /// No description provided for @daoVoteDelegationSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Delegate your voting power to trusted community members'**
-  String get daoVoteDelegationSubtitle;
-
-  /// No description provided for @daoTopDelegatesTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Top Delegates'**
-  String get daoTopDelegatesTitle;
-
-  /// No description provided for @daoTopDelegatesEmptyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No delegates yet'**
-  String get daoTopDelegatesEmptyTitle;
 
   /// No description provided for @daoTopDelegatesEmptyDescription.
   ///
@@ -18026,42 +17354,6 @@ abstract class AppLocalizations {
   /// **'Active'**
   String get daoDelegateActiveLabel;
 
-  /// No description provided for @daoTapToDelegateHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Tap to delegate'**
-  String get daoTapToDelegateHint;
-
-  /// No description provided for @daoDelegationActionsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Delegation Actions'**
-  String get daoDelegationActionsTitle;
-
-  /// No description provided for @daoDelegationActionsSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose how to use your voting power'**
-  String get daoDelegationActionsSubtitle;
-
-  /// No description provided for @daoDelegateToTrustedMembersButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Delegate to Trusted Members'**
-  String get daoDelegateToTrustedMembersButton;
-
-  /// No description provided for @daoSelfDelegateButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Self Delegate'**
-  String get daoSelfDelegateButton;
-
-  /// No description provided for @daoRevokeButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Revoke'**
-  String get daoRevokeButton;
-
   /// No description provided for @daoDelegateVotingPowerDialogTitle.
   ///
   /// In en, this message translates to:
@@ -18074,18 +17366,6 @@ abstract class AppLocalizations {
   /// **'Are you sure you want to delegate your {votingPower} voting power to {delegateName}?'**
   String daoDelegateVotingPowerDialogBody(
       Object votingPower, Object delegateName);
-
-  /// No description provided for @daoDelegationBenefitsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Delegation Benefits'**
-  String get daoDelegationBenefitsTitle;
-
-  /// No description provided for @daoDelegationBenefitsBody.
-  ///
-  /// In en, this message translates to:
-  /// **'• Your delegate will vote on your behalf\n• You can revoke delegation anytime\n• Your voting power remains yours'**
-  String get daoDelegationBenefitsBody;
 
   /// No description provided for @daoConfirmDelegationButton.
   ///
@@ -18104,72 +17384,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unable to save the delegation. Try again.'**
   String get daoDelegationFailedToast;
-
-  /// No description provided for @daoViewDelegationDetailsAction.
-  ///
-  /// In en, this message translates to:
-  /// **'View Details'**
-  String get daoViewDelegationDetailsAction;
-
-  /// No description provided for @daoDelegationActiveTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Delegation Active'**
-  String get daoDelegationActiveTitle;
-
-  /// No description provided for @daoDelegationDetailDelegateLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Delegate'**
-  String get daoDelegationDetailDelegateLabel;
-
-  /// No description provided for @daoDelegationDetailVotingPowerLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Voting Power'**
-  String get daoDelegationDetailVotingPowerLabel;
-
-  /// No description provided for @daoDelegationDetailStatusLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Status'**
-  String get daoDelegationDetailStatusLabel;
-
-  /// No description provided for @daoDelegationDetailStartedLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Started'**
-  String get daoDelegationDetailStartedLabel;
-
-  /// No description provided for @daoDelegationStatusActive.
-  ///
-  /// In en, this message translates to:
-  /// **'Active'**
-  String get daoDelegationStatusActive;
-
-  /// No description provided for @daoDelegationStartedJustNow.
-  ///
-  /// In en, this message translates to:
-  /// **'Just now'**
-  String get daoDelegationStartedJustNow;
-
-  /// No description provided for @daoRevokeDelegationButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Revoke Delegation'**
-  String get daoRevokeDelegationButton;
-
-  /// No description provided for @daoDelegationRevokedToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Delegation revoked successfully'**
-  String get daoDelegationRevokedToast;
-
-  /// No description provided for @daoSelfDelegationEnabledToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Self-delegation enabled'**
-  String get daoSelfDelegationEnabledToast;
 
   /// No description provided for @commonPost.
   ///
@@ -18212,6 +17426,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You'**
   String get commonYou;
+
+  /// No description provided for @profilePublicViewLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Public view'**
+  String get profilePublicViewLabel;
+
+  /// No description provided for @profilePublicViewNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'This is what others see.'**
+  String get profilePublicViewNotice;
+
+  /// No description provided for @profileExitPublicViewLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit preview'**
+  String get profileExitPublicViewLabel;
+
+  /// No description provided for @profileAddCoverLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a cover'**
+  String get profileAddCoverLabel;
+
+  /// No description provided for @profileFiguresLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Figures'**
+  String get profileFiguresLabel;
+
+  /// No description provided for @profileCollectionKindLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Collection · {count, plural, =1{1 work} other{{count} works}}'**
+  String profileCollectionKindLine(int count);
 
   /// No description provided for @commonUnknown.
   ///
@@ -18552,7 +17802,7 @@ abstract class AppLocalizations {
   /// No description provided for @postDetailRepostThoughtsHint.
   ///
   /// In en, this message translates to:
-  /// **'Add your thoughts (optional)…'**
+  /// **'Add your thoughts (optional)'**
   String get postDetailRepostThoughtsHint;
 
   /// No description provided for @postDetailRepostingLabel.
@@ -18615,12 +17865,6 @@ abstract class AppLocalizations {
   /// **'Could not load comments.'**
   String get communityCommentsLoadFailed;
 
-  /// No description provided for @communityCommentsRefreshFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not refresh comments.'**
-  String get communityCommentsRefreshFailed;
-
   /// No description provided for @communityGroupMembershipUpdateFailedToast.
   ///
   /// In en, this message translates to:
@@ -18660,7 +17904,7 @@ abstract class AppLocalizations {
   /// No description provided for @communityLocationUnableToDetermineToast.
   ///
   /// In en, this message translates to:
-  /// **'Unable to determine your location.'**
+  /// **'Unable to determine your location. Turn on location and try again.'**
   String get communityLocationUnableToDetermineToast;
 
   /// No description provided for @communityLocationUnableToAccessToast.
@@ -18734,6 +17978,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Follow artists, institutions, and groups to see updates here.'**
   String get communityFeedEmptyDescription;
+
+  /// No description provided for @communityUpdatesSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to see your updates.'**
+  String get communityUpdatesSignIn;
 
   /// No description provided for @communityDiscoverEmptyTitle.
   ///
@@ -19119,6 +18369,24 @@ abstract class AppLocalizations {
   /// **'Compose'**
   String get communityComposerTitle;
 
+  /// No description provided for @communityComposerTextLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Your post'**
+  String get communityComposerTextLabel;
+
+  /// No description provided for @communityComposerPageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Post'**
+  String get communityComposerPageTitle;
+
+  /// No description provided for @communityComposerSendFailedInline.
+  ///
+  /// In en, this message translates to:
+  /// **'Post could not be sent. Your draft is still here.'**
+  String get communityComposerSendFailedInline;
+
   /// No description provided for @communityComposerTextHint.
   ///
   /// In en, this message translates to:
@@ -19170,7 +18438,7 @@ abstract class AppLocalizations {
   /// No description provided for @communityComposerTargetGroupLabel.
   ///
   /// In en, this message translates to:
-  /// **'Target group'**
+  /// **'Post in a group'**
   String get communityComposerTargetGroupLabel;
 
   /// No description provided for @communityComposerGroupOptionalHelper.
@@ -19316,6 +18584,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Question'**
   String get communityComposerCategoryQuestionLabel;
+
+  /// No description provided for @communityComposerKindLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Kind'**
+  String get communityComposerKindLabel;
 
   /// No description provided for @communityComposerCategoryQuestionDescription.
   ///
@@ -19512,13 +18786,13 @@ abstract class AppLocalizations {
   /// 0.8.2 community media
   ///
   /// In en, this message translates to:
-  /// **'Add photos'**
+  /// **'Photos'**
   String get communityComposerMediaAddPhotos;
 
   /// 0.8.2 community media
   ///
   /// In en, this message translates to:
-  /// **'Add video'**
+  /// **'Video'**
   String get communityComposerMediaAddVideo;
 
   /// No description provided for @communityComposerMediaLimitReached.
@@ -19920,68 +19194,8 @@ abstract class AppLocalizations {
   /// No description provided for @downloadAppCouldNotOpenStoreToast.
   ///
   /// In en, this message translates to:
-  /// **'Could not open the store. Please visit: {url}'**
+  /// **'Could not open the page. Please visit: {url}'**
   String downloadAppCouldNotOpenStoreToast(Object url);
-
-  /// No description provided for @downloadAppDefaultFeatureName.
-  ///
-  /// In en, this message translates to:
-  /// **'AR Features'**
-  String get downloadAppDefaultFeatureName;
-
-  /// No description provided for @downloadAppExperienceInArTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Experience {featureName} in AR'**
-  String downloadAppExperienceInArTitle(Object featureName);
-
-  /// No description provided for @downloadAppDefaultDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Mobile AR pilots are in development.'**
-  String get downloadAppDefaultDescription;
-
-  /// No description provided for @downloadAppFeatureViewInAr.
-  ///
-  /// In en, this message translates to:
-  /// **'Preview AR layers when available'**
-  String get downloadAppFeatureViewInAr;
-
-  /// No description provided for @downloadAppFeatureScanArtworks.
-  ///
-  /// In en, this message translates to:
-  /// **'Scan artworks'**
-  String get downloadAppFeatureScanArtworks;
-
-  /// No description provided for @downloadAppFeatureInteractive3d.
-  ///
-  /// In en, this message translates to:
-  /// **'Interactive 3D models'**
-  String get downloadAppFeatureInteractive3d;
-
-  /// No description provided for @downloadAppFeatureLocationDiscovery.
-  ///
-  /// In en, this message translates to:
-  /// **'Location-based discovery'**
-  String get downloadAppFeatureLocationDiscovery;
-
-  /// No description provided for @downloadAppDownloadForLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Download for:'**
-  String get downloadAppDownloadForLabel;
-
-  /// No description provided for @downloadAppScanQrTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Scan QR code'**
-  String get downloadAppScanQrTitle;
-
-  /// No description provided for @downloadAppScanQrSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Open this page on your phone to download the app.'**
-  String get downloadAppScanQrSubtitle;
 
   /// No description provided for @downloadAppContinueBrowsingButton.
   ///
@@ -20028,7 +19242,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeQuickActionsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Start Here'**
+  /// **'Start here'**
   String get homeQuickActionsTitle;
 
   /// No description provided for @homeRecentlyUsedLabel.
@@ -20235,12 +19449,6 @@ abstract class AppLocalizations {
   /// **'Discover local art, follow artists, and contribute to the community archive.'**
   String get homeNoRecentActivityDescription;
 
-  /// No description provided for @homeUnableToLoadActivityTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Unable to load activity'**
-  String get homeUnableToLoadActivityTitle;
-
   /// No description provided for @homeFeaturedArtworksTitle.
   ///
   /// In en, this message translates to:
@@ -20336,6 +19544,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Explore'**
   String get commonExplore;
+
+  /// No description provided for @searchFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Search did not work.'**
+  String get searchFailed;
+
+  /// No description provided for @searchTryAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get searchTryAgain;
+
+  /// No description provided for @searchNothingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Try another word, or look around the map.'**
+  String get searchNothingHint;
+
+  /// No description provided for @searchOpenMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the map'**
+  String get searchOpenMap;
+
+  /// No description provided for @searchNothingFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing found for “{query}”.'**
+  String searchNothingFor(String query);
 
   /// No description provided for @commonNoSuggestions.
   ///
@@ -20487,29 +19725,11 @@ abstract class AppLocalizations {
   /// **'Artist'**
   String get desktopHomeCreatorFallbackName;
 
-  /// No description provided for @homeRailsUnavailableTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Home rails unavailable'**
-  String get homeRailsUnavailableTitle;
-
-  /// No description provided for @homeRailsUnavailableDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'We could not load ranked home rails right now.'**
-  String get homeRailsUnavailableDescription;
-
   /// No description provided for @homeRailsWarmingTitle.
   ///
   /// In en, this message translates to:
   /// **'Discovery rails are warming up'**
   String get homeRailsWarmingTitle;
-
-  /// No description provided for @homeRailsWarmingDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Featured artworks, artists, institutions, events, and exhibitions will appear here once ranked content is available.'**
-  String get homeRailsWarmingDescription;
 
   /// No description provided for @homeRailArtworksTitle.
   ///
@@ -20762,6 +19982,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'On-chain features available on dev-net for now'**
   String get season0OnChainNote;
+
+  /// No description provided for @mnemonicRevealPageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your words'**
+  String get mnemonicRevealPageTitle;
 
   /// No description provided for @mnemonicRevealTitle.
   ///
@@ -21435,6 +20661,306 @@ abstract class AppLocalizations {
   /// **'PIN / local lock'**
   String get securityHubPinLocalLock;
 
+  /// No description provided for @securityHubAccountSignInGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Account sign-in'**
+  String get securityHubAccountSignInGroup;
+
+  /// No description provided for @securityHubSignInLengthTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in again after'**
+  String get securityHubSignInLengthTitle;
+
+  /// No description provided for @securityHubSignInLengthDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'After this time, every device asks you to sign in again. This is not the app lock.'**
+  String get securityHubSignInLengthDescription;
+
+  /// No description provided for @securityHubSignInLengthStandard.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard'**
+  String get securityHubSignInLengthStandard;
+
+  /// No description provided for @securityHubSignInLengthStandardHint.
+  ///
+  /// In en, this message translates to:
+  /// **'7 days in the app. In a browser: 7 days without use, 30 days at most.'**
+  String get securityHubSignInLengthStandardHint;
+
+  /// No description provided for @securityHubSignInLengthStandardChangeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Switching back takes 24 hours. Until then, the 1-day limit applies.'**
+  String get securityHubSignInLengthStandardChangeHint;
+
+  /// No description provided for @securityHubSignInLength1Day.
+  ///
+  /// In en, this message translates to:
+  /// **'1 day'**
+  String get securityHubSignInLength1Day;
+
+  /// No description provided for @securityHubSignInLength1DayHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A sign-in lasts up to 24 hours.'**
+  String get securityHubSignInLength1DayHint;
+
+  /// No description provided for @securityHubSignInLengthShortenTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a 1-day sign-in?'**
+  String get securityHubSignInLengthShortenTitle;
+
+  /// No description provided for @securityHubSignInLengthShortenConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices that signed in more than a day ago, this one included, will ask you to sign in again.'**
+  String get securityHubSignInLengthShortenConfirm;
+
+  /// No description provided for @securityHubSignInEmailsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New sign-in emails'**
+  String get securityHubSignInEmailsTitle;
+
+  /// No description provided for @securityHubSignInEmailsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'We email you when your account is used on a device we haven\'t seen before.'**
+  String get securityHubSignInEmailsDescription;
+
+  /// No description provided for @securityHubSignInEmailsStopsAt.
+  ///
+  /// In en, this message translates to:
+  /// **'These emails stop on {date}.'**
+  String securityHubSignInEmailsStopsAt(String date);
+
+  /// No description provided for @securityHubSignInEmailsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Add and confirm an email to get these.'**
+  String get securityHubSignInEmailsUnavailable;
+
+  /// No description provided for @settingsActivityHistoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity history'**
+  String get settingsActivityHistoryTitle;
+
+  /// No description provided for @settingsActivityHistorySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how long we keep what you opened and the notifications you have read.'**
+  String get settingsActivityHistorySubtitle;
+
+  /// No description provided for @settingsActivityHistoryKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'Until I delete my account'**
+  String get settingsActivityHistoryKeep;
+
+  /// No description provided for @settingsActivityHistory2Years.
+  ///
+  /// In en, this message translates to:
+  /// **'2 years'**
+  String get settingsActivityHistory2Years;
+
+  /// No description provided for @settingsActivityHistory1Year.
+  ///
+  /// In en, this message translates to:
+  /// **'1 year'**
+  String get settingsActivityHistory1Year;
+
+  /// No description provided for @settingsActivityHistory6Months.
+  ///
+  /// In en, this message translates to:
+  /// **'6 months'**
+  String get settingsActivityHistory6Months;
+
+  /// No description provided for @settingsActivityHistory3Months.
+  ///
+  /// In en, this message translates to:
+  /// **'3 months'**
+  String get settingsActivityHistory3Months;
+
+  /// No description provided for @settingsActivityHistoryCovers.
+  ///
+  /// In en, this message translates to:
+  /// **'We remove the artworks and posts you opened and the notifications you have read. We disconnect activity records from your account. On our server and on this device.'**
+  String get settingsActivityHistoryCovers;
+
+  /// No description provided for @settingsActivityHistoryNotCovers.
+  ///
+  /// In en, this message translates to:
+  /// **'This does not touch what you published, messages, your discoveries and saved items, unread and moderation notices, or the records we keep to protect accounts.'**
+  String get settingsActivityHistoryNotCovers;
+
+  /// No description provided for @settingsActivityHistoryCountsNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The numbers on your profile stay the same.'**
+  String get settingsActivityHistoryCountsNote;
+
+  /// No description provided for @settingsActivityHistoryBackups.
+  ///
+  /// In en, this message translates to:
+  /// **'Copies in our backups disappear when those backups are replaced.'**
+  String get settingsActivityHistoryBackups;
+
+  /// No description provided for @settingsActivityHistoryDelayNote.
+  ///
+  /// In en, this message translates to:
+  /// **'A shorter time starts after 24 hours, so you can still change your mind.'**
+  String get settingsActivityHistoryDelayNote;
+
+  /// No description provided for @settingsActivityHistoryMailNote.
+  ///
+  /// In en, this message translates to:
+  /// **'We email you when you choose one.'**
+  String get settingsActivityHistoryMailNote;
+
+  /// No description provided for @settingsActivityHistoryStartsAt.
+  ///
+  /// In en, this message translates to:
+  /// **'From {date} we remove older activity.'**
+  String settingsActivityHistoryStartsAt(String date);
+
+  /// No description provided for @settingsActivityHistoryConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove activity older than {period, select, m3{3 months} m6{6 months} y1{1 year} other{2 years}}?'**
+  String settingsActivityHistoryConfirmTitle(String period);
+
+  /// No description provided for @settingsActivityHistoryConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This can\'t be undone.'**
+  String get settingsActivityHistoryConfirmBody;
+
+  /// No description provided for @settingsActivityHistoryLastCleaned.
+  ///
+  /// In en, this message translates to:
+  /// **'Last cleaned {date}'**
+  String settingsActivityHistoryLastCleaned(String date);
+
+  /// No description provided for @settingsActivityHistoryTooMany.
+  ///
+  /// In en, this message translates to:
+  /// **'You changed this several times. Try again in an hour.'**
+  String get settingsActivityHistoryTooMany;
+
+  /// No description provided for @viewHistoryClearOnDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear history on this device'**
+  String get viewHistoryClearOnDevice;
+
+  /// No description provided for @viewHistoryClearOnDeviceConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the history on this device?'**
+  String get viewHistoryClearOnDeviceConfirmTitle;
+
+  /// No description provided for @settingsActivityHistoryConfirmDelayBody.
+  ///
+  /// In en, this message translates to:
+  /// **'It starts in 24 hours. Until then you can change your mind; after that it cannot be undone.'**
+  String get settingsActivityHistoryConfirmDelayBody;
+
+  /// No description provided for @settingsActivityHistoryConfirmAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove older'**
+  String get settingsActivityHistoryConfirmAction;
+
+  /// No description provided for @settingsActivityHistoryGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Your history'**
+  String get settingsActivityHistoryGroup;
+
+  /// No description provided for @securityHubSignInLengthPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard starts on {date}. Until then the 1-day limit applies.'**
+  String securityHubSignInLengthPending(Object date);
+
+  /// No description provided for @securityHubAccountSecurityLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load sign-in security settings.'**
+  String get securityHubAccountSecurityLoadFailed;
+
+  /// No description provided for @securityHubAccountSecurityChangeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update sign-in settings. The last confirmed setting is shown.'**
+  String get securityHubAccountSecurityChangeFailed;
+
+  /// No description provided for @securityHubSignOutEverywhereAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out everywhere'**
+  String get securityHubSignOutEverywhereAction;
+
+  /// No description provided for @securityHubSignOutEverywhereConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out on every device?'**
+  String get securityHubSignOutEverywhereConfirmTitle;
+
+  /// No description provided for @securityHubSignOutEverywhereConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'We sign you out here and on every other phone, computer and browser. You can sign in again right away.'**
+  String get securityHubSignOutEverywhereConfirmBody;
+
+  /// No description provided for @securityHubSignOutEverywherePasskeysNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Your passkeys stay. Remove any you don\'t recognise.'**
+  String get securityHubSignOutEverywherePasskeysNote;
+
+  /// No description provided for @securityHubSignOutEverywherePasskeysUnknownNote.
+  ///
+  /// In en, this message translates to:
+  /// **'If you have passkeys, they stay. Remove any you don\'t recognise.'**
+  String get securityHubSignOutEverywherePasskeysUnknownNote;
+
+  /// No description provided for @securityHubSignOutEverywhereFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not sign out everywhere. This device is still signed in.'**
+  String get securityHubSignOutEverywhereFailed;
+
+  /// No description provided for @securityHubSigningOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing out'**
+  String get securityHubSigningOut;
+
+  /// No description provided for @securityHubSignedOutHereUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed out on this device. We could not confirm the other devices.'**
+  String get securityHubSignedOutHereUnconfirmed;
+
+  /// No description provided for @securityHubSignOutEverywherePasskeysNoteElsewhere.
+  ///
+  /// In en, this message translates to:
+  /// **'Your passkeys stay. Remove any you don\'t recognise at app.kubus.site, in a browser that supports passkeys.'**
+  String get securityHubSignOutEverywherePasskeysNoteElsewhere;
+
+  /// No description provided for @securityHubSignOutEverywherePasskeysUnknownNoteElsewhere.
+  ///
+  /// In en, this message translates to:
+  /// **'If you have passkeys, they stay. Remove any you don\'t recognise at app.kubus.site, in a browser that supports passkeys.'**
+  String get securityHubSignOutEverywherePasskeysUnknownNoteElsewhere;
+
   /// No description provided for @securityHubAccountSignInPasskey.
   ///
   /// In en, this message translates to:
@@ -21500,6 +21026,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Browser prompt cancelled or timed out.'**
   String get securityHubBrowserPromptCancelledOrTimedOut;
+
+  /// No description provided for @securityHubPasskeyOriginNotAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'This app address is not allowed for passkeys. Open the official app and try again.'**
+  String get securityHubPasskeyOriginNotAllowed;
+
+  /// No description provided for @securityHubPasskeySetupIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Passkey setup details are incomplete. Try again.'**
+  String get securityHubPasskeySetupIncomplete;
+
+  /// No description provided for @securityHubPasskeyRequestExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'The passkey request expired. Start again.'**
+  String get securityHubPasskeyRequestExpired;
+
+  /// No description provided for @securityHubPasskeyCredentialNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'This passkey is no longer registered for the account.'**
+  String get securityHubPasskeyCredentialNotFound;
+
+  /// No description provided for @securityHubPasskeyVerificationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The passkey could not be verified. Try again.'**
+  String get securityHubPasskeyVerificationFailed;
+
+  /// No description provided for @securityHubPasskeyTemporarilyUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Passkey service is temporarily unavailable. Try again shortly.'**
+  String get securityHubPasskeyTemporarilyUnavailable;
 
   /// No description provided for @securityHubStatusSecured.
   ///
@@ -21804,14 +21366,26 @@ abstract class AppLocalizations {
   /// No description provided for @securityHubAccountSignInDescription.
   ///
   /// In en, this message translates to:
-  /// **'Used to sign into art.kubus without email, Google, or wallet signature.'**
+  /// **'Use it to sign in without email, Google, or a wallet signature.'**
   String get securityHubAccountSignInDescription;
+
+  /// No description provided for @securityHubAccountSignInStoreDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Use it to sign in without email or Google.'**
+  String get securityHubAccountSignInStoreDescription;
 
   /// No description provided for @securityHubPinDescription.
   ///
   /// In en, this message translates to:
   /// **'Protects sensitive account and wallet actions on this device.'**
   String get securityHubPinDescription;
+
+  /// No description provided for @securityHubPinStoreDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Protects sensitive account actions on this device.'**
+  String get securityHubPinStoreDescription;
 
   /// No description provided for @securityHubCreateBackupDescription.
   ///
@@ -21986,6 +21560,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No encrypted recovery material'**
   String get securityHubNoEncryptedRecoveryMaterial;
+
+  /// No description provided for @securityHubWalletRecoveryPasskeyUnfinished.
+  ///
+  /// In en, this message translates to:
+  /// **'This passkey was not finished and cannot open the backup.'**
+  String get securityHubWalletRecoveryPasskeyUnfinished;
 
   /// No description provided for @securityHubSignInRecoverySeparate.
   ///
@@ -22173,6 +21753,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The imported recovery phrase must match your account wallet.'**
   String get walletRecoveryPhraseMustMatchDescription;
+
+  /// No description provided for @walletRecoveryPhraseOtherWalletDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'This recovery phrase belongs to a different wallet.'**
+  String get walletRecoveryPhraseOtherWalletDescription;
 
   /// No description provided for @walletRecoveryPhraseLabel.
   ///
@@ -22513,7 +22099,7 @@ abstract class AppLocalizations {
   /// No description provided for @walletSwapSubmittedToastWithSignature.
   ///
   /// In en, this message translates to:
-  /// **'Swap submitted: {fromToken} ? {toToken}. Tx: {signature}'**
+  /// **'Swap submitted: {fromToken} → {toToken}. Tx: {signature}'**
   String walletSwapSubmittedToastWithSignature(
       Object fromToken, Object toToken, Object signature);
 
@@ -22688,7 +22274,7 @@ abstract class AppLocalizations {
   /// No description provided for @manageMarkersTitle.
   ///
   /// In en, this message translates to:
-  /// **'Manage markers'**
+  /// **'Markers'**
   String get manageMarkersTitle;
 
   /// No description provided for @manageMarkersCardSubtitle.
@@ -22708,6 +22294,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Search markers'**
   String get manageMarkersSearchHint;
+
+  /// No description provided for @manageMarkersDrawingOnMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Drawing on the map'**
+  String get manageMarkersDrawingOnMap;
+
+  /// No description provided for @manageMarkersNotLinked.
+  ///
+  /// In en, this message translates to:
+  /// **'Not linked. Choose one.'**
+  String get manageMarkersNotLinked;
+
+  /// No description provided for @manageMarkersDrawingNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Drawing {number}'**
+  String manageMarkersDrawingNumber(int number);
 
   /// No description provided for @manageMarkersRefreshTooltip.
   ///
@@ -22742,7 +22346,7 @@ abstract class AppLocalizations {
   /// No description provided for @manageMarkersEmptySubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Create your first marker to place an AR experience on the map.'**
+  /// **'Put a work, a place or an event on the map.'**
   String get manageMarkersEmptySubtitle;
 
   /// No description provided for @manageMarkersSelectTitle.
@@ -22889,11 +22493,47 @@ abstract class AppLocalizations {
   /// **'No results'**
   String get manageMarkersSearchNoResults;
 
-  /// No description provided for @manageMarkersPickSubjectTitle.
+  /// No description provided for @manageMarkersPickArtworkSentence.
   ///
   /// In en, this message translates to:
-  /// **'Pick {subjectType}'**
-  String manageMarkersPickSubjectTitle(Object subjectType);
+  /// **'Choose an artwork.'**
+  String get manageMarkersPickArtworkSentence;
+
+  /// No description provided for @manageMarkersPickStreetArtSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a street artwork.'**
+  String get manageMarkersPickStreetArtSentence;
+
+  /// No description provided for @manageMarkersPickExhibitionSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an exhibition.'**
+  String get manageMarkersPickExhibitionSentence;
+
+  /// No description provided for @manageMarkersPickInstitutionSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an institution.'**
+  String get manageMarkersPickInstitutionSentence;
+
+  /// No description provided for @manageMarkersPickEventSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an event.'**
+  String get manageMarkersPickEventSentence;
+
+  /// No description provided for @manageMarkersPickGroupSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a group.'**
+  String get manageMarkersPickGroupSentence;
+
+  /// No description provided for @manageMarkersPickMiscSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose another place.'**
+  String get manageMarkersPickMiscSentence;
 
   /// No description provided for @manageMarkersSearchSubjectsHint.
   ///
@@ -22948,6 +22588,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Comment added successfully!'**
   String get artworkCommentAddedToast;
+
+  /// No description provided for @profilePostsEmptySentence.
+  ///
+  /// In en, this message translates to:
+  /// **'No posts yet.'**
+  String get profilePostsEmptySentence;
 
   /// No description provided for @profileFieldOfWorkLabel.
   ///
@@ -23024,7 +22670,7 @@ abstract class AppLocalizations {
   /// No description provided for @communitySubjectSelectPrompt.
   ///
   /// In en, this message translates to:
-  /// **'Choose what this post references'**
+  /// **'Link a subject'**
   String get communitySubjectSelectPrompt;
 
   /// No description provided for @communitySubjectRemoveTooltip.
@@ -23039,12 +22685,6 @@ abstract class AppLocalizations {
   /// **'No subject'**
   String get communitySubjectNoneLabel;
 
-  /// No description provided for @communitySubjectPickerTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Select subject'**
-  String get communitySubjectPickerTitle;
-
   /// No description provided for @communitySubjectPickerSearchHint.
   ///
   /// In en, this message translates to:
@@ -23056,12 +22696,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Start typing to search institutions'**
   String get communitySubjectPickerSearchPrompt;
-
-  /// No description provided for @communitySubjectPickerLoadFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Unable to load subjects.'**
-  String get communitySubjectPickerLoadFailed;
 
   /// No description provided for @communitySubjectPickerEmptyArtwork.
   ///
@@ -23096,7 +22730,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportSectionSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Help us keep building art.kubus - every donation helps.'**
+  /// **'Help us keep building art.kubus. Every donation helps.'**
   String get supportSectionSubtitle;
 
   /// No description provided for @supportSectionMoreInfo.
@@ -23342,7 +22976,7 @@ abstract class AppLocalizations {
   /// No description provided for @navigationScreenAchievements.
   ///
   /// In en, this message translates to:
-  /// **'Achievements'**
+  /// **'Badges'**
   String get navigationScreenAchievements;
 
   /// No description provided for @navigationScreenDaoHub.
@@ -23423,12 +23057,6 @@ abstract class AppLocalizations {
   /// **'New message from {senderName}'**
   String notificationDirectMessageTitle(String senderName);
 
-  /// No description provided for @notificationDirectMessageFallbackSender.
-  ///
-  /// In en, this message translates to:
-  /// **'Someone'**
-  String get notificationDirectMessageFallbackSender;
-
   /// No description provided for @notificationDirectMessageEmptyBody.
   ///
   /// In en, this message translates to:
@@ -23471,12 +23099,6 @@ abstract class AppLocalizations {
   /// **'Digital Editions'**
   String get labsMarketplaceSemanticLabel;
 
-  /// No description provided for @daoHubHeaderSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Experimental decision-making for artists, institutions, and cultural participation'**
-  String get daoHubHeaderSubtitle;
-
   /// No description provided for @daoHubInfoDialogTitle.
   ///
   /// In en, this message translates to:
@@ -23495,41 +23117,11 @@ abstract class AppLocalizations {
   /// **'Proposals'**
   String get daoHubTabActiveProposals;
 
-  /// No description provided for @daoHubTabVotingHistory.
-  ///
-  /// In en, this message translates to:
-  /// **'Voting history'**
-  String get daoHubTabVotingHistory;
-
-  /// No description provided for @daoHubTabCreateProposal.
-  ///
-  /// In en, this message translates to:
-  /// **'Create'**
-  String get daoHubTabCreateProposal;
-
   /// No description provided for @daoHubTabTreasury.
   ///
   /// In en, this message translates to:
   /// **'Treasury'**
   String get daoHubTabTreasury;
-
-  /// No description provided for @daoHubTabDelegation.
-  ///
-  /// In en, this message translates to:
-  /// **'Delegation'**
-  String get daoHubTabDelegation;
-
-  /// No description provided for @daoCreateProposalTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Create new proposal'**
-  String get daoCreateProposalTitle;
-
-  /// No description provided for @daoCreateProposalSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Submit a proposal for governance review'**
-  String get daoCreateProposalSubtitle;
 
   /// No description provided for @daoCreateProposalFieldTitleLabel.
   ///
@@ -23566,78 +23158,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Submit proposal'**
   String get daoCreateProposalSubmitButtonLabel;
-
-  /// No description provided for @daoProposalCategoryPlatformUpdate.
-  ///
-  /// In en, this message translates to:
-  /// **'Platform update'**
-  String get daoProposalCategoryPlatformUpdate;
-
-  /// No description provided for @daoProposalCategoryNewFeature.
-  ///
-  /// In en, this message translates to:
-  /// **'New feature'**
-  String get daoProposalCategoryNewFeature;
-
-  /// No description provided for @daoProposalCategoryPolicyChange.
-  ///
-  /// In en, this message translates to:
-  /// **'Policy change'**
-  String get daoProposalCategoryPolicyChange;
-
-  /// No description provided for @daoProposalCategoryTreasuryAllocation.
-  ///
-  /// In en, this message translates to:
-  /// **'Treasury allocation'**
-  String get daoProposalCategoryTreasuryAllocation;
-
-  /// No description provided for @daoProposalCategoryCommunityInitiative.
-  ///
-  /// In en, this message translates to:
-  /// **'Community initiative'**
-  String get daoProposalCategoryCommunityInitiative;
-
-  /// No description provided for @daoProposalCategoryTechnicalImprovement.
-  ///
-  /// In en, this message translates to:
-  /// **'Technical improvement'**
-  String get daoProposalCategoryTechnicalImprovement;
-
-  /// No description provided for @daoVoteResultPassed.
-  ///
-  /// In en, this message translates to:
-  /// **'Passed'**
-  String get daoVoteResultPassed;
-
-  /// No description provided for @daoVoteResultFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Not passed'**
-  String get daoVoteResultFailed;
-
-  /// No description provided for @daoVotingHistoryInfoDateLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Date'**
-  String get daoVotingHistoryInfoDateLabel;
-
-  /// No description provided for @daoVotingHistoryInfoYourVoteLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Your vote'**
-  String get daoVotingHistoryInfoYourVoteLabel;
-
-  /// No description provided for @daoVotingHistoryInfoParticipationLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Participation'**
-  String get daoVotingHistoryInfoParticipationLabel;
-
-  /// No description provided for @daoVotingHistoryInfoYourVotingPowerLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Your voting power'**
-  String get daoVotingHistoryInfoYourVotingPowerLabel;
 
   /// No description provided for @desktopGovernanceSidebarOverviewTitle.
   ///
@@ -23741,17 +23261,11 @@ abstract class AppLocalizations {
   /// **'Recommended size: {size}'**
   String profileEditCoverImageRecommendedSize(String size);
 
-  /// No description provided for @profileEditAvatarClickToChange.
+  /// No description provided for @profileChangePictureLabel.
   ///
   /// In en, this message translates to:
-  /// **'Click to change avatar'**
-  String get profileEditAvatarClickToChange;
-
-  /// No description provided for @profileEditAvatarTapToChange.
-  ///
-  /// In en, this message translates to:
-  /// **'Tap to change avatar'**
-  String get profileEditAvatarTapToChange;
+  /// **'Change picture'**
+  String get profileChangePictureLabel;
 
   /// No description provided for @profileEditProfilePictureTitle.
   ///
@@ -23876,8 +23390,14 @@ abstract class AppLocalizations {
   /// No description provided for @profileEditSocialHandleHint.
   ///
   /// In en, this message translates to:
-  /// **'@username'**
+  /// **'name'**
   String get profileEditSocialHandleHint;
+
+  /// No description provided for @profileEditStillSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Still saving. Wait a moment.'**
+  String get profileEditStillSaving;
 
   /// No description provided for @profileEditSocialTwitterLabel.
   ///
@@ -23900,7 +23420,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileEditSocialWebsiteHint.
   ///
   /// In en, this message translates to:
-  /// **'example.com or https://example.com'**
+  /// **'example.com'**
   String get profileEditSocialWebsiteHint;
 
   /// No description provided for @profileEditSocialUrlInvalidError.
@@ -23924,7 +23444,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileEditArtistSpecialtiesHint.
   ///
   /// In en, this message translates to:
-  /// **'e.g., Digital Art, Sculpture, Photography'**
+  /// **'e.g. sculpture'**
   String get profileEditArtistSpecialtiesHint;
 
   /// No description provided for @profileEditArtistSpecialtiesHelper.
@@ -23942,7 +23462,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileEditArtistYearsActiveHint.
   ///
   /// In en, this message translates to:
-  /// **'How many years have you been creating art?'**
+  /// **'e.g. 8'**
   String get profileEditArtistYearsActiveHint;
 
   /// No description provided for @profileEditArtistYearsActiveInvalidError.
@@ -23990,7 +23510,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileEditPrivacyVisibilitySubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Control who can see your content'**
+  /// **'Choose who sees what you share'**
   String get profileEditPrivacyVisibilitySubtitle;
 
   /// No description provided for @profileEditInstitutionAboutTitle.
@@ -24026,20 +23546,38 @@ abstract class AppLocalizations {
   /// No description provided for @profileEditVerifiedArtistSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Your artist status is verified through governance review'**
+  /// **'The DAO confirms your artist status'**
   String get profileEditVerifiedArtistSubtitle;
 
   /// No description provided for @profileEditVerifiedInstitutionSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Your institution status is verified through governance review'**
+  /// **'The DAO confirms your institution status'**
   String get profileEditVerifiedInstitutionSubtitle;
+
+  /// No description provided for @profileEditVerifiedArtistReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Your artist status is confirmed after a review.'**
+  String get profileEditVerifiedArtistReview;
+
+  /// No description provided for @profileEditVerifiedInstitutionReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Your institution status is confirmed after a review.'**
+  String get profileEditVerifiedInstitutionReview;
 
   /// No description provided for @profileEditProfileUpdatedToast.
   ///
   /// In en, this message translates to:
   /// **'Profile updated successfully!'**
   String get profileEditProfileUpdatedToast;
+
+  /// No description provided for @profileEditPrivacySaveFailedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Your profile was saved, but the privacy setting was not. Try again in Settings.'**
+  String get profileEditPrivacySaveFailedToast;
 
   /// No description provided for @profileEditErrorToast.
   ///
@@ -24254,7 +23792,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopCommunitySortHybrid.
   ///
   /// In en, this message translates to:
-  /// **'Hybrid'**
+  /// **'Mixed'**
   String get desktopCommunitySortHybrid;
 
   /// No description provided for @desktopCommunityShow.
@@ -24404,8 +23942,14 @@ abstract class AppLocalizations {
   /// No description provided for @desktopCommunityEmptyFollowingBody.
   ///
   /// In en, this message translates to:
-  /// **'Follow artists and creators to see their updates here.'**
+  /// **'Posts by people you follow appear here.'**
   String get desktopCommunityEmptyFollowingBody;
+
+  /// No description provided for @communityFeedMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Show older posts'**
+  String get communityFeedMore;
 
   /// No description provided for @desktopCommunityLoadingNearbyArtLabel.
   ///
@@ -24641,36 +24185,6 @@ abstract class AppLocalizations {
   /// **'Your voting power'**
   String get daoHubStatYourVotingPowerLabel;
 
-  /// No description provided for @daoHubStatActiveProposalsLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Active proposals'**
-  String get daoHubStatActiveProposalsLabel;
-
-  /// No description provided for @daoHubStatTotalDelegatesLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Total delegates'**
-  String get daoHubStatTotalDelegatesLabel;
-
-  /// No description provided for @daoDelegationCurrentStatusTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Your delegation status'**
-  String get daoDelegationCurrentStatusTitle;
-
-  /// No description provided for @daoDelegationDelegatorsLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Delegators'**
-  String get daoDelegationDelegatorsLabel;
-
-  /// No description provided for @daoDelegationSelfLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Self'**
-  String get daoDelegationSelfLabel;
-
   /// No description provided for @commonDialogSemanticLabel.
   ///
   /// In en, this message translates to:
@@ -24836,7 +24350,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopCommunityGroupsSearchHint.
   ///
   /// In en, this message translates to:
-  /// **'Search groups...'**
+  /// **'Search community groups'**
   String get desktopCommunityGroupsSearchHint;
 
   /// No description provided for @desktopCommunityGroupMembersLabel.
@@ -24869,12 +24383,6 @@ abstract class AppLocalizations {
   /// **'Search users...'**
   String get desktopCommunitySearchUsersHint;
 
-  /// No description provided for @desktopCommunitySearchUsersToMessageHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Search for users to message'**
-  String get desktopCommunitySearchUsersToMessageHint;
-
   /// No description provided for @desktopCommunityNewMessageTitle.
   ///
   /// In en, this message translates to:
@@ -24892,12 +24400,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No messages yet'**
   String get desktopCommunityMessagesEmptyTitle;
-
-  /// No description provided for @desktopCommunityMessagesEmptySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Start a conversation with an artist'**
-  String get desktopCommunityMessagesEmptySubtitle;
 
   /// No description provided for @desktopCommunityMessagesNoMatchesTitle.
   ///
@@ -25040,7 +24542,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopCommunityArAttachmentsBody.
   ///
   /// In en, this message translates to:
-  /// **'Attach AR assets from your mobile device to ensure ARCore/ARKit compatibility. You can still tag this post and continue editing here.'**
+  /// **'Attach AR assets from a phone or tablet. You can still tag this post and continue editing here.'**
   String get desktopCommunityArAttachmentsBody;
 
   /// No description provided for @desktopCommunityDownloadAppTitle.
@@ -25310,7 +24812,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileNoPostsYetDescription.
   ///
   /// In en, this message translates to:
-  /// **'Share your perspective with the community to see it here.'**
+  /// **'No posts yet.'**
   String get profileNoPostsYetDescription;
 
   /// No description provided for @profileUpcomingEventsTitle.
@@ -25346,7 +24848,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileInstitutionHighlightsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Promote upcoming programs and featured collections.'**
+  /// **'Show upcoming events and chosen collections.'**
   String get profileInstitutionHighlightsSubtitle;
 
   /// No description provided for @profileInstitutionEventsEmptyLabel.
@@ -25397,12 +24899,6 @@ abstract class AppLocalizations {
   /// **'TBA'**
   String get profileEventLocationTba;
 
-  /// No description provided for @profileAchievementsEmptyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No achievements yet'**
-  String get profileAchievementsEmptyTitle;
-
   /// No description provided for @profilePerformanceSectionTitle.
   ///
   /// In en, this message translates to:
@@ -25448,8 +24944,14 @@ abstract class AppLocalizations {
   /// No description provided for @savedItemsSummarySubtitleEmpty.
   ///
   /// In en, this message translates to:
-  /// **'Save artworks, institutions and other items to find them here later.'**
+  /// **'Nothing saved yet.'**
   String get savedItemsSummarySubtitleEmpty;
+
+  /// No description provided for @savedKiwiLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Kiwi is keeping the place warm.'**
+  String get savedKiwiLine;
 
   /// No description provided for @savedItemsEmptyLibraryTitle.
   ///
@@ -25529,6 +25031,18 @@ abstract class AppLocalizations {
   /// **'Removed from saved items'**
   String get savedItemsRemovedToast;
 
+  /// No description provided for @savedItemsGone.
+  ///
+  /// In en, this message translates to:
+  /// **'No longer available.'**
+  String get savedItemsGone;
+
+  /// No description provided for @savedMarkersHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Markers'**
+  String get savedMarkersHeading;
+
   /// No description provided for @savedItemsSavedAtLabel.
   ///
   /// In en, this message translates to:
@@ -25550,7 +25064,7 @@ abstract class AppLocalizations {
   /// No description provided for @savedItemsEmptySectionDescription.
   ///
   /// In en, this message translates to:
-  /// **'Bookmark {itemType} to keep it here.'**
+  /// **'Save {itemType} to keep them here.'**
   String savedItemsEmptySectionDescription(Object itemType);
 
   /// No description provided for @savedItemsEmptyInstitutionsTitle.
@@ -25564,18 +25078,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Save institutions to find them here later.'**
   String get savedItemsEmptyInstitutionsDescription;
-
-  /// No description provided for @savedItemsPlaceholderTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Saved item'**
-  String get savedItemsPlaceholderTitle;
-
-  /// No description provided for @savedItemsPlaceholderDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Loading details...'**
-  String get savedItemsPlaceholderDescription;
 
   /// No description provided for @profileMenuViewHistoryTitle.
   ///
@@ -25727,101 +25229,23 @@ abstract class AppLocalizations {
   /// **'Sign in to post.'**
   String get groupFeedSignInToPostLabel;
 
+  /// No description provided for @communityOfflinePosting.
+  ///
+  /// In en, this message translates to:
+  /// **'You are offline. Your post stays here.'**
+  String get communityOfflinePosting;
+
   /// No description provided for @groupFeedJoinToPostLabel.
   ///
   /// In en, this message translates to:
   /// **'Join this group to post.'**
   String get groupFeedJoinToPostLabel;
 
-  /// No description provided for @analyticsDisabledTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Analytics disabled'**
-  String get analyticsDisabledTitle;
-
-  /// No description provided for @analyticsDisabledDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'This feature is currently turned off.'**
-  String get analyticsDisabledDescription;
-
-  /// No description provided for @analyticsNoProfileSelectedTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No profile selected'**
-  String get analyticsNoProfileSelectedTitle;
-
-  /// No description provided for @analyticsNoProfileSelectedDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Missing wallet address.'**
-  String get analyticsNoProfileSelectedDescription;
-
-  /// No description provided for @analyticsPausedTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Analytics paused'**
-  String get analyticsPausedTitle;
-
-  /// No description provided for @analyticsPausedDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Enable analytics in Settings to load charts.'**
-  String get analyticsPausedDescription;
-
-  /// No description provided for @analyticsUnableToLoadTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Unable to load'**
-  String get analyticsUnableToLoadTitle;
-
-  /// No description provided for @analyticsUnableToLoadDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Please try again later.'**
-  String get analyticsUnableToLoadDescription;
-
   /// No description provided for @analyticsNoDataYetTitle.
   ///
   /// In en, this message translates to:
   /// **'No data yet'**
   String get analyticsNoDataYetTitle;
-
-  /// No description provided for @analyticsNoDataYetDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'This chart will populate as activity happens.'**
-  String get analyticsNoDataYetDescription;
-
-  /// No description provided for @analyticsTimeframeLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Timeframe'**
-  String get analyticsTimeframeLabel;
-
-  /// No description provided for @analyticsMetricLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Metric'**
-  String get analyticsMetricLabel;
-
-  /// No description provided for @analyticsYourAnalyticsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Your analytics'**
-  String get analyticsYourAnalyticsTitle;
-
-  /// No description provided for @analyticsPublicAnalyticsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Public analytics'**
-  String get analyticsPublicAnalyticsTitle;
-
-  /// No description provided for @analyticsPostsCreatedTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Posts created'**
-  String get analyticsPostsCreatedTitle;
 
   /// No description provided for @analyticsMetricLikesReceivedLabel.
   ///
@@ -25847,65 +25271,11 @@ abstract class AppLocalizations {
   /// **'Views given'**
   String get analyticsMetricViewsGivenLabel;
 
-  /// No description provided for @analyticsTabOverview.
-  ///
-  /// In en, this message translates to:
-  /// **'Overview'**
-  String get analyticsTabOverview;
-
   /// No description provided for @analyticsTabTrends.
   ///
   /// In en, this message translates to:
   /// **'Trends'**
   String get analyticsTabTrends;
-
-  /// No description provided for @analyticsTabInsights.
-  ///
-  /// In en, this message translates to:
-  /// **'Insights'**
-  String get analyticsTabInsights;
-
-  /// No description provided for @analyticsTabCompare.
-  ///
-  /// In en, this message translates to:
-  /// **'Compare'**
-  String get analyticsTabCompare;
-
-  /// No description provided for @analyticsHomeContextLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Home'**
-  String get analyticsHomeContextLabel;
-
-  /// No description provided for @analyticsHomeSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Unified personal analytics for reach, activity, and momentum across the app.'**
-  String get analyticsHomeSubtitle;
-
-  /// No description provided for @analyticsProfileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'A single profile-focused analytics surface with public and owner-aware metrics.'**
-  String get analyticsProfileSubtitle;
-
-  /// No description provided for @analyticsCommunitySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'The same analytics system, configured around community posting and response signals.'**
-  String get analyticsCommunitySubtitle;
-
-  /// No description provided for @analyticsShowFiltersAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Show filters'**
-  String get analyticsShowFiltersAction;
-
-  /// No description provided for @analyticsHideFiltersAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Hide filters'**
-  String get analyticsHideFiltersAction;
 
   /// No description provided for @analyticsThisPeriodLabel.
   ///
@@ -25913,336 +25283,17 @@ abstract class AppLocalizations {
   /// **'This period'**
   String get analyticsThisPeriodLabel;
 
-  /// No description provided for @analyticsVsPreviousPeriod.
-  ///
-  /// In en, this message translates to:
-  /// **'vs previous {period}'**
-  String analyticsVsPreviousPeriod(Object period);
-
   /// No description provided for @analyticsChartOverTimeTitle.
   ///
   /// In en, this message translates to:
   /// **'{metric} over time'**
   String analyticsChartOverTimeTitle(Object metric);
 
-  /// No description provided for @analyticsSectionKeyMetrics.
-  ///
-  /// In en, this message translates to:
-  /// **'Key metrics'**
-  String get analyticsSectionKeyMetrics;
-
-  /// No description provided for @analyticsSectionGoalProgress.
-  ///
-  /// In en, this message translates to:
-  /// **'Goal progress'**
-  String get analyticsSectionGoalProgress;
-
-  /// No description provided for @analyticsPercentComplete.
-  ///
-  /// In en, this message translates to:
-  /// **'{percent} complete'**
-  String analyticsPercentComplete(Object percent);
-
-  /// No description provided for @analyticsTargetValue.
-  ///
-  /// In en, this message translates to:
-  /// **'Target: {value}'**
-  String analyticsTargetValue(Object value);
-
-  /// No description provided for @analyticsSectionTrendAnalysis.
-  ///
-  /// In en, this message translates to:
-  /// **'Trend analysis'**
-  String get analyticsSectionTrendAnalysis;
-
-  /// No description provided for @analyticsTrendOverall.
-  ///
-  /// In en, this message translates to:
-  /// **'Overall trend'**
-  String get analyticsTrendOverall;
-
-  /// No description provided for @analyticsTrendGrowthRate.
-  ///
-  /// In en, this message translates to:
-  /// **'Growth rate'**
-  String get analyticsTrendGrowthRate;
-
-  /// No description provided for @analyticsTrendVolatility.
-  ///
-  /// In en, this message translates to:
-  /// **'Volatility'**
-  String get analyticsTrendVolatility;
-
-  /// No description provided for @analyticsTrendMomentum.
-  ///
-  /// In en, this message translates to:
-  /// **'Momentum'**
-  String get analyticsTrendMomentum;
-
-  /// No description provided for @analyticsSectionSeasonalityPattern.
-  ///
-  /// In en, this message translates to:
-  /// **'Seasonality pattern'**
-  String get analyticsSectionSeasonalityPattern;
-
-  /// No description provided for @analyticsNotEnoughDataTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Not enough data'**
-  String get analyticsNotEnoughDataTitle;
-
-  /// No description provided for @analyticsSeasonalityEmptyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Seasonality becomes available after more activity is recorded.'**
-  String get analyticsSeasonalityEmptyDescription;
-
-  /// No description provided for @analyticsSectionGrowthProjections.
-  ///
-  /// In en, this message translates to:
-  /// **'Growth projections'**
-  String get analyticsSectionGrowthProjections;
-
-  /// No description provided for @analyticsGrowthProjectionEmptyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Projections require enough historical data in the selected range.'**
-  String get analyticsGrowthProjectionEmptyDescription;
-
   /// No description provided for @analyticsSectionInsights.
   ///
   /// In en, this message translates to:
-  /// **'Insights'**
+  /// **'What stands out'**
   String get analyticsSectionInsights;
-
-  /// No description provided for @analyticsInsightsEmptyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No insights yet'**
-  String get analyticsInsightsEmptyTitle;
-
-  /// No description provided for @analyticsInsightsEmptyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Interact with the platform to start generating analytics.'**
-  String get analyticsInsightsEmptyDescription;
-
-  /// No description provided for @analyticsSectionPerformanceBreakdown.
-  ///
-  /// In en, this message translates to:
-  /// **'Performance breakdown'**
-  String get analyticsSectionPerformanceBreakdown;
-
-  /// No description provided for @analyticsSectionRecommendations.
-  ///
-  /// In en, this message translates to:
-  /// **'Recommendations'**
-  String get analyticsSectionRecommendations;
-
-  /// No description provided for @analyticsRecommendationsEmptyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Recommendations appear once enough analytics data is available.'**
-  String get analyticsRecommendationsEmptyDescription;
-
-  /// No description provided for @analyticsSectionPeriodComparison.
-  ///
-  /// In en, this message translates to:
-  /// **'Period comparison'**
-  String get analyticsSectionPeriodComparison;
-
-  /// No description provided for @analyticsComparisonsEmptyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Comparisons require enough analytics data.'**
-  String get analyticsComparisonsEmptyDescription;
-
-  /// No description provided for @analyticsSectionPeerAnalysis.
-  ///
-  /// In en, this message translates to:
-  /// **'Peer analysis'**
-  String get analyticsSectionPeerAnalysis;
-
-  /// No description provided for @analyticsPeerAnalysisEmptyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Peer benchmarking requires aggregate platform data.'**
-  String get analyticsPeerAnalysisEmptyDescription;
-
-  /// No description provided for @analyticsSectionMarketPosition.
-  ///
-  /// In en, this message translates to:
-  /// **'Market position'**
-  String get analyticsSectionMarketPosition;
-
-  /// No description provided for @analyticsMarketPositionEmptyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Market position insights require aggregate platform data.'**
-  String get analyticsMarketPositionEmptyDescription;
-
-  /// No description provided for @analyticsTrendStable.
-  ///
-  /// In en, this message translates to:
-  /// **'Stable'**
-  String get analyticsTrendStable;
-
-  /// No description provided for @analyticsTrendUpward.
-  ///
-  /// In en, this message translates to:
-  /// **'Upward'**
-  String get analyticsTrendUpward;
-
-  /// No description provided for @analyticsTrendDownward.
-  ///
-  /// In en, this message translates to:
-  /// **'Downward'**
-  String get analyticsTrendDownward;
-
-  /// No description provided for @analyticsVolatilityLow.
-  ///
-  /// In en, this message translates to:
-  /// **'Low'**
-  String get analyticsVolatilityLow;
-
-  /// No description provided for @analyticsVolatilityMedium.
-  ///
-  /// In en, this message translates to:
-  /// **'Medium'**
-  String get analyticsVolatilityMedium;
-
-  /// No description provided for @analyticsVolatilityHigh.
-  ///
-  /// In en, this message translates to:
-  /// **'High'**
-  String get analyticsVolatilityHigh;
-
-  /// No description provided for @analyticsMomentumStrong.
-  ///
-  /// In en, this message translates to:
-  /// **'Strong'**
-  String get analyticsMomentumStrong;
-
-  /// No description provided for @analyticsMomentumWeak.
-  ///
-  /// In en, this message translates to:
-  /// **'Weak'**
-  String get analyticsMomentumWeak;
-
-  /// No description provided for @analyticsKeyMetricHourlyAverage.
-  ///
-  /// In en, this message translates to:
-  /// **'Hourly avg'**
-  String get analyticsKeyMetricHourlyAverage;
-
-  /// No description provided for @analyticsKeyMetricDailyAverage.
-  ///
-  /// In en, this message translates to:
-  /// **'Daily avg'**
-  String get analyticsKeyMetricDailyAverage;
-
-  /// No description provided for @analyticsKeyMetricPeakHour.
-  ///
-  /// In en, this message translates to:
-  /// **'Peak hour'**
-  String get analyticsKeyMetricPeakHour;
-
-  /// No description provided for @analyticsKeyMetricPeak.
-  ///
-  /// In en, this message translates to:
-  /// **'Peak'**
-  String get analyticsKeyMetricPeak;
-
-  /// No description provided for @analyticsKeyMetricConsistency.
-  ///
-  /// In en, this message translates to:
-  /// **'Consistency'**
-  String get analyticsKeyMetricConsistency;
-
-  /// No description provided for @analyticsProjectionNext7Days.
-  ///
-  /// In en, this message translates to:
-  /// **'Next 7 days'**
-  String get analyticsProjectionNext7Days;
-
-  /// No description provided for @analyticsProjectionNext30Days.
-  ///
-  /// In en, this message translates to:
-  /// **'Next 30 days'**
-  String get analyticsProjectionNext30Days;
-
-  /// No description provided for @analyticsPeakBucket.
-  ///
-  /// In en, this message translates to:
-  /// **'Peak bucket: {value}'**
-  String analyticsPeakBucket(Object value);
-
-  /// No description provided for @analyticsAveragePerBucket.
-  ///
-  /// In en, this message translates to:
-  /// **'Average {metric} per {bucket}: {value}'**
-  String analyticsAveragePerBucket(Object metric, Object bucket, Object value);
-
-  /// No description provided for @analyticsConsistencyValue.
-  ///
-  /// In en, this message translates to:
-  /// **'Consistency: {value}'**
-  String analyticsConsistencyValue(Object value);
-
-  /// No description provided for @analyticsPerformanceStability.
-  ///
-  /// In en, this message translates to:
-  /// **'Stability'**
-  String get analyticsPerformanceStability;
-
-  /// No description provided for @analyticsPerformanceGrowth.
-  ///
-  /// In en, this message translates to:
-  /// **'Growth'**
-  String get analyticsPerformanceGrowth;
-
-  /// No description provided for @analyticsPerformanceActivity.
-  ///
-  /// In en, this message translates to:
-  /// **'Activity'**
-  String get analyticsPerformanceActivity;
-
-  /// No description provided for @analyticsRecommendationImproveConsistency.
-  ///
-  /// In en, this message translates to:
-  /// **'Improve consistency'**
-  String get analyticsRecommendationImproveConsistency;
-
-  /// No description provided for @analyticsRecommendationConsistencyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Activity was recorded on {activeBuckets} of {totalBuckets} buckets.'**
-  String analyticsRecommendationConsistencyDescription(
-      Object activeBuckets, Object totalBuckets);
-
-  /// No description provided for @analyticsRecommendationReverseDecline.
-  ///
-  /// In en, this message translates to:
-  /// **'Reverse the decline'**
-  String get analyticsRecommendationReverseDecline;
-
-  /// No description provided for @analyticsRecommendationReverseDeclineDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'This period is down vs the previous period.'**
-  String get analyticsRecommendationReverseDeclineDescription;
-
-  /// No description provided for @analyticsRecommendationMaintainMomentum.
-  ///
-  /// In en, this message translates to:
-  /// **'Maintain momentum'**
-  String get analyticsRecommendationMaintainMomentum;
-
-  /// No description provided for @analyticsRecommendationMaintainMomentumDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'This period is up vs the previous period.'**
-  String get analyticsRecommendationMaintainMomentumDescription;
 
   /// No description provided for @analyticsComparisonTotal.
   ///
@@ -26253,13 +25304,13 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsComparisonAveragePerHour.
   ///
   /// In en, this message translates to:
-  /// **'Avg / hour'**
+  /// **'Average per hour'**
   String get analyticsComparisonAveragePerHour;
 
   /// No description provided for @analyticsComparisonAveragePerDay.
   ///
   /// In en, this message translates to:
-  /// **'Avg / day'**
+  /// **'Average per day'**
   String get analyticsComparisonAveragePerDay;
 
   /// No description provided for @analyticsSharePeriodValue.
@@ -26274,29 +25325,11 @@ abstract class AppLocalizations {
   /// **'Change: {change}'**
   String analyticsShareChangeValue(Object change);
 
-  /// No description provided for @analyticsShareTrendValue.
-  ///
-  /// In en, this message translates to:
-  /// **'Trend: {trend}'**
-  String analyticsShareTrendValue(Object trend);
-
   /// No description provided for @analyticsShareUnavailable.
   ///
   /// In en, this message translates to:
   /// **'Unable to share analytics on this device.'**
   String get analyticsShareUnavailable;
-
-  /// No description provided for @analyticsBucketHour.
-  ///
-  /// In en, this message translates to:
-  /// **'hour'**
-  String get analyticsBucketHour;
-
-  /// No description provided for @analyticsBucketDay.
-  ///
-  /// In en, this message translates to:
-  /// **'day'**
-  String get analyticsBucketDay;
 
   /// No description provided for @userProfileCollectionsDesktopSubtitle.
   ///
@@ -26349,7 +25382,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopProfileEventsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Events & Exhibitions'**
+  /// **'Events'**
   String get desktopProfileEventsTitle;
 
   /// No description provided for @desktopProfileEventsSubtitle.
@@ -26415,7 +25448,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopProfileRecentlyViewedTitle.
   ///
   /// In en, this message translates to:
-  /// **'Recently Viewed'**
+  /// **'Recently viewed'**
   String get desktopProfileRecentlyViewedTitle;
 
   /// No description provided for @desktopProfileRecentlyViewedSubtitle.
@@ -26433,7 +25466,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopProfileNoViewedArtworksDescription.
   ///
   /// In en, this message translates to:
-  /// **'Explore the map to discover artworks and build your viewing history.'**
+  /// **'Artworks you open are listed here.'**
   String get desktopProfileNoViewedArtworksDescription;
 
   /// No description provided for @desktopProfilePerformanceSubtitle.
@@ -26478,72 +25511,17 @@ abstract class AppLocalizations {
   /// **'Unknown artist'**
   String get commonUnknownArtist;
 
-  /// No description provided for @daoAnalyticsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'DAO Analytics'**
-  String get daoAnalyticsTitle;
-
-  /// No description provided for @daoAnalyticsProposalsByTypeTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Proposals by Type'**
-  String get daoAnalyticsProposalsByTypeTitle;
-
-  /// No description provided for @daoAnalyticsProposalsByStatusTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Proposals by Status'**
-  String get daoAnalyticsProposalsByStatusTitle;
-
-  /// No description provided for @daoAnalyticsNoProposalsYetLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'No proposals yet.'**
-  String get daoAnalyticsNoProposalsYetLabel;
-
-  /// No description provided for @daoTreasuryTotalLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Total'**
-  String get daoTreasuryTotalLabel;
-
-  /// No description provided for @daoTreasuryTotalValueLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Total Treasury Value'**
-  String get daoTreasuryTotalValueLabel;
-
   /// No description provided for @daoDelegationSelectDelegateTitle.
   ///
   /// In en, this message translates to:
   /// **'Select a Delegate'**
   String get daoDelegationSelectDelegateTitle;
 
-  /// No description provided for @daoDelegationSelectDelegateSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose a trusted community member to vote on your behalf'**
-  String get daoDelegationSelectDelegateSubtitle;
-
-  /// No description provided for @daoDelegationDelegatorsCountLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =1{1 delegator} other{{count} delegators}}'**
-  String daoDelegationDelegatorsCountLabel(num count);
-
   /// No description provided for @daoDelegationParticipationRateLabel.
   ///
   /// In en, this message translates to:
   /// **'{percent}% participation'**
   String daoDelegationParticipationRateLabel(Object percent);
-
-  /// No description provided for @daoProposalVotesSupportSummaryLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'{totalVotes} votes · {supportPct}% support'**
-  String daoProposalVotesSupportSummaryLabel(
-      Object totalVotes, Object supportPct);
 
   /// No description provided for @commonSearchHint.
   ///
@@ -27037,18 +26015,6 @@ abstract class AppLocalizations {
   /// **'Milestone recorded'**
   String get profileAchievementsProgressOnlyTitle;
 
-  /// No description provided for @profileAchievementsUnavailableTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Achievements unavailable'**
-  String get profileAchievementsUnavailableTitle;
-
-  /// No description provided for @profileAchievementsUnavailableDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Achievement details could not be loaded right now.'**
-  String get profileAchievementsUnavailableDescription;
-
   /// No description provided for @recognitionBadgePanelLoadFailed.
   ///
   /// In en, this message translates to:
@@ -27190,14 +26156,134 @@ abstract class AppLocalizations {
   /// No description provided for @eventDetailPoapAggregationHint.
   ///
   /// In en, this message translates to:
-  /// **'Claims are handled on the linked exhibition cards below.'**
+  /// **'Open the exhibition to claim its badge.'**
   String get eventDetailPoapAggregationHint;
+
+  /// No description provided for @programmeFromDay.
+  ///
+  /// In en, this message translates to:
+  /// **'From · {day}'**
+  String programmeFromDay(String day);
+
+  /// No description provided for @programmeUntilDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Until · {day}'**
+  String programmeUntilDay(String day);
+
+  /// No description provided for @programmeUntilTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Until {time}'**
+  String programmeUntilTime(String time);
+
+  /// No description provided for @programmeBadgeLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The badge could not be loaded.'**
+  String get programmeBadgeLoadFailed;
+
+  /// No description provided for @programmeLinkedExhibitionsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Linked exhibitions could not be loaded.'**
+  String get programmeLinkedExhibitionsLoadFailed;
+
+  /// No description provided for @programmeProgramLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The program could not be loaded.'**
+  String get programmeProgramLoadFailed;
+
+  /// No description provided for @programmeWorksLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Works could not be loaded.'**
+  String get programmeWorksLoadFailed;
+
+  /// No description provided for @programmeEndsDay.
+  ///
+  /// In en, this message translates to:
+  /// **'ends {day}'**
+  String programmeEndsDay(String day);
+
+  /// No description provided for @programmeEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'Ended'**
+  String get programmeEnded;
+
+  /// No description provided for @programmeMapCoordinates.
+  ///
+  /// In en, this message translates to:
+  /// **'Open coordinates on map'**
+  String get programmeMapCoordinates;
+
+  /// No description provided for @programmeConfirmNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirming records your visit.'**
+  String get programmeConfirmNote;
+
+  /// No description provided for @programmeCancelledSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled · {title}'**
+  String programmeCancelledSummary(String title);
 
   /// No description provided for @exhibitionDetailHostedBy.
   ///
   /// In en, this message translates to:
   /// **'Hosted by {name}'**
   String exhibitionDetailHostedBy(Object name);
+
+  /// No description provided for @recordFactStarts.
+  ///
+  /// In en, this message translates to:
+  /// **'Starts'**
+  String get recordFactStarts;
+
+  /// No description provided for @recordFactEnds.
+  ///
+  /// In en, this message translates to:
+  /// **'Ends'**
+  String get recordFactEnds;
+
+  /// Chapter word over a venue's coming programme.
+  ///
+  /// In en, this message translates to:
+  /// **'Soon'**
+  String get recordSoonTitle;
+
+  /// No description provided for @recordFactWhere.
+  ///
+  /// In en, this message translates to:
+  /// **'Where'**
+  String get recordFactWhere;
+
+  /// No description provided for @recordFactOpenToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Open today'**
+  String get recordFactOpenToday;
+
+  /// No description provided for @recordFactWorks.
+  ///
+  /// In en, this message translates to:
+  /// **'Works'**
+  String get recordFactWorks;
+
+  /// No description provided for @recordFactHostedBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Hosted by'**
+  String get recordFactHostedBy;
+
+  /// No description provided for @recordOpeningInvite.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite'**
+  String get recordOpeningInvite;
 
   /// No description provided for @exhibitionDetailManagementTitle.
   ///
@@ -27292,7 +26378,7 @@ abstract class AppLocalizations {
   /// No description provided for @exhibitionDetailPoapAttendanceHint.
   ///
   /// In en, this message translates to:
-  /// **'Attendance verification appears below for live events.'**
+  /// **'Confirm your visit at the venue.'**
   String get exhibitionDetailPoapAttendanceHint;
 
   /// No description provided for @exhibitionDetailPoapEligibilityClaimed.
@@ -27358,7 +26444,7 @@ abstract class AppLocalizations {
   /// No description provided for @exhibitionDetailPoapEligibilityAttendanceHint.
   ///
   /// In en, this message translates to:
-  /// **'Visit the exhibition marker to verify attendance before saving.'**
+  /// **'Confirm your visit at the venue before claiming the badge.'**
   String get exhibitionDetailPoapEligibilityAttendanceHint;
 
   /// No description provided for @exhibitionDetailPoapProofTypeMarkerAttendance.
@@ -27490,7 +26576,7 @@ abstract class AppLocalizations {
   /// No description provided for @exhibitionDetailPoapNoneConfiguredOwnerHint.
   ///
   /// In en, this message translates to:
-  /// **'No POAP badge is configured yet. Enable one in the exhibition editor.'**
+  /// **'No attendance record is set up yet. Turn one on in the exhibition editor.'**
   String get exhibitionDetailPoapNoneConfiguredOwnerHint;
 
   /// No description provided for @eventRelationTypeOpening.
@@ -27586,7 +26672,7 @@ abstract class AppLocalizations {
   /// No description provided for @eventDetailPoapTitle.
   ///
   /// In en, this message translates to:
-  /// **'Event POAP'**
+  /// **'Attendance record'**
   String get eventDetailPoapTitle;
 
   /// No description provided for @eventDetailPoapDescription.
@@ -27604,7 +26690,7 @@ abstract class AppLocalizations {
   /// No description provided for @eventDetailPoapEligibilityNotPublishedHint.
   ///
   /// In en, this message translates to:
-  /// **'The event POAP can be claimed once the event is published.'**
+  /// **'The attendance record can be saved once the event is published.'**
   String get eventDetailPoapEligibilityNotPublishedHint;
 
   /// No description provided for @eventDetailPoapScanProofRequired.
@@ -27628,37 +26714,37 @@ abstract class AppLocalizations {
   /// No description provided for @eventDetailPoapClaimFailedToast.
   ///
   /// In en, this message translates to:
-  /// **'Could not claim the event POAP. Please try again.'**
+  /// **'Could not save the attendance record. Please try again.'**
   String get eventDetailPoapClaimFailedToast;
 
   /// No description provided for @eventDetailPoapClaimSuccessToast.
   ///
   /// In en, this message translates to:
-  /// **'Event POAP claimed!'**
+  /// **'Attendance record saved.'**
   String get eventDetailPoapClaimSuccessToast;
 
   /// No description provided for @creatorPoapSectionTitle.
   ///
   /// In en, this message translates to:
-  /// **'POAP badge'**
+  /// **'Attendance badge'**
   String get creatorPoapSectionTitle;
 
   /// No description provided for @creatorPoapSectionSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Reward attendees with a proof-of-attendance badge.'**
+  /// **'Reward attendees with an attendance badge.'**
   String get creatorPoapSectionSubtitle;
 
   /// No description provided for @creatorPoapEnableTitle.
   ///
   /// In en, this message translates to:
-  /// **'Enable POAP badge'**
+  /// **'Enable attendance badge'**
   String get creatorPoapEnableTitle;
 
   /// No description provided for @creatorPoapEnableSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Visitors can claim a proof-of-attendance badge.'**
+  /// **'Visitors can claim an attendance badge.'**
   String get creatorPoapEnableSubtitle;
 
   /// No description provided for @creatorPoapTitleLabel.
@@ -27724,7 +26810,7 @@ abstract class AppLocalizations {
   /// No description provided for @creatorPoapSyncFailedWarning.
   ///
   /// In en, this message translates to:
-  /// **'Saved, but the POAP badge could not be updated. Try again from the editor.'**
+  /// **'Saved, but the attendance badge could not be updated. Try again from the editor.'**
   String get creatorPoapSyncFailedWarning;
 
   /// No description provided for @creatorRelationSyncFailedWarning.
@@ -28117,6 +27203,12 @@ abstract class AppLocalizations {
   /// **'Wallet linked to this account.'**
   String get walletSetupPhaseLinked;
 
+  /// No description provided for @walletSetupDifferentWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'A different wallet is linked to this account.'**
+  String get walletSetupDifferentWallet;
+
   /// No description provided for @walletSetupPhaseFailed.
   ///
   /// In en, this message translates to:
@@ -28186,7 +27278,7 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsMetricFollowingDescription.
   ///
   /// In en, this message translates to:
-  /// **'Profiles followed by this wallet.'**
+  /// **'Profiles this profile follows.'**
   String get analyticsMetricFollowingDescription;
 
   /// No description provided for @analyticsMetricPostsLabel.
@@ -28276,13 +27368,13 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsMetricAchievementsUnlockedLabel.
   ///
   /// In en, this message translates to:
-  /// **'Achievements'**
+  /// **'Badges'**
   String get analyticsMetricAchievementsUnlockedLabel;
 
   /// No description provided for @analyticsMetricAchievementsUnlockedDescription.
   ///
   /// In en, this message translates to:
-  /// **'Unlocked achievements.'**
+  /// **'Unlocked badges.'**
   String get analyticsMetricAchievementsUnlockedDescription;
 
   /// No description provided for @analyticsMetricLikesReceivedDescription.
@@ -28597,12 +27689,6 @@ abstract class AppLocalizations {
   /// **'Profile'**
   String get analyticsPresetProfileScopeLabel;
 
-  /// No description provided for @analyticsPresetProfileSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Audience, publishing, and profile engagement.'**
-  String get analyticsPresetProfileSubtitle;
-
   /// No description provided for @analyticsPresetCommunityTitle.
   ///
   /// In en, this message translates to:
@@ -28614,12 +27700,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Community'**
   String get analyticsPresetCommunityScopeLabel;
-
-  /// No description provided for @analyticsPresetCommunitySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Posting, conversation, and community response.'**
-  String get analyticsPresetCommunitySubtitle;
 
   /// No description provided for @analyticsPresetArtistTitle.
   ///
@@ -28657,12 +27737,6 @@ abstract class AppLocalizations {
   /// **'Platform'**
   String get analyticsPresetPlatformScopeLabel;
 
-  /// No description provided for @analyticsPresetPlatformSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Admin-only platform health and usage.'**
-  String get analyticsPresetPlatformSubtitle;
-
   /// No description provided for @analyticsPresetDaoTitle.
   ///
   /// In en, this message translates to:
@@ -28674,12 +27748,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'DAO'**
   String get analyticsPresetDaoScopeLabel;
-
-  /// No description provided for @analyticsPresetDaoSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Governance proposals, voting, delegates, and treasury flow.'**
-  String get analyticsPresetDaoSubtitle;
 
   /// No description provided for @analyticsScopePublicLabel.
   ///
@@ -28702,19 +27770,19 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsBlockedWalletRequiredDescription.
   ///
   /// In en, this message translates to:
-  /// **'Analytics are available after a wallet is connected.'**
+  /// **'Connect your wallet to see your figures.'**
   String get analyticsBlockedWalletRequiredDescription;
 
   /// No description provided for @analyticsBlockedDisabledTitle.
   ///
   /// In en, this message translates to:
-  /// **'Analytics disabled'**
+  /// **'Figures switched off'**
   String get analyticsBlockedDisabledTitle;
 
   /// No description provided for @analyticsBlockedDisabledDescription.
   ///
   /// In en, this message translates to:
-  /// **'Enable analytics in Settings to view charts and insights.'**
+  /// **'Your figures are switched off. Switch them on in Settings to see them.'**
   String get analyticsBlockedDisabledDescription;
 
   /// No description provided for @analyticsBlockedOpenSettings.
@@ -28723,52 +27791,58 @@ abstract class AppLocalizations {
   /// **'Open Settings'**
   String get analyticsBlockedOpenSettings;
 
+  /// No description provided for @analyticsProfileDisabledMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Your figures are switched off. Switch them on to see how often your work is opened.'**
+  String get analyticsProfileDisabledMessage;
+
   /// No description provided for @analyticsBlockedUnavailableTitle.
   ///
   /// In en, this message translates to:
-  /// **'Analytics unavailable'**
+  /// **'Figures unavailable'**
   String get analyticsBlockedUnavailableTitle;
 
   /// No description provided for @analyticsBlockedUnavailableDescription.
   ///
   /// In en, this message translates to:
-  /// **'Analytics are not available in this app build.'**
+  /// **'This version of the app has no figures to show.'**
   String get analyticsBlockedUnavailableDescription;
 
   /// No description provided for @analyticsBlockedAdminRequiredTitle.
   ///
   /// In en, this message translates to:
-  /// **'Admin analytics'**
+  /// **'For administrators'**
   String get analyticsBlockedAdminRequiredTitle;
 
   /// No description provided for @analyticsBlockedAdminRequiredDescription.
   ///
   /// In en, this message translates to:
-  /// **'Platform analytics require an admin session.'**
+  /// **'Only an administrator can see figures for the whole platform.'**
   String get analyticsBlockedAdminRequiredDescription;
 
   /// No description provided for @analyticsBlockedOwnerRequiredTitle.
   ///
   /// In en, this message translates to:
-  /// **'Private analytics'**
+  /// **'Private figures'**
   String get analyticsBlockedOwnerRequiredTitle;
 
   /// No description provided for @analyticsBlockedOwnerRequiredDescription.
   ///
   /// In en, this message translates to:
-  /// **'Use the wallet that owns this workspace.'**
+  /// **'Only the owner of this page can see these figures.'**
   String get analyticsBlockedOwnerRequiredDescription;
 
   /// No description provided for @analyticsBlockedPrivateOnlyTitle.
   ///
   /// In en, this message translates to:
-  /// **'Private analytics'**
+  /// **'Private figures'**
   String get analyticsBlockedPrivateOnlyTitle;
 
   /// No description provided for @analyticsBlockedPrivateOnlyDescription.
   ///
   /// In en, this message translates to:
-  /// **'This analytics workspace is available to its owner only.'**
+  /// **'Only the owner can see these figures.'**
   String get analyticsBlockedPrivateOnlyDescription;
 
   /// No description provided for @analyticsBlockedArtistPendingTitle.
@@ -28780,7 +27854,7 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsBlockedArtistPendingDescription.
   ///
   /// In en, this message translates to:
-  /// **'Artist analytics unlock after DAO approval.'**
+  /// **'Your artist review is under way. Your figures open once it is approved.'**
   String get analyticsBlockedArtistPendingDescription;
 
   /// No description provided for @analyticsBlockedArtistRejectedTitle.
@@ -28792,7 +27866,7 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsBlockedArtistRejectedDescription.
   ///
   /// In en, this message translates to:
-  /// **'Submit an approved artist review before using artist analytics.'**
+  /// **'Your artist review was not approved. Your figures open after an approved review.'**
   String get analyticsBlockedArtistRejectedDescription;
 
   /// No description provided for @analyticsBlockedArtistApprovalRequiredTitle.
@@ -28804,7 +27878,7 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsBlockedArtistApprovalRequiredDescription.
   ///
   /// In en, this message translates to:
-  /// **'Apply for DAO artist review to unlock artist analytics.'**
+  /// **'Apply for artist review to see these figures.'**
   String get analyticsBlockedArtistApprovalRequiredDescription;
 
   /// No description provided for @analyticsBlockedInstitutionPendingTitle.
@@ -28816,7 +27890,7 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsBlockedInstitutionPendingDescription.
   ///
   /// In en, this message translates to:
-  /// **'Institution analytics unlock after DAO approval.'**
+  /// **'These figures open once your institution is approved.'**
   String get analyticsBlockedInstitutionPendingDescription;
 
   /// No description provided for @analyticsBlockedInstitutionRejectedTitle.
@@ -28828,7 +27902,7 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsBlockedInstitutionRejectedDescription.
   ///
   /// In en, this message translates to:
-  /// **'Submit an approved institution review before using analytics.'**
+  /// **'Your institution was not approved. These figures open after an approved review.'**
   String get analyticsBlockedInstitutionRejectedDescription;
 
   /// No description provided for @analyticsBlockedInstitutionApprovalRequiredTitle.
@@ -28840,44 +27914,20 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsBlockedInstitutionApprovalRequiredDescription.
   ///
   /// In en, this message translates to:
-  /// **'Apply for DAO institution review to unlock institution analytics.'**
+  /// **'Apply for institution review to see these figures.'**
   String get analyticsBlockedInstitutionApprovalRequiredDescription;
-
-  /// No description provided for @analyticsNoMetricsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No supported metrics'**
-  String get analyticsNoMetricsTitle;
 
   /// No description provided for @analyticsNoMetricsDescription.
   ///
   /// In en, this message translates to:
-  /// **'This analytics preset has no metrics for the current scope.'**
+  /// **'There are no figures to show here.'**
   String get analyticsNoMetricsDescription;
-
-  /// No description provided for @analyticsSeriesUnavailableTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Series unavailable'**
-  String get analyticsSeriesUnavailableTitle;
 
   /// No description provided for @analyticsSeriesUnavailableDescription.
   ///
   /// In en, this message translates to:
-  /// **'This metric is available as a snapshot only.'**
+  /// **'There is no history over time for this figure.'**
   String get analyticsSeriesUnavailableDescription;
-
-  /// No description provided for @analyticsLoadingLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Loading analytics'**
-  String get analyticsLoadingLabel;
-
-  /// No description provided for @analyticsRefreshingLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Updating…'**
-  String get analyticsRefreshingLabel;
 
   /// No description provided for @analyticsExportAction.
   ///
@@ -28885,53 +27935,11 @@ abstract class AppLocalizations {
   /// **'Export'**
   String get analyticsExportAction;
 
-  /// No description provided for @analyticsTrendTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'{metric} trend'**
-  String analyticsTrendTitle(Object metric);
-
-  /// No description provided for @analyticsTrendComparedSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'{timeframe} compared with the previous period'**
-  String analyticsTrendComparedSubtitle(Object timeframe);
-
-  /// No description provided for @analyticsTrendErrorTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Unable to load trend'**
-  String get analyticsTrendErrorTitle;
-
-  /// No description provided for @analyticsTrendErrorDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Try a different metric or timeframe.'**
-  String get analyticsTrendErrorDescription;
-
-  /// No description provided for @analyticsSeriesCurrentLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Current'**
-  String get analyticsSeriesCurrentLabel;
-
-  /// No description provided for @analyticsSeriesPreviousLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Previous'**
-  String get analyticsSeriesPreviousLabel;
-
   /// No description provided for @analyticsComparisonSectionTitle.
   ///
   /// In en, this message translates to:
-  /// **'Comparison'**
+  /// **'Compared with the period before'**
   String get analyticsComparisonSectionTitle;
-
-  /// No description provided for @analyticsComparisonsEmptyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No comparison yet'**
-  String get analyticsComparisonsEmptyTitle;
 
   /// No description provided for @analyticsBreakdownSectionTitle.
   ///
@@ -28944,61 +27952,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Previous: {value}'**
   String analyticsPreviousValueLabel(Object value);
-
-  /// No description provided for @analyticsComparisonAverageBucketLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Average bucket'**
-  String get analyticsComparisonAverageBucketLabel;
-
-  /// No description provided for @analyticsComparisonActivityCoverage.
-  ///
-  /// In en, this message translates to:
-  /// **'Activity coverage'**
-  String get analyticsComparisonActivityCoverage;
-
-  /// No description provided for @analyticsInsightActivePatternTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Active {timeframe} pattern'**
-  String analyticsInsightActivePatternTitle(Object timeframe);
-
-  /// No description provided for @analyticsInsightActivePatternDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'{activeBuckets} of {totalBuckets} intervals recorded {metric}.'**
-  String analyticsInsightActivePatternDescription(
-      Object activeBuckets, Object totalBuckets, Object metric);
-
-  /// No description provided for @analyticsInsightPeakTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Peak interval'**
-  String get analyticsInsightPeakTitle;
-
-  /// No description provided for @analyticsInsightPeakDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'The strongest interval reached {value}.'**
-  String analyticsInsightPeakDescription(Object value);
-
-  /// No description provided for @analyticsInsightMomentumUpTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Momentum improved'**
-  String get analyticsInsightMomentumUpTitle;
-
-  /// No description provided for @analyticsInsightMomentumDownTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Momentum softened'**
-  String get analyticsInsightMomentumDownTitle;
-
-  /// No description provided for @analyticsInsightMomentumDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'{metric} is {change} versus the previous period.'**
-  String analyticsInsightMomentumDescription(Object metric, Object change);
 
   /// No description provided for @analyticsShareMetricValue.
   ///
@@ -29017,30 +27970,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{preset} {metric} export'**
   String analyticsExportSubjectLabel(Object preset, Object metric);
-
-  /// No description provided for @analyticsCardSemanticsLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'{metric} analytics'**
-  String analyticsCardSemanticsLabel(Object metric);
-
-  /// No description provided for @analyticsFilterSheetTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Analytics filters'**
-  String get analyticsFilterSheetTitle;
-
-  /// No description provided for @analyticsFilterTimeframeSectionTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Time period'**
-  String get analyticsFilterTimeframeSectionTitle;
-
-  /// No description provided for @analyticsFilterSummaryTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Adjust analytics filters'**
-  String get analyticsFilterSummaryTooltip;
 
   /// No description provided for @analyticsTimeframeLabel24h.
   ///
@@ -29462,12 +28391,6 @@ abstract class AppLocalizations {
   /// **'Showing a lighter preview suited to this device.'**
   String get spatialReviewLightweightNotice;
 
-  /// No description provided for @spatialReviewPreviewUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'The preview could not be loaded. You can try again.'**
-  String get spatialReviewPreviewUnavailable;
-
   /// No description provided for @spatialQualityMobile.
   ///
   /// In en, this message translates to:
@@ -29497,18 +28420,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Fullscreen'**
   String get spatialViewerFullscreen;
-
-  /// No description provided for @spatialViewerRetry.
-  ///
-  /// In en, this message translates to:
-  /// **'Try again'**
-  String get spatialViewerRetry;
-
-  /// No description provided for @spatialViewerUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'This spatial archive is currently unavailable.'**
-  String get spatialViewerUnavailable;
 
   /// No description provided for @spatialViewerLoading.
   ///
@@ -29705,7 +28616,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialCaptureGuideIdle.
   ///
   /// In en, this message translates to:
-  /// **'Point your phone at the artwork to begin.'**
+  /// **'Point your phone at the artwork to begin. A recording may show a person\'s face or home.'**
   String get spatialCaptureGuideIdle;
 
   /// No description provided for @spatialCaptureGuidePaused.
@@ -29713,6 +28624,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Capture is paused. Resume when you are ready.'**
   String get spatialCaptureGuidePaused;
+
+  /// No description provided for @spatialCaptureFinishFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving did not work. Your recording is still here. Check that the phone has free space, then finish again.'**
+  String get spatialCaptureFinishFailed;
 
   /// No description provided for @spatialCaptureGuideTrackingLost.
   ///
@@ -29936,10 +28853,82 @@ abstract class AppLocalizations {
   /// **'Open library'**
   String get spatialLibraryOpen;
 
+  /// No description provided for @spatialLibraryOnPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'3D recordings stay on the phone that made them.'**
+  String get spatialLibraryOnPhone;
+
+  /// No description provided for @spatialLibrarySignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to see your recordings.'**
+  String get spatialLibrarySignIn;
+
+  /// No description provided for @spatialLibraryOtherAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone also holds recordings of another account. Sign in with it to see them.'**
+  String get spatialLibraryOtherAccount;
+
+  /// No description provided for @spatialLibraryDeleteHeldWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'A recording of this is still open. Deleting also throws that recording away.'**
+  String get spatialLibraryDeleteHeldWarning;
+
+  /// No description provided for @spatialLibraryDeleteWhileSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was deleted. The recording is still being saved. Try again in a moment.'**
+  String get spatialLibraryDeleteWhileSaving;
+
+  /// No description provided for @spatialCaptureRecordGoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No longer on this phone'**
+  String get spatialCaptureRecordGoneTitle;
+
+  /// No description provided for @spatialCaptureRecordGoneSave.
+  ///
+  /// In en, this message translates to:
+  /// **'The record you were adding to is no longer on this phone. You can save what you recorded as a new recording.'**
+  String get spatialCaptureRecordGoneSave;
+
+  /// No description provided for @spatialCaptureRecordGoneRestart.
+  ///
+  /// In en, this message translates to:
+  /// **'The pictures of this recording are no longer on this phone. Start again.'**
+  String get spatialCaptureRecordGoneRestart;
+
+  /// No description provided for @spatialCaptureSaveAsNew.
+  ///
+  /// In en, this message translates to:
+  /// **'Save as new recording'**
+  String get spatialCaptureSaveAsNew;
+
+  /// No description provided for @spatialLibraryStorageSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'{raw} recorded, {finished} finished, {all} in all.'**
+  String spatialLibraryStorageSentence(String raw, String finished, String all);
+
+  /// No description provided for @spatialLibraryFilterNoHit.
+  ///
+  /// In en, this message translates to:
+  /// **'No recording fits this filter.'**
+  String get spatialLibraryFilterNoHit;
+
+  /// No description provided for @spatialLibraryFilterClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the filter'**
+  String get spatialLibraryFilterClear;
+
   /// No description provided for @spatialLibraryEmpty.
   ///
   /// In en, this message translates to:
-  /// **'Your private spatial captures will appear here.'**
+  /// **'Nothing recorded yet.'**
   String get spatialLibraryEmpty;
 
   /// No description provided for @spatialLibraryFilterAll.
@@ -30059,13 +29048,13 @@ abstract class AppLocalizations {
   /// No description provided for @spatialLibraryNodeConnected.
   ///
   /// In en, this message translates to:
-  /// **'Node connected'**
+  /// **'Your node is connected'**
   String get spatialLibraryNodeConnected;
 
   /// No description provided for @spatialLibraryNodeConnect.
   ///
   /// In en, this message translates to:
-  /// **'Connect Node'**
+  /// **'Connect your node'**
   String get spatialLibraryNodeConnect;
 
   /// No description provided for @spatialLibraryProcess.
@@ -30125,8 +29114,38 @@ abstract class AppLocalizations {
   /// No description provided for @spatialLibraryDeleteRecordWarning.
   ///
   /// In en, this message translates to:
-  /// **'This removes the local record only. A published public archive will stay published.'**
+  /// **'Deletes this record from this device: the raw capture, the processed result, the name and the note. Anything you published stays published.'**
   String get spatialLibraryDeleteRecordWarning;
+
+  /// No description provided for @spatialLibraryDeleteRawWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Deletes the raw capture from this device. The processed result and the record stay. You cannot process or add to this capture again.'**
+  String get spatialLibraryDeleteRawWarning;
+
+  /// No description provided for @spatialLibraryDeleteProcessedWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Deletes the processed result from this device. The raw capture and the record stay, so you can process it again.'**
+  String get spatialLibraryDeleteProcessedWarning;
+
+  /// No description provided for @spatialLibraryDeleteProcessedFinalWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Deletes the processed result from this device. The raw capture is already deleted, so it cannot be made again. The record keeps its name and note.'**
+  String get spatialLibraryDeleteProcessedFinalWarning;
+
+  /// No description provided for @spatialLibraryDeletePublishedStays.
+  ///
+  /// In en, this message translates to:
+  /// **'What you published stays published.'**
+  String get spatialLibraryDeletePublishedStays;
+
+  /// No description provided for @spatialLibraryDepthLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Depth'**
+  String get spatialLibraryDepthLabel;
 
   /// No description provided for @spatialLibraryProcessorUnavailable.
   ///
@@ -30145,6 +29164,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Tracking'**
   String get arStatusTracking;
+
+  /// No description provided for @arStatusScanning.
+  ///
+  /// In en, this message translates to:
+  /// **'Looking for a code'**
+  String get arStatusScanning;
 
   /// No description provided for @arStatusFindingSurface.
   ///
@@ -30176,6 +29201,24 @@ abstract class AppLocalizations {
   /// **'Switching'**
   String get arStatusSwitching;
 
+  /// No description provided for @arBackToMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the map'**
+  String get arBackToMap;
+
+  /// No description provided for @arCameraViewLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera view'**
+  String get arCameraViewLabel;
+
+  /// No description provided for @arChooseWorkAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a work'**
+  String get arChooseWorkAction;
+
   /// No description provided for @arMoreActions.
   ///
   /// In en, this message translates to:
@@ -30193,6 +29236,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'AR settings'**
   String get arOpenArSettings;
+
+  /// No description provided for @arCreateMarkerHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Uses the place where you stand now.'**
+  String get arCreateMarkerHint;
 
   /// No description provided for @spatialTargetPickerTitle.
   ///
@@ -30389,25 +29438,25 @@ abstract class AppLocalizations {
   /// No description provided for @spatialLibraryCoveragePercent.
   ///
   /// In en, this message translates to:
-  /// **'{percent}% coverage'**
+  /// **'{percent}%'**
   String spatialLibraryCoveragePercent(int percent);
 
   /// No description provided for @spatialLibraryTrackedViews.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 tracked view} other{{count} tracked views}}'**
-  String spatialLibraryTrackedViews(int count);
+  /// **'Tracked views'**
+  String get spatialLibraryTrackedViews;
 
   /// No description provided for @spatialLibraryDepthAvailable.
   ///
   /// In en, this message translates to:
-  /// **'Depth available'**
+  /// **'Available'**
   String get spatialLibraryDepthAvailable;
 
   /// No description provided for @spatialLibraryDepthUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'No depth data'**
+  /// **'Not recorded'**
   String get spatialLibraryDepthUnavailable;
 
   /// No description provided for @spatialLibraryRawSource.
@@ -30782,48 +29831,6 @@ abstract class AppLocalizations {
   /// **'A capture for another artwork is still open. Finish or discard it before starting a new one.'**
   String get spatialCaptureAnotherOpen;
 
-  /// No description provided for @collectionCreatorConnectWalletToLoad.
-  ///
-  /// In en, this message translates to:
-  /// **'Connect a wallet to load and curate your artwork library in this creator.'**
-  String get collectionCreatorConnectWalletToLoad;
-
-  /// No description provided for @collectionCreatorLoadingLibrary.
-  ///
-  /// In en, this message translates to:
-  /// **'Loading library…'**
-  String get collectionCreatorLoadingLibrary;
-
-  /// No description provided for @collectionCreatorLoadArtworkLibrary.
-  ///
-  /// In en, this message translates to:
-  /// **'Load artwork library'**
-  String get collectionCreatorLoadArtworkLibrary;
-
-  /// No description provided for @collectionCreatorLibraryStillLoading.
-  ///
-  /// In en, this message translates to:
-  /// **'Your artwork library is still loading. You can continue with the collection details and return here later.'**
-  String get collectionCreatorLibraryStillLoading;
-
-  /// No description provided for @collectionCreatorLoadBeforeSave.
-  ///
-  /// In en, this message translates to:
-  /// **'Load your artwork library to select pieces for this collection.'**
-  String get collectionCreatorLoadBeforeSave;
-
-  /// No description provided for @collectionCreatorArtworkSelected.
-  ///
-  /// In en, this message translates to:
-  /// **'Selected'**
-  String get collectionCreatorArtworkSelected;
-
-  /// No description provided for @collectionCreatorArtworkAdd.
-  ///
-  /// In en, this message translates to:
-  /// **'Add'**
-  String get collectionCreatorArtworkAdd;
-
   /// No description provided for @walletHomeNoCollectiblesTitle.
   ///
   /// In en, this message translates to:
@@ -30833,7 +29840,7 @@ abstract class AppLocalizations {
   /// No description provided for @artworkCreatorOptionalExtensionsDescription.
   ///
   /// In en, this message translates to:
-  /// **'Publish the artwork first, then add AR or spatial layers, attendance records, or digital editions when they support the work.'**
+  /// **'Publish the artwork first, then add AR or spatial layers, attendance badges, or digital editions when they support the work.'**
   String get artworkCreatorOptionalExtensionsDescription;
 
   /// No description provided for @artworkCreatorCreateDigitalEdition.
@@ -30959,7 +29966,7 @@ abstract class AppLocalizations {
   /// No description provided for @artworkEditionTypeAchievement.
   ///
   /// In en, this message translates to:
-  /// **'Achievement record'**
+  /// **'Badge record'**
   String get artworkEditionTypeAchievement;
 
   /// No description provided for @artworkEditionTypeLimited.
@@ -30971,31 +29978,31 @@ abstract class AppLocalizations {
   /// No description provided for @artworkCreatorAttendanceRecordsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Attendance records'**
+  /// **'Attendance badge'**
   String get artworkCreatorAttendanceRecordsTitle;
 
   /// No description provided for @artworkCreatorAttendanceNoneTitle.
   ///
   /// In en, this message translates to:
-  /// **'No attendance record'**
+  /// **'No attendance badge'**
   String get artworkCreatorAttendanceNoneTitle;
 
   /// No description provided for @artworkCreatorAttendanceNoneDescription.
   ///
   /// In en, this message translates to:
-  /// **'Publish without an attendance record.'**
+  /// **'Publish without an attendance badge.'**
   String get artworkCreatorAttendanceNoneDescription;
 
   /// No description provided for @artworkCreatorAttendanceExistingTitle.
   ///
   /// In en, this message translates to:
-  /// **'Use an existing attendance record'**
+  /// **'Use an existing attendance badge'**
   String get artworkCreatorAttendanceExistingTitle;
 
   /// No description provided for @artworkCreatorAttendanceExistingDescription.
   ///
   /// In en, this message translates to:
-  /// **'Add an event ID or record link from an existing attendance setup.'**
+  /// **'Add an event ID or badge link from an existing attendance setup.'**
   String get artworkCreatorAttendanceExistingDescription;
 
   /// No description provided for @artworkCreatorAttendanceCreateTitle.
@@ -31007,7 +30014,7 @@ abstract class AppLocalizations {
   /// No description provided for @artworkCreatorAttendanceCreateDescription.
   ///
   /// In en, this message translates to:
-  /// **'art.kubus creates an attendance record link after publication.'**
+  /// **'art.kubus creates an attendance badge link after publication.'**
   String get artworkCreatorAttendanceCreateDescription;
 
   /// No description provided for @artworkCreatorAttendanceEventIdLabel.
@@ -31025,7 +30032,7 @@ abstract class AppLocalizations {
   /// No description provided for @artworkCreatorAttendanceRecordLinkHint.
   ///
   /// In en, this message translates to:
-  /// **'A link visitors can open to save the attendance record.'**
+  /// **'A link visitors can open to save the attendance badge.'**
   String get artworkCreatorAttendanceRecordLinkHint;
 
   /// No description provided for @artworkCreatorAttendanceRecognitionAmountLabel.
@@ -31043,19 +30050,19 @@ abstract class AppLocalizations {
   /// No description provided for @artworkCreatorAttendanceBadgeTitleLabel.
   ///
   /// In en, this message translates to:
-  /// **'Attendance record title'**
+  /// **'Attendance badge title'**
   String get artworkCreatorAttendanceBadgeTitleLabel;
 
   /// No description provided for @artworkCreatorAttendanceBadgeDescriptionLabel.
   ///
   /// In en, this message translates to:
-  /// **'Attendance record description'**
+  /// **'Attendance badge description'**
   String get artworkCreatorAttendanceBadgeDescriptionLabel;
 
   /// No description provided for @artworkCreatorAttendanceBadgeImageLabel.
   ///
   /// In en, this message translates to:
-  /// **'Attendance record image'**
+  /// **'Attendance badge image'**
   String get artworkCreatorAttendanceBadgeImageLabel;
 
   /// No description provided for @artworkCreatorAttendanceUsesArtworkCover.
@@ -31079,7 +30086,7 @@ abstract class AppLocalizations {
   /// No description provided for @artworkCreatorAttendanceGeneratedAfterPublish.
   ///
   /// In en, this message translates to:
-  /// **'The attendance record link is generated when you publish.'**
+  /// **'The attendance badge link is generated when you publish.'**
   String get artworkCreatorAttendanceGeneratedAfterPublish;
 
   /// No description provided for @artworkCreatorEnableAr.
@@ -31105,6 +30112,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Create or manage AR'**
   String get artworkCreatorManageAr;
+
+  /// No description provided for @artworkCreatorWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Artwork'**
+  String get artworkCreatorWord;
+
+  /// No description provided for @creatorStepCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{step} of {total} · {name}'**
+  String creatorStepCount(int step, int total, String name);
 
   /// No description provided for @walletGalleryConnectTitle.
   ///
@@ -31199,7 +30218,7 @@ abstract class AppLocalizations {
   /// No description provided for @kubusNodeConnectHandoffBody.
   ///
   /// In en, this message translates to:
-  /// **'Open your Node and it shows a one-time code. Scan it once and this account is paired — you will not need it again.'**
+  /// **'Open your Node and it shows a one-time code. Scan it once and this account is paired. You will not need it again.'**
   String get kubusNodeConnectHandoffBody;
 
   /// No description provided for @kubusConnectionNearby.
@@ -31295,7 +30314,7 @@ abstract class AppLocalizations {
   /// No description provided for @artworkCreatorAttendanceImageTooSmall.
   ///
   /// In en, this message translates to:
-  /// **'The attendance record image must be at least 256 px on its shortest side.'**
+  /// **'The attendance badge image must be at least 256 px on its shortest side.'**
   String get artworkCreatorAttendanceImageTooSmall;
 
   /// No description provided for @kubusAddNodeTitle.
@@ -31307,7 +30326,7 @@ abstract class AppLocalizations {
   /// No description provided for @kubusAddNodeIntro.
   ///
   /// In en, this message translates to:
-  /// **'Install kubus Node on your computer and open its setup page. It shows an eight-character code. Enter that code here to authorize the Node for this account.'**
+  /// **'Install kubus Node on your computer and enter the code it shows.'**
   String get kubusAddNodeIntro;
 
   /// No description provided for @kubusAddNodeCodeLabel.
@@ -31343,7 +30362,7 @@ abstract class AppLocalizations {
   /// No description provided for @kubusAddNodeGrants.
   ///
   /// In en, this message translates to:
-  /// **'Authorizing issues this Node a credential for archive availability, connection signaling and network compute. Your captures stay on the Node.'**
+  /// **'Authorizing issues this Node a credential for archive availability, connection signaling and network compute. Your captures are processed on your node. They leave it only if you choose network processing, as an encrypted copy.'**
   String get kubusAddNodeGrants;
 
   /// No description provided for @kubusAddNodeAuthorize.
@@ -31375,6 +30394,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not complete authorization. Nothing was issued; try again.'**
   String get kubusAddNodeFailed;
+
+  /// No description provided for @kubusNodeDidNotLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'This did not load.'**
+  String get kubusNodeDidNotLoad;
+
+  /// No description provided for @kubusAddNodeUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'It is not known whether it worked.'**
+  String get kubusAddNodeUnknown;
+
+  /// No description provided for @kubusAddNodeLookAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Look again'**
+  String get kubusAddNodeLookAgain;
 
   /// No description provided for @kubusPermissionUpdateTitle.
   ///
@@ -31724,6 +30761,12 @@ abstract class AppLocalizations {
   /// **'We couldn\'t complete this. Try again.'**
   String get stateUnknownDescription;
 
+  /// No description provided for @errorBuildPartFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'This part didn\'t load. Go back and try again.'**
+  String get errorBuildPartFailed;
+
   /// No description provided for @stateLoadingMore.
   ///
   /// In en, this message translates to:
@@ -31741,6 +30784,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Institution'**
   String get peopleRoleInstitution;
+
+  /// No description provided for @profilePeopleNotPublic.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} profile is not public.} other{{count} profiles are not public.}}'**
+  String profilePeopleNotPublic(int count);
 
   /// No description provided for @peopleVerifiedLabel.
   ///
@@ -31871,14 +30920,14 @@ abstract class AppLocalizations {
   /// No description provided for @collabEmptyTitle.
   ///
   /// In en, this message translates to:
-  /// **'No invitations right now'**
+  /// **'No invitations right now. When somebody wants to work with you, it will stand here.'**
   String get collabEmptyTitle;
 
-  /// No description provided for @collabEmptyDescription.
+  /// No description provided for @collabEmptyAction.
   ///
   /// In en, this message translates to:
-  /// **'When someone invites you to collaborate, it appears here.'**
-  String get collabEmptyDescription;
+  /// **'Open Community'**
+  String get collabEmptyAction;
 
   /// No description provided for @collabInviteSemantic.
   ///
@@ -32082,20 +31131,8 @@ abstract class AppLocalizations {
   /// No description provided for @daoQuorumRequirementLabel.
   ///
   /// In en, this message translates to:
-  /// **'Quorum required: {percent}% of voting power'**
+  /// **'Quorum: {percent}% of voting power'**
   String daoQuorumRequirementLabel(String percent);
-
-  /// No description provided for @daoResultsNotion.
-  ///
-  /// In en, this message translates to:
-  /// **'Results'**
-  String get daoResultsNotion;
-
-  /// No description provided for @daoNotEligibleTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No voting power in this wallet'**
-  String get daoNotEligibleTitle;
 
   /// No description provided for @daoNotEligibleBody.
   ///
@@ -32126,6 +31163,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Who made the artwork: a person, group or collective. This is not the uploader or the photographer. Leave blank if unknown.'**
   String get artworkEditArtistHelper;
+
+  /// No description provided for @artworkEditArtistLockedHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Locked while “I am the creator” is on. Turn it off to type a name.'**
+  String get artworkEditArtistLockedHelper;
+
+  /// No description provided for @artworkEditScaleInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the scale as a number, for example 1 or 0.5.'**
+  String get artworkEditScaleInvalid;
+
+  /// No description provided for @artworkEditNoChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing changed.'**
+  String get artworkEditNoChanges;
+
+  /// No description provided for @artworkEditSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your changes were not saved. Your text and files are still here. Try again.'**
+  String get artworkEditSaveFailed;
 
   /// No description provided for @artworkDraftArtistHelper.
   ///
@@ -32175,46 +31236,28 @@ abstract class AppLocalizations {
   /// **'Check feed'**
   String get communityComposerCheckFeed;
 
-  /// No description provided for @supportCenterTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Help & support'**
-  String get supportCenterTitle;
-
-  /// No description provided for @supportCenterEntrySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'FAQ, contact support, bug reports and your requests'**
-  String get supportCenterEntrySubtitle;
-
-  /// No description provided for @supportCenterSectionsLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Help sections'**
-  String get supportCenterSectionsLabel;
-
   /// No description provided for @supportCenterSectionFaq.
   ///
   /// In en, this message translates to:
-  /// **'FAQ'**
+  /// **'Questions'**
   String get supportCenterSectionFaq;
 
   /// No description provided for @supportCenterSectionContact.
   ///
   /// In en, this message translates to:
-  /// **'Contact support'**
+  /// **'Write to us'**
   String get supportCenterSectionContact;
 
   /// No description provided for @supportCenterSectionBug.
   ///
   /// In en, this message translates to:
-  /// **'Report a bug'**
+  /// **'Report a problem'**
   String get supportCenterSectionBug;
 
   /// No description provided for @supportCenterSectionRequests.
   ///
   /// In en, this message translates to:
-  /// **'My requests'**
+  /// **'Your requests'**
   String get supportCenterSectionRequests;
 
   /// No description provided for @supportFaqQuestion1.
@@ -32262,7 +31305,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportFaqAnswer4.
   ///
   /// In en, this message translates to:
-  /// **'Choose Report a bug and describe the steps to reproduce it. You can follow the report under My requests.'**
+  /// **'Choose Report a problem and describe the steps to reproduce it. You can follow the report under Your requests.'**
   String get supportFaqAnswer4;
 
   /// No description provided for @supportFaqQuestion5.
@@ -32274,7 +31317,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportFaqAnswer5.
   ///
   /// In en, this message translates to:
-  /// **'Open My requests and select a request to read replies and respond.'**
+  /// **'Open Your requests and select a request to read replies and respond.'**
   String get supportFaqAnswer5;
 
   /// No description provided for @supportFaqQuestion6.
@@ -32373,11 +31416,11 @@ abstract class AppLocalizations {
   /// **'Include device platform'**
   String get supportBugPlatformLabel;
 
-  /// No description provided for @supportBugPlatformHint.
+  /// The exact line a problem report adds.
   ///
   /// In en, this message translates to:
-  /// **'Optional. No logs, credentials or personal data are collected.'**
-  String get supportBugPlatformHint;
+  /// **'Optional. Adds this line to your report: Platform (consented): {platform}'**
+  String supportBugPlatformHint(String platform);
 
   /// No description provided for @supportRequestSentToast.
   ///
@@ -32402,12 +31445,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Refresh'**
   String get supportRequestsRefresh;
-
-  /// No description provided for @supportRequestsBack.
-  ///
-  /// In en, this message translates to:
-  /// **'Back to all requests'**
-  String get supportRequestsBack;
 
   /// No description provided for @supportRequestUpdatedOn.
   ///
@@ -32496,7 +31533,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportClosedNewRequest.
   ///
   /// In en, this message translates to:
-  /// **'Send a new request'**
+  /// **'Write a new one'**
   String get supportClosedNewRequest;
 
   /// No description provided for @supportErrorLoadRequests.
@@ -32523,6 +31560,12 @@ abstract class AppLocalizations {
   /// **'Check the highlighted fields and try again.'**
   String get supportErrorInvalid;
 
+  /// No description provided for @supportErrorNotSent.
+  ///
+  /// In en, this message translates to:
+  /// **'This could not be sent as written. Change it and try again.'**
+  String get supportErrorNotSent;
+
   /// No description provided for @supportErrorRateLimited.
   ///
   /// In en, this message translates to:
@@ -32534,6 +31577,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This request is closed, so it cannot take a reply.'**
   String get supportErrorClosedReply;
+
+  /// Under a support request: the reply reached the server but reading the conversation again failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your reply was sent, but the conversation could not be refreshed.'**
+  String get supportReplySentNotRefreshed;
 
   /// No description provided for @supportErrorGeneric.
   ///
@@ -32550,7 +31599,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'Support requests are not available right now. The FAQ is still open.'**
+  /// **'Support requests are not available right now. Questions are still open.'**
   String get supportUnavailable;
 
   /// No description provided for @supportSignInTitle.
@@ -32562,7 +31611,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportSignInBody.
   ///
   /// In en, this message translates to:
-  /// **'Support requests are linked to your account. You can read the FAQ without signing in.'**
+  /// **'Support requests are linked to your account. You can read Questions without signing in.'**
   String get supportSignInBody;
 
   /// No description provided for @supportSignInAction.
@@ -32772,7 +31821,7 @@ abstract class AppLocalizations {
   /// No description provided for @arMarkerManagerTitle.
   ///
   /// In en, this message translates to:
-  /// **'AR Marker'**
+  /// **'AR marker'**
   String get arMarkerManagerTitle;
 
   /// No description provided for @arMarkerManagerSubtitle.
@@ -32901,6 +31950,12 @@ abstract class AppLocalizations {
   /// **'AR setup saved.'**
   String get arMarkerManagerSavedToast;
 
+  /// No description provided for @arMarkerManagerSaveFailedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'The AR setup was not saved. Your selection is still here. Try again.'**
+  String get arMarkerManagerSaveFailedToast;
+
   /// No description provided for @promotionCheckoutOpenAppButton.
   ///
   /// In en, this message translates to:
@@ -32967,47 +32022,29 @@ abstract class AppLocalizations {
   /// **'Stripe session: {sessionId}'**
   String promotionCheckoutReturnSessionLabel(String sessionId);
 
-  /// No description provided for @artistPortfolioSectionAuthored.
-  ///
-  /// In en, this message translates to:
-  /// **'Authored artworks'**
-  String get artistPortfolioSectionAuthored;
-
   /// No description provided for @artistPortfolioSectionPublicArt.
   ///
   /// In en, this message translates to:
-  /// **'Added public art'**
+  /// **'Public art you added'**
   String get artistPortfolioSectionPublicArt;
 
   /// No description provided for @artistPortfolioSectionCollections.
   ///
   /// In en, this message translates to:
-  /// **'Collections & exhibitions'**
+  /// **'Collections and exhibitions'**
   String get artistPortfolioSectionCollections;
-
-  /// No description provided for @artistPortfolioSectionLabelWithCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{label} ({count})'**
-  String artistPortfolioSectionLabelWithCount(String label, int count);
 
   /// No description provided for @artistPortfolioAuthoredUnsupported.
   ///
   /// In en, this message translates to:
-  /// **'Authored artworks cannot be listed separately on this server yet.'**
+  /// **'Your own works cannot be shown here right now.'**
   String get artistPortfolioAuthoredUnsupported;
 
   /// No description provided for @artistPortfolioPublicArtUnsupported.
   ///
   /// In en, this message translates to:
-  /// **'Added public art from artworks cannot be listed separately on this server yet. Your map contributions are still shown.'**
+  /// **'Your added public art cannot be shown here right now. It is still on the map.'**
   String get artistPortfolioPublicArtUnsupported;
-
-  /// No description provided for @artistPortfolioSectionLoadFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'This list could not be loaded.'**
-  String get artistPortfolioSectionLoadFailed;
 
   /// No description provided for @artistPortfolioLoadMore.
   ///
@@ -33015,41 +32052,17 @@ abstract class AppLocalizations {
   /// **'Load more'**
   String get artistPortfolioLoadMore;
 
-  /// No description provided for @artistPortfolioPublicArtEmptyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No public art added yet'**
-  String get artistPortfolioPublicArtEmptyTitle;
-
   /// No description provided for @artistPortfolioPublicArtEmptyDescription.
   ///
   /// In en, this message translates to:
-  /// **'Public art you document on the map appears here. It stays credited to its artist.'**
+  /// **'Documented on the map. It stays credited to its artist.'**
   String get artistPortfolioPublicArtEmptyDescription;
-
-  /// No description provided for @artistPortfolioCollectionsEmptyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No collections or exhibitions yet'**
-  String get artistPortfolioCollectionsEmptyTitle;
 
   /// No description provided for @artistPortfolioCollectionsEmptyDescription.
   ///
   /// In en, this message translates to:
   /// **'Collections and exhibitions you create appear here.'**
   String get artistPortfolioCollectionsEmptyDescription;
-
-  /// No description provided for @artistPortfolioArtistLine.
-  ///
-  /// In en, this message translates to:
-  /// **'By {artist}'**
-  String artistPortfolioArtistLine(String artist);
-
-  /// No description provided for @artistPortfolioAddedByYou.
-  ///
-  /// In en, this message translates to:
-  /// **'Added by you'**
-  String get artistPortfolioAddedByYou;
 
   /// No description provided for @artistPortfolioCardActionsLabel.
   ///
@@ -33459,6 +32472,18 @@ abstract class AppLocalizations {
   /// **'Open account profile'**
   String get institutionDetailAccountProfileAction;
 
+  /// No description provided for @venueFollowAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow account'**
+  String get venueFollowAccount;
+
+  /// No description provided for @venueUnfollowAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Unfollow account'**
+  String get venueUnfollowAccount;
+
   /// No description provided for @settingsExportDownloadButton.
   ///
   /// In en, this message translates to:
@@ -33494,6 +32519,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your data could not be prepared. Try again or contact support@kubus.site.'**
   String get settingsExportFailed;
+
+  /// No description provided for @settingsExportTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Your data is too large to prepare here. Write to support@kubus.site and we will send it to you.'**
+  String get settingsExportTooLarge;
 
   /// No description provided for @messagesAttachmentUnavailable.
   ///
@@ -33552,7 +32583,7 @@ abstract class AppLocalizations {
   /// No description provided for @accountClosureCopyReceipt.
   ///
   /// In en, this message translates to:
-  /// **'Copy private status receipt'**
+  /// **'Copy your receipt'**
   String get accountClosureCopyReceipt;
 
   /// No description provided for @accountClosureReceiptPrivacy.
@@ -33570,7 +32601,7 @@ abstract class AppLocalizations {
   /// No description provided for @accountClosurePasteReceipt.
   ///
   /// In en, this message translates to:
-  /// **'Paste private status receipt'**
+  /// **'Have a receipt? Paste it here'**
   String get accountClosurePasteReceipt;
 
   /// No description provided for @accountClosureContinue.
@@ -33930,31 +32961,31 @@ abstract class AppLocalizations {
   /// No description provided for @verificationStatusNotApplied.
   ///
   /// In en, this message translates to:
-  /// **'NOT APPLIED'**
+  /// **'Not applied'**
   String get verificationStatusNotApplied;
 
   /// No description provided for @verificationStatusPending.
   ///
   /// In en, this message translates to:
-  /// **'PENDING REVIEW'**
+  /// **'Pending review'**
   String get verificationStatusPending;
 
   /// No description provided for @verificationStatusApproved.
   ///
   /// In en, this message translates to:
-  /// **'VERIFIED'**
+  /// **'Verified'**
   String get verificationStatusApproved;
 
   /// No description provided for @verificationStatusRejected.
   ///
   /// In en, this message translates to:
-  /// **'NOT APPROVED'**
+  /// **'Not approved'**
   String get verificationStatusRejected;
 
   /// No description provided for @verificationStatusRevoked.
   ///
   /// In en, this message translates to:
-  /// **'WITHDRAWN'**
+  /// **'Withdrawn'**
   String get verificationStatusRevoked;
 
   /// No description provided for @verificationArtistDetailNotApplied.
@@ -34584,7 +33615,7 @@ abstract class AppLocalizations {
   /// No description provided for @gallerySectionPoap.
   ///
   /// In en, this message translates to:
-  /// **'Attendance collectible'**
+  /// **'Attendance record'**
   String get gallerySectionPoap;
 
   /// No description provided for @gallerySectionVisit.
@@ -34674,19 +33705,19 @@ abstract class AppLocalizations {
   /// No description provided for @artworkPublishHeldWithdrawn.
   ///
   /// In en, this message translates to:
-  /// **'An editor withdrew this artwork. Only an editorial decision can restore it.'**
+  /// **'An editor withdrew this artwork. Only the editorial team can restore it.'**
   String get artworkPublishHeldWithdrawn;
 
   /// No description provided for @artworkPublishHeldInReview.
   ///
   /// In en, this message translates to:
-  /// **'This artwork is waiting for editorial review. It can be published once it is approved.'**
+  /// **'This artwork is awaiting review. You can publish it once it’s approved.'**
   String get artworkPublishHeldInReview;
 
   /// No description provided for @artworkPublishHeldGeneric.
   ///
   /// In en, this message translates to:
-  /// **'This artwork is on editorial hold and cannot be published yet.'**
+  /// **'You can’t publish this work until the editorial team lifts the hold.'**
   String get artworkPublishHeldGeneric;
 
   /// No description provided for @publicLinksCity.
@@ -34755,6 +33786,36 @@ abstract class AppLocalizations {
   /// **'Spatial'**
   String get spatialDraftUploadTitle;
 
+  /// No description provided for @spatialUploadWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get spatialUploadWord;
+
+  /// No description provided for @spatialReviewWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get spatialReviewWord;
+
+  /// No description provided for @spatialMaskWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Covered'**
+  String get spatialMaskWord;
+
+  /// No description provided for @spatialMaskCovered.
+  ///
+  /// In en, this message translates to:
+  /// **'Covered'**
+  String get spatialMaskCovered;
+
+  /// No description provided for @spatialPhotosWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos'**
+  String get spatialPhotosWord;
+
   /// No description provided for @spatialDraftUploadEditorSummary.
   ///
   /// In en, this message translates to:
@@ -34802,6 +33863,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Upload complete. This model is saved as a private draft.'**
   String get spatialDraftUploadReady;
+
+  /// No description provided for @spatialReviewNeedMarker.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the marker.'**
+  String get spatialReviewNeedMarker;
+
+  /// No description provided for @spatialReviewNoMarker.
+  ///
+  /// In en, this message translates to:
+  /// **'This work has no marker yet. Add one on the map first.'**
+  String get spatialReviewNoMarker;
+
+  /// No description provided for @spatialReviewNeedDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Set the capture date.'**
+  String get spatialReviewNeedDate;
+
+  /// No description provided for @spatialReviewDateOutside.
+  ///
+  /// In en, this message translates to:
+  /// **'The capture date is outside the permission period.'**
+  String get spatialReviewDateOutside;
+
+  /// No description provided for @spatialReviewNeedConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Tick the confirmation.'**
+  String get spatialReviewNeedConfirm;
+
+  /// No description provided for @spatialReviewNeedPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the preview first.'**
+  String get spatialReviewNeedPreview;
+
+  /// No description provided for @spatialReviewWithdrawn.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdrawn'**
+  String get spatialReviewWithdrawn;
 
   /// No description provided for @spatialReviewNewCandidate.
   ///
@@ -34869,6 +33972,18 @@ abstract class AppLocalizations {
   /// **'Verified'**
   String get spatialSourceVerified;
 
+  /// No description provided for @spatialSourcePermission.
+  ///
+  /// In en, this message translates to:
+  /// **'I agree that {operator} processes these photos and clips on their computer.'**
+  String spatialSourcePermission(String operator);
+
+  /// No description provided for @spatialSourcePermissionChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The pictures changed. Read the updated terms and tick again before starting.'**
+  String get spatialSourcePermissionChanged;
+
   /// No description provided for @spatialSourceDelete.
   ///
   /// In en, this message translates to:
@@ -34880,6 +33995,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Delete this source file'**
   String get spatialSourceDeleteFile;
+
+  /// No description provided for @spatialSourceDeleteFileQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this file?'**
+  String get spatialSourceDeleteFileQuestion;
 
   /// No description provided for @spatialSourceDeleteConfirmation.
   ///
@@ -35055,6 +34176,18 @@ abstract class AppLocalizations {
   /// **'Check covered areas'**
   String get spatialMaskReviewTitle;
 
+  /// No description provided for @spatialMaskLeaveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave without sending?'**
+  String get spatialMaskLeaveTitle;
+
+  /// No description provided for @spatialMaskLeaveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your decisions will be lost.'**
+  String get spatialMaskLeaveBody;
+
   /// No description provided for @spatialMaskReviewIntro.
   ///
   /// In en, this message translates to:
@@ -35193,12 +34326,6 @@ abstract class AppLocalizations {
   /// **'Cover this area to continue.'**
   String get spatialMaskReviewChooseOne;
 
-  /// No description provided for @spatialMaskReviewLoadFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'The review could not be loaded. Try again.'**
-  String get spatialMaskReviewLoadFailed;
-
   /// No description provided for @spatialMaskReviewClosed.
   ///
   /// In en, this message translates to:
@@ -35276,6 +34403,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'After a failed or expired attempt, unmasked source photos may remain on the requesting kubus Node for up to seven days. You can delete them sooner when it is idle.'**
   String get spatialSourceRetention;
+
+  /// No description provided for @spatialReviewOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the review'**
+  String get spatialReviewOpen;
 
   /// No description provided for @spatialReviewTitle.
   ///
@@ -35572,6 +34705,12 @@ abstract class AppLocalizations {
   /// **'New work'**
   String get artistStudioNewWorkLabel;
 
+  /// No description provided for @artistStudioNewWorkTileDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload media, set details, publish'**
+  String get artistStudioNewWorkTileDescription;
+
   /// Heading in the open island: the five main places of the app.
   ///
   /// In en, this message translates to:
@@ -35708,7 +34847,7 @@ abstract class AppLocalizations {
   /// No description provided for @pushAchievementUnlockedTitle.
   ///
   /// In en, this message translates to:
-  /// **'Achievement unlocked'**
+  /// **'Badge unlocked'**
   String get pushAchievementUnlockedTitle;
 
   /// No description provided for @pushAchievementUnlockedBody.
@@ -35988,25 +35127,25 @@ abstract class AppLocalizations {
   /// No description provided for @pushAchievementUnlockedKnownBody.
   ///
   /// In en, this message translates to:
-  /// **'Achievement: {title} (+{rewardTokens} KUB8)'**
+  /// **'Badge: {title} (+{rewardTokens} KUB8)'**
   String pushAchievementUnlockedKnownBody(Object title, Object rewardTokens);
 
   /// No description provided for @pushAchievementUnlockedUnknownBody.
   ///
   /// In en, this message translates to:
-  /// **'New achievement (+{rewardTokens} KUB8)'**
+  /// **'New badge (+{rewardTokens} KUB8)'**
   String pushAchievementUnlockedUnknownBody(Object rewardTokens);
 
   /// No description provided for @pushAchievementUnlockedKnownWithoutRewardBody.
   ///
   /// In en, this message translates to:
-  /// **'Achievement: {title}'**
+  /// **'Badge: {title}'**
   String pushAchievementUnlockedKnownWithoutRewardBody(Object title);
 
   /// No description provided for @pushAchievementUnlockedUnknownWithoutRewardBody.
   ///
   /// In en, this message translates to:
-  /// **'A new achievement was unlocked.'**
+  /// **'A new badge was unlocked.'**
   String get pushAchievementUnlockedUnknownWithoutRewardBody;
 
   /// No description provided for @pushRecognitionRewardWithReasonBody.
@@ -36024,7 +35163,7 @@ abstract class AppLocalizations {
   /// No description provided for @pushAchievementFirstDiscoveryTitle.
   ///
   /// In en, this message translates to:
-  /// **'First discovery'**
+  /// **'First find'**
   String get pushAchievementFirstDiscoveryTitle;
 
   /// No description provided for @pushAchievementArtExplorerTitle.
@@ -36042,13 +35181,13 @@ abstract class AppLocalizations {
   /// No description provided for @pushAchievementArtLegendTitle.
   ///
   /// In en, this message translates to:
-  /// **'Art legend'**
+  /// **'A room of finds'**
   String get pushAchievementArtLegendTitle;
 
   /// No description provided for @pushAchievementFirstArViewTitle.
   ///
   /// In en, this message translates to:
-  /// **'First AR view'**
+  /// **'First look'**
   String get pushAchievementFirstArViewTitle;
 
   /// No description provided for @pushAchievementArEnthusiastTitle.
@@ -36090,13 +35229,13 @@ abstract class AppLocalizations {
   /// No description provided for @pushAchievementInfluencerTitle.
   ///
   /// In en, this message translates to:
-  /// **'Influencer'**
+  /// **'A hundred likes'**
   String get pushAchievementInfluencerTitle;
 
   /// No description provided for @pushAchievementCommunityBuilderTitle.
   ///
   /// In en, this message translates to:
-  /// **'Community builder'**
+  /// **'The long table'**
   String get pushAchievementCommunityBuilderTitle;
 
   /// No description provided for @pushAchievementFirstLikeTitle.
@@ -36108,7 +35247,7 @@ abstract class AppLocalizations {
   /// No description provided for @pushAchievementPopularCreatorTitle.
   ///
   /// In en, this message translates to:
-  /// **'Popular creator'**
+  /// **'A post people love'**
   String get pushAchievementPopularCreatorTitle;
 
   /// No description provided for @pushAchievementFirstCommentTitle.
@@ -36162,43 +35301,43 @@ abstract class AppLocalizations {
   /// No description provided for @pushAchievementEventAttendeeTitle.
   ///
   /// In en, this message translates to:
-  /// **'Event attendee'**
+  /// **'Event'**
   String get pushAchievementEventAttendeeTitle;
 
   /// No description provided for @pushAchievementGalleryVisitorTitle.
   ///
   /// In en, this message translates to:
-  /// **'Gallery visitor'**
+  /// **'Gallery visit'**
   String get pushAchievementGalleryVisitorTitle;
 
   /// No description provided for @pushAchievementWorkshopParticipantTitle.
   ///
   /// In en, this message translates to:
-  /// **'Workshop participant'**
+  /// **'Workshop'**
   String get pushAchievementWorkshopParticipantTitle;
 
   /// No description provided for @pushAchievementStreetArtSpotterTitle.
   ///
   /// In en, this message translates to:
-  /// **'Street art spotter'**
+  /// **'Spotter'**
   String get pushAchievementStreetArtSpotterTitle;
 
   /// No description provided for @pushAchievementStreetArtScoutTitle.
   ///
   /// In en, this message translates to:
-  /// **'Street art scout'**
+  /// **'Scout'**
   String get pushAchievementStreetArtScoutTitle;
 
   /// No description provided for @pushAchievementStreetArtCuratorTitle.
   ///
   /// In en, this message translates to:
-  /// **'Street art curator'**
+  /// **'Curator'**
   String get pushAchievementStreetArtCuratorTitle;
 
   /// No description provided for @pushAchievementStreetArtPatronTitle.
   ///
   /// In en, this message translates to:
-  /// **'Street art patron'**
+  /// **'Patron'**
   String get pushAchievementStreetArtPatronTitle;
 
   /// Map search field on the map.
@@ -36212,6 +35351,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Search art, artists, places and events'**
   String get mapSearchFieldLabel;
+
+  /// No description provided for @mapComingBack.
+  ///
+  /// In en, this message translates to:
+  /// **'The map is coming back.'**
+  String get mapComingBack;
 
   /// Phone and desktop credits on the map.
   ///
@@ -36243,10 +35388,10 @@ abstract class AppLocalizations {
   /// **'Artworks'**
   String get mapSearchArtworks;
 
-  /// Desktop result count and typing hint on the map.
+  /// Desktop result count on the map.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, one{{count} result} other{{count} results}} · type at least 2 characters'**
+  /// **'{count, plural, one{{count} result} other{{count} results}}'**
   String mapSearchResultSummary(int count);
 
   /// Search retry on the map.
@@ -36546,19 +35691,7 @@ abstract class AppLocalizations {
   /// World zoom on the map.
   ///
   /// In en, this message translates to:
-  /// **'Under reduced motion the zoom jumps without the camera flight.'**
-  String get mapGlobeReducedMotion;
-
-  /// World zoom on the map.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, one{{count} record} other{{count} records}}'**
-  String mapGlobeRecords(int count);
-
-  /// World zoom on the map.
-  ///
-  /// In en, this message translates to:
-  /// **'Zoom in to open them.'**
+  /// **'Zoom in to see what is near.'**
   String get mapGlobeOpen;
 
   /// Map marker editor.
@@ -36566,6 +35699,4957 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Place'**
   String get mapMarkerPlace;
+
+  /// Artwork detail. workUnavailable
+  ///
+  /// In en, this message translates to:
+  /// **'This artwork isn’t available.'**
+  String get workUnavailable;
+
+  /// Artwork detail. Refused share explanation.
+  ///
+  /// In en, this message translates to:
+  /// **'This work is not public, so it has no link to share.'**
+  String get workShareUnavailable;
+
+  /// Artwork detail. workEditionUnavailable
+  ///
+  /// In en, this message translates to:
+  /// **'This digital edition isn’t available.'**
+  String get workEditionUnavailable;
+
+  /// Artwork detail. workArtistUnknown
+  ///
+  /// In en, this message translates to:
+  /// **'Artist unknown'**
+  String get workArtistUnknown;
+
+  /// Artwork detail. workAdded
+  ///
+  /// In en, this message translates to:
+  /// **'Added'**
+  String get workAdded;
+
+  /// Artwork detail. workAddedOn
+  ///
+  /// In en, this message translates to:
+  /// **'Added {date}'**
+  String workAddedOn(String date);
+
+  /// Artwork detail. workRating
+  ///
+  /// In en, this message translates to:
+  /// **'Rating'**
+  String get workRating;
+
+  /// Artwork detail. workRatingSpoken
+  ///
+  /// In en, this message translates to:
+  /// **'Average {average} · Ratings {count}'**
+  String workRatingSpoken(String average, int count);
+
+  /// Artwork detail. workTags
+  ///
+  /// In en, this message translates to:
+  /// **'Tags'**
+  String get workTags;
+
+  /// Artwork detail. workNoPhoto
+  ///
+  /// In en, this message translates to:
+  /// **'No photo yet'**
+  String get workNoPhoto;
+
+  /// Artwork detail. workPhoto
+  ///
+  /// In en, this message translates to:
+  /// **'Photo'**
+  String get workPhoto;
+
+  /// Artwork detail. workPhotoFailed
+  ///
+  /// In en, this message translates to:
+  /// **'The photo didn’t load.'**
+  String get workPhotoFailed;
+
+  /// Artwork detail. workPhotoOf
+  ///
+  /// In en, this message translates to:
+  /// **'Photo of “{title}”'**
+  String workPhotoOf(String title);
+
+  /// Artwork detail. workPhotoPosition
+  ///
+  /// In en, this message translates to:
+  /// **'{photo}, {index} of {total}'**
+  String workPhotoPosition(String photo, int index, int total);
+
+  /// Artwork detail. workPhotoOpen
+  ///
+  /// In en, this message translates to:
+  /// **'Open photo'**
+  String get workPhotoOpen;
+
+  /// Artwork detail. workPhotoOpenAt
+  ///
+  /// In en, this message translates to:
+  /// **'Open photo {index} of {total}'**
+  String workPhotoOpenAt(int index, int total);
+
+  /// Artwork detail. workPhotoViewing
+  ///
+  /// In en, this message translates to:
+  /// **'{photo} in full screen'**
+  String workPhotoViewing(String photo);
+
+  /// Artwork detail. workPhotoPrevious
+  ///
+  /// In en, this message translates to:
+  /// **'Previous photo'**
+  String get workPhotoPrevious;
+
+  /// Artwork detail. workPhotoNext
+  ///
+  /// In en, this message translates to:
+  /// **'Next photo'**
+  String get workPhotoNext;
+
+  /// Artwork detail. workPhotoZoomIn
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom in'**
+  String get workPhotoZoomIn;
+
+  /// Artwork detail. workPhotoZoomOut
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom out'**
+  String get workPhotoZoomOut;
+
+  /// Artwork detail. workPhotoFit
+  ///
+  /// In en, this message translates to:
+  /// **'Fit whole photo'**
+  String get workPhotoFit;
+
+  /// Artwork detail. workPhotoCount
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} photo} other{{count} photos}}'**
+  String workPhotoCount(int count);
+
+  /// Artwork detail. workPhotoBy
+  ///
+  /// In en, this message translates to:
+  /// **'Photo by {name}'**
+  String workPhotoBy(String name);
+
+  /// Artwork detail. workPhotoVia
+  ///
+  /// In en, this message translates to:
+  /// **'Photo {name} · {source}'**
+  String workPhotoVia(String name, String source);
+
+  /// Artwork detail. workPhotoLicence
+  ///
+  /// In en, this message translates to:
+  /// **'Licence'**
+  String get workPhotoLicence;
+
+  /// Artwork detail. workPhotoCredit
+  ///
+  /// In en, this message translates to:
+  /// **'Credit'**
+  String get workPhotoCredit;
+
+  /// Artwork detail. workPhotoSource
+  ///
+  /// In en, this message translates to:
+  /// **'Source'**
+  String get workPhotoSource;
+
+  /// Artwork detail. workOpenExternal
+  ///
+  /// In en, this message translates to:
+  /// **'Open {label} in another app'**
+  String workOpenExternal(String label);
+
+  /// Artwork detail. workOpenFailed
+  ///
+  /// In en, this message translates to:
+  /// **'The link didn’t open.'**
+  String get workOpenFailed;
+
+  /// Artwork detail. workUnlike
+  ///
+  /// In en, this message translates to:
+  /// **'Remove like'**
+  String get workUnlike;
+
+  /// Artwork detail. workUnsave
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from saved items'**
+  String get workUnsave;
+
+  /// Artwork detail. workTalk
+  ///
+  /// In en, this message translates to:
+  /// **'Talk'**
+  String get workTalk;
+
+  /// Artwork detail. workJoin
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to comment'**
+  String get workJoin;
+
+  /// Artwork detail. workPrompt
+  ///
+  /// In en, this message translates to:
+  /// **'What caught your eye?'**
+  String get workPrompt;
+
+  /// Artwork detail. workReplyTo
+  ///
+  /// In en, this message translates to:
+  /// **'Reply to {author}'**
+  String workReplyTo(String author);
+
+  /// Artwork detail. workReplying
+  ///
+  /// In en, this message translates to:
+  /// **'Replying to {author}'**
+  String workReplying(String author);
+
+  /// Artwork detail. workCancelReply
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel reply'**
+  String get workCancelReply;
+
+  /// Artwork detail. workAddComment
+  ///
+  /// In en, this message translates to:
+  /// **'Add comment'**
+  String get workAddComment;
+
+  /// Artwork detail: opens the comment editor
+  ///
+  /// In en, this message translates to:
+  /// **'Write a comment'**
+  String get workWriteComment;
+
+  /// Artwork detail: shows the older comments
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Show 1 comment} other{Show all {count} comments}}'**
+  String workShowAllComments(int count);
+
+  /// Artwork detail: fact label
+  ///
+  /// In en, this message translates to:
+  /// **'Coordinates'**
+  String get workCoordinates;
+
+  /// Artwork detail. workPostComment
+  ///
+  /// In en, this message translates to:
+  /// **'Post comment'**
+  String get workPostComment;
+
+  /// Artwork detail. workPosted
+  ///
+  /// In en, this message translates to:
+  /// **'Comment posted.'**
+  String get workPosted;
+
+  /// Artwork detail. workSignInForLike
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to like this comment.'**
+  String get workSignInForLike;
+
+  /// Artwork detail. workARReady
+  ///
+  /// In en, this message translates to:
+  /// **'AR is ready'**
+  String get workARReady;
+
+  /// Artwork detail. workARDraft
+  ///
+  /// In en, this message translates to:
+  /// **'AR draft'**
+  String get workARDraft;
+
+  /// Artwork detail. workARAttention
+  ///
+  /// In en, this message translates to:
+  /// **'AR needs attention'**
+  String get workARAttention;
+
+  /// Artwork detail. workARNone
+  ///
+  /// In en, this message translates to:
+  /// **'AR isn’t set up yet'**
+  String get workARNone;
+
+  /// Artwork detail. workARHint
+  ///
+  /// In en, this message translates to:
+  /// **'Scan the marker to see the work in AR.'**
+  String get workARHint;
+
+  /// Artwork detail. workScan
+  ///
+  /// In en, this message translates to:
+  /// **'Scan in AR'**
+  String get workScan;
+
+  /// Artwork detail. workScanner
+  ///
+  /// In en, this message translates to:
+  /// **'Open scanner'**
+  String get workScanner;
+
+  /// Artwork detail. workARSetup
+  ///
+  /// In en, this message translates to:
+  /// **'Finish AR setup'**
+  String get workARSetup;
+
+  /// Artwork detail. workVisit
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm visit'**
+  String get workVisit;
+
+  /// Artwork detail. workVisitBusy
+  ///
+  /// In en, this message translates to:
+  /// **'Confirming your visit…'**
+  String get workVisitBusy;
+
+  /// Artwork detail. workVisitAlready
+  ///
+  /// In en, this message translates to:
+  /// **'Visit already recorded'**
+  String get workVisitAlready;
+
+  /// Artwork detail. workVisitConfirmed
+  ///
+  /// In en, this message translates to:
+  /// **'Visit recorded.'**
+  String get workVisitConfirmed;
+
+  /// Artwork detail. workVisitCloser
+  ///
+  /// In en, this message translates to:
+  /// **'Move closer to confirm your visit.'**
+  String get workVisitCloser;
+
+  /// Artwork detail. workVisitFailed
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn’t confirm your visit. Try again.'**
+  String get workVisitFailed;
+
+  /// Artwork detail. workVisitSignIn
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to confirm your visit.'**
+  String get workVisitSignIn;
+
+  /// Artwork detail. workRecordHint
+  ///
+  /// In en, this message translates to:
+  /// **'This attendance record is linked to the work.'**
+  String get workRecordHint;
+
+  /// Artwork detail. workRecordFrom
+  ///
+  /// In en, this message translates to:
+  /// **'Available from {date}'**
+  String workRecordFrom(String date);
+
+  /// Artwork detail. workRecordTo
+  ///
+  /// In en, this message translates to:
+  /// **'Available until {date}'**
+  String workRecordTo(String date);
+
+  /// Artwork detail. workRecordRange
+  ///
+  /// In en, this message translates to:
+  /// **'Available {start} – {end}'**
+  String workRecordRange(String start, String end);
+
+  /// Artwork detail. workRecordEvent
+  ///
+  /// In en, this message translates to:
+  /// **'Event ID'**
+  String get workRecordEvent;
+
+  /// Artwork detail. workRecordOpen
+  ///
+  /// In en, this message translates to:
+  /// **'Open attendance record'**
+  String get workRecordOpen;
+
+  /// Artwork detail. workClaim
+  ///
+  /// In en, this message translates to:
+  /// **'Street art claims'**
+  String get workClaim;
+
+  /// Artwork detail. workCollaborators
+  ///
+  /// In en, this message translates to:
+  /// **'Collaborators'**
+  String get workCollaborators;
+
+  /// Artwork detail. Unnamed collaborator label.
+  ///
+  /// In en, this message translates to:
+  /// **'Collaborator'**
+  String get workCollaborator;
+
+  /// Artwork detail. Confirmation when collaborator has no name.
+  ///
+  /// In en, this message translates to:
+  /// **'This person will lose access.'**
+  String get workRemoveUnnamed;
+
+  /// Artwork detail. workEditionTest
+  ///
+  /// In en, this message translates to:
+  /// **'This edition uses the devnet test network.'**
+  String get workEditionTest;
+
+  /// Artwork detail. workEditionNumber
+  ///
+  /// In en, this message translates to:
+  /// **'Check the number in this field.'**
+  String get workEditionNumber;
+
+  /// Artwork detail. workEditionFailed
+  ///
+  /// In en, this message translates to:
+  /// **'The digital edition couldn’t be created.'**
+  String get workEditionFailed;
+
+  /// Artwork detail. workVisitHint
+  ///
+  /// In en, this message translates to:
+  /// **'When you confirm, we keep a record of your visit.'**
+  String get workVisitHint;
+
+  /// Artwork detail. workPhotoScope
+  ///
+  /// In en, this message translates to:
+  /// **'These credits apply to the photograph.'**
+  String get workPhotoScope;
+
+  /// Artwork detail. Directions title for the artwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Directions to {title}'**
+  String workDirectionsTitle(String title);
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Search settings'**
+  String get settingsPageSearch;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'My account'**
+  String get settingsPageMe;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in and security'**
+  String get settingsPageSecurity;
+
+  /// No description provided for @settingsPagePasskeys.
+  ///
+  /// In en, this message translates to:
+  /// **'Passkeys'**
+  String get settingsPagePasskeys;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy and location'**
+  String get settingsPagePrivacy;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Private'**
+  String get settingsPagePrivate;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} of {total}'**
+  String settingsPageProgress(int count, int total);
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Language and appearance'**
+  String get settingsPageLooks;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Data and storage'**
+  String get settingsPageData;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'About and support'**
+  String get settingsPageAbout;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out, reset or delete'**
+  String get settingsPageExit;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Artworks'**
+  String get settingsPageWorks;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Email confirmed'**
+  String get settingsPageVerified;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Guest'**
+  String get settingsPageGuest;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'On this device'**
+  String get settingsPageDevice;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how the app looks and what you share on this device.'**
+  String get settingsPageIntro;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get settingsPageEn;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Slovenščina'**
+  String get settingsPageSl;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Theme'**
+  String get settingsPageTheme;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Accent colour'**
+  String get settingsPageAccent;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Blue'**
+  String get settingsPageBlue;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the app language on this device.'**
+  String get settingsPageChoose;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to edit your profile and choose which notifications you get.'**
+  String get settingsPageInvite;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in'**
+  String get settingsPageSignin;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy'**
+  String get settingsPagePrivacyTitle;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes are saved automatically.'**
+  String get settingsPageSave;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'On your profile'**
+  String get settingsPageOnProfile;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn this off to make your profile public.'**
+  String get settingsPagePrivateHelp;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Turning off your online status turns this off too.'**
+  String get settingsPageLastHelp;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notification settings stay the same.'**
+  String get settingsPageAllowHelp;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'You’ll confirm each action first.'**
+  String get settingsPageConfirmIntro;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Request permanent closure of your account.'**
+  String get settingsPageReview;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the cache?'**
+  String get settingsPageCacheQ;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Only temporary files will be removed.'**
+  String get settingsPageCacheA;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear cache'**
+  String get settingsPageClear;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Public'**
+  String get settingsPagePublic;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Deep blue'**
+  String get settingsPageDeepBlue;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Steel blue'**
+  String get settingsPageSteel;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Forest green'**
+  String get settingsPageForest;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Oxblood'**
+  String get settingsPageOxblood;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Amber gold'**
+  String get settingsPageAmber;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Terracotta'**
+  String get settingsPageTerra;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Slate'**
+  String get settingsPageSlate;
+
+  /// Settings page.
+  ///
+  /// In en, this message translates to:
+  /// **'Indigo'**
+  String get settingsPageIndigo;
+
+  /// No description provided for @twoStepChallengeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'One more step: the 6-⁠digit code from your authenticator app.'**
+  String get twoStepChallengeBody;
+
+  /// No description provided for @twoStepChallengeRecoveryBody.
+  ///
+  /// In en, this message translates to:
+  /// **'One more step: one of your recovery codes.'**
+  String get twoStepChallengeRecoveryBody;
+
+  /// No description provided for @twoStepChallengeUseRecoveryCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a recovery code'**
+  String get twoStepChallengeUseRecoveryCode;
+
+  /// No description provided for @twoStepChallengeUseApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the code from the app'**
+  String get twoStepChallengeUseApp;
+
+  /// No description provided for @twoStepAuthenticatorUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Authenticator codes aren\'t working right now. Use a recovery code.'**
+  String get twoStepAuthenticatorUnavailable;
+
+  /// No description provided for @twoStepCodeInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'That code didn\'t match. {count, plural, one{1 try left} other{{count} tries left}}.'**
+  String twoStepCodeInvalid(int count);
+
+  /// No description provided for @twoStepLockedMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many tries. Try again in {minutes, plural, one{1 minute} other{{minutes} minutes}}.'**
+  String twoStepLockedMinutes(int minutes);
+
+  /// No description provided for @twoStepLockedHours.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many tries. Try again in {hours, plural, one{1 hour} other{{hours} hours}}.'**
+  String twoStepLockedHours(int hours);
+
+  /// No description provided for @twoStepLockedUseRecoveryCode.
+  ///
+  /// In en, this message translates to:
+  /// **'On this device you can still use a recovery code.'**
+  String get twoStepLockedUseRecoveryCode;
+
+  /// No description provided for @twoStepPendingExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'That took too long. Please sign in again.'**
+  String get twoStepPendingExpired;
+
+  /// No description provided for @twoStepUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-step sign-in isn\'t available right now. Please try again later.'**
+  String get twoStepUnavailable;
+
+  /// No description provided for @twoStepChallengeHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Code'**
+  String get twoStepChallengeHeading;
+
+  /// No description provided for @securityHubTwoStepTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-step sign-in'**
+  String get securityHubTwoStepTitle;
+
+  /// No description provided for @securityHubTwoStepDescriptionOff.
+  ///
+  /// In en, this message translates to:
+  /// **'After you sign in, we also ask for a 6-⁠digit code from an authenticator app.'**
+  String get securityHubTwoStepDescriptionOff;
+
+  /// No description provided for @securityHubTwoStepDescriptionOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On since {date}. Recovery codes left: {count}.'**
+  String securityHubTwoStepDescriptionOn(int count, String date);
+
+  /// No description provided for @securityHubTwoStepOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On.'**
+  String get securityHubTwoStepOn;
+
+  /// No description provided for @securityHubTwoStepOnSince.
+  ///
+  /// In en, this message translates to:
+  /// **'On since {date}.'**
+  String securityHubTwoStepOnSince(String date);
+
+  /// No description provided for @securityHubTwoStepCodesLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery codes left: {count}.'**
+  String securityHubTwoStepCodesLeft(int count);
+
+  /// No description provided for @securityHubTwoStepNeedsEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Add and confirm an email first.'**
+  String get securityHubTwoStepNeedsEmail;
+
+  /// No description provided for @securityHubTwoStepNeedsPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a password first.'**
+  String get securityHubTwoStepNeedsPassword;
+
+  /// No description provided for @securityHubTwoStepPasswordTooNew.
+  ///
+  /// In en, this message translates to:
+  /// **'Your password is new. You can turn this on after {date}.'**
+  String securityHubTwoStepPasswordTooNew(String date);
+
+  /// No description provided for @securityHubTwoStepPasswordCooldown.
+  ///
+  /// In en, this message translates to:
+  /// **'A recent password reset prevents this change until {date}.'**
+  String securityHubTwoStepPasswordCooldown(String date);
+
+  /// No description provided for @securityHubTwoStepRecoveryResetDelay.
+  ///
+  /// In en, this message translates to:
+  /// **'If you cannot use your authenticator or recovery codes, email recovery takes at least {hours, plural, one{1 hour} other{{hours} hours}}.'**
+  String securityHubTwoStepRecoveryResetDelay(int hours);
+
+  /// No description provided for @securityHubTwoStepSetUpAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up'**
+  String get securityHubTwoStepSetUpAction;
+
+  /// No description provided for @securityHubTwoStepRecoveryCodesAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery codes'**
+  String get securityHubTwoStepRecoveryCodesAction;
+
+  /// No description provided for @securityHubTwoStepTurnOffAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off'**
+  String get securityHubTwoStepTurnOffAction;
+
+  /// No description provided for @twoStepProtectsNote.
+  ///
+  /// In en, this message translates to:
+  /// **'This protects you if someone learns your password. It does not help if someone gets into your email.'**
+  String get twoStepProtectsNote;
+
+  /// No description provided for @twoStepSetupOldAppsWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Older versions of the app can\'t sign in once this is on. Update the app on your other devices first.'**
+  String get twoStepSetupOldAppsWarning;
+
+  /// No description provided for @twoStepSetupSessionsNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Turning this on signs out your other devices. This one stays signed in.'**
+  String get twoStepSetupSessionsNote;
+
+  /// No description provided for @twoStepSetupScanTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add art.kubus to your authenticator app'**
+  String get twoStepSetupScanTitle;
+
+  /// No description provided for @twoStepSetupScanBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan the QR code, or copy the key and add it by hand.'**
+  String get twoStepSetupScanBody;
+
+  /// No description provided for @twoStepSetupKeyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy the key and add it to your authenticator app by hand.'**
+  String get twoStepSetupKeyBody;
+
+  /// No description provided for @twoStepSetupCopyKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy key'**
+  String get twoStepSetupCopyKey;
+
+  /// No description provided for @twoStepSetupOpenApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Open authenticator app'**
+  String get twoStepSetupOpenApp;
+
+  /// No description provided for @twoStepSetupNoAppFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No authenticator app opened. Copy the key and add it by hand.'**
+  String get twoStepSetupNoAppFound;
+
+  /// No description provided for @twoStepSetupShowQr.
+  ///
+  /// In en, this message translates to:
+  /// **'Show QR code'**
+  String get twoStepSetupShowQr;
+
+  /// No description provided for @twoStepSetupConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the 6-⁠digit code'**
+  String get twoStepSetupConfirmTitle;
+
+  /// No description provided for @twoStepSetupTurnOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on'**
+  String get twoStepSetupTurnOn;
+
+  /// No description provided for @twoStepRecoveryCodesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save your recovery codes'**
+  String get twoStepRecoveryCodesTitle;
+
+  /// No description provided for @twoStepRecoveryCodesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Each code works once when you can\'t use your phone. Keep them somewhere safe. We can\'t show them again.'**
+  String get twoStepRecoveryCodesBody;
+
+  /// No description provided for @twoStepRecoveryCodesCopyAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy all'**
+  String get twoStepRecoveryCodesCopyAll;
+
+  /// No description provided for @twoStepRecoveryCodesShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Save or share'**
+  String get twoStepRecoveryCodesShare;
+
+  /// No description provided for @twoStepRecoveryCodesSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'The codes are saved'**
+  String get twoStepRecoveryCodesSaved;
+
+  /// No description provided for @twoStepRecoveryCodesLeaveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave without saving?'**
+  String get twoStepRecoveryCodesLeaveTitle;
+
+  /// No description provided for @twoStepRecoveryCodesLeaveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'These codes will not be shown again.'**
+  String get twoStepRecoveryCodesLeaveBody;
+
+  /// No description provided for @twoStepChallengeNoPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'I can\'t use my phone'**
+  String get twoStepChallengeNoPhone;
+
+  /// No description provided for @twoStepRecoveryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No phone and no codes?'**
+  String get twoStepRecoveryTitle;
+
+  /// No description provided for @twoStepRecoveryBodyDays.
+  ///
+  /// In en, this message translates to:
+  /// **'We can turn two-step sign-in off for you. To keep you safe this takes a few days, and we email you now. If you find your phone, sign in with a code and the request is cancelled.'**
+  String get twoStepRecoveryBodyDays;
+
+  /// No description provided for @twoStepRecoveryLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many reset requests. Try again later, or use a recovery code.'**
+  String get twoStepRecoveryLimit;
+
+  /// No description provided for @twoStepRecoveryLimitUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many reset requests. You can try again after {date}, or use a recovery code.'**
+  String twoStepRecoveryLimitUntil(String date);
+
+  /// No description provided for @twoStepRecoveryBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'That didn\'t go through. Try again in a moment.'**
+  String get twoStepRecoveryBusy;
+
+  /// No description provided for @twoStepRecoveryBody.
+  ///
+  /// In en, this message translates to:
+  /// **'We can turn two-step sign-in off for you. To keep you safe this takes {hours, plural, one{1 hour} other{{hours} hours}}, and we email you now. If you find your phone, sign in with a code and the request is cancelled.'**
+  String twoStepRecoveryBody(int hours);
+
+  /// No description provided for @twoStepRecoveryStartAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Start the reset'**
+  String get twoStepRecoveryStartAction;
+
+  /// No description provided for @twoStepRecoveryPending.
+  ///
+  /// In en, this message translates to:
+  /// **'You can finish the reset from {from} until {until}.'**
+  String twoStepRecoveryPending(String from, String until);
+
+  /// No description provided for @twoStepRecoveryCompleteAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish and sign in'**
+  String get twoStepRecoveryCompleteAction;
+
+  /// No description provided for @twoStepRecoveryBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone asked to turn off two-step sign-in. It can be finished from {date}.'**
+  String twoStepRecoveryBanner(String date);
+
+  /// No description provided for @twoStepRecoveryCancelAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel the request'**
+  String get twoStepRecoveryCancelAction;
+
+  /// No description provided for @twoStepTurnOffTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off two-step sign-in?'**
+  String get twoStepTurnOffTitle;
+
+  /// No description provided for @twoStepTurnOffBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your password and a current code.'**
+  String get twoStepTurnOffBody;
+
+  /// No description provided for @twoStepCodesHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Codes'**
+  String get twoStepCodesHeading;
+
+  /// No description provided for @twoStepRecoveryHowToCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'To stop it, sign in with a code or change your password.'**
+  String get twoStepRecoveryHowToCancel;
+
+  /// No description provided for @twoStepRecoveryCodesLeaveAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave'**
+  String get twoStepRecoveryCodesLeaveAction;
+
+  /// No description provided for @twoStepWrongPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'That password didn\'t match.'**
+  String get twoStepWrongPassword;
+
+  /// No description provided for @twoStepSetupExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'That took too long. Enter your password again.'**
+  String get twoStepSetupExpired;
+
+  /// No description provided for @twoStepSetupKeyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Key'**
+  String get twoStepSetupKeyLabel;
+
+  /// No description provided for @twoStepKeyCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get twoStepKeyCopied;
+
+  /// No description provided for @twoStepRecoveryCodeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery code'**
+  String get twoStepRecoveryCodeLabel;
+
+  /// No description provided for @twoStepNewCodesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a current code. The new codes replace the old ones.'**
+  String get twoStepNewCodesBody;
+
+  /// No description provided for @twoStepAddPasswordAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a password'**
+  String get twoStepAddPasswordAction;
+
+  /// No description provided for @reauthSheetBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This needs a sign-in from the last 10 minutes.'**
+  String get reauthSheetBody;
+
+  /// No description provided for @reauthSheetPasswordAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm with password'**
+  String get reauthSheetPasswordAction;
+
+  /// No description provided for @reauthSheetWalletAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign with your wallet'**
+  String get reauthSheetWalletAction;
+
+  /// No description provided for @reauthSheetOtherAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in another way'**
+  String get reauthSheetOtherAction;
+
+  /// No description provided for @reauthSheetWrongAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'That is a different account. Sign in with the one you are using now.'**
+  String get reauthSheetWrongAccount;
+
+  /// No description provided for @reauthSheetNoPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'This account has no password. Choose “Sign in another way”.'**
+  String get reauthSheetNoPassword;
+
+  /// No description provided for @twoStepResetGone.
+  ///
+  /// In en, this message translates to:
+  /// **'This reset is no longer waiting. You can start a new one.'**
+  String get twoStepResetGone;
+
+  /// No description provided for @reauthSheetFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t confirm it\'s you. Try again.'**
+  String get reauthSheetFailed;
+
+  /// No description provided for @authSignInFirstForEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'This account already exists. Sign in first, then add your email and password in Settings.'**
+  String get authSignInFirstForEmail;
+
+  /// No description provided for @twoStepNewCodeAfterSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re signed in again. Enter a new code from your app. If you just used one, wait for the next.'**
+  String get twoStepNewCodeAfterSignIn;
+
+  /// No description provided for @twoStepRecoveryNotReady.
+  ///
+  /// In en, this message translates to:
+  /// **'You can finish this from {date}.'**
+  String twoStepRecoveryNotReady(String date);
+
+  /// No description provided for @twoStepClipboardNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The clipboard is cleared after 60 seconds.'**
+  String get twoStepClipboardNote;
+
+  /// No description provided for @twoStepClipboardNoteWhileOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'While you stay in the app, we clear the clipboard after 60 seconds.'**
+  String get twoStepClipboardNoteWhileOpen;
+
+  /// No description provided for @twoStepClipboardNoteWeb.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear your clipboard after you paste it.'**
+  String get twoStepClipboardNoteWeb;
+
+  /// No description provided for @twoStepClipboardUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Not copied. This iPhone cannot protect it on the clipboard. Write it down or type it in by hand.'**
+  String get twoStepClipboardUnavailable;
+
+  /// No description provided for @twoStepTooMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many tries. Wait a little, then try again.'**
+  String get twoStepTooMany;
+
+  /// No description provided for @viewHistoryHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get viewHistoryHeading;
+
+  /// No description provided for @searchRecentHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'You looked at these'**
+  String get searchRecentHeading;
+
+  /// No description provided for @viewHistoryEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Artworks you open on this device appear here.'**
+  String get viewHistoryEmptyBody;
+
+  /// No description provided for @viewHistoryElapsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Viewed {elapsed}'**
+  String viewHistoryElapsed(String elapsed);
+
+  /// No description provided for @viewHistoryYesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get viewHistoryYesterday;
+
+  /// No description provided for @mapTaskNameDiscoverLocalArt.
+  ///
+  /// In en, this message translates to:
+  /// **'Discover local art'**
+  String get mapTaskNameDiscoverLocalArt;
+
+  /// No description provided for @mapTaskNameVisitMuseums.
+  ///
+  /// In en, this message translates to:
+  /// **'Visit museums'**
+  String get mapTaskNameVisitMuseums;
+
+  /// No description provided for @mapTaskNameArExperiences.
+  ///
+  /// In en, this message translates to:
+  /// **'AR experiences'**
+  String get mapTaskNameArExperiences;
+
+  /// No description provided for @mapTaskNameArtistInteractions.
+  ///
+  /// In en, this message translates to:
+  /// **'Artist interactions'**
+  String get mapTaskNameArtistInteractions;
+
+  /// No description provided for @mapTaskNameBuildCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'Build collection'**
+  String get mapTaskNameBuildCollection;
+
+  /// No description provided for @mapTaskNameBecomeArMaster.
+  ///
+  /// In en, this message translates to:
+  /// **'Become AR master'**
+  String get mapTaskNameBecomeArMaster;
+
+  /// No description provided for @mapTaskNameBecomeArtMaster.
+  ///
+  /// In en, this message translates to:
+  /// **'Become an art master'**
+  String get mapTaskNameBecomeArtMaster;
+
+  /// No description provided for @mapTaskNameCommunityLeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Community leader'**
+  String get mapTaskNameCommunityLeader;
+
+  /// No description provided for @mapTaskNameArchiveSupporter.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive supporter'**
+  String get mapTaskNameArchiveSupporter;
+
+  /// No description provided for @mapTaskNameWeb3Patron.
+  ///
+  /// In en, this message translates to:
+  /// **'Web3 art patron'**
+  String get mapTaskNameWeb3Patron;
+
+  /// No description provided for @mapCardKindMural.
+  ///
+  /// In en, this message translates to:
+  /// **'Mural'**
+  String get mapCardKindMural;
+
+  /// No description provided for @mapCardKindPublicArt.
+  ///
+  /// In en, this message translates to:
+  /// **'Public art'**
+  String get mapCardKindPublicArt;
+
+  /// No description provided for @mapCardKindStreetArt.
+  ///
+  /// In en, this message translates to:
+  /// **'Street art'**
+  String get mapCardKindStreetArt;
+
+  /// No description provided for @mapNearbyLooking.
+  ///
+  /// In en, this message translates to:
+  /// **'Looking around…'**
+  String get mapNearbyLooking;
+
+  /// No description provided for @mapNearbyLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The places did not load.'**
+  String get mapNearbyLoadFailed;
+
+  /// No description provided for @mapNearbyNothingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing on this part of the map.'**
+  String get mapNearbyNothingTitle;
+
+  /// No description provided for @mapNearbyNothingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Move the map or change the filters.'**
+  String get mapNearbyNothingHint;
+
+  /// No description provided for @mapNearbyNothingNearMeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing within this radius.'**
+  String get mapNearbyNothingNearMeTitle;
+
+  /// No description provided for @mapNearbyNothingNearMeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Try a larger radius or switch to the map area.'**
+  String get mapNearbyNothingNearMeHint;
+
+  /// No description provided for @creatorStepNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'{step} of {total}'**
+  String creatorStepNumber(int step, int total);
+
+  /// No description provided for @creatorInstitutionsReadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your institutions did not load.'**
+  String get creatorInstitutionsReadFailed;
+
+  /// No description provided for @artworkCreatorAttendanceShortNone.
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get artworkCreatorAttendanceShortNone;
+
+  /// No description provided for @artworkCreatorAttendanceShortExisting.
+  ///
+  /// In en, this message translates to:
+  /// **'Existing badge'**
+  String get artworkCreatorAttendanceShortExisting;
+
+  /// No description provided for @artworkCreatorAttendanceShortNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New, with art.kubus'**
+  String get artworkCreatorAttendanceShortNew;
+
+  /// No description provided for @artworkCreatorCoverStandIn.
+  ///
+  /// In en, this message translates to:
+  /// **'A drawing stands here until you add a photo.'**
+  String get artworkCreatorCoverStandIn;
+
+  /// No description provided for @artworkCreatorOpenArtwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Open artwork'**
+  String get artworkCreatorOpenArtwork;
+
+  /// No description provided for @artworkCreatorOptionalExtensionsPlain.
+  ///
+  /// In en, this message translates to:
+  /// **'Publish the artwork first, then add AR or spatial layers and attendance badges when they support the work.'**
+  String get artworkCreatorOptionalExtensionsPlain;
+
+  /// No description provided for @userProfileLoadFailedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the connection and try again.'**
+  String get userProfileLoadFailedBody;
+
+  /// No description provided for @creatorLeaveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave without saving?'**
+  String get creatorLeaveTitle;
+
+  /// No description provided for @creatorLeaveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'What you typed here will be lost.'**
+  String get creatorLeaveBody;
+
+  /// Body of the leave question of the desktop Community composer.
+  ///
+  /// In en, this message translates to:
+  /// **'What you attached and the place will be removed. Your words stay.'**
+  String get communityComposerLeaveBody;
+
+  /// No description provided for @creatorKeepEditing.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get creatorKeepEditing;
+
+  /// No description provided for @creatorLeave.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave'**
+  String get creatorLeave;
+
+  /// No description provided for @creatorStillSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Still publishing. Wait a moment.'**
+  String get creatorStillSaving;
+
+  /// No description provided for @eventCreatorWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Event'**
+  String get eventCreatorWord;
+
+  /// No description provided for @eventCreatorStepBasicsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Institution, title, about, type, category'**
+  String get eventCreatorStepBasicsHint;
+
+  /// No description provided for @eventCreatorStepScheduleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Starts, ends, where'**
+  String get eventCreatorStepScheduleHint;
+
+  /// No description provided for @eventCreatorStepDetailsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Capacity, price, registration link, exhibitions, attendance badge'**
+  String get eventCreatorStepDetailsHint;
+
+  /// No description provided for @eventCreatorStepReviewHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything once more, then save'**
+  String get eventCreatorStepReviewHint;
+
+  /// No description provided for @eventCreatorNextSchedule.
+  ///
+  /// In en, this message translates to:
+  /// **'Next: date and time'**
+  String get eventCreatorNextSchedule;
+
+  /// No description provided for @eventCreatorNextDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Next: details'**
+  String get eventCreatorNextDetails;
+
+  /// No description provided for @eventCreatorNextReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Next: review'**
+  String get eventCreatorNextReview;
+
+  /// No description provided for @eventCreatorStarts.
+  ///
+  /// In en, this message translates to:
+  /// **'Starts'**
+  String get eventCreatorStarts;
+
+  /// No description provided for @eventCreatorEnds.
+  ///
+  /// In en, this message translates to:
+  /// **'Ends'**
+  String get eventCreatorEnds;
+
+  /// No description provided for @eventCreatorWhere.
+  ///
+  /// In en, this message translates to:
+  /// **'Where'**
+  String get eventCreatorWhere;
+
+  /// No description provided for @eventCreatorCapacityHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional. How many people can come.'**
+  String get eventCreatorCapacityHelp;
+
+  /// No description provided for @eventCreatorCapacityInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a whole number above zero.'**
+  String get eventCreatorCapacityInvalid;
+
+  /// No description provided for @eventCreatorPriceHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave it empty if you do not know the price yet.'**
+  String get eventCreatorPriceHelp;
+
+  /// No description provided for @eventCreatorPriceInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an amount, for example 12 or 12.50.'**
+  String get eventCreatorPriceInvalid;
+
+  /// No description provided for @eventCreatorCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'Currency'**
+  String get eventCreatorCurrency;
+
+  /// No description provided for @eventCreatorFreeEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Free entry'**
+  String get eventCreatorFreeEntry;
+
+  /// No description provided for @eventCreatorLinkLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Registration link'**
+  String get eventCreatorLinkLabel;
+
+  /// No description provided for @eventCreatorLinkHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional. Where people sign up. It starts with https://.'**
+  String get eventCreatorLinkHelp;
+
+  /// No description provided for @eventCreatorLinkInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a public link that starts with https://.'**
+  String get eventCreatorLinkInvalid;
+
+  /// No description provided for @eventCreatorSoFar.
+  ///
+  /// In en, this message translates to:
+  /// **'So far'**
+  String get eventCreatorSoFar;
+
+  /// No description provided for @artworkCreatorStepBasics.
+  ///
+  /// In en, this message translates to:
+  /// **'Basics'**
+  String get artworkCreatorStepBasics;
+
+  /// No description provided for @artworkCreatorStepBasicsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover, photos, title, about, kind'**
+  String get artworkCreatorStepBasicsHint;
+
+  /// No description provided for @artworkCreatorStepPlace.
+  ///
+  /// In en, this message translates to:
+  /// **'Place'**
+  String get artworkCreatorStepPlace;
+
+  /// No description provided for @artworkCreatorStepPlaceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Where it is on the map'**
+  String get artworkCreatorStepPlaceHint;
+
+  /// No description provided for @artworkCreatorStepPublishHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tags, additions, review'**
+  String get artworkCreatorStepPublishHint;
+
+  /// No description provided for @artworkCreatorNextPlace.
+  ///
+  /// In en, this message translates to:
+  /// **'Next: place'**
+  String get artworkCreatorNextPlace;
+
+  /// No description provided for @artworkCreatorNextPublish.
+  ///
+  /// In en, this message translates to:
+  /// **'Next: publish'**
+  String get artworkCreatorNextPublish;
+
+  /// No description provided for @artworkCreatorDiscard.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get artworkCreatorDiscard;
+
+  /// No description provided for @artworkCreatorCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover'**
+  String get artworkCreatorCover;
+
+  /// No description provided for @artworkCreatorChangeCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Change cover'**
+  String get artworkCreatorChangeCover;
+
+  /// No description provided for @artworkCreatorMorePhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'More photos'**
+  String get artworkCreatorMorePhotos;
+
+  /// No description provided for @artworkCreatorMoveUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Move up'**
+  String get artworkCreatorMoveUp;
+
+  /// No description provided for @artworkCreatorMoveDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Move down'**
+  String get artworkCreatorMoveDown;
+
+  /// No description provided for @artworkCreatorCoverTooSmall.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover image is too small. Minimum is 512px on the shortest side.'**
+  String get artworkCreatorCoverTooSmall;
+
+  /// No description provided for @artworkCreatorCoverRatio.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover aspect ratio is unsupported. Use a landscape image (e.g., 16:9 or 4:3).'**
+  String get artworkCreatorCoverRatio;
+
+  /// No description provided for @artworkCreatorTitleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Mural at the river walk'**
+  String get artworkCreatorTitleHint;
+
+  /// No description provided for @artworkCreatorTitleRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a title.'**
+  String get artworkCreatorTitleRequired;
+
+  /// No description provided for @artworkCreatorAboutLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'About'**
+  String get artworkCreatorAboutLabel;
+
+  /// No description provided for @artworkCreatorAboutHint.
+  ///
+  /// In en, this message translates to:
+  /// **'What should people notice, feel, or learn?'**
+  String get artworkCreatorAboutHint;
+
+  /// No description provided for @artworkCreatorAboutRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a description.'**
+  String get artworkCreatorAboutRequired;
+
+  /// No description provided for @artworkCreatorKindLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Kind'**
+  String get artworkCreatorKindLabel;
+
+  /// No description provided for @artworkCreatorKindDigital.
+  ///
+  /// In en, this message translates to:
+  /// **'Digital art'**
+  String get artworkCreatorKindDigital;
+
+  /// No description provided for @artworkCreatorKindStreet.
+  ///
+  /// In en, this message translates to:
+  /// **'Street art'**
+  String get artworkCreatorKindStreet;
+
+  /// No description provided for @artworkCreatorKindSculpture.
+  ///
+  /// In en, this message translates to:
+  /// **'Sculpture'**
+  String get artworkCreatorKindSculpture;
+
+  /// No description provided for @artworkCreatorKindPhotography.
+  ///
+  /// In en, this message translates to:
+  /// **'Photography'**
+  String get artworkCreatorKindPhotography;
+
+  /// No description provided for @artworkCreatorKindGeneral.
+  ///
+  /// In en, this message translates to:
+  /// **'General'**
+  String get artworkCreatorKindGeneral;
+
+  /// No description provided for @artworkCreatorKeepDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep as draft'**
+  String get artworkCreatorKeepDraft;
+
+  /// No description provided for @artworkCreatorKeepDraftHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Only you see it until you publish.'**
+  String get artworkCreatorKeepDraftHelp;
+
+  /// No description provided for @artworkCreatorDraftOnlyDao.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft mode is enforced until DAO approval.'**
+  String get artworkCreatorDraftOnlyDao;
+
+  /// No description provided for @artworkCreatorInvite.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite collaborators'**
+  String get artworkCreatorInvite;
+
+  /// No description provided for @artworkCreatorInviteHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'They can edit with you.'**
+  String get artworkCreatorInviteHelp;
+
+  /// No description provided for @artworkCreatorInvitesPending.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{None pending} other{{count} pending}}'**
+  String artworkCreatorInvitesPending(int count);
+
+  /// No description provided for @artworkCreatorAfterPublishing.
+  ///
+  /// In en, this message translates to:
+  /// **'After publishing: AR marker and spatial archive.'**
+  String get artworkCreatorAfterPublishing;
+
+  /// No description provided for @artworkCreatorAfterPublishingWeb3.
+  ///
+  /// In en, this message translates to:
+  /// **'After publishing: AR marker, spatial archive and digital edition (devnet).'**
+  String get artworkCreatorAfterPublishingWeb3;
+
+  /// No description provided for @artworkCreatorAfterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'After publishing'**
+  String get artworkCreatorAfterTitle;
+
+  /// No description provided for @artworkCreatorAfterLead.
+  ///
+  /// In en, this message translates to:
+  /// **'Publish the artwork first, then add what supports it.'**
+  String get artworkCreatorAfterLead;
+
+  /// No description provided for @artworkCreatorAfterAr.
+  ///
+  /// In en, this message translates to:
+  /// **'AR marker'**
+  String get artworkCreatorAfterAr;
+
+  /// No description provided for @artworkCreatorAfterArHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate or upload one'**
+  String get artworkCreatorAfterArHelp;
+
+  /// No description provided for @artworkCreatorAfterSpatial.
+  ///
+  /// In en, this message translates to:
+  /// **'Spatial archive'**
+  String get artworkCreatorAfterSpatial;
+
+  /// No description provided for @artworkCreatorAfterSpatialHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Layers captured on site'**
+  String get artworkCreatorAfterSpatialHelp;
+
+  /// No description provided for @artworkCreatorAfterEdition.
+  ///
+  /// In en, this message translates to:
+  /// **'Digital edition'**
+  String get artworkCreatorAfterEdition;
+
+  /// No description provided for @artworkCreatorAfterEditionHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Devnet only · needs a wallet'**
+  String get artworkCreatorAfterEditionHelp;
+
+  /// No description provided for @artworkCreatorAddLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Add location now'**
+  String get artworkCreatorAddLocation;
+
+  /// No description provided for @artworkCreatorAddLocationHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'You can turn this on later and pin it to the map.'**
+  String get artworkCreatorAddLocationHelp;
+
+  /// No description provided for @artworkCreatorMapHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the map to set the pin.'**
+  String get artworkCreatorMapHint;
+
+  /// No description provided for @artworkCreatorPlaceName.
+  ///
+  /// In en, this message translates to:
+  /// **'Place name'**
+  String get artworkCreatorPlaceName;
+
+  /// No description provided for @artworkCreatorPlaceNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. River Walk, Downtown'**
+  String get artworkCreatorPlaceNameHint;
+
+  /// No description provided for @artworkCreatorLatitude.
+  ///
+  /// In en, this message translates to:
+  /// **'Latitude'**
+  String get artworkCreatorLatitude;
+
+  /// No description provided for @artworkCreatorLongitude.
+  ///
+  /// In en, this message translates to:
+  /// **'Longitude'**
+  String get artworkCreatorLongitude;
+
+  /// No description provided for @artworkCreatorReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review'**
+  String get artworkCreatorReview;
+
+  /// No description provided for @artworkCreatorUntitled.
+  ///
+  /// In en, this message translates to:
+  /// **'Untitled'**
+  String get artworkCreatorUntitled;
+
+  /// No description provided for @artworkCreatorNotSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set'**
+  String get artworkCreatorNotSet;
+
+  /// No description provided for @artworkCreatorPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos'**
+  String get artworkCreatorPhotos;
+
+  /// No description provided for @artworkCreatorPhotoCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{None} one{1 photo} other{{count} photos}}'**
+  String artworkCreatorPhotoCount(int count);
+
+  /// No description provided for @artworkCreatorOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get artworkCreatorOn;
+
+  /// No description provided for @artworkCreatorOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get artworkCreatorOff;
+
+  /// No description provided for @artworkCreatorTags.
+  ///
+  /// In en, this message translates to:
+  /// **'Tags'**
+  String get artworkCreatorTags;
+
+  /// No description provided for @artworkCreatorTagsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'comma-separated (e.g. community, mural, river)'**
+  String get artworkCreatorTagsHint;
+
+  /// No description provided for @artworkCreatorPublishing.
+  ///
+  /// In en, this message translates to:
+  /// **'Publishing… {percent}%'**
+  String artworkCreatorPublishing(int percent);
+
+  /// No description provided for @artworkCreatorSaveDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Save draft'**
+  String get artworkCreatorSaveDraft;
+
+  /// No description provided for @artworkCreatorSignInToPublish.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to publish. What you entered stays here.'**
+  String get artworkCreatorSignInToPublish;
+
+  /// No description provided for @artworkCreatorLive.
+  ///
+  /// In en, this message translates to:
+  /// **'Your artwork is live.'**
+  String get artworkCreatorLive;
+
+  /// No description provided for @artworkCreatorSavedDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved as a draft. Only you see it.'**
+  String get artworkCreatorSavedDraft;
+
+  /// No description provided for @artworkCreatorArtworkId.
+  ///
+  /// In en, this message translates to:
+  /// **'Artwork ID'**
+  String get artworkCreatorArtworkId;
+
+  /// No description provided for @artworkCreatorClaimLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Claim link'**
+  String get artworkCreatorClaimLink;
+
+  /// No description provided for @walkAroundAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Walk around it'**
+  String get walkAroundAction;
+
+  /// No description provided for @walkProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{loaded} of {total} MB'**
+  String walkProgress(String loaded, String total);
+
+  /// No description provided for @walkProgressUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'{loaded} MB'**
+  String walkProgressUnknown(String loaded);
+
+  /// No description provided for @walkStartAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Start again'**
+  String get walkStartAgain;
+
+  /// No description provided for @walkDragHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to walk around'**
+  String get walkDragHint;
+
+  /// No description provided for @walkFinestWithSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Load the finest version, {size}'**
+  String walkFinestWithSize(String size);
+
+  /// No description provided for @walkFinest.
+  ///
+  /// In en, this message translates to:
+  /// **'Load the finest version'**
+  String get walkFinest;
+
+  /// No description provided for @walkFinestQuestionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Load the finest version?'**
+  String get walkFinestQuestionTitle;
+
+  /// No description provided for @walkFinestQuestionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'It is about {size}. Best on Wi-Fi.'**
+  String walkFinestQuestionBody(String size);
+
+  /// No description provided for @walkFinestQuestionLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Load'**
+  String get walkFinestQuestionLoad;
+
+  /// No description provided for @walkScannedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanned on {date}'**
+  String walkScannedOn(String date);
+
+  /// No description provided for @walkFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The 3D view could not be opened.'**
+  String get walkFailed;
+
+  /// No description provided for @walkFinestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The finest version could not be loaded.'**
+  String get walkFinestFailed;
+
+  /// No description provided for @walkStageLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'3D view of {title}'**
+  String walkStageLabel(String title);
+
+  /// No description provided for @walkPlaceLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Left of the work'**
+  String get walkPlaceLeft;
+
+  /// No description provided for @walkPlaceFront.
+  ///
+  /// In en, this message translates to:
+  /// **'In front of the work'**
+  String get walkPlaceFront;
+
+  /// No description provided for @walkPlaceRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Right of the work'**
+  String get walkPlaceRight;
+
+  /// No description provided for @scanAnswerLine.
+  ///
+  /// In en, this message translates to:
+  /// **'A 3D view of this work is waiting for your yes'**
+  String get scanAnswerLine;
+
+  /// No description provided for @scanAnswerWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Your yes'**
+  String get scanAnswerWord;
+
+  /// No description provided for @scanAnswerIntroOwn.
+  ///
+  /// In en, this message translates to:
+  /// **'This is the 3D view we made from your photographs. Walk around it. If it is right, say yes.'**
+  String get scanAnswerIntroOwn;
+
+  /// No description provided for @scanAnswerIntroOther.
+  ///
+  /// In en, this message translates to:
+  /// **'This is the 3D view we made of this work. Walk around it. If it is right, say yes.'**
+  String get scanAnswerIntroOther;
+
+  /// No description provided for @scanAnswerScannedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanned on'**
+  String get scanAnswerScannedOn;
+
+  /// No description provided for @scanAnswerBy.
+  ///
+  /// In en, this message translates to:
+  /// **'By'**
+  String get scanAnswerBy;
+
+  /// No description provided for @scanAnswerFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{File} other{Files}}'**
+  String scanAnswerFiles(int count);
+
+  /// No description provided for @scanAnswerMeansTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What your yes means'**
+  String get scanAnswerMeansTitle;
+
+  /// No description provided for @scanAnswerMeansSee.
+  ///
+  /// In en, this message translates to:
+  /// **'People can see it and walk around it on kubus and its websites.'**
+  String get scanAnswerMeansSee;
+
+  /// No description provided for @scanAnswerMeansDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'People can download the file.'**
+  String get scanAnswerMeansDownload;
+
+  /// No description provided for @scanAnswerMeansCopies.
+  ///
+  /// In en, this message translates to:
+  /// **'Copies are kept on a public file network and cannot be called back from there.'**
+  String get scanAnswerMeansCopies;
+
+  /// No description provided for @scanAnswerMeansCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'A person at kubus checks it once more before anyone sees it.'**
+  String get scanAnswerMeansCheck;
+
+  /// No description provided for @scanAnswerTerms.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms'**
+  String get scanAnswerTerms;
+
+  /// No description provided for @scanAnswerFinest.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the finest version too, {size}'**
+  String scanAnswerFinest(String size);
+
+  /// No description provided for @scanAnswerComputer.
+  ///
+  /// In en, this message translates to:
+  /// **'Open this page on a computer to see the finest version.'**
+  String get scanAnswerComputer;
+
+  /// No description provided for @scanAnswerTick.
+  ///
+  /// In en, this message translates to:
+  /// **'I took these photographs myself.'**
+  String get scanAnswerTick;
+
+  /// No description provided for @scanAnswerYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, show it'**
+  String get scanAnswerYes;
+
+  /// No description provided for @scanAnswerNotYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet'**
+  String get scanAnswerNotYet;
+
+  /// No description provided for @scanAnswerNoteLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'What should change?'**
+  String get scanAnswerNoteLabel;
+
+  /// No description provided for @scanAnswerNeedView.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the 3D view first.'**
+  String get scanAnswerNeedView;
+
+  /// No description provided for @scanAnswerNeedFinest.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the finest version first.'**
+  String get scanAnswerNeedFinest;
+
+  /// No description provided for @scanAnswerNeedTick.
+  ///
+  /// In en, this message translates to:
+  /// **'Tick the line about the photographs first.'**
+  String get scanAnswerNeedTick;
+
+  /// No description provided for @scanAnswerThanksYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Thank you. We check it now, then it goes live.'**
+  String get scanAnswerThanksYes;
+
+  /// No description provided for @scanAnswerThanksNo.
+  ///
+  /// In en, this message translates to:
+  /// **'Thank you. We will change it and ask again.'**
+  String get scanAnswerThanksNo;
+
+  /// No description provided for @scanAnswerLive.
+  ///
+  /// In en, this message translates to:
+  /// **'It is live.'**
+  String get scanAnswerLive;
+
+  /// No description provided for @scanAnswerSeeWork.
+  ///
+  /// In en, this message translates to:
+  /// **'See the work'**
+  String get scanAnswerSeeWork;
+
+  /// No description provided for @scanAnswerChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'It has changed since you opened it. Look again.'**
+  String get scanAnswerChanged;
+
+  /// No description provided for @scanAnswerUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This page is not available.'**
+  String get scanAnswerUnavailable;
+
+  /// No description provided for @scanAnswerCannot.
+  ///
+  /// In en, this message translates to:
+  /// **'It cannot be published at the moment.'**
+  String get scanAnswerCannot;
+
+  /// No description provided for @scanAnswerNotSent.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not send it. Try again.'**
+  String get scanAnswerNotSent;
+
+  /// No description provided for @scanAnswerTooMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many tries. Wait a moment.'**
+  String get scanAnswerTooMany;
+
+  /// No description provided for @scanAnswerLost.
+  ///
+  /// In en, this message translates to:
+  /// **'The connection was lost.'**
+  String get scanAnswerLost;
+
+  /// No description provided for @scanAnswerSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to see the 3D view of your work.'**
+  String get scanAnswerSignIn;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Your offer was accepted'**
+  String get pushOfferAcceptedTitle;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Your offer for \"{title}\" was accepted'**
+  String pushOfferAcceptedBody(String title);
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Sold'**
+  String get pushSaleTitle;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'You sold \"{title}\" for {amount} SOL'**
+  String pushSaleBody(String title, String amount);
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'View in AR'**
+  String get downloadViewInArWord;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'See it where you stand.'**
+  String get downloadViewInArHeading;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'AR needs a phone camera. Get the app, or keep browsing here.'**
+  String get downloadViewInArSentence;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Get the test build'**
+  String get downloadTestBuildButton;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'For Android. Opens the releases page on GitHub.'**
+  String get downloadTestBuildNote;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Art near you'**
+  String get pushChannelArNearbyName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Works you can see in AR around you.'**
+  String get pushChannelArNearbyDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Community'**
+  String get pushChannelCommunityName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Posts, comments and likes.'**
+  String get pushChannelCommunityDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Finds'**
+  String get pushChannelFindsName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Your finds.'**
+  String get pushChannelFindsDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Followers'**
+  String get pushChannelFollowersName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'New people following you.'**
+  String get pushChannelFollowersDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Invites'**
+  String get pushChannelInvitesName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Invitations to work together.'**
+  String get pushChannelInvitesDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Offers and sales'**
+  String get pushChannelTradingName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Offers on your works and finished sales.'**
+  String get pushChannelTradingDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Your badges'**
+  String get pushChannelAchievementsName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Badges you unlock.'**
+  String get pushChannelAchievementsDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Likes and comments'**
+  String get pushChannelReactionsName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Likes, comments and shares on your posts.'**
+  String get pushChannelReactionsDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Your collections'**
+  String get pushChannelCollectionsName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'News about collections and your works in them.'**
+  String get pushChannelCollectionsDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'App notices'**
+  String get pushChannelSystemName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Important notices about your account and the app.'**
+  String get pushChannelSystemDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Auction news'**
+  String get pushChannelAuctionsName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Bids and results of auctions.'**
+  String get pushChannelAuctionsDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared work'**
+  String get pushChannelSharedWorkName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes in projects you work on with others.'**
+  String get pushChannelSharedWorkDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'AR events'**
+  String get pushChannelArEventsName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Events you can join in AR.'**
+  String get pushChannelArEventsDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'New challenges'**
+  String get pushChannelChallengesName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Challenges and their results.'**
+  String get pushChannelChallengesDescription;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Staking news'**
+  String get pushChannelStakingName;
+
+  /// Notification or AR download page.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes to your staked tokens.'**
+  String get pushChannelStakingDescription;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Help'**
+  String get helpTitle;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Write'**
+  String get helpWriteTitle;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Fix'**
+  String get helpFixTitle;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Replies'**
+  String get helpRepliesTitle;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Add details'**
+  String get helpAddDetails;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Reports'**
+  String get reportsTitle;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'No decision is about you and you have not reported anything.'**
+  String get reportsNothing;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get reportsSent;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave without sending?'**
+  String get reportsDiscardTitle;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'What you typed will be lost.'**
+  String get reportsDiscardBody;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave'**
+  String get reportsDiscardLeave;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} characters left'**
+  String reportsCharactersLeft(int count);
+
+  /// No description provided for @accountClosureCheckReceipt.
+  ///
+  /// In en, this message translates to:
+  /// **'Check this receipt'**
+  String get accountClosureCheckReceipt;
+
+  /// Help, Reports and account closure pages.
+  ///
+  /// In en, this message translates to:
+  /// **'Closure'**
+  String get closureTitle;
+
+  /// Badges page.
+  ///
+  /// In en, this message translates to:
+  /// **'Badges'**
+  String get badgesTitle;
+
+  /// Badges page.
+  ///
+  /// In en, this message translates to:
+  /// **'of {total}'**
+  String badgesOfTotal(int total);
+
+  /// Badges page.
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {needed}'**
+  String badgesOnTheWay(String done, String needed);
+
+  /// Badges page.
+  ///
+  /// In en, this message translates to:
+  /// **'Earned {date}'**
+  String badgesEarnedOn(String date);
+
+  /// Badges page.
+  ///
+  /// In en, this message translates to:
+  /// **'This did not load.'**
+  String get badgesLoadFailed;
+
+  /// Badges page.
+  ///
+  /// In en, this message translates to:
+  /// **'A badge for what you see and do.'**
+  String get badgesSignedOutTitle;
+
+  /// Badges page.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to see yours.'**
+  String get badgesSignedOutBody;
+
+  /// Promotion sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {step} of {total}'**
+  String promotionBuilderStepSpoken(int step, int total);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'First artwork'**
+  String get pushAchievementFirstArtworkTitle;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Discover your first artwork'**
+  String get achievementDescriptionFirstDiscovery;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Discover {count} artwork} other{Discover {count} artworks}}'**
+  String achievementDescriptionArtExplorer(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Discover {count} artwork} other{Discover {count} artworks}}'**
+  String achievementDescriptionArtMaster(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Discover {count} artwork} other{Discover {count} artworks}}'**
+  String achievementDescriptionArtLegend(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'View your first artwork in AR'**
+  String get achievementDescriptionFirstArView;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{View {count} artwork in AR} other{View {count} artworks in AR}}'**
+  String achievementDescriptionArEnthusiast(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{View {count} artwork in AR} other{View {count} artworks in AR}}'**
+  String achievementDescriptionArPro(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Create your first digital edition'**
+  String get achievementDescriptionFirstNftMint;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Hold {count} digital edition} other{Hold {count} digital editions}}'**
+  String achievementDescriptionNftCollector(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Complete {count} digital edition action} other{Complete {count} digital edition actions}}'**
+  String achievementDescriptionNftTrader(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Write your first community post'**
+  String get achievementDescriptionFirstPost;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Get {count} like on your posts} other{Get {count} likes on your posts}}'**
+  String achievementDescriptionInfluencer(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Have {count} follower} other{Have {count} followers}}'**
+  String achievementDescriptionCommunityBuilder(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Like your first post'**
+  String get achievementDescriptionFirstLike;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Get {count} like on one post} other{Get {count} likes on one post}}'**
+  String achievementDescriptionPopularCreator(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave your first comment'**
+  String get achievementDescriptionFirstComment;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Leave {count} comment} other{Leave {count} comments}}'**
+  String achievementDescriptionCommentator(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete your first digital edition exchange'**
+  String get achievementDescriptionFirstTrade;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Make a profit on {count} trade} other{Make a profit on {count} trades}}'**
+  String achievementDescriptionSmartTrader(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Complete {count} trade} other{Complete {count} trades}}'**
+  String achievementDescriptionMarketMaster(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Join during the beta'**
+  String get achievementDescriptionEarlyAdopter;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Help test the app'**
+  String get achievementDescriptionBetaTester;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Support {count} artist} other{Support {count} artists}}'**
+  String achievementDescriptionArtSupporter(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Attend a special event'**
+  String get achievementDescriptionEventAttendee;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Visit a partner gallery'**
+  String get achievementDescriptionGalleryVisitor;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Take part in an AR workshop'**
+  String get achievementDescriptionWorkshopParticipant;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your first street artwork to the map'**
+  String get achievementDescriptionStreetArtSpotter;
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Add {count} street artwork to the map} other{Add {count} street artworks to the map}}'**
+  String achievementDescriptionStreetArtScout(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Add {count} street artwork to the map} other{Add {count} street artworks to the map}}'**
+  String achievementDescriptionStreetArtCurator(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Add {count} street artwork to the map} other{Add {count} street artworks to the map}}'**
+  String achievementDescriptionStreetArtPatron(int count);
+
+  /// Badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Create your first artwork'**
+  String get achievementDescriptionFirstArtwork;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Good eye'**
+  String get pushAchievementGoodEyeTitle;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Your own museum'**
+  String get pushAchievementArtMuseumTitle;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Earned'**
+  String get badgesEarned;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Not earned yet, {progress}'**
+  String badgesNotEarned(String progress);
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Start here'**
+  String get badgesStartHere;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Newest: {name}'**
+  String badgesNewest(String name);
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Next in {series}'**
+  String badgesNextIn(String series);
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'{steps, select, one{stands on one step of five} two{stands on two steps of five} three{stands on three steps of five} four{stands on four steps of five} other{stands on five steps of five}}'**
+  String badgesStandsOnSteps(String steps);
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Common'**
+  String get badgeRarityCommon;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Uncommon'**
+  String get badgeRarityUncommon;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Rare'**
+  String get badgeRarityRare;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Exceptional'**
+  String get badgeRarityExceptional;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Legendary'**
+  String get badgeRarityLegendary;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Found'**
+  String get badgeSeriesFound;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Put on the map'**
+  String get badgeSeriesMapped;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Seen in AR'**
+  String get badgeSeriesSeenInAr;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Together'**
+  String get badgeSeriesTogether;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Been there'**
+  String get badgeSeriesAttended;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Made by you'**
+  String get badgeSeriesMade;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{You have found {count} work of art.} other{You have found {count} works of art.}}'**
+  String badgeEarnedFound(int count);
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{You have added {count} work of street art.} other{You have added {count} works of street art.}}'**
+  String badgeEarnedMapped(int count);
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{You have opened {count} work in AR.} other{You have opened {count} works in AR.}}'**
+  String badgeEarnedSeenInAr(int count);
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'You have given your first like.'**
+  String get badgeEarnedFirstLike;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'You have left your first comment.'**
+  String get badgeEarnedFirstComment;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'You have written your first post.'**
+  String get badgeEarnedFirstPost;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{You have left {count} comment.} other{You have left {count} comments.}}'**
+  String badgeEarnedComments(int count);
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{One of your posts reached {count} like.} other{One of your posts reached {count} likes.}}'**
+  String badgeEarnedPostLikes(int count);
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Your posts reached {count} like.} other{Your posts reached {count} likes.}}'**
+  String badgeEarnedLikes(int count);
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{You reached {count} follower.} other{You reached {count} followers.}}'**
+  String badgeEarnedFollowers(int count);
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'You have been to an event.'**
+  String get badgeEarnedEvent;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'You have visited a gallery.'**
+  String get badgeEarnedGallery;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'You have taken part in a workshop.'**
+  String get badgeEarnedWorkshop;
+
+  /// Badges.
+  ///
+  /// In en, this message translates to:
+  /// **'Badge unlocked\n{title}{extra}'**
+  String badgeUnlockedToast(String title, String extra);
+
+  /// Found page after a confirmed visit.
+  ///
+  /// In en, this message translates to:
+  /// **'Found'**
+  String get foundTitle;
+
+  /// Found page after a confirmed visit.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{work found} other{works found}}'**
+  String foundCount(int count);
+
+  /// Found page after a confirmed visit.
+  ///
+  /// In en, this message translates to:
+  /// **'Visit recorded, {date}'**
+  String foundRecorded(String date);
+
+  /// Found page after a confirmed visit.
+  ///
+  /// In en, this message translates to:
+  /// **'New badge'**
+  String get foundNewBadge;
+
+  /// Found page after a confirmed visit.
+  ///
+  /// In en, this message translates to:
+  /// **'{step, select, s1{Your first find} s5{Your fifth find} s10{Your tenth find} s50{Your fiftieth find} s100{Your hundredth find} s1000{Your thousandth find} other{}}'**
+  String foundStep(String step);
+
+  /// Found page after a confirmed visit.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the work'**
+  String get foundBackToWork;
+
+  /// Found page after a confirmed visit.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the map'**
+  String get foundBackToMap;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Hub'**
+  String get hubTitle;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved institution'**
+  String get hubApprovedInstitution;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Events'**
+  String get hubCubeEvents;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Reach'**
+  String get hubCubeReach;
+
+  /// No description provided for @reachWhose.
+  ///
+  /// In en, this message translates to:
+  /// **'Events and exhibitions your account hosts'**
+  String get reachWhose;
+
+  /// No description provided for @reachInAll.
+  ///
+  /// In en, this message translates to:
+  /// **'In all'**
+  String get reachInAll;
+
+  /// No description provided for @reachViewsProgramme.
+  ///
+  /// In en, this message translates to:
+  /// **'views of events and exhibitions'**
+  String get reachViewsProgramme;
+
+  /// No description provided for @reachViewsAll.
+  ///
+  /// In en, this message translates to:
+  /// **'views of your public work'**
+  String get reachViewsAll;
+
+  /// No description provided for @reachOverTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Over time'**
+  String get reachOverTime;
+
+  /// No description provided for @reachThisPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'This period'**
+  String get reachThisPeriod;
+
+  /// No description provided for @reachBefore.
+  ///
+  /// In en, this message translates to:
+  /// **'Before'**
+  String get reachBefore;
+
+  /// No description provided for @reachChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get reachChange;
+
+  /// No description provided for @reachAverage.
+  ///
+  /// In en, this message translates to:
+  /// **'Average'**
+  String get reachAverage;
+
+  /// No description provided for @reachBusiest.
+  ///
+  /// In en, this message translates to:
+  /// **'Busiest'**
+  String get reachBusiest;
+
+  /// No description provided for @reachActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active periods'**
+  String get reachActive;
+
+  /// No description provided for @reachWhere.
+  ///
+  /// In en, this message translates to:
+  /// **'Where the views are'**
+  String get reachWhere;
+
+  /// No description provided for @reachShareNumbers.
+  ///
+  /// In en, this message translates to:
+  /// **'Share the numbers'**
+  String get reachShareNumbers;
+
+  /// No description provided for @reachExportCsv.
+  ///
+  /// In en, this message translates to:
+  /// **'Export as CSV'**
+  String get reachExportCsv;
+
+  /// No description provided for @reachNothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing counted yet.'**
+  String get reachNothing;
+
+  /// No description provided for @reachNeedsAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Numbers are not ready for this account yet.'**
+  String get reachNeedsAccount;
+
+  /// No description provided for @reachNoSeries.
+  ///
+  /// In en, this message translates to:
+  /// **'Time data is not available yet.'**
+  String get reachNoSeries;
+
+  /// No description provided for @reachActiveCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{active} of {total}'**
+  String reachActiveCount(int active, int total);
+
+  /// No description provided for @reachExhibitionWorks.
+  ///
+  /// In en, this message translates to:
+  /// **'works in exhibitions'**
+  String get reachExhibitionWorks;
+
+  /// No description provided for @reachNotAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Not available'**
+  String get reachNotAvailable;
+
+  /// No description provided for @reachDateRange.
+  ///
+  /// In en, this message translates to:
+  /// **'From {start} to {end}'**
+  String reachDateRange(Object start, Object end);
+
+  /// No description provided for @reachColumnSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'{period}: {count}'**
+  String reachColumnSemantics(Object period, int count);
+
+  /// No description provided for @reachPeriod24h.
+  ///
+  /// In en, this message translates to:
+  /// **'24 hours'**
+  String get reachPeriod24h;
+
+  /// No description provided for @reachPeriod7d.
+  ///
+  /// In en, this message translates to:
+  /// **'7 days'**
+  String get reachPeriod7d;
+
+  /// No description provided for @reachPeriod30d.
+  ///
+  /// In en, this message translates to:
+  /// **'30 days'**
+  String get reachPeriod30d;
+
+  /// No description provided for @reachPeriod90d.
+  ///
+  /// In en, this message translates to:
+  /// **'90 days'**
+  String get reachPeriod90d;
+
+  /// No description provided for @reachPeriod1y.
+  ///
+  /// In en, this message translates to:
+  /// **'1 year'**
+  String get reachPeriod1y;
+
+  /// No description provided for @reachEventsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Events'**
+  String get reachEventsLabel;
+
+  /// No description provided for @reachExhibitionsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Exhibitions'**
+  String get reachExhibitionsLabel;
+
+  /// No description provided for @reachWorksLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Works'**
+  String get reachWorksLabel;
+
+  /// No description provided for @reachPostsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Posts'**
+  String get reachPostsLabel;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'New'**
+  String get hubCubeNew;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'New event'**
+  String get hubNewEvent;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'New exhibition'**
+  String get hubNewExhibition;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Markers on the map'**
+  String get hubMarkers;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Promote {name}'**
+  String hubPromote(String name);
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} new'**
+  String hubNewCount(int count);
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Exhibition · {count} work} other{Exhibition · {count} works}}'**
+  String hubExhibitionWorks(int count);
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'till {date}'**
+  String hubUntil(String date);
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'This did not load.'**
+  String get hubLoadFailed;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Do you run an art place?'**
+  String get hubOpenTitle;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Claim its page or ask for a new one. Then add exhibitions and events, and see how often they are viewed.'**
+  String get hubOpenText;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Find your place'**
+  String get hubFindPlace;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask for a new page'**
+  String get hubAskPage;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'An editor checks every request. You do not need a wallet.'**
+  String get hubEditorChecks;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for review'**
+  String get hubWaiting;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw the request'**
+  String get hubWithdraw;
+
+  /// Institution Hub page.
+  ///
+  /// In en, this message translates to:
+  /// **'Your requests are waiting for review.'**
+  String get hubRequestsWaiting;
+
+  /// No description provided for @introHelloTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Hello'**
+  String get introHelloTitle;
+
+  /// No description provided for @introNewAccountTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New account'**
+  String get introNewAccountTitle;
+
+  /// No description provided for @introAlmostTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Almost'**
+  String get introAlmostTitle;
+
+  /// No description provided for @introHelloHeadline.
+  ///
+  /// In en, this message translates to:
+  /// **'Art is everywhere. Find it, keep it, add what you see.'**
+  String get introHelloHeadline;
+
+  /// No description provided for @introHelloBenefitMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Public art, places and events around you, on one map.'**
+  String get introHelloBenefitMap;
+
+  /// No description provided for @introHelloBenefitWorks.
+  ///
+  /// In en, this message translates to:
+  /// **'Works that live in AR, where they were placed.'**
+  String get introHelloBenefitWorks;
+
+  /// No description provided for @introHelloBenefitFeed.
+  ///
+  /// In en, this message translates to:
+  /// **'The artists and places you follow, in one feed.'**
+  String get introHelloBenefitFeed;
+
+  /// No description provided for @introHelloMakeAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Make an account'**
+  String get introHelloMakeAccount;
+
+  /// No description provided for @introHelloExistingAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'I already have an account'**
+  String get introHelloExistingAccount;
+
+  /// No description provided for @introHelloLookAround.
+  ///
+  /// In en, this message translates to:
+  /// **'Look around first'**
+  String get introHelloLookAround;
+
+  /// No description provided for @introHelloCloseAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Closing an account? See how far along it is'**
+  String get introHelloCloseAccount;
+
+  /// No description provided for @introHelloActionSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'{work} is saved.'**
+  String introHelloActionSaved(Object work);
+
+  /// No description provided for @introHelloActionLiked.
+  ///
+  /// In en, this message translates to:
+  /// **'You liked {work}.'**
+  String introHelloActionLiked(Object work);
+
+  /// No description provided for @introHelloActionFollowed.
+  ///
+  /// In en, this message translates to:
+  /// **'You follow {work}.'**
+  String introHelloActionFollowed(Object work);
+
+  /// No description provided for @introHelloActionCommented.
+  ///
+  /// In en, this message translates to:
+  /// **'You can send your comment now.'**
+  String get introHelloActionCommented;
+
+  /// No description provided for @introHelloActionContributed.
+  ///
+  /// In en, this message translates to:
+  /// **'You can finish your contribution now.'**
+  String get introHelloActionContributed;
+
+  /// No description provided for @introHelloActionSupported.
+  ///
+  /// In en, this message translates to:
+  /// **'You support {work}.'**
+  String introHelloActionSupported(Object work);
+
+  /// No description provided for @introHelloActionContact.
+  ///
+  /// In en, this message translates to:
+  /// **'You can send your message now.'**
+  String get introHelloActionContact;
+
+  /// No description provided for @introHelloActionBug.
+  ///
+  /// In en, this message translates to:
+  /// **'You can send your report now.'**
+  String get introHelloActionBug;
+
+  /// No description provided for @introHelloActionReply.
+  ///
+  /// In en, this message translates to:
+  /// **'You can send your reply now.'**
+  String get introHelloActionReply;
+
+  /// No description provided for @introHelloActionClaimInstitution.
+  ///
+  /// In en, this message translates to:
+  /// **'The institution claim form is ready.'**
+  String get introHelloActionClaimInstitution;
+
+  /// No description provided for @introHelloActionClaimMarker.
+  ///
+  /// In en, this message translates to:
+  /// **'The marker claim form is ready.'**
+  String get introHelloActionClaimMarker;
+
+  /// No description provided for @introHelloActionAddMarker.
+  ///
+  /// In en, this message translates to:
+  /// **'The new marker form is ready.'**
+  String get introHelloActionAddMarker;
+
+  /// No description provided for @introHelloWaitHeadline.
+  ///
+  /// In en, this message translates to:
+  /// **'One thing left: confirm your e‑mail.'**
+  String get introHelloWaitHeadline;
+
+  /// No description provided for @introActionWaitComment.
+  ///
+  /// In en, this message translates to:
+  /// **'After you confirm your e‑mail, you can send your comment.'**
+  String get introActionWaitComment;
+
+  /// No description provided for @introActionWaitContribute.
+  ///
+  /// In en, this message translates to:
+  /// **'After you confirm your e‑mail, you can finish your contribution.'**
+  String get introActionWaitContribute;
+
+  /// No description provided for @introActionWaitSupportContact.
+  ///
+  /// In en, this message translates to:
+  /// **'After you confirm your e‑mail, you can send your message.'**
+  String get introActionWaitSupportContact;
+
+  /// No description provided for @introActionWaitSupportBug.
+  ///
+  /// In en, this message translates to:
+  /// **'After you confirm your e‑mail, you can send your report.'**
+  String get introActionWaitSupportBug;
+
+  /// No description provided for @introActionWaitSupportReply.
+  ///
+  /// In en, this message translates to:
+  /// **'After you confirm your e‑mail, you can send your reply.'**
+  String get introActionWaitSupportReply;
+
+  /// No description provided for @introActionWaitClaimInstitution.
+  ///
+  /// In en, this message translates to:
+  /// **'After you confirm your e‑mail, the claim form opens.'**
+  String get introActionWaitClaimInstitution;
+
+  /// No description provided for @introActionWaitClaimMarker.
+  ///
+  /// In en, this message translates to:
+  /// **'After you confirm your e‑mail, the claim form opens.'**
+  String get introActionWaitClaimMarker;
+
+  /// No description provided for @introActionWaitAddMarker.
+  ///
+  /// In en, this message translates to:
+  /// **'After you confirm your e‑mail, the new marker form opens.'**
+  String get introActionWaitAddMarker;
+
+  /// No description provided for @introHelloWaitSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Then we save {work}.'**
+  String introHelloWaitSaved(Object work);
+
+  /// No description provided for @introHelloSavedDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'It waits for you under Saved.'**
+  String get introHelloSavedDetail;
+
+  /// No description provided for @introContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get introContinue;
+
+  /// No description provided for @introYouTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'You'**
+  String get introYouTitle;
+
+  /// No description provided for @introYouGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how you take part'**
+  String get introYouGroup;
+
+  /// No description provided for @introYouLook.
+  ///
+  /// In en, this message translates to:
+  /// **'I look'**
+  String get introYouLook;
+
+  /// No description provided for @introYouLookSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Art lover'**
+  String get introYouLookSubtitle;
+
+  /// No description provided for @introYouLookDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Find art near you, keep it, and follow the people who make it.'**
+  String get introYouLookDescription;
+
+  /// No description provided for @introYouMake.
+  ///
+  /// In en, this message translates to:
+  /// **'I make'**
+  String get introYouMake;
+
+  /// No description provided for @introYouMakeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Artist or collective'**
+  String get introYouMakeSubtitle;
+
+  /// No description provided for @introYouMakeDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Put your work on the map, with your name beside it.'**
+  String get introYouMakeDescription;
+
+  /// No description provided for @introYouShow.
+  ///
+  /// In en, this message translates to:
+  /// **'I show'**
+  String get introYouShow;
+
+  /// No description provided for @introYouShowSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Museum, gallery, space'**
+  String get introYouShowSubtitle;
+
+  /// No description provided for @introYouShowDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Your programme on the map, your team in one place.'**
+  String get introYouShowDescription;
+
+  /// No description provided for @introYouSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'You can change this in Settings.'**
+  String get introYouSettings;
+
+  /// No description provided for @introYouRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one option to continue.'**
+  String get introYouRequired;
+
+  /// No description provided for @introStepAnnouncement.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {step} of {count}'**
+  String introStepAnnouncement(Object step, Object count);
+
+  /// No description provided for @introProfileTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile'**
+  String get introProfileTitle;
+
+  /// No description provided for @introProfilePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile photo'**
+  String get introProfilePhoto;
+
+  /// No description provided for @introProfileAddPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a photo'**
+  String get introProfileAddPhoto;
+
+  /// No description provided for @introProfileName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get introProfileName;
+
+  /// No description provided for @introProfileUsername.
+  ///
+  /// In en, this message translates to:
+  /// **'Username'**
+  String get introProfileUsername;
+
+  /// No description provided for @introProfileAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'About you'**
+  String get introProfileAbout;
+
+  /// No description provided for @introProfileAboutHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Two sentences are plenty.'**
+  String get introProfileAboutHint;
+
+  /// No description provided for @introProfilePractice.
+  ///
+  /// In en, this message translates to:
+  /// **'What do you work with?'**
+  String get introProfilePractice;
+
+  /// No description provided for @introProfileYears.
+  ///
+  /// In en, this message translates to:
+  /// **'Years active'**
+  String get introProfileYears;
+
+  /// No description provided for @introProfileWebsite.
+  ///
+  /// In en, this message translates to:
+  /// **'Website'**
+  String get introProfileWebsite;
+
+  /// No description provided for @introProfileSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save and continue'**
+  String get introProfileSave;
+
+  /// No description provided for @introProfileLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get introProfileLater;
+
+  /// No description provided for @introApprovalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Approval'**
+  String get introApprovalTitle;
+
+  /// No description provided for @introApprovalBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell the editors about your work. A person reads it. Once it is approved, your profile says you are an artist here.'**
+  String get introApprovalBody;
+
+  /// No description provided for @introApprovalPortfolio.
+  ///
+  /// In en, this message translates to:
+  /// **'Website or portfolio'**
+  String get introApprovalPortfolio;
+
+  /// No description provided for @introApprovalFocus.
+  ///
+  /// In en, this message translates to:
+  /// **'What do you work with?'**
+  String get introApprovalFocus;
+
+  /// No description provided for @introApprovalFocusHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Murals, sound, stone …'**
+  String get introApprovalFocusHint;
+
+  /// No description provided for @introApprovalStatement.
+  ///
+  /// In en, this message translates to:
+  /// **'About your work'**
+  String get introApprovalStatement;
+
+  /// No description provided for @introApprovalPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Your request is with the editors.'**
+  String get introApprovalPending;
+
+  /// No description provided for @introApprovalApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'Your artist profile is approved.'**
+  String get introApprovalApproved;
+
+  /// No description provided for @introApprovalSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get introApprovalSend;
+
+  /// No description provided for @introApprovalLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Later, from the Studio'**
+  String get introApprovalLater;
+
+  /// No description provided for @introAllowTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow'**
+  String get introAllowTitle;
+
+  /// No description provided for @introAllowLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Location'**
+  String get introAllowLocation;
+
+  /// No description provided for @introAllowLocationDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'To show the art that is near you.'**
+  String get introAllowLocationDescription;
+
+  /// No description provided for @introAllowNotifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get introAllowNotifications;
+
+  /// No description provided for @introAllowNotificationsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'When someone you follow opens something.'**
+  String get introAllowNotificationsDescription;
+
+  /// No description provided for @introAllowNotNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Neither is needed. You can change both in Settings.'**
+  String get introAllowNotNeeded;
+
+  /// No description provided for @introAllowStateNotAsked.
+  ///
+  /// In en, this message translates to:
+  /// **'Not asked'**
+  String get introAllowStateNotAsked;
+
+  /// No description provided for @introAllowStateAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'Allowed'**
+  String get introAllowStateAllowed;
+
+  /// No description provided for @introAllowStateRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'Not allowed'**
+  String get introAllowStateRefused;
+
+  /// No description provided for @introAllowStateUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Not available'**
+  String get introAllowStateUnavailable;
+
+  /// No description provided for @introAllowAsk.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow'**
+  String get introAllowAsk;
+
+  /// No description provided for @introAllowOpenMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the map'**
+  String get introAllowOpenMap;
+
+  /// No description provided for @introAllowContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get introAllowContinue;
+
+  /// No description provided for @introAllowBackToWork.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to {work}'**
+  String introAllowBackToWork(Object work);
+
+  /// No description provided for @introNotLoaded.
+  ///
+  /// In en, this message translates to:
+  /// **'This did not load.'**
+  String get introNotLoaded;
+
+  /// No description provided for @introActionWaitLine.
+  ///
+  /// In en, this message translates to:
+  /// **'After you confirm your e‑mail, we’ll finish {action} {work}.'**
+  String introActionWaitLine(Object action, Object work);
+
+  /// No description provided for @introActionSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'saving'**
+  String get introActionSaving;
+
+  /// No description provided for @introActionLiking.
+  ///
+  /// In en, this message translates to:
+  /// **'liking'**
+  String get introActionLiking;
+
+  /// No description provided for @introActionFollowing.
+  ///
+  /// In en, this message translates to:
+  /// **'following'**
+  String get introActionFollowing;
+
+  /// No description provided for @accountTermsSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'By making an account you accept the {terms} and the {privacy}.'**
+  String accountTermsSentence(String terms, String privacy);
+
+  /// No description provided for @accountTermsTerms.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms'**
+  String get accountTermsTerms;
+
+  /// No description provided for @accountTermsPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy policy'**
+  String get accountTermsPrivacy;
+
+  /// No description provided for @introActionTargetFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'this item'**
+  String get introActionTargetFallback;
+
+  /// No description provided for @introActionPostFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'this post'**
+  String get introActionPostFallback;
+
+  /// No description provided for @introHelloBackToWork.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to {work}'**
+  String introHelloBackToWork(Object work);
+
+  /// No description provided for @introWalletTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Wallet'**
+  String get introWalletTitle;
+
+  /// No description provided for @introWalletCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a wallet'**
+  String get introWalletCreate;
+
+  /// No description provided for @introWalletConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect a wallet'**
+  String get introWalletConnect;
+
+  /// No description provided for @introWalletLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue without a wallet'**
+  String get introWalletLater;
+
+  /// No description provided for @introWalletBackupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Back up your wallet'**
+  String get introWalletBackupTitle;
+
+  /// No description provided for @introWalletPhrase.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery phrase'**
+  String get introWalletPhrase;
+
+  /// No description provided for @introWalletStorePhrase.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep your recovery phrase somewhere safe and offline.'**
+  String get introWalletStorePhrase;
+
+  /// No description provided for @introWalletBackupDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup complete'**
+  String get introWalletBackupDone;
+
+  /// No description provided for @introWalletBackupLater.
+  ///
+  /// In en, this message translates to:
+  /// **'I’ll do this later'**
+  String get introWalletBackupLater;
+
+  /// No description provided for @introActionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'This did not work.'**
+  String get introActionFailed;
+
+  /// No description provided for @introYouSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not save this choice.'**
+  String get introYouSaveFailed;
+
+  /// No description provided for @introProfileSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The profile could not be saved.'**
+  String get introProfileSaveFailed;
+
+  /// No description provided for @introApprovalSendFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The application could not be sent.'**
+  String get introApprovalSendFailed;
+
+  /// No description provided for @introAllowLocationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Location could not be allowed.'**
+  String get introAllowLocationFailed;
+
+  /// No description provided for @introAllowNotificationsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications could not be allowed.'**
+  String get introAllowNotificationsFailed;
+
+  /// No description provided for @introAllowMapFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The map did not open.'**
+  String get introAllowMapFailed;
+
+  /// No description provided for @introWalletFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Wallet setup failed.'**
+  String get introWalletFailed;
+
+  /// No description provided for @introWalletBackupFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup failed.'**
+  String get introWalletBackupFailed;
+
+  /// No description provided for @introApprovalInstitutionLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Later, from the Hub'**
+  String get introApprovalInstitutionLater;
+
+  /// No description provided for @introWalletBackupShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show'**
+  String get introWalletBackupShow;
+
+  /// No description provided for @introWalletBackupNotDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Not done'**
+  String get introWalletBackupNotDone;
+
+  /// No description provided for @eventDetailEntryPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry {price}'**
+  String eventDetailEntryPrice(String price);
+
+  /// No description provided for @eventDetailCapacity.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to {count, plural, one{# person} other{# people}}'**
+  String eventDetailCapacity(num count);
+
+  /// Event registration button.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign up'**
+  String get eventDetailRegister;
+
+  /// No description provided for @eventDetailRegisterOpens.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens {host}'**
+  String eventDetailRegisterOpens(String host);
+
+  /// No description provided for @introActionBeforeMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'What you started is kept. It goes on once you have an account.'**
+  String get introActionBeforeMethod;
+
+  /// No description provided for @profileCoverPlacementTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover picture'**
+  String get profileCoverPlacementTitle;
+
+  /// No description provided for @profileCoverPlacementInstruction.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom in, then drag either picture.'**
+  String get profileCoverPlacementInstruction;
+
+  /// No description provided for @profileCoverPlacementDesktop.
+  ///
+  /// In en, this message translates to:
+  /// **'Desktop'**
+  String get profileCoverPlacementDesktop;
+
+  /// No description provided for @profileCoverPlacementPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone'**
+  String get profileCoverPlacementPhone;
+
+  /// No description provided for @profileCoverPlacementZoom.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom'**
+  String get profileCoverPlacementZoom;
+
+  /// No description provided for @profileCoverPlacementShowSafeArea.
+  ///
+  /// In en, this message translates to:
+  /// **'Show safe area'**
+  String get profileCoverPlacementShowSafeArea;
+
+  /// No description provided for @profileCoverPlacementSharedHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Both views share one cover. Try 1920 × 1080.'**
+  String get profileCoverPlacementSharedHelp;
+
+  /// No description provided for @profileCoverPlacementReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get profileCoverPlacementReset;
+
+  /// No description provided for @profileCoverPlacementUseCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Use cover'**
+  String get profileCoverPlacementUseCover;
+
+  /// No description provided for @profileCoverPlacementMoving.
+  ///
+  /// In en, this message translates to:
+  /// **'Moving pictures keep their own crop.'**
+  String get profileCoverPlacementMoving;
+
+  /// No description provided for @profileCoverPlacementSmall.
+  ///
+  /// In en, this message translates to:
+  /// **'This picture is small and may look soft.'**
+  String get profileCoverPlacementSmall;
+
+  /// No description provided for @gangTipBillyClosedMonday.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed on Mondays. Finally, an institution with values.'**
+  String get gangTipBillyClosedMonday;
+
+  /// No description provided for @gangTipBillyHasLift.
+  ///
+  /// In en, this message translates to:
+  /// **'There\'s a lift. I have three legs. I notice these things.'**
+  String get gangTipBillyHasLift;
+
+  /// No description provided for @gangTipBillyOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s open. I\'ll be right here. I\'m always right here.'**
+  String get gangTipBillyOpen;
+
+  /// No description provided for @gangTipBillyNoHours.
+  ///
+  /// In en, this message translates to:
+  /// **'No opening hours yet. I\'m closed most days myself.'**
+  String get gangTipBillyNoHours;
+
+  /// No description provided for @gangTipRolliOpenMonday.
+  ///
+  /// In en, this message translates to:
+  /// **'Open on a Monday. Don\'t tell Billy.'**
+  String get gangTipRolliOpenMonday;
+
+  /// No description provided for @gangTipRolliClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed today. We\'ll wait. We\'re good at it.'**
+  String get gangTipRolliClosed;
+
+  /// No description provided for @gangTipRolliFreeEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Free entry. Even Billy can afford it.'**
+  String get gangTipRolliFreeEntry;
+
+  /// No description provided for @gangTipRolliNoHours.
+  ///
+  /// In en, this message translates to:
+  /// **'No opening hours yet. I\'d ask, but I\'ve just sat down.'**
+  String get gangTipRolliNoHours;
+
+  /// No description provided for @gangTipBothLastEntrySoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Last entry in twenty minutes. For Billy that\'s a sprint.'**
+  String get gangTipBothLastEntrySoon;
+
+  /// No description provided for @gangTipBothJustOpened.
+  ///
+  /// In en, this message translates to:
+  /// **'The door is open. Billy, act employed.'**
+  String get gangTipBothJustOpened;
+
+  /// No description provided for @savedItemsFactUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'Until {date}'**
+  String savedItemsFactUntil(String date);
+
+  /// No description provided for @governancePageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Govern'**
+  String get governancePageTitle;
+
+  /// No description provided for @governanceProposeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Propose'**
+  String get governanceProposeTitle;
+
+  /// No description provided for @governanceVoteRule.
+  ///
+  /// In en, this message translates to:
+  /// **'One whole KUB8 is one vote. It is counted when you vote.'**
+  String get governanceVoteRule;
+
+  /// No description provided for @governanceOpenProposalsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Open proposals'**
+  String get governanceOpenProposalsLabel;
+
+  /// No description provided for @governanceDelegatesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Delegates'**
+  String get governanceDelegatesLabel;
+
+  /// No description provided for @governanceNewProposal.
+  ///
+  /// In en, this message translates to:
+  /// **'New proposal'**
+  String get governanceNewProposal;
+
+  /// No description provided for @governanceDelegateAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Delegate'**
+  String get governanceDelegateAction;
+
+  /// No description provided for @governanceYourVotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Your votes'**
+  String get governanceYourVotes;
+
+  /// No description provided for @governanceFiguresAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Figures'**
+  String get governanceFiguresAction;
+
+  /// No description provided for @governanceNoOpenProposals.
+  ///
+  /// In en, this message translates to:
+  /// **'No open proposals.'**
+  String get governanceNoOpenProposals;
+
+  /// No description provided for @governanceWriteFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Write the first one.'**
+  String get governanceWriteFirst;
+
+  /// No description provided for @governanceEarlierProposals.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier proposals'**
+  String get governanceEarlierProposals;
+
+  /// No description provided for @governanceCloses.
+  ///
+  /// In en, this message translates to:
+  /// **'Closes'**
+  String get governanceCloses;
+
+  /// No description provided for @governanceClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed'**
+  String get governanceClosed;
+
+  /// No description provided for @governanceTally.
+  ///
+  /// In en, this message translates to:
+  /// **'{yes} yes, {no} no, {abstain} abstained'**
+  String governanceTally(int yes, int no, int abstain);
+
+  /// No description provided for @governanceVotedYes.
+  ///
+  /// In en, this message translates to:
+  /// **'You voted yes.'**
+  String get governanceVotedYes;
+
+  /// No description provided for @governanceVotedNo.
+  ///
+  /// In en, this message translates to:
+  /// **'You voted no.'**
+  String get governanceVotedNo;
+
+  /// No description provided for @governanceVotedAbstain.
+  ///
+  /// In en, this message translates to:
+  /// **'You abstained.'**
+  String get governanceVotedAbstain;
+
+  /// No description provided for @governanceChangeVote.
+  ///
+  /// In en, this message translates to:
+  /// **'Change your vote'**
+  String get governanceChangeVote;
+
+  /// No description provided for @governanceVotesCast.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} votes cast'**
+  String governanceVotesCast(int count);
+
+  /// No description provided for @governanceTrustCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 person trusts them} other{{count} people trust them}}'**
+  String governanceTrustCount(int count);
+
+  /// No description provided for @governanceDelegateRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'Delegating records that you trust this person, with the KUB8 you hold now. Choosing someone else later replaces it.'**
+  String get governanceDelegateRecords;
+
+  /// No description provided for @governanceDelegateNoVote.
+  ///
+  /// In en, this message translates to:
+  /// **'It does not vote for you. Each vote counts only the KUB8 of the wallet that casts it.'**
+  String get governanceDelegateNoVote;
+
+  /// No description provided for @governanceTxTreasury.
+  ///
+  /// In en, this message translates to:
+  /// **'Treasury movement'**
+  String get governanceTxTreasury;
+
+  /// No description provided for @governanceTxExecution.
+  ///
+  /// In en, this message translates to:
+  /// **'Proposal carried out'**
+  String get governanceTxExecution;
+
+  /// No description provided for @governanceTxReward.
+  ///
+  /// In en, this message translates to:
+  /// **'Delegate reward'**
+  String get governanceTxReward;
+
+  /// No description provided for @governanceRequireSigner.
+  ///
+  /// In en, this message translates to:
+  /// **'A wallet that can sign'**
+  String get governanceRequireSigner;
+
+  /// No description provided for @governanceRequireWords.
+  ///
+  /// In en, this message translates to:
+  /// **'A title and a description'**
+  String get governanceRequireWords;
+
+  /// No description provided for @governanceRequirePeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Voting stays open for {days, plural, =1{1 day} other{{days} days}}'**
+  String governanceRequirePeriod(int days);
+
+  /// No description provided for @governancePeriodTooShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Voting must stay open for at least one day.'**
+  String get governancePeriodTooShort;
+
+  /// No description provided for @governancePeriodEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Seven days if you leave it empty.'**
+  String get governancePeriodEmptyHint;
+
+  /// No description provided for @marketplacePageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Market'**
+  String get marketplacePageTitle;
+
+  /// No description provided for @marketplaceSectionEditions.
+  ///
+  /// In en, this message translates to:
+  /// **'Editions'**
+  String get marketplaceSectionEditions;
+
+  /// No description provided for @marketplaceSectionMine.
+  ///
+  /// In en, this message translates to:
+  /// **'Mine'**
+  String get marketplaceSectionMine;
+
+  /// No description provided for @marketplaceNotForSale.
+  ///
+  /// In en, this message translates to:
+  /// **'Not for sale'**
+  String get marketplaceNotForSale;
+
+  /// No description provided for @marketplaceMadeOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{made} of {total} made'**
+  String marketplaceMadeOf(int made, int total);
+
+  /// No description provided for @marketplaceNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'No. {number}'**
+  String marketplaceNumber(String number);
+
+  /// No description provided for @marketplaceNumberLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Number'**
+  String get marketplaceNumberLabel;
+
+  /// No description provided for @marketplaceMadeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Made'**
+  String get marketplaceMadeLabel;
+
+  /// No description provided for @marketplaceMadeOnLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Made on'**
+  String get marketplaceMadeOnLabel;
+
+  /// No description provided for @marketplaceEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No editions here yet.'**
+  String get marketplaceEmpty;
+
+  /// No description provided for @marketplaceNothingMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing matches.'**
+  String get marketplaceNothingMatches;
+
+  /// No description provided for @marketplaceClearFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the filter'**
+  String get marketplaceClearFilter;
+
+  /// No description provided for @marketplaceFilterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort and filter'**
+  String get marketplaceFilterTitle;
+
+  /// No description provided for @marketplaceFilterAr.
+  ///
+  /// In en, this message translates to:
+  /// **'Only works with AR'**
+  String get marketplaceFilterAr;
+
+  /// No description provided for @marketplaceFilterForSale.
+  ///
+  /// In en, this message translates to:
+  /// **'Only for sale'**
+  String get marketplaceFilterForSale;
+
+  /// No description provided for @marketplaceFilterMine.
+  ///
+  /// In en, this message translates to:
+  /// **'Only mine'**
+  String get marketplaceFilterMine;
+
+  /// No description provided for @marketplaceOrderLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Order'**
+  String get marketplaceOrderLabel;
+
+  /// No description provided for @marketplaceOrderCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Number of editions'**
+  String get marketplaceOrderCount;
+
+  /// No description provided for @marketplaceOrderFewestLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Fewest left'**
+  String get marketplaceOrderFewestLeft;
+
+  /// No description provided for @marketplaceOrderForSale.
+  ///
+  /// In en, this message translates to:
+  /// **'For sale first'**
+  String get marketplaceOrderForSale;
+
+  /// No description provided for @marketplaceViewWall.
+  ///
+  /// In en, this message translates to:
+  /// **'Wall'**
+  String get marketplaceViewWall;
+
+  /// No description provided for @marketplaceViewRows.
+  ///
+  /// In en, this message translates to:
+  /// **'Rows'**
+  String get marketplaceViewRows;
+
+  /// No description provided for @marketplaceYoursTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Yours'**
+  String get marketplaceYoursTitle;
+
+  /// No description provided for @marketplaceResultCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 edition} other{{count} editions}}'**
+  String marketplaceResultCount(int count);
+
+  /// No description provided for @marketplaceViewLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get marketplaceViewLabel;
+
+  /// No description provided for @collectionCreatorLede.
+  ///
+  /// In en, this message translates to:
+  /// **'Curate works you made or added.'**
+  String get collectionCreatorLede;
+
+  /// No description provided for @collectionCoverAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a cover'**
+  String get collectionCoverAdd;
+
+  /// No description provided for @collectionNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get collectionNameLabel;
+
+  /// No description provided for @collectionAboutLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'About'**
+  String get collectionAboutLabel;
+
+  /// No description provided for @collectionWorksChosen.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} chosen'**
+  String collectionWorksChosen(int count);
+
+  /// No description provided for @collectionWorksEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'You have no works yet.'**
+  String get collectionWorksEmpty;
+
+  /// No description provided for @collectionWorksMakeOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Make a work'**
+  String get collectionWorksMakeOne;
+
+  /// No description provided for @collectionWorksSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to choose your works.'**
+  String get collectionWorksSignIn;
+
+  /// No description provided for @collectionWorksConnectWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect your wallet to add works.'**
+  String get collectionWorksConnectWallet;
+
+  /// No description provided for @collectionWorksAtOnce.
+  ///
+  /// In en, this message translates to:
+  /// **'A tap adds or removes a work right away.'**
+  String get collectionWorksAtOnce;
+
+  /// No description provided for @collectionSaveChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Save changes'**
+  String get collectionSaveChanges;
+
+  /// No description provided for @kubusNodeOperatorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Operator'**
+  String get kubusNodeOperatorTitle;
+
+  /// No description provided for @kubusNodeAboutHardware.
+  ///
+  /// In en, this message translates to:
+  /// **'Hardware'**
+  String get kubusNodeAboutHardware;
+
+  /// No description provided for @kubusNodeAboutComputeRewards.
+  ///
+  /// In en, this message translates to:
+  /// **'Computing rewards'**
+  String get kubusNodeAboutComputeRewards;
+
+  /// No description provided for @spatialLibraryWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Library'**
+  String get spatialLibraryWord;
+
+  /// No description provided for @analyticsFiguresTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Figures'**
+  String get analyticsFiguresTitle;
+
+  /// No description provided for @analyticsAllFigures.
+  ///
+  /// In en, this message translates to:
+  /// **'All figures'**
+  String get analyticsAllFigures;
+
+  /// No description provided for @analyticsPeriodShort24h.
+  ///
+  /// In en, this message translates to:
+  /// **'24 h'**
+  String get analyticsPeriodShort24h;
+
+  /// No description provided for @analyticsPeriodShort7d.
+  ///
+  /// In en, this message translates to:
+  /// **'7 d'**
+  String get analyticsPeriodShort7d;
+
+  /// No description provided for @analyticsPeriodShort30d.
+  ///
+  /// In en, this message translates to:
+  /// **'30 d'**
+  String get analyticsPeriodShort30d;
+
+  /// No description provided for @analyticsPeriodShort90d.
+  ///
+  /// In en, this message translates to:
+  /// **'90 d'**
+  String get analyticsPeriodShort90d;
+
+  /// No description provided for @analyticsPeriodShort1y.
+  ///
+  /// In en, this message translates to:
+  /// **'1 y'**
+  String get analyticsPeriodShort1y;
+
+  /// No description provided for @analyticsChangeOnPeriodBefore.
+  ///
+  /// In en, this message translates to:
+  /// **'{change} on the period before'**
+  String analyticsChangeOnPeriodBefore(String change);
+
+  /// No description provided for @analyticsNothingInPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing yet in this period.'**
+  String get analyticsNothingInPeriod;
+
+  /// No description provided for @analyticsPeriodBeforeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'The period before'**
+  String get analyticsPeriodBeforeLabel;
+
+  /// No description provided for @analyticsChartReadout.
+  ///
+  /// In en, this message translates to:
+  /// **'{date}: {value}, before that {previous}'**
+  String analyticsChartReadout(String date, String value, String previous);
+
+  /// No description provided for @analyticsChartSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{metric}, {period}: {total} in total. The highest was {value} ({date}).'**
+  String analyticsChartSummary(
+      String metric, String period, String total, String value, String date);
+
+  /// No description provided for @analyticsFindingDaysTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{metric} on {active} of {total} days'**
+  String analyticsFindingDaysTitle(String metric, int active, int total);
+
+  /// No description provided for @analyticsFindingHoursTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{metric} in {active} of {total} hours'**
+  String analyticsFindingHoursTitle(String metric, int active, int total);
+
+  /// No description provided for @analyticsFindingWeeksTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{metric} in {active} of {total} weeks'**
+  String analyticsFindingWeeksTitle(String metric, int active, int total);
+
+  /// No description provided for @analyticsFindingRestBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{quiet, plural, =0{There was something in every one.} other{The others had none.}}'**
+  String analyticsFindingRestBody(int quiet);
+
+  /// No description provided for @analyticsFindingPeakDay.
+  ///
+  /// In en, this message translates to:
+  /// **'The busiest day had {value}'**
+  String analyticsFindingPeakDay(String value);
+
+  /// No description provided for @analyticsFindingPeakHour.
+  ///
+  /// In en, this message translates to:
+  /// **'The busiest hour had {value}'**
+  String analyticsFindingPeakHour(String value);
+
+  /// No description provided for @analyticsFindingPeakWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'The busiest week had {value}'**
+  String analyticsFindingPeakWeek(String value);
+
+  /// No description provided for @analyticsFindingPeakBody.
+  ///
+  /// In en, this message translates to:
+  /// **'That was {date}.'**
+  String analyticsFindingPeakBody(String date);
+
+  /// No description provided for @analyticsActiveDaysLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Days with something'**
+  String get analyticsActiveDaysLabel;
+
+  /// No description provided for @analyticsActiveHoursLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Hours with something'**
+  String get analyticsActiveHoursLabel;
+
+  /// No description provided for @analyticsActiveWeeksLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Weeks with something'**
+  String get analyticsActiveWeeksLabel;
+
+  /// No description provided for @analyticsComparisonAveragePerWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Average per week'**
+  String get analyticsComparisonAveragePerWeek;
+
+  /// No description provided for @analyticsBlockedOpenMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the map'**
+  String get analyticsBlockedOpenMap;
+
+  /// No description provided for @securityPageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Security'**
+  String get securityPageTitle;
+
+  /// No description provided for @securityGroupWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'Wallet'**
+  String get securityGroupWallet;
+
+  /// No description provided for @securityGroupAccountPasskeys.
+  ///
+  /// In en, this message translates to:
+  /// **'Account passkeys'**
+  String get securityGroupAccountPasskeys;
+
+  /// No description provided for @securityGroupThisDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'This device'**
+  String get securityGroupThisDevice;
+
+  /// No description provided for @securityLeadCannotSign.
+  ///
+  /// In en, this message translates to:
+  /// **'This device cannot sign for your wallet yet.'**
+  String get securityLeadCannotSign;
+
+  /// No description provided for @securityLeadPhraseNotSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Your recovery phrase is not saved yet.'**
+  String get securityLeadPhraseNotSaved;
+
+  /// No description provided for @securityLeadSavePhrase.
+  ///
+  /// In en, this message translates to:
+  /// **'Save recovery phrase'**
+  String get securityLeadSavePhrase;
+
+  /// No description provided for @securityLeadNoBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Your wallet has no encrypted backup yet.'**
+  String get securityLeadNoBackup;
+
+  /// No description provided for @securityLeadMakeBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Make a backup'**
+  String get securityLeadMakeBackup;
+
+  /// No description provided for @securityLeadNoPin.
+  ///
+  /// In en, this message translates to:
+  /// **'This device has no PIN yet.'**
+  String get securityLeadNoPin;
+
+  /// No description provided for @securityLeadSetPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Set a PIN'**
+  String get securityLeadSetPin;
+
+  /// No description provided for @securityLeadNothingMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is missing.'**
+  String get securityLeadNothingMissing;
+
+  /// No description provided for @securityStateNotRead.
+  ///
+  /// In en, this message translates to:
+  /// **'This could not be read.'**
+  String get securityStateNotRead;
+
+  /// No description provided for @securityStateNoPasskey.
+  ///
+  /// In en, this message translates to:
+  /// **'None yet.'**
+  String get securityStateNoPasskey;
+
+  /// No description provided for @securityStateNotAvailableHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Not available here.'**
+  String get securityStateNotAvailableHere;
+
+  /// No description provided for @securityStatePinSet.
+  ///
+  /// In en, this message translates to:
+  /// **'A PIN is set.'**
+  String get securityStatePinSet;
+
+  /// No description provided for @securityStateNoPin.
+  ///
+  /// In en, this message translates to:
+  /// **'No PIN is set.'**
+  String get securityStateNoPin;
+
+  /// No description provided for @securityStateBiometricsOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Biometric unlock is on.'**
+  String get securityStateBiometricsOn;
+
+  /// No description provided for @securityStateAutoLockOff.
+  ///
+  /// In en, this message translates to:
+  /// **'The app does not lock by itself on this device.'**
+  String get securityStateAutoLockOff;
+
+  /// No description provided for @securityStateBiometricsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Biometric unlock is off.'**
+  String get securityStateBiometricsOff;
 }
 
 class _AppLocalizationsDelegate

@@ -1,6 +1,7 @@
 import 'package:art_kubus/core/public_entry_navigation.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/screens/art/art_detail_screen.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -38,7 +39,8 @@ void main() {
 
     expect(takeover.isResolvedNotFound, isTrue);
     expect(takeover.isFailed, isFalse);
-    expect(find.text(l10n.artworkNotFound), findsWidgets);
+    expect(find.text(l10n.workUnavailable), findsWidgets);
+    expect(find.byKey(const Key('work-share')), findsNothing);
     expect(find.text(l10n.artDetailLoadFailedMessage), findsNothing);
   });
 
@@ -75,7 +77,7 @@ void main() {
     expect(takeover.isResolvedNotFound, isFalse);
     expect(find.text(l10n.artDetailLoadFailedMessage), findsOneWidget);
     expect(find.text(l10n.commonRetry), findsOneWidget);
-    expect(find.text(l10n.artworkNotFound), findsNothing);
+    expect(find.text(l10n.workUnavailable), findsNothing);
   });
 
   testWidgets('a 404 when refreshing a cached artwork is a not-found takeover',
@@ -92,7 +94,7 @@ void main() {
 
     expect(takeover.isResolvedNotFound, isTrue);
     expect(takeover.isFailed, isFalse);
-    expect(find.text(l10n.artworkNotFound), findsWidgets);
+    expect(find.text(l10n.workUnavailable), findsWidgets);
     expect(find.text(l10n.artDetailLoadFailedMessage), findsNothing);
   });
 

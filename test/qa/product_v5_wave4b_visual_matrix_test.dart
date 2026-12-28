@@ -418,7 +418,6 @@ class _SearchPage extends StatelessWidget {
             KubusSearchResultsOverlay(
               controller: controller,
               minCharsHint: 'Type at least 2 characters',
-              noResultsText: 'No results for this search',
               onResultTap: (_) {},
               maxHeight: 700,
             ),

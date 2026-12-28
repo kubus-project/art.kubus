@@ -17,11 +17,13 @@ void main() {
   late Directory root;
 
   setUp(() async {
+    signInSpatialAccount();
     root = await Directory.systemTemp.createTemp('kubus_spatial_target_');
   });
 
   tearDown(() async {
     if (await root.exists()) await root.delete(recursive: true);
+    signOutSpatialAccount();
   });
 
   SpatialLibraryStore libraryStore() =>

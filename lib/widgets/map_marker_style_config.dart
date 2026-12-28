@@ -27,9 +27,18 @@ class MapMarkerStyleConfig {
   }
 
   /// Unlike shared icons, covers are unique per record and cannot be removed
-  /// from the style. Keep 320 RGBA images within 20 MiB (126 × 126 each).
+  /// from the style. Keep their raster ratio bounded; the epoch budget counts
+  /// the renderer's full output, including programme-flag headroom.
   static double coverRasterPixelRatio(double symbolRatio) =>
       symbolRatio.clamp(1.0, 2.25);
+
+  /// Cover downloads grow at street zoom so their short edge keeps detail as
+  /// the artwork curve expands. The renderer still caps network dimensions.
+  static double coverFetchRasterPixelRatio(double symbolRatio, double zoom) {
+    final base = coverRasterPixelRatio(symbolRatio);
+    if (zoom < streetImageMinZoom) return base;
+    return math.max(base, symbolScale(21.0)).toDouble();
+  }
 
   const MapMarkerStyleConfig({
     required this.subjectColor,
@@ -51,41 +60,73 @@ class MapMarkerStyleConfig {
   static const double stableNearZoom = 11.0;
   static const double stableFarScale = 0.58;
   static const double symbolBaseSizePx = 56.0;
-  static const double maxSymbolScale = 2.0;
   // The atlas uses a 56px square, bottom-centre anchored at the map point.
   static const double stableBaseScale = 0.72;
-  static const double stableCloseZoom = 19.0;
-  static const double stableCloseScale = 1.94;
-  static const List<(double, double)> _stops = [
+  static const double maxInstitutionSymbolScale = 7.5;
+  static const double maxArtworkSymbolScale = 3.4;
+  static const double streetImageMinZoom = 17.0;
+  static const double largeImageRasterScale = maxInstitutionSymbolScale;
+  static const List<(double, double)> _institutionStops = [
     (stableFarZoom, stableFarScale),
     (stableNearZoom, stableBaseScale),
-    // At street scale let the object grow with its surroundings. Preserve
-    // the city overview footprint and cap the sprite at two atlas widths.
+    (14.0, 0.88),
+    (16.0, 1.7),
+    (17.0, 3.0),
+    (18.0, 5.0),
+    (19.0, 7.0),
+    (21.0, maxInstitutionSymbolScale),
+  ];
+  static const List<(double, double)> _artworkStops = [
+    (stableFarZoom, stableFarScale),
+    (stableNearZoom, stableBaseScale),
     (14.0, 0.88),
     (16.0, 1.4),
-    (18.0, 1.84),
-    (stableCloseZoom, stableCloseScale),
-    (21.0, maxSymbolScale),
+    (17.0, 1.62),
+    (18.0, 2.25),
+    (19.0, 3.15),
+    (21.0, 3.375),
   ];
 
   /// Same piecewise-linear curve as the MapLibre symbol, in screen pixels.
-  static double symbolScale(double zoom, {bool pitched = false}) =>
-      _zoomScale(zoom) * (pitched ? pitchedSymbolScale : 1);
+  /// Institutions use the building curve; every other marker uses the artwork
+  /// curve, including events and exhibitions that have no venue.
+  static double symbolScale(
+    double zoom, {
+    bool institution = false,
+    bool pitched = false,
+  }) =>
+      _zoomScale(zoom, institution ? _institutionStops : _artworkStops) *
+      (pitched ? pitchedSymbolScale : 1);
 
-  /// The sole zoom stops used by the symbol and derived hitbox geometry.
+  static double symbolSquareWidthPx(
+    double zoom, {
+    bool institution = false,
+    bool pitched = false,
+  }) =>
+      symbolBaseSizePx *
+      symbolScale(zoom, institution: institution, pitched: pitched);
+
+  static double maximumSymbolScale({required bool institution}) =>
+      institution ? maxInstitutionSymbolScale : maxArtworkSymbolScale;
+
+  /// Building curve stops. The artwork curve uses the same zoom levels, so
+  /// both curves and their derived hitbox geometry remain aligned.
   static List<(double, double)> get symbolScaleStops =>
-      List<(double, double)>.unmodifiable(_stops);
+      List<(double, double)>.unmodifiable(_institutionStops);
 
-  static double _zoomScale(double zoom) {
-    if (zoom <= _stops.first.$1) return _stops.first.$2;
-    for (var i = 1; i < _stops.length; i++) {
-      final (end, to) = _stops[i];
+  static List<(double, double)> get artworkScaleStops =>
+      List<(double, double)>.unmodifiable(_artworkStops);
+
+  static double _zoomScale(double zoom, List<(double, double)> stops) {
+    if (zoom <= stops.first.$1) return stops.first.$2;
+    for (var i = 1; i < stops.length; i++) {
+      final (end, to) = stops[i];
       if (zoom <= end) {
-        final (start, from) = _stops[i - 1];
+        final (start, from) = stops[i - 1];
         return _lerp(from, to, (zoom - start) / (end - start));
       }
     }
-    return _stops.last.$2;
+    return stops.last.$2;
   }
 
   // ---------------------------------------------------------------------------
@@ -142,21 +183,46 @@ class MapMarkerStyleConfig {
     double constantScale = 1.0,
     double rasterPixelRatio = 1.0,
     Object? multiplier,
+    String largeImageScaleProperty = 'iconRasterScale',
   }) {
     final ratio = rasterPixelRatio.isFinite && rasterPixelRatio > 0
         ? rasterPixelRatio
         : 1.0;
-    Object scaled(double base) {
-      final value = base * constantScale / ratio;
-      if (multiplier == null) return value;
-      return <Object>['*', value, multiplier];
+    Object scaled(double zoom) {
+      final institutionScale = _zoomScale(zoom, _institutionStops);
+      final artworkScale = _zoomScale(zoom, _artworkStops);
+      final scale = <Object>[
+        'case',
+        <Object>[
+          '==',
+          <Object>['get', 'symbolClass'],
+          'institution'
+        ],
+        institutionScale,
+        artworkScale,
+      ];
+      final normalized = <Object>[
+        '/',
+        <Object>['*', scale, constantScale],
+        <Object>[
+          '*',
+          ratio,
+          <Object>[
+            'coalesce',
+            <Object>['get', largeImageScaleProperty],
+            1.0,
+          ],
+        ],
+      ];
+      if (multiplier == null) return normalized;
+      return <Object>['*', normalized, multiplier];
     }
 
     return <Object>[
       'interpolate',
       <Object>['linear'],
       <Object>['zoom'],
-      for (final (zoom, scale) in _stops) ...[zoom, scaled(scale)],
+      for (final (zoom, _) in _institutionStops) ...[zoom, scaled(zoom)],
     ];
   }
 

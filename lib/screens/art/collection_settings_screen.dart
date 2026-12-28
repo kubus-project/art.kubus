@@ -2,32 +2,47 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
-import 'package:art_kubus/widgets/creator/creator_kit.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
-import 'package:art_kubus/widgets/common/subject_options_sheet.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import '../../widgets/inline_loading.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/config.dart';
+import '../../features/web3/web3_entry_gate.dart';
 import '../../models/artwork.dart';
 import '../../models/collection_record.dart';
 import '../../providers/artwork_provider.dart';
 import '../../providers/collections_provider.dart';
+import '../../providers/profile_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
 import '../../utils/artwork_authorship.dart';
 import '../../utils/creator_shell_navigation.dart';
-import '../../utils/design_tokens.dart';
+import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/media_url_resolver.dart';
-import '../../providers/profile_provider.dart';
 import '../../utils/wallet_utils.dart';
+import '../../widgets/collaboration_panel.dart';
+import '../../widgets/common/kubus_cached_image.dart';
+import '../../widgets/common/kubus_family_brand.dart';
+import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_problem_line.dart';
+import '../../widgets/creator/flat/collection_page.dart';
+import '../../widgets/creator/flat/collection_works.dart';
+import '../../widgets/creator/flat/creator_fields.dart';
+import '../../widgets/creator/flat/unsaved_guard.dart';
+import '../../widgets/inline_loading.dart';
+import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/navigation/kubus_page.dart';
+import '../../widgets/navigation/kubus_place.dart';
 import '../desktop/desktop_shell.dart';
 
-class CollectionSettingsScreen extends StatefulWidget {
+/// Changing a collection, on the same page as making one. Works are added and
+/// removed as they are tapped; name, about, visibility and cover are saved.
+class CollectionSettingsScreen extends StatefulWidget
+    implements KubusIslandAware {
   final int collectionIndex;
   final String collectionName;
   final String? collectionId;
@@ -47,12 +62,12 @@ class CollectionSettingsScreen extends StatefulWidget {
 }
 
 class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
-  final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _nameController;
-  late final TextEditingController _descriptionController;
+  final _nameController = TextEditingController();
+  final _descriptionController = TextEditingController();
+  final _searchController = TextEditingController();
+  final _nameKey = GlobalKey();
   bool _isPublic = true;
   bool _saving = false;
-  bool _loadingArtworks = false;
   bool _updatingCover = false;
   Uint8List? _pickedCoverBytes;
   String? _pickedCoverFileName;
@@ -60,32 +75,127 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
   final Set<String> _deleteDialogOpenCollectionIds = <String>{};
   final Set<String> _deleteInFlightCollectionIds = <String>{};
 
-  @override
-  void initState() {
-    super.initState();
-    _nameController = TextEditingController();
-    _descriptionController = TextEditingController();
-  }
+  // What the fields held when they were last read from the collection.
+  String _savedName = '';
+  String _savedAbout = '';
+  bool _savedPublic = true;
+  String? _nameProblem;
+
+  /// Set just before the page closes itself, so that nothing is asked.
+  bool _leaving = false;
+  bool _deleted = false;
+
+  // --- The works ---
+  String? _libraryKey;
+  bool _libraryLoading = false;
+  bool _libraryFailed = false;
+  String? _insideReadFor;
+  bool _insideReading = false;
+  bool _insideFailed = false;
+
+  /// What the person has asked for, ahead of what the record says.
+  final Map<String, bool> _asked = <String, bool>{};
+  final Set<String> _busyIds = <String>{};
 
   @override
   void dispose() {
     _nameController.dispose();
     _descriptionController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final collection = _resolvedCollection(context.read<CollectionsProvider>());
-    if (collection == null || collection.id == _hydratedCollectionId) return;
+    final collection =
+        _resolvedCollection(Provider.of<CollectionsProvider>(context));
+    final wallet =
+        Provider.of<WalletProvider>(context).currentWalletAddress ?? '';
+    final profile = Provider.of<ProfileProvider>(context);
+    if (collection == null) return;
 
-    _hydratedCollectionId = collection.id;
-    _nameController.text = collection.name;
-    _descriptionController.text = collection.description ?? '';
-    _isPublic = collection.isPublic;
-    _pickedCoverBytes = null;
-    _pickedCoverFileName = null;
+    if (collection.id != _hydratedCollectionId) {
+      _hydratedCollectionId = collection.id;
+      _nameController.text = collection.name;
+      _descriptionController.text = collection.description ?? '';
+      _isPublic = collection.isPublic;
+      _pickedCoverBytes = null;
+      _pickedCoverFileName = null;
+      _asked.clear();
+      _keepSaved();
+    }
+
+    // A list record can count works it does not carry.
+    if (_insideReadFor != collection.id &&
+        collection.artworks.length < collection.artworkCount) {
+      _insideReadFor = collection.id;
+      _insideReading = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_readInside(collection.id));
+      });
+    }
+
+    final libraryKey = profile.isCurrentAccount(collection.walletAddress) &&
+            wallet.trim().isNotEmpty
+        ? '${collection.id}:${WalletUtils.canonical(wallet)}'
+        : null;
+    if (libraryKey == _libraryKey) return;
+    _libraryKey = libraryKey;
+    _searchController.clear();
+    _libraryFailed = false;
+    _libraryLoading = libraryKey != null;
+    if (libraryKey == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_loadLibrary(wallet));
+    });
+  }
+
+  void _keepSaved() {
+    _savedName = _nameController.text;
+    _savedAbout = _descriptionController.text;
+    _savedPublic = _isPublic;
+  }
+
+  Future<void> _readInside(String id) async {
+    setState(() {
+      _insideReading = true;
+      _insideFailed = false;
+    });
+    var failed = false;
+    try {
+      await context
+          .read<CollectionsProvider>()
+          .fetchCollection(id, force: true);
+    } catch (_) {
+      failed = true;
+    }
+    if (!mounted) return;
+    setState(() {
+      _insideReading = false;
+      _insideFailed = failed;
+    });
+  }
+
+  Future<void> _loadLibrary(String walletAddress) async {
+    final key = _libraryKey;
+    final artworkProvider = context.read<ArtworkProvider>();
+    setState(() {
+      _libraryLoading = true;
+      _libraryFailed = false;
+    });
+    var failed = false;
+    try {
+      await artworkProvider.loadArtworksForWallet(walletAddress, force: true);
+      failed = artworkProvider.walletArtworksReadFailed(walletAddress);
+    } catch (_) {
+      failed = true;
+    }
+    if (!mounted || key != _libraryKey) return;
+    setState(() {
+      _libraryLoading = false;
+      _libraryFailed = failed;
+    });
   }
 
   CollectionRecord? _resolvedCollection(CollectionsProvider provider) {
@@ -107,13 +217,6 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
     }
 
     return targetId.isNotEmpty ? provider.getCollectionById(targetId) : null;
-  }
-
-  bool _canEdit(CollectionRecord? collection) {
-    if (collection == null) return false;
-    return context
-        .watch<ProfileProvider>()
-        .isCurrentAccount(collection.walletAddress);
   }
 
   Future<void> _pickCover() async {
@@ -144,7 +247,17 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
 
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final nameProblem = _nameController.text.trim().isEmpty
+        ? l10n.collectionCreatorNameRequiredError
+        : null;
+    setState(() => _nameProblem = nameProblem);
+    if (nameProblem != null) {
+      final target = _nameKey.currentContext;
+      if (target != null) {
+        unawaited(Scrollable.ensureVisible(target, alignment: 0.2));
+      }
+      return;
+    }
 
     setState(() => _saving = true);
     final provider = context.read<CollectionsProvider>();
@@ -184,7 +297,12 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
           ),
         ),
       );
-      Navigator.of(context).maybePop();
+      setState(() {
+        _pickedCoverBytes = null;
+        _pickedCoverFileName = null;
+        _keepSaved();
+      });
+      await _close();
     } catch (_) {
       if (!mounted) return;
       messenger.showKubusSnackBar(
@@ -207,25 +325,25 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
     }
 
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final collectionsProvider = context.read<CollectionsProvider>();
     _deleteDialogOpenCollectionIds.add(collection.id);
     final confirmed = await showKubusDialog<bool>(
       context: context,
       builder: (dialogContext) => KubusAlertDialog(
         size: KubusDialogSize.compact,
-        backgroundColor: scheme.surfaceContainerHighest,
         title: Text(l10n.collectionSettingsDeleteDialogTitle),
-        content:
-            Text(l10n.collectionSettingsDeleteDialogContent(collection.name)),
+        content: KubusFamilyBrandText(
+          l10n.collectionSettingsDeleteDialogContent(collection.name),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(l10n.commonCancel),
           ),
-          ElevatedButton(
+          TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: ElevatedButton.styleFrom(backgroundColor: scheme.error),
+            style: TextButton.styleFrom(
+                foregroundColor: KubusColorRoles.of(context).destructive),
             child: Text(l10n.commonDelete),
           ),
         ],
@@ -233,192 +351,28 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
     ).whenComplete(() {
       _deleteDialogOpenCollectionIds.remove(collection.id);
     });
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
     if (_deleteInFlightCollectionIds.contains(collection.id)) return;
 
     _deleteInFlightCollectionIds.add(collection.id);
+    final messenger = ScaffoldMessenger.of(context);
     try {
+      // Set first: the record goes while the call is still running.
+      setState(() => _deleted = true);
       await collectionsProvider.deleteCollection(collection.id);
       if (!mounted) return;
-      Navigator.of(context).maybePop();
-      ScaffoldMessenger.of(context).showKubusSnackBar(
+      messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.collectionSettingsDeletedToast)),
       );
+      await _close();
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showKubusSnackBar(
+      setState(() => _deleted = false);
+      messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonActionFailedToast)),
       );
     } finally {
       _deleteInFlightCollectionIds.remove(collection.id);
-    }
-  }
-
-  Future<void> _removeArtwork(
-    CollectionRecord collection,
-    CollectionArtworkRecord artwork,
-  ) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final collectionsProvider = context.read<CollectionsProvider>();
-      await collectionsProvider.removeArtwork(
-        collectionId: collection.id,
-        artworkId: artwork.id,
-      );
-      if (!mounted) return;
-    } catch (_) {
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(
-            AppLocalizations.of(context)!
-                .collectionDetailRemoveArtworkFailedToast,
-          ),
-        ),
-      );
-    }
-  }
-
-  Future<void> _showAddArtworksDialog(CollectionRecord collection) async {
-    if (_loadingArtworks) return;
-    final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-    final collectionsProvider = context.read<CollectionsProvider>();
-    final walletAddress =
-        context.read<WalletProvider>().currentWalletAddress ?? '';
-    if (walletAddress.trim().isEmpty) {
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.collectionDetailNoArtworksYet)),
-      );
-      return;
-    }
-
-    setState(() => _loadingArtworks = true);
-    final artworkProvider = context.read<ArtworkProvider>();
-    try {
-      await artworkProvider.loadArtworksForWallet(walletAddress, force: true);
-    } catch (_) {
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.collectionDetailAddArtworkFailedToast)),
-      );
-      return;
-    } finally {
-      if (mounted) setState(() => _loadingArtworks = false);
-    }
-
-    if (!mounted) return;
-
-    final owned = _filterOwnedArtworks(artworkProvider.artworks, walletAddress);
-    final existingIds = collection.artworks.map((a) => a.id).toSet();
-    final available = owned.where((a) => !existingIds.contains(a.id)).toList();
-
-    if (available.isEmpty) {
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.collectionDetailNoArtworksYet)),
-      );
-      return;
-    }
-
-    final selectedIds = <String>{};
-    final confirmed = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setLocalState) {
-            return KubusAlertDialog(
-              title: Text(l10n.collectionDetailAddArtwork),
-              content: SizedBox(
-                width: 520,
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: available.length,
-                  itemBuilder: (context, index) {
-                    final art = available[index];
-                    final checked = selectedIds.contains(art.id);
-                    final imageUrl =
-                        MediaUrlResolver.resolveDisplayUrl(art.imageUrl);
-                    return CheckboxListTile(
-                      value: checked,
-                      onChanged: (v) {
-                        setLocalState(() {
-                          if (v == true) {
-                            selectedIds.add(art.id);
-                          } else {
-                            selectedIds.remove(art.id);
-                          }
-                        });
-                      },
-                      title: Text(art.title),
-                      subtitle: Text(
-                        art.recordedArtist ??
-                            AppLocalizations.of(context)!.commonUnknownArtist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      secondary: ClipRRect(
-                        borderRadius: BorderRadius.circular(KubusRadius.sm),
-                        child: Container(
-                          width: 44,
-                          height: 44,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .surfaceContainerHighest,
-                          child: imageUrl == null
-                              ? Icon(Icons.image_outlined,
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurface
-                                      .withValues(alpha: 0.5))
-                              : Image.network(
-                                  imageUrl,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => Icon(
-                                    Icons.broken_image_outlined,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurface
-                                        .withValues(alpha: 0.5),
-                                  ),
-                                ),
-                        ),
-                      ),
-                      controlAffinity: ListTileControlAffinity.leading,
-                      contentPadding: EdgeInsets.zero,
-                    );
-                  },
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(false),
-                  child: Text(l10n.commonCancel),
-                ),
-                FilledButton(
-                  onPressed: selectedIds.isEmpty
-                      ? null
-                      : () => Navigator.of(dialogContext).pop(true),
-                  child: Text(l10n.commonAdd),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-
-    if (confirmed != true || selectedIds.isEmpty) return;
-
-    try {
-      await collectionsProvider.addArtworks(
-        collectionId: collection.id,
-        artworkIds: selectedIds.toList(),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.collectionDetailAddArtworkFailedToast)),
-      );
     }
   }
 
@@ -450,571 +404,286 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
     }).toList();
   }
 
+  /// Leaves once the guard has seen that nothing would be lost.
+  Future<void> _close() async {
+    setState(() => _leaving = true);
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    popDesktopShellAware(context);
+  }
+
+  /// Adds or removes one work at once, with the calls the page always made.
+  Future<void> _toggle(
+    CollectionRecord collection,
+    String artworkId,
+    bool add,
+  ) async {
+    if (_busyIds.contains(artworkId)) return;
+    final l10n = AppLocalizations.of(context)!;
+    final messenger = ScaffoldMessenger.of(context);
+    final provider = context.read<CollectionsProvider>();
+    setState(() {
+      _asked[artworkId] = add;
+      _busyIds.add(artworkId);
+    });
+    try {
+      if (add) {
+        await provider.addArtworks(
+          collectionId: collection.id,
+          artworkIds: <String>[artworkId],
+        );
+      } else {
+        await provider.removeArtwork(
+          collectionId: collection.id,
+          artworkId: artworkId,
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _asked.remove(artworkId));
+      messenger.showKubusSnackBar(
+        SnackBar(
+          content: Text(
+            add
+                ? l10n.collectionDetailAddArtworkFailedToast
+                : l10n.collectionDetailRemoveArtworkFailedToast,
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busyIds.remove(artworkId));
+    }
+  }
+
+  void _open(CollectionRecord collection) {
+    unawaited(
+      CreatorShellNavigation.openCollectionDetailWorkspace(
+        context,
+        collectionId: collection.id,
+        collectionName: collection.name,
+      ),
+    );
+  }
+
+  void _share(CollectionRecord collection) {
+    ShareService().showShareSheet(
+      context,
+      target: ShareTarget.collection(
+        collectionId: collection.id,
+        title: collection.name,
+      ),
+      sourceScreen: 'collection_settings',
+    );
+  }
+
+  /// The page when there is no collection to show yet, or none at all.
+  Widget _bare(Widget child) => KubusPage(
+        title: AppLocalizations.of(context)!.commonCollection,
+        place: KubusPlace.profile,
+        slivers: [SliverToBoxAdapter(child: child)],
+      );
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
     return Consumer<CollectionsProvider>(
       builder: (context, provider, _) {
-        if (provider.listLoading && provider.collections.isEmpty) {
-          return Scaffold(
-            backgroundColor: Theme.of(context).colorScheme.surface,
-            body: const Center(child: InlineLoading(width: 40, height: 40)),
-          );
+        if (_deleted || provider.listLoading && provider.collections.isEmpty) {
+          return _bare(const Align(
+            alignment: Alignment.centerLeft,
+            child: InlineLoading(width: 55, height: 34, tileSize: 8),
+          ));
         }
 
         final collection = _resolvedCollection(provider);
         if (collection == null) {
-          return CreatorScaffold(
-            title: l10n.collectionSettingsTitle,
-            onBack: () => Navigator.of(context).maybePop(),
-            body: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(KubusSpacing.lg),
-                child: CreatorInfoBox(
-                  text: widget.collectionName.trim().isNotEmpty
-                      ? widget.collectionName.trim()
-                      : l10n.collectionDetailLoadFailedMessage,
-                  icon: Icons.collections_outlined,
-                ),
-              ),
-            ),
-          );
+          final id = (widget.collectionId ?? '').trim();
+          return _bare(KubusProblemLine(
+            l10n.commonDidNotLoad,
+            retryLabel: l10n.commonRetry,
+            onRetry: id.isEmpty ? null : () => unawaited(_readInside(id)),
+          ));
         }
-
-        final canEdit = _canEdit(collection);
-        final subjectActions = <SubjectOptionsAction>[
-          SubjectOptionsAction(
-            id: 'open',
-            icon: Icons.open_in_new_outlined,
-            label: l10n.commonOpen,
-            onSelected: () {
-              unawaited(
-                CreatorShellNavigation.openCollectionDetailWorkspace(
-                  context,
-                  collectionId: collection.id,
-                  collectionName: collection.name,
-                ),
-              );
-            },
-          ),
-          SubjectOptionsAction(
-            id: 'share',
-            icon: Icons.share_outlined,
-            label: l10n.commonShare,
-            onSelected: () {
-              ShareService().showShareSheet(
-                context,
-                target: ShareTarget.collection(
-                  collectionId: collection.id,
-                  title: collection.name,
-                ),
-                sourceScreen: 'collection_settings',
-              );
-            },
-          ),
-          if (canEdit)
-            SubjectOptionsAction(
-              id: 'delete',
-              icon: Icons.delete_outline,
-              label: l10n.commonDelete,
-              isDestructive: true,
-              onSelected: () => _delete(collection),
-            ),
-        ];
-        final actionsButton = CreatorSubjectActionsButton(
-          title: collection.name,
-          subtitle: l10n.collectionSettingsTitle,
-          actions: subjectActions,
-        );
-        final body = _buildMainBody(context, collection, canEdit);
-        if (widget.embedded) {
-          return DesktopCreatorShell(
-            title: l10n.collectionSettingsTitle,
-            subtitle: l10n.collectionCreatorShellSavedSubtitle,
-            onBack: () {
-              final shellScope = DesktopShellScope.of(context);
-              if (shellScope?.canPop ?? false) {
-                shellScope!.popScreen();
-                return;
-              }
-              Navigator.of(context).maybePop();
-            },
-            actions: [actionsButton],
-            headerBadge: CreatorStatusBadge(
-              label: l10n.collectionCreatorStatusSavedSubtitle,
-              contextType: DesktopCreatorContextType.collection,
-              semantic: DesktopCreatorSectionSemantic.status,
-            ),
-            mainContent: body,
-            sidebar: _buildSidebar(context, collection, canEdit),
-          );
-        }
-
-        return CreatorScaffold(
-          title: l10n.collectionSettingsTitle,
-          onBack: () => Navigator.of(context).maybePop(),
-          appBarActions: [actionsButton],
-          body: body,
-        );
+        return _page(context, collection);
       },
     );
   }
 
-  Widget _buildMainBody(
-    BuildContext context,
-    CollectionRecord collection,
-    bool canEdit,
-  ) {
+  Widget _page(BuildContext context, CollectionRecord collection) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final actionColors = resolveDesktopCreatorSectionColors(
-      context,
-      contextType: DesktopCreatorContextType.collection,
-      semantic: DesktopCreatorSectionSemantic.actions,
-    );
-    final coverUrl = _pickedCoverBytes == null
-        ? MediaUrlResolver.resolveDisplayUrl(collection.thumbnailUrl)
-        : null;
+    final canEdit = context
+        .watch<ProfileProvider>()
+        .isCurrentAccount(collection.walletAddress);
+    final wallet =
+        context.watch<WalletProvider>().currentWalletAddress?.trim() ?? '';
+    final owned = _libraryKey == null
+        ? const <Artwork>[]
+        : _filterOwnedArtworks(
+            context.watch<ArtworkProvider>().artworks,
+            wallet,
+          );
 
-    final artworkCount = collection.artworks.length;
-
-    return Form(
-      key: _formKey,
-      child: ListView(
-        padding: const EdgeInsets.only(bottom: KubusSpacing.xxl),
-        children: [
-          CreatorSection(
-            title: l10n.collectionSettingsBasicInfo,
-            children: [
-              TextFormField(
-                controller: _nameController,
-                enabled: canEdit,
-                decoration: InputDecoration(
-                  labelText: l10n.collectionSettingsName,
-                  hintText: l10n.collectionSettingsNameHint,
-                ),
-                validator: (value) {
-                  if ((value ?? '').trim().isEmpty) {
-                    return l10n.collectionCreatorNameRequiredError;
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: KubusSpacing.md),
-              TextFormField(
-                controller: _descriptionController,
-                enabled: canEdit,
-                maxLines: 4,
-                decoration: InputDecoration(
-                  labelText: l10n.collectionSettingsDescriptionLabel,
-                  hintText: l10n.collectionSettingsDescriptionHint,
-                ),
-              ),
-              const SizedBox(height: KubusSpacing.lg),
-              Text(
-                l10n.commonCoverImage,
-                style: KubusTextStyles.detailLabel.copyWith(
-                  color: scheme.onSurface,
-                ),
-              ),
-              const SizedBox(height: KubusSpacing.sm),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(KubusRadius.lg),
-                child: Container(
-                  height: 180,
-                  width: double.infinity,
-                  color: scheme.surfaceContainerHighest,
-                  child: _pickedCoverBytes != null
-                      ? Image.memory(_pickedCoverBytes!, fit: BoxFit.cover)
-                      : (coverUrl == null
-                          ? Center(
-                              child: Icon(
-                                Icons.collections_outlined,
-                                size: 52,
-                                color: scheme.onSurface.withValues(alpha: 0.38),
-                              ),
-                            )
-                          : Image.network(
-                              coverUrl,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Center(
-                                child: Icon(
-                                  Icons.broken_image_outlined,
-                                  size: 52,
-                                  color:
-                                      scheme.onSurface.withValues(alpha: 0.38),
-                                ),
-                              ),
-                            )),
-                ),
-              ),
-              const SizedBox(height: KubusSpacing.sm),
-              CreatorCoverImagePicker(
-                imageBytes: _pickedCoverBytes,
-                uploadLabel: l10n.commonUpload,
-                changeLabel: l10n.commonChangeCover,
-                removeTooltip: l10n.commonRemove,
-                onPick: canEdit ? _pickCover : () {},
-                onRemove: canEdit && _pickedCoverBytes != null
-                    ? () {
-                        setState(() {
-                          _pickedCoverBytes = null;
-                          _pickedCoverFileName = null;
-                        });
-                      }
-                    : null,
-                enabled: canEdit,
-              ),
-            ],
+    final inside = <String>{for (final work in collection.artworks) work.id};
+    final works = <CollectionWork>[
+      for (final work in collection.artworks)
+        CollectionWork(
+          id: work.id,
+          title: work.title.isEmpty ? l10n.commonUntitled : work.title,
+          artist: isRecordedArtistName(work.artistName)
+              ? work.artistName!.trim()
+              : null,
+          imageUrl: MediaUrlResolver.resolveDisplayUrl(work.imageUrl),
+          about: work.description ?? '',
+        ),
+      for (final artwork in owned)
+        if (!inside.contains(artwork.id))
+          CollectionWork(
+            id: artwork.id,
+            title: artwork.title,
+            artist: artwork.recordedArtist,
+            imageUrl: MediaUrlResolver.resolveDisplayUrl(artwork.imageUrl),
+            cacheVersion: KubusCachedImage.versionTokenFromDate(
+              artwork.mediaVersionDate,
+            ),
+            about: artwork.description,
           ),
-          const SizedBox(height: KubusSpacing.lg),
-          CreatorSection(
-            title: l10n.collectionSettingsPrivacy,
-            children: [
-              CreatorSwitchTile(
-                title: l10n.collectionSettingsPublic,
-                subtitle: l10n.collectionSettingsPublicSubtitle,
-                value: _isPublic,
-                onChanged: canEdit
-                    ? (value) => setState(() => _isPublic = value)
-                    : null,
-              ),
-            ],
-          ),
-          const SizedBox(height: KubusSpacing.lg),
-          CreatorSection(
-            title: l10n.collectionDetailArtworks,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.collectionCreatorReadySelectionComplete(
-                          artworkCount),
-                      style: KubusTextStyles.detailCaption.copyWith(
-                        color: scheme.onSurface.withValues(alpha: 0.72),
-                      ),
-                    ),
-                  ),
-                  FilledButton.icon(
-                    onPressed: canEdit
-                        ? () => _showAddArtworksDialog(collection)
-                        : null,
-                    icon: _loadingArtworks
-                        ? SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: InlineLoading(
-                                tileSize: 4, color: scheme.onPrimary),
-                          )
-                        : const Icon(Icons.add),
-                    label: Text(l10n.collectionDetailAddArtwork),
-                  ),
-                ],
-              ),
-              const SizedBox(height: KubusSpacing.md),
-              if (collection.artworks.isEmpty)
-                CreatorInfoBox(
-                  text: l10n.collectionDetailNoArtworksYet,
-                  icon: Icons.image_not_supported_outlined,
-                )
-              else
-                Column(
-                  children: collection.artworks
-                      .map(
-                        (artwork) => Padding(
-                          padding:
-                              const EdgeInsets.only(bottom: KubusSpacing.sm),
-                          child: _CollectionArtworkTile(
-                            artwork: artwork,
-                            canEdit: canEdit,
-                            onRemove: canEdit
-                                ? () => _removeArtwork(collection, artwork)
-                                : null,
-                          ),
-                        ),
-                      )
-                      .toList(growable: false),
-                ),
-            ],
-          ),
-          const SizedBox(height: KubusSpacing.lg),
-          CreatorFooterActions(
-            primaryLabel: canEdit
-                ? l10n.collectionCreatorQuickActionUpdate
-                : l10n.commonSave,
-            onPrimary: canEdit ? () => _save(collection) : null,
-            primaryLoading: _saving,
-            secondaryLabel: l10n.commonCancel,
-            onSecondary: () => Navigator.of(context).maybePop(),
-            accentColor: actionColors.accent,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSidebar(
-    BuildContext context,
-    CollectionRecord collection,
-    bool canEdit,
-  ) {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    const contextType = DesktopCreatorContextType.collection;
-    final collaborationColors = resolveDesktopCreatorSectionColors(
-      context,
-      contextType: contextType,
-      semantic: DesktopCreatorSectionSemantic.collaboration,
-    );
-    final readinessItems = <DesktopCreatorReadinessItem>[
-      DesktopCreatorReadinessItem(
-        label: l10n.collectionCreatorReadyBasicsLabel,
-        description: l10n.collectionCreatorReadyBasicsDescription,
-        complete: _nameController.text.trim().isNotEmpty,
-        icon: Icons.badge_outlined,
-      ),
-      DesktopCreatorReadinessItem(
-        label: l10n.collectionCreatorReadyCoverLabel,
-        description: _pickedCoverBytes != null
-            ? l10n.collectionCreatorReadyCoverComplete
-            : l10n.collectionCreatorReadyCoverPending,
-        complete: _pickedCoverBytes != null ||
-            (collection.thumbnailUrl ?? '').trim().isNotEmpty,
-        icon: Icons.image_outlined,
-      ),
-      DesktopCreatorReadinessItem(
-        label: l10n.collectionCreatorReadyVisibilityLabel,
-        description: _isPublic
-            ? l10n.collectionCreatorReadyVisibilityPublic
-            : l10n.collectionCreatorReadyVisibilityPrivate,
-        complete: true,
-        icon: _isPublic ? Icons.public_outlined : Icons.lock_outline,
-      ),
     ];
-    final collabEnabled = AppConfig.isFeatureEnabled('collabInvites');
+    final chosen = <String>{
+      for (final work in works)
+        if (_asked[work.id] ?? inside.contains(work.id)) work.id,
+    };
 
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          DesktopCreatorSidebarSection(
-            title: l10n.collectionCreatorReadinessTitle,
-            subtitle: l10n.collectionCreatorReadinessSubtitle,
-            child: DesktopCreatorReadinessChecklist(
-              items: readinessItems,
-              contextType: contextType,
-            ),
+    final needsWallet = canEdit && wallet.isEmpty;
+    final loading = _libraryLoading || _insideReading;
+    final failed = !loading && (_libraryFailed || _insideFailed);
+    final collab = canEdit && AppConfig.isFeatureEnabled('collabInvites');
+
+    return ListenableBuilder(
+      listenable: Listenable.merge([_nameController, _descriptionController]),
+      builder: (context, _) => CreatorUnsavedGuard(
+        dirty: canEdit &&
+            !_leaving &&
+            (_nameController.text != _savedName ||
+                _descriptionController.text != _savedAbout ||
+                _isPublic != _savedPublic ||
+                _pickedCoverBytes != null),
+        busy: _saving && !_leaving,
+        child: CollectionPage(
+          cover: CollectionCover(
+            recordId: collection.id,
+            bytes: _pickedCoverBytes,
+            url: MediaUrlResolver.resolveDisplayUrl(collection.thumbnailUrl),
+            onPick: canEdit && !_saving ? _pickCover : null,
+            onRemove: canEdit && !_saving && _pickedCoverBytes != null
+                ? () => setState(() {
+                      _pickedCoverBytes = null;
+                      _pickedCoverFileName = null;
+                    })
+                : null,
           ),
-          const SizedBox(height: KubusSpacing.lg),
-          DesktopCreatorSubjectActionsSection(
-            title: l10n.collectionSettingsTitle,
-            subtitle: l10n.commonActions,
-            contextType: contextType,
-            semantic: DesktopCreatorSectionSemantic.actions,
-            actions: [
-              SubjectOptionsAction(
-                id: 'open',
-                icon: Icons.open_in_new_outlined,
-                label: l10n.commonOpen,
-                onSelected: () {
-                  unawaited(
-                    CreatorShellNavigation.openCollectionDetailWorkspace(
-                      context,
-                      collectionId: collection.id,
-                      collectionName: collection.name,
-                    ),
-                  );
-                },
-              ),
-              SubjectOptionsAction(
-                id: 'share',
-                icon: Icons.share_outlined,
-                label: l10n.commonShare,
-                onSelected: () {
-                  ShareService().showShareSheet(
-                    context,
-                    target: ShareTarget.collection(
-                      collectionId: collection.id,
-                      title: collection.name,
-                    ),
-                    sourceScreen: 'collection_settings',
-                  );
-                },
-              ),
-              if (canEdit)
-                SubjectOptionsAction(
-                  id: 'delete',
-                  icon: Icons.delete_outline,
-                  label: l10n.commonDelete,
-                  isDestructive: true,
-                  onSelected: () => _delete(collection),
-                ),
-            ],
-          ),
-          const SizedBox(height: KubusSpacing.lg),
-          DesktopCreatorSidebarSection(
-            title: l10n.collectionCreatorQuickActionsTitle,
-            subtitle: l10n.collectionCreatorQuickActionsSubtitle,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                FilledButton.icon(
-                  onPressed: canEdit ? () => _save(collection) : null,
-                  icon: _saving
-                      ? SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: InlineLoading(
-                              tileSize: 4, color: scheme.onPrimary),
-                        )
-                      : const Icon(Icons.save_outlined),
-                  label: Text(canEdit
-                      ? l10n.collectionCreatorQuickActionUpdate
-                      : l10n.commonSave),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.lg),
-          DesktopCreatorSidebarSection(
-            title: l10n.collectionCreatorSummaryIdLabel,
-            subtitle: l10n.collectionCreatorSummarySelectedArtworksLabel,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                DesktopCreatorSummaryRow(
-                  label: l10n.collectionCreatorSummaryIdLabel,
-                  value: collection.id.trim().isEmpty
-                      ? l10n.collectionCreatorSummaryNotCreatedYet
-                      : collection.id,
-                  icon: Icons.tag,
-                ),
-                const SizedBox(height: KubusSpacing.sm),
-                DesktopCreatorSummaryRow(
-                  label: l10n.collectionCreatorSummaryVisibilityLabel,
-                  value: _isPublic ? l10n.commonPublic : l10n.commonPrivate,
-                  icon: _isPublic ? Icons.public_outlined : Icons.lock_outline,
-                ),
-                const SizedBox(height: KubusSpacing.sm),
-                DesktopCreatorSummaryRow(
-                  label: l10n.collectionCreatorSummarySelectedArtworksLabel,
-                  value: '${collection.artworks.length}',
-                  icon: Icons.collections_outlined,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.lg),
-          if (collabEnabled)
-            DesktopCreatorCollaborationSection(
-              title: l10n.collectionSettingsCollaboration,
-              subtitle: canEdit
-                  ? l10n.collectionCreatorCollaborationReadySubtitle
-                  : l10n.collectionCreatorCollaborationLockedSubtitle,
-              entityType: 'collection',
-              entityId: collection.id,
-              enabled: canEdit,
-              lockedMessage: l10n.collectionCreatorCollaborationLockedMessage,
-              contextType: contextType,
-            )
-          else
-            DesktopCreatorSidebarSection(
-              title: l10n.collectionSettingsCollaboration,
-              subtitle: l10n.collectionCreatorCollaborationLockedSubtitle,
-              child: CreatorInfoBox(
-                text: l10n.collectionCreatorCollaborationLockedMessage,
-                icon: Icons.lock_outline,
-                accentColor: collaborationColors.accent,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CollectionArtworkTile extends StatelessWidget {
-  final CollectionArtworkRecord artwork;
-  final bool canEdit;
-  final VoidCallback? onRemove;
-
-  const _CollectionArtworkTile({
-    required this.artwork,
-    required this.canEdit,
-    this.onRemove,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final coverUrl = MediaUrlResolver.resolveDisplayUrl(artwork.imageUrl);
-
-    return Container(
-      padding: const EdgeInsets.all(KubusSpacing.sm),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.24),
-        borderRadius: BorderRadius.circular(KubusRadius.lg),
-        border: Border.all(color: scheme.outline.withValues(alpha: 0.12)),
-      ),
-      child: Row(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(KubusRadius.md),
-            child: Container(
-              width: 56,
-              height: 56,
-              color: scheme.surfaceContainerHighest,
-              child: coverUrl == null
-                  ? Icon(
-                      Icons.image_outlined,
-                      color: scheme.onSurface.withValues(alpha: 0.45),
+          nameController: _nameController,
+          aboutController: _descriptionController,
+          nameKey: _nameKey,
+          nameProblem:
+              _nameController.text.trim().isEmpty ? _nameProblem : null,
+          enabled: canEdit && !_saving,
+          isPublic: _isPublic,
+          onPublicChanged: (value) => setState(() => _isPublic = value),
+          works: CollectionWorksData(
+            works: works,
+            chosen: chosen,
+            busy: _busyIds,
+            search: _searchController,
+            loading: loading,
+            failed: failed,
+            onRetry: () {
+              if (_insideFailed) unawaited(_readInside(collection.id));
+              if (_libraryFailed) unawaited(_loadLibrary(wallet));
+            },
+            unavailable: needsWallet ? l10n.collectionWorksConnectWallet : null,
+            unavailableAction: l10n.exploreOnlyConnectWalletAction,
+            onUnavailableAction:
+                needsWallet && Web3EntryGate.canOpenRoute('/connect-wallet')
+                    ? () => Navigator.of(context).pushNamed('/connect-wallet')
+                    : null,
+            note: canEdit ? l10n.collectionWorksAtOnce : null,
+            onToggle: canEdit
+                ? (id) => unawaited(
+                      _toggle(collection, id, !chosen.contains(id)),
                     )
-                  : Image.network(
-                      coverUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Icon(
-                        Icons.broken_image_outlined,
-                        color: scheme.onSurface.withValues(alpha: 0.45),
+                : null,
+            onMakeOne: canEdit
+                ? () => unawaited(
+                      CreatorShellNavigation.openArtworkCreatorWorkspace(
+                        context,
+                        overShell: true,
                       ),
-                    ),
-            ),
+                    )
+                : null,
           ),
-          const SizedBox(width: KubusSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  artwork.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: KubusTextStyles.detailLabel.copyWith(
-                    color: scheme.onSurface,
-                  ),
+          foot: [
+            CollectionActions(
+              action: canEdit
+                  ? CreatorButton(
+                      key: const Key('collection_save'),
+                      label: l10n.collectionSaveChanges,
+                      busy: _saving,
+                      minWidth: 204,
+                      onPressed: () => unawaited(_save(collection)),
+                    )
+                  : null,
+              links: [
+                CreatorLink(
+                  key: const Key('collection_open'),
+                  label: l10n.collectionCreatorQuickActionOpen,
+                  onPressed: () => _open(collection),
                 ),
-                const SizedBox(height: KubusSpacing.xxs),
-                Text(
-                  isRecordedArtistName(artwork.artistName)
-                      ? artwork.artistName!.trim()
-                      : AppLocalizations.of(context)!.commonUnknownArtist,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: KubusTextStyles.detailCaption.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.68),
-                  ),
+                CreatorLink(
+                  key: const Key('collection_share'),
+                  label: l10n.commonShare,
+                  onPressed: () => _share(collection),
                 ),
               ],
             ),
-          ),
-          if (canEdit && onRemove != null)
-            IconButton(
-              tooltip: AppLocalizations.of(context)!.commonRemove,
-              onPressed: onRemove,
-              icon: const Icon(Icons.remove_circle_outline),
-            ),
-        ],
+            if (collab) ...[
+              const SizedBox(height: KubusSpace.s55),
+              Text(
+                l10n.collectionSettingsCollaboration,
+                style: KubusFamilyType.of(context).subheading,
+              ),
+              CollaborationPanel(
+                entityType: 'collection',
+                entityId: collection.id,
+                embedded: true,
+              ),
+            ],
+            if (canEdit) ...[
+              const SizedBox(height: KubusSpace.s55),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  key: const Key('collection_delete'),
+                  onPressed: () => unawaited(_delete(collection)),
+                  style: TextButton.styleFrom(
+                    foregroundColor: KubusColorRoles.of(context).destructive,
+                    minimumSize: const Size(44, 44),
+                    padding: EdgeInsets.zero,
+                    textStyle: KubusFamilyType.of(context).link.copyWith(
+                          decoration: TextDecoration.underline,
+                        ),
+                  ),
+                  icon: KubusIcon(
+                    KubusGlyph.trash,
+                    size: 20,
+                    color: KubusColorRoles.of(context).destructive,
+                  ),
+                  label: Text(l10n.collectionSettingsDeleteButton),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

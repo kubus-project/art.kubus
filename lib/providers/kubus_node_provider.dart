@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../models/kubus_node_models.dart';
+import '../services/account_identity.dart';
 import '../services/kubus_node_service.dart';
 import '../services/backend_api_service.dart';
 import '../services/node/turn_credential_service.dart';
@@ -13,7 +14,11 @@ class KubusNodeProvider extends ChangeNotifier {
     TurnCredentialService? turnCredentialService,
   })  : service = service ?? KubusNodeService(),
         _turnCredentialService =
-            turnCredentialService ?? TurnCredentialService();
+            turnCredentialService ?? TurnCredentialService() {
+    _owner = this.service.currentOwner;
+    AccountIdentity.addListener(_onAccountChanged);
+    AccountIdentity.addSessionStartListener(_onAccountChanged);
+  }
   final KubusNodeService service;
   final TurnCredentialService _turnCredentialService;
   KubusNodeConnectionState _state = KubusNodeConnectionState.unpaired;
@@ -77,20 +82,98 @@ class KubusNodeProvider extends ChangeNotifier {
   String? _discoveryError;
   String? get discoveryError => _discoveryError;
 
+  bool _ownedNodesRead = false;
+
+  /// True once a read of this account's Nodes has answered: only then is an
+  /// empty list a fact.
+  bool get ownedNodesRead => _ownedNodesRead;
+
+  /// Raised each time the account changes: the list read before it is gone,
+  /// and an answer still on its way is dropped.
+  int _ownedNodesEpoch = 0;
+  int get ownedNodesEpoch => _ownedNodesEpoch;
+
+  void _forgetOwnedNodes() {
+    _ownedNodesEpoch++;
+    _ownedNodes = const [];
+    _ownedNodesRead = false;
+    _loadingOwnedNodes = false;
+    _discoveryError = null;
+  }
+
+  /// Whose pairing is shown, and a count raised whenever what was read of a
+  /// Node stops being true: another account, or another Node.
+  String? _owner;
+  int _epoch = 0;
+
+  /// Changes when the pairing shown is another account's or another Node's.
+  int get pairingEpoch => _epoch;
+
+  void _onAccountChanged() {
+    _forgetOwnedNodes();
+    final owner = service.currentOwner;
+    if (owner != _owner) {
+      _owner = owner;
+      // Closed here, before anything is awaited.
+      service.close();
+      _forgetFigures();
+      _state = KubusNodeConnectionState.unpaired;
+      _error = null;
+      _connectionFailure = null;
+      if (_initialized && owner != null) unawaited(_load(service.open));
+    }
+    notifyListeners();
+  }
+
+  void _forgetFigures() {
+    _epoch++;
+    _snapshot = null;
+    _jobs = const [];
+    _computeCandidates = const [];
+    _remoteJob = null;
+    _computeSettings = const {};
+    _permissionUpdatePhase = null;
+  }
+
+  bool _disposed = false;
+
+  /// A read can outlive the provider it was asked for.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    AccountIdentity.removeListener(_onAccountChanged);
+    AccountIdentity.removeSessionStartListener(_onAccountChanged);
+    super.dispose();
+  }
+
   Future<void> loadOwnedNodes() async {
-    if (_loadingOwnedNodes) return;
+    // While another account's sign-in is being stored, the token still speaks
+    // for the previous one. The change is announced again once it is stored.
+    if (_loadingOwnedNodes || BackendApiService().hasPendingAccountSwitch) {
+      return;
+    }
+    final epoch = _ownedNodesEpoch;
     _loadingOwnedNodes = true;
     _discoveryError = null;
     notifyListeners();
     try {
-      _ownedNodes = await BackendApiService().getMyAvailabilityNodes();
+      final nodes = await BackendApiService().getMyAvailabilityNodes();
+      if (epoch != _ownedNodesEpoch) return;
+      _ownedNodes = nodes;
+      _ownedNodesRead = true;
     } catch (error) {
+      if (epoch != _ownedNodesEpoch) return;
       _ownedNodes = const [];
+      _ownedNodesRead = false;
       _discoveryError = error.toString();
-    } finally {
-      _loadingOwnedNodes = false;
-      notifyListeners();
     }
+    _loadingOwnedNodes = false;
+    notifyListeners();
   }
 
   Future<void> attachOwnedNode(Map<String, dynamic> node) async {
@@ -104,6 +187,8 @@ class KubusNodeProvider extends ChangeNotifier {
     _connectionFailure = null;
     notifyListeners();
     final backend = BackendApiService();
+    var epoch = _epoch;
+    final before = service.nodeId;
     try {
       await service.attachRemote(
         nodeId: node['nodeId'] as String,
@@ -120,11 +205,16 @@ class KubusNodeProvider extends ChangeNotifier {
           verifierHash: verifierHash,
         ),
       );
+      if (epoch != _epoch) return;
+      if (service.nodeId != before) _forgetFigures();
+      epoch = _epoch;
       await refresh();
+      if (epoch != _epoch) return;
       if (_state != KubusNodeConnectionState.paired) {
         throw StateError('Node attached, but is currently unavailable.');
       }
     } catch (error) {
+      if (epoch != _epoch) rethrow;
       _state = KubusNodeConnectionState.error;
       _connectionFailure = error;
       _error = error.toString();
@@ -159,8 +249,10 @@ class KubusNodeProvider extends ChangeNotifier {
     _permissionUpdatePhase = 'WORKING';
     _error = null;
     notifyListeners();
+    final epoch = _epoch;
     try {
       final begun = await service.beginComputePermissionUpdate();
+      if (epoch != _epoch) return;
       final installationId = begun['installationId'];
       if (installationId is! String || installationId.isEmpty) {
         throw StateError('This Node did not start a permission update.');
@@ -170,7 +262,9 @@ class KubusNodeProvider extends ChangeNotifier {
       // credential landed, because only the Node knows it reached disk.
       for (var attempt = 0; attempt < 30; attempt++) {
         await Future<void>.delayed(const Duration(seconds: 2));
+        if (epoch != _epoch) return;
         final status = await service.computePermissionUpdateStatus();
+        if (epoch != _epoch) return;
         final phase = (status['phase'] ?? '').toString();
         if (phase == 'COMPLETED') {
           _permissionUpdatePhase = 'COMPLETED';
@@ -183,8 +277,10 @@ class KubusNodeProvider extends ChangeNotifier {
           return;
         }
       }
+      if (epoch != _epoch) return;
       _permissionUpdatePhase = 'FAILED';
     } catch (error) {
+      if (epoch != _epoch) return;
       _permissionUpdatePhase = 'FAILED';
       _error = error.toString();
     }
@@ -201,7 +297,10 @@ class KubusNodeProvider extends ChangeNotifier {
     required String artworkId,
     String? markerId,
   }) async {
+    final epoch = _epoch;
     final record = await service.getSpatial(spatialId);
+    // Never published under an account that did not ask.
+    if (epoch != _epoch) throw StateError('The account changed.');
     final manifest = record['manifest'];
     if (manifest is! Map<String, dynamic>) {
       throw StateError('The local spatial manifest is unavailable.');
@@ -216,13 +315,23 @@ class KubusNodeProvider extends ChangeNotifier {
   Future<void> initialize() async {
     if (_initialized) return;
     _initialized = true;
+    _owner = service.currentOwner;
+    await _load(service.initialize);
+  }
+
+  /// Reads the stored pairing and then the Node it names.
+  Future<void> _load(Future<bool> Function() read) async {
+    final epoch = _epoch;
     try {
-      if (!await service.initialize()) {
+      final paired = await read();
+      if (epoch != _epoch) return;
+      if (!paired) {
         _state = KubusNodeConnectionState.unpaired;
         notifyListeners();
         return;
       }
     } catch (error) {
+      if (epoch != _epoch) return;
       _state = KubusNodeConnectionState.error;
       _connectionFailure = error;
       _error = error.toString();
@@ -238,11 +347,18 @@ class KubusNodeProvider extends ChangeNotifier {
     _error = null;
     _connectionFailure = null;
     notifyListeners();
+    var epoch = _epoch;
+    final before = service.nodeId;
     try {
       await service.pair(payload);
+      if (epoch != _epoch) return;
+      if (service.nodeId != before) _forgetFigures();
+      epoch = _epoch;
       await refresh();
+      if (epoch != _epoch) return;
       unawaited(_restoreRemoteRouteThenRefresh());
     } catch (error) {
+      if (epoch != _epoch) rethrow;
       _state = KubusNodeConnectionState.error;
       _error = error.toString();
       _connectionFailure = error;
@@ -252,18 +368,25 @@ class KubusNodeProvider extends ChangeNotifier {
   }
 
   Future<void> refresh() async {
+    final epoch = _epoch;
     try {
-      _snapshot = await service.fetchSnapshot();
-      _jobs = await service.listJobs();
+      final snapshot = await service.fetchSnapshot();
+      if (epoch != _epoch) return;
+      _snapshot = snapshot;
+      final jobs = await service.listJobs();
+      if (epoch != _epoch) return;
+      _jobs = jobs;
+      var settings = const <String, dynamic>{};
       try {
-        _computeSettings = await service.getComputeSettings();
-      } catch (_) {
-        _computeSettings = const {};
-      }
+        settings = await service.getComputeSettings();
+      } catch (_) {}
+      if (epoch != _epoch) return;
+      _computeSettings = settings;
       _state = KubusNodeConnectionState.paired;
       _error = null;
       _connectionFailure = null;
     } catch (error) {
+      if (epoch != _epoch) return;
       _state = KubusNodeConnectionState.unavailable;
       _connectionFailure = error;
       _error = error.toString();
@@ -305,13 +428,16 @@ class KubusNodeProvider extends ChangeNotifier {
     required int inputBytes,
     int minimumVramBytes = 0,
   }) async {
-    _computeCandidates = await service.findComputeCandidates(
+    final epoch = _epoch;
+    final candidates = await service.findComputeCandidates(
       backendAuthorization: _backendAuthorization(),
       inputBytes: inputBytes,
       minimumVramBytes: minimumVramBytes,
     );
+    if (epoch != _epoch) return candidates;
+    _computeCandidates = candidates;
     notifyListeners();
-    return _computeCandidates;
+    return candidates;
   }
 
   Future<KubusRemoteComputeJob> startRemoteReconstruction({
@@ -319,20 +445,17 @@ class KubusNodeProvider extends ChangeNotifier {
     required KubusComputeCandidate provider,
     required Map<String, dynamic> requirements,
   }) async {
-    _remoteJob = await service.createRemoteComputeJob(
-      backendAuthorization: _backendAuthorization(),
-      captureId: captureId,
-      provider: provider,
-      requirements: requirements,
-    );
-    notifyListeners();
-    return _remoteJob!;
+    return _keepRemoteJob(() => service.createRemoteComputeJob(
+          backendAuthorization: _backendAuthorization(),
+          captureId: captureId,
+          provider: provider,
+          requirements: requirements,
+        ));
   }
 
   Future<KubusRemoteComputeJob> refreshRemoteJob(String id) async {
-    _remoteJob = await service.getRemoteComputeJob(id, _backendAuthorization());
-    notifyListeners();
-    return _remoteJob!;
+    return _keepRemoteJob(
+        () => service.getRemoteComputeJob(id, _backendAuthorization()));
   }
 
   Future<Map<String, dynamic>> retrieveRemoteResult(String id) =>
@@ -343,25 +466,27 @@ class KubusNodeProvider extends ChangeNotifier {
     required bool accepted,
     String? reason,
   }) async {
-    _remoteJob = await service.acknowledgeRemoteComputeResult(
-      id: id,
-      backendAuthorization: _backendAuthorization(),
-      accepted: accepted,
-      reason: reason,
-    );
-    notifyListeners();
-    return _remoteJob!;
+    return _keepRemoteJob(() => service.acknowledgeRemoteComputeResult(
+          id: id,
+          backendAuthorization: _backendAuthorization(),
+          accepted: accepted,
+          reason: reason,
+        ));
   }
 
   Future<void> updateComputeSettings(Map<String, dynamic> settings) async {
     if (!computeSettingsAvailable) {
       throw StateError('Remote compute settings are unavailable on this node.');
     }
+    final epoch = _epoch;
     try {
-      _computeSettings = await service.updateComputeSettings(settings);
+      final saved = await service.updateComputeSettings(settings);
+      if (epoch != _epoch) return;
+      _computeSettings = saved;
       _error = null;
       notifyListeners();
     } catch (error) {
+      if (epoch != _epoch) rethrow;
       _error = error.toString();
       notifyListeners();
       rethrow;
@@ -369,20 +494,28 @@ class KubusNodeProvider extends ChangeNotifier {
   }
 
   Future<void> cancelRemoteJob(String id) async {
-    _remoteJob = await service.cancelRemoteComputeJob(
-      id,
-      _backendAuthorization(),
-    );
-    notifyListeners();
+    await _keepRemoteJob(
+        () => service.cancelRemoteComputeJob(id, _backendAuthorization()));
+  }
+
+  /// Shows a remote job only to the account and Node it was asked for.
+  Future<KubusRemoteComputeJob> _keepRemoteJob(
+      Future<KubusRemoteComputeJob> Function() ask) async {
+    final epoch = _epoch;
+    final job = await ask();
+    if (epoch == _epoch) {
+      _remoteJob = job;
+      notifyListeners();
+    }
+    return job;
   }
 
   Future<void> unpair() async {
+    final epoch = _epoch;
     await service.unpair();
-    _snapshot = null;
-    _jobs = const [];
-    _computeCandidates = const [];
-    _remoteJob = null;
-    _computeSettings = const {};
+    // What is shown by now may be the next account's.
+    if (epoch != _epoch) return;
+    _forgetFigures();
     _state = KubusNodeConnectionState.unpaired;
     _error = null;
     _connectionFailure = null;

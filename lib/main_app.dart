@@ -16,6 +16,7 @@ import 'providers/collab_provider.dart';
 import 'providers/notification_provider.dart';
 import 'providers/presence_provider.dart';
 import 'core/mobile_shell_registry.dart';
+import 'core/public_entry_navigation.dart';
 import 'core/shell_routes.dart';
 import 'services/telemetry/telemetry_service.dart';
 import 'utils/share_deep_link_navigation.dart';
@@ -29,11 +30,10 @@ import 'screens/settings_screen.dart';
 import 'screens/desktop/desktop_shell.dart';
 import 'utils/design_tokens.dart';
 import 'utils/keyboard_inset_resolver.dart';
+import 'widgets/creator/flat/unsaved_guard.dart';
 import 'widgets/common/kubus_family_brand.dart';
-import 'widgets/kubus_button.dart';
 import 'utils/kubus_color_roles.dart';
 import 'widgets/navigation/kubus_family_header.dart';
-import 'widgets/navigation/kubus_island.dart';
 import 'widgets/navigation/kubus_island_mount.dart';
 import 'widgets/navigation/kubus_place.dart';
 import 'widgets/mobile_shell_exit_scope.dart';
@@ -41,6 +41,10 @@ import 'widgets/user_persona_onboarding_gate.dart';
 import 'widgets/tutorial/tutorial_overlay_controller.dart';
 import 'widgets/tutorial/tutorial_overlay_presenter.dart';
 import 'widgets/tutorial/tutorial_overlay_scope.dart';
+import 'utils/kubus_family_tokens.dart';
+import 'widgets/common/kubus_square_button.dart';
+import 'widgets/navigation/kubus_page.dart';
+import 'widgets/profile/family_page_measure.dart';
 
 class MainApp extends StatefulWidget {
   const MainApp({super.key, this.initialMapCamera});
@@ -57,6 +61,10 @@ class _MainAppState extends State<MainApp> {
   bool _didConsumeInitialDeepLink = false;
   bool _deferInitialMapForEntityEntry = false;
   bool? _previousDesktopLayout;
+  bool? _lastObservedDesktopLayout;
+  ShareDeepLinkTarget? _phoneEntryDesktopHandoff;
+  bool _phoneEntryHandoffWaitingForTop = false;
+  bool _phoneEntryHandoffCheckScheduled = false;
 
   late final TutorialOverlayController _tutorialOverlayController;
 
@@ -71,8 +79,14 @@ class _MainAppState extends State<MainApp> {
   void initState() {
     super.initState();
     _tutorialOverlayController = TutorialOverlayController();
-    final pendingTarget =
-        Provider.of<DeepLinkProvider?>(context, listen: false)?.pending;
+    PublicEntryNavigation.instance
+      ..addListener(_handlePublicEntryNavigationChanged)
+      ..routeStack.addListener(_handlePublicEntryNavigationChanged);
+    CreatorUnsavedGuard.holding.addListener(_handleCreatorHold);
+    final pendingTarget = Provider.of<DeepLinkProvider?>(
+      context,
+      listen: false,
+    )?.pending;
     final initialTarget =
         pendingTarget ?? (kIsWeb ? _currentPublicEntityTarget() : null);
     _deferInitialMapForEntityEntry = kIsWeb &&
@@ -96,8 +110,10 @@ class _MainAppState extends State<MainApp> {
 
       ShareDeepLinkTarget? target;
       try {
-        target = Provider.of<DeepLinkProvider?>(context, listen: false)
-            ?.consumePending();
+        target = Provider.of<DeepLinkProvider?>(
+          context,
+          listen: false,
+        )?.consumePending();
       } catch (_) {
         target = null;
       }
@@ -117,14 +133,192 @@ class _MainAppState extends State<MainApp> {
     });
   }
 
+  /// A saved or left creator no longer holds the layout: lay out again.
+  void _handleCreatorHold() {
+    if (mounted && !CreatorUnsavedGuard.holding.value) setState(() {});
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final provider = Provider.of<MainTabProvider>(context);
-    if (_tabProvider == provider) return;
-    _tabProvider?.removeListener(_handleTabProviderChanged);
-    _tabProvider = provider;
-    _tabProvider?.addListener(_handleTabProviderChanged);
+    if (_tabProvider != provider) {
+      _tabProvider?.removeListener(_handleTabProviderChanged);
+      _tabProvider = provider;
+      _tabProvider?.addListener(_handleTabProviderChanged);
+    }
+
+    final isDesktopLayout = DesktopBreakpoints.isDesktop(context) ||
+        (_previousDesktopLayout == true && CreatorUnsavedGuard.isHolding);
+    final wasDesktopLayout = _lastObservedDesktopLayout;
+    _lastObservedDesktopLayout = isDesktopLayout;
+    if (!kIsWeb || wasDesktopLayout == null) {
+      return;
+    }
+    if (wasDesktopLayout) {
+      if (!isDesktopLayout && _phoneEntryDesktopHandoff != null) {
+        final pendingHandoff = _phoneEntryDesktopHandoff!;
+        final deepLinks = Provider.of<DeepLinkProvider?>(
+          context,
+          listen: false,
+        );
+        final entry = Provider.of<PublicEntityTakeoverProvider?>(
+          context,
+          listen: false,
+        )?.target;
+        final pendingTarget = deepLinks?.pending;
+        final browserUri = Uri.base;
+        if (deepLinks != null &&
+            pendingTarget != null &&
+            entry != null &&
+            matchesLocalizedCanonicalPublicEntryAddress(
+              seededTarget: entry,
+              requestedTarget: pendingTarget,
+              browserUri: browserUri,
+            ) &&
+            matchesLocalizedCanonicalPublicEntryAddress(
+              seededTarget: entry,
+              requestedTarget: pendingHandoff,
+              browserUri: browserUri,
+            )) {
+          deepLinks.setPending(null);
+        }
+        _phoneEntryDesktopHandoff = null;
+      }
+      if (!isDesktopLayout) {
+        _phoneEntryHandoffWaitingForTop = false;
+      }
+      return;
+    }
+
+    if (!isDesktopLayout) {
+      _phoneEntryHandoffWaitingForTop = false;
+      return;
+    }
+
+    final entry = Provider.of<PublicEntityTakeoverProvider?>(
+      context,
+      listen: false,
+    )?.target;
+    final browserUri = Uri.base;
+    final target = const ShareDeepLinkParser().parse(browserUri);
+    final navigation = PublicEntryNavigation.instance;
+    final addressStillNamesEntry = target != null &&
+        matchesLocalizedCanonicalPublicEntryAddress(
+          seededTarget: entry,
+          requestedTarget: target,
+          browserUri: browserUri,
+        );
+    if (!navigation.entryRouteIsActive) {
+      _phoneEntryHandoffWaitingForTop = false;
+      _phoneEntryDesktopHandoff = null;
+      return;
+    }
+    if (!navigation.entryRouteIsTop) {
+      _phoneEntryHandoffWaitingForTop = true;
+      _phoneEntryDesktopHandoff = null;
+      return;
+    }
+    if (!addressStillNamesEntry) {
+      _phoneEntryHandoffWaitingForTop = false;
+      _phoneEntryDesktopHandoff = null;
+      return;
+    }
+
+    final shouldHandoff = ShellRoutes.shouldHandoffPhonePublicEntryToDesktop(
+      isWeb: kIsWeb,
+      wasDesktopLayout: wasDesktopLayout,
+      isDesktopLayout: isDesktopLayout,
+      entryPath: browserUri.path,
+      browserPath: browserUri.path,
+      entryRouteIsTop: navigation.entryRouteIsTop,
+    );
+    if (!shouldHandoff || entry == null) {
+      _phoneEntryDesktopHandoff = null;
+      return;
+    }
+
+    _phoneEntryHandoffWaitingForTop = false;
+    _phoneEntryDesktopHandoff = _stagePhoneEntryDesktopHandoff(
+      entry,
+      target,
+      browserUri,
+    );
+  }
+
+  ShareDeepLinkTarget? _stagePhoneEntryDesktopHandoff(
+    PublicEntityTakeoverTarget entry,
+    ShareDeepLinkTarget target,
+    Uri browserUri,
+  ) {
+    final deepLinks = Provider.of<DeepLinkProvider?>(context, listen: false);
+    final pending = deepLinks?.pending;
+    if (deepLinks == null ||
+        (pending != null &&
+            !matchesLocalizedCanonicalPublicEntryAddress(
+              seededTarget: entry,
+              requestedTarget: pending,
+              browserUri: browserUri,
+            ))) {
+      return null;
+    }
+    deepLinks.setPending(target);
+    return deepLinks.pending;
+  }
+
+  void _handlePublicEntryNavigationChanged() {
+    if (!mounted ||
+        !_phoneEntryHandoffWaitingForTop ||
+        _phoneEntryHandoffCheckScheduled) {
+      return;
+    }
+    _phoneEntryHandoffCheckScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _phoneEntryHandoffCheckScheduled = false;
+      if (!mounted || !_phoneEntryHandoffWaitingForTop) {
+        return;
+      }
+
+      final isDesktopLayout = DesktopBreakpoints.isDesktop(context) ||
+          (_previousDesktopLayout == true && CreatorUnsavedGuard.isHolding);
+      final browserUri = Uri.base;
+      final entry = Provider.of<PublicEntityTakeoverProvider?>(
+        context,
+        listen: false,
+      )?.target;
+      final target = const ShareDeepLinkParser().parse(browserUri);
+      final addressStillNamesEntry = target != null &&
+          matchesLocalizedCanonicalPublicEntryAddress(
+            seededTarget: entry,
+            requestedTarget: target,
+            browserUri: browserUri,
+          );
+      final navigation = PublicEntryNavigation.instance;
+      if (!isDesktopLayout || !navigation.entryRouteIsActive) {
+        _phoneEntryHandoffWaitingForTop = false;
+        return;
+      }
+      if (!navigation.entryRouteIsTop || !addressStillNamesEntry) {
+        return;
+      }
+      if (!navigation.shouldResumeDesktopHandoff(
+        waitingForTop: _phoneEntryHandoffWaitingForTop,
+        isDesktopLayout: isDesktopLayout,
+        addressStillNamesEntry: addressStillNamesEntry,
+      )) {
+        return;
+      }
+
+      _phoneEntryHandoffWaitingForTop = false;
+      if (entry == null) {
+        return;
+      }
+      final handoff = _stagePhoneEntryDesktopHandoff(entry, target, browserUri);
+      if (handoff == null) {
+        return;
+      }
+      setState(() => _phoneEntryDesktopHandoff = handoff);
+    });
   }
 
   void _handleTabProviderChanged() {
@@ -154,6 +348,10 @@ class _MainAppState extends State<MainApp> {
   @override
   void dispose() {
     MobileShellRegistry.instance.unregister(context);
+    PublicEntryNavigation.instance
+      ..removeListener(_handlePublicEntryNavigationChanged)
+      ..routeStack.removeListener(_handlePublicEntryNavigationChanged);
+    CreatorUnsavedGuard.holding.removeListener(_handleCreatorHold);
     _tabProvider?.removeListener(_handleTabProviderChanged);
     _tabProvider = null;
     _tutorialOverlayController.dispose();
@@ -164,7 +362,8 @@ class _MainAppState extends State<MainApp> {
   Widget build(BuildContext context) {
     // Use screen-based breakpoints (not platform) so large tablets get desktop
     // UI and mobile browsers on web stay on the phone layout.
-    final useDesktopLayout = DesktopBreakpoints.isDesktop(context);
+    final useDesktopLayout = DesktopBreakpoints.isDesktop(context) ||
+        (_previousDesktopLayout == true && CreatorUnsavedGuard.isHolding);
     final leftDesktopLayout =
         _previousDesktopLayout == true && !useDesktopLayout;
     _previousDesktopLayout = useDesktopLayout;
@@ -176,11 +375,16 @@ class _MainAppState extends State<MainApp> {
         context,
         listen: false,
       )?.target;
-      if (entry != null && entry.path == Uri.base.path) {
-        final target = const ShareDeepLinkParser().parse(
-          Uri.parse(entry.browserRoute),
-        );
-        if (target != null) {
+      final browserUri = Uri.base;
+      final target = const ShareDeepLinkParser().parse(browserUri);
+      if (entry != null &&
+          target != null &&
+          matchesLocalizedCanonicalPublicEntryAddress(
+            seededTarget: entry,
+            requestedTarget: target,
+            browserUri: browserUri,
+          )) {
+        if (!PublicEntryNavigation.instance.entryRouteIsActive) {
           _deferInitialMapForEntityEntry =
               kIsWeb && ShellRoutes.shouldDeferInitialMapForEntityEntry(target);
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -189,12 +393,8 @@ class _MainAppState extends State<MainApp> {
               _resumeMapAfterEntityEntry();
               return;
             }
-            unawaited(
-              _openInitialDeepLink(target, ensureShell: false),
-            );
+            unawaited(_openInitialDeepLink(target, ensureShell: false));
           });
-        } else {
-          _deferInitialMapForEntityEntry = false;
         }
       } else {
         _deferInitialMapForEntityEntry = false;
@@ -203,7 +403,12 @@ class _MainAppState extends State<MainApp> {
 
     if (useDesktopLayout) {
       MobileShellRegistry.instance.unregister(context);
-      return const DesktopShell();
+      final handoffTarget = _phoneEntryDesktopHandoff;
+      return DesktopShell(
+        onPublicEntryResizeHandoffReady: handoffTarget == null
+            ? null
+            : () => _removePhoneEntryRouteForDesktopHandoff(handoffTarget),
+      );
     }
 
     MobileShellRegistry.instance.register(context);
@@ -228,7 +433,7 @@ class _MainAppState extends State<MainApp> {
         // Keep heavy AR resources out of the tree unless the AR tab is active.
         children: _buildScreens(currentIndex),
       ),
-      bottomNavigationBar: keyboardVisible
+      bottomNavigationBar: keyboardVisible || currentIndex == 1
           ? null
           : KubusPhoneIsland(
               current: KubusPlace.main[currentIndex],
@@ -330,11 +535,71 @@ class _MainAppState extends State<MainApp> {
         context,
         listen: false,
       )?.target;
-      if (entry == null || entry.path != Uri.base.path) return null;
-      return const ShareDeepLinkParser().parse(Uri.parse(entry.browserRoute));
+      final browserUri = Uri.base;
+      final target = const ShareDeepLinkParser().parse(browserUri);
+      if (entry == null ||
+          target == null ||
+          !matchesLocalizedCanonicalPublicEntryAddress(
+            seededTarget: entry,
+            requestedTarget: target,
+            browserUri: browserUri,
+          )) {
+        return null;
+      }
+      return target;
     } catch (_) {
       return null;
     }
+  }
+
+  bool _removePhoneEntryRouteForDesktopHandoff(
+    ShareDeepLinkTarget expectedTarget,
+  ) {
+    // One widening, one handoff. A shell that keeps an older callback must not
+    // touch the link that a browser Back has just seeded for the next shell.
+    if (!mounted || !identical(_phoneEntryDesktopHandoff, expectedTarget)) {
+      return false;
+    }
+    setState(() => _phoneEntryDesktopHandoff = null);
+    if (!DesktopBreakpoints.isDesktop(context)) {
+      return false;
+    }
+    final entry = Provider.of<PublicEntityTakeoverProvider?>(
+      context,
+      listen: false,
+    )?.target;
+    final browserUri = Uri.base;
+    if (entry == null ||
+        !matchesLocalizedCanonicalPublicEntryAddress(
+          seededTarget: entry,
+          requestedTarget: expectedTarget,
+          browserUri: browserUri,
+        )) {
+      return false;
+    }
+    final deepLinks = Provider.of<DeepLinkProvider?>(context, listen: false);
+    final pendingTarget = deepLinks?.pending;
+    if (deepLinks == null ||
+        pendingTarget == null ||
+        !matchesLocalizedCanonicalPublicEntryAddress(
+          seededTarget: entry,
+          requestedTarget: pendingTarget,
+          browserUri: browserUri,
+        )) {
+      return false;
+    }
+    final navigation = PublicEntryNavigation.instance;
+    if (navigation.entryRouteIsActive && !navigation.entryRouteIsTop) {
+      _phoneEntryHandoffWaitingForTop = true;
+      return false;
+    }
+    final removed = PublicEntryNavigation.instance.removeTopEntryRoute(
+      type: expectedTarget.type,
+      entityId: expectedTarget.id,
+      entryPath: entry.path,
+      addressStillNamesEntry: true,
+    );
+    return removed;
   }
 
   void _resumeMapAfterEntityEntry() {
@@ -483,85 +748,121 @@ class GuestAccountScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = Localizations.of<AppLocalizations>(context, AppLocalizations)!;
-    final roles = KubusColorRoles.of(context);
-    final textTheme = Theme.of(context).textTheme;
-    return SafeArea(
-      bottom: false,
-      child: Align(
-        alignment: const Alignment(0, -0.2),
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            KubusSpacing.lg,
-            KubusSpacing.lg,
-            KubusSpacing.lg,
-            KubusIslandMetrics.contentClearance(context),
+    return FamilyPageMeasure(
+      child: KubusPage(
+        title: l10n.mobileNavAccount,
+        place: KubusPlace.profile,
+        isTab: true,
+        slivers: [
+          SliverToBoxAdapter(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 554),
+                child: const ContentRise(child: _GuestAccountBody()),
+              ),
+            ),
           ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+        ],
+      ),
+    );
+  }
+}
+
+class _GuestAccountBody extends StatelessWidget {
+  const _GuestAccountBody();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = Localizations.of<AppLocalizations>(context, AppLocalizations)!;
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
+    final signIn = KubusSquareButton(
+      key: const Key('guest_account_sign_in'),
+      label: l10n.commonSignIn,
+      onPressed: () => Navigator.of(
+        context,
+      ).push(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: '/sign-in'),
+          builder: (_) => const SignInScreen(),
+        ),
+      ),
+    );
+    final create = KubusSquareButton(
+      key: const Key('guest_account_create_account'),
+      label: l10n.commonCreateAccount,
+      outlined: true,
+      onPressed: () => Navigator.of(context).pushNamed('/register'),
+    );
+    // Large text gives each action its own line, in reading order.
+    final stacked = MediaQuery.textScalerOf(context).scale(10) >= 15;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          headingLevel: 2,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // Where large text leaves too little room for the brand's name,
+              // the heading steps down instead of breaking the word.
+              final room = constraints.maxWidth /
+                  (MediaQuery.textScalerOf(context).scale(34) / 34);
+              final size = room < 200 ? 24.0 : 34.0;
+              return KubusFamilyBrandText(
+                l10n.authSignInTitle,
+                style: KubusTypography.content(
+                  fontSize: size,
+                  height: (size + 4) / size,
+                  fontWeight: FontWeight.w800,
+                  color: colors.ink,
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: KubusSpace.s13),
+        Text(l10n.activationGateBody, style: type.body),
+        const SizedBox(height: KubusSpace.s21),
+        if (stacked) ...[
+          signIn,
+          const SizedBox(height: KubusSpace.s13),
+          create,
+        ] else
+          IntrinsicHeight(
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Semantics(
-                  header: true,
-                  child: KubusFamilyBrandText(
-                    l10n.authSignInTitle,
-                    style: textTheme.headlineSmall?.copyWith(
-                      color: roles.foreground,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: KubusSpacing.sm),
-                Text(
-                  l10n.activationGateBody,
-                  style: textTheme.bodyLarge?.copyWith(
-                    color: roles.foregroundMuted,
-                    height: 1.4,
-                  ),
-                ),
-                const SizedBox(height: KubusSpacing.lg),
-                KubusButton(
-                  key: const Key('guest_account_sign_in'),
-                  label: l10n.commonSignIn,
-                  isFullWidth: true,
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const SignInScreen()),
-                  ),
-                ),
-                const SizedBox(height: KubusSpacing.sm),
-                KubusButton(
-                  key: const Key('guest_account_create_account'),
-                  label: l10n.commonCreateAccount,
-                  variant: KubusButtonVariant.secondary,
-                  isFullWidth: true,
-                  onPressed: () => Navigator.of(context).pushNamed('/register'),
-                ),
-                const SizedBox(height: KubusSpacing.md),
-                Text(
-                  l10n.activationGateKeepBrowsingHint,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: roles.foregroundSubtle,
-                  ),
-                ),
-                const SizedBox(height: KubusSpacing.lg),
-                const SizedBox(height: KubusSpacing.xs),
-                // Language, appearance, accessibility and analytics consent
-                // apply without an account, so settings stay reachable.
-                KubusButton(
-                  key: const Key('guest_account_settings'),
-                  label: l10n.settingsTitle,
-                  icon: Icons.settings_outlined,
-                  variant: KubusButtonVariant.quiet,
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const SettingsScreen()),
-                  ),
-                ),
+                Expanded(child: signIn),
+                const SizedBox(width: KubusSpace.s13),
+                Expanded(child: create),
               ],
             ),
           ),
+        const SizedBox(height: KubusSpace.s13),
+        Text(l10n.activationGateKeepBrowsingHint, style: type.small),
+        const SizedBox(height: KubusSpace.s8),
+        // Language, appearance, accessibility and analytics consent apply
+        // without an account, so settings stay reachable.
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            key: const Key('guest_account_settings'),
+            onPressed: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 44),
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: const RoundedRectangleBorder(),
+              alignment: Alignment.centerLeft,
+            ),
+            child: Text(l10n.settingsTitle, style: type.link),
+          ),
         ),
-      ),
+      ],
     );
   }
 }

@@ -1,7 +1,18 @@
+import './web_start.test.mjs';
+import './flutter_quality_split.test.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -25,6 +36,53 @@ import {
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const workflow = (name) => readFileSync(resolve(repositoryRoot, '.github/workflows', name), 'utf8');
+
+test('store owner profiles use the account-filtered posts path', () => {
+  for (const file of ['lib/screens/community/profile_screen.dart',
+    'lib/screens/desktop/community/desktop_profile_screen.dart']) {
+    const source = readFileSync(resolve(repositoryRoot, file), 'utf8');
+    assert.match(source, /CommunityService\.loadAccountPosts\(accountId\)/, file);
+  }
+});
+
+test('chat auth binding reads wallet identity only when Web3 is enabled', () => {
+  const source = readFileSync(resolve(repositoryRoot, 'lib/providers/chat_provider_lifecycle_helpers.dart'), 'utf8');
+  const bind = source.slice(source.indexOf('void _chatProviderBindAuthContext('));
+  assert.match(bind, /if \(AppConfig\.web3Enabled\) \{\s+final profileWallet/);
+});
+
+test('named auth routes and sign-in handoff keep wallet-free capability scopes in store builds', () => {
+  const main = readFileSync(resolve(repositoryRoot, 'lib/main.dart'), 'utf8');
+  const signInRoute = main.slice(main.indexOf("'/sign-in': (context)"), main.indexOf("'/register': (context)"));
+  const onboardingRoute = main.slice(main.indexOf("'/onboarding': (context)"), main.indexOf("'/secure-account': (context)"));
+  const signIn = readFileSync(resolve(repositoryRoot, 'lib/screens/auth/sign_in_screen.dart'), 'utf8');
+  const postAuth = signIn.slice(signIn.indexOf('Widget _buildPostAuthLoading()'), signIn.indexOf('Widget _buildAuthForm('));
+  assert.match(signInRoute, /requirements:\s+savedRequirements \?\? ProtectedActionRequirements\.accountOnly/);
+  assert.match(onboardingRoute, /requirements: requirements,/);
+  assert.match(postAuth, /requirements: widget\.requirements,/);
+});
+
+function extractStoreBuildArgs(content, platform, defineFile) {
+  const command = platform === 'android' ? 'flutter build apk' : 'flutter build ipa';
+  const commandIndex = content.indexOf(`${command} "${'${build_args[@]}'}"`);
+  assert.ok(commandIndex >= 0, `${platform} Flutter build command exists`);
+  const argsStart = content.lastIndexOf('build_args=(', commandIndex);
+  const argsEnd = content.indexOf(')', argsStart);
+  assert.ok(argsStart >= 0 && argsEnd > argsStart, `${platform} build_args array exists`);
+  const block = content.slice(argsStart + 'build_args=('.length, argsEnd);
+  const args = block.split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => line.startsWith('"') && line.endsWith('"') ? line.slice(1, -1) : line)
+    .map((argument) => argument
+      .replace(/\$\{\{\s*steps\.metadata\.outputs\.version\s*\}\}/g, '0.8.8')
+      .replace(/\$\{\{\s*steps\.metadata\.outputs\.build_number\s*\}\}/g, '263390001')
+      .replace('.dart_tool/public-build-defines.json', defineFile));
+  const validationCommand = content.slice(argsStart, commandIndex);
+  assert.match(validationCommand, /node scripts\/assert_store_build_define\.mjs "\$\{build_args\[@\]\}"/);
+  assert.ok(content.slice(commandIndex).startsWith(`${command} "\${build_args[@]}"`));
+  return args;
+}
 // Evaluates the `required` job's name expression in pr-validation.yml for a given tier output, as
 // the Actions runner does: `${{ needs.changes.outputs.tier == 'draft' && 'A' || 'B' }}`. The
 // accepted shape is deliberately narrow so a rewrite of the expression has to update this contract.
@@ -41,11 +99,118 @@ function requiredJobContext(tier) {
 }
 const deployAction = () => readFileSync(resolve(repositoryRoot, '.github/actions/deploy-web-artifact/action.yml'), 'utf8');
 
+test('web tools precede capability probes, bootstrap and live access on the pinned host', () => {
+  const action = deployAction();
+  let last = -1;
+  for (const token of ['package_web_tools.sh', 'id: upload_tools', 'Verify remote physical deployment capabilities',
+    'sh "$installer" install-tools', 'probe="$RELEASE_ROOT/', 'Upload approved bootstrap helper', 'id: incoming', 'id: promote']) {
+    const index = action.indexOf(token);
+    assert.ok(index > last, token);
+    last = index;
+  }
+  const upload = action.split('id: upload_tools')[1].split('    - name:')[0];
+  assert.match(upload, /appleboy\/scp-action@[a-f0-9]{40}/);
+  assert.match(upload, /fingerprint: .*inputs.sftp_host_fingerprint/);
+  assert.match(upload, /\/tools\/\.upload-.*inputs.source_sha.*github.run_id.*github.run_attempt/);
+  assert.doesNotMatch(upload, /overwrite: true/);
+  assert.match(action, /WEB_HELPER_SHA256.*installer.*sha256sum -c -/);
+  for (const name of ['Verify remote physical', 'Bootstrap atomic', 'Prepare versioned incoming', 'Finalize successful']) {
+    const step = action.split('    - name: ' + name)[1].split('    - name:')[0];
+    assert.ok(step.includes('. "$RELEASE_ROOT/tools/$SOURCE_SHA/atomic_web_release.sh"'), name);
+  }
+  assert.match(action, /web_tools_only=1\s+\. "[^"]+"\s+if ! cmp -s/);
+  assert.match(action, /Amazon regions.*us-east-1.*us-west-2.*Rerun the failed job.*Azure/);
+});
+
 test('successful web release retains its host-side rollback command outside httpdocs', () => {
   const action = deployAction();
   assert.match(action, /\$RELEASE_ROOT\/host-scripts\/\$SOURCE_SHA\.sh/);
   assert.match(action, /chmod 700 "\$RELEASE_ROOT\/host-scripts\/\$SOURCE_SHA\.sh"/);
+  assert.match(action, /cmp -s .*host-scripts[\s\S]*INCOMING_DIR\/verified[\s\S]*Warning: kept rollback helper[\s\S]*exit 1/);
+  const heartbeat = readFileSync(resolve(repositoryRoot, 'scripts/deploy/with_web_heartbeat.sh'), 'utf8');
+  assert.match(heartbeat, /incoming-\$SOURCE_SHA-\$DEPLOY_ATTEMPT\/atomic_web_release\.sh heartbeat/);
   assert.ok(action.indexOf('host-scripts/$SOURCE_SHA.sh') < action.lastIndexOf('rm -rf "$INCOMING_DIR"'));
+});
+
+test('pre-switch cleanup runs even after cancellation, from trusted code independent of upload', () => {
+  const action = deployAction();
+  const step = action.split('id: discard_upload')[1]?.split('    - name:')[0];
+  assert.ok(step);
+  assert.match(step, /always\(\).*steps\.incoming\.outcome/);
+  assert.match(step, /continue-on-error: true/);
+  assert.match(step, /script_path: scripts\/deploy\/atomic_web_release.sh/);
+  assert.match(step, /fingerprint: .*inputs.sftp_host_fingerprint/);
+  assert.ok(step.includes('CLEANUP_ATTEMPT: ${{ github.run_id }}-${{ github.run_attempt }}'));
+  assert.match(action, /steps.discard_upload.outcome == 'failure'.*\n.*\n.*::warning::/);
+  assert.equal(action.match(/atomic_web_release\.sh" prepare "\$\{\{ github.run_id/g)?.length, 2);
+});
+
+test('heartbeat SSH is proved before the last head check and closed even on cancellation', () => {
+  const action = deployAction();
+  const setup = action.indexOf('open_smoke_ssh_egress.sh --agent-only');
+  assert.ok(setup > 0 && setup < action.indexOf('id: switch_current'));
+  const agent = action.split('id: heartbeat_agent')[1].split('    - name:')[0];
+  assert.match(agent, /SMOKE_EGRESS_STATE_DIR: .*runner.temp.*\/web-heartbeat/);
+  assert.ok(agent.includes('SFTP_HOST_FINGERPRINT: ${{ inputs.sftp_host_fingerprint }}'));
+  const opener = readFileSync(resolve(repositoryRoot, 'scripts/deploy/open_smoke_ssh_egress.sh'), 'utf8');
+  const proof = opener.split('== --agent-only')[1].split('fi\n')[0];
+  assert.match(proof, /ssh -n[\s\S]*StrictHostKeyChecking=yes[\s\S]*UserKnownHostsFile=.*known_hosts[\s\S]* true/);
+  const runner = readFileSync(resolve(repositoryRoot, 'scripts/deploy/with_web_heartbeat.sh'), 'utf8');
+  assert.doesNotMatch(runner, /open_smoke_ssh_egress/);
+  assert.match(runner, /RUNNER_TEMP\/web-heartbeat/);
+  const cleanup = action.split('id: production_smoke')[1].split('    - name:').find(step => step.includes('/web-heartbeat'));
+  assert.match(cleanup, /always\(\)[\s\S]*close_smoke_ssh_egress\.sh/);
+});
+
+test('post-promotion egress cleans up failed attempts and fails closed after three tries', () => {
+  const step = deployAction().split('Open verified SSH smoke egress')[1].split('    - name:')[0];
+  const script = step.replaceAll('\r\n', '\n').split('run: |\n')[1];
+  assert.ok(script);
+  const stub = `
+    sleep() { :; }
+    bash() {
+      case "$1" in
+        */open_smoke_ssh_egress.sh) printf open; [[ $attempt == "$SUCCESS_ON" ]] ;;
+        */close_smoke_ssh_egress.sh) printf close ;;
+        *) exit 99 ;;
+      esac
+    }
+  `;
+  const bash = process.env.BASH_BIN || (process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : 'bash');
+  for (const [success, status, calls] of [[2, 0, 'opencloseopen'], [4, 1, 'opencloseopencloseopenclose']]) {
+    const result = spawnSync(bash, ['--noprofile', '--norc', '-e', '-c', stub + script], {
+      env: { ...process.env, SUCCESS_ON: String(success) }, encoding: 'utf8',
+    });
+    assert.equal(result.status, status, result.stderr);
+    assert.equal(result.stdout, calls);
+  }
+});
+
+test('the promoting job renews its own lease throughout smoke and live verification', () => {
+  const action = deployAction();
+  for (const [id, scripts] of [
+    ['development_smoke', 'smoke_development_web.sh'],
+    ['production_smoke', 'smoke_production_web.sh scripts/deploy/verify_live_web.sh'],
+  ]) {
+    const step = action.split('id: ' + id)[1].split('    - name:')[0];
+    assert.ok(step.includes('with_web_heartbeat.sh scripts/deploy/' + scripts));
+    assert.doesNotMatch(step, /SFTP_PRIVATE_KEY/);
+    assert.ok(step.includes('${{ github.run_id }}-${{ github.run_attempt }}'));
+  }
+});
+
+test('smoke limits shell, takeover and SEO reads including response bodies', () => {
+  const source = file => readFileSync(resolve(repositoryRoot, 'scripts', file), 'utf8');
+  for (const file of ['deploy/smoke_production_web.sh', 'deploy/smoke_development_web.sh']) {
+    const calls = source(file).split('\n').filter(line => /\bcurl /.test(line) && !line.trim().startsWith('#'));
+    assert.ok(calls.length > 0 && calls.every(line => /--max-time [1-9]/.test(line)), file);
+  }
+  assert.match(source('deploy/verify_live_web.sh'), /curl .*--max-time [1-9]/);
+  for (const file of ['qa/public_flutter_takeover_smoke.mjs', 'qa/production_seo_contract.mjs']) {
+    const client = source(file);
+    assert.ok(client.includes('AbortSignal.timeout('), file);
+    assert.ok(client.includes('timeout: TIMEOUT_MS'), file);
+  }
 });
 
 test('Netcup artifact serves raw WebAssembly without precompressed rewrite companions', () => {
@@ -140,11 +305,186 @@ test('PR validation installs php-curl with the gateway runtime: the origin fetch
   assert.match(gatewayStep, /node --test test\/seo_proxy_gateway\.test\.js/);
 });
 
+test('PR validation runs store-profile tests with Web3 disabled', () => {
+  const content = workflow('pr-validation.yml');
+  const start = content.indexOf('\n  flutter_contracts:');
+  const end = content.indexOf('\n  flutter_motion:', start);
+  assert.ok(start >= 0 && end > start, 'Flutter contracts job exists');
+  const flutter = content.slice(start, end);
+  const stepStart = flutter.indexOf('- name: Store-profile tests in disabled profile');
+  assert.ok(stepStart >= 0, 'store-profile test step exists in flutter_contracts');
+  const nextStep = flutter.indexOf('\n      - ', stepStart);
+  const step = flutter.slice(stepStart, nextStep < 0 ? undefined : nextStep);
+  assert.match(
+    step,
+    /run:\s*(?:\|\s*)?flutter test --dart-define=KUBUS_WEB3_ENABLED=false test\/store_profile(?:\s|$)/,
+    'store-profile step must run the suite with KUBUS_WEB3_ENABLED=false',
+  );
+});
+
+test('PR validation type-checks lib against the store stand-ins before the Android build', () => {
+  const content = workflow('pr-validation.yml');
+  const android = content.slice(content.indexOf('\n  android:'), content.indexOf('\n  ios:'));
+  const start = android.indexOf('- name: Type-check the store profile');
+  const build = android.indexOf('- run: flutter build apk --release');
+  assert.ok(start >= 0 && start < build, 'the store type check runs before the standard Android build');
+  const step = android.slice(start, android.indexOf('\n      - ', start));
+  const order = [
+    'cp pubspec.store.yaml pubspec.yaml',
+    'cp pubspec.store.lock pubspec.lock',
+    'flutter pub get --enforce-lockfile',
+    'flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib',
+    'git checkout -- pubspec.yaml pubspec.lock',
+  ].map((command) => step.indexOf(command));
+  assert.ok(order.every((at, index) => at >= 0 && (index === 0 || at > order[index - 1])), `store type check order: ${order}`);
+  assert.ok(step.lastIndexOf('flutter pub get --enforce-lockfile') > order[4], 'the standard packages are restored');
+});
+
+test('store-profile verifier runs only when store-related paths or a full run change', () => {
+  for (const path of [
+    'pubspec.store.yaml',
+    'pubspec.store.lock',
+    'native/store_profile/ios/Runner/Info.plist',
+    'scripts/scan_store_artifact.mjs',
+    'scripts/assert_store_build_define.test.mjs',
+    'test/store_profile/store_surface_gating_test.dart',
+  ]) {
+    assert.equal(classifyPaths([path]).store, true, `${path} selects store verification`);
+    assert.equal(classifyPaths([path]).ios, true, `${path} selects the iOS store compile`);
+    assert.equal(classifyPaths([path]).android, true, `${path} selects the store type check`);
+    assert.equal(classifyPaths([path]).full, false, `${path} does not promote unrelated surfaces to full`);
+  }
+  const content = workflow('pr-validation.yml');
+  const start = content.indexOf('- name: Check the store package and native profile');
+  assert.ok(start >= 0, 'store verifier step exists in guardrails');
+  const end = content.indexOf('\n      - ', start);
+  const step = content.slice(start, end < 0 ? undefined : end);
+  assert.match(step, /needs\.changes\.outputs\.full == 'true' \|\| needs\.changes\.outputs\.store == 'true'/);
+  for (const command of [
+    'node scripts/prepare_store_pubspec.mjs --check',
+    'node scripts/assert_store_lock.mjs pubspec.store.lock',
+    'node scripts/prepare_store_native.mjs --check',
+    'scripts/prepare_store_native.test.mjs',
+    'scripts/assert_store_build_define.test.mjs',
+    'scripts/scan_store_artifact.test.mjs',
+    'scripts/store_profile_scripts.test.mjs',
+  ]) assert.ok(step.includes(command), `${command} is run by the store verifier`);
+  assert.doesNotMatch(step, /flutter build|gradle|xcodebuild/i, 'store PR verification does not add a platform build');
+});
+
+test('manual store workflow builds checked artifacts without store credentials or publication', () => {
+  const content = workflow('store-test-build.yml');
+  assert.match(content, /^on:\s*\n\s+workflow_dispatch:/m, 'workflow is manual only');
+  assert.match(content, /permissions:\s*\n\s+contents: read/);
+  assert.doesNotMatch(content, /\bsecrets\./, 'workflow does not consume repository secrets');
+  assert.doesNotMatch(content, /^\s+KUBUS_WALLETCONNECT_PROJECT_ID\s*:/m, 'store jobs never receive the WalletConnect project ID');
+  assert.match(content, /disposable key generated and deleted inside the job/);
+  assert.match(content, /store upload key is never used/);
+  assert.doesNotMatch(content, /create-release|upload-url|softprops\/action-gh-release|gh release create/i);
+  for (const [name, next, buildNeedle] of [
+    ['android', 'ios', 'flutter build apk "${build_args[@]}"'],
+    ['ios', undefined, 'flutter build ipa "${build_args[@]}"'],
+  ]) {
+    const start = content.indexOf(`\n  ${name}:`);
+    const end = next ? content.indexOf(`\n  ${next}:`, start) : undefined;
+    assert.ok(start >= 0 && (end === undefined || end > start), `${name} job exists`);
+    const job = content.slice(start, end);
+    assert.match(job, /KUBUS_BUILD_PROFILE: store/);
+    assert.match(job, /KUBUS_WEB3_ENABLED: 'false'/);
+    const guard = job.indexOf('node scripts/assert_store_build_define.mjs');
+    const build = job.indexOf(buildNeedle);
+    assert.ok(guard >= 0 && build > guard, `${name} checks the define before building`);
+    assert.match(job, /build_args=\(/, `${name} creates one final argument list`);
+    assert.match(job, /node scripts\/assert_store_build_define\.mjs "\$\{build_args\[@\]\}"/);
+    for (const command of [
+      'node scripts/prepare_store_pubspec.mjs --check',
+      'cp pubspec.store.yaml pubspec.yaml',
+      'cp pubspec.store.lock pubspec.lock',
+      'flutter pub get --enforce-lockfile',
+      'node scripts/assert_store_lock.mjs pubspec.store.lock',
+      'node scripts/prepare_store_native.mjs --apply',
+      'node scripts/prepare_store_native.mjs --check',
+      'node scripts/scan_store_artifact.mjs',
+      '--dart-define=KUBUS_WEB3_ENABLED=false',
+    ]) assert.ok(job.includes(command), `${name} runs ${command}`);
+    assert.match(job, /actions\/upload-artifact@[0-9a-f]{40}/);
+    assert.match(job, /name: store-(?:android|ios)-\$\{\{ steps\.source\.outputs\.sha \}\}/);
+  }
+  const android = content.slice(content.indexOf('\n  android:'), content.indexOf('\n  ios:'));
+  assert.match(android, /keytool -genkeypair/);
+  assert.match(android, /ANDROID_KEYSTORE_PASSWORD=/);
+  assert.match(android, /Record packaged native library 16 KB alignment/);
+  assert.match(android, /node scripts\/scan_store_artifact\.mjs build\/app\/outputs\/flutter-apk\/app-release\.apk > release\/android\/app-release\.scan-report\.json/);
+  assert.match(android, /release\/android\/app-release\.scan-report\.json/);
+  assert.match(android, /app-release\.apk\.sha256/);
+  assert.match(android, /SCAN_OUTCOME/);
+  assert.match(android, /rm -f "\$RUNNER_TEMP\/kubus-store-test\.p12"/);
+  const ios = content.slice(content.indexOf('\n  ios:'));
+  assert.match(ios, /report="\$\{ipa%\.ipa\}\.scan-report\.json"/);
+  assert.match(ios, /node scripts\/scan_store_artifact\.mjs "\$ipa" > "\$report"/);
+  assert.match(ios, /path: release\/ios-unsigned/);
+  assert.match(content, /EVENT_REF.*github\.ref/);
+  assert.match(content, /refs\/heads\/integration\/\*/);
+  assert.match(content, /source_ref must be a v\* tag, dev or master/);
+  assert.doesNotMatch(content, /GRADLE_USER_HOME/);
+});
+
+test('store config writer output passes the exact Android and iOS workflow guard arguments', () => {
+  const root = mkdtempSync(join(tmpdir(), 'kubus-store-build-define-e2e-'));
+  try {
+    mkdirSync(join(root, 'scripts'), { recursive: true });
+    mkdirSync(join(root, 'ios', 'Flutter'), { recursive: true });
+    copyFileSync(new URL('../prepare_public_build_config.mjs', import.meta.url),
+      join(root, 'scripts/prepare_public_build_config.mjs'));
+    copyFileSync(new URL('../assert_store_build_define.mjs', import.meta.url),
+      join(root, 'scripts/assert_store_build_define.mjs'));
+
+    const env = {
+      ...process.env,
+      KUBUS_BUILD_PROFILE: 'store',
+      KUBUS_WEB3_ENABLED: 'false',
+      KUBUS_BACKEND_URL: 'https://api.example.test',
+      KUBUS_GOOGLE_CLIENT_ID: 'fake-public-client',
+      KUBUS_GOOGLE_WEB_CLIENT_ID: 'fake-public-web-client',
+      KUBUS_GOOGLE_IOS_CLIENT_ID: 'fake-ios.apps.googleusercontent.com',
+    };
+    for (const name of [
+      'KUBUS_WALLETCONNECT_PROJECT_ID',
+      'KUBUS_APP_VERSION',
+      'KUBUS_BUILD_NUMBER',
+      'KUBUS_BUILD_DATE',
+      'KUBUS_REQUIRE_STAGING_BACKEND',
+      'KUBUS_DEVELOPMENT_BACKEND_URL',
+    ]) delete env[name];
+
+    const prepare = spawnSync(process.execPath,
+      [join(root, 'scripts/prepare_public_build_config.mjs')],
+      { cwd: root, env, encoding: 'utf8' });
+    assert.equal(prepare.status, 0, prepare.stderr);
+    const configPath = join(root, '.dart_tool/public-build-defines.json');
+    const definitions = JSON.parse(readFileSync(configPath, 'utf8'));
+    assert.equal(definitions.KUBUS_WEB3_ENABLED, false);
+
+    const contents = workflow('store-test-build.yml');
+    for (const platform of ['android', 'ios']) {
+      const args = extractStoreBuildArgs(contents, platform, configPath);
+      const checked = spawnSync(process.execPath,
+        [join(root, 'scripts/assert_store_build_define.mjs'), ...args],
+        { cwd: root, env, encoding: 'utf8' });
+      assert.equal(checked.status, 0,
+        `${platform} workflow arguments were rejected: ${checked.stderr}`);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('PR validation keeps the PRODUCT motion acceptance gate', () => {
   const content = workflow('pr-validation.yml');
   assert.match(content, /product_motion_gallery_main\.dart/);
   assert.match(content, /scripts\/qa\/product_motion_acceptance\.mjs/);
-  assert.match(content, /for browser in chromium firefox/);
+  assert.match(content, /browser: \[chromium, firefox\]/);
+  assert.match(content, /QA_BROWSER: \$\{\{ matrix\.browser \}\}/);
   assert.match(content, /for reduced in 0 1/);
 });
 
@@ -361,6 +701,24 @@ test('mobile and scheduled work remain outside normal branch deployment', () => 
   assert.doesNotMatch(scheduled, /SFTP_|HTTP_BASIC_/);
 });
 
+test('the weekly browser, Windows and backend checks can start', () => {
+  const artifact = workflow('web-artifact.yml');
+  const scheduled = workflow('scheduled-quality.yml');
+  // The browser list is comma separated and the cache action refuses commas.
+  for (const [key] of artifact.matchAll(/^\s*key:.*$/gm)) {
+    assert.doesNotMatch(key, /inputs\.browser_set/);
+  }
+  assert.match(artifact, /browsers=\$\{BROWSER_SET\/\/,\/-\}/);
+  assert.ok(scheduled.indexOf('choco install unzip') > 0 &&
+    scheduled.indexOf('choco install unzip') < scheduled.indexOf('subosito/flutter-action'));
+  // A job stopped at its time limit is cancelled: its pictures are kept too.
+  assert.match(jobBlock(scheduled, 'flutter_platform_matrix'),
+    /if: failure\(\) \|\| cancelled\(\)\n\s*uses: actions\/upload-artifact/);
+  const backend = jobBlock(scheduled, 'trusted_backend');
+  assert.ok(backend.indexOf('npm@${{ env.BACKEND_NPM_VERSION }}') > 0 &&
+    backend.indexOf('npm@${{ env.BACKEND_NPM_VERSION }}') < backend.indexOf('run: npm ci'));
+});
+
 test('the unsigned iOS build is manual, secret-free and never publishes', () => {
   const unsigned = workflow('ios-unsigned-build.yml');
   const triggers = unsigned.slice(unsigned.indexOf('\non:'), unsigned.indexOf('\npermissions:'));
@@ -413,10 +771,88 @@ test('every release tag builds Android and iOS, and iOS is never skipped', () =>
   assert.match(source, /ios_mode=unsigned; \[ "\$IOS_RELEASE_ENABLED" = true \] && ios_mode=signed/);
   assert.match(source, /build_android=true; build_ios=true/);
   assert.doesNotMatch(source, /build_ios=false; \[ "\$IOS_RELEASE_ENABLED"/);
+  assert.match(jobBlock(mobile, 'android-store'), /needs: source/);
   assert.match(jobBlock(mobile, 'ios'), /if: \$\{\{ needs\.source\.outputs\.ios_mode == 'signed' \}\}/);
   assert.match(jobBlock(mobile, 'ios-unsigned'), /if: \$\{\{ needs\.source\.outputs\.ios_mode == 'unsigned' \}\}/);
   // Publishing from a partial manual run is refused before anything builds.
   assert.match(source, /targets=both, so a published release never lacks a platform/);
+});
+
+test('release APK stays web-profile and a separate store job builds and scans the AAB before packaging', () => {
+  const mobile = workflow('mobile-release.yml');
+  const android = jobBlock(mobile, 'android');
+  const androidStore = jobBlock(mobile, 'android-store');
+
+  assert.match(android, /environment: android-release/);
+  assert.match(android, /KUBUS_BUILD_PROFILE: web/);
+  assert.match(android, /flutter build apk --release/);
+  assert.doesNotMatch(android, /flutter build appbundle/);
+  assert.match(android, /art\.kubus-\$\{\{ needs\.source\.outputs\.tag \}\}-\$\{\{ needs\.source\.outputs\.sha \}\}\.apk/);
+
+  assert.match(androidStore, /needs: source/);
+  assert.match(androidStore, /if: \$\{\{ needs\.source\.outputs\.build_android == 'true' \}\}/);
+  assert.match(androidStore, /environment: android-release/);
+  assert.match(androidStore, /actions\/checkout@[0-9a-f]{40}[\s\S]*?ref: \$\{\{ needs\.source\.outputs\.sha \}\}/);
+  const signingSecrets = [...androidStore.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((match) => match[1]).sort();
+  assert.deepEqual(signingSecrets, [
+    'ANDROID_KEYSTORE_BASE64',
+    'ANDROID_KEY_ALIAS',
+    'ANDROID_KEYSTORE_PASSWORD',
+    'ANDROID_KEY_PASSWORD',
+  ].sort(), 'store AAB uses the existing Android signing secrets only');
+  assert.match(androidStore, /KUBUS_BUILD_PROFILE: store/);
+  assert.match(androidStore, /KUBUS_WEB3_ENABLED: 'false'/);
+  assert.match(androidStore, /KUBUS_WALLETCONNECT_PROJECT_ID: ''/);
+  assert.doesNotMatch(androidStore, /vars\.KUBUS_WALLETCONNECT_PROJECT_ID/);
+
+  const packageAt = androidStore.indexOf('cp "$aab" "release/android-store/art.kubus-');
+  const orderedGuards = [
+    'node scripts/prepare_store_pubspec.mjs --check',
+    'cp pubspec.store.yaml pubspec.yaml',
+    'cp pubspec.store.lock pubspec.lock',
+    'flutter pub get --enforce-lockfile',
+    'node scripts/assert_store_lock.mjs pubspec.lock',
+    'node scripts/prepare_store_native.mjs --apply',
+    'node scripts/prepare_store_native.mjs --check',
+    'node scripts/assert_store_build_define.mjs "${build_args[@]}"',
+    'flutter build appbundle "${build_args[@]}"',
+    'node scripts/scan_store_artifact.mjs "$aab"',
+  ].map((command) => {
+    const index = androidStore.indexOf(command);
+    assert.ok(index >= 0, `store AAB job runs ${command}`);
+    return index;
+  });
+  assert.ok(packageAt >= 0, 'store AAB is packaged with a store-specific name');
+  assert.match(androidStore, /art\.kubus-\$\{\{ needs\.source\.outputs\.tag \}\}-\$\{\{ needs\.source\.outputs\.sha \}\}-store\.aab/);
+  assert.deepEqual(orderedGuards, [...orderedGuards].sort((a, b) => a - b), 'store profile, lock, native, define, build and scan gates are ordered');
+  assert.ok(orderedGuards.at(-1) < packageAt, 'AAB scan finishes before the store package is copied');
+  assert.match(androidStore, /name: android-store-release-\$\{\{ needs\.source\.outputs\.sha \}\}/);
+});
+
+test('signed iOS uses the verified store artifact for App Store Connect', () => {
+  const ios = jobBlock(workflow('mobile-release.yml'), 'ios');
+  assert.match(ios, /validate\|upload\) profile=store ;;[\s\S]*\*\) profile=web ;;/);
+  assert.match(ios, /run: flutter pub get\s+if: \$\{\{ steps\.profile\.outputs\.profile == 'web' \}\}/);
+  for (const command of [
+    'cp pubspec.store.yaml pubspec.yaml',
+    'cp pubspec.store.lock pubspec.lock',
+    'flutter pub get --enforce-lockfile',
+    'cmp -s pubspec.store.lock pubspec.lock',
+    'node scripts/assert_store_lock.mjs pubspec.lock',
+    'node scripts/prepare_store_native.mjs --apply',
+    'node scripts/prepare_store_native.mjs --check',
+    'KUBUS_WEB3_ENABLED=false node scripts/assert_store_build_define.mjs "${build_args[@]}"',
+    'node scripts/scan_store_artifact.mjs "$ipa"',
+  ]) {
+    assert.ok(ios.includes(command), command);
+    assert.ok(ios.indexOf(command) < ios.indexOf('xcrun altool --validate-app'), command);
+  }
+  assert.match(ios, /KUBUS_WALLETCONNECT_PROJECT_ID: \$\{\{ steps\.profile\.outputs\.profile == 'web' && vars\.KUBUS_WALLETCONNECT_PROJECT_ID \|\| '' \}\}/);
+  assert.match(ios, /build_args\+=\(--dart-define=KUBUS_WEB3_ENABLED=false\)/);
+  const asc = ios.slice(ios.indexOf('- name: Validate or upload with App Store Connect'));
+  assert.match(asc, /\[ "\$KUBUS_BUILD_PROFILE" = store \] \|\|/);
+  assert.match(asc, /shasum -a 256 -c SHA256SUMS[\s\S]*xcrun altool --validate-app/);
+  assert.match(asc, /build_profile !== "store"[\s\S]*xcrun altool --validate-app/);
 });
 
 test('the unsigned release IPA job holds no secrets and no signing environment', () => {
@@ -431,10 +867,11 @@ test('the unsigned release IPA job holds no secrets and no signing environment',
 
 test('publishing requires both platforms and verifies the manifest before and after', () => {
   const publish = jobBlock(workflow('mobile-release.yml'), 'publish');
-  assert.match(publish, /needs: \[source, android, ios, ios-unsigned\]/);
+  assert.match(publish, /needs: \[source, android, android-store, ios, ios-unsigned\]/);
   assert.match(publish, /needs\.source\.outputs\.build_android == 'true'/);
   assert.match(publish, /needs\.source\.outputs\.build_ios == 'true'/);
   assert.match(publish, /needs\.android\.result == 'success'/);
+  assert.match(publish, /needs\.android-store\.result == 'success'/);
   assert.match(publish, /needs\.ios\.result == 'success' \|\| needs\.ios-unsigned\.result == 'success'/);
   // A skipped platform job must never be accepted as success.
   assert.doesNotMatch(publish, /result == 'skipped'/);
@@ -622,17 +1059,22 @@ test('PR validation workflow wires the tiers without weakening the required chec
     assert.match(job(name, next), /needs\.changes\.outputs\.tier == 'full'/, `${name} must be gated on the full tier`);
   }
   // The cheap real signals stay in the draft tier.
-  for (const [name, next] of [['guardrails', 'documentation'], ['documentation', 'flutter_quality'], ['backend_contract', 'android'], ['web_routing', 'required']]) {
+  for (const [name, next] of [['guardrails', 'documentation'], ['documentation', 'flutter_static'], ['backend_contract', 'android'], ['web_routing', 'required']]) {
     assert.doesNotMatch(job(name, next), /outputs\.tier/, `${name} must run in the draft tier`);
   }
-  const flutter = job('flutter_quality', 'map_browser_regression');
-  assert.doesNotMatch(flutter.slice(0, flutter.indexOf('steps:')), /outputs\.tier/);
+  // The Flutter check is split into parts; all but the motion acceptance run in the draft tier.
+  for (const [name, next] of [['flutter_static', 'flutter_tests'], ['flutter_tests', 'flutter_contracts'], ['flutter_contracts', 'flutter_motion']]) {
+    const part = job(name, next);
+    assert.doesNotMatch(part.slice(0, part.indexOf('steps:')), /outputs\.tier/, `${name} must run in the draft tier`);
+  }
+  const motion = job('flutter_motion', 'flutter_quality');
+  assert.match(motion.slice(0, motion.indexOf('steps:')), /needs\.changes\.outputs\.tier == 'full'/, 'motion acceptance must be full-tier only');
+  const flutter = job('flutter_static', 'map_browser_regression');
   assert.match(flutter, /flutter analyze --fatal-infos --fatal-warnings/);
-  assert.match(flutter, /flutter test --coverage; else flutter test/);
-  for (const step of [
-    'PRODUCT motion acceptance',
-    'Community feature flag contracts in both configurations',
-  ]) {
+  assert.match(flutter, /flutter test --coverage "\$\{files\[@\]\}"; else flutter test "\$\{files\[@\]\}"; fi/);
+  // These tests skip without the switch, so a step in every tier has to run them with it.
+  assert.match(flutter, /- name: Consented analytics contracts with analytics enabled\n(?:\s*#.*\n)*\s*run: flutter test --dart-define=ANALYTICS_APP_ENABLED=true test\/services\/attribution_actor_transition_test\.dart test\/services\/consented_attribution_contract_test\.dart/);
+  for (const step of ['Community feature flag contracts in both configurations']) {
     const at = flutter.indexOf(`- name: ${step}`);
     assert.ok(at > 0, `${step} step exists`);
     assert.match(flutter.slice(at, at + 220), /if:\s*\$\{\{ needs\.changes\.outputs\.tier == 'full' \}\}/, `${step} must be full-tier only`);
@@ -899,4 +1341,77 @@ test('Android workflow keeps bounded download retry before the ordinary test and
   assert.doesNotMatch(android.slice(testsStart, apkStart), /gradle_transient_retry\.mjs/);
   assert.doesNotMatch(android.slice(apkStart), /gradle_transient_retry\.mjs/);
   assert.doesNotMatch(android.slice(0, retryStart), /GRADLE_USER_HOME:/);
+});
+
+test('a release tag must name the app version it builds', () => {
+  const source = jobBlock(workflow('mobile-release.yml'), 'source').replaceAll('\r\n', '\n');
+  const script = source.match(/- name: Check that the tag names the version it builds\n[\s\S]*?^ {8}run: \|\n((?:^ {10}[^\n]*\n)+)/m)?.[1];
+  assert.ok(script);
+  const gitBash = join(process.env.ProgramFiles || 'C:/Program Files', 'Git/bin/bash.exe');
+  const bash = process.env.BASH_BIN || (process.platform === 'win32' && existsSync(gitBash) ? gitBash : 'bash');
+  const accepts = (tag) => {
+    const run = spawnSync(bash, ['--noprofile', '--norc', '-c', script], {
+      env: { ...process.env, RELEASE_TAG: tag, APP_VERSION: '0.8.10' },
+      encoding: 'utf8',
+    });
+    assert.equal(run.error, undefined);
+    return run.status === 0;
+  };
+  for (const tag of ['v0.8.10', 'v0.8.10.1', 'v0.8.10-rc.1', 'v0.8.10-alpha']) assert.ok(accepts(tag), tag);
+  for (const tag of ['v0.8.1', 'v0.8.9', 'v0.8.100', 'v0.8.10rc', 'v0.8.10.', 'v0.8.10-']) assert.ok(!accepts(tag), tag);
+});
+
+test('production browsers verify the same sealed artifact in parallel before protected promotion', () => {
+  const artifact = workflow('web-artifact.yml');
+  const gate = jobBlock(artifact, 'browsers');
+  assert.match(gate, /needs: build/);
+  assert.match(gate, /inputs\.deployment_environment == 'production'.*chromium.*firefox.*webkit/);
+  assert.match(gate, /actions\/download-artifact@[\s\S]*needs\.build\.outputs\.artifact_name[\s\S]*sha256sum -c SHA256SUMS/);
+  assert.match(gate, /QA_BROWSERS:.*matrix\.browser/);
+  assert.match(gate, /actions\/cache@/);
+  assert.match(gate, /document_title_browser_qa\.mjs/);
+  assert.match(workflow('release-production.yml'), /needs: \[source, build\][\s\S]*name: production-web/);
+  assert.match(artifact, /browser_set:[\s\S]*?default: chromium/);
+  const title = readFileSync(resolve(repositoryRoot, 'scripts/qa/document_title_browser_qa.mjs'), 'utf8');
+  assert.match(title, /chromium, firefox, webkit/);
+  assert.doesNotMatch(title, /firefox : chromium/);
+  for (const file of ['web_runtime_smoke', 'document_title_browser_qa']) {
+    assert.match(readFileSync(resolve(repositoryRoot, 'scripts/qa/' + file + '.mjs'), 'utf8'), /await waitForUsableFrame\(page\)/);
+  }
+});
+
+test('both head checks reject superseded runs, interrupted promotions recover and success has live hashes', () => {
+  const action = deployAction();
+  assert.match(action, /source_current[\s\S]*check_web_head\.sh[\s\S]*prepare_production[\s\S]*check_web_head\.sh[\s\S]*id: promote/);
+  const check = readFileSync(resolve(repositoryRoot, 'scripts/deploy/check_web_head.sh'), 'utf8');
+  assert.match(check, /Superseded[\s\S]*GITHUB_STEP_SUMMARY[\s\S]*exit 1/);
+  assert.match(action, /finalize[\s\S]*failure\(\) \|\| cancelled\(\)[\s\S]*atomic_web_release\.sh" recover/);
+  assert.match(action, /verify_live_web\.sh[\s\S]*finalize[\s\S]*GITHUB_STEP_SUMMARY/);
+  assert.match(action, /EXPECT_PUBLIC_FLUTTER_TAKEOVER: ['"]true['"]/);
+});
+
+test('only finalized production checks public delivery and a mismatch cannot cause rollback', () => {
+  const action = deployAction();
+  assert.match(action, /verify_live_web\.sh[\s\S]*id: finalize[\s\S]*steps\.finalize\.outcome == 'success'[\s\S]*sudo sed .*kubus-origin.*\/etc\/hosts[\s\S]*verify_live_web\.sh public/);
+  assert.match(action.split('id: rollback')[1].split('uses:')[0], /steps\.finalize\.outcome != 'success'/);
+  assert.match(action, /always\(\).*production_smoke\.outcome[\s\S]*production-receipt\.md/);
+  assert.doesNotMatch(action, /^\s+cmp (?!-s)/m);
+});
+
+test('production installs and launches both takeover browsers before promotion only', () => {
+  const [before, after] = deployAction().split('id: promote');
+  const smoke = readFileSync(resolve(repositoryRoot, 'scripts/deploy/smoke_production_web.sh'), 'utf8');
+  assert.match(before, /npm ci[\s\S]*playwright install --with-deps chromium firefox[\s\S]*chromium, firefox[\s\S]*await .*\.launch\([\s\S]*await .*\.close\(/);
+  assert.doesNotMatch(after + smoke, /playwright install|npm .*?\bci\b/);
+  assert.match(smoke, /run qa:public-takeover/);
+});
+
+test('production allows the full sequential takeover, SEO and deployment budgets', () => {
+  const smoke = readFileSync(resolve(repositoryRoot, 'scripts/deploy/smoke_production_web.sh'), 'utf8');
+  const minutes = Number(smoke.match(/(\d+)m node scripts\/qa\/production_seo_contract/)[1]);
+  assert.ok(minutes * 60 > 24 * 25);
+  const job = Number(workflow('release-production.yml').split('\n  deploy:')[1].match(/timeout-minutes: (\d+)/)[1]);
+  const takeover = Number(smoke.match(/(\d+)m npm .*qa:public-takeover/)[1]);
+  assert.ok(takeover * 60 >= 6 * 60 + 12 * 30 + 12 * 30 + 4 * 30 + 4 * 90 + 2 * 180 + 120);
+  assert.ok(job >= 17 + 4 + 80 + 7 + 6 * 4 + 6 + takeover + minutes + 4 * 4 + 3 + 15);
 });

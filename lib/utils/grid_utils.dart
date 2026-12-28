@@ -143,7 +143,8 @@ class GridUtils {
   static double _worldSize(int zoomLevel) =>
       tileSize * math.pow(2.0, zoomLevel).toDouble();
 
-  static double _clampLatitude(double lat) => lat.clamp(-85.05112878, 85.05112878).toDouble();
+  static double _clampLatitude(double lat) =>
+      lat.clamp(-85.05112878, 85.05112878).toDouble();
 
   static math.Point<double> _latLngToWorldPixel(LatLng latLng, int zoomLevel) {
     final double lat = _clampLatitude(latLng.latitude);
@@ -151,7 +152,8 @@ class GridUtils {
 
     final double x = (lng + 180.0) / 360.0;
     final double sinLat = math.sin(lat * math.pi / 180.0);
-    final double y = 0.5 - (math.log((1 + sinLat) / (1 - sinLat)) / (4 * math.pi));
+    final double y =
+        0.5 - (math.log((1 + sinLat) / (1 - sinLat)) / (4 * math.pi));
 
     final double size = _worldSize(zoomLevel);
     return math.Point<double>(x * size, y * size);

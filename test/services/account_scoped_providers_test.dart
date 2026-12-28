@@ -154,6 +154,31 @@ void main() {
       expect(provider.exhibitionById('exhibition-draft'), isNull);
     });
 
+    test('a failed detail read says nothing about the own list', () async {
+      var listFails = false;
+      final api = BackendApiService();
+      api.setHttpClient(MockClient((request) async =>
+          request.url.path == '/api/exhibitions' && !listFails
+              ? _jsonResponse(<String, Object?>{
+                  'data': <String, Object?>{'exhibitions': <Object?>[]},
+                })
+              : http.Response('{}', 500)));
+      final provider = ExhibitionsProvider(api: api);
+      addTearDown(provider.dispose);
+
+      await provider.loadExhibitions(refresh: true, mine: true);
+      await expectLater(provider.fetchExhibition('gone'), throwsException);
+      expect(provider.error, isNotNull);
+      expect(provider.myExhibitionsError, isNull);
+
+      listFails = true;
+      await provider.loadExhibitions(refresh: true, mine: true);
+      expect(provider.myExhibitionsError, isNotNull);
+      listFails = false;
+      await provider.loadExhibitions(refresh: true, mine: true);
+      expect(provider.myExhibitionsError, isNull);
+    });
+
     test('a mine list still in flight when the account changes is discarded',
         () async {
       final api = BackendApiService();
@@ -248,20 +273,22 @@ void main() {
     test(
         'institutions and events are cleared when the account changes, and '
         'the public list is requested again', () async {
-      var eventRequests = 0;
+      // Every load asks for the institutions once.
+      var loads = 0;
       final reloadGate = Completer<void>();
       BackendApiService().setHttpClient(MockClient((request) async {
         if (request.url.path == '/api/institutions') {
+          loads += 1;
           return _jsonResponse(<String, Object?>{
             'institutions': <Object?>[_institutionPayload(id: 'inst-1')],
           });
         }
         if (request.url.path == '/api/events') {
-          eventRequests += 1;
-          // The first request is the previous account's list. The reload waits
+          final load = loads;
+          // The first load is the previous account's list. The reload waits
           // until the test has checked that nothing of that list is left.
-          if (eventRequests == 2) await reloadGate.future;
-          final id = eventRequests == 1 ? 'event-1' : 'event-2';
+          if (load > 1) await reloadGate.future;
+          final id = load == 1 ? 'event-1' : 'event-2';
           return _jsonResponse(<String, Object?>{
             'data': <String, Object?>{
               'events': <Object?>[_eventPayload(id: id)],
@@ -279,11 +306,15 @@ void main() {
       await AccountIdentity.notifyChanged();
       expect(provider.events, isEmpty, reason: 'nothing of the old list left');
 
+      // Screens already open are told when the list is there again.
+      final shown = <String>[];
+      provider
+          .addListener(() => shown.addAll(provider.events.map((e) => e.id)));
       reloadGate.complete();
-      for (var i = 0; i < 400 && provider.events.isEmpty; i++) {
+      for (var i = 0; i < 400 && shown.isEmpty; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 5));
       }
-      expect(provider.events.single.id, 'event-2');
+      expect(shown, ['event-2']);
     });
   });
 

@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 
-import '../utils/design_tokens.dart';
+import '../screens/settings/settings_check.dart';
+import 'common/kubus_check_square.dart';
 
 /// The "I am the creator" checkbox of the artwork create and edit forms.
 ///
@@ -16,7 +17,12 @@ class AuthoredBySelfToggle extends StatelessWidget {
     required this.profileName,
     required this.onChanged,
     this.enabled = true,
+    this.flat = false,
   });
+
+  /// The creator's on/off row: words on the field's edge, the square at the
+  /// end. Elsewhere the square stands before the words.
+  final bool flat;
 
   final bool value;
   final String? profileName;
@@ -28,64 +34,24 @@ class AuthoredBySelfToggle extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final available = (profileName ?? '').isNotEmpty;
     final interactive = available && enabled;
-    final theme = Theme.of(context);
     final helper = available
         ? l10n.artworkAuthoredBySelfHelper
         : l10n.artworkAuthoredBySelfUnavailable;
-    return Semantics(
-      container: true,
-      checked: value && available,
-      enabled: interactive,
-      label: l10n.artworkAuthoredBySelfLabel,
-      hint: helper,
-      excludeSemantics: true,
-      onTap: interactive ? () => onChanged(!value) : null,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          minHeight: KubusSizes.mediaControlTarget,
-        ),
-        child: InkWell(
-          onTap: interactive ? () => onChanged(!value) : null,
-          borderRadius: BorderRadius.circular(KubusRadius.sm),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ExcludeFocus(
-                child: IgnorePointer(
-                  child: Checkbox(
-                    value: value && available,
-                    onChanged: interactive ? (_) {} : null,
-                  ),
-                ),
-              ),
-              const SizedBox(width: KubusSpacing.xs),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: KubusSpacing.sm,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        l10n.artworkAuthoredBySelfLabel,
-                        style: theme.textTheme.bodyLarge,
-                      ),
-                      const SizedBox(height: KubusSpacing.xxs),
-                      Text(
-                        helper,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    if (flat) {
+      return SettingsCheck(
+        key: const Key('creator_self'),
+        title: l10n.artworkAuthoredBySelfLabel,
+        help: helper,
+        value: value && available,
+        onChanged: interactive ? onChanged : null,
+      );
+    }
+    return KubusCheckRow(
+      label: '${l10n.artworkAuthoredBySelfLabel}. $helper',
+      title: Text(l10n.artworkAuthoredBySelfLabel),
+      subtitle: Text(helper),
+      value: value && available,
+      onChanged: interactive ? onChanged : null,
     );
   }
 }

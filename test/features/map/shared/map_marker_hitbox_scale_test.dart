@@ -13,7 +13,22 @@ void main() {
     (19, 47.111111, 64.888889),
     (21, 50.666667, 69.333333),
   ];
-  const baseHitSizePx = 56.0 * 0.8;
+  test('every size step stands above the one before it', () {
+    // MapLibre refuses the whole layer otherwise, and markers lose their reach.
+    for (final web in [true, false]) {
+      for (final expression in <Object>[
+        MapMarkerCollisionConfig.hitboxIconSizeExpression(web: web),
+        MapMarkerCollisionConfig.hitboxRadiusExpression(web: web),
+        MapMarkerCollisionConfig.hitboxCircleTranslateExpression(web: web),
+      ]) {
+        final stops = (expression as List<Object>).skip(3).toList();
+        for (var index = 2; index < stops.length; index += 2) {
+          expect(stops[index] as double,
+              greaterThan((stops[index - 2] as double) + 0.0005));
+        }
+      }
+    }
+  });
 
   test('native and web hit sizes follow icon stops above current floors', () {
     for (final (zoom, webFloorPx, nativeFloorPx) in cases) {
@@ -23,10 +38,7 @@ void main() {
       ]) {
         final expected = math.max(
           floorPx,
-          math.min(
-            baseHitSizePx * MapMarkerStyleConfig.maxSymbolScale,
-            baseHitSizePx * MapMarkerStyleConfig.symbolScale(zoom),
-          ),
+          MapMarkerStyleConfig.symbolSquareWidthPx(zoom, pitched: true),
         );
         expect(
           MapMarkerCollisionConfig.hitboxSizeForZoom(zoom, web: web),
@@ -61,10 +73,7 @@ void main() {
         final floor = _markerFloorAt(zoom, web: web);
         final expected = math.max(
           floor,
-          math.min(
-            baseHitSizePx * MapMarkerStyleConfig.maxSymbolScale,
-            baseHitSizePx * MapMarkerStyleConfig.symbolScale(zoom),
-          ),
+          MapMarkerStyleConfig.symbolSquareWidthPx(zoom, pitched: true),
         );
         expect(
           MapMarkerCollisionConfig.hitboxSizeForZoom(zoom, web: web),
@@ -99,7 +108,7 @@ void main() {
     }
   });
 
-  test('cluster hit size keeps its current floor', () {
+  test('cluster stack hit area follows its count drawing above the floor', () {
     for (final (zoom, webFloorPx, nativeFloorPx) in cases) {
       for (final (web, floorPx) in <(bool, double)>[
         (true, webFloorPx),
@@ -107,7 +116,10 @@ void main() {
       ]) {
         final expression =
             MapMarkerCollisionConfig.hitboxIconSizeExpression(web: web);
-        final expectedCluster = _clusterFloorAt(zoom, web: web);
+        final expectedCluster = math.max(
+          _clusterFloorAt(zoom, web: web),
+          MapMarkerStyleConfig.symbolSquareWidthPx(zoom, pitched: true),
+        );
         expect(
           MapMarkerCollisionConfig.hitboxSizeForZoom(
             zoom,
@@ -123,6 +135,42 @@ void main() {
         );
         expect(floorPx, greaterThan(0));
       }
+    }
+  });
+
+  test('street tap areas match the building and artwork square table', () {
+    const table = <(double, double, double)>[
+      (16, 88, 72),
+      (17, 155, 83),
+      (18, 258, 116),
+      (19, 361, 162),
+      (21, 386, 174),
+    ];
+    for (final (zoom, buildingWidth, artworkWidth) in table) {
+      expect(
+        MapMarkerCollisionConfig.hitboxSizeForZoom(
+          zoom,
+          web: false,
+          institution: true,
+        ),
+        closeTo(buildingWidth, .5),
+        reason: 'native building tap size at z$zoom',
+      );
+      expect(
+        MapMarkerCollisionConfig.hitboxRectForProjectedPoint(
+          const math.Point<double>(100, 100),
+          zoom,
+          web: false,
+          institution: true,
+        ).height,
+        closeTo(buildingWidth, .5),
+        reason: 'native building hit rectangle at z$zoom',
+      );
+      expect(
+        MapMarkerCollisionConfig.hitboxSizeForZoom(zoom, web: true),
+        closeTo(artworkWidth, .5),
+        reason: 'web artwork tap size at z$zoom',
+      );
     }
   });
 }
@@ -182,9 +230,13 @@ double _evaluateMapExpression(Object expression, double zoom, String kind) {
       return _evaluateMapExpression(stops.last, zoom, kind);
     case 'case':
       final condition = values[1] as List<Object>;
+      final property = condition[1] as List<Object>;
+      final propertyName = property.length > 1 ? property[1] : null;
       final matchesCluster = condition[0] == '==' &&
-          (condition[1] as List<Object>)[0] == 'get' &&
-          kind == condition[2];
+          property.first == 'get' &&
+          ((propertyName == 'kind' && kind == condition[2]) ||
+              (propertyName == 'markerType' && kind == condition[2]) ||
+              (propertyName == 'symbolClass' && kind == condition[2]));
       return _evaluateMapExpression(
         matchesCluster ? values[2] : values[3],
         zoom,

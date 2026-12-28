@@ -13,17 +13,22 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_compass/flutter_compass.dart';
 import 'package:provider/provider.dart';
 import '../features/map/shared/map_screen_shared_helpers.dart';
+import '../features/map/shared/map_marker_read.dart';
+import '../features/map/shared/marker_signer_ready.dart';
+import '../features/map/shared/map_target_marker_read_state.dart';
 import '../features/map/shared/map_marker_overlay_acknowledgement.dart';
 import '../features/map/shared/map_artwork_filtering.dart';
 import '../features/map/shared/map_marker_filtering.dart';
 import '../features/map/shared/map_marker_collision_config.dart';
 import '../features/map/controller/map_overview_controller.dart';
+import '../features/map/shared/map_spatial_framing.dart';
 import '../features/map/filters/map_filter_state.dart';
 import '../models/map_marker_overview.dart';
 import '../features/map/telemetry/map_engagement_tracker.dart';
 import '../features/map/shared/map_marker_overlay_actions.dart';
 import '../features/map/shared/map_marker_chrome_occlusion_plan.dart';
 import '../features/map/shared/map_marker_overlay_presentation.dart';
+import '../features/map/shared/gang_venue.dart';
 import '../features/map/shared/map_marker_selection_resolver.dart';
 import '../features/map/shared/map_overlay_sizing.dart';
 import '../features/map/shared/map_marker_overlay_viewport_planner.dart';
@@ -32,10 +37,15 @@ import '../features/map/shared/map_passive_chrome_visibility.dart';
 import '../features/map/shared/map_recenter_controller.dart';
 import '../features/map/shared/map_recenter_feedback.dart';
 import '../widgets/map/map_result_rows.dart';
+import '../widgets/map/map_holiday_snow.dart';
+import '../widgets/map/marker_model.dart';
+import '../widgets/common/kubus_arrival.dart';
+import '../widgets/common/kubus_account_watch.dart';
 import '../providers/artwork_provider.dart';
 import '../providers/task_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../providers/profile_provider.dart';
+import '../providers/pending_action_provider.dart';
 import '../providers/themeprovider.dart';
 import '../providers/map_deep_link_provider.dart';
 import '../providers/walking_navigation_provider.dart';
@@ -48,13 +58,17 @@ import '../providers/marker_management_provider.dart';
 import '../providers/attendance_provider.dart';
 import '../providers/presence_provider.dart';
 import '../models/artwork.dart';
+import '../models/pending_action_intent.dart';
 import '../models/public_venue_projection.dart';
 import '../models/task.dart';
 import '../models/map_marker_subject.dart';
+import '../services/account_identity.dart';
+import '../services/large_canvas_hold.dart';
 import '../services/ar_integration_service.dart';
 import '../services/guest_session_service.dart';
 import '../services/telemetry/telemetry_service.dart';
 import '../services/map_marker_service.dart';
+import '../services/map_data_controller.dart';
 import '../services/public_fallback_service.dart';
 import '../services/share/share_types.dart';
 import '../widgets/public_entity_takeover_ready.dart';
@@ -88,6 +102,7 @@ import '../utils/map_perf_tracker.dart';
 import '../utils/map_performance_debug.dart';
 import '../utils/presence_marker_visit.dart';
 import '../utils/geo_bounds.dart';
+import '../utils/map_coordinate_rules.dart';
 import '../utils/institution_navigation.dart';
 import '../utils/user_profile_navigation.dart';
 import '../widgets/map_marker_dialog.dart';
@@ -95,7 +110,6 @@ import '../providers/tile_providers.dart';
 import '../widgets/art_map_view.dart';
 import '../services/backend_api_service.dart';
 import '../services/contextual_auth_gate.dart';
-import '../services/map_data_controller.dart';
 import '../services/map_style_service.dart';
 import '../config/config.dart';
 import '../features/map/controller/map_view_preferences_controller.dart';
@@ -108,6 +122,7 @@ import '../features/map/navigation/walking_navigation_map_coordinator.dart';
 import '../features/map/map_layers_manager.dart';
 import '../features/map/map_overlay_stack.dart';
 import '../widgets/map/marker_selection_detail.dart';
+import '../widgets/map/gang_tip_overlay.dart';
 import '../features/map/controller/kubus_map_controller.dart';
 import '../features/map/controller/kubus_map_marker_creation_coordinator.dart';
 import '../features/map/controller/map_marker_linked_subject_coordinator.dart';
@@ -138,6 +153,7 @@ import '../widgets/search/kubus_search_config.dart';
 import '../widgets/search/kubus_search_controller.dart';
 import '../widgets/search/kubus_search_result.dart';
 import '../widgets/map/nearby/kubus_nearby_art_panel.dart';
+import '../widgets/map/nearby/kubus_nearby_art_panel_states.dart';
 import '../widgets/tutorial/interactive_tutorial_overlay.dart';
 import '../widgets/tutorial/tutorial_overlay_controller.dart';
 import '../widgets/tutorial/tutorial_overlay_scope.dart';
@@ -353,6 +369,11 @@ class _MapScreenState extends State<MapScreen>
   bool _isRouteVisible = true;
   bool _mapViewMounted = true;
   PageRoute<dynamic>? _subscribedRoute;
+  PendingActionProvider? _pendingActionProvider;
+  PendingActionIntent? _refusedMapEntryIntent;
+  String? _refusedMapEntryAccountKey;
+  int _lastHandledPendingActionRevision = 0;
+  bool _openMapEntryResumeInFlight = false;
   int _markerOpenRequestId = 0;
   bool _pendingMarkerRefresh = false;
   bool _pendingMarkerRefreshForce = false;
@@ -411,6 +432,9 @@ class _MapScreenState extends State<MapScreen>
   final ValueNotifier<double> _nearbySheetExtentNotifier =
       ValueNotifier<double>(_nearbySheetDefaultMin);
   double _nearbySheetMinExtent = _nearbySheetDefaultMin;
+
+  /// How tall the lowered sheet stands, once its bar has been measured.
+  double? _nearbySheetMinHeight;
   List<double> _nearbySheetSnapSizes = const <double>[
     _nearbySheetDefaultMin,
     0.24,
@@ -466,6 +490,8 @@ class _MapScreenState extends State<MapScreen>
   );
   int? _scheduledChromeMeasurementRevision;
   Rect? _latestMarkerCardRect;
+  final ValueNotifier<GangTipOverlayCardLayout?> _gangTipCardLayout =
+      ValueNotifier<GangTipOverlayCardLayout?>(null);
 
   bool _pendingSafeSetState = false;
   int _debugMarkerTapCount = 0;
@@ -475,6 +501,8 @@ class _MapScreenState extends State<MapScreen>
   // --- KubusMapMarkerSyncHost ---------------------------------------------
   @override
   ml.MapLibreMapController? get mapController => _mapController;
+  @override
+  MapLayersManager? get layersManager => _layersManager;
   @override
   bool get styleInitialized => _styleInitialized;
   @override
@@ -563,14 +591,116 @@ class _MapScreenState extends State<MapScreen>
   ArtMarker? _pendingRestoreMarker;
   bool _initialLocaleResolved = false;
   LatLng? _pendingTargetMarkerLoad;
+  int? _pendingTargetMarkerLoadRequest;
   Completer<void>? _pendingTargetMarkerLoadCompleter;
+  final MapTargetMarkerReadState _targetMarkerReadState =
+      MapTargetMarkerReadState();
   static const double _markerRefreshDistanceMeters =
       MapScreenConstants.markerRefreshDistanceMeters;
   static const Duration _markerRefreshInterval =
       MapScreenConstants.markerRefreshInterval;
   bool _isLoadingMarkers = false; // Tracks the latest marker request
   bool _filterRequestFailed = false;
+
+  /// Where the last read around the person failed, for what is still asked.
+  LatLng? _nearReadFailedAt;
   bool _filterLoading = false;
+  bool _hasReadMarkers = false;
+
+  /// The world view was drawn since the last read of a place: the records held
+  /// describe an earlier view and are not listed.
+  bool _viewListStale = false;
+
+  /// Whether what the list holds was read around the visitor, not for a view.
+  bool _listReadNear = false;
+
+  /// Whether the read in flight is one around the person, not of a view.
+  bool _readingNear = false;
+
+  /// What the Nearby surfaces may say. A notifier, so a read redraws only them.
+  final ValueNotifier<MapMarkerRead> _markerRead =
+      ValueNotifier<MapMarkerRead>(MapMarkerRead.reading);
+  final MapMarkerReadGate _markerReadGate = MapMarkerReadGate();
+
+  /// Why the latest location request brought no position; null while one the
+  /// visitor asked for runs, and after a position.
+  WalkingLocationAccessStatus? _locationFailure;
+
+  /// What Filters may count: nothing while the view's records are not those
+  /// read last (nothing read yet, the world view, no location).
+  int? get _saidResultCount =>
+      !_hasReadMarkers || _viewListStale || _overviewController.isActive
+          ? null
+          : _computeVisibleMarkers().length;
+
+  MapLocationProblem? get _locationProblem {
+    final status = _locationFailure;
+    if (status == null) return null;
+    final said = MapRecenterFeedback.describe(
+      AppLocalizations.of(context)!,
+      status: status,
+      api: _walkingLocationApi,
+      onRetry: () => unawaited(_getLocation(promptForPermission: true)),
+    );
+    return MapLocationProblem(
+      message:
+          MapRecenterFeedback.blockedInBrowser(status) ? said.message : null,
+      actionLabel: said.label,
+      action: said.action,
+      lookAround: () => _handleFilterStateChanged(
+          _filterState.withScope(KubusMapScope.currentViewport)),
+    );
+  }
+
+  bool _checkingServer = false;
+
+  /// Retry in the Near list. An unreachable server is checked first, as often
+  /// as recovery needs; once it is back the mode listener reads the places.
+  Future<void> _retryNearby() async {
+    final fallback = PublicFallbackService();
+    if (!fallback.isIpfsFallbackMode) {
+      return _loadMarkersForCurrentView(force: true);
+    }
+    _checkingServer = true;
+    _publishMarkerRead();
+    await fallback.checkRecovery();
+    _checkingServer = false;
+    _publishMarkerRead();
+  }
+
+  void _publishMarkerRead() {
+    void publish() {
+      if (!mounted) return;
+      final noLocation = _filterState.scope == KubusMapScope.nearMe &&
+          _currentPosition == null &&
+          _locationFailure != null;
+      if (_overviewController.isActive || noLocation) _viewListStale = true;
+      final hasRead =
+          _hasReadMarkers && (!_viewListStale || _overviewController.isActive);
+      // No read is made while the server is away: whatever still waits for
+      // one has failed, unless the server is being checked right now.
+      final offline = PublicFallbackService().isIpfsFallbackMode;
+      _markerRead.value = resolveMapMarkerRead(
+        loading: _isLoadingMarkers,
+        pending: _checkingServer || (_markerReadGate.isWaiting && !offline),
+        readingNear: _readingNear,
+        scope: _filterState.scope,
+        failed: _filterRequestFailed ||
+            (offline && (_markerReadGate.isWaiting || !hasRead)),
+        hasRead: hasRead,
+        overview: _overviewController.isActive,
+        noLocation: noLocation,
+      );
+    }
+
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => publish());
+    } else {
+      publish();
+    }
+  }
+
   int _markerRequestId = 0;
   bool _lastObservedIpfsFallbackMode = false;
 
@@ -648,6 +778,7 @@ class _MapScreenState extends State<MapScreen>
         _renderCoordinator.updateAmbientTicker();
         await _applyInitialLocaleViewportIfNeeded();
         await _loadMarkersForCurrentView(force: true);
+        unawaited(_resumeOpenMapEntry());
       },
     );
     if (mounted) {
@@ -784,6 +915,9 @@ class _MapScreenState extends State<MapScreen>
   @override
   void initState() {
     super.initState();
+    AccountIdentity.addListener(_handleMapIdentityChanged);
+    _mapViewMounted = !LargeCanvasHold.held;
+    LargeCanvasHold.holders.addListener(_handleLargeCanvasHold);
     _legacyLocationPreferencesCleanup = _clearLegacyLocationPreferences();
     _walkingIntent = widget.walkingNavigationIntent;
     _programmeFlagsTracker = ProgrammeFlagsTracker(
@@ -861,6 +995,7 @@ class _MapScreenState extends State<MapScreen>
 
     _kubusMapController = KubusMapController(
       viewPixelRatio: () => View.of(context).devicePixelRatio,
+      viewportHeight: () => _mapViewportSize()?.height,
       ids: const KubusMapControllerIds(
         layers: MapScreenConstants.mobileLayerIds,
       ),
@@ -920,6 +1055,7 @@ class _MapScreenState extends State<MapScreen>
           _resetMarkerOverlayComposition();
         }
         if (marker != null && (tokenChanged || idChanged)) {
+          _reportNearness(marker);
           _maybeRecordPresenceVisitForMarker(marker);
         }
 
@@ -1016,6 +1152,7 @@ class _MapScreenState extends State<MapScreen>
       },
       showFallback: _showMapTargetFallback,
       onTerminal: _handleMapTargetTerminal,
+      onTargetSubmitted: _targetMarkerReadState.supersedeOutstandingTargetRead,
     );
 
     final initialTarget = MapTargetIntent(
@@ -1048,6 +1185,8 @@ class _MapScreenState extends State<MapScreen>
       loadedViewportBounds: () => _loadedViewportBounds,
       loadedViewportZoomBucket: () => _loadedViewportZoomBucket,
       distance: _distanceCalculator,
+      nearReadInFlight: () => _isLoadingMarkers && _readingNear,
+      nearReadFailedAt: () => _nearReadFailedAt,
       refreshInterval: _markerRefreshInterval,
       refreshDistanceMeters: _markerRefreshDistanceMeters,
       getVisibleBounds: _getVisibleGeoBounds,
@@ -1190,28 +1329,9 @@ class _MapScreenState extends State<MapScreen>
         _perf.recordFetch('artworks:load');
         artworkProvider.loadArtworks();
       }
+      // The account's own progress is loaded at start-up and at sign-in.
       final taskProvider = context.read<TaskProvider>();
-      final walletProvider = context.read<WalletProvider>();
-
-      taskProvider.initializeProgress(); // Ensure proper initialization
-
-      // Load real progress from backend if wallet is connected
-      if (walletProvider.currentWalletAddress != null &&
-          walletProvider.currentWalletAddress!.isNotEmpty) {
-        AppConfig.debugPrint(
-          'MapScreen: loading progress from backend for wallet: ${walletProvider.currentWalletAddress}',
-        );
-        _perf.recordFetch('task:progress');
-        await taskProvider.loadProgressFromBackend(
-          walletProvider.currentWalletAddress!,
-        );
-      } else {
-        AppConfig.debugPrint(
-          'MapScreen: no wallet connected; using default empty progress',
-        );
-      }
-
-      if (!mounted) return;
+      if (taskProvider.taskProgress.isEmpty) taskProvider.initializeProgress();
 
       _scheduleMapTutorialStartIfEligible(reason: 'initial-layout');
     });
@@ -1412,6 +1532,13 @@ class _MapScreenState extends State<MapScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    try {
+      final pendingActions = context.read<PendingActionProvider>();
+      if (!identical(_pendingActionProvider, pendingActions)) {
+        _pendingActionProvider = pendingActions;
+        _lastHandledPendingActionRevision = pendingActions.settledRevision;
+      }
+    } catch (_) {}
     _resolveInitialLocaleViewport();
     final initial = _walkingIntent;
     if (initial != null && !_walkingLocationPromptScheduled) {
@@ -1460,6 +1587,9 @@ class _MapScreenState extends State<MapScreen>
       _tutorialOverlayController = overlayController;
     }
     _syncRootTutorialBinding();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_resumeOpenMapEntry());
+    });
 
     final provider = Provider.of<MapDeepLinkProvider>(context);
     if (_mapDeepLinkProvider != provider) {
@@ -1872,6 +2002,7 @@ class _MapScreenState extends State<MapScreen>
   void _setRouteVisible(bool isVisible) {
     if (_isRouteVisible == isVisible) return;
     if (!isVisible) {
+      _forgetRefusedMapEntry();
       _deactivateRootTutorialOwner(reason: 'mobile-map-route-hidden');
     }
     _isRouteVisible = isVisible;
@@ -1881,6 +2012,58 @@ class _MapScreenState extends State<MapScreen>
     if (isVisible) {
       _scheduleWebMapResizeRecovery(reason: 'routeVisible');
     }
+  }
+
+  void _handleMapIdentityChanged() {
+    final owner = _refusedMapEntryAccountKey;
+    if (owner != null && owner != AccountIdentity.accountKey) {
+      _forgetRefusedMapEntry();
+    }
+  }
+
+  void _rememberRefusedMapEntry(PendingActionIntent intent) {
+    _refusedMapEntryIntent = intent;
+    _refusedMapEntryAccountKey = AccountIdentity.accountKey;
+  }
+
+  void _forgetRefusedMapEntry() {
+    final intent = _refusedMapEntryIntent;
+    _refusedMapEntryIntent = null;
+    _refusedMapEntryAccountKey = null;
+    if (intent != null) {
+      unawaited(_pendingActionProvider?.discardOpenEntry(intent) ??
+          Future<void>.value());
+    }
+  }
+
+  Future<bool> _takeResumedMapEntry(
+    PendingActionProvider pendingActions,
+    PendingActionIntent intent,
+    bool Function() sameAccount,
+  ) async {
+    if (!mounted || !sameAccount()) {
+      await pendingActions.discardOpenEntry(intent);
+      return false;
+    }
+    // Covered for a moment: the request stays and is resumed with the map.
+    final route = ModalRoute.of(context);
+    if (!_isRouteVisible || (route != null && !route.isCurrent)) {
+      return false;
+    }
+    final taken = await pendingActions.takeOpenEntry(
+      actionType: intent.actionType,
+      targetType: PendingActionTargetType.marker,
+      targetId: intent.targetId,
+      expectedIntent: intent,
+    );
+    // The entry is spent now: whoever took it opens the form, even when the
+    // page was covered in the moment the stored copy was being removed.
+    if (taken == null || !mounted || !sameAccount()) return false;
+    if (_refusedMapEntryIntent?.identityKey == intent.identityKey) {
+      _refusedMapEntryIntent = null;
+      _refusedMapEntryAccountKey = null;
+    }
+    return true;
   }
 
   void _scheduleWebMapResizeRecovery({required String reason}) {
@@ -1894,7 +2077,7 @@ class _MapScreenState extends State<MapScreen>
 
   void _handleActiveStateChanged() {
     if (_pollingEnabled) {
-      _setMapViewMounted(true);
+      _setMapViewMounted(!LargeCanvasHold.held);
       _resumePolling();
       _resumeProgramme();
     } else {
@@ -1907,6 +2090,14 @@ class _MapScreenState extends State<MapScreen>
         _setMapViewMounted(false);
       }
     }
+  }
+
+  /// A 3D stage on a phone's browser takes the large canvas, and gives it
+  /// back. A holder may say so while a frame is building, so the answer waits.
+  void _handleLargeCanvasHold() {
+    scheduleMicrotask(() {
+      if (mounted) _setMapViewMounted(!LargeCanvasHold.held);
+    });
   }
 
   void _setMapViewMounted(bool mounted) {
@@ -1926,6 +2117,8 @@ class _MapScreenState extends State<MapScreen>
       setLayersManager: (manager) => _layersManager = manager,
     );
     if (detachedController == null) return;
+    // A "show on map" asked while the view is away waits for the next one.
+    _mapTargetCoordinator.setMapControllerReady(false);
     _styleInitialized = false;
     _styleInitializationInProgress = false;
     _styleEpoch = _kubusMapController.styleEpoch;
@@ -1945,6 +2138,110 @@ class _MapScreenState extends State<MapScreen>
   @override
   void didPopNext() {
     KubusMapRouteAwareHelpers.didPopNext(setRouteVisible: _setRouteVisible);
+    unawaited(_resumeSettledPendingAction());
+    unawaited(_resumeOpenMapEntry());
+  }
+
+  Future<void> _resumeSettledPendingAction() async {
+    final pendingActions = _pendingActionProvider;
+    if (!mounted || !_isRouteVisible || pendingActions == null) return;
+    final revision = pendingActions.settledRevision;
+    if (revision <= _lastHandledPendingActionRevision) return;
+    _lastHandledPendingActionRevision = revision;
+    final intent = pendingActions.lastSettled;
+    if (intent == null) return;
+    if (intent.actionType.opensFormAfterConfirmation) {
+      await _resumeOpenMapEntry();
+    }
+  }
+
+  // The form does not wait for the map's own drawing: on a device where the map
+  // never draws, the person would be promised a form that never opens.
+  Future<void> _resumeOpenMapEntry({bool retry = false}) async {
+    _handleMapIdentityChanged();
+    if (!AppConfig.web3Enabled ||
+        _openMapEntryResumeInFlight ||
+        !mounted ||
+        !_isRouteVisible) {
+      return;
+    }
+    final sameAccount = kubusSameAccount(context);
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return;
+    final pendingActions = _pendingActionProvider;
+    if (pendingActions == null) return;
+
+    _openMapEntryResumeInFlight = true;
+    try {
+      final intent = pendingActions.pending ?? await pendingActions.restore();
+      if (!mounted) return;
+      final currentUserId =
+          (context.read<ProfileProvider>().currentUser?.accountId ?? '').trim();
+      final capturedByUserId = (intent?.capturedByUserId ?? '').trim();
+      if (intent != null &&
+          currentUserId.isNotEmpty &&
+          capturedByUserId.isNotEmpty &&
+          capturedByUserId != currentUserId) {
+        await pendingActions.discardOpenEntry(intent);
+        return;
+      }
+      if (capturedByUserId.isNotEmpty && currentUserId.isEmpty) return;
+      if (!mounted ||
+          !sameAccount() ||
+          intent == null ||
+          intent.status != PendingActionStatus.done ||
+          intent.targetType != PendingActionTargetType.marker ||
+          !intent.actionType.opensFormAfterConfirmation) {
+        return;
+      }
+      // A refused signature is asked for again only by the person's Retry,
+      // never because the map was refreshed meanwhile.
+      if (!retry && _refusedMapEntryIntent?.identityKey == intent.identityKey) {
+        return;
+      }
+
+      ArtMarker? marker;
+      final markerId = (intent.markerId ?? intent.targetId).trim();
+      if (intent.actionType == PendingActionType.claimMarker) {
+        if (markerId.isEmpty || markerId != intent.targetId) return;
+        for (final candidate in _artMarkers) {
+          if (candidate.id == markerId) {
+            marker = candidate;
+            break;
+          }
+        }
+        marker ??= await MapDataController().getArtMarkerById(markerId);
+        if (!mounted || marker == null) return;
+      } else if (intent.actionType != PendingActionType.addMarker) {
+        return;
+      }
+
+      if (intent.actionType == PendingActionType.addMarker) {
+        await _startMarkerCreationFlow(
+          position: _pendingMarkerPositionFromIntent(intent),
+          resumedIntent: intent,
+          takeResumedIntent: () =>
+              _takeResumedMapEntry(pendingActions, intent, sameAccount),
+        );
+      } else if (marker != null) {
+        await _openStreetArtClaimsDialog(
+          marker,
+          resumedIntent: intent,
+          takeResumedIntent: () =>
+              _takeResumedMapEntry(pendingActions, intent, sameAccount),
+        );
+      }
+    } finally {
+      _openMapEntryResumeInFlight = false;
+    }
+  }
+
+  LatLng? _pendingMarkerPositionFromIntent(PendingActionIntent intent) {
+    final latitude = double.tryParse(intent.returnArguments['lat'] ?? '');
+    final longitude = double.tryParse(intent.returnArguments['lng'] ?? '');
+    if (latitude == null || longitude == null) return null;
+    final position = LatLng(latitude, longitude);
+    return isValidMapCoordinate(position) ? position : null;
   }
 
   void _pausePolling() {
@@ -2072,23 +2369,46 @@ class _MapScreenState extends State<MapScreen>
   Future<void> _loadMarkersAroundTarget(LatLng position) async {
     if (PublicFallbackService().isIpfsFallbackMode) return;
     if (!_pollingEnabled) return;
+    final targetReadRequest = _targetMarkerReadState.beginTargetRead();
     if (_isLoadingMarkers) {
       _pendingTargetMarkerLoad = position;
+      _pendingTargetMarkerLoadRequest = targetReadRequest;
       return (_pendingTargetMarkerLoadCompleter ??= Completer<void>()).future;
     }
 
-    await _loadMarkersAroundTargetNow(position);
+    await _loadMarkersAroundTargetNow(position, targetReadRequest);
   }
 
-  Future<void> _loadMarkersAroundTargetNow(LatLng position) async {
+  @visibleForTesting
+  Future<void> debugLoadMarkersAroundTargetForTest(LatLng position) =>
+      _loadMarkersAroundTarget(position);
+
+  Future<void> _loadMarkersAroundTargetNow(
+    LatLng position,
+    int targetReadRequest,
+  ) async {
+    if (!_targetMarkerReadState.isLatestTargetRead(targetReadRequest)) return;
     if (PublicFallbackService().isIpfsFallbackMode) return;
     if (!_pollingEnabled || _isLoadingMarkers) return;
 
     final artworkProvider = context.read<ArtworkProvider>();
     final themeProvider = context.read<ThemeProvider>();
+    final alreadyNearbyArtworkIds = <String>{
+      for (final artwork in _nearArtworks(_filterArtworks(
+        artworkProvider.artworks,
+        basePosition: _currentPosition,
+      )))
+        artwork.id,
+    };
     final requestId = ++_markerRequestId;
     _isLoadingMarkers = true;
+    _readingNear = false;
+    _publishMarkerRead();
 
+    // Null while the read says nothing: superseded, or the fallback took over.
+    bool? read;
+    var refused = false;
+    final asked = _filterState;
     try {
       _perf.recordFetch('markers:target-radius');
       final result = await MapMarkerHelper.loadAndHydrateMarkers(
@@ -2098,17 +2418,45 @@ class _MapScreenState extends State<MapScreen>
         radiusKm: math.max(_effectiveMarkerRadiusKm, 5),
         forceRefresh: true,
         filtersKey: _markerQueryFiltersKey(),
+        onFailure: () => refused = true,
       );
-      if (!mounted || requestId != _markerRequestId) return;
+      if (!mounted) return;
+      if (requestId != _markerRequestId ||
+          !_targetMarkerReadState.isLatestTargetRead(targetReadRequest)) {
+        final provenanceChanged =
+            _targetMarkerReadState.recordSupersededTargetArtworks(
+          result.markers,
+          alreadyNearbyArtworkIds: alreadyNearbyArtworkIds,
+        );
+        if (provenanceChanged) setState(() {});
+        return;
+      }
       if (PublicFallbackService().isIpfsFallbackMode) return;
 
-      _mergeDirectTargetMarkers(result.markers);
+      read = !refused;
+      _mergeDirectTargetMarkers(
+        result.markers,
+        alreadyNearbyArtworkIds: alreadyNearbyArtworkIds,
+      );
       unawaited(_syncMapMarkers(themeProvider: themeProvider));
     } catch (error) {
+      if (!_targetMarkerReadState.isLatestTargetRead(targetReadRequest)) return;
+      read = false;
       AppConfig.debugPrint('MapScreen: error loading target markers: $error');
     } finally {
       if (requestId == _markerRequestId) {
         _isLoadingMarkers = false;
+        // It speaks for the view only: a target says nothing about what is
+        // near the person, so "Near me" keeps what its own read said.
+        if (mounted &&
+            _targetMarkerReadState.isLatestTargetRead(targetReadRequest) &&
+            read != null &&
+            asked.scope == KubusMapScope.currentViewport &&
+            isMapReadStillAsked(asked, _filterState)) {
+          _filterRequestFailed = !read;
+          _hasReadMarkers = _hasReadMarkers || read;
+        }
+        _publishMarkerRead();
       }
       _flushPendingTargetMarkerLoad();
       if (_pendingMarkerRefresh && mounted) {
@@ -2122,13 +2470,15 @@ class _MapScreenState extends State<MapScreen>
   void _flushPendingTargetMarkerLoad() {
     if (_isLoadingMarkers || !_pollingEnabled) return;
     final position = _pendingTargetMarkerLoad;
+    final request = _pendingTargetMarkerLoadRequest;
     final completer = _pendingTargetMarkerLoadCompleter;
-    if (position == null || completer == null) return;
+    if (position == null || request == null || completer == null) return;
 
     _pendingTargetMarkerLoad = null;
+    _pendingTargetMarkerLoadRequest = null;
     _pendingTargetMarkerLoadCompleter = null;
     unawaited(
-      _loadMarkersAroundTargetNow(position).whenComplete(() {
+      _loadMarkersAroundTargetNow(position, request).whenComplete(() {
         if (!completer.isCompleted) completer.complete();
       }),
     );
@@ -2165,24 +2515,52 @@ class _MapScreenState extends State<MapScreen>
       previous.visibleContentLayers,
       next.visibleContentLayers,
     );
+    if (requiresDataReload) {
+      _markerReadGate.waitFor(next);
+      _publishMarkerRead();
+    }
     if (previous.scope != next.scope) {
       _loadedViewportBounds = null;
       _loadedViewportZoomBucket = null;
     }
     setState(() {
       _filterState = next;
-      if (requiresDataReload) _filterRequestFailed = false;
+      if (requiresDataReload) {
+        _filterRequestFailed = false;
+        _nearReadFailedAt = null;
+      }
     });
+    // "Near me" before a position: the records held are of a view, not near
+    // anybody, and the first fix has to read however recent the last one is.
+    final awaitsFix =
+        next.scope == KubusMapScope.nearMe && _currentPosition == null;
+    if (awaitsFix) _viewListStale = true;
+    _publishMarkerRead();
     if (layersChanged) {
       _kubusMapController.setMarkerTypeVisibility(_markerLayerVisibility);
       _renderCoordinator.requestStyleUpdate(force: true);
     }
     _applyVisibleMarkers();
     _requestMarkerVisualSync(force: true);
+    // "Near me" lists records, never the world's counted groups.
+    if (next.scope == KubusMapScope.nearMe) {
+      final drawn =
+          _overviewController.isActive || _overviewController.hasHandoff;
+      // Also drops a world read still in flight, so that it cannot turn the
+      // groups on afterwards.
+      _overviewController.deactivate();
+      if (drawn) {
+        unawaited(
+            _syncMapMarkers(themeProvider: context.read<ThemeProvider>()));
+      }
+    }
     if (next.scope == KubusMapScope.nearMe && _currentPosition == null) {
       unawaited(_getLocation(promptForPermission: true));
     }
-    if (requiresDataReload) {
+    if (awaitsFix) {
+      // The fix reads. A delayed read beside it would be a second one.
+      _radiusChangeDebouncer.cancel();
+    } else if (requiresDataReload) {
       _radiusChangeDebouncer(
         const Duration(
           milliseconds: MapMarkerCollisionConfig.nearbyRadiusDebounceMs,
@@ -2214,7 +2592,7 @@ class _MapScreenState extends State<MapScreen>
     }
 
     unawaited(
-      _applyIsometricCamera(enabled: enabled, adjustZoomForScale: true),
+      _applyIsometricCamera(enabled: enabled),
     );
   }
 
@@ -2227,7 +2605,6 @@ class _MapScreenState extends State<MapScreen>
         isAnchorAvailable: () => _tutorialMapKey.currentContext != null,
         step: TutorialStepDefinition(
           targetKey: _tutorialMapKey,
-          icon: Icons.map_outlined,
           title: l10n.mapTutorialStepMapTitle,
           body: l10n.mapTutorialStepMapBody,
           advanceOnTargetTap: false,
@@ -2238,7 +2615,6 @@ class _MapScreenState extends State<MapScreen>
         isAnchorAvailable: () => _tutorialMapKey.currentContext != null,
         step: TutorialStepDefinition(
           targetKey: _tutorialMapKey,
-          icon: Icons.place_outlined,
           title: l10n.mapTutorialStepMarkersTitle,
           body: l10n.mapTutorialStepMarkersBody,
           advanceOnTargetTap: false,
@@ -2250,7 +2626,6 @@ class _MapScreenState extends State<MapScreen>
             _tutorialAddMarkerButtonKey.currentContext != null,
         step: TutorialStepDefinition(
           targetKey: _tutorialAddMarkerButtonKey,
-          icon: Icons.add_location_alt,
           title: l10n.mapTutorialStepCreateMarkerTitle,
           body: l10n.mapTutorialStepCreateMarkerBody,
           advanceOnTargetTap: false,
@@ -2262,7 +2637,6 @@ class _MapScreenState extends State<MapScreen>
         isAnchorAvailable: () => _tutorialNearbyTitleKey.currentContext != null,
         step: TutorialStepDefinition(
           targetKey: _tutorialNearbyTitleKey,
-          icon: Icons.view_list,
           title: l10n.mapTutorialStepNearbyTitle,
           body: l10n.mapTutorialStepNearbyBody,
           advanceOnTargetTap: false,
@@ -2282,7 +2656,6 @@ class _MapScreenState extends State<MapScreen>
             _tutorialFilterButtonKey.currentContext != null,
         step: TutorialStepDefinition(
           targetKey: _tutorialFilterButtonKey,
-          icon: Icons.filter_alt_outlined,
           title: l10n.mapTutorialStepFiltersTitle,
           body: l10n.mapTutorialStepFiltersBody,
           advanceOnTargetTap: false,
@@ -2298,7 +2671,6 @@ class _MapScreenState extends State<MapScreen>
             _tutorialCenterButtonKey.currentContext != null,
         step: TutorialStepDefinition(
           targetKey: _tutorialCenterButtonKey,
-          icon: Icons.my_location,
           title: l10n.mapTutorialStepRecenterTitle,
           body: l10n.mapTutorialStepRecenterBody,
           advanceOnTargetTap: false,
@@ -2343,6 +2715,9 @@ class _MapScreenState extends State<MapScreen>
 
   @override
   void dispose() {
+    AccountIdentity.removeListener(_handleMapIdentityChanged);
+    _forgetRefusedMapEntry();
+    _markerRead.dispose();
     _noticeTimer?.cancel();
     _programmeViewportLoader.dispose();
     _programmeFlagsTracker.dispose();
@@ -2461,7 +2836,9 @@ class _MapScreenState extends State<MapScreen>
     _walkingNavigationMapCoordinator?.dispose();
     _nearbySheetExtentNotifier.dispose();
     _markerChromeOcclusionNotifier.dispose();
+    _gangTipCardLayout.dispose();
     _mapBackdropHostController.dispose();
+    LargeCanvasHold.holders.removeListener(_handleLargeCanvasHold);
     WidgetsBinding.instance.removeObserver(this);
     _perf.logSummary(
       'dispose',
@@ -2651,13 +3028,33 @@ class _MapScreenState extends State<MapScreen>
     return result == MapTargetResult.overlayOpened;
   }
 
-  void _mergeDirectTargetMarkers(List<ArtMarker> markers) {
+  void _mergeDirectTargetMarkers(
+    List<ArtMarker> markers, {
+    Set<String>? alreadyNearbyArtworkIds,
+  }) {
     if (!mounted || markers.isEmpty) return;
+    final artworkProvider = context.read<ArtworkProvider>();
+    final nearbyArtworkIds = alreadyNearbyArtworkIds ??
+        <String>{
+          for (final artwork in _nearArtworks(_filterArtworks(
+            artworkProvider.artworks,
+            basePosition: _currentPosition,
+          )))
+            artwork.id,
+        };
+    final provenanceChanged = _targetMarkerReadState.recordTargetMarkers(
+      markers,
+      alreadyNearby: _nearMarkers,
+      alreadyNearbyArtworkIds: nearbyArtworkIds,
+    );
     final merged = ArtMarkerListDiff.upsertById(
       current: _artMarkers,
       updates: markers,
     );
-    if (_markersEquivalent(_artMarkers, merged)) return;
+    if (_markersEquivalent(_artMarkers, merged)) {
+      if (provenanceChanged) setState(() {});
+      return;
+    }
     setState(() => _artMarkers = merged);
     _applyVisibleMarkers();
     _mapTargetCoordinator.notifyMarkersChanged();
@@ -2763,7 +3160,10 @@ class _MapScreenState extends State<MapScreen>
     bool force = false,
     int? zoomBucket,
   }) async {
-    if (PublicFallbackService().isIpfsFallbackMode) return;
+    if (PublicFallbackService().isIpfsFallbackMode) {
+      _publishMarkerRead();
+      return;
+    }
     if (!_pollingEnabled) {
       _queuePendingMarkerRefresh(force: force);
       return;
@@ -2774,8 +3174,11 @@ class _MapScreenState extends State<MapScreen>
       return;
     }
 
+    final requestedFilters = _filterState;
     final useBoundsQuery = _filterState.scope == KubusMapScope.currentViewport;
-    if (!useBoundsQuery && _currentPosition == null) return;
+    // A read that brings bounds is a read of the view, begun before "Near
+    // me" was chosen: it would be asked around the wrong place.
+    if (!useBoundsQuery && (bounds != null || _currentPosition == null)) return;
     final queryCenter =
         center ?? (useBoundsQuery ? _cameraCenter : _currentPosition!);
     final artworkProvider = context.read<ArtworkProvider>();
@@ -2792,6 +3195,8 @@ class _MapScreenState extends State<MapScreen>
       final visible = await _getVisibleGeoBounds();
       if (PublicFallbackService().isIpfsFallbackMode) return;
       if (visible == null) return;
+      // Something else was asked for while the map was measuring.
+      if (!isMapReadStillAsked(requestedFilters, _filterState)) return;
       visibleBoundsForOverview = visible;
       final effectiveBucket = bucket ?? MapViewportUtils.zoomBucket(_lastZoom);
       queryBounds = MapViewportUtils.expandBounds(
@@ -2807,6 +3212,12 @@ class _MapScreenState extends State<MapScreen>
       // A target load that asks for a higher one keeps it.
       bucket = math.max(bucket, MapViewportUtils.zoomBucket(_lastZoom));
     }
+
+    final readTicket = _markerReadGate.begin(
+      requestedFilters,
+      viewportBounds: useBoundsQuery ? queryBounds : null,
+      zoomBucket: useBoundsQuery ? bucket : null,
+    );
 
     // The overview serves the far buckets only (zoom below 8); a load for a
     // closer bucket, such as one around a deep-link target, is a detailed load.
@@ -2830,6 +3241,10 @@ class _MapScreenState extends State<MapScreen>
       );
       if (!mounted) return;
       if (PublicFallbackService().isIpfsFallbackMode) return;
+      final currentBounds = await _getVisibleGeoBounds();
+      final currentBucket = MapViewportUtils.zoomBucket(_lastZoom);
+      if (!mounted) return;
+      if (PublicFallbackService().isIpfsFallbackMode) return;
       switch (overviewOutcome) {
         case KubusMapOverviewRefresh.applied:
           if (isMapWorld(_lastZoom)) {
@@ -2838,11 +3253,34 @@ class _MapScreenState extends State<MapScreen>
           if (_filterRequestFailed) {
             _safeSetState(() => _filterRequestFailed = false);
           }
+          if (_markerReadGate.complete(
+            readTicket,
+            _filterState,
+            currentViewportBounds: currentBounds,
+            currentZoomBucket: currentBucket,
+          )) {
+            _hasReadMarkers = true;
+          } else if (_markerReadGate.isNewest(readTicket)) {
+            _askAgainForMovedView();
+          }
+          _publishMarkerRead();
           unawaited(_syncMapMarkers(themeProvider: themeProvider));
           _loadedViewportBounds = queryBounds;
           _loadedViewportZoomBucket = bucket;
           return;
         case KubusMapOverviewRefresh.unchanged:
+          if (_markerReadGate.complete(
+            readTicket,
+            _filterState,
+            currentViewportBounds: currentBounds,
+            currentZoomBucket: currentBucket,
+          )) {
+            _hasReadMarkers = true;
+          } else if (_markerReadGate.isNewest(readTicket)) {
+            _askAgainForMovedView();
+          }
+          _publishMarkerRead();
+          return;
         case KubusMapOverviewRefresh.superseded:
           return;
         case KubusMapOverviewRefresh.detailed:
@@ -2869,9 +3307,13 @@ class _MapScreenState extends State<MapScreen>
 
     final requestId = ++_markerRequestId;
     _isLoadingMarkers = true;
-    final requestedFilters = _filterState;
+    _readingNear = !useBoundsQuery;
     var failed = false;
+    GeoBounds? currentViewportBounds;
+    int? currentZoomBucket;
+    var checkedCurrentViewport = !useBoundsQuery;
     _filterLoading = true;
+    _publishMarkerRead();
     if (_mapUiStateCoordinator.value.contextSurface ==
         MapContextSurface.filters) {
       _safeSetState(() {});
@@ -2914,24 +3356,37 @@ class _MapScreenState extends State<MapScreen>
               onFailure: () => failed = true,
             );
 
-      if (!mounted) return;
-      if (requestId != _markerRequestId) return;
+      if (!mounted || requestId != _markerRequestId) return;
+      if (PublicFallbackService().isIpfsFallbackMode) return;
+      if (useBoundsQuery) {
+        currentViewportBounds = await _getVisibleGeoBounds();
+        currentZoomBucket = MapViewportUtils.zoomBucket(_lastZoom);
+        checkedCurrentViewport = true;
+      }
+      if (!mounted || requestId != _markerRequestId) return;
       if (PublicFallbackService().isIpfsFallbackMode) return;
 
-      final merged = useBoundsQuery
+      // A failed read answers with whatever was read last, perhaps of another
+      // place: it may add to what is on the map, never take from it.
+      final merged = failed
           ? ArtMarkerListDiff.upsertById(
               current: result.markers,
-              updates: markersPreservedAcrossViewportRefresh(
-                _artMarkers,
-                fetched: result.markers,
-                selectedMarkerId: _kubusMapController.selectedMarkerId,
-                directTargetMarkerId: _directTargetMarkerId,
-              ),
+              updates: _artMarkers,
             )
-          : ArtMarkerListDiff.mergeById(
-              current: _artMarkers,
-              next: result.markers,
-            );
+          : useBoundsQuery
+              ? ArtMarkerListDiff.upsertById(
+                  current: result.markers,
+                  updates: markersPreservedAcrossViewportRefresh(
+                    _artMarkers,
+                    fetched: result.markers,
+                    selectedMarkerId: _kubusMapController.selectedMarkerId,
+                    directTargetMarkerId: _directTargetMarkerId,
+                  ),
+                )
+              : ArtMarkerListDiff.mergeById(
+                  current: _artMarkers,
+                  next: result.markers,
+                );
 
       final previousBounds = _loadedViewportBounds;
       final previousBucket = _loadedViewportZoomBucket;
@@ -2940,6 +3395,36 @@ class _MapScreenState extends State<MapScreen>
       final marginChanged = previousBucket != _loadedViewportZoomBucket ||
           previousBounds != _loadedViewportBounds;
       final markersChanged = !_markersEquivalent(_artMarkers, merged);
+      final wasStale = _viewListStale;
+      if (useBoundsQuery &&
+          !_markerReadGate.isNewestFor(
+            readTicket,
+            _filterState,
+            currentViewportBounds: currentViewportBounds,
+            currentZoomBucket: currentZoomBucket,
+          )) {
+        // The view moved on while this read ran: its records may stand on the
+        // map, but they are not what this view lists or counts.
+        _viewListStale = true;
+      } else if (failed &&
+          !(useBoundsQuery
+              ? previousBounds != null &&
+                  MapViewportUtils.containsBounds(
+                      previousBounds, currentViewportBounds ?? queryBounds!)
+              : _listReadNear)) {
+        // Nothing was read for this view: what stands on the map was read for
+        // another one and is not listed as being here.
+        _viewListStale = true;
+      } else if (!failed &&
+          isMapReadStillAsked(requestedFilters, _filterState)) {
+        _viewListStale = false;
+        _listReadNear = !useBoundsQuery;
+      }
+      final targetMarkersPromoted = !failed &&
+              !_viewListStale &&
+              isMapReadStillAsked(requestedFilters, _filterState)
+          ? _targetMarkerReadState.confirmViewRead(result.markers)
+          : false;
       // The overview dots stay on screen until these detailed markers are in.
       // They replace dots that were already visible, so they ease in softly
       // instead of fading up from nothing.
@@ -2974,7 +3459,11 @@ class _MapScreenState extends State<MapScreen>
 
       final releasedHandoff =
           overviewHandoff && _overviewController.releaseHandoff();
-      if (markersChanged || selectionNeedsRefresh || marginChanged) {
+      if (markersChanged ||
+          selectionNeedsRefresh ||
+          marginChanged ||
+          wasStale != _viewListStale ||
+          targetMarkersPromoted) {
         setState(() {
           _artMarkers = merged;
         });
@@ -3017,14 +3506,32 @@ class _MapScreenState extends State<MapScreen>
       if (requestId == _markerRequestId) {
         _isLoadingMarkers = false;
         _filterLoading = false;
-        if (mounted &&
-            requestedFilters.scope == _filterState.scope &&
-            (useBoundsQuery ||
-                requestedFilters.nearMeRadiusKm ==
-                    _filterState.nearMeRadiusKm)) {
-          _filterRequestFailed = failed;
+        if (mounted && isMapReadStillAsked(requestedFilters, _filterState)) {
+          if (!checkedCurrentViewport && useBoundsQuery) {
+            currentViewportBounds = await _getVisibleGeoBounds();
+            currentZoomBucket = MapViewportUtils.zoomBucket(_lastZoom);
+            checkedCurrentViewport = true;
+          }
+          if (mounted &&
+              requestId == _markerRequestId &&
+              _markerReadGate.complete(
+                readTicket,
+                _filterState,
+                currentViewportBounds: currentViewportBounds,
+                currentZoomBucket: currentZoomBucket,
+              )) {
+            _filterRequestFailed = failed;
+            _nearReadFailedAt = failed && !useBoundsQuery ? queryCenter : null;
+            _hasReadMarkers = _hasReadMarkers || !failed;
+          } else if (mounted &&
+              requestId == _markerRequestId &&
+              _markerReadGate.isNewest(readTicket)) {
+            _askAgainForMovedView();
+          }
         }
+        if (requestId == _markerRequestId) _publishMarkerRead();
         if (mounted &&
+            requestId == _markerRequestId &&
             _mapUiStateCoordinator.value.contextSurface ==
                 MapContextSurface.filters) {
           _safeSetState(() {});
@@ -3113,13 +3620,18 @@ class _MapScreenState extends State<MapScreen>
   void _handleMarkerDeleted(String markerId) {
     try {
       if (_artMarkers.indexWhere((m) => m.id == markerId) < 0) {
+        _applyVisibleMarkers(
+          removedCrowdPagerMemberIds: <String>{markerId},
+        );
         if (_kubusMapController.hasPaintedMarker(markerId)) _syncPaintMargin();
         return;
       }
       setState(() {
         _artMarkers.removeWhere((m) => m.id == markerId);
       });
-      _applyVisibleMarkers();
+      _applyVisibleMarkers(
+        removedCrowdPagerMemberIds: <String>{markerId},
+      );
       unawaited(_syncMapMarkers(themeProvider: context.read<ThemeProvider>()));
     } catch (_) {}
   }
@@ -3136,13 +3648,40 @@ class _MapScreenState extends State<MapScreen>
     _mapDataCoordinator.refreshNearMeForLocation(center, force: force);
   }
 
+  /// Tells the visit how far the person stands from [marker]. The work's page
+  /// offers "Confirm visit" only while this is recent.
+  void _reportNearness(ArtMarker marker) {
+    final position = _currentPosition;
+    if (position == null) return;
+    context.read<AttendanceProvider?>()?.updateProximity(
+          markerId: marker.id,
+          lat: position.latitude,
+          lng: position.longitude,
+          distanceMeters: _distanceCalculator.as(
+            LengthUnit.Meter,
+            position,
+            marker.position,
+          ),
+          activationRadiusMeters: marker.activationRadius,
+          requiresProximity: marker.requiresProximity,
+          accuracyMeters: _currentPositionAccuracyMeters,
+          timestampMs: _currentPositionTimestampMs,
+          markerPosition: marker.position,
+        );
+  }
+
+  @visibleForTesting
+  void debugCheckProximityForTest() => _checkProximityNotifications();
+
   void _checkProximityNotifications() {
     if (_currentPosition == null) return;
 
     final currentLatLng = _currentPosition!;
-    final attendanceProvider = context.read<AttendanceProvider>();
 
     for (final marker in _artMarkers) {
+      // Before the notice check: a notice is shown once, nearness stays true.
+      _reportNearness(marker);
+
       // Check if already notified
       if (_notifiedMarkers.contains(marker.id)) continue;
 
@@ -3151,17 +3690,6 @@ class _MapScreenState extends State<MapScreen>
         LengthUnit.Meter,
         currentLatLng,
         marker.position,
-      );
-
-      attendanceProvider.updateProximity(
-        markerId: marker.id,
-        lat: currentLatLng.latitude,
-        lng: currentLatLng.longitude,
-        distanceMeters: distance,
-        activationRadiusMeters: marker.activationRadius,
-        requiresProximity: marker.requiresProximity,
-        accuracyMeters: _currentPositionAccuracyMeters,
-        timestampMs: _currentPositionTimestampMs,
       );
 
       // Notify if within activation radius (proximity-gated markers only).
@@ -3206,6 +3734,13 @@ class _MapScreenState extends State<MapScreen>
     } catch (_) {
       return null;
     }
+  }
+
+  /// The newest answer was for a view the map has left. The camera may already
+  /// stand still, so nothing else would ask for the view now shown.
+  void _askAgainForMovedView() {
+    debugOnAskedAgainForTest?.call();
+    _queueMarkerRefresh(fromGesture: false);
   }
 
   void _queueMarkerRefresh({required bool fromGesture}) {
@@ -3658,38 +4193,87 @@ class _MapScreenState extends State<MapScreen>
     return _createSubjectLoader().refresh(force: force);
   }
 
-  Future<void> _startMarkerCreationFlow({LatLng? position}) async {
+  Future<void> _startMarkerCreationFlow({
+    LatLng? position,
+    PendingActionIntent? resumedIntent,
+    Future<bool> Function()? takeResumedIntent,
+  }) async {
+    if (!AppConfig.markerWritesEnabled) return;
+    final accountStillCurrent = kubusAccountHeld(context);
     final l10n = AppLocalizations.of(context)!;
+    final pendingPosition = position ?? _currentPosition;
+    final validPendingPosition =
+        pendingPosition != null && isValidMapCoordinate(pendingPosition)
+            ? pendingPosition
+            : null;
+    final returnArguments = validPendingPosition == null
+        ? const <String, String>{}
+        : <String, String>{
+            'lat': formatMapCoordinate(validPendingPosition.latitude),
+            'lng': formatMapCoordinate(validPendingPosition.longitude),
+          };
+    final pendingTargetId = validPendingPosition == null
+        ? 'new-marker'
+        : 'new-marker-${returnArguments['lat']}-${returnArguments['lng']}';
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
-      requirements: ProtectedActionRequirements.participant,
+      requirements: ProtectedActionRequirements.markerWriter,
       context,
       actionLabel: l10n.mapAddMapMarkerTooltip.toLowerCase(),
       returnRoute: '/map',
+      actionType: PendingActionType.addMarker,
+      targetType: PendingActionTargetType.marker,
+      targetId: pendingTargetId,
+      targetLabel: l10n.mapAddMapMarkerTooltip,
+      sourceScreen: 'map_add_marker',
+      returnArguments: returnArguments,
     );
-    if (!authenticated || !mounted) return;
+    if (!authenticated || !mounted || !accountStillCurrent()) return;
 
     LatLng? targetPosition = position;
     if (targetPosition == null && _currentPosition == null) {
       await _promptForLocationThenCenter(reason: 'marker_creation');
-      if (!mounted) return;
+      if (!mounted || !accountStillCurrent()) return;
       if (_currentPosition == null) return;
     }
     targetPosition ??= _currentPosition;
     if (targetPosition == null) return;
 
     final refreshed = await _refreshMarkerSubjectData(force: true);
-    if (!mounted) return;
+    if (!mounted || !accountStillCurrent()) return;
     final subjectData = refreshed ?? _snapshotMarkerSubjectData();
-
-    final wallet = context.read<WalletProvider>().currentWalletAddress;
-    if (wallet == null || wallet.isEmpty) {
-      final messenger = ScaffoldMessenger.of(context);
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.mapMarkerCreateWalletRequired)),
-        tone: KubusSnackBarTone.warning,
-      );
+    // Another page came over the map meanwhile: the wallet is not asked over
+    // it. The entry waits and is taken up when the map is seen again.
+    if (resumedIntent != null && !_isRouteVisible) return;
+    final signerReady = await ensureMarkerSignerReady(
+      context,
+      isAccountCurrent: accountStillCurrent,
+      onRetry: resumedIntent == null
+          ? null
+          : () => unawaited(_resumeOpenMapEntry(retry: true)),
+    );
+    if (!signerReady) {
+      if (resumedIntent != null) {
+        if (!mounted || !accountStillCurrent() || !_isRouteVisible) {
+          unawaited(_pendingActionProvider?.discardOpenEntry(resumedIntent) ??
+              Future<void>.value());
+        } else {
+          _rememberRefusedMapEntry(resumedIntent);
+        }
+      }
       return;
     }
+    if (!mounted || !accountStillCurrent()) {
+      if (resumedIntent != null) {
+        unawaited(_pendingActionProvider?.discardOpenEntry(resumedIntent) ??
+            Future<void>.value());
+      }
+      return;
+    }
+    if (resumedIntent != null &&
+        (takeResumedIntent == null || !await takeResumedIntent())) {
+      return;
+    }
+    if (!mounted) return;
 
     final allowedSubjectTypes = <MarkerSubjectType>{
       MarkerSubjectType.misc,
@@ -3719,9 +4303,8 @@ class _MapScreenState extends State<MapScreen>
     if (!_mapUiStateCoordinator.beginCreateMarker()) return;
     _kubusMapController.dismissSelection();
     unawaited(_collapseNearbySheetForSurfaceTransition());
-    final MapMarkerFormResult? result;
     try {
-      result = await MapMarkerDialog.show(
+      final result = await MapMarkerDialog.show(
         context: context,
         subjectData: subjectData,
         onRefreshSubjects: ({bool force = false}) =>
@@ -3735,41 +4318,49 @@ class _MapScreenState extends State<MapScreen>
             .where((marker) => (marker.artworkId ?? '').trim().isNotEmpty)
             .map((marker) => marker.artworkId!.trim())
             .toSet(),
+        beforeSubmit: () => ensureMarkerSignerReady(
+          context,
+          isAccountCurrent: accountStillCurrent,
+        ),
       );
+      if (!mounted || result == null || !accountStillCurrent()) return;
+
+      final success = await _createMarkerAtPosition(
+        targetPosition,
+        result,
+        isAccountCurrent: accountStillCurrent,
+      );
+      if (!mounted || !accountStillCurrent() || success == null) return;
+
+      final messenger = ScaffoldMessenger.of(context);
+      if (success) {
+        messenger.showKubusSnackBar(
+          SnackBar(content: Text(l10n.mapMarkerCreatedToast)),
+          tone: KubusSnackBarTone.success,
+        );
+        await _loadArtMarkers(force: true);
+      } else {
+        messenger.showKubusSnackBar(
+          SnackBar(content: Text(l10n.mapMarkerCreateFailedToast)),
+          tone: KubusSnackBarTone.error,
+        );
+      }
     } finally {
-      // MapMarkerDialog.show completes only after its route has closed. Keep
-      // creation dominant until that point on cancel, success, or failure.
+      // MapMarkerDialog.show is account-bound and completes only after its
+      // route has closed. Keep creation dominant through the write result.
       if (mounted) {
         _mapUiStateCoordinator.closeSurface(MapContextSurface.createMarker);
       }
     }
-
-    if (!mounted || result == null) return;
-
-    final success = await _createMarkerAtPosition(targetPosition, result);
-
-    if (!mounted) return;
-
-    if (success) {
-      final messenger = ScaffoldMessenger.of(context);
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.mapMarkerCreatedToast)),
-        tone: KubusSnackBarTone.success,
-      );
-      await _loadArtMarkers(force: true);
-    } else {
-      final messenger = ScaffoldMessenger.of(context);
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.mapMarkerCreateFailedToast)),
-        tone: KubusSnackBarTone.error,
-      );
-    }
   }
 
-  Future<bool> _createMarkerAtPosition(
+  Future<bool?> _createMarkerAtPosition(
     LatLng position,
-    MapMarkerFormResult form,
-  ) async {
+    MapMarkerFormResult form, {
+    required bool Function() isAccountCurrent,
+  }) async {
+    if (!mounted || !isAccountCurrent()) return null;
+
     final l10n = AppLocalizations.of(context)!;
     final exhibitionsProvider = context.read<ExhibitionsProvider>();
     final artworkProvider = context.read<ArtworkProvider>();
@@ -3787,7 +4378,9 @@ class _MapScreenState extends State<MapScreen>
       linkExhibitionMarkers: exhibitionsProvider.linkExhibitionMarkers,
       linkExhibitionArtworks: exhibitionsProvider.linkExhibitionArtworks,
       snapToVisibleGrid: tileProviders?.snapToVisibleGrid,
+      isAccountCurrent: isAccountCurrent,
     );
+    if (!isAccountCurrent()) return null;
     final marker = outcome.marker;
     if (marker == null) {
       final error = outcome.error;
@@ -3804,7 +4397,7 @@ class _MapScreenState extends State<MapScreen>
       return false;
     }
 
-    if (!mounted) return false;
+    if (!mounted || !isAccountCurrent()) return null;
     setState(() {
       _artMarkers.add(marker);
     });
@@ -3871,6 +4464,10 @@ class _MapScreenState extends State<MapScreen>
       _hasLiveLocationFix = false;
       navigation!.beginLocationRequest(lease: lease);
     }
+    if (promptForPermission && mounted) {
+      _locationFailure = null;
+      _publishMarkerRead();
+    }
     final result = await _walkingLocationApi.acquireLiveFix(
       requestPermission: promptForPermission,
     );
@@ -3884,15 +4481,9 @@ class _MapScreenState extends State<MapScreen>
           lease: lease,
         );
       }
-      if (promptForPermission &&
-          _filterState.scope == KubusMapScope.nearMe &&
-          mounted) {
-        setState(() {
-          _filterState = _filterState.withScope(KubusMapScope.currentViewport);
-          _loadedViewportBounds = null;
-          _loadedViewportZoomBucket = null;
-        });
-        unawaited(_loadMarkersForCurrentView(force: true));
+      if (mounted) {
+        _locationFailure = result.status;
+        _publishMarkerRead();
       }
       return result;
     }
@@ -4040,6 +4631,17 @@ class _MapScreenState extends State<MapScreen>
     }
   }
 
+  /// What of [marker] stands above its point as it is drawn now.
+  MapMarkerExtent _markerExtent(ArtMarker marker) {
+    final flags = marker.programmeFlags;
+    return MapMarkerExtent.forMarker(
+      scale: MapMarkerStyleConfig.symbolScale(_lastZoom,
+          institution: marker.type == ArtMarkerType.institution,
+          pitched: _renderCoordinator.cubeLayerVisible),
+      flagged: flags.hasExhibition || flags.hasEvent,
+    );
+  }
+
   double _desiredPitch() {
     if (!_isometricViewEnabled) return 0.0;
     return MapViewModePrefs.initialPitch;
@@ -4091,6 +4693,7 @@ class _MapScreenState extends State<MapScreen>
     _kubusMapController.resetMarkerOverlayComposition();
     _scheduledChromeMeasurementRevision = null;
     _latestMarkerCardRect = null;
+    _gangTipCardLayout.value = null;
     final visible = MapMarkerChromeOcclusionPlan.visible(revision: 0);
     if (_markerChromeOcclusionNotifier.value != visible) {
       _markerChromeOcclusionNotifier.value = visible;
@@ -4170,6 +4773,19 @@ class _MapScreenState extends State<MapScreen>
       resolvedLayout.anchorPreference.name,
     ].join(':');
     _publishMarkerChromeOcclusion(paintedCardRect);
+    // Chrome that the card has put away leaves its room to the tip.
+    final hidden = _markerChromeOcclusionNotifier.value;
+    _gangTipCardLayout.value = GangTipOverlayCardLayout(
+      selectionToken: selection.selectionToken,
+      // The card's lifted cover is part of the card.
+      rect: paintedCardRect,
+      blockedRects: <Rect?>[
+        if (!hidden.searchOccluded) _rectInMapViewport(_searchSurfaceKey),
+        if (!hidden.discoveryOccluded) _rectInMapViewport(_discoveryCardKey),
+        if (!hidden.controlsOccluded) _rectInMapViewport(_primaryControlsKey),
+        if (!hidden.nearbyOccluded) _rectInMapViewport(_nearbyPeekKey),
+      ].nonNulls.toList(growable: false),
+    );
     final media = resolvedLayout.mediaQuery;
     final cameraMotion = KubusMapMotion.fromMediaQuery(
       animationTheme: context.animationTheme,
@@ -4365,9 +4981,15 @@ class _MapScreenState extends State<MapScreen>
       _currentPositionTimestampMs = timestampMs;
       if (isLiveFix) _hasLiveLocationFix = true;
     });
+    _locationFailure = null;
+    _publishMarkerRead();
     unawaited(_syncUserLocation());
     if (isLiveFix) {
-      _mapDataCoordinator.refreshNearMeForLocation(position);
+      final selected = _kubusMapController.selectedMarkerData;
+      if (selected != null) _reportNearness(selected);
+      // Records of another view are replaced now, however near it was read.
+      _mapDataCoordinator.refreshNearMeForLocation(position,
+          force: _viewListStale);
     }
     final walkingNavigation = _walkingNavigationProvider;
     if (isLiveFix && walkingNavigation != null && walkingNavigation.isVisible) {
@@ -4446,11 +5068,11 @@ class _MapScreenState extends State<MapScreen>
       artworks,
       basePosition: _currentPosition,
     );
-    final discoveryProgress = filteredArtworks.isEmpty
+    final nearArtworks = _nearArtworks(filteredArtworks);
+    final discoveryProgress = nearArtworks.isEmpty
         ? null
-        : filteredArtworks.where((artwork) => artwork.isDiscovered).length /
-            filteredArtworks.length;
-    final isLoadingArtworks = artworkProvider.isLoading('load_artworks');
+        : nearArtworks.where((artwork) => artwork.isDiscovered).length /
+            nearArtworks.length;
     final l10n = AppLocalizations.of(context)!;
     final tutorialBindings = _buildMapTutorialStepBindings(l10n);
     _scheduleMapTutorialConfigure(reason: 'build', bindings: tutorialBindings);
@@ -4520,6 +5142,7 @@ class _MapScreenState extends State<MapScreen>
                               ),
                       ),
                     ),
+                    if (kIsWeb) const Positioned.fill(child: MapHolidaySnow()),
                     if (_mapViewMounted &&
                         ui.contextSurface == MapContextSurface.none)
                       Positioned.fill(
@@ -4554,52 +5177,9 @@ class _MapScreenState extends State<MapScreen>
                           },
                         ),
                       ),
-                    if (!_isWalkingFocusedMode &&
-                        isMapWorld(_lastZoom) &&
-                        ui.contextSurface == MapContextSurface.none)
-                      Positioned(
-                          left: 21,
-                          right: 15,
-                          bottom: KubusIslandMetrics.slot(context),
-                          child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                  maxHeight: math.max(
-                                      48,
-                                      constraints.maxHeight -
-                                          KubusIslandMetrics.slot(context) -
-                                          media.padding.top -
-                                          150)),
-                              child: MapWorldPanel(
-                                  focus: mapWorldShortcut(
-                                      _kubusMapController, markerOverview),
-                                  showNote: _kubusMapController.reduceMotion,
-                                  tools: MapWorldTools(
-                                      controller: _kubusMapController,
-                                      locate: () =>
-                                          unawaited(_handleCenterOnMeTap()),
-                                      create: () => unawaited(
-                                          _handleCurrentLocationTap()),
-                                      filters: () => _openTemporarySurface(
-                                          MapContextSurface.filters),
-                                      more: () => showWorldActions(context,
-                                          tilted: _isometricViewEnabled,
-                                          toggle: AppConfig.isFeatureEnabled(
-                                                  'mapIsometricView')
-                                              ? () => _setIsometricViewEnabled(
-                                                  !_isometricViewEnabled)
-                                              : null)),
-                                  nearby: () {
-                                    _openTemporarySurface(
-                                        MapContextSurface.nearby,
-                                        collapseNearby: false);
-                                    WidgetsBinding.instance
-                                        .addPostFrameCallback((_) {
-                                      if (mounted) {
-                                        unawaited(_moveNearbySheet(.542));
-                                      }
-                                    });
-                                  })))
-                    else if (ui.contextSurface == MapContextSurface.none ||
+                    // One layout at every zoom: the globe has the same
+                    // controls, search row and Nearby as the city.
+                    if (ui.contextSurface == MapContextSurface.none ||
                         ui.contextSurface == MapContextSurface.nearby ||
                         ui.contextSurface == MapContextSurface.markerPreview)
                       _buildPrimaryControls(
@@ -4612,8 +5192,7 @@ class _MapScreenState extends State<MapScreen>
                     // suppressed so only the map, the route, the instruction
                     // panel, and the exit affordance remain.
                     if (!_isWalkingFocusedMode &&
-                        ((ui.contextSurface == MapContextSurface.none &&
-                                !isMapWorld(_lastZoom)) ||
+                        (ui.contextSurface == MapContextSurface.none ||
                             ui.contextSurface == MapContextSurface.nearby ||
                             ui.contextSurface ==
                                 MapContextSurface.markerPreview))
@@ -4621,7 +5200,6 @@ class _MapScreenState extends State<MapScreen>
                         theme,
                         filteredArtworks,
                         discoveryProgress,
-                        isLoadingArtworks,
                         reservedBottom: reservedBottom,
                       ),
                     if (!_isWalkingFocusedMode)
@@ -4671,7 +5249,12 @@ class _MapScreenState extends State<MapScreen>
       // On web the map is implemented via MapLibre GL JS (a platform view).
       // Avoid painting a full-screen opaque background behind it so it remains
       // visible regardless of composition order.
-      body: kIsWeb ? stack : AnimatedGradientBackground(child: stack),
+      body: kIsWeb
+          ? stack
+          : ColoredBox(
+              color: ArtMapView.loadingGround(
+                  isDarkMode: Theme.of(context).brightness == Brightness.dark),
+              child: stack),
     );
   }
 
@@ -4695,8 +5278,12 @@ class _MapScreenState extends State<MapScreen>
             ? _currentPosition!
             : _cameraCenter,
         initialZoom: _lastZoom,
+        // A view that is made again (after a 3D stage) opens as it was left.
+        initialTilt: _lastPitch,
+        initialBearing: _lastBearing,
         minZoom: 3.0,
-        maxZoom: 24.0,
+        maxZoom: MapSpatialFraming.maxZoom,
+        zoomLimits: _kubusMapController.zoomLimits,
         isDarkMode: isDark,
         styleAsset: styleAsset,
         rotateGesturesEnabled: !disableGesturesForOverlays,
@@ -4772,25 +5359,20 @@ class _MapScreenState extends State<MapScreen>
 
   Future<void> _applyIsometricCamera({
     required bool enabled,
-    bool adjustZoomForScale = false,
   }) async {
     final cameraMotion = KubusMapMotion.fromMediaQuery(
       animationTheme: context.animationTheme,
       mediaQuery: MediaQuery.of(context),
     ).clusterExpand;
-    final nextZoom = await _mapCameraController.applyIsometricCamera(
+    await _mapCameraController.applyIsometricCamera(
       enabled: enabled,
       center: _cameraCenter,
       zoom: _lastZoom,
       bearing: _lastBearing,
-      adjustZoomForScale: adjustZoomForScale,
       duration: cameraMotion.duration,
       queueIfNotReady: false,
     );
 
-    if (adjustZoomForScale) {
-      _lastZoom = nextZoom;
-    }
     _lastPitch = enabled ? MapViewModePrefs.initialPitch : 0.0;
     if (enabled && _lastBearing.abs() < 1.0) {
       _lastBearing = MapViewModePrefs.initialBearing;
@@ -4987,6 +5569,69 @@ class _MapScreenState extends State<MapScreen>
 
   @visibleForTesting
   void debugHandleCameraIdleForTest() => _handleCameraIdle();
+
+  @visibleForTesting
+  String? get debugSelectedMarkerIdForTest =>
+      _kubusMapController.selectedMarkerId;
+
+  /// Opens a one-step tour, as the first visit does. For tests.
+  @visibleForTesting
+  Future<void> debugOpenTutorialForTest() {
+    _mapTutorialCoordinator.configure(bindings: const <MapTutorialStepBinding>[
+      MapTutorialStepBinding(
+          id: 'test', step: TutorialStepDefinition(title: '', body: '')),
+    ]);
+    return _mapTutorialCoordinator.maybeStart();
+  }
+
+  @visibleForTesting
+  bool get debugTutorialShownForTest =>
+      _mapUiStateCoordinator.value.tutorial.show;
+
+  /// Selects a marker as a tap would. For tests.
+  @visibleForTesting
+  void debugSelectMarkerForTest(ArtMarker marker) => _handleMarkerTap(marker);
+
+  @visibleForTesting
+  void debugSelectMarkerStackForTest(List<ArtMarker> markers) {
+    if (markers.isEmpty) return;
+    _handleMarkerTap(markers.first, stackedMarkers: markers);
+  }
+
+  @visibleForTesting
+  void debugSelectCrowdPagerForTest(List<ArtMarker> markers) {
+    if (markers.isEmpty) return;
+    _kubusMapController.selectMarker(
+      markers.first,
+      stackedMarkers: markers,
+      preserveStackOnMarkerRefresh: true,
+    );
+  }
+
+  @visibleForTesting
+  void debugDeleteMarkerForTest(String markerId) =>
+      _handleMarkerDeleted(markerId);
+
+  /// Shows the state a marker read leaves behind. For tests.
+  @visibleForTesting
+  void debugSetMarkerReadForTest({bool loading = false, bool failed = false}) =>
+      setState(() {
+        _isLoadingMarkers = loading;
+        _filterLoading = loading;
+        _filterRequestFailed = failed;
+        _hasReadMarkers = !loading && !failed;
+        _publishMarkerRead();
+      });
+
+  @visibleForTesting
+  bool get debugFilterRequestFailedForTest => _filterRequestFailed;
+
+  @visibleForTesting
+  bool get debugHasReadMarkersForTest => _hasReadMarkers;
+
+  @visibleForTesting
+  List<String> get debugLoadedMarkerIdsForTest =>
+      [for (final marker in _artMarkers) marker.id];
 
   @visibleForTesting
   void debugHandleLifecycleForTest(AppLifecycleState state) =>
@@ -5248,8 +5893,11 @@ class _MapScreenState extends State<MapScreen>
               ? KubusIslandMetrics.contentClearance(context)
               : MediaQuery.viewPaddingOf(context).bottom + 21,
           child: ConstrainedBox(
+            // A route leaves the map to be walked by; without one the panel
+            // is the whole message and takes what it needs.
             constraints: BoxConstraints(
-                maxHeight: math.min(navigation.hasActiveRoute ? 240.0 : 342.0,
+                maxHeight: math.min(
+                    navigation.hasActiveRoute ? 240.0 : double.infinity,
                     MediaQuery.sizeOf(context).height * .48)),
             child: KubusWalkingNavigationPanel(
               navigation: navigation,
@@ -5421,6 +6069,30 @@ class _MapScreenState extends State<MapScreen>
   Future<void> _syncMapMarkers({required ThemeProvider themeProvider}) =>
       _markerSyncEngine.syncMarkers(themeProvider: themeProvider);
 
+  final MapVenueFacts _venueFacts = MapVenueFacts();
+
+  void _onVenueLoaded() {
+    if (mounted) setState(() {});
+  }
+
+  String? _venueFactTextForMarker(ArtMarker marker) =>
+      _venueFacts.factText(context, marker, onLoaded: _onVenueLoaded);
+
+  Widget _buildSelectedGangTip(ArtMarker marker, int selectionToken) =>
+      _venueFacts.tip(
+        presence: _markerSyncEngine.gangPresence,
+        marker: marker,
+        selectionToken: selectionToken,
+        onLoaded: _onVenueLoaded,
+        buildingHeight: () => MapMarkerStyleConfig.symbolSquareWidthPx(
+          _lastZoom,
+          institution: true,
+          pitched: _renderCoordinator.cubeLayerVisible,
+        ),
+        anchor: _selectedMarkerAnchorNotifier,
+        cardLayout: _gangTipCardLayout,
+      );
+
   Widget _buildMarkerOverlay(
     ThemeProvider themeProvider,
     MapMarkerSelectionState selection,
@@ -5450,15 +6122,22 @@ class _MapScreenState extends State<MapScreen>
       anchorListenable: _selectedMarkerAnchorNotifier,
       contentKey: animationKey,
       onDismiss: _dismissSelectedMarker,
-      underlay: marker != null && mapMotion.markerSelect.allowsSpatialTransform
-          ? MarkerSelectionDetail(
-              marker: _markerSyncEngine.modelRecord(marker),
-              pitched: () => _renderCoordinator.cubeLayerVisible,
-              anchor: _selectedMarkerAnchorNotifier,
-              color: _resolveArtMarkerColor(marker, themeProvider),
-              zoom: () => _lastZoom,
-            )
-          : null,
+      underlay: marker == null
+          ? null
+          : Stack(
+              fit: StackFit.expand,
+              children: [
+                if (mapMotion.markerSelect.allowsSpatialTransform)
+                  MarkerSelectionDetail(
+                    marker: _markerSyncEngine.modelRecord(marker),
+                    pitched: () => _renderCoordinator.cubeLayerVisible,
+                    anchor: _selectedMarkerAnchorNotifier,
+                    color: _resolveArtMarkerColor(marker, themeProvider),
+                    zoom: () => _lastZoom,
+                  ),
+                _buildSelectedGangTip(marker, selection.selectionToken),
+              ],
+            ),
       // Do not block map gestures with a full-screen backdrop; it feels like
       // the map "freezes" on marker tap. The card itself uses MapOverlayBlocker.
       blockMapGestures: false,
@@ -5466,6 +6145,7 @@ class _MapScreenState extends State<MapScreen>
       placementStrategy:
           overlay_wrapper.KubusMarkerOverlayPlacementStrategy.anchored,
       anchorPreference: MapMarkerOverlayAnchorPreference.phone,
+      markerExtent: marker == null ? null : () => _markerExtent(marker),
       widthResolver: (constraints, mediaQuery) {
         return MapOverlaySizing.resolveMarkerOverlayCardLayout(
           constraints: constraints,
@@ -5538,6 +6218,7 @@ class _MapScreenState extends State<MapScreen>
             marker: selectedMarker,
             distance: _distanceCalculator,
           ),
+          venueFactText: _venueFactTextForMarker(selectedMarker),
           canPresentExhibition:
               KubusMarkerOverlayHelpers.canPresentExhibitionForMarker(
             marker: selectedMarker,
@@ -5687,17 +6368,21 @@ class _MapScreenState extends State<MapScreen>
         baseColor: pageBaseColor,
         canPresentExhibition: canPresentExhibition,
         distanceText: pageDistanceText,
+        venueFactText: _venueFactTextForMarker(pageMarker),
         onClose: _dismissSelectedMarker,
         onOpenDetails: openDetails,
-        nearbyCount: nearbyResults(
-          artworks: _filterArtworks(context.read<ArtworkProvider>().artworks,
-              basePosition: _currentPosition),
-          markers: _artMarkers,
-          programmeVenues: _programmeVenues,
+        nearbyCount: nearbyOthersCount(
+          selected: pageMarker,
+          artworks: _nearArtworks(_filterArtworks(
+              context.read<ArtworkProvider>().artworks,
+              basePosition: _currentPosition)),
+          allArtworks: context.read<ArtworkProvider>().artworks,
+          markers: _nearMarkers,
+          programmeVenues: _nearVenues,
           filterState: _filterState,
           searchQuery: _mapSearchController.state.query,
           basePosition: _currentPosition ?? _cameraCenter,
-        ).count,
+        ),
         onNearby: () {
           _mapUiStateCoordinator.clearSuspendedSurface();
           _nearbySheetExtentBeforeMarker = 0.542;
@@ -5745,17 +6430,68 @@ class _MapScreenState extends State<MapScreen>
     return KubusMarkerOverlayHelpers.canOpenStreetArtClaims(marker);
   }
 
-  Future<void> _openStreetArtClaimsDialog(ArtMarker marker) async {
+  Future<void> _openStreetArtClaimsDialog(
+    ArtMarker marker, {
+    PendingActionIntent? resumedIntent,
+    Future<bool> Function()? takeResumedIntent,
+  }) async {
     if (!_canOpenStreetArtClaims(marker)) return;
 
+    final accountStillCurrent = kubusAccountHeld(context);
     final l10n = AppLocalizations.of(context)!;
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
-      requirements: ProtectedActionRequirements.participant,
+      requirements: ProtectedActionRequirements.markerWriter,
       context,
       actionLabel: l10n.mapMarkerClaimButton.toLowerCase(),
       returnRoute: '/map',
+      actionType: PendingActionType.claimMarker,
+      targetType: PendingActionTargetType.marker,
+      targetId: marker.id,
+      markerId: marker.id,
+      targetLabel: marker.name,
+      sourceScreen: 'map_marker_claim',
     );
-    if (!authenticated || !mounted) return;
+    if (!authenticated || !mounted || !accountStillCurrent()) {
+      if (resumedIntent != null &&
+          (!mounted || !accountStillCurrent() || !_isRouteVisible)) {
+        unawaited(_pendingActionProvider?.discardOpenEntry(resumedIntent) ??
+            Future<void>.value());
+      }
+      return;
+    }
+    // Another page came over the map meanwhile: the wallet is not asked over
+    // it. The entry waits and is taken up when the map is seen again.
+    if (resumedIntent != null && !_isRouteVisible) return;
+    final signerReady = await ensureMarkerSignerReady(
+      context,
+      isAccountCurrent: accountStillCurrent,
+      onRetry: resumedIntent == null
+          ? null
+          : () => unawaited(_resumeOpenMapEntry(retry: true)),
+    );
+    if (!signerReady) {
+      if (resumedIntent != null) {
+        if (!mounted || !accountStillCurrent() || !_isRouteVisible) {
+          unawaited(_pendingActionProvider?.discardOpenEntry(resumedIntent) ??
+              Future<void>.value());
+        } else {
+          _rememberRefusedMapEntry(resumedIntent);
+        }
+      }
+      return;
+    }
+    if (!mounted || !accountStillCurrent()) {
+      if (resumedIntent != null) {
+        unawaited(_pendingActionProvider?.discardOpenEntry(resumedIntent) ??
+            Future<void>.value());
+      }
+      return;
+    }
+    if (resumedIntent != null &&
+        (takeResumedIntent == null || !await takeResumedIntent())) {
+      return;
+    }
+    if (!mounted) return;
 
     await StreetArtClaimsDialog.show(
       context: context,
@@ -5861,8 +6597,7 @@ class _MapScreenState extends State<MapScreen>
     final showDiscovery =
         hasDiscovery && mapContextAllowsDiscoveryChrome(activeSurface);
 
-    final top =
-        MediaQuery.paddingOf(context).top + (isMapWorld(_lastZoom) ? 21 : 24);
+    final top = MediaQuery.paddingOf(context).top + 24;
     final sheetTop = top + MapSearchRow.height(context) + 24;
     final filters = activeSurface == MapContextSurface.filters;
     final results = activeSurface == MapContextSurface.searchResults;
@@ -5908,9 +6643,9 @@ class _MapScreenState extends State<MapScreen>
                       }))
         else if (activeSurface == MapContextSurface.none || showDiscovery)
           Positioned(
-              top: isMapWorld(_lastZoom) ? sheetTop - 21 : sheetTop,
+              top: sheetTop,
               left: 21,
-              right: isMapWorld(_lastZoom) ? 21 : 82,
+              right: 82,
               child: ConstrainedBox(
                   key: _searchExtraContentKey,
                   constraints: BoxConstraints(
@@ -5925,7 +6660,6 @@ class _MapScreenState extends State<MapScreen>
                               if (_notice case final notice?)
                                 _buildNotice(notice),
                               KubusMapConstraintStripBinding(
-                                  world: isMapWorld(_lastZoom),
                                   searchController: _mapSearchController,
                                   filters: _filterState,
                                   hasLocation: _currentPosition != null,
@@ -5958,6 +6692,7 @@ class _MapScreenState extends State<MapScreen>
         );
     final presentation = resolveMarkerOverlayPresentation(
       marker: marker,
+      locale: Localizations.localeOf(context).toLanguageTag(),
       artwork: artwork,
       event: resolvedEvent,
       exhibition: hydratedExhibition,
@@ -6054,15 +6789,20 @@ class _MapScreenState extends State<MapScreen>
     }
 
     if (!_isCurrentMarkerOpenRequest(marker, requestId)) return;
-    await InstitutionNavigation.open(
-      context,
-      institutionId: institutionId,
-      profileTargetId: profileTargetId,
-      data: marker.metadata,
-      title: marker.subjectTitle?.trim().isNotEmpty == true
-          ? marker.subjectTitle!.trim()
-          : marker.name,
-    );
+    Future<void> openInstitution() => InstitutionNavigation.open(
+          context,
+          institutionId: institutionId,
+          profileTargetId: profileTargetId,
+          data: marker.metadata,
+          title: marker.subjectTitle?.trim().isNotEmpty == true
+              ? marker.subjectTitle!.trim()
+              : marker.name,
+        );
+    if (profileTargetId == null) {
+      await _openMarkerWithArrival(marker, openInstitution);
+    } else {
+      await openInstitution();
+    }
   }
 
   Future<void> _openExhibitionFromMarker(
@@ -6138,15 +6878,17 @@ class _MapScreenState extends State<MapScreen>
       return;
     }
 
-    navigator.push(
-      MaterialPageRoute(
-        builder: (_) => ExhibitionDetailScreen(
-          exhibitionId: resolved.id,
-          attendanceMarkerId: marker.id,
-          initialExhibition: fetched,
+    await _openMarkerWithArrival(marker, () async {
+      await navigator.push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => ExhibitionDetailScreen(
+            exhibitionId: resolved.id,
+            attendanceMarkerId: marker.id,
+            initialExhibition: fetched,
+          ),
         ),
-      ),
-    );
+      );
+    });
   }
 
   Future<void> _openMarkerDetail(
@@ -6177,12 +6919,44 @@ class _MapScreenState extends State<MapScreen>
 
     final artworkToOpen = resolvedArtwork;
     if (!mounted) return;
-    await openArtwork(
-      context,
-      artworkToOpen.id,
-      source: 'map_marker',
-      attendanceMarkerId: marker.id,
+    await _openMarkerWithArrival(
+      marker,
+      () => openArtwork(
+        context,
+        artworkToOpen.id,
+        source: 'map_marker',
+        attendanceMarkerId: marker.id,
+      ),
     );
+  }
+
+  Future<void> _openMarkerWithArrival(
+    ArtMarker marker,
+    FutureOr<void> Function() openDestination,
+  ) =>
+      KubusArrival.open(
+        context: context,
+        origin: _markerArrivalOrigin(),
+        drawing: _markerArrivalDrawing(marker),
+        openDestination: openDestination,
+      );
+
+  Rect? _markerArrivalOrigin() {
+    final anchor = _selectedMarkerAnchorNotifier.value;
+    final mapContext = _mapViewKey.currentContext;
+    final renderObject = mapContext?.findRenderObject();
+    if (anchor == null || renderObject is! RenderBox || !renderObject.hasSize) {
+      return null;
+    }
+    final pin = renderObject.localToGlobal(anchor);
+    return Rect.fromLTWH(pin.dx - 28, pin.dy - 56, 56, 56);
+  }
+
+  Widget? _markerArrivalDrawing(ArtMarker marker) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final sheet = MarkerModelSheet.cached(dark);
+    if (sheet == null) return null;
+    return sheet.drawing(MarkerModel.forMarker(marker).image(selected: true));
   }
 
   /// Opens the shared generic marker-detail surface.
@@ -6269,7 +7043,6 @@ class _MapScreenState extends State<MapScreen>
     return MapSearchRow(
         controller: _mapSearchController,
         focus: _mapSearchFocusNode,
-        desktop: isMapWorld(_lastZoom),
         filters: _filterState.activeFilterCount,
         filterKey: _tutorialFilterButtonKey,
         open: active,
@@ -6472,16 +7245,19 @@ class _MapScreenState extends State<MapScreen>
       child: KubusOffsetBlock(
           child: SingleChildScrollView(
               primary: false,
-              child: KubusMapFilterContent(
-                  state: _filterState,
-                  onChanged: _handleFilterStateChanged,
-                  resultCount: _computeVisibleMarkers().length,
-                  loading: _filterLoading,
-                  onRetry: _filterRequestFailed && !_filterLoading
-                      ? () => unawaited(_loadMarkersForCurrentView(force: true))
-                      : null,
-                  onShow: () =>
-                      _closeTemporarySurface(MapContextSurface.filters)))));
+              child: ValueListenableBuilder<MapMarkerRead>(
+                  valueListenable: _markerRead,
+                  builder: (context, _, __) => KubusMapFilterContent(
+                      state: _filterState,
+                      onChanged: _handleFilterStateChanged,
+                      resultCount: _saidResultCount,
+                      loading: _filterLoading,
+                      onRetry: _filterRequestFailed && !_filterLoading
+                          ? () =>
+                              unawaited(_loadMarkersForCurrentView(force: true))
+                          : null,
+                      onShow: () => _closeTemporarySurface(
+                          MapContextSurface.filters))))));
 
   /// Re-measures the Discovery Path card's platform backdrop region across its
   /// open/close size animation so the web DOM blur tracks the card instead of
@@ -6503,7 +7279,6 @@ class _MapScreenState extends State<MapScreen>
   Widget _buildDiscoveryCard(ThemeData theme, TaskProvider? taskProvider) {
     if (taskProvider == null) return const SizedBox.shrink();
     final activeProgress = taskProvider.getActiveTaskProgress();
-    final scheme = theme.colorScheme;
     final overall = taskProvider.getOverallProgress();
     return KubusMapDiscoveryCardHelpers.build(
       activeProgress: activeProgress,
@@ -6524,13 +7299,8 @@ class _MapScreenState extends State<MapScreen>
         _scheduleDiscoveryBackdropSync();
       },
       buildTaskRow: _buildTaskProgressRow,
-      titleStyle: KubusTypography.textTheme.titleSmall?.copyWith(
-        fontWeight: FontWeight.w700,
-        color: scheme.onSurface,
-      ),
-      percentStyle: KubusTextStyles.sectionSubtitle.copyWith(
-        color: scheme.onSurfaceVariant,
-      ),
+      titleStyle: KubusFamilyType.of(context).smallStrong,
+      percentStyle: KubusFamilyType.of(context).small,
       glassPadding: _mapUiStateCoordinator.value.contextSurface ==
               MapContextSurface.discovery
           ? const EdgeInsets.all(KubusSpacing.md)
@@ -6538,7 +7308,6 @@ class _MapScreenState extends State<MapScreen>
               horizontal: KubusSpacing.md,
               vertical: KubusSpacing.xs,
             ),
-      expandButtonSize: KubusHeaderMetrics.actionHitArea,
       badgeGap: KubusSpacing.sm + KubusSpacing.xxs,
       tasksTopGap: KubusSpacing.sm + KubusSpacing.xxs,
       compactWhenCollapsed: true,
@@ -6578,7 +7347,8 @@ class _MapScreenState extends State<MapScreen>
                           child: SingleChildScrollView(
                               clipBehavior: Clip.none,
                               child: KubusMapPrimaryControls(
-                                showCreate: !route,
+                                showCreate:
+                                    !route && AppConfig.markerWritesEnabled,
                                 showZoomControls: !route,
                                 controller: _kubusMapController,
                                 layout: KubusMapPrimaryControlsLayout
@@ -6664,6 +7434,8 @@ class _MapScreenState extends State<MapScreen>
           : _nearbySheetExtentNotifier.value;
       final wasCollapsed = previousExtent <= previousMinimum + 0.0001;
       _nearbySheetMinExtent = bounds.minExtent;
+      _nearbySheetMinHeight = bounds.minExtent *
+          math.max(0.0, latestViewport.height - reservedBottom);
       _nearbySheetSnapSizes = bounds.snapSizes;
       _safeSetState(() {});
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -6686,15 +7458,10 @@ class _MapScreenState extends State<MapScreen>
   Widget _buildBottomSheet(
     ThemeData theme,
     List<Artwork> artworks,
-    double? discoveryProgress,
-    bool isLoading, {
+    double? discoveryProgress, {
     required double reservedBottom,
   }) {
     final sheet = Align(
-      // Keeps this subtree's element across context-surface transitions so the
-      // sheet is never re-inflated underneath _sheetController. See
-      // [_nearbySheetKey].
-      key: _nearbySheetKey,
       alignment: Alignment.bottomCenter,
       child: Padding(
         // Nearby remains a peek above the persistent mobile navigation rather
@@ -6719,47 +7486,71 @@ class _MapScreenState extends State<MapScreen>
               return _buildPassiveMapChrome(
                 measurementKey: _nearbyPeekKey,
                 isOccluded: (plan) => plan.nearbyOccluded,
-                child: KubusNearbyArtPanel(
-                  controller: _nearbyArtController,
-                  layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
-                  artworks: artworks,
-                  markers: _artMarkers,
-                  programmeVenues: _programmeVenues,
-                  filterState: _filterState,
-                  searchQuery: _mapSearchController.state.query,
-                  basePosition: base,
-                  isLoading: isLoading,
-                  viewportScope:
-                      _filterState.scope == KubusMapScope.currentViewport,
-                  radiusKm: _effectiveMarkerRadiusKm,
-                  titleKey: _tutorialNearbyTitleKey,
-                  headerMeasurementKey: _nearbySheetHeaderKey,
-                  discoveryProgress: discoveryProgress,
-                  onRadiusTap: _openMarkerRadiusDialog,
-                  onExpand: () {
-                    if (!_sheetController.isAttached) return;
-                    if (_sheetController.size >
-                        _nearbySheetBlockingOnThreshold) {
-                      _closeTemporarySurface(MapContextSurface.nearby);
-                      unawaited(_collapseNearbySheetForSurfaceTransition());
-                      return;
-                    }
-                    _openTemporarySurface(
-                      MapContextSurface.nearby,
-                      collapseNearby: false,
-                    );
-                    unawaited(_moveNearbySheet(0.542));
-                  },
-                  scrollController: scrollController,
-                  onInteractingChanged: _setSheetInteracting,
-                ),
+                child: ValueListenableBuilder<MapMarkerRead>(
+                    valueListenable: _markerRead,
+                    builder: (context, markerRead, _) => KubusNearbyArtPanel(
+                          controller: _nearbyArtController,
+                          layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
+                          artworks: _nearArtworks(artworks),
+                          allArtworks: context.read<ArtworkProvider>().artworks,
+                          markers: _nearMarkers,
+                          programmeVenues: _nearVenues,
+                          filterState: _filterState,
+                          searchQuery: _mapSearchController.state.query,
+                          basePosition: base,
+                          markerRead: markerRead,
+                          location: _locationProblem,
+                          onRetry: () => unawaited(_retryNearby()),
+                          viewportScope: _filterState.scope ==
+                              KubusMapScope.currentViewport,
+                          radiusKm: _effectiveMarkerRadiusKm,
+                          titleKey: _tutorialNearbyTitleKey,
+                          headerMeasurementKey: _nearbySheetHeaderKey,
+                          collapsedHeight: _nearbySheetMinHeight,
+                          discoveryProgress: discoveryProgress,
+                          onRadiusTap: _openMarkerRadiusDialog,
+                          onExpand: () {
+                            if (!_sheetController.isAttached) return;
+                            if (_sheetController.size >
+                                _nearbySheetBlockingOnThreshold) {
+                              _closeTemporarySurface(MapContextSurface.nearby);
+                              unawaited(
+                                  _collapseNearbySheetForSurfaceTransition());
+                              return;
+                            }
+                            _openTemporarySurface(
+                              MapContextSurface.nearby,
+                              collapseNearby: false,
+                            );
+                            unawaited(_moveNearbySheet(0.542));
+                          },
+                          scrollController: scrollController,
+                          onInteractingChanged: _setSheetInteracting,
+                        )),
               );
             },
           ),
         ),
       ),
     );
-    return sheet;
+    return NotificationListener<SizeChangedLayoutNotification>(
+      // Keeps this subtree's element across context-surface transitions so the
+      // sheet is never re-inflated underneath _sheetController. The key belongs
+      // on the outermost widget, the one the Stack holds. See
+      // [_nearbySheetKey].
+      key: _nearbySheetKey,
+      onNotification: (_) {
+        final viewportSize = _pendingNearbyViewportSize;
+        if (viewportSize != null) {
+          _scheduleNearbySheetGeometryMeasurement(
+            viewportSize: viewportSize,
+            reservedBottom: _pendingNearbyReservedBottom,
+          );
+        }
+        return false;
+      },
+      child: sheet,
+    );
   }
 
   String _markerQueryFiltersKey() {
@@ -6775,17 +7566,28 @@ class _MapScreenState extends State<MapScreen>
   /// clusters built from the filtered set).
   void _syncPaintMargin() {
     if (!mounted || !_pollingEnabled) return;
-    if (_kubusMapController
-        .updatePaintMargin(_computeVisibleMarkers(forPaint: true))) {
+    if (_kubusMapController.updatePaintMargin(
+      _computeVisibleMarkers(forPaint: true),
+      crowdPagerCandidates: _computeVisibleMarkers(forCrowdPager: true),
+    )) {
       unawaited(_syncMapMarkers(themeProvider: context.read<ThemeProvider>()));
     }
   }
 
-  void _applyVisibleMarkers() {
-    _kubusMapController.setMarkers(_computeVisibleMarkers(forPaint: true));
+  void _applyVisibleMarkers({
+    Set<String> removedCrowdPagerMemberIds = const <String>{},
+  }) {
+    _kubusMapController.setMarkers(
+      _computeVisibleMarkers(forPaint: true),
+      crowdPagerCandidates: _computeVisibleMarkers(forCrowdPager: true),
+      removedCrowdPagerMemberIds: removedCrowdPagerMemberIds,
+    );
   }
 
-  List<ArtMarker> _computeVisibleMarkers({bool forPaint = false}) {
+  List<ArtMarker> _computeVisibleMarkers({
+    bool forPaint = false,
+    bool forCrowdPager = false,
+  }) {
     if (PublicFallbackService().isIpfsFallbackMode) {
       return const <ArtMarker>[];
     }
@@ -6799,11 +7601,18 @@ class _MapScreenState extends State<MapScreen>
     final selectedId = _kubusMapController.selectedMarkerId;
     // Pin the selection and any temporary search-navigation markers so an
     // active quick filter can never hide the marker the user just asked for.
-    final pinnedIds = <String>{
-      if (selectedId != null) selectedId,
-      if (_directTargetMarkerId != null) _directTargetMarkerId!,
-      for (final marker in _artMarkers)
-        if (marker.id.startsWith(kSearchTemporaryMarkerPrefix)) marker.id,
+    final pinnedIds = forCrowdPager
+        ? <String>{}
+        : <String>{
+            if (selectedId != null) selectedId,
+            if (_directTargetMarkerId != null) _directTargetMarkerId!,
+            for (final marker in _artMarkers)
+              if (marker.id.startsWith(kSearchTemporaryMarkerPrefix)) marker.id,
+          };
+    final pagerCandidatesById = <String, ArtMarker>{
+      for (final marker in _kubusMapController.selectedCrowdPagerRecords)
+        marker.id: marker,
+      for (final marker in _artMarkers) marker.id: marker,
     };
     final bucket = _loadedViewportZoomBucket;
     final visible = filterVisibleMapMarkers(
@@ -6820,7 +7629,9 @@ class _MapScreenState extends State<MapScreen>
                   : MapViewportUtils.markerLimitForZoomBucket(bucket),
               filtersKey: _markerQueryFiltersKey(),
             )
-          : _artMarkers,
+          : forCrowdPager
+              ? pagerCandidatesById.values.toList(growable: false)
+              : _artMarkers,
       context: KubusMapFilterContext(
         state: _filterState,
         query: _mapSearchController.state.query,
@@ -6835,7 +7646,8 @@ class _MapScreenState extends State<MapScreen>
       isArCapable: (marker) =>
           defaultMarkerIsArCapable(marker) ||
           (artworkFor(marker)?.arEnabled ?? false),
-      alwaysIncludeMarkerIds: pinnedIds.isEmpty ? null : pinnedIds,
+      alwaysIncludeMarkerIds:
+          forCrowdPager || pinnedIds.isEmpty ? null : pinnedIds,
     );
     // Flags are applied after the filters: a programme marker is left out only
     // when the institution marker that carries its flag is itself drawn.
@@ -6843,7 +7655,7 @@ class _MapScreenState extends State<MapScreen>
       visible,
       _programmeFlags,
       institutionProgrammeIds: _programmeFlagsTracker.institutionProgrammeIds,
-      keepIds: pinnedIds,
+      keepIds: forCrowdPager ? const <String>{} : pinnedIds,
     );
   }
 
@@ -6858,6 +7670,9 @@ class _MapScreenState extends State<MapScreen>
       _isLoadingMarkers = false;
       _filterLoading = false;
       _filterRequestFailed = false;
+      _nearReadFailedAt = null;
+      _hasReadMarkers = false;
+      _publishMarkerRead();
       _pendingMarkerRefresh = false;
       _pendingMarkerRefreshForce = false;
       _lastMarkerFetchCenter = null;
@@ -6880,6 +7695,33 @@ class _MapScreenState extends State<MapScreen>
     unawaited(_loadArtMarkers(force: true));
   }
 
+  /// A read of a view, as the camera asks for it; the test map has no style.
+  @visibleForTesting
+  Future<void> debugReadViewForTest(GeoBounds bounds, LatLng centre) {
+    debugVisibleBoundsForTest = bounds;
+    return _loadArtMarkers(
+        center: centre, bounds: bounds, force: true, zoomBucket: 13);
+  }
+
+  /// A read around the visitor standing at [here]. For tests.
+  @visibleForTesting
+  Future<void> debugReadNearForTest(LatLng here) {
+    _currentPosition = here;
+    return _loadArtMarkers(center: here, force: true);
+  }
+
+  /// Called when a moved view is asked for again. For tests.
+  @visibleForTesting
+  VoidCallback? debugOnAskedAgainForTest;
+
+  /// A read that has to ask the map for its bounds first. For tests.
+  @visibleForTesting
+  Future<void> debugReadCurrentViewForTest() => _loadArtMarkers(force: true);
+
+  @visibleForTesting
+  List<String> get debugNearMarkerIdsForTest =>
+      [for (final marker in _nearMarkers) marker.id];
+
   @visibleForTesting
   void debugSetFilterStateForTest(KubusMapFilterState next) {
     _safeSetState(() => _filterState = next);
@@ -6888,7 +7730,10 @@ class _MapScreenState extends State<MapScreen>
 
   @visibleForTesting
   void debugSetLoadedMarkersForTest(List<ArtMarker> markers) {
+    _viewListStale = false;
     _safeSetState(() => _artMarkers = List<ArtMarker>.of(markers));
+    _hasReadMarkers = true;
+    _publishMarkerRead();
     _applyVisibleMarkers();
   }
 
@@ -6910,6 +7755,8 @@ class _MapScreenState extends State<MapScreen>
             outcome == KubusMapOverviewRefresh.unchanged)) {
       _overviewController.deactivate(keepForHandoff: true);
     }
+    _publishMarkerRead();
+    _safeSetState(() {});
   }
 
   @visibleForTesting
@@ -6935,6 +7782,21 @@ class _MapScreenState extends State<MapScreen>
       ),
     );
   }
+
+  /// What Near and the card may list: the records of the view read last.
+  List<ArtMarker> get _nearMarkers => _viewListStale
+      ? const <ArtMarker>[]
+      : _targetMarkerReadState.markersForNearby(_artMarkers);
+
+  List<PublicVenueProjection> get _nearVenues => _viewListStale
+      ? const <PublicVenueProjection>[]
+      : _targetMarkerReadState.venuesForNearby(_programmeVenues);
+
+  /// No marker in the view means no work in it: the shared filter alone would
+  /// keep every loaded work.
+  List<Artwork> _nearArtworks(List<Artwork> filtered) => _nearMarkers.isEmpty
+      ? const <Artwork>[]
+      : _targetMarkerReadState.artworksForNearby(filtered);
 
   bool _markersEquivalent(List<ArtMarker> current, List<ArtMarker> next) {
     return KubusMapMarkerHelpers.markersEquivalent(current, next);

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:art_kubus/services/guest_session_service.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/services/telemetry/optional_analytics_consent.dart';
@@ -8,6 +10,8 @@ import 'package:art_kubus/services/telemetry/telemetry_sender.dart';
 import 'package:art_kubus/services/telemetry/telemetry_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 /// Regression for 2026-11-05. Once optional analytics became an explicit
 /// opt-in, a visitor who accepted after landing produced nothing until the next
@@ -19,6 +23,33 @@ class _Sender implements TelemetrySender {
   Future<TelemetrySendResult> sendBatch(List<AppTelemetryEvent> events) async {
     batches.add(List.of(events));
     return TelemetrySendResult.ok();
+  }
+}
+
+/// Holds the first removal of a stored value, as slow storage does.
+class _SlowRemoval extends InMemorySharedPreferencesStore {
+  _SlowRemoval() : super.empty();
+  final started = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<bool> remove(String key) async {
+    if (!started.isCompleted) {
+      started.complete();
+      await release.future;
+    }
+    return super.remove(key);
+  }
+}
+
+class _HeldQueue extends InMemoryTelemetryEventQueue {
+  final started = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<void> init() async {
+    if (!started.isCompleted) started.complete();
+    await release.future;
   }
 }
 
@@ -155,66 +186,161 @@ void main() {
         types.where((t) => t == AppTelemetryEventTypes.appEntry), hasLength(1));
   });
 
-  group('campaign attribution at the moment of consent', () {
+  group('launch attribution requires consent at launch', () {
     final campaign = Uri.parse(
         'https://app.kubus.site/register?utm_source=instagram&utm_medium=paid'
         '&utm_campaign=nov-launch&utm_content=reel-a&fbclid=x');
 
-    test('is read from the current address only once the visitor has accepted',
+    test('granting after landing does not backfill the current entry',
         () async {
-      await service();
-      await GuestSessionService.captureAttributionAtConsent(current: campaign);
-      final prefs = await SharedPreferences.getInstance();
-      expect(GuestSessionService.entryUtmSync(prefs), isEmpty);
-
-      await consent.setGranted(true);
-      await settle();
-      await GuestSessionService.captureAttributionAtConsent(current: campaign);
-      final utm = GuestSessionService.entryUtmSync(prefs);
-      expect(utm['utm_source'], 'instagram');
-      expect(utm['utm_medium'], 'paid');
-      expect(utm['utm_campaign'], 'nov-launch');
-      expect(utm['utm_content'], 'reel-a');
-      expect(GuestSessionService.entryRouteSync(prefs), '/register');
-    });
-
-    test('the campaign reaches the consented events', () async {
-      final (svc, queue) = await service();
-      await consent.setGranted(true);
-      await settle();
-      await GuestSessionService.captureAttributionAtConsent(current: campaign);
-      await svc.refreshEntryAttribution();
-      svc.setActiveScreen(screenName: 'Register', screenRoute: '/register');
-      await settle();
-      final view = (await queued(queue))
-          .lastWhere((e) => e.eventType == AppTelemetryEventTypes.screenView);
-      expect(view.metadata['utm_campaign'], 'nov-launch');
-      expect(view.metadata['entry_route'], '/register');
-    });
-
-    test(
-        'a campaign held only from before consent is never attached '
-        '(the address no longer carries it)', () async {
-      // Landing with a campaign and no recorded choice: the launch snapshot may
-      // hold it only while the stored choice loads, then must drop it.
       GuestSessionService.snapshotLaunchUrl(override: campaign);
       final (svc, queue) = await service();
       await GuestSessionService.captureFromLaunchUrl();
+      GuestSessionService.currentEntryUrlOverrideForTesting = Uri.parse(
+        'https://app.kubus.site/register',
+      );
       await consent.setGranted(true);
       await settle();
-      // The visitor has navigated: the current address has no campaign.
-      await GuestSessionService.captureAttributionAtConsent(
-          current: Uri.parse('https://app.kubus.site/map'));
       await svc.refreshEntryAttribution();
-      svc.setActiveScreen(screenName: 'Explore', screenRoute: '/map');
+      svc.setActiveScreen(screenName: 'Register', screenRoute: '/register');
       await settle();
       final prefs = await SharedPreferences.getInstance();
       expect(GuestSessionService.entryUtmSync(prefs), isEmpty);
+      expect(GuestSessionService.entryRouteSync(prefs), isNull);
       for (final event in await queued(queue)) {
         expect(event.metadata['utm_campaign'], isNull);
         expect(event.metadata['utm_source'], isNull);
+        expect(event.metadata['entry_route'], isNull);
       }
     });
+
+    test(
+        'a fresh grant reads current web tags for app_entry without reusing the frozen URL',
+        () async {
+      GuestSessionService.snapshotLaunchUrl(
+        override: Uri.parse(
+          'https://app.kubus.site/register?utm_source=old&'
+          'utm_campaign=pre-consent',
+        ),
+      );
+      final (svc, queue) = await service();
+      expect(svc.currentSessionId, isNull);
+      await GuestSessionService.captureFromLaunchUrl();
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('kubus_entry_utm_utm_campaign'), isNull);
+
+      GuestSessionService.currentEntryUrlOverrideForTesting = Uri.parse(
+        'https://app.kubus.site/map?utm_source=meta&'
+        'utm_campaign=post-consent',
+      );
+      await consent.setGranted(true);
+      await settle();
+
+      final entry = (await queued(queue)).singleWhere(
+        (event) => event.eventType == AppTelemetryEventTypes.appEntry,
+      );
+      expect(entry.metadata['entry_route'], '/map');
+      expect(entry.metadata['utm_source'], 'meta');
+      expect(entry.metadata['utm_campaign'], 'post-consent');
+      expect(prefs.getString('kubus_entry_utm_utm_campaign'), 'post-consent');
+    });
+
+    for (final (withdrawn, expected) in <(bool, String?)>[
+      (false, 'at-the-grant'),
+      (true, null),
+    ]) {
+      test(
+          'a grant while the service is still starting keeps its address '
+          '(withdrawn again: $withdrawn)', () async {
+        final queue = _HeldQueue();
+        final svc = TelemetryService.createForTest(
+            queue: queue, sender: _Sender(), analyticsEnabledByBuildFlag: true);
+        addTearDown(svc.dispose);
+        final starting = svc.ensureInitialized();
+        await queue.started.future;
+
+        GuestSessionService.currentEntryUrlOverrideForTesting = Uri.parse(
+            'https://app.kubus.site/register?utm_campaign=at-the-grant');
+        await consent.setGranted(true);
+        if (withdrawn) await consent.setGranted(false);
+        GuestSessionService.currentEntryUrlOverrideForTesting =
+            Uri.parse('https://app.kubus.site/map?utm_campaign=later');
+        queue.release.complete();
+        await starting;
+        await svc.trackAppEntry();
+        await settle();
+
+        final entries = (await queue.peekBatch(500)).where(
+            (event) => event.eventType == AppTelemetryEventTypes.appEntry);
+        if (expected == null) {
+          expect(entries, isEmpty);
+        } else {
+          expect(entries.single.metadata['utm_campaign'], expected);
+          expect(entries.single.metadata['entry_route'], '/register');
+        }
+      });
+    }
+
+    test('an address read under a withdrawn grant is not kept by the next one',
+        () async {
+      final store = _SlowRemoval();
+      SharedPreferencesStorePlatform.instance = store;
+      SharedPreferences.resetStatic();
+      await consent.setGranted(true);
+      final first = GuestSessionService.captureAttributionAtConsent(
+        currentUrl: Uri.parse('https://app.kubus.site/map?utm_campaign=first'),
+      );
+      await store.started.future;
+      await consent.setGranted(false);
+      await consent.setGranted(true);
+      final second = GuestSessionService.captureAttributionAtConsent(
+        currentUrl:
+            Uri.parse('https://app.kubus.site/register?utm_campaign=second'),
+      );
+      store.release.complete();
+
+      expect(await first, isEmpty);
+      expect((await second)['utm_campaign'], 'second');
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('kubus_entry_utm_utm_campaign'), 'second');
+      expect(prefs.getString(GuestSessionService.entryRouteKey), '/register');
+    });
+
+    for (final (atGrant, expected) in <(String, String?)>[
+      ('/register?utm_source=meta&utm_campaign=at-the-grant', 'at-the-grant'),
+      ('/register', null),
+    ]) {
+      test(
+          'an address that changes while the grant is settling is not the entry '
+          '(${expected ?? 'no campaign'})', () async {
+        final (_, queue) = await service();
+        GuestSessionService.currentEntryUrlOverrideForTesting =
+            Uri.parse('https://app.kubus.site$atGrant');
+        final session = consent.setGranted(true);
+        // The grant is announced, its clean-up and storage still wait.
+        void moveOn() {
+          if (!consent.granted) return;
+          scheduleMicrotask(() {
+            GuestSessionService.currentEntryUrlOverrideForTesting = Uri.parse(
+              'https://app.kubus.site/map?utm_source=later&'
+              'utm_campaign=after-the-grant',
+            );
+          });
+        }
+
+        consent.addListener(moveOn);
+        addTearDown(() => consent.removeListener(moveOn));
+        await session;
+        await settle();
+
+        final entry = (await queued(queue)).singleWhere(
+          (event) => event.eventType == AppTelemetryEventTypes.appEntry,
+        );
+        expect(entry.metadata['utm_campaign'], expected);
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString('kubus_entry_utm_utm_campaign'), expected);
+      });
+    }
   });
 
   test('the prompt is pointless (and hidden) when the build disables analytics',

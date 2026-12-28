@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -8,43 +10,17 @@ import '../../models/achievements.dart' as backend;
 import '../../providers/profile_provider.dart';
 import '../../providers/task_provider.dart';
 import '../../screens/web3/achievements/achievements_page.dart';
-import '../../utils/design_tokens.dart';
-import '../../widgets/achievement/achievement_stat_card.dart';
-import '../../widgets/empty_state_card.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/achievement/badge_board.dart';
+import '../../widgets/achievement/badge_cell.dart';
+import '../../widgets/common/kubus_family_brand.dart';
+import '../../widgets/home/home_parts.dart' show HomeLink;
+import '../../widgets/inline_loading.dart';
+import 'profile_section_heading.dart';
 
 enum ProfileAchievementsPreviewMode {
   ownProfile,
   publicProfile,
-}
-
-class AchievementPreviewItem {
-  const AchievementPreviewItem({
-    required this.code,
-    required this.title,
-    required this.description,
-    required this.category,
-    required this.rarity,
-    required this.currentProgress,
-    required this.requiredCount,
-    required this.isCompleted,
-    this.hasRequiredCount = true,
-    this.kub8Reward,
-    this.rewardCurrency = 'KUB8',
-    this.subdued = false,
-  });
-
-  final String code;
-  final String title;
-  final String description;
-  final String category;
-  final String rarity;
-  final int currentProgress;
-  final int requiredCount;
-  final bool isCompleted;
-  final bool hasRequiredCount;
-  final double? kub8Reward;
-  final String rewardCurrency;
-  final bool subdued;
 }
 
 class ProfileAchievementsPreviewSection extends StatelessWidget {
@@ -56,6 +32,7 @@ class ProfileAchievementsPreviewSection extends StatelessWidget {
     this.onViewAll,
     this.publicProgress,
     this.publicDefinitions,
+    this.onRetry,
     this.dataState = AchievementPreviewDataState.ready,
     this.showWhenEmpty = true,
     this.padding,
@@ -67,6 +44,7 @@ class ProfileAchievementsPreviewSection extends StatelessWidget {
   final VoidCallback? onViewAll;
   final List<legacy.AchievementProgress>? publicProgress;
   final List<backend.AchievementDefinition>? publicDefinitions;
+  final VoidCallback? onRetry;
   final AchievementPreviewDataState dataState;
   final bool showWhenEmpty;
   final EdgeInsetsGeometry? padding;
@@ -87,7 +65,7 @@ class ProfileAchievementsPreviewSection extends StatelessWidget {
                       AchievementHydrationStatus.idle) {
                 return _buildSection(
                   context,
-                  const <AchievementPreviewItem>[],
+                  null,
                   state: AchievementPreviewDataState.loading,
                 );
               }
@@ -95,13 +73,21 @@ class ProfileAchievementsPreviewSection extends StatelessWidget {
                   AchievementHydrationStatus.failed) {
                 return _buildSection(
                   context,
-                  const <AchievementPreviewItem>[],
+                  null,
                   state: AchievementPreviewDataState.unavailable,
+                  onRetry: () => unawaited(
+                    taskProvider.refreshAchievementsForCurrentUser(),
+                  ),
                 );
               }
             }
-            final items = _ownProfileItems(taskProvider);
-            return _buildSection(context, items);
+            return _buildSection(
+              context,
+              _board(
+                taskProvider.achievementDefinitions,
+                taskProvider.achievementProgress,
+              ),
+            );
           },
         );
       case ProfileAchievementsPreviewMode.publicProfile:
@@ -109,168 +95,124 @@ class ProfileAchievementsPreviewSection extends StatelessWidget {
             dataState == AchievementPreviewDataState.unavailable) {
           return _buildSection(
             context,
-            const <AchievementPreviewItem>[],
+            null,
+            state: dataState,
+            onRetry: onRetry,
+          );
+        }
+        final progress = publicProgress ?? const <legacy.AchievementProgress>[];
+        final definitions =
+            publicDefinitions ?? const <backend.AchievementDefinition>[];
+        if (definitions.isNotEmpty) {
+          return _buildSection(
+            context,
+            _board(definitions, progress),
             state: dataState,
           );
         }
-        final l10n = AppLocalizations.of(context)!;
-        final items = _publicProfileItems(
-          progressOnlyTitle: l10n.profileAchievementsProgressOnlyTitle,
-          isFallback: dataState == AchievementPreviewDataState.fallback,
+        // Progress without definitions: the drawing and that a milestone was
+        // recorded, no name, count or rarity nobody has sent.
+        final title =
+            AppLocalizations.of(context)!.profileAchievementsProgressOnlyTitle;
+        final recorded = _board(
+          [
+            for (final item in progress)
+              backend.AchievementDefinition(
+                code: item.achievementId,
+                title: title,
+                description: '',
+                category: 'general',
+                rarity: 'common',
+                // Earned only when the record says so.
+                requiredCount: item.isCompleted ? 1 : item.currentProgress + 1,
+              ),
+          ],
+          progress,
         );
-        return _buildSection(context, items, state: dataState);
+        return _buildSection(
+          context,
+          recorded,
+          state: dataState,
+          names: {for (final badge in recorded.badges) badge.code: title},
+        );
     }
   }
 
-  List<AchievementPreviewItem> _ownProfileItems(TaskProvider taskProvider) {
-    final definitions =
-        taskProvider.achievementDefinitions.take(limit).toList();
-    final progressById = <String, legacy.AchievementProgress>{
-      for (final progress in taskProvider.achievementProgress)
-        progress.achievementId: progress,
-    };
-    final rewardsAreBackendOwned =
-        taskProvider.hasBackendAchievementDefinitions;
-
-    return definitions.map((definition) {
-      final required =
-          definition.requiredCount > 0 ? definition.requiredCount : 1;
-      final progress = progressById[definition.code];
-      final currentProgress = progress?.currentProgress ?? 0;
-      final isCompleted =
-          progress?.isCompleted == true || currentProgress >= required;
-      return AchievementPreviewItem(
-        code: definition.code,
-        title: definition.title,
-        description: definition.description,
-        category: definition.category,
-        rarity: definition.rarity,
-        currentProgress: currentProgress,
-        requiredCount: required,
-        isCompleted: isCompleted,
-        kub8Reward: rewardsAreBackendOwned ? definition.kub8Reward : null,
-      );
-    }).toList(growable: false);
-  }
-
-  List<AchievementPreviewItem> _publicProfileItems({
-    required String progressOnlyTitle,
-    required bool isFallback,
-  }) {
-    final progress = publicProgress ?? const <legacy.AchievementProgress>[];
-    final definitionsByCode = <String, backend.AchievementDefinition>{
-      for (final definition
-          in publicDefinitions ?? const <backend.AchievementDefinition>[])
-        definition.code: definition,
-    };
-
-    if (definitionsByCode.isNotEmpty) {
-      final progressById = <String, legacy.AchievementProgress>{
-        for (final item in progress) item.achievementId: item,
-      };
-      return definitionsByCode.values.take(limit).map((definition) {
-        final required =
-            definition.requiredCount > 0 ? definition.requiredCount : 1;
-        final item = progressById[definition.code];
-        final currentProgress = item?.currentProgress ?? 0;
-        final isCompleted =
-            item?.isCompleted == true || currentProgress >= required;
-        return AchievementPreviewItem(
-          code: definition.code,
-          title: definition.title,
-          description: definition.description,
-          category: definition.category,
-          rarity: definition.rarity,
-          currentProgress: currentProgress,
-          requiredCount: required,
-          isCompleted: isCompleted,
-          kub8Reward: definition.kub8Reward,
-        );
-      }).toList(growable: false);
-    }
-
-    return progress.take(limit).map((item) {
-      final required = item.isCompleted
-          ? (item.currentProgress > 0 ? item.currentProgress : 1)
-          : (item.currentProgress > 0 ? item.currentProgress : 1);
-      return AchievementPreviewItem(
-        code: item.achievementId,
-        title: progressOnlyTitle,
-        description: '',
-        category: 'general',
-        rarity: 'common',
-        currentProgress: item.currentProgress,
-        requiredCount: required,
-        isCompleted: item.isCompleted,
-        hasRequiredCount: false,
-        subdued: isFallback,
-      );
-    }).toList(growable: false);
-  }
+  static BadgeBoard _board(
+    List<backend.AchievementDefinition> definitions,
+    List<legacy.AchievementProgress> progress,
+  ) =>
+      BadgeBoard.from(definitions, progress);
 
   Widget _buildSection(
     BuildContext context,
-    List<AchievementPreviewItem> items, {
+    BadgeBoard? board, {
     AchievementPreviewDataState state = AchievementPreviewDataState.ready,
+    Map<String, String> names = const {},
+    VoidCallback? onRetry,
   }) {
-    if (items.isEmpty && !showWhenEmpty) return const SizedBox.shrink();
+    final items = board?.preview(limit) ?? const <AchievementBadge>[];
+    if (items.isEmpty &&
+        !showWhenEmpty &&
+        state != AchievementPreviewDataState.loading &&
+        state != AchievementPreviewDataState.unavailable) {
+      return const SizedBox.shrink();
+    }
 
     final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
+    final failed = state == AchievementPreviewDataState.unavailable;
+    final empty = !failed &&
+        state != AchievementPreviewDataState.loading &&
+        items.isEmpty;
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    l10n.profileAchievementsPreviewTitle,
-                    style: KubusTextStyles.detailCardTitle.copyWith(
-                      color: Theme.of(context).colorScheme.onSurface,
-                      fontSize: compact ? 17 : 20,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: KubusSpacing.xxs),
-                  Text(
-                    l10n.profileAchievementsPreviewSubtitle,
-                    style: KubusTextStyles.detailCaption.copyWith(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.68),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (mode == ProfileAchievementsPreviewMode.ownProfile)
-              TextButton.icon(
-                onPressed: onViewAll ?? () => _openAchievementsPage(context),
-                icon: const Icon(Icons.arrow_forward, size: 18),
-                label: Text(l10n.commonViewAll),
-              ),
-          ],
+        _buildHeading(
+          context,
+          title: l10n.profileAchievementsPreviewTitle,
+          showViewAll:
+              mode == ProfileAchievementsPreviewMode.ownProfile && !failed,
+          onViewAll: onViewAll ?? () => _openAchievementsPage(context),
         ),
-        SizedBox(height: compact ? KubusSpacing.md : KubusSpacing.lg),
+        if (!failed && !empty) ...<Widget>[
+          const SizedBox(height: KubusSpace.s8),
+          KubusFamilyBrandText(
+            l10n.profileAchievementsPreviewSubtitle,
+            style: type.small,
+          ),
+        ],
+        const SizedBox(height: KubusSpace.s13),
         if (state == AchievementPreviewDataState.loading)
-          _buildLoadingGrid(context)
-        else if (state == AchievementPreviewDataState.unavailable)
-          EmptyStateCard(
-            title: l10n.profileAchievementsUnavailableTitle,
-            description: l10n.profileAchievementsUnavailableDescription,
-            icon: Icons.emoji_events_outlined,
+          const InlineLoading(
+            key: ValueKey<String>('profile-achievements-loading'),
+            width: 40,
+            height: 40,
           )
-        else if (items.isEmpty)
-          EmptyStateCard(
-            title: l10n.profileAchievementsEmptyTitle,
-            description: l10n.userProfileAchievementsEmptyDescription,
-            icon: Icons.emoji_events_outlined,
+        else if (failed)
+          Wrap(
+            spacing: KubusSpace.s13,
+            runSpacing: KubusSpace.s8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              Text(l10n.commonDidNotLoad, style: type.small),
+              if (onRetry != null)
+                HomeLink(l10n.commonRetry, onRetry, start: true),
+            ],
           )
+        else if (empty)
+          Text(l10n.userProfileAchievementsEmptyDescription, style: type.small)
         else
-          _buildPreviewGrid(context, items),
+          Opacity(
+            opacity: state == AchievementPreviewDataState.fallback ? 0.72 : 1,
+            child: BadgeShelf(
+              badges: items,
+              unit: compact ? 12 : 14.4,
+              showReward: true,
+              names: names,
+              bare: names.isNotEmpty,
+            ),
+          ),
       ],
     );
 
@@ -282,32 +224,16 @@ class ProfileAchievementsPreviewSection extends StatelessWidget {
     );
   }
 
-  Widget _buildPreviewGrid(
-    BuildContext context,
-    List<AchievementPreviewItem> items,
-  ) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final availableWidth = constraints.maxWidth;
-        final minCardWidth = compact ? 132.0 : 156.0;
-        final cardWidth = availableWidth < 420
-            ? ((availableWidth - KubusSpacing.md) / 2)
-            : minCardWidth;
-
-        return Wrap(
-          spacing: KubusSpacing.md,
-          runSpacing: KubusSpacing.md,
-          children: items.map((item) {
-            return SizedBox(
-              width: cardWidth,
-              child: AchievementStatCard(
-                data: item.toStatCardData(context),
-                compact: compact,
-              ),
-            );
-          }).toList(growable: false),
-        );
-      },
+  Widget _buildHeading(
+    BuildContext context, {
+    required String title,
+    required bool showViewAll,
+    required VoidCallback onViewAll,
+  }) {
+    return ProfileSectionHeading(
+      title,
+      action: showViewAll ? AppLocalizations.of(context)!.commonViewAll : null,
+      onAction: onViewAll,
     );
   }
 
@@ -316,70 +242,5 @@ class ProfileAchievementsPreviewSection extends StatelessWidget {
       context,
       MaterialPageRoute(builder: (_) => const AchievementsPage()),
     );
-  }
-
-  Widget _buildLoadingGrid(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final availableWidth = constraints.maxWidth;
-        final minCardWidth = compact ? 132.0 : 156.0;
-        final cardWidth = availableWidth < 420
-            ? ((availableWidth - KubusSpacing.md) / 2)
-            : minCardWidth;
-
-        return Wrap(
-          key: const ValueKey<String>('profile-achievements-loading'),
-          spacing: KubusSpacing.md,
-          runSpacing: KubusSpacing.md,
-          children: List<Widget>.generate(3, (index) {
-            return Container(
-              width: cardWidth,
-              height: compact ? 96 : 104,
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerHighest.withValues(alpha: 0.42),
-                borderRadius: BorderRadius.circular(KubusRadius.md),
-                border: Border.all(
-                  color: scheme.outline.withValues(alpha: 0.08),
-                ),
-              ),
-            );
-          }),
-        );
-      },
-    );
-  }
-}
-
-extension on AchievementPreviewItem {
-  AchievementStatCardData toStatCardData(BuildContext context) {
-    final required = requiredCount > 0 ? requiredCount : 1;
-    final completed = hasRequiredCount
-        ? isCompleted || currentProgress >= required
-        : isCompleted;
-    final reward = kub8Reward;
-    final l10n = AppLocalizations.of(context)!;
-    final value = completed && reward != null && reward > 0
-        ? '+${_formatReward(reward)} $rewardCurrency'
-        : hasRequiredCount
-            ? '$currentProgress/$required'
-            : (completed
-                ? l10n.userProfileAchievementCompletedLabel
-                : currentProgress.toString());
-
-    return AchievementStatCardData(
-      code: code,
-      title: title,
-      category: category,
-      rarity: rarity,
-      value: value,
-      isCompleted: completed,
-      subdued: subdued,
-    );
-  }
-
-  String _formatReward(double reward) {
-    if (reward == reward.roundToDouble()) return reward.round().toString();
-    return reward.toStringAsFixed(2);
   }
 }

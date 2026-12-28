@@ -9,6 +9,7 @@ import '../providers/wallet_provider.dart';
 import '../screens/desktop/desktop_shell.dart';
 import '../screens/onboarding/onboarding_flow_screen.dart';
 import 'auth_onboarding_service.dart';
+import 'introduction_journey.dart';
 import 'onboarding_state_service.dart';
 
 enum AuthOrigin {
@@ -49,6 +50,8 @@ class PostAuthRedirectResult {
     this.removeAuthStack = true,
     this.arguments,
     this.onboardingStepId,
+    this.isNewAccountJourney = false,
+    this.hasKeptAction = false,
     this.requiresWalletSetup = false,
     this.completionRoute,
     this.requirements,
@@ -60,6 +63,8 @@ class PostAuthRedirectResult {
   final bool removeAuthStack;
   final Object? arguments;
   final String? onboardingStepId;
+  final bool isNewAccountJourney;
+  final bool hasKeptAction;
   final bool requiresWalletSetup;
   final String? completionRoute;
 
@@ -86,6 +91,10 @@ class AuthRedirectController {
     bool removeAuthStack = true,
     AuthOrigin origin = AuthOrigin.emailPassword,
     bool requiresWalletSetup = false,
+    bool hasKeptAction = false,
+    bool? emailConfirmed,
+    IntroductionApprovalStatus? approvalStatus,
+    bool registrationOpenedFromSignIn = false,
     ProtectedActionRequirements requirements =
         ProtectedActionRequirements.accountOnly,
   }) async {
@@ -123,7 +132,38 @@ class AuthRedirectController {
       payload: payload,
       flowScopeKey: flowScopeKey,
       requirements: requirements,
+      hasKeptAction: hasKeptAction,
+      emailConfirmed: emailConfirmed,
+      approvalStatus: approvalStatus,
+      registrationOpenedFromSignIn: registrationOpenedFromSignIn,
+      resumeFullIntroduction:
+          OnboardingStateService.isFullIntroductionPendingSync(
+        prefs,
+        scopeKey: flowScopeKey,
+      ),
     );
+
+    if (resumeState.isNewAccountJourney) {
+      await OnboardingStateService.markFullIntroductionPending(
+        prefs: prefs,
+        scopeKey: flowScopeKey,
+      );
+      if (hasKeptAction) {
+        final progress = await OnboardingStateService.loadFlowProgress(
+          prefs: prefs,
+          onboardingVersion: AuthOnboardingService.onboardingFlowVersion,
+          flowScopeKey: flowScopeKey,
+        );
+        final completed = <String>{...progress.completedSteps, 'account'};
+        await OnboardingStateService.saveFlowProgress(
+          prefs: prefs,
+          onboardingVersion: AuthOnboardingService.onboardingFlowVersion,
+          completedSteps: completed,
+          deferredSteps: progress.deferredSteps,
+          flowScopeKey: flowScopeKey,
+        );
+      }
+    }
 
     final nextStepId = resumeState.nextStepId;
     if (resumeState.requiresStructuredOnboarding &&
@@ -135,6 +175,8 @@ class AuthRedirectController {
         removeAuthStack: removeAuthStack,
         arguments: redirectArguments,
         onboardingStepId: nextStepId,
+        isNewAccountJourney: resumeState.isNewAccountJourney,
+        hasKeptAction: hasKeptAction,
         requiresWalletSetup: effectiveRequiresWalletSetup,
         requirements: requirements,
         completionRoute: (redirectRoute ?? '').trim().isEmpty
@@ -233,6 +275,8 @@ class AuthRedirectController {
           completionArguments: result.arguments,
           requiresWalletSetup: result.requiresWalletSetup,
           requirements: result.requirements,
+          isNewAccountJourney: result.isNewAccountJourney,
+          hasKeptAction: result.hasKeptAction,
         ),
         settings: const RouteSettings(name: '/onboarding'),
       );

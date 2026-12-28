@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../../services/backend_api_service.dart';
 import 'telemetry_config.dart';
 import 'optional_analytics_consent.dart';
+import 'browser_privacy_signal.dart';
 import 'telemetry_event.dart';
 
 class TelemetrySendResult {
@@ -47,12 +48,14 @@ class BackendTelemetrySender implements TelemetrySender {
   @override
   Future<TelemetrySendResult> sendBatch(List<AppTelemetryEvent> events) async {
     if (events.isEmpty) return TelemetrySendResult.ok();
+    if (isPrivacySignalActive()) return TelemetrySendResult.drop();
 
     final generation = OptionalAnalyticsConsent.instance.generation;
     final accountEpoch = _backend.authSessionEpoch;
     try {
       if (!await OptionalAnalyticsConsent.instance.refresh() ||
-          generation != OptionalAnalyticsConsent.instance.generation) {
+          generation != OptionalAnalyticsConsent.instance.generation ||
+          isPrivacySignalActive()) {
         return TelemetrySendResult.drop();
       }
       final payload = jsonEncode({
@@ -60,6 +63,10 @@ class BackendTelemetrySender implements TelemetrySender {
         'events': events.map((e) => e.toJson()).toList(growable: false),
       });
 
+      if (isPrivacySignalActive() ||
+          generation != OptionalAnalyticsConsent.instance.generation) {
+        return TelemetrySendResult.drop();
+      }
       final res = await _backend.postAppTelemetry(payload,
           consentGeneration: generation, accountSessionEpoch: accountEpoch);
       if (res == null) return TelemetrySendResult.retry();

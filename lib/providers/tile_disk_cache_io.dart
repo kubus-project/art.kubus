@@ -14,7 +14,8 @@ class TileDiskCacheImpl implements TileDiskCache {
 
   TileDiskCacheImpl._(this.directory, this.maxEntries);
 
-  static Future<TileDiskCache?> create({int maxEntries = _defaultMaxEntries}) async {
+  static Future<TileDiskCache?> create(
+      {int maxEntries = _defaultMaxEntries}) async {
     if (kIsWeb) return null;
     try {
       final Directory baseDir = await getTemporaryDirectory();
@@ -65,7 +66,8 @@ class TileDiskCacheImpl implements TileDiskCache {
           .toList();
       if (entries.length <= maxEntries) return;
 
-      entries.sort((a, b) => (a.statSync().modified).compareTo(b.statSync().modified));
+      entries.sort(
+          (a, b) => (a.statSync().modified).compareTo(b.statSync().modified));
 
       final int removeCount = entries.length - maxEntries;
       for (int i = 0; i < removeCount; i++) {

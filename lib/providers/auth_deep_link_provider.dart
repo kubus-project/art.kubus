@@ -31,8 +31,8 @@ class AuthDeepLinkProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    final inBuildPhase =
-        phase == SchedulerPhase.persistentCallbacks || phase == SchedulerPhase.midFrameMicrotasks;
+    final inBuildPhase = phase == SchedulerPhase.persistentCallbacks ||
+        phase == SchedulerPhase.midFrameMicrotasks;
     if (!inBuildPhase) {
       notifyListeners();
       return;
@@ -51,4 +51,3 @@ class AuthDeepLinkProvider extends ChangeNotifier {
     }
   }
 }
-

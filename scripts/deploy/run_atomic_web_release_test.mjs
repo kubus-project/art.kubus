@@ -4,9 +4,23 @@ import { spawnSync } from 'node:child_process';
 
 const rootDir = resolve(import.meta.dirname, '..', '..');
 const testScripts = [
+  'test_web_tools.sh',
   'test_bootstrap_atomic_web_root.sh',
   'test_atomic_web_release.sh',
+  'test_web_heartbeat.sh',
+  'test_web_cleanup.sh',
+  'test_web_recovery.sh',
+  'test_web_guards.sh',
+  'test_web_receipt.sh',
+  'test_web_smoke.sh',
 ].map((script) => resolve(import.meta.dirname, script));
+if ('KUBUS_TEST_BUSYBOX' in process.env) {
+  if (!existsSync(process.env.KUBUS_TEST_BUSYBOX)) {
+    console.error('KUBUS_TEST_BUSYBOX does not point to a BusyBox binary');
+    process.exit(1);
+  }
+  console.log('Running host fixtures without native stat, cmp, flock or nohup');
+}
 const candidates = process.platform === 'win32'
   ? [
       process.env.BASH_BIN,

@@ -57,26 +57,6 @@ void main() {
     await pending.timeout(const Duration(seconds: 1));
   });
 
-  test('a restored in-app entity retains desktop shell presentation', () {
-    final navigation = PublicEntryNavigation.instance;
-    navigation.resetForTest();
-    final provider = PublicEntityTakeoverProvider();
-    const target = ShareDeepLinkTarget(
-      type: ShareEntityType.artwork,
-      id: 'art-42',
-      localeCode: 'en',
-    );
-    provider.seed(
-      initialUri: Uri.parse('/en/artworks/art-42'),
-      target: target,
-      restoreDesktopShell: true,
-    );
-    expect(provider.restoreDesktopShell, isTrue);
-    provider.seed(initialUri: Uri.parse('/en/artworks/art-42'), target: target);
-    expect(provider.restoreDesktopShell, isFalse);
-    navigation.resetForTest();
-  });
-
   test('a normalized share entry retains its original browser route', () {
     final navigation = PublicEntryNavigation.instance;
     navigation.resetForTest();

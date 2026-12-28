@@ -1,4 +1,5 @@
 import '../models/account_closure.dart';
+import 'auth/two_factor_required.dart';
 
 /// Reports each closure stage with the session epoch in effect at that point.
 typedef AccountClosureStageListener = void Function(
@@ -49,6 +50,10 @@ enum AccountClosureFailure {
   /// receipt was discarded, so the same user may try again.
   refused,
 
+  /// The server wants a sign-in of the last minutes first. Nothing was closed
+  /// and the receipt was discarded.
+  signInTooOld,
+
   /// The signed-in account changed while the attempt ran. The result belongs
   /// to a session that no longer exists, so it must not be applied.
   sessionChanged,
@@ -79,7 +84,8 @@ final class AccountClosureAlreadyInProgress extends AccountClosureOutcome {
 /// * failed while still preparing -> [AccountClosureFailed]
 ///   (`prepareRejected`, retryable; nothing was deleted)
 /// * the server refused DELETE (stage `refused`) -> [AccountClosureFailed]
-///   (`refused`, retryable; nothing was deleted, receipt discarded)
+///   (`refused`, or `signInTooOld` when it wants a new sign-in first;
+///   retryable; nothing was deleted, receipt discarded)
 /// * failed once DELETE was about to be sent (stage `deleting`), including a
 ///   lost response or an ambiguous HTTP answer -> [AccountClosurePending]
 ///   (the server may have committed; only status recovery decides)
@@ -124,7 +130,7 @@ class AccountClosureCoordinator {
         );
       }
       return const AccountClosureAccepted();
-    } catch (_) {
+    } catch (error) {
       if (_api.authSessionEpoch != baselineEpoch) {
         return const AccountClosureFailed(
           AccountClosureFailure.sessionChanged,
@@ -136,8 +142,10 @@ class AccountClosureCoordinator {
             AccountClosureFailure.prepareRejected,
             retryable: true,
           ),
-        AccountClosureStage.refused => const AccountClosureFailed(
-            AccountClosureFailure.refused,
+        AccountClosureStage.refused => AccountClosureFailed(
+            isRecentSignInRequired(error)
+                ? AccountClosureFailure.signInTooOld
+                : AccountClosureFailure.refused,
             retryable: true,
           ),
         AccountClosureStage.deleting ||

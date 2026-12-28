@@ -170,9 +170,7 @@ void main() {
                   const CommunitySessionChanged(),
                 ),
                 formatTimeAgo: (_) => '',
-                errorMessage: 'Could not load likes.',
                 unnamedUserLabel: 'Unnamed',
-                showDetailedError: true,
               );
             },
             child: const Text('Open likes'),
@@ -187,5 +185,64 @@ void main() {
     expect(find.byIcon(Icons.error_outline), findsNothing);
     expect(find.text('Post likes'), findsNothing);
     expect(find.text('Open likes'), findsOneWidget);
+  });
+
+  testWidgets('failed likes read offers retry and then shows its answer',
+      (tester) async {
+    var loads = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () {
+                showCommunityLikesSheet(
+                  context: context,
+                  title: 'Post likes',
+                  loader: () async {
+                    loads++;
+                    if (loads == 1) throw StateError('read failed');
+                    return <CommunityLikeUser>[
+                      CommunityLikeUser(
+                        userId: 'retry-actor',
+                        walletAddress:
+                            '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+                        displayName: 'Retry actor',
+                        username: 'retry-actor',
+                      ),
+                    ];
+                  },
+                  formatTimeAgo: (_) => '',
+                  unnamedUserLabel: 'Unnamed',
+                );
+              },
+              child: const Text('Open likes'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open likes'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+    await tester.pump();
+    final l10n = AppLocalizations.of(tester.element(find.text('Post likes')))!;
+
+    expect(find.text(l10n.stateReadFailedTitle), findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsOneWidget);
+    expect(find.text(l10n.postDetailLoadLikesFailedMessage), findsNothing);
+
+    await tester.tap(find.text(l10n.commonRetry));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+
+    expect(loads, 2);
+    expect(find.text('Retry actor'), findsOneWidget);
+    expect(find.text(l10n.stateReadFailedTitle), findsNothing);
   });
 }

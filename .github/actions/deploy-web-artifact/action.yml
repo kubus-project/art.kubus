@@ -73,20 +73,7 @@ runs:
         GH_TOKEN: ${{ github.token }}
         SOURCE_SHA: ${{ inputs.source_sha }}
         SOURCE_BRANCH: ${{ inputs.source_branch }}
-      run: |
-        set -euo pipefail
-        response="$RUNNER_TEMP/branch.json"
-        curl --fail --silent --show-error --location \
-          --header "Authorization: Bearer $GH_TOKEN" \
-          --header 'X-GitHub-Api-Version: 2022-11-28' \
-          "${{ github.api_url }}/repos/${{ github.repository }}/branches/$SOURCE_BRANCH" > "$response"
-        latest_sha="$(jq -r '.commit.sha' "$response")"
-        if [ "$latest_sha" != "$SOURCE_SHA" ]; then
-          echo "Deployment is stale: $SOURCE_BRANCH is now $latest_sha; no remote change will be made."
-          echo 'stale=true' >> "$GITHUB_OUTPUT"
-          exit 0
-        fi
-        echo 'stale=false' >> "$GITHUB_OUTPUT"
+      run: bash scripts/deploy/check_web_head.sh "${{ github.api_url }}/repos/${{ github.repository }}/branches/$SOURCE_BRANCH"
 
     - name: Checkout exact trusted deployment logic
       if: steps.source_current.outputs.stale != 'true'
@@ -139,6 +126,7 @@ runs:
       env:
         DEPLOYMENT_ENVIRONMENT: ${{ inputs.logical_environment }}
         ENVIRONMENT_NAME: ${{ inputs.environment_variable_name }}
+        DEPLOY_ATTEMPT: ${{ github.run_id }}-${{ github.run_attempt }}
         SOURCE_SHA: ${{ inputs.source_sha }}
         SFTP_SERVER: ${{ inputs.sftp_server }}
         SFTP_USERNAME: ${{ inputs.sftp_username }}
@@ -151,6 +139,42 @@ runs:
         EXPECTED_DEPLOYMENT_HOST: ${{ inputs.expected_deployment_host }}
         RETAIN_RELEASE_COUNT: ${{ inputs.retained_release_count }}
       run: bash scripts/deploy/validate_deployment_target.sh
+
+    - name: Require production browser takeover configuration before upload
+      if: inputs.logical_environment == 'production'
+      shell: bash
+      env:
+        EXPECT_PUBLIC_FLUTTER_TAKEOVER: ${{ inputs.expect_public_flutter_takeover || 'true' }}
+        PUBLIC_TAKEOVER_URL: ${{ inputs.public_takeover_url }}
+        PUBLIC_TAKEOVER_MISSING_URL: ${{ inputs.public_takeover_missing_url }}
+      run: |
+        set -euo pipefail
+        case "$EXPECT_PUBLIC_FLUTTER_TAKEOVER" in true|1|yes|on) ;; *) echo "Production requires takeover smoke." >&2; exit 1 ;; esac
+        test -n "$PUBLIC_TAKEOVER_URL"
+        test -n "$PUBLIC_TAKEOVER_MISSING_URL"
+
+    - name: Install and start the production takeover browsers
+      if: inputs.logical_environment == 'production'
+      shell: bash
+      working-directory: scripts/qa
+      run: |
+        set -euo pipefail
+        timeout --foreground -k 15s 5m npm ci --no-audit --no-fund
+        timeout --foreground -k 15s 10m npx --no-install playwright install --with-deps chromium firefox
+        timeout --foreground -k 15s 2m node --input-type=module <<'JS'
+        import { chromium, firefox } from 'playwright';
+        for (const engine of [chromium, firefox]) {
+          const browser = await engine.launch();
+          await browser.newPage();
+          await browser.close();
+        }
+        JS
+
+    - name: Package pinned static web tools
+      if: steps.source_current.outputs.stale != 'true'
+      id: web_tools
+      shell: bash
+      run: bash scripts/deploy/package_web_tools.sh
 
     - name: Wait for SSH deployment endpoint
       if: steps.source_current.outputs.stale != 'true'
@@ -168,6 +192,7 @@ runs:
           if [ "$attempt" -lt 6 ]; then sleep "$((attempt * 10))"; fi
         done
         echo 'SSH deployment endpoint remained unreachable; no remote files were changed.' >&2
+        echo 'Jobs in Amazon regions us-east-1 and us-west-2 could not reach this host (3 of 3 failed). Rerun the failed job to get another runner (6 of 6 worked from Azure).' >&2
         exit 1
 
     - name: Pin the Netcup candidate origin before DNS cutover
@@ -183,15 +208,17 @@ runs:
           https://dev.kubus.site*) host=dev.kubus.site ;;
           *) echo 'Unapproved candidate origin.' >&2; exit 1 ;;
         esac
-        printf '%s %s\n' "$SFTP_SERVER" "$host" | sudo tee -a /etc/hosts >/dev/null
+        printf '%s %s # kubus-origin-%s-%s\n' "$SFTP_SERVER" "$host" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" | sudo tee -a /etc/hosts >/dev/null
         test "$(getent ahostsv4 "$host" | awk 'NR == 1 {print $1}')" = "$SFTP_SERVER"
 
-    - name: Verify remote physical deployment capabilities
+    # Before there is a trusted binary, use only shell builtins and mkdir.
+    - name: Reserve a fresh tools upload outside the document root
       if: steps.source_current.outputs.stale != 'true'
+      id: tools_reserved
       uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
       env:
-        SOURCE_SHA: ${{ inputs.source_sha }}
         RELEASE_ROOT: ${{ steps.target.outputs.release_root }}
+        SOURCE_SHA: ${{ inputs.source_sha }}
       with:
         host: ${{ inputs.sftp_server }}
         username: ${{ inputs.sftp_username }}
@@ -199,22 +226,100 @@ runs:
         key: ${{ inputs.sftp_private_key }}
         passphrase: ${{ inputs.sftp_private_key_passphrase }}
         fingerprint: ${{ inputs.sftp_host_fingerprint }}
-        envs: SOURCE_SHA,RELEASE_ROOT
+        envs: RELEASE_ROOT,SOURCE_SHA
+        script: |
+          set -eu
+          umask 077
+          test -d "$RELEASE_ROOT"
+          test ! -L "$RELEASE_ROOT"
+          test ! -L "$RELEASE_ROOT/tools"
+          mkdir -p "$RELEASE_ROOT/tools"
+          mkdir "$RELEASE_ROOT/tools/.upload-$SOURCE_SHA-${{ github.run_id }}-${{ github.run_attempt }}"
+
+    - name: Upload web tools to a private per-attempt directory
+      if: steps.source_current.outputs.stale != 'true'
+      id: upload_tools
+      uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1
+      with:
+        host: ${{ inputs.sftp_server }}
+        username: ${{ inputs.sftp_username }}
+        port: ${{ inputs.sftp_port }}
+        key: ${{ inputs.sftp_private_key }}
+        passphrase: ${{ inputs.sftp_private_key_passphrase }}
+        fingerprint: ${{ inputs.sftp_host_fingerprint }}
+        source: web-tools/busybox,web-tools/atomic_web_release.sh
+        target: ${{ steps.target.outputs.release_root }}/tools/.upload-${{ inputs.source_sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+        strip_components: 1
+
+    - name: Verify remote physical deployment capabilities
+      id: capabilities
+      if: steps.source_current.outputs.stale != 'true'
+      uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+      env:
+        SOURCE_SHA: ${{ inputs.source_sha }}
+        RELEASE_ROOT: ${{ steps.target.outputs.release_root }}
+        WEB_HELPER_SHA256: ${{ steps.web_tools.outputs.helper_sha256 }}
+        DEPLOY_ATTEMPT: ${{ github.run_id }}-${{ github.run_attempt }}
+      with:
+        host: ${{ inputs.sftp_server }}
+        username: ${{ inputs.sftp_username }}
+        port: ${{ inputs.sftp_port }}
+        key: ${{ inputs.sftp_private_key }}
+        passphrase: ${{ inputs.sftp_private_key_passphrase }}
+        fingerprint: ${{ inputs.sftp_host_fingerprint }}
+        envs: SOURCE_SHA,RELEASE_ROOT,WEB_HELPER_SHA256,DEPLOY_ATTEMPT
         script_stop: true
         script: |
           set -eu
-          for command_name in grep sed cut tr sha256sum tar cp mv find chmod; do command -v "$command_name" >/dev/null; done
+          test ! -L "$RELEASE_ROOT"
+          test ! -L "$RELEASE_ROOT/tools"
+          installer="$RELEASE_ROOT/tools/.upload-$SOURCE_SHA-$DEPLOY_ATTEMPT/atomic_web_release.sh"
+          test ! -L "$installer"
+          printf '%s  %s\n' "$WEB_HELPER_SHA256" "$installer" | sha256sum -c -
+          sh "$installer" install-tools "$DEPLOY_ATTEMPT"
+          web_tools_only=1
+          . "$RELEASE_ROOT/tools/$SOURCE_SHA/atomic_web_release.sh"
           probe="$RELEASE_ROOT/capability-$SOURCE_SHA"
           trap 'rm -rf "$probe"' EXIT HUP INT TERM
           rm -rf "$probe"
           mkdir -p "$probe/a" "$probe/b"
           printf 'capability\n' > "$probe/a/value"
+          test "$(stat -c '%d:%i' "$probe/a")" = "$(find "$probe/a" -maxdepth 0 -printf '%D:%i')"
+          test "$(stat -c %i "$probe/a")" = "$(find "$probe/a" -maxdepth 0 -printf '%i')"
+          test "$(stat -c %d "$probe/a")" = "$(find "$probe/a" -maxdepth 0 -printf '%D')"
+          test "$(stat -c %Y "$probe/a")" -gt 0
+          printf 'capability\n' | cmp -s - "$probe/a/value"
+          (exec 9>>"$probe/lock" && flock -n 9 && ! (exec 9>>"$probe/lock" && flock -n 9))
+          nohup sh -c 'exit 0' </dev/null >"$probe/nohup.log" 2>&1
           (cd "$probe/a" && sha256sum value > SHA256SUMS && sha256sum -c SHA256SUMS)
           cp -a "$probe/a" "$probe/current"
+          cmp -s "$probe/a/value" "$probe/current/value"
           test -f "$probe/current/value"
           mv "$probe/current" "$probe/previous"
           mv "$probe/b" "$probe/current"
           test -d "$probe/previous" && test -d "$probe/current"
+          find "$probe" -mindepth 1 -maxdepth 1 -regextype posix-extended -type d -regex '.*/current' -printf '%T@ %f\n' | grep -q ' current$'
+
+    - name: Remove interrupted tools upload
+      if: ${{ always() && steps.tools_reserved.outcome == 'success' && steps.capabilities.outcome != 'success' }}
+      continue-on-error: true
+      uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+      env:
+        RELEASE_ROOT: ${{ steps.target.outputs.release_root }}
+        SOURCE_SHA: ${{ inputs.source_sha }}
+      with:
+        host: ${{ inputs.sftp_server }}
+        username: ${{ inputs.sftp_username }}
+        port: ${{ inputs.sftp_port }}
+        key: ${{ inputs.sftp_private_key }}
+        passphrase: ${{ inputs.sftp_private_key_passphrase }}
+        fingerprint: ${{ inputs.sftp_host_fingerprint }}
+        envs: RELEASE_ROOT,SOURCE_SHA
+        script: |
+          set -eu
+          test ! -L "$RELEASE_ROOT"
+          test ! -L "$RELEASE_ROOT/tools"
+          rm -rf -- "$RELEASE_ROOT/tools/.upload-$SOURCE_SHA-${{ github.run_id }}-${{ github.run_attempt }}"
 
     - name: Upload approved bootstrap helper
       if: ${{ steps.source_current.outputs.stale != 'true' && inputs.bootstrap_web_root == 'true' }}
@@ -250,13 +355,18 @@ runs:
         script_stop: true
         script: |
           set -eu
+          printf '%s  %s\n' '${{ steps.web_tools.outputs.helper_sha256 }}' "$RELEASE_ROOT/tools/$SOURCE_SHA/atomic_web_release.sh" | sha256sum -c -
+          web_tools_only=1
+          . "$RELEASE_ROOT/tools/$SOURCE_SHA/atomic_web_release.sh"
           trap 'rm -rf "$BOOTSTRAP_DIR"' EXIT HUP INT TERM
           sh "$BOOTSTRAP_DIR/bootstrap_atomic_web_root.sh" "$LIVE_DIR" "$RELEASE_ROOT" "$SOURCE_SHA"
 
     - name: Prepare versioned incoming directory
+      id: incoming
       if: steps.source_current.outputs.stale != 'true'
       uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
       env:
+        SOURCE_SHA: ${{ inputs.source_sha }}
         LIVE_DIR: ${{ steps.target.outputs.live_dir }}
         INCOMING_DIR: ${{ steps.target.outputs.incoming_dir }}
         RELEASE_ROOT: ${{ steps.target.outputs.release_root }}
@@ -268,14 +378,18 @@ runs:
         key: ${{ inputs.sftp_private_key }}
         passphrase: ${{ inputs.sftp_private_key_passphrase }}
         fingerprint: ${{ inputs.sftp_host_fingerprint }}
-        envs: LIVE_DIR,INCOMING_DIR,RELEASE_ROOT,RELEASE_DIR
+        envs: SOURCE_SHA,LIVE_DIR,INCOMING_DIR,RELEASE_ROOT,RELEASE_DIR
         script_stop: true
         script: |
           set -eu
+          printf '%s  %s\n' '${{ steps.web_tools.outputs.helper_sha256 }}' "$RELEASE_ROOT/tools/$SOURCE_SHA/atomic_web_release.sh" | sha256sum -c -
+          web_tools_only=1
+          . "$RELEASE_ROOT/tools/$SOURCE_SHA/atomic_web_release.sh"
+          test ! -e "$RELEASE_ROOT/promotion.pending"
           test -d "$LIVE_DIR" && test ! -L "$LIVE_DIR"
           if [ -e "$RELEASE_DIR" ]; then test -d "$RELEASE_DIR"; fi
-          rm -rf "$INCOMING_DIR"
-          mkdir -p "$INCOMING_DIR" "$RELEASE_ROOT/releases"
+          mkdir -p "$RELEASE_ROOT/releases"
+          mkdir "$INCOMING_DIR"
 
     - name: Upload versioned archive over SCP
       if: steps.source_current.outputs.stale != 'true'
@@ -313,7 +427,10 @@ runs:
         fingerprint: ${{ inputs.sftp_host_fingerprint }}
         envs: DEPLOYMENT_ENVIRONMENT,SOURCE_SHA,LIVE_DIR,RELEASE_ROOT,INCOMING_DIR,RELEASE_DIR,RETAIN_RELEASE_COUNT
         script_stop: true
-        script: sh "$INCOMING_DIR/atomic_web_release.sh" prepare
+        script: |
+          set -eu
+          sh "$INCOMING_DIR/atomic_web_release.sh" prepare "${{ github.run_id }}-${{ github.run_attempt }}"
+          sh "$INCOMING_DIR/atomic_web_release.sh" stage "${{ github.run_id }}-${{ github.run_attempt }}"
 
     - name: Verify production release is free of staging protection
       if: ${{ steps.source_current.outputs.stale != 'true' && inputs.logical_environment == 'production' }}
@@ -336,10 +453,37 @@ runs:
         fingerprint: ${{ inputs.sftp_host_fingerprint }}
         envs: DEPLOYMENT_ENVIRONMENT,SOURCE_SHA,LIVE_DIR,RELEASE_ROOT,INCOMING_DIR,RELEASE_DIR,RETAIN_RELEASE_COUNT
         script_stop: true
-        script: sh "$INCOMING_DIR/atomic_web_release.sh" prepare
+        script: |
+          set -eu
+          sh "$INCOMING_DIR/atomic_web_release.sh" prepare "${{ github.run_id }}-${{ github.run_attempt }}"
+          sh "$INCOMING_DIR/atomic_web_release.sh" stage "${{ github.run_id }}-${{ github.run_attempt }}"
+
+    - name: Start and prove the pinned heartbeat connection
+      id: heartbeat_agent
+      if: steps.source_current.outputs.stale == 'false'
+      shell: bash
+      env:
+        SMOKE_EGRESS_STATE_DIR: ${{ runner.temp }}/web-heartbeat
+        SFTP_SERVER: ${{ inputs.sftp_server }}
+        SFTP_USERNAME: ${{ inputs.sftp_username }}
+        SFTP_PORT: ${{ inputs.sftp_port }}
+        SFTP_PRIVATE_KEY: ${{ inputs.sftp_private_key }}
+        SFTP_PRIVATE_KEY_PASSPHRASE: ${{ inputs.sftp_private_key_passphrase }}
+        SFTP_HOST_FINGERPRINT: ${{ inputs.sftp_host_fingerprint }}
+        WEB_SMOKE_URL: ${{ steps.target.outputs.smoke_url }}
+      run: bash scripts/deploy/open_smoke_ssh_egress.sh --agent-only
+
+    - name: Recheck protected branch immediately before the switch
+      id: switch_current
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        SOURCE_SHA: ${{ inputs.source_sha }}
+        SOURCE_BRANCH: ${{ inputs.source_branch }}
+      run: bash scripts/deploy/check_web_head.sh "${{ github.api_url }}/repos/${{ github.repository }}/branches/$SOURCE_BRANCH"
 
     - name: Promote prepared physical release with guarded rollback
-      if: steps.source_current.outputs.stale != 'true'
+      if: steps.source_current.outputs.stale == 'false' && steps.switch_current.outputs.stale == 'false'
       id: promote
       uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
       env:
@@ -359,7 +503,7 @@ runs:
         fingerprint: ${{ inputs.sftp_host_fingerprint }}
         envs: DEPLOYMENT_ENVIRONMENT,SOURCE_SHA,LIVE_DIR,RELEASE_ROOT,INCOMING_DIR,RELEASE_DIR,RETAIN_RELEASE_COUNT
         script_stop: true
-        script: sh "$INCOMING_DIR/atomic_web_release.sh" promote
+        script: sh "$INCOMING_DIR/atomic_web_release.sh" promote "${{ github.run_id }}-${{ github.run_attempt }}"
 
     - name: Mask staging HTTP credentials
       if: ${{ steps.source_current.outputs.stale != 'true' && inputs.logical_environment == 'development' }}
@@ -370,6 +514,8 @@ runs:
       run: |
         test -n "$HTTP_BASIC_USERNAME"
         test -n "$HTTP_BASIC_PASSWORD"
+        [[ $HTTP_BASIC_USERNAME != *[[:cntrl:]]* && $HTTP_BASIC_PASSWORD != *[[:cntrl:]]* ]] ||
+          { echo "Unsupported Basic Auth control character" >&2; exit 1; }
         echo "::add-mask::$HTTP_BASIC_USERNAME"
         echo "::add-mask::$HTTP_BASIC_PASSWORD"
 
@@ -384,7 +530,13 @@ runs:
         SFTP_PRIVATE_KEY_PASSPHRASE: ${{ inputs.sftp_private_key_passphrase }}
         SFTP_HOST_FINGERPRINT: ${{ inputs.sftp_host_fingerprint }}
         WEB_SMOKE_URL: ${{ steps.target.outputs.smoke_url }}
-      run: bash scripts/deploy/open_smoke_ssh_egress.sh
+      run: |
+        for attempt in 1 2 3; do
+          if bash scripts/deploy/open_smoke_ssh_egress.sh; then exit 0; fi
+          bash scripts/deploy/close_smoke_ssh_egress.sh
+          if (( attempt < 3 )); then sleep 2; fi
+        done
+        exit 1
 
     - name: Password-aware development smoke
       id: development_smoke
@@ -396,7 +548,14 @@ runs:
         HTTP_BASIC_USERNAME: ${{ inputs.http_basic_username }}
         HTTP_BASIC_PASSWORD: ${{ inputs.http_basic_password }}
         SMOKE_BYPASS_TOKEN: ${{ inputs.smoke_bypass_token }}
-      run: bash scripts/deploy/smoke_development_web.sh
+        DEPLOY_ATTEMPT: ${{ github.run_id }}-${{ github.run_attempt }}
+        DEPLOYMENT_ENVIRONMENT: ${{ inputs.logical_environment }}
+        LIVE_DIR: ${{ steps.target.outputs.live_dir }}
+        RELEASE_ROOT: ${{ steps.target.outputs.release_root }}
+        SFTP_SERVER: ${{ inputs.sftp_server }}
+        SFTP_USERNAME: ${{ inputs.sftp_username }}
+        SFTP_PORT: ${{ inputs.sftp_port }}
+      run: bash scripts/deploy/with_web_heartbeat.sh scripts/deploy/smoke_development_web.sh
 
     - name: Production routing, SEO, takeover, and revision smoke
       id: production_smoke
@@ -405,59 +564,29 @@ runs:
       env:
         WEB_SMOKE_URL: ${{ steps.target.outputs.smoke_url }}
         SOURCE_SHA: ${{ inputs.source_sha }}
-        EXPECT_PUBLIC_FLUTTER_TAKEOVER: ${{ inputs.expect_public_flutter_takeover }}
+        EXPECT_PUBLIC_FLUTTER_TAKEOVER: 'true'
         PUBLIC_TAKEOVER_URL: ${{ inputs.public_takeover_url }}
         PUBLIC_TAKEOVER_MISSING_URL: ${{ inputs.public_takeover_missing_url }}
         PUBLIC_CONTRACT_ARTWORK_ID: ${{ inputs.public_contract_artwork_id }}
         SMOKE_BYPASS_TOKEN: ${{ inputs.smoke_bypass_token }}
-      run: bash scripts/deploy/smoke_production_web.sh
-
-    - name: Roll back failed post-promotion smoke
-      id: rollback
-      if: >-
-        ${{
-          failure() &&
-          steps.source_current.outputs.stale != 'true' &&
-          steps.promote.outcome == 'success' &&
-          (steps.development_smoke.outcome == 'failure' || steps.production_smoke.outcome == 'failure')
-        }}
-      uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
-      env:
+        DEPLOY_ATTEMPT: ${{ github.run_id }}-${{ github.run_attempt }}
         DEPLOYMENT_ENVIRONMENT: ${{ inputs.logical_environment }}
-        SOURCE_SHA: ${{ inputs.source_sha }}
         LIVE_DIR: ${{ steps.target.outputs.live_dir }}
         RELEASE_ROOT: ${{ steps.target.outputs.release_root }}
-        INCOMING_DIR: ${{ steps.target.outputs.incoming_dir }}
-        RELEASE_DIR: ${{ steps.target.outputs.release_dir }}
-        RETAIN_RELEASE_COUNT: ${{ inputs.retained_release_count }}
-      with:
-        host: ${{ inputs.sftp_server }}
-        username: ${{ inputs.sftp_username }}
-        port: ${{ inputs.sftp_port }}
-        key: ${{ inputs.sftp_private_key }}
-        passphrase: ${{ inputs.sftp_private_key_passphrase }}
-        fingerprint: ${{ inputs.sftp_host_fingerprint }}
-        envs: DEPLOYMENT_ENVIRONMENT,SOURCE_SHA,LIVE_DIR,RELEASE_ROOT,INCOMING_DIR,RELEASE_DIR,RETAIN_RELEASE_COUNT
-        script_stop: true
-        script: sh "$INCOMING_DIR/atomic_web_release.sh" rollback
+        SFTP_SERVER: ${{ inputs.sftp_server }}
+        SFTP_USERNAME: ${{ inputs.sftp_username }}
+        SFTP_PORT: ${{ inputs.sftp_port }}
+      run: bash scripts/deploy/with_web_heartbeat.sh scripts/deploy/smoke_production_web.sh scripts/deploy/verify_live_web.sh
 
-    - name: Remove failed incoming upload after successful rollback
-      if: ${{ always() && steps.source_current.outputs.stale != 'true' && steps.rollback.outcome == 'success' }}
-      uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+    - name: Close the heartbeat agent even if setup or promotion failed
+      if: ${{ always() && steps.heartbeat_agent.outcome != 'skipped' }}
+      shell: bash
       env:
-        INCOMING_DIR: ${{ steps.target.outputs.incoming_dir }}
-      with:
-        host: ${{ inputs.sftp_server }}
-        username: ${{ inputs.sftp_username }}
-        port: ${{ inputs.sftp_port }}
-        key: ${{ inputs.sftp_private_key }}
-        passphrase: ${{ inputs.sftp_private_key_passphrase }}
-        fingerprint: ${{ inputs.sftp_host_fingerprint }}
-        envs: INCOMING_DIR
-        script_stop: true
-        script: rm -rf "$INCOMING_DIR"
+        SMOKE_EGRESS_STATE_DIR: ${{ runner.temp }}/web-heartbeat
+      run: bash scripts/deploy/close_smoke_ssh_egress.sh
 
     - name: Finalize successful promotion and retain controlled history
+      id: finalize
       if: ${{ success() && steps.source_current.outputs.stale != 'true' }}
       uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
       env:
@@ -479,11 +608,102 @@ runs:
         script_stop: true
         script: |
           set -eu
-          sh "$INCOMING_DIR/atomic_web_release.sh" finalize
-          mkdir -p "$RELEASE_ROOT/host-scripts"
-          cp "$INCOMING_DIR/atomic_web_release.sh" "$RELEASE_ROOT/host-scripts/$SOURCE_SHA.sh"
-          chmod 700 "$RELEASE_ROOT/host-scripts/$SOURCE_SHA.sh"
-          rm -rf "$INCOMING_DIR"
+          printf '%s  %s\n' '${{ steps.web_tools.outputs.helper_sha256 }}' "$RELEASE_ROOT/tools/$SOURCE_SHA/atomic_web_release.sh" | sha256sum -c -
+          web_tools_only=1
+          . "$RELEASE_ROOT/tools/$SOURCE_SHA/atomic_web_release.sh"
+          if ! cmp -s "$INCOMING_DIR/atomic_web_release.sh" "$RELEASE_ROOT/host-scripts/$SOURCE_SHA.sh" ||
+             ! chmod 700 "$RELEASE_ROOT/host-scripts/$SOURCE_SHA.sh"; then
+            if [ -f "$INCOMING_DIR/verified" ]; then
+              echo "Warning: kept rollback helper missing or different"
+            else
+              echo "Retained release helper differs" >&2
+              exit 1
+            fi
+          fi
+          sh "$INCOMING_DIR/atomic_web_release.sh" finalize "${{ github.run_id }}-${{ github.run_attempt }}"
+          rm -rf "$INCOMING_DIR" || echo "Incoming cleanup deferred"
+
+    - name: Roll back failed post-promotion smoke or recover an interrupted switch
+      id: rollback
+      if: >-
+        ${{
+          (failure() || cancelled()) &&
+          steps.source_current.outputs.stale == 'false' &&
+          steps.switch_current.outputs.stale == 'false' &&
+          steps.finalize.outcome != 'success'
+        }}
+      uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+      env:
+        DEPLOYMENT_ENVIRONMENT: ${{ inputs.logical_environment }}
+        SOURCE_SHA: ${{ inputs.source_sha }}
+        LIVE_DIR: ${{ steps.target.outputs.live_dir }}
+        RELEASE_ROOT: ${{ steps.target.outputs.release_root }}
+        INCOMING_DIR: ${{ steps.target.outputs.incoming_dir }}
+        RELEASE_DIR: ${{ steps.target.outputs.release_dir }}
+        RETAIN_RELEASE_COUNT: ${{ inputs.retained_release_count }}
+      with:
+        host: ${{ inputs.sftp_server }}
+        username: ${{ inputs.sftp_username }}
+        port: ${{ inputs.sftp_port }}
+        key: ${{ inputs.sftp_private_key }}
+        passphrase: ${{ inputs.sftp_private_key_passphrase }}
+        fingerprint: ${{ inputs.sftp_host_fingerprint }}
+        envs: DEPLOYMENT_ENVIRONMENT,SOURCE_SHA,LIVE_DIR,RELEASE_ROOT,INCOMING_DIR,RELEASE_DIR,RETAIN_RELEASE_COUNT
+        script_stop: true
+        script: |
+          set -eu
+          if [ "${{ steps.production_smoke.outcome == 'failure' || steps.development_smoke.outcome == 'failure' }}" = true ]; then sh "$INCOMING_DIR/atomic_web_release.sh" rollback "${{ github.run_id }}-${{ github.run_attempt }}"; else sh "$INCOMING_DIR/atomic_web_release.sh" recover "${{ github.run_id }}-${{ github.run_attempt }}"; fi
+
+    - name: Discard this attempt's upload and unused preparation
+      id: discard_upload
+      if: ${{ always() && steps.target.outcome == 'success' && steps.incoming.outcome != 'skipped' && steps.finalize.outcome != 'success' }}
+      continue-on-error: true
+      uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+      env:
+        CLEANUP_ATTEMPT: ${{ github.run_id }}-${{ github.run_attempt }}
+        DEPLOYMENT_ENVIRONMENT: ${{ inputs.logical_environment }}
+        SOURCE_SHA: ${{ inputs.source_sha }}
+        LIVE_DIR: ${{ steps.target.outputs.live_dir }}
+        RELEASE_ROOT: ${{ steps.target.outputs.release_root }}
+        RELEASE_DIR: ${{ steps.target.outputs.release_dir }}
+        INCOMING_DIR: ${{ steps.target.outputs.incoming_dir }}
+      with:
+        host: ${{ inputs.sftp_server }}
+        username: ${{ inputs.sftp_username }}
+        port: ${{ inputs.sftp_port }}
+        key: ${{ inputs.sftp_private_key }}
+        passphrase: ${{ inputs.sftp_private_key_passphrase }}
+        fingerprint: ${{ inputs.sftp_host_fingerprint }}
+        envs: CLEANUP_ATTEMPT,DEPLOYMENT_ENVIRONMENT,SOURCE_SHA,LIVE_DIR,RELEASE_ROOT,RELEASE_DIR,INCOMING_DIR
+        # A failed SCP may have left no usable helper on the host.
+        script_path: scripts/deploy/atomic_web_release.sh
+
+    - name: Warn about deferred cleanup
+      if: ${{ always() && steps.discard_upload.outcome == 'failure' }}
+      shell: bash
+      run: echo "::warning::Could not clean up this web deployment attempt"
+
+    - name: Verify finalized production revision and scripts through ordinary public DNS
+      if: steps.finalize.outcome == 'success' && steps.production_smoke.outcome == 'success'
+      shell: bash
+      env:
+        WEB_SMOKE_URL: ${{ steps.target.outputs.smoke_url }}
+        SOURCE_SHA: ${{ inputs.source_sha }}
+      run: |
+        set -euo pipefail
+        sudo sed -i "/ # kubus-origin-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT\$/d" /etc/hosts
+        # Reject any other local alias before claiming public delivery.
+        awk '{sub(/#.*/, ""); for(i=2;i<=NF;i++) if(tolower($i) ~ /^app[.]kubus[.]site[.]?$/) exit 1}' /etc/hosts
+        bash scripts/deploy/verify_live_web.sh public
+
+    - name: Report origin hashes and public delivery separately
+      if: ${{ always() && steps.production_smoke.outcome == 'success' && inputs.logical_environment == 'production' }}
+      shell: bash
+      run: |
+        cat "$RUNNER_TEMP/production-receipt.md" >> "$GITHUB_STEP_SUMMARY"
+        if ! grep -q '^- Public' "$RUNNER_TEMP/production-receipt.md"; then
+          echo '- Public delivery unverified. The ordinary request did not complete.' >> "$GITHUB_STEP_SUMMARY"
+        fi
 
     - name: Close SSH smoke egress
       if: ${{ always() && steps.source_current.outputs.stale != 'true' && inputs.use_ssh_smoke_egress == 'true' }}

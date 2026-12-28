@@ -23,7 +23,6 @@ import 'package:art_kubus/screens/auth/register_screen.dart';
 import 'package:art_kubus/screens/auth/reset_password_screen.dart';
 import 'package:art_kubus/screens/auth/secure_account_screen.dart';
 import 'package:art_kubus/services/post_auth_coordinator.dart';
-import 'package:art_kubus/widgets/auth/auth_atmosphere.dart';
 import 'package:art_kubus/widgets/auth_entry_shell.dart';
 import 'package:art_kubus/widgets/auth/post_auth_loading_screen.dart';
 import 'package:art_kubus/screens/auth/sign_in_screen.dart';
@@ -167,13 +166,12 @@ void main() {
   // The sign-in security progress and Secure account: one atmosphere, one
   // panel. The progress is frozen on a stage so the capture is deterministic.
   for (final b in Brightness.values) {
-    Widget progress({required bool framed}) => PostAuthLoadingContent(
+    Widget progress() => PostAuthLoadingContent(
           stage: PostAuthStage.syncingSavedItems,
+          step: 2,
           running: true,
-          error: null,
           onRetry: null,
-          onBackToSignIn: null,
-          framed: framed,
+          onBack: null,
         );
     for (final entry
         in <String, Size>{'phone': phone, 'desktop': desktop}.entries) {
@@ -186,13 +184,12 @@ void main() {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                const AuthAtmosphereForQa(),
                 Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 560),
-                      child: progress(framed: true),
+                      child: progress(),
                     ),
                   ),
                 ),
@@ -210,9 +207,9 @@ void main() {
         'auth-progress-shell-desktop-${b.name}',
         () => AuthEntryShell(
           title: 'Sign in',
-          subtitle: 'Welcome back',
-          heroIcon: Icons.login_rounded,
-          form: progress(framed: false),
+          lead: 'Welcome back',
+          onBack: () {},
+          form: progress(),
         ),
         size: desktop,
         brightness: b,
@@ -660,14 +657,4 @@ String _git(List<String> args) {
   } catch (_) {
     return '';
   }
-}
-
-/// The production auth atmosphere, behind a QA-local name so the scene reads
-/// as what the full-screen progress paints underneath its one panel.
-class AuthAtmosphereForQa extends StatelessWidget {
-  const AuthAtmosphereForQa({super.key});
-
-  @override
-  Widget build(BuildContext context) =>
-      const AuthAtmosphere(child: SizedBox.expand());
 }

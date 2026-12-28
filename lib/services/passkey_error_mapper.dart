@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../l10n/app_localizations.dart';
 import 'backend_api_service.dart';
 
 enum PasskeyErrorCode {
@@ -157,6 +158,35 @@ PasskeyAppException mapBackendPasskeyException(Object error) {
 String passkeyUserMessage(Object error) {
   if (error is PasskeyAppException) return error.message;
   return mapBackendPasskeyException(error).message;
+}
+
+/// Maps typed passkey failures to safe localized UI copy without returning
+/// exception or server-provided text.
+String localizedPasskeyUserMessage(
+  Object error,
+  AppLocalizations l10n, {
+  String? unknownMessage,
+}) {
+  final code = error is PasskeyAppException
+      ? error.code
+      : mapBackendPasskeyException(error).code;
+  return switch (code) {
+    PasskeyErrorCode.duplicateCredential =>
+      l10n.securityHubPasskeyAlreadyRegistered,
+    PasskeyErrorCode.cancelled =>
+      l10n.securityHubBrowserPromptCancelledOrTimedOut,
+    PasskeyErrorCode.originIssue => l10n.securityHubPasskeyOriginNotAllowed,
+    PasskeyErrorCode.malformedOptions => l10n.securityHubPasskeySetupIncomplete,
+    PasskeyErrorCode.challengeExpired => l10n.securityHubPasskeyRequestExpired,
+    PasskeyErrorCode.credentialNotFound =>
+      l10n.securityHubPasskeyCredentialNotFound,
+    PasskeyErrorCode.verificationFailed =>
+      l10n.securityHubPasskeyVerificationFailed,
+    PasskeyErrorCode.sharedChallengeStoreUnavailable ||
+    PasskeyErrorCode.unavailable =>
+      l10n.securityHubPasskeyTemporarilyUnavailable,
+    PasskeyErrorCode.unknown => unknownMessage ?? l10n.securityHubActionFailed,
+  };
 }
 
 void validatePasskeyCreationOptions(Map<String, dynamic> json) {

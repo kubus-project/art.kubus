@@ -254,6 +254,38 @@ void main() {
       agedMs,
       reason: 'only a campaign touch may reset the clock',
     );
+    expect(GuestSessionService.entryRouteSync(prefs), '/register');
+    expect(
+      GuestSessionService.entryUtmSync(prefs)['utm_campaign'],
+      'open_call_en_aug_2026',
+      reason: 'ordinary navigation keeps the valid first touch unchanged',
+    );
+    expect(
+      GuestSessionService.isStoredAttributionFreshSync(
+        prefs,
+        now: DateTime.fromMillisecondsSinceEpoch(agedMs, isUtc: true)
+            .add(GuestSessionService.attributionWindow)
+            .add(const Duration(milliseconds: 1)),
+      ),
+      isFalse,
+      reason: 'the original seven-day expiry is not moved by the new entry',
+    );
+
+    final queue = InMemoryTelemetryEventQueue();
+    final svc = TelemetryService.createForTest(
+      queue: queue,
+      sender: _NoopSender(),
+    );
+    addTearDown(svc.dispose);
+    await svc.trackAppEntry();
+    final appEntry = (await queue.peekBatch(50))
+        .singleWhere((event) => event.eventType == 'app_entry');
+    expect(appEntry.metadata['entry_route'], '/map');
+    expect(
+      appEntry.metadata.keys.where((key) => key.startsWith('utm_')),
+      isEmpty,
+      reason: 'a bare app entry cannot inherit the prior campaign tags',
+    );
     expect(capturedAt, isNotNull);
   });
 
@@ -312,7 +344,7 @@ void main() {
     );
 
     expect(GuestSessionService.isGuestActiveSync(prefs), isTrue);
-    expect(GuestSessionService.entryIntentSync(prefs), 'discover');
+    expect(GuestSessionService.measuredEntryIntentSync(prefs), 'discover');
     expect(GuestSessionService.entryRouteSync(prefs), '/map');
     expect(
       GuestSessionService.entryUtmSync(prefs)['utm_campaign'],

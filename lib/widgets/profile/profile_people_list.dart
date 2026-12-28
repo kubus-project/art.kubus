@@ -8,12 +8,17 @@ import '../../providers/community_hub_provider.dart';
 import '../../services/account_cache_store.dart';
 import '../../services/account_identity.dart';
 import '../../services/backend_api_service.dart';
+import '../../services/contextual_auth_gate.dart';
 import '../../services/user_service.dart';
-import '../../utils/design_tokens.dart';
+import '../../utils/creator_display_format.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/search_suggestions.dart' show maskWallet;
 import '../../utils/wallet_utils.dart';
 import '../identity/kubus_identity_avatar.dart';
-import '../empty_state_card.dart';
+import '../common/kubus_glyph.dart';
+import '../home/home_parts.dart';
+import '../inline_loading.dart';
 import '../kubus_snackbar.dart';
 import '../states/kubus_product_states.dart';
 
@@ -29,12 +34,13 @@ class ProfilePersonEntry {
     this.isArtist = false,
     this.isInstitution = false,
     this.username,
+    this.payload,
   });
 
   final String wallet;
   final String primary;
 
-  /// Handle or masked wallet.
+  /// The handle, when the account has one.
   final String? secondary;
   final String? avatarUrl;
   final bool isVerified;
@@ -44,6 +50,92 @@ class ProfilePersonEntry {
   final bool isArtist;
   final bool isInstitution;
   final String? username;
+  final Map<String, dynamic>? payload;
+
+  /// The wallet a row names, or null for an account without one.
+  static String? walletFromPayload(Map<String, dynamic> row) {
+    final value = row['walletAddress'] ?? row['wallet_address'] ?? row['id'];
+    final wallet = value?.toString().trim() ?? '';
+    return wallet.isEmpty ? null : WalletUtils.canonical(wallet);
+  }
+
+  /// What tells two rows apart: the wallet, else the handle, else the name.
+  /// Null when the server names nobody, which is how a profile that is not
+  /// public arrives.
+  static String? identityKeyFromPayload(Map<String, dynamic> row) {
+    final wallet = walletFromPayload(row);
+    if (wallet != null) return wallet;
+    for (final field in ['username', 'displayName', 'display_name']) {
+      final value = row[field]?.toString().trim() ?? '';
+      if (value.isNotEmpty) return '$field:$value';
+    }
+    return null;
+  }
+
+  factory ProfilePersonEntry.fromPayload(
+    Map<String, dynamic> row,
+    AppLocalizations l10n,
+  ) {
+    String? stringOrNull(dynamic value) {
+      if (value == null) return null;
+      final text = value.toString().trim();
+      return text.isEmpty ? null : text;
+    }
+
+    bool statedBool(dynamic value) {
+      if (value is bool) return value;
+      if (value is num) return value != 0;
+      final text = value?.toString().trim().toLowerCase();
+      return text == 'true' || text == '1' || text == 'yes';
+    }
+
+    final rawUsername = stringOrNull(row['username']) ?? '';
+    final username = rawUsername.startsWith('@')
+        ? rawUsername.substring(1).trim()
+        : rawUsername;
+    final wallet = stringOrNull(
+          row['walletAddress'] ?? row['wallet_address'] ?? row['id'],
+        ) ??
+        '';
+    final cachedUser =
+        wallet.isNotEmpty ? UserService.getCachedUser(wallet) : null;
+    final displayName = stringOrNull(
+          row['displayName'] ?? row['display_name'] ?? row['name'],
+        ) ??
+        cachedUser?.name;
+    final avatarUrl = stringOrNull(
+          row['profileImageUrl'] ??
+              row['avatar'] ??
+              row['avatarUrl'] ??
+              row['avatar_url'],
+        ) ??
+        cachedUser?.profileImageUrl;
+    final resolvedUsername =
+        username.isNotEmpty ? username : (cachedUser?.username ?? '').trim();
+    final fallback =
+        wallet.isNotEmpty ? maskWallet(wallet) : l10n.commonUnknownArtist;
+    final formatted = CreatorDisplayFormat.format(
+      fallbackLabel: fallback,
+      displayName: displayName,
+      username: resolvedUsername,
+      wallet: wallet,
+    );
+    return ProfilePersonEntry(
+      wallet: wallet,
+      primary: formatted.primary,
+      secondary: formatted.secondary,
+      avatarUrl: avatarUrl,
+      username: resolvedUsername.isEmpty ? null : resolvedUsername,
+      isVerified: statedBool(row['isVerified'] ?? row['is_verified']) ||
+          (cachedUser?.isVerified ?? false),
+      isArtist: statedBool(row['isArtist'] ?? row['is_artist']) ||
+          (cachedUser?.isArtist ?? false),
+      isInstitution:
+          statedBool(row['isInstitution'] ?? row['is_institution']) ||
+              (cachedUser?.isInstitution ?? false),
+      payload: Map<String, dynamic>.unmodifiable(row),
+    );
+  }
 }
 
 /// PRODUCT v5 followers / following list.
@@ -66,6 +158,10 @@ class ProfilePeopleList extends StatefulWidget {
     this.viewerWallet,
     this.viewerFollowingLoader,
     this.viewerFollowMutation,
+    this.showGuestFollowAction = false,
+    this.onGuestFollow,
+    this.contextualReturnRoute,
+    this.shrinkWrap = false,
   });
 
   final List<ProfilePersonEntry>? entries;
@@ -89,6 +185,15 @@ class ProfilePeopleList extends StatefulWidget {
     ProfilePersonEntry entry,
     bool shouldFollow,
   )? viewerFollowMutation;
+
+  /// A guest gets a Follow action that opens contextual sign-in, not a toggle.
+  final bool showGuestFollowAction;
+  final ValueChanged<ProfilePersonEntry>? onGuestFollow;
+  final String? contextualReturnRoute;
+
+  /// The page owns scrolling when true; the row list then measures into its
+  /// parent scroll view.
+  final bool shrinkWrap;
 
   @override
   State<ProfilePeopleList> createState() => _ProfilePeopleListState();
@@ -218,6 +323,34 @@ class _ProfilePeopleListState extends State<ProfilePeopleList> {
     }
   }
 
+  Future<void> _followAfterAuthentication(ProfilePersonEntry entry) async {
+    final l10n = AppLocalizations.of(context)!;
+    final target = entry.wallet.trim();
+    if (target.isEmpty) return;
+    final authenticated = await const ContextualAuthGate().ensureAuthenticated(
+      context,
+      actionLabel: l10n.commonFollow.toLowerCase(),
+      returnRoute:
+          widget.contextualReturnRoute ?? '/u/${Uri.encodeComponent(target)}',
+      actionType: PendingActionType.follow,
+      targetType: PendingActionTargetType.user,
+      targetId: target,
+      targetLabel: entry.primary,
+      sourceScreen: 'profile_people',
+    );
+    if (!authenticated || !mounted) return;
+    await _toggle(entry, true);
+  }
+
+  void _handleGuestFollow(ProfilePersonEntry entry) {
+    final handler = widget.onGuestFollow;
+    if (handler != null) {
+      handler(entry);
+      return;
+    }
+    unawaited(_followAfterAuthentication(entry));
+  }
+
   @override
   void dispose() {
     _owner?.removeListener(_ownerChanged);
@@ -241,22 +374,39 @@ class _ProfilePeopleListState extends State<ProfilePeopleList> {
   @override
   Widget build(BuildContext context) {
     if (widget.isLoading && (widget.entries?.isEmpty ?? true)) {
-      return const Padding(
-        padding: EdgeInsets.all(KubusSpacing.md),
-        child: KubusSectionLoading(rows: 5, rowHeight: 56),
-      );
+      return const KubusSectionLoading(rows: 5, rowHeight: 64);
     }
     if (widget.error != null && (widget.entries?.isEmpty ?? true)) {
-      return KubusStateView.fromError(widget.error, onRetry: widget.onRetry);
+      return Semantics(
+        liveRegion: true,
+        child: HomeMessage(
+          AppLocalizations.of(context)!.commonDidNotLoad,
+          retry: widget.onRetry,
+        ),
+      );
     }
     final entries = widget.entries ?? const <ProfilePersonEntry>[];
     if (entries.isEmpty) {
       return Padding(
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        child: EmptyStateCard(
-          icon: Icons.people_outline,
-          title: widget.emptyTitle,
-          description: widget.emptyDescription,
+        padding: const EdgeInsets.symmetric(
+          vertical: KubusSpace.s34,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              widget.emptyTitle,
+              style: KubusFamilyType.of(context).subheading,
+            ),
+            if (widget.emptyDescription.isNotEmpty) ...[
+              const SizedBox(height: KubusSpace.s13),
+              Text(
+                widget.emptyDescription,
+                style: KubusFamilyType.of(context).body,
+              ),
+            ],
+          ],
         ),
       );
     }
@@ -264,7 +414,9 @@ class _ProfilePeopleListState extends State<ProfilePeopleList> {
     final session = _session ?? AccountCacheStore.generation;
     final viewerWallet = WalletUtils.canonical(widget.viewerWallet ?? '');
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(vertical: KubusSpacing.xs),
+      shrinkWrap: widget.shrinkWrap,
+      physics: widget.shrinkWrap ? const NeverScrollableScrollPhysics() : null,
+      padding: EdgeInsets.zero,
       itemCount: entries.length,
       itemBuilder: (context, index) {
         final entry = entries[index];
@@ -272,12 +424,18 @@ class _ProfilePeopleListState extends State<ProfilePeopleList> {
         final following = _viewerFollowing;
         final showToggle =
             following != null && key.isNotEmpty && key != viewerWallet;
+        final showGuestAction = widget.showGuestFollowAction &&
+            viewerWallet.isEmpty &&
+            key.isNotEmpty;
         return ProfilePersonRow(
           entry: entry,
           onOpen: key.isEmpty ? null : () => widget.onOpen(entry),
           isFollowing: showToggle ? following.contains(key) : null,
           isBusy: _pending.contains('$session:$key'),
           onToggleFollow: showToggle ? (v) => _toggle(entry, v) : null,
+          onGuestFollow:
+              showGuestAction ? () => _handleGuestFollow(entry) : null,
+          bottomGap: index + 1 == entries.length ? 0 : KubusSpace.s13,
         );
       },
     );
@@ -308,6 +466,8 @@ class ProfilePersonRow extends StatelessWidget {
     this.isFollowing,
     this.isBusy = false,
     this.onToggleFollow,
+    this.onGuestFollow,
+    this.bottomGap = 0,
   });
 
   final ProfilePersonEntry entry;
@@ -317,95 +477,106 @@ class ProfilePersonRow extends StatelessWidget {
   final bool? isFollowing;
   final bool isBusy;
   final ValueChanged<bool>? onToggleFollow;
+  final VoidCallback? onGuestFollow;
+  final double bottomGap;
 
   @override
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
-    final identity = Row(
+    final type = KubusFamilyType.of(context);
+    final hasFollowAction = isFollowing != null || onGuestFollow != null;
+    final follow = hasFollowAction
+        ? _FollowToggle(
+            name: entry.primary,
+            isFollowing: isFollowing,
+            isBusy: isBusy,
+            onChanged: onToggleFollow,
+            onGuestPressed: onGuestFollow,
+          )
+        : null;
+    final avatar = KubusIdentityAvatar(
+      wallet: entry.wallet,
+      avatarUrl: entry.avatarUrl,
+      radius: 24,
+      enableProfileNavigation: false,
+      isArtist: entry.isArtist,
+      isInstitution: entry.isInstitution,
+      isVerified: entry.isVerified,
+    );
+    final names = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        // The role and verification marks sit on the avatar and carry their
-        // own spoken label (KubusIdentityAvatar), so the row has no second
-        // text for them.
-        KubusIdentityAvatar(
-          wallet: entry.wallet,
-          avatarUrl: entry.avatarUrl,
-          radius: 22,
-          enableProfileNavigation: false,
-          isArtist: entry.isArtist,
-          isInstitution: entry.isInstitution,
-          isVerified: entry.isVerified,
-        ),
-        const SizedBox(width: KubusSpacing.sm + KubusSpacing.xs),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                entry.primary,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: KubusTextStyles.detailBody.copyWith(
-                  color: roles.foreground,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              if (entry.secondary != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: KubusSpacing.xxs),
-                  child: Text(
-                    entry.secondary!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: KubusTextStyles.detailCaption.copyWith(
-                      color: roles.foregroundMuted,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
+        Text(entry.primary, style: type.rowTitle),
+        if (entry.secondary != null) Text(entry.secondary!, style: type.small),
       ],
     );
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: roles.rule)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
-        child: Row(
-          children: [
-            Expanded(
-              child: Semantics(
-                button: onOpen != null,
-                child: InkWell(
-                  onTap: onOpen,
-                  focusColor: roles.focus.withValues(alpha: 0.12),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 64),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: KubusSpacing.sm,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Large text on a phone: portrait, name and action stand under each
+        // other, so that no name breaks inside a word.
+        final stacked = MediaQuery.textScalerOf(context).scale(17) >= 25.5 &&
+            constraints.maxWidth < 420;
+        final identityTarget = Semantics(
+          button: onOpen != null,
+          child: InkWell(
+            onTap: onOpen,
+            focusColor: roles.focus.withValues(alpha: 0.12),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 64),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+                child: stacked
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          avatar,
+                          const SizedBox(height: KubusSpace.s8),
+                          names,
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          avatar,
+                          const SizedBox(width: KubusSpace.s13),
+                          Expanded(child: names),
+                        ],
                       ),
-                      child: identity,
-                    ),
-                  ),
-                ),
               ),
             ),
-            if (isFollowing != null) ...[
-              const SizedBox(width: KubusSpacing.sm),
-              _FollowToggle(
-                name: entry.primary,
-                isFollowing: isFollowing!,
-                isBusy: isBusy,
-                onChanged: onToggleFollow,
-              ),
-            ],
-          ],
-        ),
-      ),
+          ),
+        );
+        final row = stacked
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  identityTarget,
+                  if (follow != null)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: follow,
+                    ),
+                ],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(child: identityTarget),
+                  if (follow != null) ...[
+                    const SizedBox(width: KubusSpace.s13),
+                    follow,
+                  ],
+                ],
+              );
+        return Padding(
+          padding: EdgeInsets.only(bottom: bottomGap),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
+            child: row,
+          ),
+        );
+      },
     );
   }
 }
@@ -416,54 +587,47 @@ class _FollowToggle extends StatelessWidget {
     required this.isFollowing,
     required this.isBusy,
     required this.onChanged,
+    required this.onGuestPressed,
   });
 
   final String name;
-  final bool isFollowing;
+  final bool? isFollowing;
   final bool isBusy;
   final ValueChanged<bool>? onChanged;
+  final VoidCallback? onGuestPressed;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
-    final enabled = onChanged != null && !isBusy;
-    final label = isFollowing ? l10n.commonFollowing : l10n.commonFollow;
-    // Following = quiet outline (current state); Follow = filled (action).
-    final style = isFollowing
-        ? OutlinedButton.styleFrom(
-            foregroundColor: roles.foreground,
-            side: BorderSide(color: roles.ruleStrong),
-          )
-        : OutlinedButton.styleFrom(
-            backgroundColor: roles.active,
-            foregroundColor: roles.onActive,
-            side: BorderSide(color: roles.active),
-          );
+    final guestAction = isFollowing == null;
+    final currentFollowing = isFollowing ?? false;
+    final enabled =
+        !isBusy && (guestAction ? onGuestPressed != null : onChanged != null);
     return Semantics(
       container: true,
       button: true,
-      toggled: isFollowing,
+      toggled: guestAction ? null : currentFollowing,
       enabled: enabled,
       label: l10n.peopleFollowToggleSemantic(name),
       excludeSemantics: true,
-      onTap: enabled ? () => onChanged!(!isFollowing) : null,
-      child: OutlinedButton(
-        onPressed: enabled ? () => onChanged!(!isFollowing) : null,
-        style: style.copyWith(
-          minimumSize: const WidgetStatePropertyAll(Size(96, 44)),
-          padding: const WidgetStatePropertyAll(
-            EdgeInsets.symmetric(horizontal: KubusSpacing.md),
-          ),
-          shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(KubusRadius.control),
+      onTap: !enabled
+          ? null
+          : guestAction
+              ? onGuestPressed
+              : () => onChanged!(!currentFollowing),
+      child: isBusy
+          ? const SizedBox.square(
+              dimension: 44,
+              child: Center(child: InlineLoading(width: 21, height: 21)),
+            )
+          : HomeLink(
+              currentFollowing ? l10n.commonFollowing : l10n.commonFollow,
+              guestAction
+                  ? onGuestPressed ?? () {}
+                  : () => onChanged?.call(!currentFollowing),
+              icon: currentFollowing ? KubusGlyph.check : KubusGlyph.add,
+              start: true,
             ),
-          ),
-          textStyle: WidgetStatePropertyAll(KubusTextStyles.actionLabel),
-        ),
-        child: Text(label),
-      ),
     );
   }
 }

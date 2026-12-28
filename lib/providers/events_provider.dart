@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../config/config.dart';
 import '../models/event.dart';
 import '../models/exhibition.dart';
 import '../services/account_identity.dart';
@@ -11,6 +12,8 @@ import '../services/profile_package_mutation_tracker.dart';
 import '../services/public_entity_load_outcome.dart';
 import '../services/telemetry/contribution_type.dart';
 import '../services/telemetry/telemetry_service.dart';
+
+enum ManagedEventsState { idle, loading, ready, failed }
 
 class EventsProvider extends ChangeNotifier {
   final BackendApiService _api;
@@ -44,6 +47,10 @@ class EventsProvider extends ChangeNotifier {
   void clearAccountScopedState() {
     _accountEpoch += 1;
     _listedIds.clear();
+    _managedIds.clear();
+    _managedCreated.clear();
+    _managedState = ManagedEventsState.idle;
+    _managedError = null;
     _programmes.clear();
     _byId.clear();
     _eventOrders.clear();
@@ -70,6 +77,15 @@ class EventsProvider extends ChangeNotifier {
   }
 
   final Set<String> _listedIds = <String>{};
+
+  // The signed-in account's own events, apart from the public list.
+  final Set<String> _managedIds = <String>{};
+  // Id to sequence of a confirmed create, so a read sent before it keeps it.
+  final Map<String, int> _managedCreated = <String, int>{};
+  ManagedEventsState _managedState = ManagedEventsState.idle;
+  Object? _managedError;
+  int _managedRequest = 0;
+  static const int _managedPageSize = 100;
   final Map<String, _InstitutionProgramme> _programmes = {};
   final Map<String, KubusEvent> _byId = <String, KubusEvent>{};
 
@@ -97,6 +113,19 @@ class EventsProvider extends ChangeNotifier {
 
   List<KubusEvent> get events =>
       List.unmodifiable(_listedIds.map((id) => _byId[id]!));
+
+  /// The events the account hosts or may edit, drafts included. After a failed
+  /// read the earlier rows stay.
+  List<KubusEvent> get managedEvents => List.unmodifiable([
+        for (final id in _managedIds)
+          if (_byId[id] case final event?) event,
+      ]);
+  ManagedEventsState get managedState => _managedState;
+
+  /// Why the last [loadManaged] failed. A [BackendApiRequestException] with
+  /// status 401 means there is no usable session.
+  Object? get managedError => _managedError;
+
   KubusEvent? get selectedEvent => _byId[_selectedId];
   KubusEvent? eventById(String id) => _byId[id.trim()];
 
@@ -223,6 +252,24 @@ class EventsProvider extends ChangeNotifier {
     await loadEvents(refresh: true);
   }
 
+  /// The published events [accountId] hosts that have not ended before [from].
+  /// Held by the caller: the listed events stay as they are. Throws when the
+  /// read failed.
+  Future<List<KubusEvent>> readHostedEvents(String accountId,
+      {required String from}) async {
+    final raw = await _api.listEventsForHome(
+      hostUserId: accountId,
+      from: from,
+      limit: 100,
+    );
+    final host = accountId.toLowerCase();
+    // A server that ignored the filter would answer with everybody's events.
+    return [
+      for (final event in raw.map(KubusEvent.fromJson))
+        if (event.host?.id.toLowerCase() == host) event,
+    ];
+  }
+
   Future<void> loadEvents({
     bool refresh = false,
     String? from,
@@ -266,6 +313,60 @@ class EventsProvider extends ChangeNotifier {
       // A stale load must not clear the flag a newer load has set.
       if (epoch == _accountEpoch) _setFlag(_Flag.list, false);
     }
+  }
+
+  /// Reads every page of the account's own events. [accountId] is the
+  /// signed-in account (`ProfileProvider.currentUser?.accountId`), used only
+  /// when the server does not know `mine` yet.
+  Future<void> loadManaged({required String? accountId}) async {
+    final epoch = _accountEpoch;
+    final request = ++_requestSequence;
+    _managedRequest = request;
+    bool stale() => epoch != _accountEpoch || request != _managedRequest;
+    _managedState = ManagedEventsState.loading;
+    _managedError = null;
+    notifyListeners();
+    try {
+      final owner = (accountId ?? '').trim();
+      final rows = <Map<String, dynamic>>[];
+      String? hostUserId;
+      var offset = 0;
+      while (true) {
+        final page = await _api.listManagedEvents(
+          hostUserId: hostUserId,
+          limit: _managedPageSize,
+          offset: offset,
+        );
+        if (stale()) return;
+        if (hostUserId == null && !page.confirmedMine) {
+          // That answer is the public list: none of it is kept.
+          if (owner.isEmpty) {
+            throw StateError('The server cannot list this account\'s events');
+          }
+          hostUserId = owner;
+          rows.clear();
+          offset = 0;
+          continue;
+        }
+        rows.addAll(page.events);
+        if (page.events.length < _managedPageSize) break;
+        offset += page.events.length;
+      }
+      final next = rows.map(KubusEvent.fromJson).toList();
+      _managedIds.clear();
+      for (final event in next) {
+        if (_cacheSummary(event, request)) _managedIds.add(event.id);
+      }
+      _managedCreated.forEach((id, createdAt) {
+        if (createdAt > request) _managedIds.add(id);
+      });
+      _managedState = ManagedEventsState.ready;
+    } catch (e) {
+      if (stale()) return;
+      _managedState = ManagedEventsState.failed;
+      _managedError = e;
+    }
+    notifyListeners();
   }
 
   Future<KubusEvent?> fetchEvent(String id, {bool force = false}) async {
@@ -346,6 +447,8 @@ class EventsProvider extends ChangeNotifier {
         }
         _cacheDetail(created, _EventSource.write, request,
             committedAt: ++_requestSequence);
+        _managedIds.add(created.id);
+        _managedCreated[created.id] = _requestSequence;
         _selectedId = created.id;
         ProfilePackageMutationTracker.eventChanged(
           created,
@@ -461,6 +564,7 @@ class EventsProvider extends ChangeNotifier {
     int limit = 50,
     int offset = 0,
   }) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.relation, true);
     try {
       final list = await _api.listEventExhibitions(
@@ -468,6 +572,9 @@ class EventsProvider extends ChangeNotifier {
         limit: limit,
         offset: offset,
       );
+      // Asked for an account that has since signed out: neither kept nor
+      // handed back.
+      if (epoch != _accountEpoch) return const <Exhibition>[];
       if (refresh) {
         _exhibitionsByEventId[eventId] = list;
       } else {
@@ -480,7 +587,7 @@ class EventsProvider extends ChangeNotifier {
       debugPrint('EventsProvider.loadEventExhibitions failed: $e');
       rethrow;
     } finally {
-      _setFlag(_Flag.relation, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.relation, false);
     }
   }
 
@@ -489,6 +596,7 @@ class EventsProvider extends ChangeNotifier {
     List<String> exhibitionIds, {
     String? relationType,
   }) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.relation, true);
     try {
       await _api.linkEventExhibitions(
@@ -496,12 +604,13 @@ class EventsProvider extends ChangeNotifier {
         exhibitionIds,
         relationType: relationType,
       );
+      if (epoch != _accountEpoch) return;
       await loadEventExhibitions(eventId, refresh: true);
     } catch (e) {
       debugPrint('EventsProvider.linkEventExhibitions failed: $e');
       rethrow;
     } finally {
-      _setFlag(_Flag.relation, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.relation, false);
     }
   }
 
@@ -509,9 +618,11 @@ class EventsProvider extends ChangeNotifier {
     String eventId,
     String exhibitionId,
   ) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.relation, true);
     try {
       await _api.unlinkEventExhibition(eventId, exhibitionId);
+      if (epoch != _accountEpoch) return;
       final existing = _exhibitionsByEventId[eventId];
       if (existing != null) {
         _exhibitionsByEventId[eventId] =
@@ -522,7 +633,7 @@ class EventsProvider extends ChangeNotifier {
       debugPrint('EventsProvider.unlinkEventExhibition failed: $e');
       rethrow;
     } finally {
-      _setFlag(_Flag.relation, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.relation, false);
     }
   }
 
@@ -534,9 +645,11 @@ class EventsProvider extends ChangeNotifier {
       return _poapByEventId[eventId];
     }
 
+    final epoch = _accountEpoch;
     _setFlag(_Flag.poapLoading, true);
     try {
       final status = await _api.getEventPoap(eventId);
+      if (epoch != _accountEpoch) return null;
       if (status != null) {
         _poapByEventId[eventId] = status;
         notifyListeners();
@@ -546,7 +659,7 @@ class EventsProvider extends ChangeNotifier {
       debugPrint('EventsProvider.fetchEventPoap failed: $e');
       rethrow;
     } finally {
-      _setFlag(_Flag.poapLoading, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.poapLoading, false);
     }
   }
 
@@ -556,6 +669,8 @@ class EventsProvider extends ChangeNotifier {
     String? claimProofToken,
     String? proofSource,
   }) async {
+    if (!AppConfig.web3Enabled) return null;
+    final epoch = _accountEpoch;
     _setFlag(_Flag.poapClaiming, true);
     try {
       final status = await _api.claimEventPoap(
@@ -564,6 +679,7 @@ class EventsProvider extends ChangeNotifier {
         claimProofToken: claimProofToken,
         proofSource: proofSource,
       );
+      if (epoch != _accountEpoch) return null;
       if (status != null) {
         _poapByEventId[eventId] = status;
         notifyListeners();
@@ -573,7 +689,7 @@ class EventsProvider extends ChangeNotifier {
       debugPrint('EventsProvider.claimEventPoap failed: $e');
       rethrow;
     } finally {
-      _setFlag(_Flag.poapClaiming, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.poapClaiming, false);
     }
   }
 
@@ -582,9 +698,11 @@ class EventsProvider extends ChangeNotifier {
     String eventId,
     Map<String, dynamic> payload,
   ) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.relation, true);
     try {
       await _api.upsertEventPoap(eventId, payload);
+      if (epoch != _accountEpoch) return;
       try {
         await fetchEventPoap(eventId, force: true);
       } catch (_) {
@@ -595,7 +713,7 @@ class EventsProvider extends ChangeNotifier {
       debugPrint('EventsProvider.upsertEventPoap failed: $e');
       rethrow;
     } finally {
-      _setFlag(_Flag.relation, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.relation, false);
     }
   }
 
@@ -633,6 +751,8 @@ class EventsProvider extends ChangeNotifier {
   void _forgetEvent(String id) {
     _eventOrders[id] = _EventOrder(removedAt: ++_requestSequence);
     _listedIds.remove(id);
+    _managedIds.remove(id);
+    _managedCreated.remove(id);
     _byId.remove(id);
     _detailHydratedIds.remove(id);
     for (final programme in _programmes.values) {

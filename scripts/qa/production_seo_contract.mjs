@@ -19,12 +19,14 @@
 //
 // Exits non-zero on any FAIL so it can gate CI and post-deploy verification.
 
+import { hasFlutterBootstrap } from './lib/flutter_shell.mjs';
 import { artworkLocaleOwner, artworkDocumentLanguage } from './seo_locale_contract.mjs';
 
 const ORIGIN = (process.env.KUBUS_ORIGIN ?? 'https://app.kubus.site').replace(/\/+$/, '');
 const ARTWORK_ID = process.env.KUBUS_ARTWORK_ID ?? '';
 const MISSING_ID = '00000000-0000-0000-0000-000000000000';
 const TIMEOUT_MS = Number(process.env.KUBUS_TIMEOUT_MS ?? 25000);
+if (!Number.isSafeInteger(TIMEOUT_MS) || TIMEOUT_MS < 1) throw new Error('Invalid SEO timeout');
 // Optional WAF bypass header (see smoke_production_web.sh); empty when unset.
 const SMOKE_BYPASS_TOKEN = (process.env.SMOKE_BYPASS_TOKEN ?? '').trim();
 const BYPASS_HEADERS = SMOKE_BYPASS_TOKEN ? { 'X-Deploy-Smoke': SMOKE_BYPASS_TOKEN } : {};
@@ -79,20 +81,15 @@ function record(name, ok, detail) {
 }
 
 async function fetchNoRedirect(path, init = {}) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    const response = await httpFetch(`${ORIGIN}${path}`, {
-      redirect: 'manual',
-      signal: controller.signal,
-      headers: { 'Cache-Control': 'no-cache', ...BYPASS_HEADERS, ...(init.headers ?? {}) },
-      ...init,
-    });
-    if (response.status === 415) wafBlockObserved = true;
-    return response;
-  } finally {
-    clearTimeout(timer);
-  }
+  // Keep the deadline active while the caller reads the response body.
+  const response = await httpFetch(`${ORIGIN}${path}`, {
+    redirect: 'manual',
+    ...init,
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    headers: { 'Cache-Control': 'no-cache', ...BYPASS_HEADERS, ...(init.headers ?? {}) },
+  });
+  if (response.status === 415) wafBlockObserved = true;
+  return response;
 }
 
 function firstMatch(html, pattern) {
@@ -153,7 +150,7 @@ async function main() {
     const res = await checkStatus(name, path, 200);
     if (!res || res.status !== 200) continue;
     const html = await res.text();
-    const hasBundle = /flutter_bootstrap\.js|main\.dart\.js/.test(html);
+    const hasBundle = hasFlutterBootstrap(html);
     record(`${name}: serves Flutter shell`, hasBundle, `bundle_present=${hasBundle}`);
   }
 

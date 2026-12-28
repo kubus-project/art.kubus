@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Before Android 12: the family ground and the a.k mark, light or dark with the system. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <bitmap android:gravity="fill" android:src="@drawable/background"/>
-    </item>
+    <item android:drawable="@color/kubus_ground" />
     <item>
         <bitmap android:gravity="center" android:src="@drawable/splash"/>
     </item>

@@ -98,6 +98,27 @@ void main() {
     expect(errors, 3);
   });
 
+  test('a server that is away is a failed read, not an empty map', () async {
+    // The public snapshot holds no markers and answers with an empty list.
+    BackendApiService()
+        .setHttpClient(MockClient((request) async => http.Response('{}', 503)));
+    final service = MapMarkerService.createForTest();
+    const center = LatLng(46.0569, 14.5058);
+    const bounds = GeoBounds(south: 46, west: 14.4, north: 46.1, east: 14.6);
+    var errors = 0;
+    expect(
+        await service.loadMarkersInBounds(
+            center: center, bounds: bounds, onFailure: () => errors++),
+        isEmpty);
+    expect(errors, 1);
+    await PublicFallbackService().resetForTesting();
+    expect(
+        await service.loadMarkers(
+            center: center, radiusKm: 5, onFailure: () => errors++),
+        isEmpty);
+    expect(errors, 2);
+  });
+
   test(
     'radius and bounds caches do not expose markers in IPFS fallback',
     () async {

@@ -4,6 +4,7 @@ import 'package:art_kubus/l10n/app_localizations_sl.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/public_venue_projection.dart';
 import 'package:art_kubus/widgets/map/overlays/venue_programme_menu.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -75,9 +76,19 @@ void main() {
       }
 
       await render('another-marker');
-      expect(find.byIcon(Icons.event_outlined), findsNothing);
+      expect(
+          find.byWidgetPredicate(
+              (w) => w is KubusIcon && w.glyph == KubusGlyph.event),
+          findsNothing);
       await render(venue.markerId);
-      await tester.tap(find.byIcon(Icons.event_outlined));
+      final semantics = tester.ensureSemantics();
+      expect(
+          tester.getSemantics(
+              find.byType(PopupMenuButton<PublicVenueItemProjection>)),
+          isSemantics(isButton: true, hasTapAction: true));
+      semantics.dispose();
+      await tester.tap(find.byWidgetPredicate(
+          (w) => w is KubusIcon && w.glyph == KubusGlyph.event));
       await tester.pumpAndSettle();
       expect(find.textContaining('Test exhibition'), findsOneWidget);
       expect(find.textContaining('Test opening'), findsOneWidget);

@@ -7,6 +7,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/public_entity_load_outcome.dart';
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
+import 'package:art_kubus/widgets/profile/profile_gone_body.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -106,8 +107,8 @@ void main() {
           settle: Duration.zero);
       await _settleNetwork(tester);
 
-      expect(find.text('Institution not found'), findsOneWidget);
-      expect(find.text('Unable to load institution'), findsNothing);
+      expect(find.byType(ProfileGoneBody), findsOneWidget);
+      expect(find.text('This did not load.'), findsNothing);
     });
 
     testWidgets('institution deep link: a server error is a load error',
@@ -119,8 +120,8 @@ void main() {
       await _settleNetwork(tester);
 
       // The institution may exist: a failed lookup must not claim it does not.
-      expect(find.text('Unable to load institution'), findsOneWidget);
-      expect(find.text('Institution not found'), findsNothing);
+      expect(find.text('This did not load.'), findsOneWidget);
+      expect(find.byType(ProfileGoneBody), findsNothing);
     });
   });
 }

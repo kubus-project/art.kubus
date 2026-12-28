@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../community/community_timeline.dart';
 import '../community/community_interactions.dart';
 import '../config/config.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
+import '../services/block_list_service.dart';
 import '../services/profile_package_mutation_tracker.dart';
 import 'app_refresh_provider.dart';
 
@@ -34,12 +36,14 @@ class HomeFollowingProvider extends ChangeNotifier {
 
   final BackendApiService _api;
   final bool _followingEnabled;
+  final BlockListService _blockList = BlockListService();
   final _posts = _FollowingCollection<CommunityPost>();
   final _events = _FollowingCollection<FollowedInstitutionEventDto>();
 
   String _account = '';
   int _accountGeneration = 0;
   HomeFollowingEventPeriod _eventPeriod = HomeFollowingEventPeriod.thisWeek;
+  bool _eventPeriodChosen = false;
   bool _switching = false;
   bool _initialized = false;
   AppRefreshProvider? _appRefresh;
@@ -51,10 +55,28 @@ class HomeFollowingProvider extends ChangeNotifier {
   int _followingRevision = 0;
   bool _sessionRejected = false;
 
-  HomeFollowingState<CommunityPost> get posts => _posts.state;
+  HomeFollowingState<CommunityPost> get posts {
+    final state = _posts.state;
+    final visible = state.items
+        .where((post) => !CommunityTimeline.isBlocked(post))
+        .toList(growable: false);
+    return HomeFollowingState<CommunityPost>(
+      state.status == HomeFollowingStatus.ready && visible.isEmpty
+          ? HomeFollowingStatus.empty
+          : state.status,
+      items: visible,
+      nextCursor: state.nextCursor,
+      statusCode: state.statusCode,
+    );
+  }
+
   HomeFollowingState<FollowedInstitutionEventDto> get events => _events.state;
   int get refreshCount => _refreshCount;
   HomeFollowingEventPeriod get eventPeriod => _eventPeriod;
+
+  /// True once this account chose a period itself. Its answer is then shown
+  /// also when it is empty, so the choice can be changed again.
+  bool get hasChosenEventPeriod => _eventPeriodChosen;
   bool get isFollowingEnabled => _followingEnabled;
   bool get isEventsEnabled => _eventsEnabled;
   bool get isSessionRejected => _sessionRejected;
@@ -98,12 +120,23 @@ class HomeFollowingProvider extends ChangeNotifier {
   void initialize() {
     if (_initialized) return;
     _initialized = true;
+    _blockList.addListener(_onBlocksChanged);
     AccountIdentity.addListener(_syncAccount);
     AccountIdentity.addSessionStartListener(_syncAccount);
     _followingRevision = ProfilePackageMutationTracker.followingRevision.value;
     ProfilePackageMutationTracker.followingRevision
         .addListener(_onFollowingRevisionChanged);
     _syncAccount();
+  }
+
+  void _onBlocksChanged() {
+    notifyListeners();
+    // A block can hide every post held so far while older ones remain.
+    if (_posts.state.status == HomeFollowingStatus.ready &&
+        _posts.state.nextCursor != null &&
+        posts.items.isEmpty) {
+      unawaited(_loadPosts());
+    }
   }
 
   void _onFollowingRevisionChanged() {
@@ -124,6 +157,7 @@ class HomeFollowingProvider extends ChangeNotifier {
     _sessionRejected = false;
     _accountGeneration++;
     _eventPeriod = HomeFollowingEventPeriod.thisWeek;
+    _eventPeriodChosen = false;
     unawaited(refresh());
   }
 
@@ -180,9 +214,12 @@ class HomeFollowingProvider extends ChangeNotifier {
 
   /// The server owns calendar membership and each period's seek cursor.
   Future<void> selectEventPeriod(HomeFollowingEventPeriod period) async {
-    if (_eventPeriod == period ||
-        !_eventsEnabled ||
-        !_api.isSessionOfAccount(_account)) {
+    if (!_eventsEnabled || !_api.isSessionOfAccount(_account)) return;
+    // Taking the period that already stands is a choice as well.
+    final wasChosen = _eventPeriodChosen;
+    _eventPeriodChosen = true;
+    if (_eventPeriod == period) {
+      if (!wasChosen) notifyListeners();
       return;
     }
     _eventPeriod = period;
@@ -198,6 +235,7 @@ class HomeFollowingProvider extends ChangeNotifier {
         },
         (post) => post.id,
         firstPage: firstPage,
+        isShown: (post) => !CommunityTimeline.isBlocked(post),
       );
 
   Future<void> _loadEvents({bool firstPage = false}) {
@@ -221,6 +259,7 @@ class HomeFollowingProvider extends ChangeNotifier {
     Future<HomeFollowingPageDto<T>> Function(String? cursor) fetch,
     String Function(T item) idOf, {
     required bool firstPage,
+    bool Function(T item)? isShown,
   }) async {
     final account = _account;
     if (!_followingEnabled ||
@@ -250,6 +289,11 @@ class HomeFollowingProvider extends ChangeNotifier {
     );
     if (!firstPage) notifyListeners();
 
+    final itemsById = <String, T>{
+      for (final item in previous.items) idOf(item): item,
+    };
+    var next = cursor;
+
     bool isCurrentAccount() =>
         accountGeneration == _accountGeneration &&
         account == _account &&
@@ -259,25 +303,38 @@ class HomeFollowingProvider extends ChangeNotifier {
 
     try {
       if (!isCurrent()) return;
-      final page = await fetch(cursor);
-      if (!isCurrent()) return;
-      if (page.nextCursor != null &&
-          !collection.seenCursors.add(page.nextCursor!)) {
-        throw const FormatException('Following cursor repeated');
+      // The safety list is a prerequisite for the post request, not a filter
+      // applied after its rows have already been fetched.
+      if (identical(collection, _posts)) {
+        await _blockList.readBlockedWallets();
+        if (!isCurrent()) return;
       }
-      final itemsById = <String, T>{
-        for (final item in previous.items) idOf(item): item,
-      };
-      // A rescheduled event can recur beyond the cursor. Keep the first
-      // occurrence so its displayed time still matches its position.
-      for (final item in page.items) {
-        itemsById.putIfAbsent(idOf(item), () => item);
-      }
+      // A page that shows nothing, all of it by blocked people, would leave the
+      // reader before an empty list with no way to the older posts: read on.
+      bool more;
+      do {
+        final page = await fetch(next);
+        if (!isCurrent()) return;
+        if (page.nextCursor != null &&
+            !collection.seenCursors.add(page.nextCursor!)) {
+          throw const FormatException('Following cursor repeated');
+        }
+        next = page.nextCursor;
+        more = next != null && isShown != null;
+        // A rescheduled event can recur beyond the cursor. Keep the first
+        // occurrence so its displayed time still matches its position.
+        for (final item in page.items) {
+          itemsById.putIfAbsent(idOf(item), () {
+            if (isShown?.call(item) ?? false) more = false;
+            return item;
+          });
+        }
+      } while (more);
       final items = List<T>.unmodifiable(itemsById.values);
       collection.state = HomeFollowingState(
         items.isEmpty ? HomeFollowingStatus.empty : HomeFollowingStatus.ready,
         items: items,
-        nextCursor: page.nextCursor,
+        nextCursor: next,
       );
     } on HomeFollowingFeatureHiddenException {
       if (isCurrent()) {
@@ -305,8 +362,9 @@ class HomeFollowingProvider extends ChangeNotifier {
       final denied = code == 403;
       collection.state = HomeFollowingState(
         HomeFollowingStatus.failure,
-        items: denied ? const <Never>[] : previous.items,
-        nextCursor: denied ? null : cursor,
+        items:
+            denied ? const <Never>[] : List<T>.unmodifiable(itemsById.values),
+        nextCursor: denied ? null : next,
         statusCode: code,
       );
     } finally {
@@ -321,6 +379,7 @@ class HomeFollowingProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _blockList.removeListener(_onBlocksChanged);
     _appRefresh?.removeListener(_onAppRefresh);
     _appRefresh = null;
     _accountGeneration++;

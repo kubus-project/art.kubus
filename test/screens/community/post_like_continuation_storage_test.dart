@@ -21,6 +21,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../support/product_surface_harness.dart';
 import '../../helpers/secure_storage_absent.dart';
 
+Finder _likeAction() => find.bySemanticsLabel(RegExp(r'^Like,'));
+
 /// The backend the browser run talked to: the post, its interaction state, the
 /// like endpoint and analytics. [failAfterInsert] answers the like with a server
 /// error after the like row is written, which is what the browser run showed.
@@ -186,10 +188,13 @@ Future<void> _load(
 /// Guest taps the heart, goes through the gate and the sign-in, and reaches the
 /// confirmation sheet.
 Future<void> _guestLikeToConfirmation(WidgetTester tester) async {
-  await tester.tap(find.descendant(
+  final like = find.descendant(
     of: find.byType(CommunityPostCard),
-    matching: find.byIcon(Icons.favorite_border),
-  ));
+    matching: _likeAction(),
+  );
+  expect(like, findsOneWidget);
+  expect(tester.widget<Semantics>(like).properties.toggled, isFalse);
+  await tester.tap(like);
   await tester.pumpAndSettle();
   expect(find.text('Like this post'), findsOneWidget);
   await tester.tap(find.text('Continue with email'));
@@ -201,9 +206,12 @@ Future<void> _guestLikeToConfirmation(WidgetTester tester) async {
   expect(find.text('Like this post?'), findsOneWidget);
 }
 
-Future<String?> _storedSlot() async {
+/// What the device still knows of the kept like: a receipt ("done", "failed")
+/// that is read out by the introduction, or nothing at all.
+Future<String?> _storedStatus() async {
   final prefs = await SharedPreferences.getInstance();
-  return prefs.getString(PendingActionService.storageKey);
+  final raw = prefs.getString(PendingActionService.storageKey);
+  return raw == null ? null : (jsonDecode(raw) as Map)['status'] as String?;
 }
 
 void main() {
@@ -220,7 +228,7 @@ void main() {
     BackendApiService().setHttpClient(http.Client());
   });
 
-  testWidgets('a confirmed like fills the heart, adds one, clears the slot',
+  testWidgets('a confirmed like fills the heart, adds one, leaves a receipt',
       (tester) async {
     final backend = _Backend(likedOnServer: false);
     final collab = CollabProvider();
@@ -242,7 +250,7 @@ void main() {
           tester.widget<CommunityPostCard>(find.byType(CommunityPostCard));
       expect(card.post.isLiked, isTrue);
       expect(card.post.likeCount, 4);
-      expect(await _storedSlot(), isNull);
+      expect(await _storedStatus(), 'done');
     } finally {
       collab.stopInvitePolling();
       chat.dispose();
@@ -272,7 +280,7 @@ void main() {
       expect(card.post.isLiked, isTrue);
       expect(card.post.likeCount, 4);
       expect(backend.serverLikeCount, 4);
-      expect(await _storedSlot(), isNull);
+      expect(await _storedStatus(), 'done');
 
       // Reload: the consumed like is neither offered nor sent again.
       final sent = backend.likeRequests;
@@ -299,8 +307,7 @@ void main() {
     }
   });
 
-  testWidgets(
-      'a failed like clears the stored slot at once; reload replays none',
+  testWidgets('a failed like is kept as failed only; reload replays none',
       (tester) async {
     final backend = _Backend(likedOnServer: false, failWithoutInsert: true);
     final collab = CollabProvider();
@@ -321,7 +328,7 @@ void main() {
       final card =
           tester.widget<CommunityPostCard>(find.byType(CommunityPostCard));
       expect(card.post.isLiked, isFalse);
-      expect(await _storedSlot(), isNull);
+      expect(await _storedStatus(), 'failed');
 
       final sent = backend.likeRequests;
       await tester.pumpWidget(const SizedBox());
@@ -401,11 +408,13 @@ void main() {
           tester.widget<CommunityPostCard>(find.byType(CommunityPostCard)).post;
       expect(shown.isLiked, isTrue);
       expect(shown.likeCount, 4);
-      expect(find.byIcon(Icons.favorite), findsOneWidget);
+      expect(_likeAction(), findsOneWidget);
+      expect(
+          tester.widget<Semantics>(_likeAction()).properties.toggled, isTrue);
 
       // A tap while the like is in flight does not take it back. Short pump:
       // the transport re-sends a write after 30 s, which would blur the count.
-      await tester.tap(find.byIcon(Icons.favorite));
+      await tester.tap(_likeAction());
       await tester.pump(const Duration(milliseconds: 100));
       expect(backend.likeRequests, 1);
       expect(shown.isLiked, isTrue);
@@ -448,7 +457,9 @@ void main() {
       await _drain(tester);
       expect(shown.isLiked, isFalse);
       expect(shown.likeCount, 3);
-      expect(find.byIcon(Icons.favorite_border), findsOneWidget);
+      expect(_likeAction(), findsOneWidget);
+      expect(
+          tester.widget<Semantics>(_likeAction()).properties.toggled, isFalse);
     } finally {
       collab.stopInvitePolling();
       chat.dispose();
@@ -475,7 +486,7 @@ void main() {
       await _drain(tester);
 
       expect(backend.likeRequests, 0);
-      expect(await _storedSlot(), isNull);
+      expect(await _storedStatus(), isNull);
 
       await tester.pumpWidget(const SizedBox());
       SocketService().disconnect();

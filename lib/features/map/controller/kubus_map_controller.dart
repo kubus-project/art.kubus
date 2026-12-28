@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'dart:convert' as convert;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
+import '../shared/map_spatial_framing.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../../config/config.dart';
+import '../../../services/account_identity.dart';
 import '../map_view_mode_prefs.dart';
 import '../../../models/art_marker.dart';
 import '../../../utils/debouncer.dart';
@@ -219,6 +222,7 @@ class KubusMapController {
     this.dismissSelectionOnUserGesture = true,
     this.clusterTopologyZoomFor,
     this.viewPixelRatio,
+    this.viewportHeight,
     Set<String>? managedLayerIdsOut,
     Set<String>? managedSourceIdsOut,
     Set<String>? registeredMapImagesOut,
@@ -232,7 +236,10 @@ class KubusMapController {
   })  : _distance = distance,
         managedLayerIds = managedLayerIdsOut ?? <String>{},
         managedSourceIds = managedSourceIdsOut ?? <String>{},
-        registeredMapImages = registeredMapImagesOut ?? <String>{};
+        registeredMapImages = registeredMapImagesOut ?? <String>{} {
+    AccountIdentity.addListener(_handleAccountIdentityChanged);
+    AccountIdentity.addSessionStartListener(_handleAccountIdentityChanged);
+  }
 
   final KubusMapControllerIds ids;
   final bool debugTracing;
@@ -251,6 +258,10 @@ class KubusMapController {
   /// carries the grid level it was rendered with. Null means the camera zoom.
   final double Function(double cameraZoom)? clusterTopologyZoomFor;
   final double Function()? viewPixelRatio;
+
+  /// The map's height on screen in logical pixels, null before its first
+  /// layout. A target can only be put beside the middle when it is known.
+  final double? Function()? viewportHeight;
 
   // MapLibre keeps registered images for the controller lifetime. Freeze the
   // density so moving a window to another display cannot resize existing pins.
@@ -406,6 +417,16 @@ class KubusMapController {
       ValueNotifier<double>(MapViewModePrefs.initialBearing);
 
   /// Screen-space anchor for the selected marker. Used by both mobile and desktop overlays.
+  /// The camera's zoom, for the zoom buttons.
+  final ValueNotifier<double> zoomLevel = ValueNotifier<double>(16.0);
+
+  /// The zoom limits the map view itself enforces; [ArtMapView] writes them, the
+  /// zoom buttons of phone and desktop read them.
+  final ValueNotifier<({double min, double max})> zoomLimits = ValueNotifier((
+    min: MapSpatialFraming.flatMinZoom,
+    max: MapSpatialFraming.maxZoom,
+  ));
+
   final ValueNotifier<Offset?> selectedMarkerAnchor =
       ValueNotifier<Offset?>(null);
 
@@ -419,12 +440,17 @@ class KubusMapController {
   Timer? _spiderfyMotionTicker;
   bool _viewportStateInitialized = false;
   Set<String> _visibleMarkerIds = <String>{};
+  Set<String>? _streetImageVisibleMarkerIds;
   final KubusMarkerEntranceTracker _markerEntranceTracker =
       KubusMarkerEntranceTracker();
   final Map<String, _MarkerEntryAnimationState> _entryAnimationByMarkerId =
       <String, _MarkerEntryAnimationState>{};
 
   String? _expandedCoordinateKey;
+  List<String>? _selectedCrowdPagerMemberIds;
+  String _accountKeyAtLastChange = AccountIdentity.accountKey;
+  Map<String, List<String>> _renderedCrowdStackMemberIdsByFeatureId =
+      const <String, List<String>>{};
   final Map<String, LatLng> _spiderfiedPositionByMarkerId = <String, LatLng>{};
   KubusSpiderfyPositionTransition? _spiderfyPositionTransition;
   int _spiderfyLayoutGeneration = 0;
@@ -462,12 +488,37 @@ class KubusMapController {
   ArtMarker? get selectedMarkerData => _selectedMarkerData;
   List<ArtMarker> get selectedMarkerStack => _selectedMarkerStack;
   int get selectedMarkerStackIndex => _selectedMarkerStackIndex;
+  bool get hasCrowdPager => _selectedCrowdPagerMemberIds != null;
+  List<ArtMarker> get selectedCrowdPagerRecords =>
+      _selectedCrowdPagerMemberIds == null
+          ? const <ArtMarker>[]
+          : _selectedMarkerStack;
   DateTime? get selectedMarkerAt => _selectedMarkerAt;
   String? get expandedCoordinateKey => _expandedCoordinateKey;
 
   /// Ids of the markers currently inside the viewport (maintained by the
   /// viewport visibility refresh). Close-level covers are chosen from these.
   Set<String> get visibleMarkerIds => _visibleMarkerIds;
+
+  /// Null until MapLibre has returned a measured viewport. Street-size images
+  /// use this set instead of the animation's initial all-marker visibility.
+  Set<String>? get streetImageVisibleMarkerIds => _streetImageVisibleMarkerIds;
+
+  /// Remembers current crowd stacks for renderers whose tap payload omits the
+  /// member-id array (native MapLibre can do this for feature properties).
+  void setRenderedCrowdStackMemberIds(
+    Map<String, List<String>> memberIdsByFeatureId,
+  ) {
+    _renderedCrowdStackMemberIdsByFeatureId = Map.unmodifiable(
+      <String, List<String>>{
+        for (final entry in memberIdsByFeatureId.entries)
+          if (entry.key.startsWith('${tapConfig.clusterIdPrefix}crowd:') &&
+              entry.value.isNotEmpty)
+            entry.key: List<String>.unmodifiable(entry.value),
+      },
+    );
+  }
+
   bool get hasExpandedSameLocation => _expandedCoordinateKey != null;
   bool get reduceMotion => _reduceMotion;
   int get markerOverlayLayoutRevision => _markerOverlayLayoutRevision;
@@ -569,7 +620,11 @@ class KubusMapController {
           rotation: _camera.bearing,
           tilt: _camera.pitch,
           duration: request.cameraDuration,
-          compositionYOffsetPx: plan.compositionYOffsetPx,
+          // The shift is counted from the middle of the screen.
+          compositionYOffsetPx: request.markerAnchor.dy +
+              plan.compositionYOffsetPx -
+              request.viewportSize.height / 2,
+          viewportHeight: request.viewportSize.height,
         );
         succeeded = true;
       } catch (_) {
@@ -714,18 +769,37 @@ class KubusMapController {
 
   /// Offscreen neighbours are already loaded when a pan starts. Keep
   /// the active selection and leave the visible frame alone on a cache hit.
-  bool updatePaintMargin(List<ArtMarker> markers) {
+  bool updatePaintMargin(
+    List<ArtMarker> markers, {
+    List<ArtMarker>? crowdPagerCandidates,
+  }) {
+    final candidateIds =
+        (crowdPagerCandidates ?? markers).map((marker) => marker.id).toSet();
+    final pagerCandidatesChanged = _selectedCrowdPagerMemberIds?.any(
+          (id) => !candidateIds.contains(id),
+        ) ??
+        false;
     if (markers.length == _markers.length &&
-        markers.every((m) => _paintIds.contains(m.id))) {
+        markers.every((m) => _paintIds.contains(m.id)) &&
+        !pagerCandidatesChanged) {
       return false;
     }
-    setMarkers(markers, preloaded: true);
+    setMarkers(
+      markers,
+      preloaded: true,
+      crowdPagerCandidates: crowdPagerCandidates,
+    );
     return true;
   }
 
   Set<String> _paintIds = const {};
 
-  void setMarkers(List<ArtMarker> markers, {bool preloaded = false}) {
+  void setMarkers(
+    List<ArtMarker> markers, {
+    bool preloaded = false,
+    List<ArtMarker>? crowdPagerCandidates,
+    Set<String> removedCrowdPagerMemberIds = const <String>{},
+  }) {
     final incomingIds = markers.map((marker) => marker.id).toSet();
     _paintIds = incomingIds;
     _markerEntranceTracker.observeIncoming(
@@ -738,14 +812,57 @@ class KubusMapController {
 
     // Keep selection data fresh when marker instances are replaced during
     // polling/refresh.
-    _refreshSelectionFromLatestMarkers();
+    _refreshSelectionFromLatestMarkers(
+      crowdPagerCandidates: crowdPagerCandidates,
+      removedCrowdPagerMemberIds: removedCrowdPagerMemberIds,
+    );
     _primeInitialViewportVisibilityIfNeeded();
     _queueViewportVisibilityRefresh(force: true);
   }
 
-  void _refreshSelectionFromLatestMarkers() {
+  void _refreshSelectionFromLatestMarkers({
+    List<ArtMarker>? crowdPagerCandidates,
+    Set<String> removedCrowdPagerMemberIds = const <String>{},
+  }) {
     final selectedId = _selectedMarkerId;
     if (selectedId == null || selectedId.isEmpty) return;
+
+    final retainedMemberIds = _selectedCrowdPagerMemberIds;
+    if (retainedMemberIds != null) {
+      final nextStack = _retainCrowdPagerRecords(
+        retainedMemberIds,
+        crowdPagerCandidates ?? _markers,
+        removedMemberIds: removedCrowdPagerMemberIds,
+      );
+      if (nextStack.isEmpty) {
+        dismissSelection();
+        return;
+      }
+      final selectedIndex = nextStack.indexWhere((m) => m.id == selectedId);
+      final resolvedIndex = selectedIndex >= 0
+          ? selectedIndex
+          : _selectedMarkerStackIndex.clamp(0, nextStack.length - 1).toInt();
+      final latest = nextStack[resolvedIndex];
+      final dataChanged = !identical(_selectedMarkerData, latest);
+      final stackChanged = nextStack.length != _selectedMarkerStack.length ||
+          !_listsEqualById(_selectedMarkerStack, nextStack);
+      final indexChanged = resolvedIndex != _selectedMarkerStackIndex;
+
+      _selectedMarkerData = latest;
+      _selectedMarkerId = latest.id;
+      _selectedMarkerStack = nextStack;
+      _selectedMarkerStackIndex = resolvedIndex;
+      _selectedCrowdPagerMemberIds = nextStack.length > 1
+          ? List<String>.unmodifiable(nextStack.map((marker) => marker.id))
+          : null;
+
+      if (dataChanged || stackChanged || indexChanged) {
+        onSelectionChanged?.call(selectionState);
+        queueOverlayAnchorRefresh(force: true);
+        _maybeAutoExpandSelectedSameLocation();
+      }
+      return;
+    }
 
     final latest = _findMarkerById(selectedId);
     if (latest == null) {
@@ -754,9 +871,6 @@ class KubusMapController {
       return;
     }
 
-    // Recompute stack based on latest marker instance + current visibility.
-    // Preserve the existing pager order where possible so periodic marker
-    // refreshes do not visually jump users back to a different card.
     final nextStack = _orderStackByPreviousSelection(
       _computeMarkerStack(latest, pinSelectedFirst: false),
     );
@@ -777,6 +891,29 @@ class KubusMapController {
       queueOverlayAnchorRefresh(force: true);
       _maybeAutoExpandSelectedSameLocation();
     }
+  }
+
+  List<ArtMarker> _retainCrowdPagerRecords(
+    List<String> memberIds,
+    List<ArtMarker> candidates, {
+    Set<String> removedMemberIds = const <String>{},
+  }) {
+    final eligibleById = <String, ArtMarker>{
+      for (final marker in candidates) marker.id: marker,
+    };
+    return List<ArtMarker>.unmodifiable(<ArtMarker>[
+      for (final id in memberIds)
+        if (!removedMemberIds.contains(id) && eligibleById[id] != null)
+          eligibleById[id]!,
+    ]);
+  }
+
+  void _handleAccountIdentityChanged() {
+    final nextAccountKey = AccountIdentity.accountKey;
+    if (nextAccountKey == _accountKeyAtLastChange) return;
+    _accountKeyAtLastChange = nextAccountKey;
+    dismissSelection();
+    _renderedCrowdStackMemberIdsByFeatureId = const <String, List<String>>{};
   }
 
   static bool _listsEqualById(List<ArtMarker> a, List<ArtMarker> b) {
@@ -837,6 +974,7 @@ class KubusMapController {
         bearing: initial.bearing,
         pitch: initial.tilt,
       );
+      zoomLevel.value = initial.zoom;
     }
 
     _layersManager = MapLayersManager(
@@ -863,6 +1001,8 @@ class KubusMapController {
   }
 
   void detachMapController() {
+    // No idle will come from a map that is gone.
+    _arrival.release();
     final controller = _mapController;
     if (controller == null) return;
 
@@ -908,6 +1048,8 @@ class KubusMapController {
     _entryAnimationSyncTimer = null;
     _entryAnimationByMarkerId.clear();
     _visibleMarkerIds.clear();
+    _streetImageVisibleMarkerIds = null;
+    _renderedCrowdStackMemberIdsByFeatureId = const <String, List<String>>{};
     _viewportStateInitialized = false;
     _viewportInitRetryTimer?.cancel();
     _viewportInitRetryTimer = null;
@@ -920,6 +1062,8 @@ class KubusMapController {
   }
 
   void dispose() {
+    AccountIdentity.removeListener(_handleAccountIdentityChanged);
+    AccountIdentity.removeSessionStartListener(_handleAccountIdentityChanged);
     _arrival.release();
     detachMapController();
     _hoverUpdateTimer?.cancel();
@@ -927,6 +1071,8 @@ class KubusMapController {
     _overlayAnchorDebouncer.dispose();
     _viewportVisibilityDebouncer.dispose();
     bearingDegrees.dispose();
+    zoomLevel.dispose();
+    zoomLimits.dispose();
     selectedMarkerAnchor.dispose();
   }
 
@@ -961,7 +1107,6 @@ class KubusMapController {
   Future<void> handleStyleLoaded({
     required MapLayersThemeSpec themeSpec,
     bool applyIsometric = false,
-    bool adjustZoomForIsometricScale = false,
   }) async {
     final controller = _mapController;
     final layersManager = _layersManager;
@@ -991,10 +1136,7 @@ class KubusMapController {
 
       // Optional camera adjustment.
       if (applyIsometric) {
-        await applyIsometricCamera(
-          enabled: true,
-          adjustZoomForScale: adjustZoomForIsometricScale,
-        );
+        await applyIsometricCamera(enabled: true);
       }
 
       // Refresh overlay anchor (if any selection exists).
@@ -1059,6 +1201,7 @@ class KubusMapController {
     final bearingChanged = (nextBearing - previousCamera.bearing).abs() > 0.1;
 
     _camera = nextCamera;
+    zoomLevel.value = nextCamera.zoom;
 
     if (bearingChanged) {
       bearingDegrees.value = nextBearing;
@@ -1157,20 +1300,15 @@ class KubusMapController {
   /// Test seam for the web-only MapLibre feature-tap callback.
   @visibleForTesting
   void debugHandleMapFeatureTapped(
-    dynamic point,
-    dynamic coordinates,
-    dynamic id,
-  ) =>
-      _handleMapFeatureTapped(point, coordinates, id, null, null);
+          dynamic point, dynamic coordinates, dynamic id,
+          {dynamic clusterMemberIds}) =>
+      _handleMapFeatureTapped(point, coordinates, id, null, null,
+          clusterMemberIds: clusterMemberIds);
 
   /// Web only: invoked via MapLibre's onFeatureTapped.
-  void _handleMapFeatureTapped(
-    dynamic point,
-    dynamic coordinates,
-    dynamic id,
-    dynamic layerId,
-    dynamic annotation,
-  ) {
+  void _handleMapFeatureTapped(dynamic point, dynamic coordinates, dynamic id,
+      dynamic layerId, dynamic annotation,
+      {dynamic clusterMemberIds}) {
     final tapPoint = _coerceScreenPoint(point);
     final tappedCoordinates = _coerceLatLng(coordinates);
     final featureId = id?.toString();
@@ -1200,7 +1338,11 @@ class KubusMapController {
     }
 
     if (featureId.startsWith(tapConfig.clusterIdPrefix)) {
-      unawaited(_activateCluster(featureId, tappedCoordinates));
+      unawaited(_activateCluster(
+        featureId,
+        tappedCoordinates,
+        clusterMemberIds: clusterMemberIds,
+      ));
       return;
     }
 
@@ -1384,7 +1526,11 @@ class KubusMapController {
         final lat = (props['lat'] as num?)?.toDouble();
         if (lat == null || lng == null) return;
         final featureId = (props['id'] ?? '').toString();
-        await _activateCluster(featureId, LatLng(lat, lng));
+        await _activateCluster(
+          featureId,
+          LatLng(lat, lng),
+          clusterMemberIds: props['clusterMemberIds'],
+        );
         return;
       }
 
@@ -1416,7 +1562,16 @@ class KubusMapController {
     }
   }
 
-  Future<void> _activateCluster(String featureId, LatLng fallbackCenter) async {
+  Future<void> _activateCluster(
+    String featureId,
+    LatLng fallbackCenter, {
+    dynamic clusterMemberIds,
+  }) async {
+    if (featureId.startsWith('${tapConfig.clusterIdPrefix}crowd:')) {
+      _openCrowdClusterPager(featureId, clusterMemberIds);
+      return;
+    }
+
     _collapseSpiderfy();
     final gridLevelForZoom = tapConfig.clusterGridLevelForZoom;
     final topologyZoom =
@@ -1442,15 +1597,98 @@ class KubusMapController {
     await animateTo(plan?.center ?? fallbackCenter, zoom: nextZoom);
   }
 
+  void _openCrowdClusterPager(String featureId, dynamic rawMemberIds) {
+    final featureMemberIds = _parseClusterMemberIds(rawMemberIds);
+    final memberIds = featureMemberIds == null || featureMemberIds.isEmpty
+        ? _renderedCrowdStackMemberIdsByFeatureId[featureId] ??
+            _memberIdsFromCrowdFeatureId(featureId)
+        : featureMemberIds;
+    if (memberIds.isEmpty) return;
+
+    final currentById = <String, ArtMarker>{
+      for (final marker in _markers)
+        if (marker.hasValidPosition &&
+            (_markerTypeVisibility[marker.displayType] ?? true))
+          marker.id: marker,
+    };
+    final seen = <String>{};
+    final stack = <ArtMarker>[
+      for (final id in memberIds)
+        if (seen.add(id) && currentById[id] != null) currentById[id]!,
+    ]..sort((a, b) {
+        final byBuilding = (b.type == ArtMarkerType.institution ? 1 : 0) -
+            (a.type == ArtMarkerType.institution ? 1 : 0);
+        return byBuilding != 0 ? byBuilding : a.id.compareTo(b.id);
+      });
+    if (stack.isEmpty) return;
+
+    _collapseSpiderfy();
+    selectMarker(
+      stack.first,
+      stackedMarkers: stack,
+      preserveStackOnMarkerRefresh: true,
+    );
+  }
+
+  List<String>? _parseClusterMemberIds(dynamic raw) {
+    final Iterable<dynamic> values;
+    if (raw is List) {
+      values = raw;
+    } else if (raw is String) {
+      final text = raw.trim();
+      if (text.isEmpty) return null;
+      dynamic decoded;
+      if (text.startsWith('[') && text.endsWith(']')) {
+        try {
+          decoded = convert.jsonDecode(text);
+        } on FormatException {
+          decoded = null;
+        }
+        if (decoded is List) {
+          values = decoded;
+        } else {
+          values = text.substring(1, text.length - 1).split(',');
+        }
+      } else {
+        values = text.split(',');
+      }
+    } else {
+      return null;
+    }
+
+    final unique = <String>{};
+    for (final value in values) {
+      var id = value.toString().trim();
+      if (id.length >= 2 &&
+          ((id.startsWith('"') && id.endsWith('"')) ||
+              (id.startsWith("'") && id.endsWith("'")))) {
+        id = id.substring(1, id.length - 1).trim();
+      }
+      if (id.isNotEmpty) unique.add(id);
+    }
+    return unique.toList(growable: false);
+  }
+
+  List<String> _memberIdsFromCrowdFeatureId(String featureId) {
+    final prefix = '${tapConfig.clusterIdPrefix}crowd:';
+    if (!featureId.startsWith(prefix)) return const <String>[];
+    return featureId
+        .substring(prefix.length)
+        .split('|')
+        .where((id) => id.isNotEmpty)
+        .toList(growable: false);
+  }
+
   void selectMarker(
     ArtMarker marker, {
     List<ArtMarker>? stackedMarkers,
     int? stackIndex,
+    bool preserveStackOnMarkerRefresh = false,
   }) {
     // Guard against rapid repeated taps on the same marker.
     if (_selectedMarkerId == marker.id && _selectedMarkerAt != null) {
       final elapsed = DateTime.now().difference(_selectedMarkerAt!);
-      if (elapsed.inMilliseconds < 300) return;
+      if (elapsed.inMilliseconds < 300 && !preserveStackOnMarkerRefresh) return;
     }
 
     final stack =
@@ -1463,6 +1701,9 @@ class KubusMapController {
     }
 
     final effective = stack.isNotEmpty ? stack[nextIndex] : marker;
+    _selectedCrowdPagerMemberIds = preserveStackOnMarkerRefresh
+        ? List<String>.unmodifiable(stack.map((item) => item.id))
+        : null;
 
     // Selecting a marker implies exploration; stop snapping back to user.
     if (_autoFollow) {
@@ -1494,6 +1735,7 @@ class KubusMapController {
     _selectedMarkerAt = null;
     _selectedMarkerStack = const <ArtMarker>[];
     _selectedMarkerStackIndex = 0;
+    _selectedCrowdPagerMemberIds = null;
 
     selectedMarkerAnchor.value = null;
 
@@ -2089,6 +2331,7 @@ class KubusMapController {
           return;
         }
 
+        _streetImageVisibleMarkerIds = Set<String>.unmodifiable(nextVisible);
         _viewportStateInitialized = true;
         _viewportInitAttemptCount = 0;
         _viewportInitRetryTimer?.cancel();
@@ -2106,6 +2349,7 @@ class KubusMapController {
         return;
       }
 
+      _streetImageVisibleMarkerIds = Set<String>.unmodifiable(nextVisible);
       final entered = nextVisible.difference(_visibleMarkerIds);
       final trueEntrances = _markerEntranceTracker.consumeTrueEntrances(
         enteredIds: entered,
@@ -2497,6 +2741,7 @@ class KubusMapController {
           markerPoint,
           _camera.zoom,
           web: kIsWeb,
+          institution: marker.type == ArtMarkerType.institution,
         );
         final dx = screen.x.toDouble() - point.x;
         final dy = screen.y.toDouble() - point.y;
@@ -2541,31 +2786,33 @@ class KubusMapController {
     double? tilt,
     Duration duration = const Duration(milliseconds: 320),
     double? compositionYOffsetPx,
+    double? viewportHeight,
   }) async {
     final controller = _mapController;
     if (controller == null) return;
 
-    // Apply composition by shifting the screen point upward (negative y)
-    // and unprojecting back to a LatLng.
-    ml.LatLng mlTarget = ml.LatLng(target.latitude, target.longitude);
-    if (compositionYOffsetPx != null && compositionYOffsetPx.abs() > 0.5) {
-      try {
-        final screen = await controller.toScreenLocation(mlTarget);
-        final shifted = math.Point<double>(
-          screen.x.toDouble(),
-          screen.y.toDouble() - compositionYOffsetPx,
-        );
-        mlTarget = await controller.toLatLng(shifted);
-      } catch (_) {
-        // Best-effort.
-      }
-    }
-
-    _programmaticCameraMove = true;
-
     final double nextZoom = zoom ?? _camera.zoom;
     final double nextBearing = rotation ?? _camera.bearing;
     final double nextTilt = tilt ?? _camera.pitch;
+
+    var center = target;
+    final height = viewportHeight ?? this.viewportHeight?.call();
+    if (compositionYOffsetPx != null &&
+        compositionYOffsetPx.abs() > 0.5 &&
+        height != null &&
+        height > 0) {
+      center = MapSpatialFraming.cameraCenterFor(
+        target,
+        below: compositionYOffsetPx,
+        viewportHeight: height,
+        zoom: nextZoom,
+        bearing: nextBearing,
+        pitch: nextTilt,
+      );
+    }
+    final mlTarget = ml.LatLng(center.latitude, center.longitude);
+
+    _programmaticCameraMove = true;
 
     try {
       final update = ml.CameraUpdate.newCameraPosition(ml.CameraPosition(
@@ -2573,7 +2820,8 @@ class KubusMapController {
           zoom: nextZoom,
           bearing: nextBearing,
           tilt: nextTilt));
-      if (_reduceMotion && nextZoom != _camera.zoom) {
+      if (duration == Duration.zero ||
+          (_reduceMotion && nextZoom != _camera.zoom)) {
         await controller.moveCamera(update);
       } else {
         await controller.animateCamera(update, duration: duration);
@@ -2587,7 +2835,6 @@ class KubusMapController {
 
   Future<void> applyIsometricCamera({
     required bool enabled,
-    bool adjustZoomForScale = false,
   }) async {
     final controller = _mapController;
     if (controller == null) return;
@@ -2601,18 +2848,9 @@ class KubusMapController {
             : _camera.bearing)
         : 0.0;
 
-    double targetZoom = _camera.zoom;
-    if (adjustZoomForScale) {
-      const scale = 1.2;
-      final delta = math.log(scale) / math.ln2;
-      targetZoom =
-          shouldEnable ? (_camera.zoom + delta) : (_camera.zoom - delta);
-      targetZoom = targetZoom.clamp(3.0, 24.0).toDouble();
-    }
-
     await animateTo(
       _camera.center,
-      zoom: targetZoom,
+      zoom: _camera.zoom,
       rotation: targetBearing,
       tilt: targetPitch,
     );

@@ -23,7 +23,7 @@ import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/utils/artwork_navigation.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/share_deep_link_navigation.dart';
-import 'package:art_kubus/widgets/detail/subject_action_group.dart';
+import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/artwork_gallery_view.dart';
 import 'package:art_kubus/widgets/artwork_private_preview_image.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
@@ -441,13 +441,7 @@ void main() {
       }
     }
 
-    final l10n = AppLocalizations.of(
-      tester.element(find.byType(ArtDetailScreen)),
-    )!;
-    final commentsAction = find.descendant(
-      of: find.byType(SubjectActionGroup),
-      matching: find.text(l10n.commonComments),
-    );
+    final commentsAction = find.byKey(const Key('work-comments'));
     await tester.scrollUntilVisible(
       commentsAction,
       420,
@@ -489,7 +483,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('closing comments before the next frame cancels pending scroll', (
+  testWidgets('pressing comments twice before a frame scrolls once to Talk', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -517,13 +511,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
 
-    final l10n = AppLocalizations.of(
-      tester.element(find.byType(ArtDetailScreen)),
-    )!;
-    final commentsAction = find.descendant(
-      of: find.byType(SubjectActionGroup),
-      matching: find.text(l10n.commonComments),
-    );
+    final commentsAction = find.byKey(const Key('work-comments'));
     await tester.scrollUntilVisible(
       commentsAction,
       420,
@@ -543,27 +531,36 @@ void main() {
           .first,
     );
     final startingOffset = scrollable.position.pixels;
-    final commentsToggle = tester
-        .widgetList<SubjectActionGroup>(find.byType(SubjectActionGroup))
-        .expand((group) => group.actions)
-        .singleWhere((action) => action.label == l10n.commonComments);
+    final commentsToggle = tester.widget<KubusPressable>(commentsAction);
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ArtDetailScreen)),
+    )!;
 
-    // Both callbacks run before Flutter builds the open state, matching a
-    // rapid open then close while the pending scroll waits for endOfFrame.
+    // Round 2: the thread stands open, so the icon only goes to it. A second
+    // press before the next frame replaces the first scroll and reads nothing
+    // twice.
     commentsToggle.onPressed!();
     commentsToggle.onPressed!();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
 
+    expect(tester.widget<KubusPressable>(commentsAction).label,
+        l10n.commonComments);
+    expect(tester.widget<KubusPressable>(commentsAction).selected, isNot(true));
+    // This short record may already stand at its end; Talk is in view.
+    expect(scrollable.position.pixels, greaterThanOrEqualTo(startingOffset));
     expect(
-      find.byKey(const ValueKey('art-detail-comments-heading')),
-      findsNothing,
-    );
-    expect(scrollable.position.pixels, startingOffset);
+        tester
+            .getRect(find.byKey(const ValueKey('art-detail-comments-heading')))
+            .overlaps(tester.getRect(find.byType(CustomScrollView))),
+        isTrue);
     expect(artworkProvider.isLoading('load_comments_$_artworkId'), isTrue);
     expect(tester.takeException(), isNull);
 
     commentsCompleter.complete(const <ArtworkComment>[]);
-    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('work-empty'), skipOffstage: false),
+        findsOneWidget);
   });
 }

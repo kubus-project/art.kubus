@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/widgets/identity/default_portrait.dart';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/collab_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/community/profile_edit_screen.dart' as mobile;
@@ -19,6 +22,7 @@ import '../support/account_session_fixture.dart';
 
 class _FakeProfileApi implements ProfileBackendApi {
   Map<String, dynamic>? nextSaveResponse;
+  Map<String, dynamic>? lastSavedProfile;
 
   @override
   String get baseUrl => 'https://api.kubus.site';
@@ -45,6 +49,7 @@ class _FakeProfileApi implements ProfileBackendApi {
   Future<Map<String, dynamic>> saveProfile(
     Map<String, dynamic> profileData,
   ) async {
+    lastSavedProfile = Map<String, dynamic>.from(profileData);
     return nextSaveResponse ??
         <String, dynamic>{
           'walletAddress': profileData['walletAddress'],
@@ -97,6 +102,7 @@ class _ProfileEditTestProvider extends ProfileProvider {
   _ProfileEditTestProvider({
     Object? avatar = _useInitialProfileAvatar,
     String? coverImage,
+    String privacy = 'public',
   }) : super(apiService: _FakeProfileApi()) {
     final avatarValue = identical(avatar, _useInitialProfileAvatar)
         ? _initialProfile.avatar
@@ -105,6 +111,7 @@ class _ProfileEditTestProvider extends ProfileProvider {
       _initialProfile.copyWith(
         avatar: avatarValue,
         coverImage: coverImage ?? _initialProfile.coverImage,
+        preferences: ProfilePreferences(privacy: privacy),
       ),
     );
   }
@@ -129,9 +136,12 @@ class _ProfileEditTestProvider extends ProfileProvider {
   final List<String> coverUploadWallets = <String>[];
   int loadAuthenticatedProfileCalls = 0;
   bool saveShouldTimeout = false;
+  bool privacyUpdateSucceeds = true;
+  bool? lastPrivateProfileRequested;
   String? lastError;
   String? savedAvatar;
   String? savedCover;
+  Map<String, Object?>? lastProfileSaveFields;
   int loadProfileCalls = 0;
 
   @override
@@ -198,6 +208,19 @@ class _ProfileEditTestProvider extends ProfileProvider {
     final current = currentUser ?? _initialProfile;
     savedAvatar = avatar;
     savedCover = coverImage;
+    lastProfileSaveFields = <String, Object?>{
+      if (username != null) 'username': username,
+      if (displayName != null) 'displayName': displayName,
+      if (bio != null) 'bio': bio,
+      if (avatar != null) 'avatar': avatar,
+      if (coverImage != null) 'coverImage': coverImage,
+      if (social != null) 'social': social,
+      if (fieldOfWork != null) 'fieldOfWork': fieldOfWork,
+      if (yearsActive != null) 'yearsActive': yearsActive,
+      if (isArtist != null) 'isArtist': isArtist,
+      if (isInstitution != null) 'isInstitution': isInstitution,
+      if (preferences != null) 'preferences': preferences,
+    };
     setCurrentUser(
       current.copyWith(
         username: username ?? current.username,
@@ -211,7 +234,7 @@ class _ProfileEditTestProvider extends ProfileProvider {
   }
 
   @override
-  Future<void> updatePreferences({
+  Future<bool> updatePreferences({
     bool? privateProfile,
     bool? notificationsEnabled,
     NotificationPreferenceSettings? notificationPreferences,
@@ -220,7 +243,11 @@ class _ProfileEditTestProvider extends ProfileProvider {
     bool? shareLastVisitedLocation,
     bool? showCollection,
     bool? allowMessages,
-  }) async {}
+    bool rollbackOnFailure = false,
+  }) async {
+    lastPrivateProfileRequested = privateProfile;
+    return privacyUpdateSucceeds;
+  }
 
   @override
   Future<void> loadProfile(
@@ -270,6 +297,13 @@ Future<void> _pumpEditScreen(
       providers: [
         ChangeNotifierProvider<ProfileProvider>.value(value: provider),
         ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),
+        // The app provides this above every screen; the phone island reads it.
+        ChangeNotifierProvider<NotificationProvider>(
+          create: (_) => NotificationProvider(),
+        ),
+        ChangeNotifierProvider<CollabProvider>(
+          create: (_) => CollabProvider(),
+        ),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -337,6 +371,113 @@ void main() {
         tester.widget<DefaultPortrait>(find.byType(DefaultPortrait));
     expect(portrait.isInstitution, isFalse);
     expect(portrait.subjectId, isNot('anonymous'));
+  });
+
+  test('cover-only save sends no cached identity and keeps omitted fields',
+      () async {
+    final api = _FakeProfileApi();
+    final provider = await _seedProfile(api);
+    provider.setCurrentUser(
+      provider.currentUser!.copyWith(
+        social: const <String, String>{
+          'twitter': 'old-handle',
+          'discord': 'old-community',
+          'website': 'https://old.example',
+        },
+        isArtist: true,
+        isInstitution: true,
+        artistInfo: ArtistInfo(
+          specialty: const <String>['Painting'],
+          yearsActive: 8,
+        ),
+      ),
+    );
+    api.nextSaveResponse = <String, dynamic>{
+      'walletAddress': 'ArtistWallet111111111111111111111111111111111',
+      'coverImage': '/uploads/profiles/cover/changed.png',
+    };
+
+    final saved = await provider.saveProfile(
+      walletAddress: 'ArtistWallet111111111111111111111111111111111',
+      coverImage: '/uploads/profiles/cover/changed.png',
+      reloadStats: false,
+    );
+
+    expect(saved, isTrue);
+    expect(api.lastSavedProfile, <String, dynamic>{
+      'walletAddress': 'ArtistWallet111111111111111111111111111111111',
+      'coverImage': '/uploads/profiles/cover/changed.png',
+    });
+    expect(provider.currentUser?.username, 'artist_user');
+    expect(provider.currentUser?.displayName, 'Artist User');
+    expect(provider.currentUser?.bio, 'Initial bio');
+    expect(provider.currentUser?.social['twitter'], 'old-handle');
+    expect(provider.currentUser?.social['discord'], 'old-community');
+    expect(provider.currentUser?.social['website'], 'https://old.example');
+    expect(provider.currentUser?.isArtist, isTrue);
+    expect(provider.currentUser?.isInstitution, isTrue);
+    expect(provider.currentUser?.artistInfo?.specialty, <String>['Painting']);
+    expect(provider.currentUser?.artistInfo?.yearsActive, 8);
+    expect(
+      provider.currentUser?.coverImage,
+      '/uploads/profiles/cover/changed.png',
+    );
+  });
+
+  test('social save sends only the supplied keys and keeps the rest in view',
+      () async {
+    final api = _FakeProfileApi();
+    final provider = await _seedProfile(api);
+    provider.setCurrentUser(
+      provider.currentUser!.copyWith(
+        social: const <String, String>{
+          'twitter': 'old-handle',
+          'website': 'https://kept.example',
+        },
+      ),
+    );
+    api.nextSaveResponse = <String, dynamic>{
+      'walletAddress': 'ArtistWallet111111111111111111111111111111111',
+      'social': <String, String>{'twitter': 'new-handle'},
+    };
+
+    final saved = await provider.saveProfile(
+      walletAddress: 'ArtistWallet111111111111111111111111111111111',
+      social: const <String, String>{'twitter': 'new-handle'},
+      reloadStats: false,
+    );
+
+    expect(saved, isTrue);
+    expect(api.lastSavedProfile, <String, dynamic>{
+      'walletAddress': 'ArtistWallet111111111111111111111111111111111',
+      'social': <String, String>{'twitter': 'new-handle'},
+    });
+    expect(provider.currentUser?.social['twitter'], 'new-handle');
+    expect(provider.currentUser?.social['website'], 'https://kept.example');
+  });
+
+  testWidgets('mobile profile save omits fields the person did not change',
+      (tester) async {
+    final provider = _ProfileEditTestProvider();
+    await _pumpEditScreen(tester, provider, const mobile.ProfileEditScreen());
+
+    final state =
+        tester.state(find.byType(mobile.ProfileEditScreen)) as dynamic;
+    await state.debugSaveProfileForTesting();
+
+    expect(provider.lastProfileSaveFields, isEmpty);
+  });
+
+  testWidgets('desktop profile save omits fields the person did not change',
+      (tester) async {
+    final provider = _ProfileEditTestProvider();
+    await _pumpEditScreen(tester, provider, const desktop.ProfileEditScreen());
+
+    final state =
+        tester.state(find.byType(desktop.ProfileEditScreen)) as dynamic;
+    await state.debugSaveProfileForTesting();
+
+    expect(provider.lastProfileSaveFields, isEmpty);
   });
 
   testWidgets('desktop edit profile listener clears provider-cleared media',
@@ -508,6 +649,84 @@ void main() {
     expect(provider.currentUser?.coverImage,
         '/uploads/profiles/cover/current.png');
   });
+
+  for (final (name, screen, stateFinder, switchKey) in <(
+    String,
+    Widget,
+    Finder,
+    Key,
+  )>[
+    (
+      'mobile',
+      const mobile.ProfileEditScreen(),
+      find.byType(mobile.ProfileEditScreen),
+      const Key('profile_edit_privacy_private_profile'),
+    ),
+    (
+      'desktop',
+      const desktop.ProfileEditScreen(),
+      find.byType(desktop.ProfileEditScreen),
+      const Key('desktop_profile_edit_privacy_private_profile'),
+    ),
+  ]) {
+    testWidgets('$name profile editor treats server friends privacy as private',
+        (tester) async {
+      final provider = _ProfileEditTestProvider(privacy: 'friends');
+      await _pumpEditScreen(tester, provider, screen);
+
+      expect(
+          tester
+              .widget<KubusCheckSquare>(find.descendant(
+                  of: find.byKey(switchKey),
+                  matching: find.byType(KubusCheckSquare)))
+              .value,
+          isTrue);
+      expect(provider.preferences.isPrivate, isTrue);
+    });
+
+    testWidgets(
+      '$name profile save reports a failed privacy write and keeps server value',
+      (tester) async {
+        final provider = _ProfileEditTestProvider()
+          ..privacyUpdateSucceeds = false;
+        await _pumpEditScreen(tester, provider, screen);
+
+        final privacySwitch = find.byKey(switchKey);
+        expect(
+            tester
+                .widget<KubusCheckSquare>(find.descendant(
+                    of: privacySwitch, matching: find.byType(KubusCheckSquare)))
+                .enabled,
+            isTrue);
+        await tester.ensureVisible(privacySwitch);
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(privacySwitch);
+        await tester.pump();
+        final state = tester.state(stateFinder) as dynamic;
+        await state.debugSaveProfileForTesting();
+        await tester.pump();
+
+        expect(provider.lastPrivateProfileRequested, isTrue);
+        expect(provider.preferences.isPrivate, isFalse);
+        expect(
+            tester
+                .widget<KubusCheckSquare>(find.descendant(
+                    of: find.byKey(switchKey),
+                    matching: find.byType(KubusCheckSquare)))
+                .value,
+            isFalse);
+        expect(
+          find.text(
+            'Your profile was saved, but the privacy setting was not. '
+            'Try again in Settings.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Profile updated.'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets('email-only session uploads and saves avatar without a wallet',
       (tester) async {

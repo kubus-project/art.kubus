@@ -67,8 +67,11 @@ test('a complete signed release is distributable and its notes say so', () => {
   try {
     const manifest = build(dir, 'signed');
     assert.equal(manifest.platforms.ios.distributable, true);
+    assert.match(manifest.platforms.android.files[0].name, /\.apk$/);
+    assert.match(manifest.platforms.android.files[1].name, /-store\.aab$/);
     assert.doesNotMatch(releaseNotes(manifest), /UNSIGNED/);
     assert.match(releaseNotes(manifest), /signed for distribution/);
+    assert.match(releaseNotes(manifest), /AAB.*store profile.*Web3 disabled/i);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

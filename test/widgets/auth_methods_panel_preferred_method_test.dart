@@ -1,3 +1,4 @@
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/preferred_auth_method.dart';
@@ -51,7 +52,10 @@ void main() {
     final state = tester.state(find.byType(AuthMethodsPanel)) as dynamic;
     expect(state.debugShowCompactEmailForm, isTrue);
     // The Google/wallet choice buttons are not shown alongside the form.
-    expect(find.byIcon(Icons.account_balance_wallet_outlined), findsNothing);
+    expect(
+        find.byWidgetPredicate(
+            (w) => w is KubusIcon && w.glyph == KubusGlyph.wallet),
+        findsNothing);
   });
 
   testWidgets(
@@ -104,7 +108,10 @@ void main() {
     expect(find.byType(GoogleSignInWebButton), findsOneWidget);
     // ...the email and wallet alternatives are not offered alongside it...
     expect(find.text('Continue with email'), findsNothing);
-    expect(find.byIcon(Icons.account_balance_wallet_outlined), findsNothing);
+    expect(
+        find.byWidgetPredicate(
+            (w) => w is KubusIcon && w.glyph == KubusGlyph.wallet),
+        findsNothing);
     // ...and there is an explicit way to reach the other methods.
     expect(find.text('Show other options'), findsOneWidget);
   });
@@ -127,7 +134,9 @@ void main() {
     final state = tester.state(find.byType(AuthMethodsPanel)) as dynamic;
     expect(state.debugShowPreferredGoogleContinuation, isFalse);
     expect(find.text('Continue with email'), findsOneWidget);
-    expect(find.byIcon(Icons.account_balance_wallet_outlined),
+    expect(
+        find.byWidgetPredicate(
+            (w) => w is KubusIcon && w.glyph == KubusGlyph.wallet),
         AppConfig.enableWeb3 ? findsOneWidget : findsNothing);
   });
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:art_kubus/core/browser_entry_router.dart';
 import 'package:art_kubus/core/public_entry_navigation.dart';
 import 'package:art_kubus/core/url_coherence_observer.dart';
@@ -1187,6 +1189,67 @@ void main() {
     provider.dispose();
     delegate.dispose();
   });
+
+  group('a page that would lose typed text', () {
+    BrowserEntryRoute at(String url) =>
+        BrowserEntryRoute.fromUri(Uri.parse(url));
+
+    testWidgets('is asked first; staying brings its address back',
+        (tester) async {
+      final restored = <String>[];
+      final answers = <Completer<bool>>[];
+      final delegate =
+          _restoringDelegate(at('/en/profiles/p1'), restored, confirmLeave: () {
+        answers.add(Completer<bool>());
+        return answers.last.future;
+      });
+      await _pumpDelegate(tester, delegate);
+      await delegate.setNewRoutePath(at('/map'));
+      await tester.pump();
+      expect(restored, isEmpty);
+      // What the page reports while the question stands does not count.
+      delegate.reportVisibleUri(Uri.parse('/main'));
+      expect(delegate.currentConfiguration.visibleUri.path, '/map');
+      answers.single.complete(false);
+      await tester.pump();
+      expect(restored, isEmpty);
+      expect(delegate.currentConfiguration.visibleUri.path, '/en/profiles/p1');
+    });
+
+    testWidgets('one question; the last address wins after "Leave"',
+        (tester) async {
+      final restored = <String>[];
+      final answers = <Completer<bool>>[];
+      final delegate =
+          _restoringDelegate(at('/en/profiles/p1'), restored, confirmLeave: () {
+        answers.add(Completer<bool>());
+        return answers.last.future;
+      });
+      await _pumpDelegate(tester, delegate);
+      await delegate.setNewRoutePath(at('/map'));
+      await delegate.setNewRoutePath(at('/community'));
+      expect(answers, hasLength(1));
+      answers.single.complete(true);
+      await tester.pump();
+      expect(restored, ['/community']);
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('coming back to the page while it asks changes nothing',
+        (tester) async {
+      final restored = <String>[];
+      final answer = Completer<bool>();
+      final delegate = _restoringDelegate(at('/en/profiles/p1'), restored,
+          confirmLeave: () => answer.future);
+      await _pumpDelegate(tester, delegate);
+      await delegate.setNewRoutePath(at('/map'));
+      await delegate.setNewRoutePath(at('/en/profiles/p1'));
+      answer.complete(true);
+      await tester.pump();
+      expect(restored, isEmpty);
+      expect(delegate.currentConfiguration.visibleUri.path, '/en/profiles/p1');
+    });
+  });
 }
 
 /// Builds a delegate whose restores are recorded in [restored] and do not
@@ -1196,8 +1259,10 @@ BrowserEntryRouterDelegate _restoringDelegate(
   List<String> restored, {
   BrowserHistoryMirror? history,
   VoidCallback? stepBrowserBack,
+  BrowserLeaveQuestion? confirmLeave,
 }) =>
     BrowserEntryRouterDelegate(
+      confirmLeave: confirmLeave,
       navigatorKey: GlobalKey<NavigatorState>(),
       initialConfiguration: initial,
       onGenerateInitialRoutes: (name) => <Route<dynamic>>[

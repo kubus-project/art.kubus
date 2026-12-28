@@ -2,8 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'telemetry/optional_analytics_consent.dart';
 import 'account_identity.dart';
+import 'telemetry/browser_privacy_signal.dart';
+import 'telemetry/optional_analytics_consent.dart';
 
 /// Captures campaign attribution from the launch URL and, independently,
 /// guest-first discovery state when `mode=guest` or a supported intent exists.
@@ -19,8 +20,9 @@ class GuestSessionService {
   GuestSessionService._();
 
   static const String guestModeKey = 'kubus_guest_mode_v1';
-  static const String intentKey = 'kubus_entry_intent_v1';
+  static const String measuredIntentKey = 'kubus_entry_measured_intent_v1';
   static const String entryRouteKey = 'kubus_entry_route_v1';
+  static const String _obsoleteFunctionalIntentKey = 'kubus_entry_intent_v1';
   static const String _utmPrefix = 'kubus_entry_utm_';
 
   /// When the stored attribution touch happened, as epoch milliseconds UTC.
@@ -117,11 +119,27 @@ class GuestSessionService {
   static Future<void>? _captureFuture;
   static String? _launchConsentRevision;
   // True when the launch URL was frozen before the stored analytics choice had
-  // loaded (every web cold load). The campaign parameters are then held in
-  // memory only, until the choice resolves.
+  // loaded. The campaign parameters are then held in memory only, until the
+  // choice resolves.
   static bool _launchConsentPending = false;
+  static bool _launchAttributionSuppressed = false;
   static String? _launchAccountKey;
   static Completer<void>? _platformInitialLinkCompleter;
+  // True when the snapshot is an address without a query, frozen while the
+  // platform had not yet said what the launch link was.
+  static bool _launchSnapshotProvisional = false;
+  static Future<void>? _replacedCapture;
+
+  /// How long startup waits for the platform's launch link. The probe is local
+  /// and normally answers at once. Three seconds sits inside the range of the
+  /// other local startup steps (two to four seconds) and keeps a silent probe
+  /// from leaving the visit uncounted.
+  static const Duration platformInitialLinkWaitLimit = Duration(seconds: 3);
+
+  @visibleForTesting
+  static Uri? currentEntryUrlOverrideForTesting;
+
+  static bool get _privacySignalActive => isPrivacySignalActive();
 
   /// Whether a platform launch URL has been frozen for this process.
   /// Mobile receives this only when initial-route dispatch supplies it.
@@ -135,10 +153,54 @@ class GuestSessionService {
     _platformInitialLinkCompleter ??= Completer<void>();
   }
 
+  /// Waits for the launch link, never longer than
+  /// [platformInitialLinkWaitLimit].
   static Future<void> waitForPlatformInitialLinkResolution() =>
+      isPlatformInitialLinkPending
+          ? platformInitialLinkResolved.timeout(
+              platformInitialLinkWaitLimit,
+              onTimeout: () {},
+            )
+          : Future<void>.value();
+
+  /// Completes when the platform answers, however long that takes. Never await
+  /// this on a path that has to finish; use
+  /// [waitForPlatformInitialLinkResolution].
+  static Future<void> get platformInitialLinkResolved =>
       _platformInitialLinkCompleter?.future ?? Future<void>.value();
 
+  static bool get isPlatformInitialLinkPending =>
+      _platformInitialLinkCompleter?.isCompleted == false;
+
+  /// Capture this launch's attribution once the platform had its chance to
+  /// supply the launch link. [bareEntryUri] is the route dispatched without a
+  /// query. It gives way to a launch link with campaign tags, even a late one.
+  static Future<void> captureLaunchAttribution({Uri? bareEntryUri}) async {
+    await waitForPlatformInitialLinkResolution();
+    if (!hasLaunchSnapshot && bareEntryUri != null) {
+      snapshotLaunchUrl(override: bareEntryUri);
+    }
+    await captureFromLaunchUrl();
+  }
+
+  /// The order of one app entry, as `main.dart` runs it: read the attribution,
+  /// count the entry, and read once more when the platform answers. The re-read
+  /// is always attached, because the answer can land during the first read.
+  ///
+  /// A campaign from a link later than the wait limit is missing from the
+  /// `app_entry` already sent. Only storage and later events carry it.
+  static Future<void> runEntryBootstrap({
+    required Future<void> Function() refresh,
+    required Future<void> Function() countEntry,
+  }) async {
+    await refresh();
+    unawaited(countEntry());
+    unawaited(platformInitialLinkResolved.then((_) => refresh()));
+  }
+
   static void completePlatformInitialLinkResolution() {
+    // Answered: whatever is frozen now is the launch touch.
+    _launchSnapshotProvisional = false;
     final completer = _platformInitialLinkCompleter;
     if (completer != null && !completer.isCompleted) completer.complete();
   }
@@ -147,9 +209,20 @@ class GuestSessionService {
   /// before any `await`, so no navigation can have rewritten the URL yet.
   ///
   /// Safe to call repeatedly: only the first call wins, so a later call cannot
-  /// overwrite first-touch attribution with a post-navigation URL.
-  static void snapshotLaunchUrl({Uri? override}) {
-    if (_launchSnapshot != null) return;
+  /// overwrite first-touch attribution with a post-navigation URL. The one
+  /// exception: an address without a query, frozen while the launch link was
+  /// unanswered, gives way to that link when it carries campaign tags. It stays
+  /// the same launch: its consent period, account and time are kept.
+  ///
+  /// [isLaunchLink] marks the platform's initial link. Only the deep link
+  /// listener can tell it from a warm link, so no other caller may replace.
+  static void snapshotLaunchUrl({Uri? override, bool isLaunchLink = false}) {
+    final replacing = _launchSnapshotProvisional &&
+        isLaunchLink &&
+        utmKeys.any(
+          (key) => normalizeUtmValue(override?.queryParameters[key]) != null,
+        );
+    if (_launchSnapshot != null && !replacing) return;
     try {
       final uri = override ?? (kIsWeb ? Uri.base : null);
       // On mobile there is no launch URL at `main()` time — the deep link
@@ -157,26 +230,45 @@ class GuestSessionService {
       // call can still supply it, instead of freezing an empty one.
       if (uri == null) return;
       final consent = OptionalAnalyticsConsent.instance;
-      _launchConsentRevision = consent.revision;
-      _launchConsentPending = !consent.isResolved;
-      _launchAccountKey = AccountIdentity.accountKey;
-      _launchSnapshot = Map<String, String>.unmodifiable({
-        for (final entry in uri.queryParameters.entries)
-          if (entry.key == 'mode' ||
-              entry.key == 'intent' ||
-              // Before the stored choice has loaded, `granted` is false only
-              // because nothing has loaded. Dropping the campaign here would
-              // lose it for every returning visitor who already consented, and
-              // no later refresh could recover it. Nothing is stored or sent
-              // from this map without a current grant; a visitor who turns out
-              // not to have consented has it removed by
-              // [_discardPendingLaunchAttribution].
-              ((consent.granted || _launchConsentPending) &&
-                  utmKeys.contains(entry.key)))
-            entry.key: entry.value,
-      });
+      if (replacing) {
+        _launchAttributionSuppressed =
+            _launchAttributionSuppressed || _privacySignalActive;
+      } else {
+        _launchAttributionSuppressed = _privacySignalActive;
+        _launchConsentRevision = consent.revision;
+        _launchConsentPending = !consent.isResolved;
+        _launchAccountKey = AccountIdentity.accountKey;
+      }
+      final snapshot = <String, String>{};
+      for (final entry in uri.queryParameters.entries) {
+        if (entry.key == 'mode' || entry.key == 'intent') {
+          snapshot[entry.key] = entry.value;
+          continue;
+        }
+        // Before the stored choice has loaded, `granted` is false only because
+        // nothing has loaded. Dropping the campaign here would lose it for a
+        // returning visitor who already consented. Invalid values are removed
+        // now and again at each later read through [normalizeUtmValue].
+        if (!_launchAttributionSuppressed &&
+            (consent.granted || _launchConsentPending) &&
+            utmKeys.contains(entry.key)) {
+          final value = normalizeUtmValue(entry.value);
+          if (value != null) snapshot[entry.key] = value;
+        }
+      }
+      _launchSnapshot = Map<String, String>.unmodifiable(snapshot);
       _entryRouteSnapshot = normalizeEntryRoute(uri.path);
-      _launchSnapshotCapturedAt = DateTime.now().toUtc();
+      if (replacing) {
+        // Capture again, after the capture of the bare route has finished.
+        _replacedCapture = _captureFuture;
+        _captureFuture = null;
+      } else {
+        _launchSnapshotCapturedAt = DateTime.now().toUtc();
+      }
+      _launchSnapshotProvisional = !replacing &&
+          override != null &&
+          !override.hasQuery &&
+          isPlatformInitialLinkPending;
     } catch (_) {
       // Leave unset; `_launchParams` falls back to reading `Uri.base`.
     }
@@ -191,8 +283,13 @@ class GuestSessionService {
     _captureFuture = null;
     _launchConsentRevision = null;
     _launchConsentPending = false;
+    _launchAttributionSuppressed = false;
     _launchAccountKey = null;
     _platformInitialLinkCompleter = null;
+    _launchSnapshotProvisional = false;
+    _replacedCapture = null;
+    currentEntryUrlOverrideForTesting = null;
+    _consentCaptures = Future<void>.value();
   }
 
   /// Removes the campaign parameters that were held while the stored analytics
@@ -247,6 +344,9 @@ class GuestSessionService {
   }
 
   static Map<String, String> _attributionLaunchParams() {
+    if (_launchAttributionSuppressed || _privacySignalActive) {
+      return const <String, String>{};
+    }
     if (_launchSnapshot != null) {
       return _isLaunchSnapshotAttributionFresh()
           ? _launchSnapshot!
@@ -260,6 +360,11 @@ class GuestSessionService {
     }
   }
 
+  static String? _launchRevisionFor(OptionalAnalyticsConsent consent) =>
+      _launchConsentPending
+          ? consent.firstResolvedRevision
+          : _launchConsentRevision;
+
   @visibleForTesting
   static void setLaunchSnapshotCapturedAtForTest(DateTime? value) {
     _launchSnapshotCapturedAt = value?.toUtc();
@@ -268,108 +373,223 @@ class GuestSessionService {
   static String _clip(String value, int maxLen) =>
       value.length > maxLen ? value.substring(0, maxLen) : value;
 
-  /// Parse the launch URL and persist guest mode, intent, UTMs and entry route.
-  /// Safe to call repeatedly; only writes when values are present.
+  /// Trims and bounds an acquisition tag while rejecting address-like or
+  /// structured values that could carry personal data from a launch URL.
+  /// Validation happens before clipping so a dangerous suffix cannot be
+  /// hidden beyond the 200 character limit.
+  static String? normalizeUtmValue(String? raw) {
+    if (raw == null ||
+        raw.codeUnits
+            .any((unit) => unit <= 0x1f || (unit >= 0x7f && unit <= 0x9f))) {
+      return null;
+    }
+    final value = raw.trim();
+    // The second half is the same characters percent-encoded once or more, and
+    // encoded control characters.
+    if (value.isEmpty ||
+        RegExp(
+          r'[@?&=#/\\<>]|'
+          r'%(?:25)*(?:40|3f|26|3d|23|2f|5c|3c|3e|[01][0-9a-f]|7f)|'
+          r'%(?:25)*c2%(?:25)*[89][0-9a-f]',
+          caseSensitive: false,
+        ).hasMatch(value)) {
+      return null;
+    }
+    return _clip(value, 200);
+  }
+
+  /// Parse the launch URL and preserve functional guest routing plus consented
+  /// UTMs or a bounded route-only entry touch. Safe to call repeatedly.
   static Future<void> captureFromLaunchUrl({SharedPreferences? prefs}) {
     final params = _launchParams();
-    if (params.isEmpty) return Future<void>.value();
-    return _captureFuture ??= _captureFromParams(params, prefs: prefs);
+    final entryRoute = _entryRouteSnapshot;
+    if (params.isEmpty && entryRoute == null) {
+      return _removeObsoleteFunctionalIntent(prefs: prefs);
+    }
+    if (_launchAccountKey != AccountIdentity.accountKey) {
+      _launchAttributionSuppressed = true;
+      return _removeObsoleteFunctionalIntent(prefs: prefs);
+    }
+    final accountKey = _launchAccountKey;
+    Future<void> capture() => _captureFromParams(
+          params,
+          prefs: prefs,
+          entryRouteOverride: entryRoute,
+          expectedAccountKey: accountKey,
+        );
+    final replaced = _replacedCapture;
+    return _captureFuture ??= replaced == null
+        ? capture()
+        : replaced.then((_) => capture(), onError: (Object _) => capture());
+  }
+
+  static Future<void> _removeObsoleteFunctionalIntent({
+    SharedPreferences? prefs,
+  }) async {
+    try {
+      final p = prefs ?? await SharedPreferences.getInstance();
+      await p.remove(_obsoleteFunctionalIntentKey);
+    } catch (_) {
+      // Removing an obsolete optional value must not block app startup.
+    }
   }
 
   /// Lets telemetry wait for capture started by initial-route dispatch.
   static Future<void> waitForLaunchAttributionCapture() =>
       _captureFuture ?? Future<void>.value();
 
-  /// Campaign attribution for a visitor who grants analytics after landing.
-  ///
-  /// The launch capture ran without consent and discarded the campaign
-  /// parameters, as it must. At the moment of the grant, the parameters that
-  /// are still in the current address (web) are read as a new observation, with
-  /// the current path as the entry route, exactly as the website collector does
-  /// at Accept. Nothing held from before the grant is used: if routing has
-  /// already removed them from the address, nothing is attributed. Native apps
-  /// have no current address, so a native visitor who accepts after a campaign
-  /// deep link is not attributed (only a returning visitor who had consented).
-  static Future<void> captureAttributionAtConsent({
-    Uri? current,
-    SharedPreferences? prefs,
-  }) async {
-    if (!OptionalAnalyticsConsent.instance.granted) return;
-    final Uri? uri;
-    try {
-      uri = current ?? (kIsWeb ? Uri.base : null);
-    } catch (_) {
-      return;
-    }
-    if (uri == null) return;
-    final params = <String, String>{
-      for (final entry in uri.queryParameters.entries)
-        if (utmKeys.contains(entry.key) && entry.value.trim().isNotEmpty)
-          entry.key: entry.value,
-    };
-    if (params.isEmpty) return;
-    await _captureFromParams(params,
-        prefs: prefs, entryRouteOverride: normalizeEntryRoute(uri.path));
-  }
-
   static Future<void> _captureFromParams(
     Map<String, String> params, {
     SharedPreferences? prefs,
     String? entryRouteOverride,
+    bool fromCurrentConsent = false,
+    String? expectedAccountKey,
+    String? grantRevision,
   }) async {
     final p = prefs ?? await SharedPreferences.getInstance();
+    final accountKey = expectedAccountKey ?? AccountIdentity.accountKey;
+    if (AccountIdentity.accountKey != accountKey) return;
+    await p.remove(_obsoleteFunctionalIntentKey);
 
     final mode = (params['mode'] ?? '').trim().toLowerCase();
     final intent = (params['intent'] ?? '').trim().toLowerCase();
 
-    // `mode=guest`, or any recognised discovery intent, marks a guest-first
-    // session. `intent=join` is treated as guest-first too: the visitor still
-    // explores before any account/wallet step.
-    if (mode == 'guest' || intents.contains(intent)) {
-      await p.setBool(guestModeKey, true);
+    // A grant can measure the current address, but it does not change the
+    // visitor's functional guest state. Preserve the address's intent only as
+    // consented attribution below.
+    if (!fromCurrentConsent) {
+      // `mode=guest`, or any recognised discovery intent, marks a guest-first
+      // session. `intent=join` is treated as guest-first too: the visitor still
+      // explores before any account/wallet step.
+      if (mode == 'guest' || intents.contains(intent)) {
+        await p.setBool(guestModeKey, true);
+      }
     }
 
-    if (intents.contains(intent)) {
-      await p.setString(intentKey, intent);
-    }
-
-    // Functional guest/intent routing remains available without measurement.
-    // Campaign device storage needs an explicit current choice, not a build flag.
+    // Guest routing remains available through the launch parameters and guest
+    // mode flag. Only measured campaign fields require explicit consent.
     final consent = OptionalAnalyticsConsent.instance;
-    final accountKey = AccountIdentity.accountKey;
-    final allowed = await consent.refresh();
+    final allowed = !_privacySignalActive && await consent.refresh();
     final generation = consent.generation;
+    final consentRevision = consent.revision;
     bool current() =>
+        !_privacySignalActive &&
         consent.granted &&
         consent.generation == generation &&
-        AccountIdentity.accountKey == accountKey;
+        consent.revision == consentRevision &&
+        (grantRevision == null || consent.revision == grantRevision) &&
+        AccountIdentity.accountKey == accountKey &&
+        (fromCurrentConsent ||
+            (!_launchAttributionSuppressed &&
+                _launchRevisionFor(consent) == consent.revision));
     if (!allowed || !current()) {
+      _launchAttributionSuppressed = true;
       _discardPendingLaunchAttribution();
       await clearAcquisitionAttribution(prefs: p);
-      if (intents.contains(intent)) await p.setString(intentKey, intent);
       return;
     }
     final desiredScope =
         '${p.getString(OptionalAnalyticsConsent.prefsKey)}:$accountKey';
+    final entryRoute = fromCurrentConsent
+        ? entryRouteOverride
+        : (entryRouteOverride ?? _entryRouteSnapshot);
+    final hasLaunchAttribution = utmKeys.any(
+      (key) => normalizeUtmValue(params[key]) != null,
+    );
     if (p.getString('kubus_entry_attribution_scope_v2') != desiredScope) {
-      await clearAcquisitionAttribution(
-          prefs: p, preserveFunctionalIntent: true);
+      // Remove fields from the previous consent/account scope without
+      // mutating this launch's snapshot. `current()` above has already
+      // established that this snapshot belongs to the active consent period;
+      // it is the source for this launch's `app_entry` event even if the
+      // persisted acquisition fields are being initialized or replaced.
+      await _clearAcquisitionAttribution(
+        prefs: p,
+        preserveLaunchSnapshot: true,
+      );
+    }
+    if (!hasLaunchAttribution && entryRoute != null) {
+      // A bare allowlisted entry is a route-only touch only when there is no
+      // live first touch already in scope. An unrelated later entry must not
+      // replace the campaign, its original route, or its capture time.
+      await pruneExpiredAttribution(prefs: p);
+      final hasLiveTouch =
+          p.getString('kubus_entry_attribution_scope_v2') == desiredScope &&
+              _hasStoredAttribution(p) &&
+              isStoredAttributionFreshSync(p);
+      if (hasLiveTouch) {
+        if (!current()) {
+          await clearAcquisitionAttribution(prefs: p);
+        }
+        return;
+      }
+      await clearAcquisitionAttribution(prefs: p);
+      if (!current()) {
+        await clearAcquisitionAttribution(prefs: p);
+        return;
+      }
+      final capturedAt = DateTime.now().toUtc().millisecondsSinceEpoch;
+
+      Future<void> discardPartialTouch() async {
+        try {
+          await clearAcquisitionAttribution(prefs: p);
+        } catch (_) {
+          // A failed cleanup still leaves any written fields stamped at capture.
+        }
+      }
+
+      Future<bool> writeRouteTouchPart(Future<bool> Function() write) async {
+        if (!current()) {
+          await discardPartialTouch();
+          return false;
+        }
+        try {
+          final written = await write();
+          if (!written || !current()) {
+            await discardPartialTouch();
+            return false;
+          }
+        } catch (_) {
+          await discardPartialTouch();
+          return false;
+        }
+        return true;
+      }
+
+      if (!await writeRouteTouchPart(
+        () => p.setInt(attributionCapturedAtKey, capturedAt),
+      )) {
+        return;
+      }
+      if (!await writeRouteTouchPart(
+        () => p.setString(entryRouteKey, entryRoute),
+      )) {
+        return;
+      }
+      final measuredIntent = intents.contains(intent) ? intent : null;
+      if (measuredIntent != null &&
+          !await writeRouteTouchPart(
+            () => p.setString(measuredIntentKey, measuredIntent),
+          )) {
+        return;
+      }
+      // Publish the scope last so readers see a route-only touch only after
+      // its capture time and every route field were written successfully.
+      await writeRouteTouchPart(
+        () => p.setString('kubus_entry_attribution_scope_v2', desiredScope),
+      );
+      return;
     }
     await p.setString('kubus_entry_attribution_scope_v2',
         '${p.getString(OptionalAnalyticsConsent.prefsKey)}:$accountKey');
     if (!current()) {
-      await clearAcquisitionAttribution(
-          prefs: p, preserveFunctionalIntent: true);
+      await clearAcquisitionAttribution(prefs: p);
       return;
     }
-    final hasLaunchAttribution = utmKeys.any(
-      (key) => (params[key] ?? '').trim().isNotEmpty,
-    );
     if (hasLaunchAttribution) {
       // A replacement touch must not retain an optional creative/term from the
       // prior campaign, which would produce mixed structured attribution.
       for (final key in utmKeys) {
-        if ((params[key] ?? '').trim().isEmpty) {
+        if (normalizeUtmValue(params[key]) == null) {
           await p.remove('$_utmPrefix$key');
         }
       }
@@ -380,14 +600,13 @@ class GuestSessionService {
       await pruneExpiredAttribution(prefs: p);
     }
     for (final key in utmKeys) {
-      final value = (params[key] ?? '').trim();
-      if (value.isNotEmpty) {
+      final value = normalizeUtmValue(params[key]);
+      if (value != null) {
         if (!current()) {
-          await clearAcquisitionAttribution(
-              prefs: p, preserveFunctionalIntent: true);
+          await clearAcquisitionAttribution(prefs: p);
           return;
         }
-        await p.setString('$_utmPrefix$key', _clip(value, 200));
+        await p.setString('$_utmPrefix$key', value);
       }
     }
 
@@ -406,16 +625,173 @@ class GuestSessionService {
     // A later campaign URL is allowed to replace the stored UTM values, so its
     // landing route must replace the old route too. A navigation without UTMs
     // remains unable to overwrite the original landing surface.
-    final entryRoute = entryRouteOverride ?? _entryRouteSnapshot;
-    if (entryRoute != null &&
-        entryRoute.isNotEmpty &&
-        (hasLaunchAttribution || (p.getString(entryRouteKey) ?? '').isEmpty)) {
-      await p.setString(entryRouteKey, entryRoute);
+    if (hasLaunchAttribution) {
+      if (entryRoute != null && entryRoute.isNotEmpty) {
+        await p.setString(entryRouteKey, entryRoute);
+      } else {
+        // A new campaign on an unlisted route replaces the whole touch. Do
+        // not leave the previous campaign's allowlisted route beside it.
+        await p.remove(entryRouteKey);
+      }
+      final measuredIntent = intents.contains(intent) ? intent : null;
+      if (measuredIntent != null) {
+        await p.setString(measuredIntentKey, measuredIntent);
+      } else {
+        await p.remove(measuredIntentKey);
+      }
     }
     if (!current()) {
-      await clearAcquisitionAttribution(
-          prefs: p, preserveFunctionalIntent: true);
+      await clearAcquisitionAttribution(prefs: p);
     }
+  }
+
+  /// The web address at this moment. Read it when the grant is observed and
+  /// hand it on: everything after the grant waits, and the address may change.
+  static Uri? get currentEntryUrl =>
+      currentEntryUrlOverrideForTesting ?? (kIsWeb ? Uri.base : null);
+
+  /// Capture the current web address after a fresh analytics grant.
+  ///
+  /// The frozen launch URL is intentionally ignored here: it may have been
+  /// observed before permission or before the current account was active.
+  /// The returned dimensions describe this app entry for its `app_entry`
+  /// event. Tagged current URLs also replace the persisted acquisition touch;
+  /// a bare URL can never refresh an earlier touch's clock.
+  ///
+  /// The address belongs to the grant it was read under. After a withdrawal and
+  /// a new grant the older capture ends without a record, and the newer one
+  /// waits for it, so the two never write into each other.
+  static Future<Map<String, Object?>> captureAttributionAtConsent({
+    Uri? currentUrl,
+    SharedPreferences? prefs,
+    String? expectedAccountKey,
+    String? expectedRevision,
+  }) {
+    final uri = currentUrl ?? currentEntryUrl;
+    final accountKey = expectedAccountKey ?? AccountIdentity.accountKey;
+    final revision =
+        expectedRevision ?? OptionalAnalyticsConsent.instance.revision;
+    final capture = _consentCaptures.then(
+      (_) => _captureAttributionAtConsent(
+        uri: uri,
+        prefs: prefs,
+        accountKey: accountKey,
+        grantRevision: revision,
+      ),
+    );
+    _consentCaptures = capture.then<void>((_) {}, onError: (Object _) {});
+    return capture;
+  }
+
+  static Future<void> _consentCaptures = Future<void>.value();
+
+  static Future<Map<String, Object?>> _captureAttributionAtConsent({
+    required Uri? uri,
+    required SharedPreferences? prefs,
+    required String accountKey,
+    required String? grantRevision,
+  }) async {
+    if (AccountIdentity.accountKey != accountKey) {
+      return const <String, Object?>{};
+    }
+    if (_privacySignalActive) return const <String, Object?>{};
+    final consent = OptionalAnalyticsConsent.instance;
+    bool sameGrant() =>
+        grantRevision == null || consent.revision == grantRevision;
+    if (!await consent.refresh() ||
+        _privacySignalActive ||
+        !consent.granted ||
+        !sameGrant() ||
+        AccountIdentity.accountKey != accountKey) {
+      return const <String, Object?>{};
+    }
+
+    if (uri == null) return const <String, Object?>{};
+
+    final entryRoute = normalizeEntryRoute(uri.path);
+    final params = <String, String>{};
+    for (final entry in uri.queryParameters.entries) {
+      if (entry.key == 'mode' || entry.key == 'intent') {
+        params[entry.key] = entry.value;
+      } else if (utmKeys.contains(entry.key)) {
+        final value = normalizeUtmValue(entry.value);
+        if (value != null) params[entry.key] = value;
+      }
+    }
+    final hasCurrentCampaignTags = utmKeys.any(
+      (key) => normalizeUtmValue(params[key]) != null,
+    );
+    if (!hasCurrentCampaignTags) return const <String, Object?>{};
+    final p = prefs ?? await SharedPreferences.getInstance();
+    if (AccountIdentity.accountKey != accountKey ||
+        !consent.granted ||
+        !sameGrant() ||
+        !OptionalAnalyticsConsent.hasStoredPermission(p)) {
+      return const <String, Object?>{};
+    }
+    await _captureFromParams(
+      params,
+      prefs: p,
+      entryRouteOverride: entryRoute,
+      fromCurrentConsent: true,
+      expectedAccountKey: accountKey,
+      grantRevision: grantRevision,
+    );
+    if (_privacySignalActive ||
+        !consent.granted ||
+        !sameGrant() ||
+        AccountIdentity.accountKey != accountKey) {
+      return const <String, Object?>{};
+    }
+
+    final metadata = <String, Object?>{};
+    for (final key in utmKeys) {
+      final value = normalizeUtmValue(params[key]);
+      if (value != null) metadata[key] = value;
+    }
+    final intent = (params['intent'] ?? '').trim().toLowerCase();
+    if (intents.contains(intent)) metadata['entry_intent'] = intent;
+    if (entryRoute != null) metadata['entry_route'] = entryRoute;
+    if ((params['mode'] ?? '').trim().toLowerCase() == 'guest' ||
+        intents.contains(intent)) {
+      metadata['guest'] = true;
+    }
+    return metadata;
+  }
+
+  /// The route and tags eligible for the current launch's `app_entry` event.
+  ///
+  /// This deliberately reads only an entry snapshot made under the current
+  /// consent revision and account. Persisted acquisition fields can continue
+  /// to decorate later funnel events, but cannot bleed onto an unrelated bare
+  /// app entry.
+  static Map<String, Object?> appEntryMetadataSync(SharedPreferences prefs) {
+    final consent = OptionalAnalyticsConsent.instance;
+    if (_privacySignalActive ||
+        !consent.granted ||
+        !OptionalAnalyticsConsent.hasStoredPermission(prefs) ||
+        _launchAttributionSuppressed ||
+        _launchAccountKey != AccountIdentity.accountKey ||
+        _launchRevisionFor(consent) != consent.revision ||
+        !_isLaunchSnapshotAttributionFresh()) {
+      return const <String, Object?>{};
+    }
+
+    final params = _launchSnapshot ?? const <String, String>{};
+    final metadata = <String, Object?>{};
+    for (final key in utmKeys) {
+      final value = normalizeUtmValue(params[key]);
+      if (value != null) metadata[key] = value;
+    }
+    final intent = (params['intent'] ?? '').trim().toLowerCase();
+    if (intents.contains(intent)) metadata['entry_intent'] = intent;
+    final route = (_entryRouteSnapshot ?? '').trim();
+    if (route.isNotEmpty) metadata['entry_route'] = route;
+    if ((params['mode'] ?? '').trim().toLowerCase() == 'guest' ||
+        intents.contains(intent)) {
+      metadata['guest'] = true;
+    }
+    return metadata;
   }
 
   /// When the stored acquisition touch was captured, if it was stamped.
@@ -452,10 +828,12 @@ class GuestSessionService {
 
   static bool _hasStoredAttribution(SharedPreferences prefs) {
     for (final key in utmKeys) {
-      if ((prefs.getString('$_utmPrefix$key') ?? '').isNotEmpty) return true;
+      if (normalizeUtmValue(prefs.getString('$_utmPrefix$key')) != null) {
+        return true;
+      }
     }
     if ((prefs.getString(entryRouteKey) ?? '').isNotEmpty) return true;
-    if ((prefs.getString(intentKey) ?? '').isNotEmpty) return true;
+    if ((prefs.getString(measuredIntentKey) ?? '').isNotEmpty) return true;
     return false;
   }
 
@@ -475,8 +853,7 @@ class GuestSessionService {
           '${p.getString(OptionalAnalyticsConsent.prefsKey)}:${AccountIdentity.accountKey}';
       if (!OptionalAnalyticsConsent.hasStoredPermission(p) ||
           p.getString('kubus_entry_attribution_scope_v2') != scope) {
-        await clearAcquisitionAttribution(
-            prefs: p, preserveFunctionalIntent: true);
+        await clearAcquisitionAttribution(prefs: p);
         return;
       }
       if (storedAttributionCapturedAt(p) == null) {
@@ -487,7 +864,9 @@ class GuestSessionService {
         return;
       }
       if (isStoredAttributionFreshSync(p, now: now)) return;
-      await clearAcquisitionAttribution(prefs: p);
+      await clearAcquisitionAttribution(
+        prefs: p,
+      );
     } catch (_) {
       // Attribution hygiene must never block startup.
     }
@@ -497,10 +876,16 @@ class GuestSessionService {
   /// outlive the campaign it belonged to.
   static Future<void> clearAcquisitionAttribution({
     SharedPreferences? prefs,
-    bool preserveFunctionalIntent = false,
+  }) async {
+    await _clearAcquisitionAttribution(prefs: prefs);
+  }
+
+  static Future<void> _clearAcquisitionAttribution({
+    SharedPreferences? prefs,
+    bool preserveLaunchSnapshot = false,
   }) async {
     final p = prefs ?? await SharedPreferences.getInstance();
-    if (_launchSnapshot != null) {
+    if (!preserveLaunchSnapshot && _launchSnapshot != null) {
       _launchSnapshot = Map<String, String>.unmodifiable({
         for (final entry in _launchSnapshot!.entries)
           if (!utmKeys.contains(entry.key)) entry.key: entry.value,
@@ -510,11 +895,15 @@ class GuestSessionService {
     for (final key in [
       ...utmKeys.map((key) => '$_utmPrefix$key'),
       entryRouteKey,
-      if (!preserveFunctionalIntent) intentKey,
+      measuredIntentKey,
+      _obsoleteFunctionalIntentKey,
       attributionCapturedAtKey,
       'kubus_entry_attribution_scope_v2',
     ]) {
       try {
+        if (key == _obsoleteFunctionalIntentKey && !p.containsKey(key)) {
+          continue;
+        }
         if (!await p.remove(key)) {
           failure ??= StateError('Campaign removal failed');
         }
@@ -527,13 +916,32 @@ class GuestSessionService {
 
   /// Landing route for this visitor, preferring the persisted first-touch value.
   ///
-  /// The stored route belongs to the stored campaign touch and expires with it.
+  /// The stored route belongs to the stored acquisition touch and expires with
+  /// it.
   /// A frozen launch snapshot uses the same window, because an open web tab or
   /// suspended process can outlive the original acquisition touch.
   static String? entryRouteSync(SharedPreferences prefs) {
-    if (isStoredAttributionFreshSync(prefs)) {
+    final consent = OptionalAnalyticsConsent.instance;
+    if (_privacySignalActive ||
+        !consent.granted ||
+        !OptionalAnalyticsConsent.hasStoredPermission(prefs)) {
+      return null;
+    }
+    final storedScope =
+        '${prefs.getString(OptionalAnalyticsConsent.prefsKey)}:${AccountIdentity.accountKey}';
+    final storedHasFreshTouch =
+        prefs.getString('kubus_entry_attribution_scope_v2') == storedScope &&
+            _hasStoredAttribution(prefs) &&
+            isStoredAttributionFreshSync(prefs);
+    if (storedHasFreshTouch) {
       final stored = (prefs.getString(entryRouteKey) ?? '').trim();
-      if (stored.isNotEmpty) return stored;
+      return stored.isEmpty ? null : stored;
+    }
+    final launchRevision = _launchRevisionFor(consent);
+    if (_launchAttributionSuppressed ||
+        launchRevision != consent.revision ||
+        _launchAccountKey != AccountIdentity.accountKey) {
+      return null;
     }
     if (!_isLaunchSnapshotAttributionFresh()) return null;
     final snapshot = (_entryRouteSnapshot ?? '').trim();
@@ -563,18 +971,30 @@ class GuestSessionService {
     await p.setBool(guestModeKey, true);
   }
 
-  static String? entryIntentSync(SharedPreferences prefs) {
-    final fromUrl =
-        (_attributionLaunchParams()['intent'] ?? '').trim().toLowerCase();
-    if (intents.contains(fromUrl)) return fromUrl;
-    if (!isStoredAttributionFreshSync(prefs)) return null;
-    final stored = (prefs.getString(intentKey) ?? '').trim();
-    return stored.isEmpty ? null : stored;
+  /// Entry intent authorized for optional measurement, scoped to the current
+  /// consent receipt, account and seven-day acquisition touch. Functional
+  /// routing comes from the launch URL and guest mode, not stored attribution.
+  static String? measuredEntryIntentSync(SharedPreferences prefs) {
+    final consent = OptionalAnalyticsConsent.instance;
+    if (_privacySignalActive ||
+        !consent.granted ||
+        !OptionalAnalyticsConsent.hasStoredPermission(prefs)) {
+      return null;
+    }
+    final scope =
+        '${prefs.getString(OptionalAnalyticsConsent.prefsKey)}:${AccountIdentity.accountKey}';
+    if (prefs.getString('kubus_entry_attribution_scope_v2') != scope ||
+        !isStoredAttributionFreshSync(prefs)) {
+      return null;
+    }
+    final stored = (prefs.getString(measuredIntentKey) ?? '').trim();
+    return intents.contains(stored) ? stored : null;
   }
 
   static Map<String, String> entryUtmSync(SharedPreferences prefs) {
     final consent = OptionalAnalyticsConsent.instance;
-    if (!consent.granted ||
+    if (_privacySignalActive ||
+        !consent.granted ||
         !OptionalAnalyticsConsent.hasStoredPermission(prefs)) {
       return {};
     }
@@ -600,14 +1020,14 @@ class GuestSessionService {
       // An expired touch is skipped entirely rather than field by field, so a
       // stale campaign can never blend into a live one.
       if (storedIsFresh) {
-        final stored = prefs.getString('$_utmPrefix$key');
-        if (stored != null && stored.isNotEmpty) {
+        final stored = normalizeUtmValue(prefs.getString('$_utmPrefix$key'));
+        if (stored != null) {
           out[key] = stored;
           continue;
         }
       }
-      final live = (params[key] ?? '').trim();
-      if (live.isNotEmpty) out[key] = _clip(live, 200);
+      final live = normalizeUtmValue(params[key]);
+      if (live != null) out[key] = live;
     }
     return out;
   }

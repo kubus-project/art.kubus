@@ -102,13 +102,20 @@ abstract final class KubusMarkerLod {
   /// concurrency, decoded pixels per image, the decoded-image cache) and the
   /// memory (see below), not the visible count.
   ///
-  /// Ceiling on cover images registered per style epoch. MapLibre cannot
-  /// remove an image (and the web plugin ignores a re-added name), so the pool
-  /// is append-only: at ~64 KB per image on a 2x phone this is ~20 MB worst
-  /// case, enough for several dense viewports of panning. When it is spent,
-  /// markers keep their canonical badge until the next style reload clears the
-  /// images.
+  /// Cover image-count ceiling per style epoch. Street images share the byte
+  /// budget below; leaving this count cover-specific preserves room for the
+  /// full set of covers after street images have been registered.
   static const int maxRegisteredCoverImages = 320;
+
+  /// Maximum decoded RGBA storage registered into one MapLibre style epoch.
+  static const int maxRegisteredStreetAndCoverPixelBytes = 64 * 1024 * 1024;
+
+  /// Street images cannot spend the bytes held for 320 covers, including
+  /// programme-flag headroom in the rendered cover images.
+  static const int minRegisteredCoverPixelBytes = 32 * 1024 * 1024;
+
+  static const int maxRegisteredStreetImagePixelBytes =
+      maxRegisteredStreetAndCoverPixelBytes - minRegisteredCoverPixelBytes;
 
   /// Most covers warmed ahead of display (prefetch only decodes, never
   /// rasterises), so the decoded cache is not churned before the covers it is
@@ -308,4 +315,107 @@ abstract final class KubusMarkerLod {
 
   static Object dotRadiusExpression({required double dotRadius}) =>
       <Object>['case', isCluster, 0.0, dotRadius];
+}
+
+/// Tracks MapLibre's append-only marker image pool for one style epoch.
+/// Reservations make concurrent raster work share a hard bound before images
+/// are added; only successful registrations count as used bytes.
+class KubusMarkerImageRegistrationBudget {
+  int _streetImageCount = 0;
+  int _coverImageCount = 0;
+  int _streetPixelBytes = 0;
+  int _coverPixelBytes = 0;
+  int _reservedCoverImageCount = 0;
+  int _reservedStreetPixelBytes = 0;
+  int _reservedCoverPixelBytes = 0;
+
+  int get streetImageCount => _streetImageCount;
+  int get coverImageCount => _coverImageCount;
+  int get streetPixelBytesRegistered => _streetPixelBytes;
+  int get coverPixelBytesRegistered => _coverPixelBytes;
+  int get totalPixelBytesRegistered => _streetPixelBytes + _coverPixelBytes;
+  int get availableCoverPixelBytes =>
+      KubusMarkerLod.maxRegisteredStreetAndCoverPixelBytes -
+      totalPixelBytesRegistered -
+      _reservedStreetPixelBytes -
+      _reservedCoverPixelBytes;
+
+  bool tryReserveStreetPair(List<int> imagePixelBytes) {
+    if (imagePixelBytes.isEmpty || imagePixelBytes.any((bytes) => bytes <= 0)) {
+      return false;
+    }
+    final pairBytes = imagePixelBytes.fold<int>(0, (sum, bytes) => sum + bytes);
+    if (_streetPixelBytes + _reservedStreetPixelBytes + pairBytes >
+        KubusMarkerLod.maxRegisteredStreetImagePixelBytes) {
+      return false;
+    }
+    if (totalPixelBytesRegistered +
+            _reservedStreetPixelBytes +
+            _reservedCoverPixelBytes +
+            pairBytes >
+        KubusMarkerLod.maxRegisteredStreetAndCoverPixelBytes) {
+      return false;
+    }
+    _reservedStreetPixelBytes += pairBytes;
+    return true;
+  }
+
+  void completeStreetPair({
+    required List<int> reservedPixelBytes,
+    required List<int> registeredPixelBytes,
+  }) {
+    final reservedBytes =
+        reservedPixelBytes.fold<int>(0, (sum, bytes) => sum + bytes);
+    final registeredBytes =
+        registeredPixelBytes.fold<int>(0, (sum, bytes) => sum + bytes);
+    _reservedStreetPixelBytes -= reservedBytes;
+    _streetImageCount += registeredPixelBytes.length;
+    _streetPixelBytes += registeredBytes;
+  }
+
+  bool tryReserveCover(int pixelBytes) {
+    if (!canReserveCover(pixelBytes)) return false;
+    _reservedCoverImageCount += 1;
+    _reservedCoverPixelBytes += pixelBytes;
+    return true;
+  }
+
+  bool canReserveCover(int pixelBytes) {
+    if (pixelBytes <= 0) return false;
+    if (_coverImageCount + _reservedCoverImageCount + 1 >
+        KubusMarkerLod.maxRegisteredCoverImages) {
+      return false;
+    }
+    if (totalPixelBytesRegistered +
+            _reservedStreetPixelBytes +
+            _reservedCoverPixelBytes +
+            pixelBytes >
+        KubusMarkerLod.maxRegisteredStreetAndCoverPixelBytes) {
+      return false;
+    }
+    return true;
+  }
+
+  void completeCover({
+    required int reservedPixelBytes,
+    required int? registeredPixelBytes,
+  }) {
+    _reservedCoverImageCount -= 1;
+    _reservedCoverPixelBytes -= reservedPixelBytes;
+    if (registeredPixelBytes != null) {
+      _coverImageCount += 1;
+      _coverPixelBytes += registeredPixelBytes;
+    }
+  }
+
+  /// A style reload creates a fresh append-only renderer pool.
+  void reset() {
+    _streetImageCount = 0;
+    _coverImageCount = 0;
+    _streetPixelBytes = 0;
+    _coverPixelBytes = 0;
+    _reservedCoverImageCount = 0;
+    _reservedStreetPixelBytes = 0;
+    _reservedCoverPixelBytes = 0;
+  }
 }

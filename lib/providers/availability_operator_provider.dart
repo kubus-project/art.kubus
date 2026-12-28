@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../config/config.dart';
+import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
 
 class AvailabilityOperatorTokenRecord {
@@ -188,9 +189,33 @@ class AvailabilityNodeStatusSnapshot {
 
 class AvailabilityOperatorProvider extends ChangeNotifier {
   AvailabilityOperatorProvider({BackendApiService? api})
-      : _api = api ?? BackendApiService();
+      : _api = api ?? BackendApiService() {
+    AccountIdentity.addListener(_forgetAccount);
+    AccountIdentity.addSessionStartListener(_forgetAccount);
+  }
 
   final BackendApiService _api;
+
+  /// Raised when the account changes: what was read before is gone, and an
+  /// answer asked for before it is dropped.
+  int _epoch = 0;
+
+  void _forgetAccount() {
+    _epoch++;
+    _isLoading = false;
+    _error = null;
+    _tokens = const <AvailabilityOperatorTokenRecord>[];
+    _createdToken = null;
+    _nodeStatus = null;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    AccountIdentity.removeListener(_forgetAccount);
+    AccountIdentity.removeSessionStartListener(_forgetAccount);
+    super.dispose();
+  }
 
   bool _isLoading = false;
   String? _error;
@@ -207,8 +232,9 @@ class AvailabilityOperatorProvider extends ChangeNotifier {
 
   Future<void> loadTokens({required String walletAddress}) async {
     await _run(() async {
+      final epoch = _epoch;
       await _loadTokensInternal(walletAddress: walletAddress);
-      await _loadNodeStatusInternal();
+      if (epoch == _epoch) await _loadNodeStatusInternal();
     });
   }
 
@@ -219,6 +245,7 @@ class AvailabilityOperatorProvider extends ChangeNotifier {
   }) async {
     CreatedAvailabilityOperatorToken? created;
     await _run(() async {
+      final epoch = _epoch;
       final response = await _api.createAvailabilityOperatorToken(
         label: label,
         walletAddress: walletAddress,
@@ -233,10 +260,12 @@ class AvailabilityOperatorProvider extends ChangeNotifier {
       if (!token.startsWith('kubus_node_')) {
         throw StateError('Backend did not return a scoped operator token.');
       }
+      if (epoch != _epoch) return;
       created = CreatedAvailabilityOperatorToken(
         token: token,
         record: AvailabilityOperatorTokenRecord.fromJson(recordMap),
       );
+      if (epoch != _epoch) return;
       _createdToken = created;
       try {
         await _loadTokensInternal(walletAddress: walletAddress);
@@ -247,7 +276,9 @@ class AvailabilityOperatorProvider extends ChangeNotifier {
         );
       }
     });
-    return created!;
+    final made = created;
+    if (made == null) throw StateError('Authentication session changed');
+    return made;
   }
 
   Future<void> revokeToken({
@@ -300,25 +331,33 @@ class AvailabilityOperatorProvider extends ChangeNotifier {
   }
 
   Future<void> _run(Future<void> Function() body) async {
+    // While another account's sign-in is being stored, the token still speaks
+    // for the previous one.
+    if (_api.hasPendingAccountSwitch) return;
+    final epoch = _epoch;
     _isLoading = true;
     _error = null;
     notifyListeners();
     try {
       await body();
     } catch (e) {
-      _error = e.toString();
+      if (epoch == _epoch) _error = e.toString();
       AppConfig.debugPrint('AvailabilityOperatorProvider failed: $e');
       rethrow;
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (epoch == _epoch) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
   Future<void> _loadTokensInternal({required String walletAddress}) async {
+    final epoch = _epoch;
     final rows = await _api.listAvailabilityOperatorTokens(
       walletAddress: walletAddress,
     );
+    if (epoch != _epoch) return;
     _tokens = rows
         .map(AvailabilityOperatorTokenRecord.fromJson)
         .where((token) => token.id.isNotEmpty)
@@ -326,7 +365,9 @@ class AvailabilityOperatorProvider extends ChangeNotifier {
   }
 
   Future<void> _loadNodeStatusInternal() async {
+    final epoch = _epoch;
     final dashboard = await _api.getAvailabilityAccountOperatorDashboard();
+    if (epoch != _epoch) return;
     final statusJson = dashboard?['nodeStatus'] is Map<String, dynamic>
         ? dashboard!['nodeStatus'] as Map<String, dynamic>
         : null;

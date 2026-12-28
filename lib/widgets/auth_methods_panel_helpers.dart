@@ -59,9 +59,8 @@ bool isAuthMethodsPanelDuplicateEmailConflict(Object error) {
   }
 
   final bodyMap = decodeAuthMethodsPanelErrorPayload(error);
-  final rawError = (bodyMap?['error'] ?? bodyMap?['message'] ?? '')
-      .toString()
-      .toLowerCase();
+  final rawError =
+      (bodyMap?['error'] ?? bodyMap?['message'] ?? '').toString().toLowerCase();
   if (rawError.contains('username') &&
       (rawError.contains('taken') || rawError.contains('exists'))) {
     return false;

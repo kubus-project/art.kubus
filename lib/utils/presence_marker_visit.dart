@@ -11,7 +11,10 @@ const double kPresenceMarkerVisitRadiusMeters = 10.0;
   if (subjectType.isNotEmpty && subjectId.isNotEmpty) {
     if (subjectType.contains('artwork')) {
       final artworkId = (marker.artworkId ?? '').trim();
-      return (type: 'artwork', id: artworkId.isNotEmpty ? artworkId : subjectId);
+      return (
+        type: 'artwork',
+        id: artworkId.isNotEmpty ? artworkId : subjectId
+      );
     }
 
     if (subjectType.contains('exhibition')) {
@@ -64,4 +67,3 @@ bool shouldRecordPresenceVisitForMarker({
   final meters = marker.getDistanceFrom(userLocation);
   return meters <= radiusMeters;
 }
-

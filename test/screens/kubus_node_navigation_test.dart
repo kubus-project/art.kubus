@@ -141,14 +141,18 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('standalone owns an AppBar', (tester) async {
+    // R11: a rebuilt page draws its own head, so there is one Back and no app
+    // bar above it.
+    testWidgets('standalone owns its Back', (tester) async {
       await pump(tester, embedded: false);
-      expect(find.byType(AppBar), findsOneWidget);
+      expect(find.byType(AppBar), findsNothing);
+      expect(find.byKey(const Key('page_back')), findsOneWidget);
     });
 
     testWidgets('embedded leaves the chrome to the shell', (tester) async {
       await pump(tester, embedded: true);
       expect(find.byType(AppBar), findsNothing);
+      expect(find.byKey(const Key('page_back')), findsNothing);
       expect(tester.takeException(), isNull);
     });
 

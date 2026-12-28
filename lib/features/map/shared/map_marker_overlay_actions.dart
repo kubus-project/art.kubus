@@ -21,6 +21,7 @@ import '../../../utils/map_destination_actions.dart';
 import '../../../widgets/common/kubus_marker_overlay_card.dart';
 import 'map_marker_overlay_presentation.dart';
 import 'map_marker_selection_resolver.dart';
+import '../../../widgets/common/kubus_account_watch.dart';
 
 bool _canShareMarker(ArtMarker marker) =>
     marker.isPublic &&
@@ -157,6 +158,7 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
   if (markerOverlayHasDirections(marker)) {
     final title = resolveMarkerOverlayPresentation(
       marker: marker,
+      locale: l10n.localeName,
       artwork: artwork,
       event: event,
       exhibition: exhibition,
@@ -349,14 +351,18 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
     MarkerOverlayActionSpec(
         id: 'marker_comments',
         icon: Icons.comment_outlined,
-        label: '${artwork.commentsCount}',
+        label: artwork.reportedCommentsCount == null
+            ? ''
+            : '${artwork.commentsCount}',
         isActive: false,
         activeColor: baseColor,
-        semanticsLabel: l10n.commonCommentsCount(artwork.commentsCount),
+        semanticsLabel: artwork.reportedCommentsCount == null
+            ? l10n.commonComments
+            : l10n.commonCommentsCount(artwork.commentsCount),
         tooltip: l10n.commonComments,
         onTap: () {
           final signedIn = context.read<ProfileProvider>().isSignedIn;
-          unawaited(showModalBottomSheet<void>(
+          unawaited(showAccountModalBottomSheet<void>(
               context: context,
               isScrollControlled: true,
               useSafeArea: true,
@@ -424,13 +430,15 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
     MarkerOverlayActionSpec(
       icon:
           artwork.isLikedByCurrentUser ? Icons.favorite : Icons.favorite_border,
-      label: '${artwork.likesCount}',
+      label: artwork.reportedLikesCount == null ? '' : '${artwork.likesCount}',
       isActive: artwork.isLikedByCurrentUser,
       activeColor: scheme.error,
       tooltip: l10n.commonLikes,
       id: 'marker_like',
-      showLabelWhenCompact: true,
-      semanticsLabel: '${l10n.commonLikes} ${artwork.likesCount}',
+      showLabelWhenCompact: artwork.reportedLikesCount != null,
+      semanticsLabel: artwork.reportedLikesCount == null
+          ? l10n.commonLikes
+          : '${l10n.commonLikes} ${artwork.likesCount}',
       onTap: () {
         unawaited(() async {
           final authenticated =

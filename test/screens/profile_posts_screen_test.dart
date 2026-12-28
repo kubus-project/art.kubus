@@ -92,6 +92,7 @@ void _mockHistory(
 Future<void> _pumpPostsScreen(
   WidgetTester tester, {
   required bool embedded,
+  bool publicOnly = false,
   Size size = const Size(900, 1400),
 }) async {
   tester.view.physicalSize = size;
@@ -102,6 +103,7 @@ Future<void> _pumpPostsScreen(
     displayName: 'Ana Kovac',
     initialCriticalPackage: ProfileFixtures.critical(),
     embedded: embedded,
+    publicOnly: publicOnly,
   );
   await tester.pumpWidget(
     MultiProvider(
@@ -138,6 +140,51 @@ void main() {
     BackendApiService().setHttpClient(createPlatformHttpClient());
   });
 
+  for (final publicOnly in [true, false]) {
+    testWidgets(
+        'private and draft posts on every page: '
+        '${publicOnly ? 'hidden from others' : 'the owner keeps them'}',
+        (tester) async {
+      BackendApiService().setHttpClient(MockClient((request) async {
+        if (request.url.path != '/api/community/posts') {
+          return http.Response('{}', 400);
+        }
+        final page = int.parse(request.url.queryParameters['page'] ?? '1');
+        return _json(<String, Object?>{
+          'data': page == 1
+              ? [
+                  for (var i = 1; i <= 20; i++)
+                    {
+                      ..._postPayload(i),
+                      if (i == 2) 'visibility': 'private',
+                    }
+                ]
+              : [
+                  _postPayload(21),
+                  {..._postPayload(22), 'isPublic': 'no'},
+                ],
+        });
+      }));
+      await _pumpPostsScreen(tester, embedded: false, publicOnly: publicOnly);
+      final seen = <String>{};
+      for (var step = 0; step < 40; step++) {
+        for (var i = 1; i <= 22; i++) {
+          if (find.text('History post number $i').evaluate().isNotEmpty) {
+            seen.add('$i');
+          }
+        }
+        await tester.drag(find.byType(ListView), const Offset(0, -600));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+
+      expect(seen, {
+        for (var i = 1; i <= 22; i++)
+          if (!publicOnly || (i != 2 && i != 22)) '$i',
+      });
+    });
+  }
+
   testWidgets('a failed later page keeps the posts and offers Retry',
       (tester) async {
     final pages = <int>[];
@@ -154,7 +201,7 @@ void main() {
     await tester.pump();
 
     expect(pages, contains(2));
-    expect(find.text('Failed to load more posts.'), findsOneWidget);
+    expect(find.text('This did not load.'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
     // The posts that were already loaded stay on screen.
     expect(find.textContaining('History post number 20'), findsOneWidget);
@@ -168,11 +215,23 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 3));
     expect(pages, <int>[2]);
-    expect(find.text('Failed to load more posts.'), findsNothing);
+    expect(find.text('This did not load.'), findsNothing);
     await tester.drag(find.byType(ListView), const Offset(0, -20000));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('History post number 21'), findsOneWidget);
+  });
+
+  testWidgets('an empty full posts page shows one plain sentence',
+      (tester) async {
+    BackendApiService().setHttpClient(
+      MockClient((_) async => _json(<String, Object?>{'data': <Object?>[]})),
+    );
+    await _pumpPostsScreen(tester, embedded: false);
+
+    expect(find.text('No posts yet.'), findsOneWidget);
+    expect(find.byIcon(Icons.article), findsNothing);
+    expect(find.textContaining("Ana hasn't shared any posts"), findsNothing);
   });
 
   testWidgets(
@@ -212,6 +271,9 @@ void main() {
 
     expect(refreshCompleted, isTrue);
     expect(pages.take(3), <int>[1, 1, 2]);
+    // Loaded without a scroll; the taller rows put it below the fold.
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pump();
     expect(find.textContaining('History post number 21'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -241,7 +303,8 @@ void main() {
     expect(find.byType(DesktopSubScreen), findsOneWidget);
     expect(find.byType(AppBar), findsNothing,
         reason: 'the list must not add a second app bar');
-    expect(find.text('Posts'), findsNothing);
+    expect(find.text('Posts'), findsOneWidget,
+        reason: 'the section under the name, not a title of its own');
     expect(find.text('Ana Kovač'), findsOneWidget);
     expect(find.byKey(const Key('page_back')), findsOneWidget,
         reason: 'exactly one Back affordance');

@@ -4,6 +4,7 @@ import '../common/kubus_family_brand.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_action_tile.dart';
+import '../common/kubus_stock_icon.dart';
 
 class SharedSettingsRowTile extends StatelessWidget {
   final String title;
@@ -78,7 +79,9 @@ class SharedSettingsRowTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final titleColor = isDestructive ? scheme.error : scheme.onSurface;
+    final titleColor = isDestructive
+        ? KubusColorRoles.of(context).destructive
+        : scheme.onSurface;
     final subtitleColor = scheme.onSurface.withValues(alpha: 0.5);
     final resolvedTitleStyle = titleStyle ??
         KubusTextStyles.sectionTitle.copyWith(
@@ -89,15 +92,21 @@ class SharedSettingsRowTile extends StatelessWidget {
           color: subtitleColor,
         );
     final resolvedBorderColor = borderColor ??
-        (isDestructive ? scheme.error.withValues(alpha: 0.3) : null);
+        (isDestructive
+            ? KubusColorRoles.of(context).destructive.withValues(alpha: 0.3)
+            : null);
     final resolvedBackgroundColor = backgroundColor;
     final resolvedLeadingBg = leadingBackgroundColor ??
-        (isDestructive ? scheme.error.withValues(alpha: 0.1) : null);
+        (isDestructive
+            ? KubusColorRoles.of(context).destructive.withValues(alpha: 0.1)
+            : null);
     final resolvedLeadingBorder = leadingBorderColor ??
-        (isDestructive ? scheme.error.withValues(alpha: 0.15) : null);
+        (isDestructive
+            ? KubusColorRoles.of(context).destructive.withValues(alpha: 0.15)
+            : null);
     final resolvedLeadingIconColor = leadingIconColor ??
         (isDestructive
-            ? scheme.error
+            ? KubusColorRoles.of(context).destructive
             : scheme.onSurface.withValues(alpha: 0.7));
     final shouldShowChevron = showChevron && trailing == null && onTap != null;
     final resolvedChevronColor =
@@ -147,7 +156,7 @@ class SharedSettingsRowTile extends StatelessWidget {
                             width: leadingBorderWidth,
                           ),
                   ),
-                  child: Icon(
+                  child: KubusStockIcon(
                     icon,
                     size: leadingIconSize,
                     color: resolvedLeadingIconColor,
@@ -189,7 +198,7 @@ class SharedSettingsRowTile extends StatelessWidget {
                 trailing!,
               ] else if (shouldShowChevron) ...[
                 SizedBox(width: trailingGap),
-                Icon(
+                KubusStockIcon(
                   Icons.arrow_forward_ios,
                   size: KubusSizes.trailingChevron,
                   color: resolvedChevronColor,

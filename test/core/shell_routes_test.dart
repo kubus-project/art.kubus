@@ -1,8 +1,12 @@
 import 'dart:io';
 
 import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/core/app_initializer.dart';
 import 'package:art_kubus/core/app_navigator.dart';
 import 'package:art_kubus/core/shell_routes.dart';
+import 'package:art_kubus/screens/onboarding/onboarding_flow_screen.dart';
+import 'package:art_kubus/screens/auth/sign_in_screen.dart';
+import 'package:art_kubus/main.dart' show ArtKubus;
 import 'package:art_kubus/features/map/shared/map_entry_camera.dart';
 import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/screens/activity/advanced_analytics_screen.dart';
@@ -61,6 +65,82 @@ void main() {
         currentTab: 0,
       ),
       isFalse,
+    );
+  });
+
+  test('phone public entries hand off only when their own route stays on top',
+      () {
+    const records = <(String, String)>[
+      ('event', '/en/events/event-1'),
+      ('exhibition', '/en/exhibitions/exhibition-1'),
+      ('artwork', '/en/artworks/artwork-1'),
+      ('venue', '/en/institutions/venue-1'),
+      ('profile', '/en/profiles/profile-1'),
+      ('collection', '/en/collections/collection-1'),
+    ];
+
+    for (final (kind, path) in records) {
+      expect(
+        ShellRoutes.shouldHandoffPhonePublicEntryToDesktop(
+          isWeb: true,
+          wasDesktopLayout: false,
+          isDesktopLayout: true,
+          entryPath: path,
+          browserPath: path,
+          entryRouteIsTop: true,
+        ),
+        isTrue,
+        reason: '$kind should transfer from its own top route',
+      );
+      expect(
+        ShellRoutes.shouldHandoffPhonePublicEntryToDesktop(
+          isWeb: true,
+          wasDesktopLayout: false,
+          isDesktopLayout: true,
+          entryPath: path,
+          browserPath: path,
+          entryRouteIsTop: false,
+        ),
+        isFalse,
+        reason: '$kind must stay put when another page is above it',
+      );
+    }
+
+    expect(
+      ShellRoutes.shouldHandoffPhonePublicEntryToDesktop(
+        isWeb: false,
+        wasDesktopLayout: false,
+        isDesktopLayout: true,
+        entryPath: '/en/events/event-1',
+        browserPath: '/en/events/event-1',
+        entryRouteIsTop: true,
+      ),
+      isFalse,
+      reason: 'native phone and tablet navigation does not change',
+    );
+    expect(
+      ShellRoutes.shouldHandoffPhonePublicEntryToDesktop(
+        isWeb: true,
+        wasDesktopLayout: false,
+        isDesktopLayout: true,
+        entryPath: '/en/events/event-1',
+        browserPath: '/en/events/another-event',
+        entryRouteIsTop: true,
+      ),
+      isFalse,
+      reason: 'a different browser address does not own this entry',
+    );
+    expect(
+      ShellRoutes.shouldHandoffPhonePublicEntryToDesktop(
+        isWeb: true,
+        wasDesktopLayout: true,
+        isDesktopLayout: true,
+        entryPath: '/en/events/event-1',
+        browserPath: '/en/events/event-1',
+        entryRouteIsTop: true,
+      ),
+      isFalse,
+      reason: 'the initial desktop build is not a resize handoff',
     );
   });
 
@@ -127,6 +207,129 @@ void main() {
     );
   });
 
+  test('direct utility addresses wait for shell initialization', () {
+    final destinations = <String, AppDestination>{
+      '/saved': AppDestination.saved,
+      '/achievements': AppDestination.achievement,
+      '/badges': AppDestination.achievement,
+      '/collab': AppDestination.invites,
+      '/invites': AppDestination.invites,
+      '/support': AppDestination.help,
+      '/help': AppDestination.help,
+      '/messages': AppDestination.messages,
+      if (AppConfig.allowsDestination('wallet'))
+        '/wallet': AppDestination.wallet,
+    };
+    for (final MapEntry(key: address, value: kind) in destinations.entries) {
+      final uri = Uri.parse(address);
+      expect(ShellRoutes.shouldWrapInitialUri(uri), isTrue, reason: address);
+      expect(
+        ShellRoutes.coldShellDestination(uri)?.kind,
+        kind,
+        reason: address,
+      );
+    }
+  });
+
+  test('a localized shell address starts through the initializer too', () {
+    // Without it the stored browser session was never asked for: a signed-in
+    // person who opened /en/map was shown as a guest.
+    const entries = {
+      '/en/map': ShellRoutes.map,
+      '/en/map/': ShellRoutes.map,
+      '/sl/zemljevid': ShellRoutes.map,
+      '/en/map?utm_source=search': ShellRoutes.map,
+      '/en/map?lat=46.05&lng=14.51&z=12': ShellRoutes.map,
+      '/sl/zemljevid?lat=46.05&lng=14.51': ShellRoutes.map,
+      '/en/community': ShellRoutes.community,
+      '/sl/objave': ShellRoutes.community,
+      '/map': ShellRoutes.map,
+      '/community?lang=sl': ShellRoutes.community,
+    };
+    for (final MapEntry(key: address, value: shell) in entries.entries) {
+      final uri = Uri.parse(address);
+      expect(ShellRoutes.shouldWrapInitialUri(uri), isTrue, reason: address);
+      expect(ShellRoutes.shellRouteOf(uri), shell, reason: address);
+    }
+    // A named record, an unknown parameter and other lists keep their own way.
+    for (final address in [
+      '/en/map/marker-1',
+      '/en/map?id=marker-1',
+      '/sl/zemljevid/marker-1',
+      '/en/map?redirect=/admin',
+      '/en/map?lat=91&lng=14.51',
+      '/en/artworks',
+      '/en',
+    ]) {
+      expect(ShellRoutes.shouldWrapInitialUri(Uri.parse(address)), isFalse,
+          reason: address);
+    }
+    final camera =
+        MapEntryCamera.fromUri(Uri.parse('/sl/zemljevid?lat=46.05&lng=14.51'));
+    expect(camera?.center.latitude, 46.05);
+    expect(
+        MapEntryCamera.fromUri(Uri.parse('/en/artworks?lat=46.05&lng=14.51')),
+        isNull);
+  });
+
+  testWidgets(
+      'localized auth pages use one route lookup rule and retain the full URI',
+      (tester) async {
+    final paths = <String, String>{
+      '/en/register': '/register',
+      '/sl/register': '/register',
+      '/en/onboarding': '/onboarding',
+      '/sl/onboarding': '/onboarding',
+      '/en/sign-in': '/sign-in',
+      '/sl/sign-in': '/sign-in',
+    };
+    late BuildContext context;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (value) {
+          context = value;
+          return const SizedBox.shrink();
+        },
+      ),
+    ));
+
+    for (final MapEntry(key: localizedPath, value: plainPath)
+        in paths.entries) {
+      final uri = Uri.parse(
+        '$localizedPath?utm_campaign=december&returnRoute=%2Fmap#continue',
+      );
+      final routeUri = ShellRoutes.routeLookupUri(uri);
+      expect(routeUri.path, plainPath, reason: localizedPath);
+      expect(routeUri.queryParameters, uri.queryParameters,
+          reason: localizedPath);
+      expect(routeUri.fragment, 'continue', reason: localizedPath);
+
+      final route = ArtKubus.buildRouteForTesting(
+        RouteSettings(name: uri.toString()),
+      );
+      expect(route.settings.name, uri.toString(), reason: localizedPath);
+      expect(route, isA<MaterialPageRoute<dynamic>>(), reason: localizedPath);
+      final plain = ArtKubus.buildRouteForTesting(
+        RouteSettings(name: uri.replace(path: plainPath).toString()),
+      );
+      final page = (route as MaterialPageRoute<dynamic>).builder(context);
+      expect(
+        page.runtimeType,
+        (plain as MaterialPageRoute<dynamic>).builder(context).runtimeType,
+        reason: localizedPath,
+      );
+      expect(
+        page,
+        switch (plainPath) {
+          '/sign-in' => isA<SignInScreen>(),
+          '/register' => isA<OnboardingFlowScreen>(),
+          _ => isA<AppInitializer>(),
+        },
+        reason: localizedPath,
+      );
+    }
+  });
+
   test('map camera parser validates coordinates and clamps supported zoom', () {
     final camera = MapEntryCamera.fromUri(
       Uri.parse('/map?lat=46.05&lng=14.51&z=12'),
@@ -184,8 +387,7 @@ void main() {
       final updates = Uri.parse('/notifications');
       for (final uri in [conversation, updates]) {
         expect(ShellRoutes.shouldWrapInitialUri(uri), isTrue, reason: '$uri');
-        expect(
-            ShellRoutes.scheduleColdNotificationRoute(uri, opened.add), isTrue);
+        expect(ShellRoutes.scheduleColdShellRoute(uri, opened.add), isTrue);
       }
       // Nothing opens while providers are still hydrating.
       expect(opened, isEmpty);
@@ -208,8 +410,7 @@ void main() {
         Uri.parse('/messages?conversationId=conversation-42'),
         Uri.parse('/notifications'),
       ]) {
-        expect(
-            ShellRoutes.scheduleColdNotificationRoute(uri, opened.add), isTrue);
+        expect(ShellRoutes.scheduleColdShellRoute(uri, opened.add), isTrue);
       }
       // AppInitializer ended on a step the person must finish: no shell.
       AppStartupGate.markReady();
@@ -240,9 +441,14 @@ void main() {
       final shellPushes =
           RegExp(r'builder: \(_\) => destination,').allMatches(source).length;
       expect(shellPushes, 2);
-      // The three shell exits above are the only places that set the mark.
+      // Settings opened by its address enters the shell for a signed-in person.
       expect(
-          'AppStartupGate.markShellEntered()'.allMatches(source), hasLength(3));
+          source,
+          contains('unawaited(maybeStartWarmUp()); '
+              'AppStartupGate.markShellEntered();'));
+      // The four shell exits above are the only places that set the mark.
+      expect(
+          'AppStartupGate.markShellEntered()'.allMatches(source), hasLength(4));
     });
 
     test('other cold routes and unsafe conversations are left alone', () {
@@ -251,12 +457,12 @@ void main() {
         Uri.parse('/map'),
         Uri.parse('/unknown'),
         Uri.parse('/messages-other'),
+        Uri.parse('/rewards'),
+        Uri.parse('/wallet/send'),
         Uri.parse('/messages?conversationId=${'c' * 129}'),
       ]) {
-        expect(ShellRoutes.coldNotificationDestination(uri), isNull,
-            reason: '$uri');
-        expect(ShellRoutes.scheduleColdNotificationRoute(uri, opened.add),
-            isFalse);
+        expect(ShellRoutes.coldShellDestination(uri), isNull, reason: '$uri');
+        expect(ShellRoutes.scheduleColdShellRoute(uri, opened.add), isFalse);
       }
       AppStartupGate.markReady();
       expect(opened, isEmpty);
@@ -269,17 +475,26 @@ void main() {
       final wrapped =
           main.indexOf('if (ShellRoutes.shouldWrapInitialUri(uri))');
       final scheduled = main.indexOf(
-          'ShellRoutes.scheduleColdNotificationRoute( uri, _dispatchColdNotificationRoute)');
-      final initializer = main.indexOf('AppInitializer(preferredShellRoute');
+          'ShellRoutes.scheduleColdShellRoute(uri, _dispatchColdShellRoute)');
+      final initializer = main.indexOf(
+          'AppInitializer( preferredShellRoute: ShellRoutes.shellRouteOf(uri), '
+          'initialUri: uri)');
       expect(wrapped, greaterThan(0));
       expect(scheduled, greaterThan(wrapped));
       expect(initializer, greaterThan(scheduled));
     });
 
     test('a bare /messages cold load is also initialised first', () {
-      expect(
-          ShellRoutes.coldNotificationDestination(Uri.parse('/messages'))?.kind,
+      expect(ShellRoutes.coldShellDestination(Uri.parse('/messages'))?.kind,
           AppDestination.messages);
     });
+  });
+
+  test('a prepared 3D view cold-loads through the initializer', () {
+    final uri = Uri.parse('/prepared-scan/art-1');
+    expect(ShellRoutes.shouldWrapInitialUri(uri), isTrue);
+    expect(ShellRoutes.coldShellDestination(uri)?.id, 'art-1');
+    expect(
+        ShellRoutes.coldShellDestination(Uri.parse('/prepared-scan')), isNull);
   });
 }

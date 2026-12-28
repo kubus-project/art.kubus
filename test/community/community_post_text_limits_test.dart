@@ -17,6 +17,15 @@ void main() {
       expect(communityPostExceedsLimit('a' * 2201), isTrue);
     });
 
+    test('keeps the 1000/1001 and 2200/2201 boundaries explicit', () {
+      expect(communityPostExceedsLimit('a' * 1000), isFalse);
+      expect(communityPostExceedsLimit('a' * 1001),
+          !AppConfig.enableCommunityMultiMedia);
+      expect(communityPostExceedsLimit('a' * 2200),
+          !AppConfig.enableCommunityMultiMedia);
+      expect(communityPostExceedsLimit('a' * 2201), isTrue);
+    });
+
     test('counts code points so accented Slovenian letters count once', () {
       expect(communityPostCharacterCount('čšž ČŠŽ'), 7);
       expect(communityPostCharacterCount('Dobrodošli'), 10);
@@ -150,7 +159,7 @@ void main() {
       );
       expect(
         communityComposerFailureMessage(l10n, StateError('boom')),
-        l10n.communityComposerCreatePostFailedToast,
+        l10n.communityComposerSendFailedInline,
       );
     });
   });
@@ -158,7 +167,8 @@ void main() {
   test('the test harness resolves the generated English localizations', () {
     expect(
       lookupAppLocalizations(const Locale('en')).communityComposerMediaAddVideo,
-      'Add video',
+      // R74: the add links read "Photos" and "Video".
+      'Video',
     );
   });
 }

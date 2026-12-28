@@ -8,7 +8,6 @@ import '../core/shell_entry_screen.dart';
 import '../screens/art/artwork_detail_route.dart';
 import '../screens/collab/invites_inbox_screen.dart';
 import '../screens/community/messages_screen.dart';
-import '../screens/desktop/community/desktop_community_screen.dart';
 import '../screens/desktop/desktop_shell.dart';
 import '../screens/desktop/web3/desktop_connect_wallet_screen.dart';
 import '../screens/events/event_detail_screen.dart';
@@ -24,10 +23,12 @@ import '../screens/community/post_detail_screen.dart';
 import '../screens/activity/saved_items_screen.dart';
 import '../screens/web3/wallet/wallet_home.dart';
 import '../screens/web3/achievements/achievements_page.dart';
+import '../screens/support_center_screen.dart';
 import '../screens/web3/marketplace/marketplace.dart';
 import '../services/map_data_controller.dart';
 import '../services/share/share_deep_link_parser.dart';
 import '../services/share/share_types.dart';
+import '../screens/spatial/prepared_scan_screen.dart';
 import 'artwork_navigation.dart';
 import 'share_deep_link_navigation.dart';
 import 'user_profile_navigation.dart';
@@ -72,6 +73,16 @@ class ActivityNavigation {
       }
     }
     if (!context.mounted) return false;
+    // The page draws its own head, so no shell strip is put over it.
+    if (kind == AppDestination.preparedScan && id != null) {
+      final page = screenFor(context, destination)!;
+      if (shell != null) {
+        shell.pushScreen(page);
+      } else {
+        await navigator.push(MaterialPageRoute(builder: (_) => page));
+      }
+      return true;
+    }
     final desktopRoute = switch (kind) {
       AppDestination.node => '/kubus-node',
       AppDestination.wallet => '/wallet',
@@ -92,7 +103,7 @@ class ActivityNavigation {
     }
     if (shell != null && screen is! ShellEntryScreen) {
       // Reuse DesktopShell's existing utility hosts, including the live
-      // Saved clear-all action and the embedded inbox refresh control.
+      // Saved clear-all action and embedded invitation inbox.
       if (screen is SavedItemsScreen) {
         shell.pushScreen(const SavedItemsScreen(embedded: true));
         return true;
@@ -101,10 +112,21 @@ class ActivityNavigation {
         shell.pushScreen(const InvitesInboxScreen(embedded: true));
         return true;
       }
+      // These draw their own head: a second one over it is one too many.
+      if (screen is MessagesScreen ||
+          screen is SupportCenterScreen ||
+          screen is AchievementsPage) {
+        shell.pushScreen(screen);
+        return true;
+      }
       final l = AppLocalizations.of(context)!;
       final title = switch (kind) {
         AppDestination.post => l.commonPost,
-        AppDestination.achievement => l.userProfileAchievementsTitle,
+        AppDestination.connectWallet ||
+        AppDestination.importWallet =>
+          l.connectWalletChooseTitle,
+        AppDestination.collectible => l.web3FeatureMarketplaceTitle,
+        AppDestination.web3 => l.web3FeatureWeb3Title,
         _ => l.commonDetails,
       };
       shell.pushScreen(DesktopSubScreen(title: title, child: screen));
@@ -139,15 +161,19 @@ class ActivityNavigation {
           body: Center(
               child:
                   Text(AppLocalizations.of(context)!.web3DashboardComingSoon))),
-      AppDestination.messages => DesktopBreakpoints.isDesktop(context)
-          ? DesktopCommunityScreen(
-              initialShowMessages: true, initialConversationId: id)
-          : MessagesScreen(initialConversationId: id),
+      AppDestination.messages => MessagesScreen(initialConversationId: id),
       AppDestination.invites => const InvitesInboxScreen(),
       AppDestination.saved ||
       AppDestination.collection =>
         const SavedItemsScreen(),
       AppDestination.achievement => const AchievementsPage(),
+      AppDestination.help => SupportCenterScreen(
+          initialSection: SupportSection.values
+                  .asNameMap()[destination.uri.queryParameters['section']] ??
+              SupportSection.faq,
+        ),
+      AppDestination.preparedScan when id != null =>
+        PreparedScanScreen(artworkId: id),
       AppDestination.marker => const ShellEntryScreen.map(),
       AppDestination.post when id != null => PostDetailScreen(postId: id),
       AppDestination.post ||
@@ -162,6 +188,7 @@ class ActivityNavigation {
       AppDestination.artwork ||
       AppDestination.mintedArtwork ||
       AppDestination.institution ||
+      AppDestination.preparedScan ||
       AppDestination.event =>
         const ShellEntryScreen(mobileTabIndex: 3, desktopInitialIndex: 0),
     };

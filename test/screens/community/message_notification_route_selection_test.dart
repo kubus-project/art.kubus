@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/conversation.dart';
+import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/cache_provider.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
@@ -19,6 +20,22 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/account_session_fixture.dart';
+import '../../support/messages_inbox_fixture.dart';
+
+void _signIn(ProfileProvider profile, String accountId) {
+  AccountSessionFixture.start(accountId: accountId);
+  profile.setCurrentUser(UserProfile(
+    id: accountId,
+    userId: accountId,
+    walletAddress: '',
+    username: 'fixture',
+    displayName: 'Fixture',
+    bio: '',
+    avatar: '',
+    createdAt: DateTime(2026),
+    updatedAt: DateTime(2026),
+  ));
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -100,7 +117,10 @@ void main() {
 
   testWidgets('messages heading uses the family title and new-message action',
       (tester) async {
-    AccountSessionFixture.start(accountId: 'messages-heading-account');
+    _signIn(profile, 'messages-heading-account');
+    // A list that was read and is empty; one never read is still loading.
+    chat.dispose();
+    chat = InboxChat(rows: <Conversation>[]);
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -115,10 +135,10 @@ void main() {
       find.byType(KubusSquareTitle),
       findsOneWidget,
     );
-    expect(
-      find.byTooltip(l10n.desktopCommunityNewMessageTitle),
-      findsOneWidget,
-    );
+    // Nothing listed: the text action is the only way in (R52.3, on phones
+    // too).
+    expect(find.text(l10n.desktopCommunityNewMessageTitle), findsOneWidget);
+    expect(find.byKey(const Key('inbox_new')), findsNothing);
   });
 
   testWidgets('desktop messages opens the selected thread in the inbox pane',
@@ -211,7 +231,8 @@ void main() {
 
   testWidgets('phone inbox controls stay below the status safe area',
       (tester) async {
-    AccountSessionFixture.start(accountId: 'messages-safe-area-account');
+    _signIn(profile, 'messages-safe-area-account');
+    chat.conversations.add(Conversation(id: 'conversation-a', title: 'A'));
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     tester.view.padding = const FakeViewPadding(top: 32, bottom: 18);
@@ -222,7 +243,8 @@ void main() {
     await tester.pumpWidget(app(const MessagesScreen(), reduceMotion: true));
     await tester.pumpAndSettle();
 
-    final back = find.byIcon(Icons.arrow_back);
+    // The family's Back drawing replaced the Material arrow.
+    final back = find.byKey(const Key('page_back'));
     final newMessage = find.byTooltip(
       AppLocalizations.of(tester.element(find.byType(MessagesScreen)))!
           .desktopCommunityNewMessageTitle,
@@ -235,7 +257,7 @@ void main() {
     testWidgets(
         'phone messages keeps privacy copy and navigates Back in $language',
         (tester) async {
-      AccountSessionFixture.start(accountId: 'messages-review-account');
+      _signIn(profile, 'messages-review-account');
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -257,11 +279,13 @@ void main() {
       final l10n = AppLocalizations.of(context)!;
       expect(Localizations.localeOf(context).languageCode, language);
       expect(MediaQuery.of(context).disableAnimations, isTrue);
-      expect(find.text(l10n.messagesListHeaderDescription), findsOneWidget);
-      expect(find.text(l10n.messagesPrivateNotion.toUpperCase()), findsNothing);
-      expect(find.text(l10n.messagesEmptyStartChatAction), findsOneWidget);
+      // R52: with conversations there is no explaining sentence and no second
+      // way to a new message beside the plus.
+      expect(find.text(l10n.messagesEmptyStartChatAction), findsNothing);
+      expect(
+          find.byTooltip(l10n.desktopCommunityNewMessageTitle), findsOneWidget);
 
-      final back = find.byIcon(Icons.arrow_back);
+      final back = find.byKey(const Key('page_back'));
       expect(back, findsOneWidget);
       expect(
         find.byTooltip(MaterialLocalizations.of(context).backButtonTooltip),

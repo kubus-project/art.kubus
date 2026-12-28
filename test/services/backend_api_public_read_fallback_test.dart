@@ -178,7 +178,11 @@ void main() {
       backend((host, orbit) => status(503));
       final result = await read();
       expect(result, isA<Exception>());
-      expect(result.toString(), contains('Request failed: 503'));
+      expect(
+        result,
+        isA<BackendApiRequestException>()
+            .having((e) => e.statusCode, 'statusCode', 503),
+      );
       expect(trace(), ['primary', 'primary+orbit'], reason: 'no retry loop');
     });
 

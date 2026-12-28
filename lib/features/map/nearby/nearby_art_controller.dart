@@ -136,18 +136,6 @@ class NearbyArtController {
     return _distance.as(LengthUnit.Meter, from, to);
   }
 
-  String formatDistance(double meters) {
-    if (meters.isNaN || meters.isInfinite) return '';
-    if (meters < 1000) {
-      return '${meters.round()}m';
-    }
-    final km = meters / 1000.0;
-    if (km < 10) {
-      return '${km.toStringAsFixed(1)}km';
-    }
-    return '${km.round()}km';
-  }
-
   /// Primary interaction: tapping a card in the Nearby panel.
   ///
   /// Behavior:
@@ -182,6 +170,22 @@ class NearbyArtController {
     await _map.animateTo(
       target,
       zoom: desiredZoom,
+      rotation: _map.camera.bearing,
+      tilt: _map.camera.pitch,
+      compositionYOffsetPx: compositionYOffsetPx,
+    );
+  }
+
+  /// Opens a place listed with no work or programme of its own.
+  Future<void> handlePlaceTap(
+    ArtMarker marker, {
+    double minZoom = 15.0,
+    double? compositionYOffsetPx,
+  }) async {
+    _map.selectMarker(marker);
+    await _map.animateTo(
+      marker.position,
+      zoom: math.max(_map.camera.zoom, minZoom),
       rotation: _map.camera.bearing,
       tilt: _map.camera.pitch,
       compositionYOffsetPx: compositionYOffsetPx,

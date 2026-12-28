@@ -169,7 +169,7 @@ void main() {
     final l10n =
         AppLocalizations.of(tester.element(find.byType(HomeFollowingContent)))!;
     expect(find.text(l10n.desktopCommunityEmptyFollowingTitle), findsOneWidget);
-    expect(find.text(l10n.homeFollowedVenueEventsError), findsOneWidget);
+    expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
     expect(find.text(l10n.commonSomethingWentWrong), findsNothing);
     expect(find.text(l10n.commonRetry), findsOneWidget);
     await tester.tap(find.text(l10n.commonRetry));
@@ -189,7 +189,7 @@ void main() {
     final l10n =
         AppLocalizations.of(tester.element(find.byType(HomeFollowingContent)))!;
     expect(find.text(l10n.desktopCommunityEmptyFollowingTitle), findsOneWidget);
-    expect(find.text(l10n.homeFollowedVenueEventsError), findsNothing);
+    expect(find.text(l10n.commonDidNotLoad), findsNothing);
     expect(find.text('Retry'), findsNothing);
     expect(find.text('Sign in'), findsNothing);
   });

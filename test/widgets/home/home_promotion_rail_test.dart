@@ -2,6 +2,7 @@ import 'package:art_kubus/models/promotion.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/home/home_promotion_rail.dart';
 import 'package:art_kubus/widgets/identity/default_portrait.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -122,5 +123,32 @@ void main() {
 
     await tester.tap(find.text('Event'));
     expect(tapped, contains('Event'));
+  });
+
+  testWidgets('an item with empty promotion metadata shows no promoted mark',
+      (tester) async {
+    final item = HomeRailItem.fromJson(<String, dynamic>{
+      'id': 'plain-artwork',
+      'entityType': 'artwork',
+      'title': 'Plain artwork',
+      'stats': <String, dynamic>{},
+      'promotion': <String, dynamic>{},
+    });
+    await tester.pumpWidget(
+      _harness(
+        HomePromotionRailList(
+          items: [item],
+          placeholderIconBuilder: _iconFor,
+          profileFallbackLabel: 'Creator',
+        ),
+      ),
+    );
+
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is KubusIcon && widget.glyph == KubusGlyph.star,
+      ),
+      findsNothing,
+    );
   });
 }

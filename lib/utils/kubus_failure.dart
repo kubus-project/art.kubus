@@ -113,3 +113,15 @@ const List<String> _walletMarkers = <String>[
   'wrong network',
   'user rejected',
 ];
+
+/// True when the error says the person closed or refused a wallet's own
+/// prompt: that is their answer, not a failure to report.
+bool isCalledOffByPerson(Object? error) {
+  final text = (error?.toString() ?? '').toLowerCase();
+  return _calledOff.hasMatch(text);
+}
+
+final RegExp _calledOff = RegExp(
+  r'user rejected|rejected the request|user denied|user cancel|user closed|'
+  r'was cancelled|external wallet disconnected|\b4001\b',
+);

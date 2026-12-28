@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/widgets/art_marker_cube.dart';
@@ -56,6 +57,32 @@ void main() {
         startsWith('artsCentre-'));
   });
 
+  test('street image tier follows zoom and preserves selected and photo tiers',
+      () {
+    final mosaic =
+        MarkerModel.forMarker(work(ArtMarkerType.streetArt, 'mosaic'));
+    expect(
+      mosaic.image(selected: false, zoom: 16),
+      'streetArt-mosaic-3-mid',
+    );
+    expect(
+      mosaic.image(selected: false, zoom: 17),
+      'streetArt-mosaic-3-street',
+    );
+    expect(
+      mosaic.image(selected: true, zoom: 17),
+      'streetArt-mosaic-3-street-selected',
+    );
+
+    final mural = MarkerModel.forMarker(work(ArtMarkerType.streetArt, 'mural'));
+    expect(mural.image(selected: false, cover: true, zoom: 16),
+        'streetArt-mural-1-close');
+    expect(mural.image(selected: false, cover: true, zoom: 17),
+        'streetArt-mural-1-close');
+    expect(mural.image(selected: false, cover: false, zoom: 16),
+        'streetArt-mural-1-mid');
+  });
+
   test('import defaults do not make a public artwork a mural', () {
     expect(ArtMarker.parseMarkerType('public_art'), ArtMarkerType.artwork);
     expect(
@@ -111,6 +138,42 @@ void main() {
     }
   });
 
+  test('the shown kind is always the family of the drawing', () {
+    for (final type in [ArtMarkerType.artwork, ArtMarkerType.streetArt]) {
+      for (final category in [
+        'Street Art',
+        'public_art',
+        'mural',
+        'sculpture',
+        'installation',
+        'mosaic',
+        '',
+      ]) {
+        for (final source in [null, 'public_art', 'mural', 'street_art']) {
+          for (final tags in [
+            <String>[],
+            ['public art'],
+            ['mural'],
+          ]) {
+            final marker = work(type, category).copyWith(
+              tags: tags,
+              metadata: {if (source != null) 'sourceCategory': source},
+            );
+            expect(
+              MarkerModel.forMarker(marker).key,
+              anyOf(startsWith(marker.displayType.name),
+                  startsWith(marker.workKind)),
+              reason: '$type $category $source $tags',
+            );
+            if (marker.workKind == 'artwork') {
+              expect(marker.displayType, ArtMarkerType.artwork);
+            }
+          }
+        }
+      }
+    }
+  });
+
   test('verified bust replaces the old mural model only on generic imports',
       () {
     final meta = <String, dynamic>{
@@ -142,6 +205,9 @@ void main() {
           MarkerModel.forMarker(marker.copyWith(metadata: {...meta, ...held}))
               .key,
           'artwork-1');
+      // The card, the filter and the group take the colour of the drawing.
+      expect(marker.copyWith(metadata: {...meta, ...held}).displayType,
+          ArtMarkerType.artwork);
     }
     expect(
         MarkerModel.forMarker(marker
@@ -194,6 +260,43 @@ void main() {
         expect(data.any((v) => v != 0), isTrue, reason: entry.key);
         image.dispose();
         picture.dispose();
+      }
+    }
+  });
+
+  test('every model variant has a large close drawing in both themes',
+      () async {
+    for (final dark in [true, false]) {
+      final name = dark ? 'dark' : 'light';
+      final records = jsonDecode(await rootBundle
+              .loadString('assets/map_models/large/$name/manifest.json'))
+          as Map<String, dynamic>;
+      final smallRecords = jsonDecode(
+              await rootBundle.loadString('assets/map_models/$name.json'))
+          as Map<String, dynamic>;
+      expect(records, isNotEmpty);
+      expect(records, contains('museum-1-street'));
+      expect(records, contains('streetArt-mosaic-3-street'));
+      for (final selectedKey in smallRecords.keys.where(
+        (key) => key.endsWith('-selected'),
+      )) {
+        final streetKey = selectedKey.replaceFirst(
+          RegExp(r'-selected$'),
+          '-street-selected',
+        );
+        expect(records, contains(streetKey), reason: selectedKey);
+        expect(
+          records,
+          contains(selectedKey.replaceFirst(RegExp(r'-selected$'), '-street')),
+          reason: selectedKey,
+        );
+      }
+      for (final key in records.keys) {
+        final bytes =
+            await rootBundle.load('assets/map_models/large/$name/$key.png');
+        expect(bytes.getUint32(0, Endian.big), 0x89504e47, reason: key);
+        expect(bytes.getUint32(16, Endian.big), 420, reason: key);
+        expect(bytes.getUint32(20, Endian.big), 420, reason: key);
       }
     }
   });

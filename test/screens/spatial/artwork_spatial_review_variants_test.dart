@@ -10,6 +10,9 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/spatial_device_class.dart';
+import 'package:art_kubus/widgets/common/kubus_check_square.dart';
+import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +24,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../helpers/secure_storage_absent.dart';
 import '../../support/account_session_fixture.dart';
 import '../../support/held_session_credential_store.dart';
+import '../../support/spatial_page_test_harness.dart';
 
 /// Stands in for the spatial viewer: it asks for the private bytes exactly as
 /// the real viewer does and shows what came back.
@@ -61,7 +65,7 @@ class _FakeViewerState extends State<_FakeViewer> {
 }
 
 void main() {
-  final api = BackendApiService();
+  late BackendApiService api;
   // GET and POST responses are reused by URL, so every test gets its own id.
   var runs = 0;
   late String draftId;
@@ -106,6 +110,13 @@ void main() {
   String grantStatus = 'active';
   bool openEndedGrant = false;
   String? priorCapturedAt;
+  bool omitCaptureDate = false;
+  String? priorMarkerId = 'marker-1';
+  String priorState = 'information_required';
+  String? priorDeliveryState;
+  List<Map<String, dynamic>> reviewMarkers = <Map<String, dynamic>>[
+    {'id': 'marker-1', 'name': 'Wall'}
+  ];
   Map<String, dynamic>? currentDraft;
   Map<String, dynamic>? staleDraftRead;
   var metadataReads = 0;
@@ -153,19 +164,19 @@ void main() {
         'submission': {
           'id': 'submission-1',
           'revision': 1,
-          'state': 'information_required',
-          'markerId': 'marker-1',
-          'capturedAt': priorCapturedAt ??
-              DateTime.now()
-                  .toUtc()
-                  .subtract(const Duration(days: 1))
-                  .toIso8601String(),
+          'state': priorState,
+          if (priorDeliveryState != null) 'deliveryState': priorDeliveryState,
+          'markerId': priorMarkerId,
+          if (!omitCaptureDate)
+            'capturedAt': priorCapturedAt ??
+                DateTime.now()
+                    .toUtc()
+                    .subtract(const Duration(days: 1))
+                    .toIso8601String(),
           'capturedBy': 'The artist',
           'transform': null,
         },
-        'markers': [
-          {'id': 'marker-1', 'name': 'Wall'}
-        ],
+        'markers': reviewMarkers,
         'attributions': <Object>[],
         'artworkTitle': 'Mural',
         'ownerAccountId': 'review-owner',
@@ -203,6 +214,7 @@ void main() {
   var failFull = false;
   // How many times the review's details were read.
   var detailReads = 0;
+  final Set<int> failedDetailReads = <int>{};
   // Fails every read of the review once a submission has been sent, so the
   // screen cannot read the state the backend moved to.
   var failReadsAfterPost = false;
@@ -211,6 +223,7 @@ void main() {
   var refuseSubmission = false;
 
   setUp(() {
+    api = BackendApiService();
     SharedPreferences.setMockInitialValues(<String, Object>{});
     // A fresh credential store per test, so one test's pending storage read
     // cannot hold up the next test's requests.
@@ -247,7 +260,15 @@ void main() {
     grantStatus = 'active';
     openEndedGrant = false;
     priorCapturedAt = null;
+    omitCaptureDate = false;
+    priorMarkerId = 'marker-1';
+    priorState = 'information_required';
+    priorDeliveryState = null;
+    reviewMarkers = <Map<String, dynamic>>[
+      {'id': 'marker-1', 'name': 'Wall'}
+    ];
     detailReads = 0;
+    failedDetailReads.clear();
     currentDraft = null;
     staleDraftRead = null;
     metadataReads = 0;
@@ -292,6 +313,10 @@ void main() {
                 409,
                 headers: {'content-type': 'application/json'});
           }
+        }
+        if (request.method == 'GET' &&
+            failedDetailReads.contains(detailReads)) {
+          return http.Response('nope', 500);
         }
         if (request.method == 'GET' && failReadsAfterPost && posts.isNotEmpty) {
           return http.Response('nope', 500);
@@ -343,22 +368,25 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.runAsync(() async {
-      await tester.pumpWidget(MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: ChangeNotifierProvider<KubusNodeProvider?>.value(
-          value: KubusNodeProvider(),
-          child: ArtworkSpatialReviewScreen(
-            draft: draft,
-            accountKey: accountKey ?? api.authAccountKey,
-            reconstructionId: reconstructionId,
-            posterUrl: 'https://example.test/poster.jpg',
-            viewerBuilder: (content, node, privateBytes, poster, onResult) =>
-                _FakeViewer(
-                    privateBytes: privateBytes,
-                    onResult: onResult,
-                    acknowledge: acknowledge),
+      await tester.pumpWidget(spatialPageTestHarness(
+        accountId: 'review-owner',
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ChangeNotifierProvider<KubusNodeProvider?>.value(
+            value: KubusNodeProvider(),
+            child: ArtworkSpatialReviewScreen(
+              draft: draft,
+              accountKey: accountKey ?? api.authAccountKey,
+              reconstructionId: reconstructionId,
+              posterUrl: 'https://example.test/poster.jpg',
+              viewerBuilder: (content, node, privateBytes, poster, onResult) =>
+                  _FakeViewer(
+                      privateBytes: privateBytes,
+                      onResult: onResult,
+                      acknowledge: acknowledge),
+            ),
           ),
         ),
       ));
@@ -375,32 +403,35 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.runAsync(() async {
-      await tester.pumpWidget(ChangeNotifierProvider<KubusNodeProvider?>.value(
-        value: KubusNodeProvider(),
-        child: MaterialApp(
-          locale: const Locale('en'),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: Center(
-                child: FilledButton(
-                  onPressed: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute<void>(
-                      builder: (_) => ArtworkSpatialReviewScreen(
-                        draft: draft,
-                        accountKey: api.authAccountKey,
-                        posterUrl: 'https://example.test/poster.jpg',
-                        viewerBuilder:
-                            (content, node, privateBytes, poster, onResult) =>
-                                _FakeViewer(
-                                    privateBytes: privateBytes,
-                                    onResult: onResult,
-                                    acknowledge: acknowledge),
+      await tester.pumpWidget(spatialPageTestHarness(
+        accountId: 'review-owner',
+        child: ChangeNotifierProvider<KubusNodeProvider?>.value(
+          value: KubusNodeProvider(),
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: FilledButton(
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ArtworkSpatialReviewScreen(
+                          draft: draft,
+                          accountKey: api.authAccountKey,
+                          posterUrl: 'https://example.test/poster.jpg',
+                          viewerBuilder:
+                              (content, node, privateBytes, poster, onResult) =>
+                                  _FakeViewer(
+                                      privateBytes: privateBytes,
+                                      onResult: onResult,
+                                      acknowledge: acknowledge),
+                        ),
                       ),
                     ),
+                    child: const Text('open variants'),
                   ),
-                  child: const Text('open variants'),
                 ),
               ),
             ),
@@ -413,6 +444,14 @@ void main() {
     await settle(tester);
     await tester.pumpAndSettle();
   }
+
+  /// The family text box stands under its label.
+  Finder fieldNamed(String label) => find.descendant(
+        of: find.byWidgetPredicate(
+          (widget) => widget is CreatorTextBox && widget.label == label,
+        ),
+        matching: find.byType(TextFormField),
+      );
 
   Future<void> tapFinder(WidgetTester tester, Finder finder) async {
     await tester.ensureVisible(finder);
@@ -433,17 +472,17 @@ void main() {
     bool confirmRights = true,
     bool confirmProcessing = true,
   }) async {
-    final summary =
-        find.widgetWithText(TextFormField, 'Private rights summary');
+    final summary = fieldNamed('Private rights summary');
     await tester.ensureVisible(summary);
     await tester.enterText(summary, 'Permission on file');
-    final document = find.widgetWithText(
-        TextFormField, 'Private permission record reference');
+    final document = fieldNamed('Private permission record reference');
     await tester.ensureVisible(document);
     await tester.enterText(document, 'REC-1');
     await settle(tester);
     if (confirmRights) {
-      await tapFinder(tester, find.byType(CheckboxListTile).first);
+      // R62.3 replaces the checkbox tile with the family square row.
+      await tapFinder(
+          tester, find.byKey(const ValueKey('spatial-review-rights-check')));
     }
     final processingConsent = find.text(
         'I separately approve managed processing for this reconstruction.');
@@ -455,19 +494,22 @@ void main() {
     }
   }
 
-  Finder submitButton() =>
-      find.widgetWithText(FilledButton, 'Submit for review');
+  // R63.1: these finders follow the family action while keeping every submit
+  // precondition and delivery assertion below unchanged.
+  Finder submitButton() => find.byKey(const ValueKey('spatial-review-submit'));
 
   bool submitEnabled(WidgetTester tester) =>
-      tester.widget<FilledButton>(submitButton()).onPressed != null;
+      tester.widget<KubusButton>(submitButton()).onPressed != null;
 
-  ChoiceChip chip(WidgetTester tester, String text) =>
-      tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, text));
+  String selectedVariant(WidgetTester tester) => tester
+      .widget<CreatorChoice<String>>(
+        find.byKey(const ValueKey('spatial-review-variant-lightweight')),
+      )
+      .selected;
 
   bool fieldReadOnly(WidgetTester tester, String label) => tester
       .widget<TextField>(find.descendant(
-          of: find.widgetWithText(TextFormField, label),
-          matching: find.byType(TextField)))
+          of: fieldNamed(label), matching: find.byType(TextField)))
       .readOnly;
 
   // Waits, in real time, until the fake backend has received a submission.
@@ -498,6 +540,49 @@ void main() {
   Future<void> unmount(WidgetTester tester) =>
       tester.pumpWidget(const SizedBox.shrink());
 
+  testWidgets('a first review read failure shows only load message and Retry',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    failedDetailReads.add(1);
+    final draft = candidate();
+    await mount(tester, draft);
+
+    expect(find.text('This did not load.'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text(draft.fileName), findsNothing,
+        reason: 'a first failed read has no candidate details to show');
+    expect(find.text('Open private preview'), findsNothing);
+    expect(find.byType(TextFormField), findsNothing);
+    expect(submitButton(), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('a failed refresh keeps loaded review details with Retry',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    failedDetailReads.add(2);
+    final draft = candidate();
+    await mount(tester, draft);
+    expect(find.text(draft.fileName), findsOneWidget,
+        reason: 'the first read loaded the review');
+
+    final l10n = AppLocalizations.of(
+        tester.element(find.byType(ArtworkSpatialReviewScreen)))!;
+    await tapText(tester, l10n.spatialReviewRefresh);
+    await settle(tester);
+
+    expect(find.text('This did not load.'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text(draft.fileName), findsOneWidget);
+    expect(find.text('Open private preview'), findsOneWidget);
+    expect(find.byType(TextFormField), findsWidgets);
+    expect(submitButton(), findsOneWidget,
+        reason: 'a failed refresh keeps the details that were already loaded');
+    await unmount(tester);
+  });
+
   testWidgets(
       'reconstruction processing needs separate candidate-bound consent and sends all three claims',
       (tester) async {
@@ -514,7 +599,9 @@ void main() {
             'The GPU provider can decrypt only the prepared, masked set'),
         findsOneWidget);
 
-    await tapFinder(tester, find.byType(CheckboxListTile).first);
+    // R62.3 retains the rights decision on its family square row.
+    await tapFinder(
+        tester, find.byKey(const ValueKey('spatial-review-rights-check')));
     expect(submitEnabled(tester), isFalse,
         reason: 'public download consent does not grant managed processing');
     await tapText(tester,
@@ -531,6 +618,21 @@ void main() {
       expect(claim['scopes']['third_party_processing'], isTrue);
     }
     expect(body['candidateDigest'], candidateDigest);
+    await unmount(tester);
+  });
+
+  testWidgets('the squares stand when the system text is set smaller',
+      (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = .85;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    await mount(tester, candidate());
+    await tapText(tester, 'Open private preview');
+    await tapText(tester, 'Lightweight preview (16 B)');
+    await completeForm(tester, confirmRights: false, confirmProcessing: false);
+    expect(tester.takeException(), isNull);
+    expect(find.byType(KubusCheckSquare), findsWidgets);
     await unmount(tester);
   });
 
@@ -633,9 +735,14 @@ void main() {
     await mount(tester, candidate(withLightweight: false));
     await completeForm(tester);
 
+    await tapText(tester, 'Open private preview');
+    expect(find.text('loaded 64'), findsOneWidget,
+        reason: 'the only available preview is the full file');
+
     expect(submitEnabled(tester), isFalse,
         reason: 'the recorded 10:30 capture precedes the noon grant start');
-    await tapFinder(tester, find.byIcon(Icons.calendar_today_outlined));
+    // R62.4 presents date and time as one field-shaped family button.
+    await tapFinder(tester, find.byKey(const ValueKey('spatial-review-date')));
     await tapText(tester, 'OK');
     await tapFinder(tester, find.byIcon(Icons.keyboard_outlined));
     final timeFields = find.descendant(
@@ -673,7 +780,7 @@ void main() {
             .formatMediumDate(captureDay);
     expect(find.textContaining(originalDateText), findsOneWidget);
 
-    await tapFinder(tester, find.byIcon(Icons.calendar_today_outlined));
+    await tapFinder(tester, find.byKey(const ValueKey('spatial-review-date')));
     final todayCell = find.descendant(
         of: find.byType(DatePickerDialog), matching: find.text('${today.day}'));
     await tapFinder(tester, todayCell.last);
@@ -694,8 +801,8 @@ void main() {
         find.text('An active permission record is required before submission.'),
         findsOneWidget);
     expect(find.text('Private rights summary'), findsNothing);
-    expect(
-        find.widgetWithText(FilledButton, 'Submit for review'), findsNothing);
+    // R62.3 uses the keyed family action when the grant is ready.
+    expect(find.byKey(const ValueKey('spatial-review-submit')), findsNothing);
     await unmount(tester);
   });
 
@@ -748,8 +855,8 @@ void main() {
     // A desktop device opens the full file on its own. Both sizes stay on the
     // control, with the explanation under it.
     expect(find.text('loaded 64'), findsOneWidget);
-    expect(chip(tester, 'Full quality (64 B)').selected, isTrue);
-    expect(chip(tester, 'Lightweight preview (16 B)').selected, isFalse);
+    // R62.2 exposes the selected candidate on the family choice control.
+    expect(selectedVariant(tester), 'full');
     expect(find.text(explainerLine), findsOneWidget);
     expect(submitEnabled(tester), isFalse);
     expect(find.text(whyLine), findsOneWidget);
@@ -966,7 +1073,7 @@ void main() {
     // The lightweight file opens first on a constrained device. The full file
     // keeps its explanation that it is the larger download.
     expect(find.text('loaded 16'), findsOneWidget);
-    expect(chip(tester, 'Lightweight preview (16 B)').selected, isTrue);
+    expect(selectedVariant(tester), 'lightweight');
     expect(
         find.byTooltip('Load the full-quality model. It is a larger download.'),
         findsOneWidget);
@@ -1015,8 +1122,7 @@ void main() {
     expect(results, hasLength(3));
     results[2](false);
     await tester.pump();
-    expect(find.text('The preview could not be loaded. You can try again.'),
-        findsOneWidget);
+    expect(find.text('This did not load.'), findsOneWidget);
     expect(submitEnabled(tester), isFalse);
 
     heldAcknowledgements = null;
@@ -1096,8 +1202,7 @@ void main() {
 
     holdFull!.complete();
     await settle(tester);
-    expect(find.text('The preview could not be loaded. You can try again.'),
-        findsNothing);
+    expect(find.text('This did not load.'), findsNothing);
     expect(find.text('loaded 16'), findsOneWidget);
     // Only the lightweight variant was opened, so the submit stays closed.
     expect(submitEnabled(tester), isFalse);
@@ -1118,8 +1223,7 @@ void main() {
     await tapText(tester, 'Open private preview');
 
     expect(find.text('viewer failed'), findsOneWidget);
-    expect(find.text('The preview could not be loaded. You can try again.'),
-        findsOneWidget);
+    expect(find.text('This did not load.'), findsOneWidget);
 
     // The transport retries a failed request on its own, so count only the
     // requests the retry tap adds.
@@ -1130,8 +1234,7 @@ void main() {
     expect(previews.length, greaterThan(failedRequests));
     expect(previews.last.queryParameters['variant'], 'lightweight');
     expect(find.text('loaded 16'), findsOneWidget);
-    expect(find.text('The preview could not be loaded. You can try again.'),
-        findsNothing);
+    expect(find.text('This did not load.'), findsNothing);
     await unmount(tester);
   });
 
@@ -1196,10 +1299,8 @@ void main() {
     await untilPosted(tester);
     await settle(tester);
     expect(posts, hasLength(1));
-    expect(
-        find.text(
-            'Could not complete the request. Refresh the review and try again.'),
-        findsOneWidget);
+    expect(find.text('This did not load.'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
     expect(submitButton(), findsNothing,
         reason: 'the submit of the read before the submission is not offered');
     await unmount(tester);
@@ -1263,7 +1364,7 @@ void main() {
   final fullOnlyDigest = sha(fullBytes);
 
   testWidgets(
-      'a candidate without a lightweight companion is reviewed as before, and names its digest',
+      'a candidate without a lightweight companion requires its full preview and names its digest',
       (tester) async {
     SpatialDeviceClass.debugSignals =
         const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
@@ -1276,8 +1377,11 @@ void main() {
         find.textContaining('The review covers both variants'), findsNothing);
     await completeForm(tester);
 
-    // No preview was opened, and the submit is open all the same.
-    expect(find.text(whyLine), findsNothing);
+    expect(find.text('Open the preview first.'), findsOneWidget);
+    expect(submitEnabled(tester), isFalse,
+        reason: 'Ruling Q4 requires the available preview to be opened');
+    await tapText(tester, 'Open private preview');
+    expect(find.text('loaded 64'), findsOneWidget);
     expect(submitEnabled(tester), isTrue);
     await tapFinder(tester, submitButton());
 
@@ -1300,6 +1404,9 @@ void main() {
     candidateDigestNow = fullOnlyDigest;
     await mount(tester, candidate(withLightweight: false));
     await completeForm(tester);
+    await tapText(tester, 'Open private preview');
+    expect(find.text('loaded 64'), findsOneWidget,
+        reason: 'the submission names the full candidate the artist opened');
 
     currentDraft = draftJson(draftId, changedFullBytes);
     candidateDigestNow = sha(changedFullBytes);
@@ -1323,8 +1430,11 @@ void main() {
     expect(find.text('loaded 96'), findsOneWidget);
     expect(submitEnabled(tester), isFalse,
         reason: 'confirmation belongs to the previous candidate');
-    await tapFinder(tester, find.byType(CheckboxListTile).first);
-    await tapFinder(tester, find.byType(CheckboxListTile).last);
+    // R62.3 retains both decisions on the family square rows.
+    await tapFinder(
+        tester, find.byKey(const ValueKey('spatial-review-rights-check')));
+    await tapFinder(
+        tester, find.byKey(const ValueKey('spatial-review-processing-check')));
     expect(submitEnabled(tester), isTrue);
     await tapFinder(tester, submitButton());
     expect(posts, hasLength(2));
@@ -1390,7 +1500,7 @@ void main() {
     expect(metadataReads, 1);
     expect(submitButton(), findsNothing,
         reason: 'the draft and details reads did not agree on the candidate');
-    await tapText(tester, 'Refresh status');
+    await tapText(tester, 'Retry');
     expect(metadataReads, 2, reason: 'read current reconstruction metadata');
     expect(find.text(whyLine), findsOneWidget,
         reason: 'both variants must be opened again');
@@ -1406,8 +1516,11 @@ void main() {
     expect(submitEnabled(tester), isFalse,
         reason:
             'both previews are open, but the new candidate is not confirmed');
-    await tapFinder(tester, find.byType(CheckboxListTile).first);
-    await tapFinder(tester, find.byType(CheckboxListTile).last);
+    // R62.3 retains both decisions on the family square rows.
+    await tapFinder(
+        tester, find.byKey(const ValueKey('spatial-review-rights-check')));
+    await tapFinder(
+        tester, find.byKey(const ValueKey('spatial-review-processing-check')));
     expect(submitEnabled(tester), isTrue);
     await tapFinder(tester, submitButton());
     expect(posts, hasLength(2));
@@ -1434,6 +1547,152 @@ void main() {
     expect(submitEnabled(tester), isFalse);
     expect(find.text(whyLine), findsOneWidget);
     expect(posts, isEmpty);
+    await unmount(tester);
+  });
+
+  testWidgets('refresh status preserves edited marker, date, and credit',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 1440, deviceMemoryGb: 8);
+    reviewMarkers = <Map<String, dynamic>>[
+      {'id': 'marker-1', 'name': 'Wall'},
+      {'id': 'marker-2', 'name': 'Ground'}
+    ];
+    await mount(tester, candidate());
+
+    // R62.2 replaces the marker dropdown with square choices.
+    await tapText(tester, 'Ground');
+    final today = DateTime.now();
+    await tapFinder(tester, find.byKey(const ValueKey('spatial-review-date')));
+    final todayCell = find.descendant(
+        of: find.byType(DatePickerDialog), matching: find.text('${today.day}'));
+    await tapFinder(tester, todayCell.last);
+    await tapText(tester, 'OK');
+    await tapText(tester, 'OK');
+    final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
+    final credit =
+        tester.widget<TextFormField>(fieldNamed(l10n.spatialReviewAttribution));
+    await tester.enterText(find.byWidget(credit), 'Edited credit');
+    await tester.pump();
+
+    await tapText(tester, 'Refresh status');
+
+    expect(find.text('Ground'), findsOneWidget);
+    expect(
+        find.textContaining(
+            MaterialLocalizations.of(tester.element(find.byType(Scaffold)))
+                .formatMediumDate(today)),
+        findsOneWidget);
+    final refreshedCredit =
+        tester.widget<TextFormField>(fieldNamed(l10n.spatialReviewAttribution));
+    expect(refreshedCredit.controller!.text, 'Edited credit');
+    await unmount(tester);
+  });
+
+  testWidgets('submit names the first missing marker or capture date',
+      (tester) async {
+    reviewMarkers = <Map<String, dynamic>>[];
+    priorMarkerId = null;
+    omitCaptureDate = true;
+    await mount(tester, candidate());
+    await completeForm(tester);
+
+    expect(submitEnabled(tester), isFalse);
+    expect(find.text('This work has no marker yet. Add one on the map first.'),
+        findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('submit explains that the marker must be chosen', (tester) async {
+    priorMarkerId = null;
+    reviewMarkers = <Map<String, dynamic>>[
+      {'id': 'marker-1', 'name': 'Wall'},
+      {'id': 'marker-2', 'name': 'Ground'}
+    ];
+    await mount(tester, candidate());
+    await completeForm(tester);
+
+    expect(submitEnabled(tester), isFalse);
+    expect(find.text('Choose the marker.'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('submit explains a missing capture date', (tester) async {
+    omitCaptureDate = true;
+    await mount(tester, candidate());
+    await completeForm(tester);
+
+    expect(submitEnabled(tester), isFalse);
+    expect(find.text('Set the capture date.'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('submit explains that the confirmation is missing',
+      (tester) async {
+    await mount(tester, candidate());
+    await completeForm(tester, confirmRights: false);
+
+    expect(submitEnabled(tester), isFalse);
+    expect(find.text('Tick the confirmation.'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('submit explains a capture date outside the permission period',
+      (tester) async {
+    grantValidFrom = DateTime.now()
+        .toUtc()
+        .subtract(const Duration(days: 5))
+        .toIso8601String();
+    grantValidUntil =
+        DateTime.now().toUtc().add(const Duration(days: 400)).toIso8601String();
+    priorCapturedAt = DateTime.now()
+        .toUtc()
+        .subtract(const Duration(days: 10))
+        .toIso8601String();
+    await mount(tester, candidate());
+    await completeForm(tester);
+
+    expect(submitEnabled(tester), isFalse);
+    expect(find.text('The capture date is outside the permission period.'),
+        findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('a single-file candidate must be previewed before submission',
+      (tester) async {
+    candidateDigestNow = sha(fullBytes);
+    await mount(tester, candidate(withLightweight: false));
+    await completeForm(tester);
+
+    expect(submitEnabled(tester), isFalse);
+    expect(find.text('Open the preview first.'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('leaving an edited review asks and keeps the fields on Cancel',
+      (tester) async {
+    await mountPushed(tester, candidate());
+    await completeForm(tester);
+
+    await tapFinder(tester, find.byTooltip('Back'));
+    await settle(tester);
+
+    expect(find.text('Leave without saving?'), findsOneWidget);
+    await tapText(tester, 'Keep editing');
+    final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
+    final summary =
+        tester.widget<TextFormField>(fieldNamed(l10n.spatialReviewEvidence));
+    expect(summary.controller!.text, 'Permission on file');
+    await unmount(tester);
+  });
+
+  testWidgets('withdrawn submission has a withdrawn status', (tester) async {
+    priorState = 'withdrawn';
+    priorDeliveryState = 'held';
+    await mount(tester, candidate());
+
+    expect(find.text('Withdrawn'), findsOneWidget);
+    expect(find.text('Publication on hold'), findsNothing);
     await unmount(tester);
   });
 }

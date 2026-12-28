@@ -24,12 +24,14 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/main.dart' show ArtKubus;
 import 'package:art_kubus/models/user_persona.dart';
 import 'package:art_kubus/models/recent_activity.dart';
+import 'package:art_kubus/models/stats/stats_models.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/providers/analytics_filters_provider.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/deferred_onboarding_provider.dart';
 import 'package:art_kubus/providers/navigation_provider.dart';
 import 'package:art_kubus/providers/portfolio_provider.dart';
+import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/presence_provider.dart';
 import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
@@ -45,12 +47,15 @@ import 'package:art_kubus/screens/onboarding/web3/web3_onboarding.dart';
 import 'package:art_kubus/screens/web3/artist/artist_studio.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/stats_api_service.dart';
 import 'package:art_kubus/utils/home/home_quick_action_executor.dart';
 import 'package:art_kubus/utils/home/home_quick_action_models.dart';
 import 'package:art_kubus/utils/home/home_quick_action_suggestions.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_panel.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/verification/artist_verification_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -62,6 +67,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../helpers/secure_storage_absent.dart';
 import '../support/account_session_fixture.dart';
 import '../support/product_surface_harness.dart';
+import '../support/qa_platform_provider.dart';
 import '../support/qa_font_loader.dart';
 import '../support/signed_in_profile.dart';
 
@@ -75,6 +81,27 @@ class _Saved extends SavedItemsProvider {
   }
 }
 
+class _EmptyStatsApi extends StatsApiService {
+  @override
+  Future<StatsSnapshot> fetchSnapshot({
+    required String entityType,
+    required String entityId,
+    List<String> metrics = const <String>[],
+    String scope = 'public',
+    String? groupBy,
+    bool forceRefresh = false,
+  }) async {
+    return StatsSnapshot(
+      entityType: entityType,
+      entityId: entityId,
+      scope: scope,
+      metrics: metrics,
+      counters: const <String, int>{},
+      generatedAt: DateTime.utc(2026, 12, 24),
+    );
+  }
+}
+
 Finder key(String name) => find.byKey(Key(name));
 Future<void> advance(WidgetTester t) async {
   await t.pump();
@@ -85,7 +112,9 @@ Future<void> advance(WidgetTester t) async {
 Future<List<String>> showSurface(WidgetTester t, Widget child,
     {double width = 1440,
     String lang = 'en',
-    SavedItemsProvider? saved}) async {
+    SavedItemsProvider? saved,
+    List<InheritedProvider<Object?>> extraProviders =
+        const <InheritedProvider<Object?>>[]}) async {
   final profile = signedInProfile(accountId: 'fixture');
   final prior = FlutterError.onError;
   final errors = await pumpProductSurface(t,
@@ -96,7 +125,9 @@ Future<List<String>> showSurface(WidgetTester t, Widget child,
       locale: Locale(lang),
       extraProviders: [
         ChangeNotifierProvider(create: (_) => EmailPreferencesProvider()),
-        ChangeNotifierProvider.value(value: PlatformProvider()),
+        ChangeNotifierProvider<PlatformProvider>.value(
+          value: qaPlatformProvider(),
+        ),
         ChangeNotifierProvider(create: (_) => SecurityGateProvider()),
         ChangeNotifierProvider(
             create: (_) => SupportCenterProvider(supportEnabled: true)),
@@ -107,6 +138,7 @@ Future<List<String>> showSurface(WidgetTester t, Widget child,
         ChangeNotifierProvider(create: (_) => AnalyticsFiltersProvider()),
         if (saved != null)
           ChangeNotifierProvider<SavedItemsProvider>.value(value: saved),
+        ...extraProviders,
       ]);
   FlutterError.onError = prior;
   expect(errors, isEmpty);
@@ -128,9 +160,18 @@ class _Result implements PostAuthCoordinator {
   dynamic noSuchMethod(Invocation invocation) {
     final destination = invocation.namedArguments[#redirectRoute] as String?;
     return Future.value(
-        PostAuthResult(completed: true, routeName: destination));
+      PostAuthResult(
+        completed: true,
+        routeName: destination,
+        isSessionCurrent: () => true,
+      ),
+    );
   }
 }
+
+// The rising title of a hosted page is drawn in squares, not as text.
+Finder _squares(String title) =>
+    find.byWidgetPredicate((w) => w is KubusSquareTitle && w.title == title);
 
 void main() {
   setUpAll(QaFontLoader.ensureLoaded);
@@ -280,8 +321,7 @@ void main() {
                             controller: controller,
                             focusNode: focus,
                             hintText: 'Map',
-                            semanticsLabel: 'Map',
-                            useMapGlassSurface: true))))),
+                            semanticsLabel: 'Map'))))),
         width: 320);
     expect(
         t.widget<ColoredBox>(key('family_ground')).color, Colors.transparent);
@@ -389,8 +429,10 @@ void main() {
     await advance(t);
     await t.sendKeyEvent(LogicalKeyboardKey.tab);
     await advance(t);
+    // A pushed page has the rail's Back where the family square is (R65).
     expect(FocusManager.instance.primaryFocus!.rect.center,
-        t.getCenter(key('family_square')));
+        t.getCenter(find.byTooltip('Back')));
+    expect(key('family_square'), findsNothing);
     t.view.physicalSize = const Size(1024, 700);
     t.view.viewInsets = const FakeViewPadding(bottom: 360);
     await advance(t);
@@ -457,7 +499,8 @@ void main() {
     final edge = t.getRect(key('island_profile')).right + 12;
     for (final finder in [
       find.text('Place unavailable'),
-      find.byIcon(Icons.info_outline)
+      // R55.3: the tone is a square, not an icon.
+      key('kubus_notice_tone')
     ]) {
       expect(t.getRect(finder).left, greaterThan(edge));
     }
@@ -486,7 +529,7 @@ void main() {
     expect(find.byTooltip('Clear saved items'), findsOneWidget);
     locale.value = const Locale('sl');
     await advance(t);
-    expect(find.text('Shranjene vsebine'), findsWidgets);
+    expect(_squares('Shranjeno'), findsOneWidget);
     expect(find.byTooltip('Počisti shranjene vsebine'), findsOneWidget);
     saved.clearLast();
     await advance(t);
@@ -585,14 +628,14 @@ void main() {
     await advance(t);
     final title = AppLocalizations.of(t.element(key('island_home')))!
         .profileInvitesTooltip;
-    expect(find.text(title), findsWidgets);
+    expect(_squares(title), findsOneWidget);
     locale.value = const Locale('sl');
     await advance(t);
-    expect(find.text(title), findsNothing);
+    expect(_squares(title), findsNothing);
     expect(
-        find.text(AppLocalizations.of(t.element(key('island_home')))!
+        _squares(AppLocalizations.of(t.element(key('island_home')))!
             .profileInvitesTooltip),
-        findsWidgets);
+        findsOneWidget);
     await finish(t, errors);
   });
 
@@ -600,13 +643,14 @@ void main() {
     testWidgets('sign in and backup capability $lang', (t) async {
       final errors = await showSurface(t, const SignInScreen(), lang: lang);
       final l = AppLocalizations.of(t.element(find.byType(SignInScreen)))!;
+      // Lead's note of 22 December: one lead line in every build, no wallets.
+      expect(find.text(l.authSignInLead), findsOneWidget);
+      // R47: one heading and one lead line; the highlight bullets are gone.
       for (final copy in [
-        l.authSignInSubtitle,
         l.authHighlightSignInMethods,
         l.authHighlightControl
       ]) {
-        expect(find.text(copy),
-            AppConfig.enableWeb3 ? findsWidgets : findsNothing);
+        expect(find.text(copy), findsNothing);
       }
       expect(AppConfig.isFeatureEnabled('walletBackupOnboarding'),
           AppConfig.enableWeb3);
@@ -622,7 +666,7 @@ void main() {
             find.byType(phone ? SettingsScreen : DesktopSettingsScreen)))!;
         final target = phone
             ? key('settings_tile_account_management')
-            : find.text(l.permissionsNotificationsTitle).first;
+            : key('desktop_settings_sidebar_item_2');
         await t.ensureVisible(target);
         await t.tap(target);
         await advance(t);
@@ -653,10 +697,11 @@ void main() {
             lang: lang);
         final l = AppLocalizations.of(t.element(find
             .byType(width == 390 ? SettingsScreen : DesktopSettingsScreen)))!;
-        if (width == 1024) {
-          await t.tap(find.byType(PopupMenuButton<int>).first);
-          await advance(t);
-        }
+        final data =
+            key(width == 390 ? 'settings_row_data' : 'settings_category_data');
+        await t.ensureVisible(data);
+        await t.tap(data);
+        await advance(t);
         final brand = find.byWidgetPredicate((w) =>
             w is KubusFamilyBrandText && w.data == l.availabilityNodeNavTitle);
         if (width == 390) {
@@ -777,31 +822,51 @@ void main() {
           await showSurface(t, const DesktopSettingsScreen(), lang: lang);
       final l =
           AppLocalizations.of(t.element(find.byType(DesktopSettingsScreen)))!;
-      final about = find.text(l.settingsAboutSectionTitle).first;
+      final about = key('settings_category_about');
       await t.ensureVisible(about);
       await t.tap(about);
       await advance(t);
-      expect(find.text(l.desktopSettingsFeaturesSectionTitle), findsOneWidget);
+      final features = key('settings_row_features');
+      await t.ensureVisible(features);
+      await t.tap(features);
+      await advance(t);
+      expect(
+          find.descendant(
+              of: key('settings_heading'),
+              matching: find.text(l.desktopSettingsFeaturesSectionTitle)),
+          findsOneWidget);
       check('About $lang');
       expect(find.text(l.desktopSettingsFeatureWeb3IntegrationTitle),
           AppConfig.enableWeb3 ? findsOneWidget : findsNothing);
       await finish(t, errors);
-      final studio =
-          await showSurface(t, const ArtistStudio(), width: 390, lang: lang);
+      final studio = await showSurface(
+        t,
+        const ArtistStudio(),
+        width: 390,
+        lang: lang,
+        extraProviders: [
+          ChangeNotifierProvider<StatsProvider>(
+            create: (_) => StatsProvider(api: _EmptyStatsApi()),
+          ),
+        ],
+      );
       await advance(t);
-      final onboarding =
-          t.widget<Web3OnboardingScreen>(find.byType(Web3OnboardingScreen));
-      expect(onboarding.pages.length, greaterThan(1));
-      for (final page in onboarding.pages) {
-        if (!AppConfig.enableWeb3) {
-          expect(
-              [page.title, page.description, ...page.features]
-                  .where(blocked.hasMatch),
-              isEmpty);
-        }
-      }
+      final studioScreen = find.byType(ArtistStudio);
+      expect(studioScreen, findsOneWidget);
+      expect(find.byType(Web3OnboardingScreen), findsNothing);
+      final studioL10n = AppLocalizations.of(t.element(studioScreen))!;
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is KubusSquareTitle &&
+              widget.title == studioL10n.artistStudioPageTitle,
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(ArtistVerificationPanel), findsOneWidget);
+      expect(find.byKey(const Key('studio-tab-0')), findsOneWidget);
       check('Studio $lang');
-      final context = t.element(find.byType(Web3OnboardingScreen));
+      final context = t.element(studioScreen);
       for (final path in [
         '/wallet',
         '/web3?lang=$lang',

@@ -1,3 +1,4 @@
+import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/community/community_composer_media.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/community_group.dart';
@@ -30,6 +31,16 @@ class _IdleCommunityHubProvider extends CommunityHubProvider {
     required bool loadMore,
     bool refresh = false,
   }) async {}
+
+  @override
+  List<CommunityPost> visibleGroupPosts(
+    String id, {
+    CommunityInteractionsProvider? interactions,
+  }) =>
+      const <CommunityPost>[];
+
+  @override
+  bool groupPostsLoading(String id) => false;
 }
 
 void main() {
@@ -75,6 +86,58 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
 
+    expect(composerMedia.disposed, isTrue);
+  });
+
+  testWidgets('group composer media survives phone and desktop reflow',
+      (tester) async {
+    final hub = _IdleCommunityHubProvider();
+    final interactions = CommunityInteractionsProvider();
+    final profile = ProfileProvider();
+    final composerMedia = _ObservedComposerMediaController();
+    addTearDown(hub.dispose);
+    addTearDown(interactions.dispose);
+    addTearDown(profile.dispose);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: MultiProvider(
+          providers: [
+            ChangeNotifierProvider<CommunityHubProvider>.value(value: hub),
+            ChangeNotifierProvider<CommunityInteractionsProvider>.value(
+              value: interactions,
+            ),
+            ChangeNotifierProvider<ProfileProvider>.value(value: profile),
+          ],
+          child: GroupFeedScreen(
+            group: const CommunityGroupSummary(
+              id: 'synthetic-group',
+              name: 'Synthetic group',
+              isPublic: true,
+              ownerWallet: '',
+              memberCount: 0,
+              isMember: true,
+              isOwner: false,
+            ),
+            composerMediaController: composerMedia,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    tester.view.physicalSize = const Size(1440, 900);
+    await tester.pump();
+    expect(find.byType(GroupFeedScreen), findsOneWidget);
+    expect(composerMedia.disposed, isFalse);
+
+    await tester.pumpWidget(const SizedBox.shrink());
     expect(composerMedia.disposed, isTrue);
   });
 }

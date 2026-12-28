@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/kubus_accent_gradients.dart';
+import 'package:art_kubus/widgets/common/kubus_glyph.dart';
 import 'web3_onboarding.dart';
 
 List<Color> _g(KubusAccentGradient g) => [g.start, g.end];
@@ -16,7 +17,7 @@ class DAOOnboardingData {
         OnboardingPage(
           title: l10n.web3DaoP1Title,
           description: l10n.web3DaoP1Description,
-          icon: Icons.account_balance,
+          icon: KubusGlyph.institution,
           gradientColors: _g(KubusAccentGradients.tealBlue),
           features: [
             l10n.web3DaoP1Feature1,
@@ -28,7 +29,7 @@ class DAOOnboardingData {
         OnboardingPage(
           title: l10n.web3DaoP2Title,
           description: l10n.web3DaoP2Description,
-          icon: Icons.how_to_vote,
+          icon: KubusGlyph.vote,
           gradientColors: _g(KubusAccentGradients.cyanBlue),
           features: [
             l10n.web3DaoP2Feature1,
@@ -40,7 +41,7 @@ class DAOOnboardingData {
         OnboardingPage(
           title: l10n.web3DaoP3Title,
           description: l10n.web3DaoP3Description,
-          icon: Icons.lightbulb_outline,
+          icon: KubusGlyph.light,
           gradientColors: _g(KubusAccentGradients.sunset),
           features: [
             l10n.web3DaoP3Feature1,
@@ -52,7 +53,7 @@ class DAOOnboardingData {
         OnboardingPage(
           title: l10n.web3DaoP4Title,
           description: l10n.web3DaoP4Description,
-          icon: Icons.rocket_launch,
+          icon: KubusGlyph.flash,
           gradientColors: _g(KubusAccentGradients.violet),
           features: [
             l10n.web3DaoP4Feature1,
@@ -74,7 +75,7 @@ class ArtistStudioOnboardingData {
         OnboardingPage(
           title: l10n.web3ArtistStudioP1Title,
           description: l10n.web3ArtistStudioP1Description,
-          icon: Icons.palette,
+          icon: KubusGlyph.studio,
           gradientColors: _g(KubusAccentGradients.cyanBlue),
           features: [
             l10n.web3ArtistStudioP1Feature1,
@@ -88,7 +89,7 @@ class ArtistStudioOnboardingData {
           description: AppConfig.allowsDestination('editions')
               ? l10n.web3ArtistStudioP2Description
               : l10n.storeStudioGallery,
-          icon: Icons.photo_library,
+          icon: KubusGlyph.artwork,
           gradientColors: _g(KubusAccentGradients.emerald),
           features: [
             l10n.web3ArtistStudioP2Feature1,
@@ -100,7 +101,7 @@ class ArtistStudioOnboardingData {
         OnboardingPage(
           title: l10n.web3ArtistStudioP3Title,
           description: l10n.web3ArtistStudioP3Description,
-          icon: Icons.view_in_ar,
+          icon: KubusGlyph.ar,
           gradientColors: _g(KubusAccentGradients.cyanBlue),
           features: [
             l10n.web3ArtistStudioP3Feature1,
@@ -112,7 +113,7 @@ class ArtistStudioOnboardingData {
         OnboardingPage(
           title: l10n.web3ArtistStudioP4Title,
           description: l10n.web3ArtistStudioP4Description,
-          icon: Icons.analytics,
+          icon: KubusGlyph.chart,
           gradientColors: _g(KubusAccentGradients.violet),
           features: [
             l10n.web3ArtistStudioP4Feature1,
@@ -124,83 +125,13 @@ class ArtistStudioOnboardingData {
         OnboardingPage(
           title: l10n.web3ArtistStudioP5Title,
           description: l10n.web3ArtistStudioP5Description,
-          icon: Icons.create,
+          icon: KubusGlyph.edit,
           gradientColors: _g(KubusAccentGradients.sunset),
           features: [
             l10n.web3ArtistStudioP5Feature1,
             l10n.web3ArtistStudioP5Feature2,
             l10n.web3ArtistStudioP5Feature3,
             l10n.web3ArtistStudioP5Feature4,
-          ],
-        ),
-      ];
-}
-
-class InstitutionHubOnboardingData {
-  static const String featureKey = 'Institution Hub';
-
-  static String featureTitle(AppLocalizations l10n) =>
-      l10n.web3FeatureInstitutionHubTitle;
-
-  static List<OnboardingPage> pages(AppLocalizations l10n) => [
-        OnboardingPage(
-          title: l10n.web3InstitutionHubP1Title,
-          description: l10n.web3InstitutionHubP1Description,
-          icon: Icons.museum,
-          gradientColors: _g(KubusAccentGradients.sunset),
-          features: [
-            l10n.web3InstitutionHubP1Feature1,
-            l10n.web3InstitutionHubP1Feature2,
-            l10n.web3InstitutionHubP1Feature3,
-            l10n.web3InstitutionHubP1Feature4,
-          ],
-        ),
-        OnboardingPage(
-          title: l10n.web3InstitutionHubP2Title,
-          description: l10n.web3InstitutionHubP2Description,
-          icon: Icons.event,
-          gradientColors: _g(KubusAccentGradients.cyanBlue),
-          features: [
-            l10n.web3InstitutionHubP2Feature1,
-            l10n.web3InstitutionHubP2Feature2,
-            l10n.web3InstitutionHubP2Feature3,
-            l10n.web3InstitutionHubP2Feature4,
-          ],
-        ),
-        OnboardingPage(
-          title: l10n.web3InstitutionHubP3Title,
-          description: l10n.web3InstitutionHubP3Description,
-          icon: Icons.create_new_folder,
-          gradientColors: _g(KubusAccentGradients.tealBlue),
-          features: [
-            l10n.web3InstitutionHubP3Feature1,
-            l10n.web3InstitutionHubP3Feature2,
-            l10n.web3InstitutionHubP3Feature3,
-            l10n.web3InstitutionHubP3Feature4,
-          ],
-        ),
-        OnboardingPage(
-          title: l10n.web3InstitutionHubP4Title,
-          description: l10n.web3InstitutionHubP4Description,
-          icon: Icons.insights,
-          gradientColors: _g(KubusAccentGradients.emerald),
-          features: [
-            l10n.web3InstitutionHubP4Feature1,
-            l10n.web3InstitutionHubP4Feature2,
-            l10n.web3InstitutionHubP4Feature3,
-            l10n.web3InstitutionHubP4Feature4,
-          ],
-        ),
-        OnboardingPage(
-          title: l10n.web3InstitutionHubP5Title,
-          description: l10n.web3InstitutionHubP5Description,
-          icon: Icons.launch,
-          gradientColors: _g(KubusAccentGradients.violet),
-          features: [
-            l10n.web3InstitutionHubP5Feature1,
-            l10n.web3InstitutionHubP5Feature2,
-            l10n.web3InstitutionHubP5Feature3,
-            l10n.web3InstitutionHubP5Feature4,
           ],
         ),
       ];
@@ -216,7 +147,7 @@ class MarketplaceOnboardingData {
         OnboardingPage(
           title: l10n.web3MarketplaceP1Title,
           description: l10n.web3MarketplaceP1Description,
-          icon: Icons.store,
+          icon: KubusGlyph.shop,
           gradientColors: _g(KubusAccentGradients.indigo),
           features: [
             l10n.web3MarketplaceP1Feature1,
@@ -228,7 +159,7 @@ class MarketplaceOnboardingData {
         OnboardingPage(
           title: l10n.web3MarketplaceP2Title,
           description: l10n.web3MarketplaceP2Description,
-          icon: Icons.explore,
+          icon: KubusGlyph.compass,
           gradientColors: _g(KubusAccentGradients.cyanBlue),
           features: [
             l10n.web3MarketplaceP2Feature1,
@@ -240,7 +171,7 @@ class MarketplaceOnboardingData {
         OnboardingPage(
           title: l10n.web3MarketplaceP3Title,
           description: l10n.web3MarketplaceP3Description,
-          icon: Icons.sell,
+          icon: KubusGlyph.tag,
           gradientColors: _g(KubusAccentGradients.emerald),
           features: [
             l10n.web3MarketplaceP3Feature1,
@@ -252,7 +183,7 @@ class MarketplaceOnboardingData {
         OnboardingPage(
           title: l10n.web3MarketplaceP4Title,
           description: l10n.web3MarketplaceP4Description,
-          icon: Icons.shopping_cart,
+          icon: KubusGlyph.shop,
           gradientColors: _g(KubusAccentGradients.sunset),
           features: [
             l10n.web3MarketplaceP4Feature1,
@@ -274,7 +205,7 @@ class Web3FeaturesOnboardingData {
         OnboardingPage(
           title: l10n.web3FeaturesP1Title,
           description: l10n.web3FeaturesP1Description,
-          icon: Icons.account_balance_wallet,
+          icon: KubusGlyph.wallet,
           gradientColors: _g(KubusAccentGradients.indigo),
           features: [
             l10n.web3FeaturesP1Feature1,
@@ -286,7 +217,7 @@ class Web3FeaturesOnboardingData {
         OnboardingPage(
           title: l10n.web3FeaturesP2Title,
           description: l10n.web3FeaturesP2Description,
-          icon: Icons.store,
+          icon: KubusGlyph.shop,
           gradientColors: _g(KubusAccentGradients.sunset),
           features: [
             l10n.web3FeaturesP2Feature1,
@@ -299,7 +230,7 @@ class Web3FeaturesOnboardingData {
         OnboardingPage(
           title: l10n.web3FeaturesP3Title,
           description: l10n.web3FeaturesP3Description,
-          icon: Icons.palette,
+          icon: KubusGlyph.studio,
           gradientColors: _g(KubusAccentGradients.gold),
           features: [
             l10n.web3FeaturesP3Feature1,
@@ -312,7 +243,7 @@ class Web3FeaturesOnboardingData {
         OnboardingPage(
           title: l10n.web3FeaturesP4Title,
           description: l10n.web3FeaturesP4Description,
-          icon: Icons.how_to_vote,
+          icon: KubusGlyph.vote,
           gradientColors: _g(KubusAccentGradients.tealBlue),
           features: [
             l10n.web3FeaturesP4Feature1,
@@ -325,7 +256,7 @@ class Web3FeaturesOnboardingData {
         OnboardingPage(
           title: l10n.web3FeaturesP5Title,
           description: l10n.web3FeaturesP5Description,
-          icon: Icons.museum,
+          icon: KubusGlyph.institution,
           gradientColors: _g(KubusAccentGradients.violet),
           features: [
             l10n.web3FeaturesP5Feature1,
@@ -338,7 +269,7 @@ class Web3FeaturesOnboardingData {
         OnboardingPage(
           title: l10n.web3FeaturesP6Title,
           description: l10n.web3FeaturesP6Description,
-          icon: Icons.monetization_on,
+          icon: KubusGlyph.token,
           gradientColors: _g(KubusAccentGradients.gold),
           features: [
             l10n.web3FeaturesP6Feature1,

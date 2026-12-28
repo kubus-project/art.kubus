@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/services/account_closure_coordinator.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/auth/two_factor_required.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/models/account_closure.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -46,6 +48,9 @@ String walletJwt(String wallet, {String level = 'wallet_signed'}) {
 /// In-memory secure storage. The platform plugin is not available to tests.
 class _MemorySecureStorage extends FlutterSecureStorage {
   final Map<String, String> values = {};
+  int failingReads = 0;
+  bool keepReceipt = false;
+  int receiptDeletes = 0;
 
   @override
   Future<void> write(
@@ -66,14 +71,19 @@ class _MemorySecureStorage extends FlutterSecureStorage {
 
   @override
   Future<String?> read(
-          {required String key,
-          IOSOptions? iOptions,
-          AndroidOptions? aOptions,
-          LinuxOptions? lOptions,
-          WebOptions? webOptions,
-          MacOsOptions? mOptions,
-          WindowsOptions? wOptions}) async =>
-      values[key];
+      {required String key,
+      IOSOptions? iOptions,
+      AndroidOptions? aOptions,
+      LinuxOptions? lOptions,
+      WebOptions? webOptions,
+      MacOsOptions? mOptions,
+      WindowsOptions? wOptions}) async {
+    if (key == AuthCredentialStore.closureReceiptKey && failingReads > 0) {
+      failingReads--;
+      throw StateError('read failed');
+    }
+    return values[key];
+  }
 
   @override
   Future<void> delete(
@@ -84,6 +94,10 @@ class _MemorySecureStorage extends FlutterSecureStorage {
       WebOptions? webOptions,
       MacOsOptions? mOptions,
       WindowsOptions? wOptions}) async {
+    if (key == AuthCredentialStore.closureReceiptKey) {
+      receiptDeletes++;
+      if (keepReceipt) return;
+    }
     values.remove(key);
   }
 }
@@ -94,6 +108,20 @@ class FailedReceiptStore extends AuthCredentialStore {
   @override
   Future<void> saveClosureReceipt(String receipt) async =>
       throw StateError('synthetic storage unavailable');
+}
+
+class _HeldReceiptStore extends AuthCredentialStore {
+  _HeldReceiptStore()
+      : super(web: false, secureStorage: _MemorySecureStorage());
+  final entered = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<void> saveClosureReceipt(String receipt) async {
+    entered.complete();
+    await release.future;
+    await super.saveClosureReceipt(receipt);
+  }
 }
 
 void main() {
@@ -256,6 +284,79 @@ void main() {
     expect(deletes, 0);
     expect(api.getAuthToken(), other);
   });
+
+  for (final (name, next) in <(String, String?)>[
+    ('signed out', null),
+    ('its bearer renewed', 'user-a'),
+  ]) {
+    test(
+        'a closure $name while the receipt was stored leaves no receipt behind',
+        () async {
+      final store = _HeldReceiptStore();
+      api.resetCredentialStoreForTesting(store: store);
+      api.setAuthTokenForTesting(_jwtFor('user-a'));
+      var deletes = 0;
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path.endsWith('/prepare')) return preparedReceipt();
+        deletes++;
+        return http.Response('{"success":true}', 200);
+      }));
+
+      final closing = api.deleteMyAccount();
+      final refused = expectLater(closing, throwsA(anything));
+      await store.entered.future;
+      api.setAuthTokenForTesting(next == null ? null : '${_jwtFor(next)}x');
+      store.release.complete();
+      await refused;
+
+      expect(deletes, 0);
+      api.setAuthTokenForTesting(null);
+      expect(await api.loadAccountClosureReceipt(), isNull);
+      // The next sign-in for this account is not refused as half closed.
+      await api.setAuthToken(_jwtFor('user-a'));
+    });
+  }
+
+  for (final abandoned in [true, false]) {
+    for (final readFailure in [true, false]) {
+      test(
+          'receipt cleanup survives restart (abandoned $abandoned, read failure $readFailure)',
+          () async {
+        final secure = _MemorySecureStorage();
+        final token = _jwtFor('user-a');
+        void reopen() {
+          api.setAuthTokenForTesting(null);
+          api.resetCredentialStoreForTesting(
+              store: AuthCredentialStore(web: false, secureStorage: secure));
+        }
+
+        reopen();
+        api.setAuthTokenForTesting(token);
+        var deletes = 0;
+        api.setHttpClient(MockClient((request) async {
+          if (request.url.path.endsWith('/prepare')) {
+            if (abandoned) secure.failingReads = readFailure ? 2 : 1;
+            return preparedReceipt();
+          }
+          deletes++;
+          if (readFailure) secure.failingReads = 1;
+          return http.Response('{"errorCode":"REAUTH_REQUIRED"}', 401);
+        }));
+        secure.keepReceipt = !readFailure;
+        await expectLater(api.deleteMyAccount(), throwsA(anything));
+        expect(deletes, abandoned ? 0 : 1);
+        reopen();
+        await api.setAuthToken(token);
+        expect(api.getAuthToken(), token);
+        expect(await api.loadAccountClosureReceipt(), isNull);
+        secure.keepReceipt = false;
+        await api.setAuthToken(token);
+        expect(secure.values[AuthCredentialStore.closureReceiptKey], isNull);
+        expect(
+            secure.receiptDeletes, greaterThanOrEqualTo(readFailure ? 1 : 2));
+      });
+    }
+  }
 
   test('failed receipt persistence prevents DELETE', () async {
     api.setAuthTokenForTesting(_jwtFor('synthetic-user'));
@@ -549,6 +650,171 @@ void main() {
       ]);
       expect(await api.loadAccountClosureReceipt(), isNull,
           reason: 'a refused closure must not quarantine a live account');
+      expect(api.getAuthToken(), isNotNull);
+    });
+
+    for (final refused in [true, false]) {
+      testWidgets('DELETE after HTTP deadline, definitive refusal = $refused',
+          (tester) async {
+        final secure = _MemorySecureStorage();
+        void reopen() => api.resetCredentialStoreForTesting(
+            store: AuthCredentialStore(web: false, secureStorage: secure));
+        reopen();
+        final token = _jwtFor('synthetic-A');
+        api.setAuthTokenForTesting(token);
+        final answer = Completer<http.Response>();
+        var deletes = 0;
+        api.setHttpClient(MockClient((request) async {
+          if (request.url.path.endsWith('/prepare')) return preparedReceipt();
+          if (request.method == 'DELETE') deletes++;
+          return answer.future;
+        }));
+        final stages = <AccountClosureStage>[];
+        // Not expectLater: a widget test may not pump while one is pending.
+        Object? failure;
+        final done = api
+            .deleteMyAccount(onStage: (stage, _) => stages.add(stage))
+            .then<void>((_) {}, onError: (Object e) => failure = e);
+        for (var i = 0; i < 20 && deletes == 0; i++) {
+          await tester.pump();
+        }
+        expect(deletes, 1);
+        await tester
+            .pump(AppConfig.requestTimeout + const Duration(seconds: 1));
+        await done;
+        expect(failure, isA<TimeoutException>());
+        await api.clearAuth();
+        expect(await api.loadAccountClosureReceipt(), isNotNull);
+        answer.complete(refused
+            ? http.Response('{"errorCode":"REAUTH_REQUIRED"}', 401)
+            : http.Response('{}', 502));
+        await tester.pump();
+        expect(stages.last, AccountClosureStage.deleting);
+        reopen();
+        expect(await api.loadAccountClosureReceipt(),
+            refused ? isNull : isNotNull);
+        if (refused) {
+          await api.setAuthToken(token);
+          expect(api.authAccountKey, 'synthetic-A');
+        } else {
+          await expectLater(api.setAuthToken(token), throwsStateError);
+        }
+      });
+
+      test('DELETE after sign-out, definitive refusal = $refused', () async {
+        final secure = _MemorySecureStorage();
+        void reopen() => api.resetCredentialStoreForTesting(
+            store: AuthCredentialStore(web: false, secureStorage: secure));
+        reopen();
+        final token = _jwtFor('synthetic-A');
+        api.setAuthTokenForTesting(token);
+        final sent = Completer<void>();
+        final answer = Completer<http.Response>();
+        api.setHttpClient(MockClient((request) async {
+          if (request.url.path.endsWith('/prepare')) return preparedReceipt();
+          if (request.url.path == '/api/diagnostics/error') {
+            return http.Response('', 204);
+          }
+          expect(request.method, 'DELETE');
+          sent.complete();
+          return answer.future;
+        }));
+        final stages = <AccountClosureStage>[];
+        final attempt = AuthAttempt();
+        final done = expectLater(
+            attempt.run(() =>
+                api.deleteMyAccount(onStage: (stage, _) => stages.add(stage))),
+            throwsA(isA<ConfirmationExpiredException>()));
+        await sent.future;
+        await api.clearAuth();
+        answer.complete(refused
+            ? http.Response('{"errorCode":"REAUTH_REQUIRED"}', 401)
+            : http.Response('{}', 502));
+        await done;
+        expect(stages.last, AccountClosureStage.deleting);
+        reopen();
+        expect(await api.loadAccountClosureReceipt(),
+            refused ? isNull : isNotNull);
+        if (refused) {
+          await api.setAuthToken(token);
+          expect(api.authAccountKey, 'synthetic-A');
+        } else {
+          await expectLater(api.setAuthToken(token), throwsStateError);
+        }
+      });
+    }
+
+    test('a late refusal cannot invite deletion of the replacement account',
+        () async {
+      api.setAuthTokenForTesting(_jwtFor('synthetic-A'));
+      final sent = Completer<void>();
+      final late = Completer<http.Response>();
+      final methods = <String>[];
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path == '/api/diagnostics/error') {
+          return http.Response('', 204);
+        }
+        methods.add(request.method);
+        if (request.url.path.endsWith('/prepare')) return preparedReceipt();
+        sent.complete();
+        return late.future;
+      }));
+      final coordinator = AccountClosureCoordinator(api: api);
+      final result = coordinator.run();
+      await sent.future;
+      await api.setAuthToken(_jwtFor('synthetic-B'));
+      late.complete(http.Response('{"errorCode":"REAUTH_REQUIRED"}', 401));
+      final outcome = await result;
+      expect((outcome as AccountClosureFailed).reason,
+          AccountClosureFailure.sessionChanged);
+      expect(methods, ['POST', 'DELETE']);
+      expect(api.authAccountKey, 'synthetic-B');
+    });
+
+    for (final (field, code, refused) in [
+      ('errorCode', 'AUTH_UNAVAILABLE', true),
+      ('code', 'NODE_NOT_WRITABLE', true),
+      ('code', 'NODE_WRITABLE_CHECK_FAILED', true),
+      ('errorCode', 'AUTH_DB_UNAVAILABLE', false),
+      ('code', 'UNKNOWN', false),
+    ]) {
+      test('DELETE 503 $code only discards a pre-admission receipt', () async {
+        api.setAuthTokenForTesting(_jwtFor('synthetic-A'));
+        api.setHttpClient(MockClient((request) async {
+          if (request.url.path.endsWith('/prepare')) return preparedReceipt();
+          return http.Response(
+              jsonEncode({'success': false, field: code}), 503);
+        }));
+        final outcome = await AccountClosureCoordinator(api: api).run();
+        expect(
+            outcome,
+            refused
+                ? isA<AccountClosureFailed>()
+                : isA<AccountClosurePending>());
+        expect(await api.loadAccountClosureReceipt(),
+            refused ? isNull : isNotNull);
+        expect(api.authAccountKey, 'synthetic-A');
+      });
+    }
+
+    test('a sign-in too old for closing is a refusal: nothing was closed',
+        () async {
+      api.setAuthTokenForTesting(_jwtFor('synthetic-A'));
+      final stages = <AccountClosureStage>[];
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path.endsWith('/prepare')) return preparedReceipt();
+        return http.Response(
+            '{"success":false,"errorCode":"REAUTH_REQUIRED"}', 401);
+      }));
+
+      await expectLater(
+        api.deleteMyAccount(onStage: (stage, _) => stages.add(stage)),
+        throwsA(predicate(isRecentSignInRequired)),
+      );
+
+      expect(stages.last, AccountClosureStage.refused);
+      expect(await api.loadAccountClosureReceipt(), isNull,
+          reason: 'a live account must not be quarantined');
       expect(api.getAuthToken(), isNotNull);
     });
 

@@ -19,6 +19,7 @@ import '../../utils/home/home_quick_action_models.dart';
 import '../../utils/institution_navigation.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../../utils/profile_identity_navigation.dart';
+import '../../utils/profile_handle.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'desktop_shell.dart';
 import '../activity/advanced_analytics_screen.dart';
@@ -36,6 +37,7 @@ import '../../models/profile_identity_data.dart';
 import '../../widgets/home/home_panels.dart';
 import '../../widgets/home/home_parts.dart';
 import '../../widgets/home/home_promotion_rail.dart';
+import '../../widgets/home/desktop_home_opening.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../home_updates_screen.dart';
 
@@ -52,6 +54,30 @@ int resolveArtworksDiscoveredCount({
   return localFallbackValue;
 }
 
+@visibleForTesting
+double desktopArtworkTrendingScore(Artwork artwork, {required DateTime now}) {
+  final engagement = (artwork.reportedLikesCount ?? 0) * 2 +
+      (artwork.reportedViewsCount ?? 0) +
+      (artwork.reportedDiscoveryCount ?? 0) * 1.5 +
+      (artwork.reportedRatingsCount == null
+          ? 0
+          : (artwork.averageRating ?? 0) * 10);
+  if (!artwork.hasCreatedAt) return engagement;
+  final recencyDays = now.difference(artwork.createdAt).inDays.clamp(0, 30);
+  return engagement * (1 + (30 - recencyDays) / 30);
+}
+
+@visibleForTesting
+void retryFailedDesktopHomeSources({
+  required bool artworksFailed,
+  required bool artFeedFailed,
+  required VoidCallback refreshArtworks,
+  required VoidCallback refreshArtFeed,
+}) {
+  if (artworksFailed) refreshArtworks();
+  if (artFeedFailed) refreshArtFeed();
+}
+
 class DesktopHomeScreen extends StatefulWidget implements KubusIslandAware {
   const DesktopHomeScreen({super.key});
 
@@ -65,6 +91,8 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
   List<Map<String, dynamic>> _topArtists = const [];
   bool _topArtistsLoading = false;
   bool _topArtistsFetchFailed = false;
+  int _initialPanelReadsPending = 3;
+  bool _initialPanelReadsComplete = false;
   bool _artFeedLoadQueued = false;
   bool _platformStatsPrefetchQueued = false;
   @override
@@ -108,7 +136,13 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
       _platformStatsPrefetchQueued = false;
       if (!mounted) return;
       final statsProvider = context.read<StatsProvider>();
-      unawaited(statsProvider.ensureSnapshot(
+      unawaited(_loadInitialPlatformStats(statsProvider));
+    });
+  }
+
+  Future<void> _loadInitialPlatformStats(StatsProvider statsProvider) async {
+    try {
+      await statsProvider.ensureSnapshot(
         entityType: 'platform',
         entityId: 'global',
         metrics: const <String>[
@@ -118,41 +152,55 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
           'groups',
         ],
         scope: 'public',
-      ));
-    });
+      );
+    } finally {
+      _finishInitialPanelRead();
+    }
+  }
+
+  void _finishInitialPanelRead() {
+    if (_initialPanelReadsPending <= 0) return;
+    _initialPanelReadsPending--;
+    if (_initialPanelReadsPending == 0 && mounted) {
+      setState(() => _initialPanelReadsComplete = true);
+    }
   }
 
   Future<void> _loadInitialData() async {
     if (!mounted) return;
-    final artworkProvider = context.read<ArtworkProvider>();
-    final communityProvider = context.read<CommunityHubProvider>();
+    try {
+      final artworkProvider = context.read<ArtworkProvider>();
+      final communityProvider = context.read<CommunityHubProvider>();
 
-    if (artworkProvider.artworks.isEmpty &&
-        !artworkProvider.isLoading('load_artworks')) {
-      await artworkProvider.loadArtworks();
-    }
+      if (artworkProvider.artworks.isEmpty &&
+          !artworkProvider.isLoading('load_artworks')) {
+        await artworkProvider.loadArtworks();
+      }
 
-    if (!mounted) return;
-
-    if (!communityProvider.groupsInitialized &&
-        !communityProvider.groupsLoading) {
-      await communityProvider.loadGroups(loadMore: false);
-    }
-
-    if (!mounted) return;
-
-    if (communityProvider.artFeedPosts.isEmpty &&
-        !communityProvider.artFeedLoading) {
-      final center = await _resolveArtFeedLocation();
       if (!mounted) return;
-      await communityProvider.loadArtFeed(
-        latitude: center.lat ?? 46.05,
-        longitude: center.lng ?? 14.50,
-        radiusKm: 50,
-        limit: 24,
-        refresh: true,
-        loadMore: false,
-      );
+
+      if (!communityProvider.groupsInitialized &&
+          !communityProvider.groupsLoading) {
+        await communityProvider.loadGroups(loadMore: false);
+      }
+
+      if (!mounted) return;
+
+      if (communityProvider.artFeedPosts.isEmpty &&
+          !communityProvider.artFeedLoading) {
+        final center = await _resolveArtFeedLocation();
+        if (!mounted) return;
+        await communityProvider.loadArtFeed(
+          latitude: center.lat ?? 46.05,
+          longitude: center.lng ?? 14.50,
+          radiusKm: 50,
+          limit: 24,
+          refresh: true,
+          loadMore: false,
+        );
+      }
+    } finally {
+      _finishInitialPanelRead();
     }
   }
 
@@ -172,21 +220,27 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
       }
       if (!mounted) return;
       setState(() {
-        _topArtists = const [];
         _topArtistsFetchFailed = true;
       });
     } finally {
       if (mounted) setState(() => _topArtistsLoading = false);
+      _finishInitialPanelRead();
     }
   }
 
   void _refreshTrendingArtFeed() {
     final communityProvider = context.read<CommunityHubProvider>();
-    _queueArtFeedLoad(
-      lat: communityProvider.artFeedCenter?.lat,
-      lng: communityProvider.artFeedCenter?.lng,
-      radiusKm: communityProvider.artFeedRadiusKm,
-      limit: 50,
+    final artworks = context.read<ArtworkProvider>();
+    retryFailedDesktopHomeSources(
+      artworksFailed: artworks.artworksReadFailed,
+      artFeedFailed: communityProvider.artFeedError != null,
+      refreshArtworks: () => unawaited(artworks.loadArtworks(refresh: true)),
+      refreshArtFeed: () => _queueArtFeedLoad(
+        lat: communityProvider.artFeedCenter?.lat,
+        lng: communityProvider.artFeedCenter?.lng,
+        radiusKm: communityProvider.artFeedRadiusKm,
+        limit: 50,
+      ),
     );
   }
 
@@ -195,11 +249,6 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
   }
 
   void _refreshPlatformStats() {
-    final communityProvider = context.read<CommunityHubProvider>();
-    unawaited(
-      communityProvider.loadGroups(refresh: true, loadMore: false),
-    );
-
     final statsProvider = context.read<StatsProvider>();
     unawaited(statsProvider.ensureSnapshot(
       entityType: 'platform',
@@ -253,19 +302,74 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => HomeScreen(
+  Widget build(BuildContext context) {
+    final artworkProvider = context.watch<ArtworkProvider>();
+    final communityProvider = context.watch<CommunityHubProvider>();
+    final leadCandidates = _desktopLeadCandidates(
+      artworkProvider,
+      communityProvider.artFeedPosts,
+    );
+    return HomeScreen(
       desktop: HomeDesktopActions(
-          panels: _panels,
-          onMetric: _handleHomeActivityCardTap,
-          onActivity: _openFullActivity,
-          onNotifications: () => openHomeUpdates(context),
-          onRefresh: () {
-            _refreshPlatformStats();
-            _refreshTrendingArtFeed();
-            _refreshTopCreators();
-          },
-          onRail: _openHomeRailItem,
-          onSearch: _onSearch));
+        panels: _panels,
+        onMetric: _handleHomeActivityCardTap,
+        onActivity: _openFullActivity,
+        onNotifications: () => openHomeUpdates(context),
+        onRefresh: () {
+          _refreshPlatformStats();
+          _refreshTrendingArtFeed();
+          _refreshTopCreators();
+        },
+        onRail: _openHomeRailItem,
+        onSearch: _onSearch,
+        leadCandidates: leadCandidates,
+        leadLoading: artworkProvider.isLoading('load_artworks') ||
+            communityProvider.artFeedLoading,
+        leadFailed: artworkProvider.artworksReadFailed ||
+            communityProvider.artFeedError != null,
+        onRetryLead: _refreshTrendingArtFeed,
+      ),
+    );
+  }
+
+  List<HomeDesktopLead> _desktopLeadCandidates(
+    ArtworkProvider artworkProvider,
+    List<CommunityPost> communityPosts,
+  ) {
+    final l = AppLocalizations.of(context)!;
+    final byId = <String, Artwork>{
+      for (final artwork in artworkProvider.artworks) artwork.id: artwork,
+    };
+    return [
+      for (final entry in _getTrendingEntries(artworkProvider, communityPosts))
+        if (entry.artworkId?.isNotEmpty == true)
+          HomeDesktopLead.ofWork(
+            l,
+            byId[entry.artworkId!],
+            id: entry.artworkId!,
+            title: entry.title,
+            place: _homeLeadPlace(byId[entry.artworkId!]),
+            maker: entry.subtitle,
+            imageUrl: entry.imageUrl,
+            onOpen: () => openArtwork(
+              context,
+              entry.artworkId!,
+              source: 'desktop_home_trending',
+            ),
+          ),
+    ];
+  }
+
+  String? _homeLeadPlace(Artwork? artwork) {
+    final metadata = artwork?.metadata;
+    if (metadata == null) return null;
+    for (final key in const <String>['town', 'city', 'locationName']) {
+      final value = metadata[key]?.toString().trim();
+      if (value != null && value.isNotEmpty) return value;
+    }
+    return null;
+  }
+
   void _onSearch(KubusSearchResult result) {
     if (result.position != null) {
       final communityProvider = context.read<CommunityHubProvider>();
@@ -380,18 +484,37 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
           );
         } else {
           Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const InstitutionAnalytics()),
+            MaterialPageRoute(
+              builder: (_) => const InstitutionAnalytics(embedded: false),
+            ),
           );
         }
         return;
     }
   }
 
-  Widget _panels(Widget activity) => Builder(builder: (context) {
+  Widget _panels(Widget? activity, bool quiet) => Builder(builder: (context) {
         final l = AppLocalizations.of(context)!;
         final art = context.watch<ArtworkProvider>();
         final feed = context.watch<CommunityHubProvider>();
+        final statsProvider = context.watch<StatsProvider>();
         final entries = _getTrendingEntries(art, feed.artFeedPosts);
+        const platformMetrics = <String>[
+          'artworks',
+          'arEnabledArtworks',
+          'posts',
+          'groups',
+        ];
+        final firstReadsComplete = _initialPanelReadsComplete &&
+            !art.isLoading('load_artworks') &&
+            !feed.artFeedLoading &&
+            !_topArtistsLoading &&
+            !statsProvider.isSnapshotLoading(
+              entityType: 'platform',
+              entityId: 'global',
+              metrics: platformMetrics,
+              scope: 'public',
+            );
         final works = [
           for (final entry in entries)
             if (entry.artworkId?.isNotEmpty == true)
@@ -400,48 +523,73 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
                   () => openArtwork(context, entry.artworkId!,
                       source: 'desktop_home_trending'),
                   id: entry.artworkId,
-                  photo: HomePhoto(entry.imageUrl),
+                  photo: HomePhoto(entry.imageUrl,
+                      recordId: entry.artworkId, artwork: true),
                   trailing: entry.subtitle)
         ];
         final artists = [for (final row in _topArtists) _artist(row, l)];
-        Widget group(String title, List<HomeEntry> items, bool busy, bool error,
-            VoidCallback refresh, VoidCallback more) {
-          return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (items.isNotEmpty)
-                  HomeGallery(title, items, more: more)
-                else ...[
-                  HomeHeading(title),
-                  HomeMessage(
-                      busy
-                          ? l.commonLoading
-                          : error
-                              ? l.commonSomethingWentWrong
-                              : l.commonNotAvailable,
-                      retry: busy ? null : refresh)
-                ],
-              ]);
+        // A panel that did not load says so; several at once say it once.
+        final retries = <VoidCallback>[];
+        Widget? group(String title, List<HomeEntry> items, bool busy,
+            bool error, VoidCallback refresh, VoidCallback more) {
+          if (!busy && error) retries.add(refresh);
+          if (items.isNotEmpty) return HomeGallery(title, items, more: more);
+          if (busy) return _panelNotice(title, HomeMessage(l.commonLoading));
+          return null;
+        }
+
+        final trending = group(
+            l.homeBoardTrending,
+            works,
+            art.isLoading('load_artworks') || feed.artFeedLoading,
+            feed.artFeedError != null || art.artworksReadFailed,
+            _refreshTrendingArtFeed,
+            () => _handleQuickAction('community'));
+        final top = group(
+            l.homeBoardTop,
+            artists,
+            _topArtistsLoading,
+            _topArtistsFetchFailed,
+            _refreshTopCreators,
+            () => _handleQuickAction('community'));
+        final platform = _platform(context, retries);
+        final shared = retries.length > 1;
+        Widget? resultWithFailure(
+            String title, Widget? content, VoidCallback refresh) {
+          if (quiet || shared || !retries.contains(refresh)) return content;
+          if (content == null) {
+            return _panelNotice(
+                title, HomeMessage(l.commonDidNotLoad, retry: refresh));
+          }
+          return HomeReadResults(
+            content: content,
+            failed: true,
+            retry: refresh,
+          );
         }
 
         return HomePanels(
-            art: group(
-                l.homeBoardTrending,
-                works,
-                art.isLoading('load_artworks') || feed.artFeedLoading,
-                feed.artFeedError != null,
-                _refreshTrendingArtFeed,
-                () => _handleQuickAction('community')),
-            artists: group(
-                l.homeBoardTop,
-                artists,
-                _topArtistsLoading,
-                _topArtistsFetchFailed,
-                _refreshTopCreators,
-                () => _handleQuickAction('community')),
-            platform: _platform(context),
-            activity: activity);
+            initialReadsComplete: firstReadsComplete,
+            art: resultWithFailure(
+                l.homeBoardTrending, trending, _refreshTrendingArtFeed),
+            artists:
+                resultWithFailure(l.homeBoardTop, top, _refreshTopCreators),
+            platform: resultWithFailure(
+                l.homeBoardPlatform, platform, _refreshPlatformStats),
+            activity: activity,
+            failed: shared && !quiet
+                ? HomeMessage(l.commonDidNotLoad, retry: () {
+                    for (final retry in retries) {
+                      retry();
+                    }
+                  })
+                : null);
       });
+
+  Widget _panelNotice(String title, HomeMessage message) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [HomeHeading(title), message]);
+
   HomeEntry _artist(Map<String, dynamic> row, AppLocalizations l) {
     final identity = desktopArtistIdentity(row,
         fallbackLabel: l.desktopHomeCreatorFallbackName);
@@ -466,7 +614,8 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
         detail: count == null ? null : l.homeBoardWorks(count));
   }
 
-  Widget _platform(BuildContext context) {
+  /// Null when there is nothing to show; a failed read joins [retries].
+  Widget? _platform(BuildContext context, List<VoidCallback> retries) {
     final l10n = AppLocalizations.of(context)!;
 
     final statsProvider = context.watch<StatsProvider>();
@@ -497,6 +646,14 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
     );
 
     final counts = snapshot?.counters;
+    if (statsError != null) retries.add(_refreshPlatformStats);
+    if (counts == null || counts.isEmpty) {
+      if (isRefreshing) {
+        return _panelNotice(
+            l10n.homeBoardPlatform, HomeMessage(l10n.commonLoading));
+      }
+      return null;
+    }
     final format = NumberFormat.decimalPattern(l10n.localeName);
     final labels = [
       l10n.homeBoardArtworks,
@@ -506,24 +663,15 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       HomeHeading(l10n.homeBoardPlatform),
-      if (counts == null)
-        HomeMessage(
-            isRefreshing
-                ? l10n.commonLoading
-                : statsError == null
-                    ? l10n.commonNotAvailable
-                    : l10n.commonSomethingWentWrong,
-            retry: isRefreshing ? null : _refreshPlatformStats)
-      else
-        HomeNumbers([
-          for (final (i, k) in metrics.indexed)
-            HomeNumber(
-                counts[k] == null
-                    ? l10n.commonNotAvailableShort
-                    : format.format(counts[k]),
-                labels[i],
-                press: () => _handleQuickAction('community'))
-        ], platform: true)
+      HomeNumbers([
+        for (final (i, k) in metrics.indexed)
+          HomeNumber(
+              counts[k] == null
+                  ? l10n.commonNotAvailableShort
+                  : format.format(counts[k]),
+              labels[i],
+              press: () => _handleQuickAction('community'))
+      ], platform: true)
     ]);
   }
 
@@ -545,7 +693,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
         title: art.title,
         // The artwork's recorded author; the uploader is not the artist.
         subtitle: art.recordedArtist ?? unknownArtist,
-        likes: art.likesCount,
+        likes: art.reportedLikesCount,
         hasAR: art.arEnabled,
         score: _trendingScore(art),
         creatorWallet: wallet.isEmpty ? null : wallet,
@@ -596,16 +744,8 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
     return entries.take(5).toList();
   }
 
-  double _trendingScore(Artwork artwork) {
-    final recencyDays =
-        DateTime.now().difference(artwork.createdAt).inDays.clamp(0, 30);
-    final recencyBoost = 1 + (30 - recencyDays) / 30;
-    return (artwork.likesCount * 2 +
-            artwork.viewsCount +
-            artwork.discoveryCount * 1.5 +
-            (artwork.averageRating ?? 0) * 10) *
-        recencyBoost;
-  }
+  double _trendingScore(Artwork artwork) =>
+      desktopArtworkTrendingScore(artwork, now: DateTime.now());
 
   double _communityEngagementScore(CommunityPost post) {
     final recencyDays =
@@ -651,7 +791,7 @@ ProfileIdentityData desktopArtistIdentity(Map<String, dynamic> profile,
     userId: id,
     walletSeed: '',
     username: username,
-    handle: username?.isNotEmpty == true ? '@$username' : null,
+    handle: ProfileHandle.normalize(username),
     avatarUrl: avatar.isEmpty || AvatarMedia.generated(profile) ? null : avatar,
     isArtist: true,
     isVerified: profile['isVerified'] == true,
@@ -663,7 +803,7 @@ class _TrendingArtEntry {
   final String? artworkId;
   final String title;
   final String? subtitle;
-  final int likes;
+  final int? likes;
   final bool hasAR;
   final double score;
   final String? creatorWallet;

@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
 
 import '../../../features/map/detail/marker_info_detail_presentation.dart';
+import '../../../features/map/shared/map_marker_overlay_presentation.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/artwork.dart';
-import '../../../utils/app_color_utils.dart';
 import '../../../utils/design_tokens.dart';
+import '../../../utils/kubus_color_roles.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/media_url_resolver.dart';
 import '../../common/kubus_cached_image.dart';
+import '../../common/kubus_icon.dart';
 import '../../common/kubus_offset_block.dart';
 import '../../common/kubus_pressable.dart';
-import '../../common/kubus_reading_surface.dart';
 import '../../common/marker_attribution_section.dart';
-import '../../detail/detail_shell_components.dart' hide DetailHeader;
+import '../map_record_drawing.dart';
+import '../../common/kubus_stock_icon.dart';
 
 /// One secondary action on the generic marker-detail surface.
 @immutable
@@ -25,9 +27,17 @@ class MarkerInfoDetailAction {
     this.isActive = false,
     this.activeColor,
     this.semanticsLabel,
+    this.glyph,
+    this.isToggle = false,
   });
 
+  /// Whether pressing it switches something on or off ([isActive] says which).
+  final bool isToggle;
+
   final IconData icon;
+
+  /// The family drawing, used instead of [icon] where the set has one.
+  final KubusGlyph? glyph;
   final String label;
   final VoidCallback onTap;
   final String? tooltip;
@@ -49,38 +59,33 @@ class MarkerInfoDetailSections extends StatelessWidget {
     required this.actions,
     this.artwork,
     this.padding = const EdgeInsets.all(KubusSpacing.lg),
-    this.familyStyle = false,
+    this.kindColor,
   });
+
+  /// The category colour of the 13 px square beside the kind, family style.
+  final Color? kindColor;
 
   final MarkerInfoDetail detail;
   final List<MarkerInfoDetailAction> actions;
   final Artwork? artwork;
   final EdgeInsetsGeometry padding;
-  final bool familyStyle;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final familyColors = KubusFamilyColors.of(context);
     final familyType = KubusFamilyType.of(context);
     final marker = detail.marker;
 
-    final metaItems = <DetailMetaItem>[
-      if ((detail.dateRangeLabel ?? '').isNotEmpty)
-        DetailMetaItem(icon: Icons.schedule, label: detail.dateRangeLabel!),
-      if ((detail.locationLabel ?? '').isNotEmpty)
-        DetailMetaItem(
-          icon: Icons.place_outlined,
-          label: detail.locationLabel!,
-        ),
-      if ((detail.categoryLabel ?? '').isNotEmpty)
-        DetailMetaItem(
-          icon: Icons.category_outlined,
-          label: detail.categoryLabel!,
-        ),
-      if ((detail.distanceLabel ?? '').isNotEmpty)
-        DetailMetaItem(icon: Icons.near_me, label: detail.distanceLabel!),
+    // An unknown value is no fact (R59/10).
+    final facts = <(KubusGlyph, String)>[
+      for (final (glyph, value) in [
+        (KubusGlyph.time, detail.dateRangeLabel),
+        (KubusGlyph.map, detail.locationLabel),
+        (KubusGlyph.tag, detail.categoryLabel),
+        (KubusGlyph.locate, detail.distanceLabel),
+      ])
+        if ((value ?? '').isNotEmpty) (glyph, value!),
     ];
 
     return Padding(
@@ -88,99 +93,70 @@ class MarkerInfoDetailSections extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (familyStyle) ...[
-            Text(detail.kicker, style: familyType.smallStrong),
-            const SizedBox(height: KubusSpace.s8),
-            Text(detail.title, style: familyType.heading),
-            if ((detail.subjectTypeLabel ?? '').isNotEmpty) ...[
+          Column(
+            key: const ValueKey<String>('marker_info_detail_identity'),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                if (kindColor != null) ...[
+                  ColoredBox(
+                      color: kindColor!,
+                      child: const SizedBox.square(dimension: 13)),
+                  const SizedBox(width: KubusSpace.s8),
+                ],
+                Expanded(
+                    child: Text(detail.kicker, style: familyType.smallStrong)),
+              ]),
               const SizedBox(height: KubusSpace.s8),
-              Text(detail.subjectTypeLabel!, style: familyType.body),
+              Text(detail.title, style: familyType.heading),
+              if ((detail.subjectTypeLabel ?? '').isNotEmpty) ...[
+                const SizedBox(height: KubusSpace.s8),
+                Text(detail.subjectTypeLabel!, style: familyType.body),
+              ],
             ],
-          ] else ...[
-            DetailIdentityBlock(
-              key: const ValueKey<String>('marker_info_detail_identity'),
-              title: detail.title,
-              kicker: detail.kicker,
-              subtitle: detail.subjectTypeLabel,
+          ),
+          if (actions.isNotEmpty) ...[
+            const SizedBox(height: KubusSpace.s21),
+            Wrap(
+              spacing: KubusSpace.s8,
+              runSpacing: KubusSpace.s8,
+              children: [
+                for (final action in actions)
+                  MapPanelActionButton(action: action),
+              ],
             ),
           ],
           if (detail.linkedSubjectUnavailable) ...[
-            const SizedBox(height: KubusSpacing.md),
+            const SizedBox(height: KubusSpace.s21),
             _UnlinkedSubjectNotice(
               subjectTypeLabel: detail.subjectTypeLabel,
-              familyStyle: familyStyle,
             ),
           ],
-          if (metaItems.isNotEmpty) ...[
-            const SizedBox(height: KubusSpacing.md),
-            if (familyStyle)
-              for (final item in metaItems)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: KubusSpace.s8),
-                  child: Row(children: [
-                    Icon(item.icon, size: 18, color: familyColors.secondary),
-                    const SizedBox(width: KubusSpace.s8),
-                    Expanded(child: Text(item.label, style: familyType.small)),
-                  ]),
-                )
-            else
-              DetailMetadataBlock(compact: true, items: metaItems),
-          ],
-          const SizedBox(height: KubusSpacing.md),
-          familyStyle
-              ? Text(
-                  detail.hasDescription
-                      ? detail.description
-                      : l10n.markerInfoDetailNoDescription,
-                  style: familyType.body.copyWith(
-                    color: detail.hasDescription
-                        ? familyColors.ink
-                        : familyColors.secondary,
-                    height: 1.45,
-                  ),
-                )
-              : KubusReadingSurface(
-                  child: Text(
-                    detail.hasDescription
-                        ? detail.description
-                        : l10n.markerInfoDetailNoDescription,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: detail.hasDescription
-                              ? scheme.onSurface
-                              : scheme.onSurfaceVariant,
-                          height: 1.45,
-                        ),
-                  ),
-                ),
-          MarkerAttributionSection.fromMarkerAndArtwork(marker, artwork),
-          if (actions.isNotEmpty) ...[
-            const SizedBox(height: KubusSpacing.lg),
-            if (familyStyle)
-              Wrap(
-                spacing: KubusSpace.s8,
-                runSpacing: KubusSpace.s8,
-                children: [
-                  for (final action in actions)
-                    _FamilyMarkerAction(action: action),
-                ],
-              )
-            else
-              DetailSecondaryActionCluster(
-                maxVisible: 5,
-                actions: <DetailSecondaryAction>[
-                  for (final action in actions)
-                    DetailSecondaryAction(
-                      icon: action.icon,
-                      label: action.label,
-                      onTap: action.onTap,
-                      isActive: action.isActive,
-                      activeColor: action.activeColor,
-                      tooltip: action.tooltip ?? action.label,
-                      semanticsLabel: action.semanticsLabel,
-                    ),
-                ],
+          if (facts.isNotEmpty) ...[
+            const SizedBox(height: KubusSpace.s21),
+            for (final (glyph, label) in facts)
+              Padding(
+                padding: const EdgeInsets.only(bottom: KubusSpace.s8),
+                child: Row(children: [
+                  KubusIcon(glyph, size: 16, color: familyColors.secondary),
+                  const SizedBox(width: KubusSpace.s8),
+                  Expanded(child: Text(label, style: familyType.small)),
+                ]),
               ),
           ],
+          const SizedBox(height: KubusSpace.s21),
+          Text(
+            detail.hasDescription
+                ? detail.description
+                : l10n.markerInfoDetailNoDescription,
+            style: familyType.body.copyWith(
+              color: detail.hasDescription
+                  ? familyColors.ink
+                  : familyColors.secondary,
+              height: 1.45,
+            ),
+          ),
+          MarkerAttributionSection.fromMarkerAndArtwork(marker, artwork),
         ],
       ),
     );
@@ -188,62 +164,42 @@ class MarkerInfoDetailSections extends StatelessWidget {
 }
 
 class _UnlinkedSubjectNotice extends StatelessWidget {
-  const _UnlinkedSubjectNotice({
-    required this.subjectTypeLabel,
-    this.familyStyle = false,
-  });
+  const _UnlinkedSubjectNotice({required this.subjectTypeLabel});
 
   final String? subjectTypeLabel;
-  final bool familyStyle;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final familyColors = KubusFamilyColors.of(context);
     final label = (subjectTypeLabel ?? '').trim();
     final message = label.isEmpty
         ? l10n.markerInfoDetailUnlinkedNotice
         : l10n.markerInfoDetailUnlinkedTypedNotice(label.toLowerCase());
 
-    return Container(
+    // A 13 px square and words: a state, not a box.
+    return Row(
       key: const ValueKey<String>('marker_info_detail_unlinked_notice'),
-      padding: const EdgeInsets.all(KubusSpacing.sm + KubusSpacing.xxs),
-      decoration: familyStyle
-          ? BoxDecoration(
-              color: familyColors.ground,
-              border: KubusBorders.outline(familyColors.offset),
-            )
-          : BoxDecoration(
-              color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(KubusRadius.sm),
-              border: KubusBorders.hairline(context),
-            ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            Icons.info_outline,
-            size: 16,
-            color: scheme.onSurfaceVariant,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: ColoredBox(
+            color: KubusColorRoles.of(context).warningAction,
+            child: const SizedBox.square(dimension: KubusSpace.s13),
           ),
-          const SizedBox(width: KubusSpacing.sm),
-          Expanded(
-            child: Text(
-              message,
-              style: familyStyle
-                  ? KubusFamilyType.of(context).small.copyWith(
-                        color: familyColors.secondary,
-                        height: 1.35,
-                      )
-                  : Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                        height: 1.35,
-                      ),
-            ),
+        ),
+        const SizedBox(width: KubusSpace.s8),
+        Expanded(
+          child: Text(
+            message,
+            style: KubusFamilyType.of(context).small.copyWith(
+                  color: familyColors.secondary,
+                  height: 1.35,
+                ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -301,17 +257,11 @@ class MarkerInfoDetailPanel extends StatelessWidget {
                       ),
                     )
                   else
-                    ColoredBox(
-                      color: colors.offset,
-                      child: Center(
-                        child: Icon(
-                          AppColorUtils.markerSubjectIcon(
-                            detail.marker.type.name,
-                          ),
-                          color: accentColor,
-                          size: 40,
-                        ),
-                      ),
+                    MapRecordDrawing(
+                      type: detail.marker.type,
+                      exhibition: detail.linkedKind ==
+                          MapMarkerOverlayLinkedSubjectKind.exhibition,
+                      recordId: detail.marker.subjectId ?? detail.marker.id,
                     ),
                   Positioned(
                     top: KubusSpace.s8,
@@ -323,8 +273,9 @@ class MarkerInfoDetailPanel extends StatelessWidget {
                       child: ColoredBox(
                         color: colors.ground,
                         child: SizedBox.square(
-                          dimension: 44,
-                          child: Icon(Icons.close, color: closeAccentColor),
+                          dimension: 48,
+                          child: KubusStockIcon(Icons.close,
+                              color: closeAccentColor),
                         ),
                       ),
                     ),
@@ -337,7 +288,7 @@ class MarkerInfoDetailPanel extends StatelessWidget {
                     detail: detail,
                     actions: actions,
                     artwork: artwork,
-                    familyStyle: true,
+                    kindColor: accentColor,
                     padding: const EdgeInsets.all(KubusSpace.s21),
                   ),
                 ),
@@ -350,8 +301,10 @@ class MarkerInfoDetailPanel extends StatelessWidget {
   }
 }
 
-class _FamilyMarkerAction extends StatelessWidget {
-  const _FamilyMarkerAction({required this.action});
+/// One secondary action of a map panel: flat, square and 48 px. An action
+/// that is on is drawn in the active colour with its border.
+class MapPanelActionButton extends StatelessWidget {
+  const MapPanelActionButton({super.key, required this.action});
 
   final MarkerInfoDetailAction action;
 
@@ -359,39 +312,35 @@ class _FamilyMarkerAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
-    final activeColor = action.activeColor ?? colors.ink;
-    return Semantics(
-      button: true,
-      enabled: true,
+    final color = action.isActive ? colors.active : colors.ink;
+    return KubusPressable(
       label: action.semanticsLabel ?? action.tooltip ?? action.label,
-      child: Tooltip(
-        message: action.tooltip ?? action.label,
-        child: KubusPressable(
-          label: action.semanticsLabel ?? action.label,
-          onPressed: action.onTap,
-          child: Container(
-            constraints: const BoxConstraints(minWidth: 96, minHeight: 48),
-            padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s13),
-            decoration: BoxDecoration(
-              color: action.isActive ? activeColor : colors.ground,
-              border: KubusBorders.outline(
-                action.isActive ? activeColor : colors.offset,
-              ),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(action.icon,
-                  size: 18,
-                  color: action.isActive ? colors.ground : colors.ink),
-              const SizedBox(width: KubusSpace.s8),
-              Text(
-                action.label,
-                style: type.control.copyWith(
-                  color: action.isActive ? colors.ground : colors.ink,
-                ),
-              ),
-            ]),
-          ),
+      tooltip: action.tooltip ?? action.label,
+      selected: action.isToggle ? action.isActive : null,
+      onPressed: action.onTap,
+      child: Container(
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s13),
+        decoration: BoxDecoration(
+          border: KubusBorders.outline(
+              action.isActive ? colors.active : colors.offset),
         ),
+        child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (action.glyph != null)
+                KubusIcon(action.glyph!, size: 20, color: color)
+              else
+                KubusStockIcon(action.icon, size: 20, color: color),
+              if (action.label.isNotEmpty) ...[
+                const SizedBox(width: KubusSpace.s8),
+                Flexible(
+                  child: Text(action.label,
+                      style: type.control.copyWith(color: color)),
+                ),
+              ],
+            ]),
       ),
     );
   }

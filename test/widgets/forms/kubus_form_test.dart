@@ -1,3 +1,4 @@
+import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
@@ -32,16 +33,6 @@ Widget _app(
       ),
     ),
   );
-}
-
-class _RecordingSwitchAdaptation extends Adaptation<SwitchThemeData> {
-  int calls = 0;
-
-  @override
-  SwitchThemeData adapt(ThemeData theme, SwitchThemeData defaultValue) {
-    calls++;
-    return defaultValue;
-  }
 }
 
 void main() {
@@ -189,7 +180,7 @@ void main() {
       await tester.pump();
       expect(value, isTrue);
       expect(
-        tester.getSemantics(find.byType(Switch)),
+        tester.getSemantics(find.byType(KubusCheckSquare)),
         isSemantics(
           label: 'Private profile\nOnly followers see your activity.',
           hasToggledState: true,
@@ -199,30 +190,24 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('switch row is adaptive (platform-native on iOS)',
+    testWidgets('the switch row draws the family square, on every platform',
         (tester) async {
-      // Flutter consults Switch theme adaptations only for Switch.adaptive,
-      // which renders the Cupertino toggle on iOS/macOS.
-      final adaptation = _RecordingSwitchAdaptation();
       var value = false;
-      await tester.pumpWidget(_app(Builder(
-        builder: (context) => Theme(
-          data: Theme.of(context).copyWith(
-            adaptations: <Adaptation<Object>>[adaptation],
-          ),
-          child: StatefulBuilder(
-            builder: (context, set) => KubusFormSwitchRow(
-              title: 'Allow comments',
-              value: value,
-              onChanged: (v) => set(() => value = v),
-            ),
-          ),
+      await tester.pumpWidget(_app(StatefulBuilder(
+        builder: (context, set) => KubusFormSwitchRow(
+          title: 'Allow comments',
+          value: value,
+          onChanged: (v) => set(() => value = v),
         ),
       )));
-      expect(adaptation.calls, greaterThan(0));
-      await tester.tap(find.text('Allow comments'));
+      expect(find.byType(Switch), findsNothing);
+      expect(tester.getSize(find.byType(KubusCheckSquare)), const Size(24, 24));
+      await tester.tap(find.byType(KubusCheckSquare));
       await tester.pump();
       expect(value, isTrue);
+      expect(
+          tester.widget<KubusCheckSquare>(find.byType(KubusCheckSquare)).value,
+          isTrue);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('disabled switch row ignores taps', (tester) async {
@@ -233,7 +218,11 @@ void main() {
       )));
       await tester.tap(find.text('Share last visited place'));
       await tester.pump();
-      expect(tester.widget<Switch>(find.byType(Switch)).onChanged, isNull);
+      expect(
+          tester
+              .widget<KubusCheckSquare>(find.byType(KubusCheckSquare))
+              .enabled,
+          isFalse);
     });
 
     testWidgets('checkbox and radio rows select by row', (tester) async {

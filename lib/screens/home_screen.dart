@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:latlong2/latlong.dart';
 import '../widgets/home/home_labs.dart';
 import '../providers/artwork_provider.dart';
+import '../providers/home_following_provider.dart';
 import '../providers/walking_navigation_provider.dart';
 import '../features/map/session/kubus_map_session_memory.dart';
 import '../utils/artwork_media_resolver.dart';
@@ -58,9 +59,11 @@ import '../widgets/common/programme_cover_fallback.dart';
 import '../widgets/home/home_flow.dart';
 import '../widgets/home/home_stories.dart';
 import '../widgets/home/home_nearby_demand.dart';
+import '../utils/kubus_failure.dart';
 import '../services/profile_package_mutation_tracker.dart';
 import 'home_metrics.dart';
 import '../widgets/home/home_panels.dart';
+import '../widgets/home/desktop_home_opening.dart';
 import 'web3/dao/governance_hub.dart';
 import 'web3/artist/artist_studio.dart';
 import 'web3/institution/institution_hub.dart';
@@ -68,9 +71,17 @@ import 'web3/marketplace/marketplace.dart';
 import '../models/event.dart';
 export '../widgets/home/home_activity.dart' show ActivityScreen;
 
+typedef HomeStoriesBuilder = HomeStories Function({
+  required bool signedIn,
+  required String wallet,
+});
+
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.desktop});
+  const HomeScreen({super.key, this.desktop, this.homeStoriesBuilder});
   final HomeDesktopActions? desktop;
+
+  @visibleForTesting
+  final HomeStoriesBuilder? homeStoriesBuilder;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -84,14 +95,33 @@ class HomeDesktopActions {
       required this.onNotifications,
       required this.onRefresh,
       required this.onRail,
-      required this.onSearch});
-  final Widget Function(Widget activity) panels;
+      required this.onSearch,
+      this.leadCandidates = const <HomeDesktopLead>[],
+      this.leadLoading = false,
+      this.leadFailed = false,
+      this.onRetryLead});
+
+  /// With [quiet], Home has already said that nothing loaded.
+  final Widget Function(Widget? activity, bool quiet) panels;
   final ValueChanged<HomeActivityCardAction> onMetric;
   final VoidCallback onActivity, onNotifications;
   final VoidCallback onRefresh;
   final Future<void> Function(HomeRailItem) onRail;
   final ValueChanged<KubusSearchResult> onSearch;
+  final List<HomeDesktopLead> leadCandidates;
+  final bool leadLoading;
+  final bool leadFailed;
+  final VoidCallback? onRetryLead;
 }
+
+/// Where the Near read stands; [none] while there is no place to read around,
+/// [partial] when it failed but works already stand there.
+enum _NearRead { pending, ok, failed, partial, none }
+
+/// No answer came from the server at all.
+bool _unreached(Object? error) =>
+    classifyKubusFailure(error) == KubusFailureKind.offline ||
+    '$error'.contains('ClientException');
 
 @immutable
 class HomeNearbyScope {
@@ -118,8 +148,13 @@ HomeNearbyScope resolveHomeNearbyScope({
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final HomeSectionFocusController _sectionFocusController =
+      HomeSectionFocusController();
+  final FocusNode _programmeHeadingFocusNode =
+      FocusNode(debugLabel: 'Home programme heading', skipTraversal: true);
   String _lastHomeActivityWallet = '';
   HomeStories? _stories;
+  bool _programmeHasNoEvents = false;
   String? _identity;
   String? _locale;
   bool searching = false;
@@ -135,6 +170,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     ProfilePackageMutationTracker.followingRevision
         .removeListener(_refreshFollow);
+    _programmeHeadingFocusNode.dispose();
     super.dispose();
   }
 
@@ -149,7 +185,15 @@ class _HomeScreenState extends State<HomeScreen> {
     final identity = '$accountId:${profile.isSignedIn}:$wallet';
     if (identity != _identity) {
       _identity = identity;
-      _stories = HomeStories(signedIn: profile.isSignedIn, wallet: wallet);
+      _nearRead = _NearRead.pending;
+      _nearError = null;
+      _stories = widget.homeStoriesBuilder?.call(
+            signedIn: profile.isSignedIn,
+            wallet: wallet,
+          ) ??
+          HomeStories(signedIn: profile.isSignedIn, wallet: wallet);
+      _programmeHasNoEvents = false;
+      _observeProgrammeAvailability(_stories!);
       _lastHomeActivityWallet = wallet;
       if (wallet.isNotEmpty) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -173,8 +217,16 @@ class _HomeScreenState extends State<HomeScreen> {
     final wallet = profile.isSignedIn
         ? profile.currentUser?.walletAddress.trim() ?? ''
         : '';
-    setState(() =>
-        _stories = HomeStories(signedIn: profile.isSignedIn, wallet: wallet));
+    final stories = widget.homeStoriesBuilder?.call(
+          signedIn: profile.isSignedIn,
+          wallet: wallet,
+        ) ??
+        HomeStories(signedIn: profile.isSignedIn, wallet: wallet);
+    setState(() {
+      _stories = stories;
+      _programmeHasNoEvents = false;
+    });
+    _observeProgrammeAvailability(stories);
     _lastHomeActivityWallet = wallet;
   }
 
@@ -187,9 +239,62 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _retryStoryPart(VoidCallback retry) => setState(retry);
 
+  void _observeProgrammeAvailability(HomeStories stories) {
+    unawaited(
+      stories.events.then<void>(
+        (page) {
+          if (!mounted || !identical(_stories, stories)) return;
+          final empty = page.rows.isEmpty;
+          if (_programmeHasNoEvents != empty) {
+            setState(() => _programmeHasNoEvents = empty);
+          }
+        },
+        onError: (Object _, StackTrace __) {},
+      ),
+    );
+  }
+
+  void _retryProgrammeEvents() {
+    final stories = _stories;
+    if (stories == null) return;
+    stories.retryEvents();
+    setState(() => _programmeHasNoEvents = false);
+    _observeProgrammeAvailability(stories);
+  }
+
+  _NearRead _nearRead = _NearRead.pending;
+  Object? _nearError;
+  Future<Object?>? _eventsSeen;
+  Object? _eventsError;
+
+  /// The events read is one future; its failure is part of what Home says once.
+  void _watchEvents(Future<Object?> events) {
+    if (identical(events, _eventsSeen)) return;
+    _eventsSeen = events;
+    _eventsError = null;
+    events.then<void>((_) {}, onError: (Object error, StackTrace _) {
+      if (mounted && identical(events, _eventsSeen)) {
+        setState(() => _eventsError = error);
+      }
+    });
+  }
+
+  void _readNear(_NearRead read, Object? error) {
+    if (!mounted || (read == _nearRead && error == _nearError)) return;
+    setState(() {
+      _nearRead = read;
+      _nearError = error;
+    });
+  }
+
   void _refresh() {
+    _nearRead = _NearRead.pending;
+    _nearError = null;
     _nearRefresh++;
     _refreshStories();
+    if (context.read<ProfileProvider>().isSignedIn) {
+      unawaited(context.read<HomeFollowingProvider?>()?.refresh());
+    }
     _loadStats(force: true);
     context
         .read<PromotionProvider>()
@@ -245,10 +350,96 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _action(String key) => HomeQuickActionExecutor.execute(context, key,
-      source: widget.desktop == null
-          ? HomeQuickActionSurface.mobileHome
-          : HomeQuickActionSurface.desktopHome);
+  void _retryFailedStats() {
+    final walletAddress = _lastHomeActivityWallet;
+    if (walletAddress.isEmpty) return;
+    final statsProvider = context.read<StatsProvider>();
+    final exhibitionsProvider = context.read<ExhibitionsProvider>();
+    final nowUtc = DateTime.now().toUtc();
+    final from = homeActivityProgramViewsFromUtc().toIso8601String();
+    final to = homeActivityProgramViewsToUtc(nowUtc).toIso8601String();
+    final failed = <HomeMetricReadSource>{
+      if (statsProvider.snapshotError(
+            entityType: 'user',
+            entityId: walletAddress,
+            metrics: homeActivityPublicSnapshotMetrics,
+            scope: 'public',
+          ) !=
+          null)
+        HomeMetricReadSource.publicSnapshot,
+      if (statsProvider.snapshotError(
+            entityType: 'user',
+            entityId: walletAddress,
+            metrics: homeActivityPrivateSnapshotMetrics,
+            scope: 'private',
+          ) !=
+          null)
+        HomeMetricReadSource.privateSnapshot,
+      if (statsProvider.seriesError(
+            entityType: 'user',
+            entityId: walletAddress,
+            metric: 'viewsReceived',
+            bucket: 'month',
+            timeframe: 'all',
+            from: from,
+            to: to,
+            groupBy: 'targetType',
+            scope: 'private',
+          ) !=
+          null)
+        HomeMetricReadSource.programViews,
+      if (exhibitionsProvider.myExhibitionsError != null)
+        HomeMetricReadSource.exhibitions,
+    };
+    retryFailedHomeMetricReads(
+      failed: failed,
+      refreshPublicSnapshot: () => unawaited(statsProvider.ensureSnapshot(
+        entityType: 'user',
+        entityId: walletAddress,
+        metrics: homeActivityPublicSnapshotMetrics,
+        scope: 'public',
+        forceRefresh: true,
+      )),
+      refreshPrivateSnapshot: () => unawaited(statsProvider.ensureSnapshot(
+        entityType: 'user',
+        entityId: walletAddress,
+        metrics: homeActivityPrivateSnapshotMetrics,
+        scope: 'private',
+        forceRefresh: true,
+      )),
+      refreshProgramViews: () => unawaited(statsProvider.ensureSeries(
+        entityType: 'user',
+        entityId: walletAddress,
+        metric: 'viewsReceived',
+        bucket: 'month',
+        timeframe: 'all',
+        from: from,
+        to: to,
+        groupBy: 'targetType',
+        scope: 'private',
+        forceRefresh: true,
+      )),
+      refreshExhibitions: () => unawaited(exhibitionsProvider.loadExhibitions(
+        refresh: true,
+        mine: true,
+        limit: 50,
+      )),
+    );
+  }
+
+  void _action(String key) {
+    unawaited(
+      HomeQuickActionExecutor.execute(
+        context,
+        key,
+        source: widget.desktop == null
+            ? HomeQuickActionSurface.mobileHome
+            : HomeQuickActionSurface.desktopHome,
+        focusHomeSection: _sectionFocusController.focus,
+      ),
+    );
+  }
+
   void _push(Widget screen, {String? title}) {
     final shell = DesktopShellScope.of(context);
     if (shell != null) {
@@ -285,17 +476,23 @@ class _HomeScreenState extends State<HomeScreen> {
     final l = AppLocalizations.of(context)!;
     final profile = context.watch<ProfileProvider>();
     final user = profile.currentUser;
-    final web = context.watch<Web3Provider>();
+    final web = AppConfig.web3Enabled ? context.watch<Web3Provider?>() : null;
     final wallet = profile.isSignedIn &&
-            user?.walletAddress.trim() == web.walletAddress.trim()
-        ? web.walletAddress.trim()
+            user?.walletAddress.trim() == web?.walletAddress.trim()
+        ? web?.walletAddress.trim() ?? ''
         : '';
     final desktop = widget.desktop;
     final stories = _stories!;
+    Future<void> loadMore(Future<void> Function() load) async {
+      await load();
+      if (mounted && identical(_stories, stories)) setState(() {});
+    }
+
     final role = [
       if (user?.isArtist == true) l.homeBoardStudio,
       if (user?.isInstitution == true) l.commonInstitution
     ].join(', ');
+    final unread = context.watch<NotificationProvider>().unreadCount;
     final header = HomeHeader(
         name: user == null
             ? l.homeGuestHeaderTitle
@@ -304,7 +501,7 @@ class _HomeScreenState extends State<HomeScreen> {
         greeting: user == null ? '' : _getGreeting(l),
         role: role.isEmpty ? null : role,
         photo: user == null
-            ? const HomePhoto(null)
+            ? null
             : HomeIdentityPortrait(
                 subjectId: user.accountId ?? user.id,
                 displayName: user.displayName,
@@ -312,7 +509,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 isArtist: user.isArtist,
                 isInstitution: user.isInstitution,
               ),
-        unread: context.watch<NotificationProvider>().unreadCount,
+        unread: unread,
         account: () => _action('profile'),
         search: () => setState(() => searching = true),
         notifications:
@@ -351,6 +548,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   )
                 : HomePhoto(item.imageUrl,
                     recordId: item.id,
+                    artwork: item.entityType == PromotionEntityType.artwork,
                     programme: switch (item.entityType) {
                       PromotionEntityType.event => ProgrammeCoverKind.event,
                       PromotionEntityType.exhibition =>
@@ -366,6 +564,19 @@ class _HomeScreenState extends State<HomeScreen> {
                 : author?.label ?? item.subtitle));
       }
     }
+    _watchEvents(stories.events);
+    final railsFailed = !rails.featuredLoading && rails.error != null;
+    // R61.5: with every read failed, Home says it once.
+    final allFailed = railsFailed &&
+        _eventsError != null &&
+        const {_NearRead.failed, _NearRead.partial, _NearRead.none}
+            .contains(_nearRead);
+    final offline =
+        allFailed && [_eventsError, rails.error, _nearError].any(_unreached);
+    final hasLately = context.select<RecentActivityProvider, bool>((p) =>
+        p.activities.isNotEmpty ||
+        p.isLoading ||
+        (p.error != null && !allFailed));
     final recent =
         context.watch<NavigationProvider>().getQuickActionScreens(maxItems: 12);
     final keys = recent.isEmpty
@@ -373,7 +584,12 @@ class _HomeScreenState extends State<HomeScreen> {
         : recent.map((e) => e.key);
     final shortcuts = <HomeSection>[];
     for (final key in keys.toSet().where(HomeQuickActionRegistry.contains)) {
-      final label = HomeQuickActionRegistry.of(key).labelKey.resolve(l);
+      if (key == 'events' && _programmeHasNoEvents) continue;
+      final labelKey = HomeQuickActionRegistry.of(key).labelKey;
+      // Home writes it as a sentence; the navigation keeps its own name.
+      final label = labelKey == NavigationScreenLabelKey.exploreMap
+          ? l.homeIntroExploreMapAction
+          : labelKey.resolve(l);
       shortcuts.add((
         id: key,
         label: label,
@@ -382,7 +598,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ));
     }
     final unlocked = !AppConfig.allowsDestination('wallet') ||
-        (wallet.isNotEmpty && web.hasWalletIdentity);
+        (wallet.isNotEmpty && web?.hasWalletIdentity == true);
     void requireWallet() => _showWalletOnboarding(context);
     final stair = homeStair(l,
         studio: user?.isArtist == true
@@ -391,98 +607,217 @@ class _HomeScreenState extends State<HomeScreen> {
         institution: user?.isInstitution == true
             ? (unlocked ? () => _push(const InstitutionHub()) : requireWallet)
             : null,
-        node: AppConfig.isFeatureEnabled('availabilityNodes')
+        // A guest gets no cubes; Node stays in the places menu.
+        node: user != null && AppConfig.isFeatureEnabled('availabilityNodes')
             ? () => _push(const KubusNodeScreen())
             : null);
-    final activity = HomeActivity(
-        more: desktop?.onActivity ?? () => _push(const ActivityScreen()));
+    // The desktop opening carries the first two cubes; the programme below it
+    // carries only the rest, so no way in is drawn twice. Where the opening has
+    // no room, the programme carries them all.
+    final openingStair = stair.take(2).toList(growable: false);
+    final besideOpening =
+        stair.skip(openingStair.length).toList(growable: false);
+    final opening = desktop == null
+        ? null
+        : DesktopHomeOpening(
+            key: ValueKey<String>(
+                'desktop-home-opening:${user?.accountId ?? 'guest'}'),
+            greeting: _getGreeting(l),
+            name: user == null
+                ? null
+                : resolveHomeHeaderDisplayName(
+                    user: user, fallbackLabel: l.homeDefaultDisplayName),
+            role: role.isEmpty ? null : role,
+            unread: unread,
+            actions: openingStair,
+            guest: user == null,
+            lead: selectHomeDesktopLead(desktop.leadCandidates),
+            leadLoading: desktop.leadLoading,
+            leadFailed: desktop.leadFailed,
+            retryLead: desktop.onRetryLead,
+            onAccount: user == null ? null : () => _action('profile'),
+            onSearch: () => setState(() => searching = true),
+            // The panels say a failed lead, the programme chapter the events,
+            // the first gallery the rails; with all out, Home says it once.
+            saidByPage: true,
+            week: HomeDesktopWeek(
+              events: stories.events,
+              rails: rails.homeRails,
+              railsLoading: rails.featuredLoading,
+              railsFailed: !rails.featuredLoading && rails.error != null,
+              onRetryEvents: _retryProgrammeEvents,
+              onRetryRails: () =>
+                  unawaited(rails.loadHomeRails(locale: _locale!, force: true)),
+              onOpenEvent: _event,
+              onOpenRail: _openRail,
+            ),
+          );
+    final activity = hasLately
+        ? HomeActivity(
+            quiet: allFailed,
+            more: desktop?.onActivity ?? () => _push(const ActivityScreen()))
+        : null;
     final metrics = HomeMetrics(
         key: ValueKey<String>('home-metrics:${user?.accountId ?? ''}:$wallet'),
-        retry: () => _loadStats(force: true),
+        retry: _retryFailedStats,
+        quiet: allFailed,
         desktopAction: desktop?.onMetric);
     final walletLine = AppConfig.allowsDestination('wallet') &&
+            web != null &&
             web.hasWalletIdentity &&
             wallet.isNotEmpty
         ? HomeWallet(web.formatAddress(wallet, startChars: 4),
             web.currentNetwork.toUpperCase(), () => _copyWalletAddress(wallet))
         : null;
     final labs = HomeLabs(
-        connected: wallet.isNotEmpty && web.hasWalletIdentity,
+        connected: wallet.isNotEmpty && web?.hasWalletIdentity == true,
         onDao: () => _push(const GovernanceHub()),
         onMarketplace: () => _push(const Marketplace()),
         onLocked: requireWallet);
     final sections = <HomeSection>[];
     void section(String id, String label, Widget child) =>
         sections.add((id: id, label: label, child: child));
+    var railFailureShown = false;
+    void retryRails() =>
+        unawaited(rails.loadHomeRails(locale: _locale!, force: true));
+    Widget railResults(Widget content) {
+      if (railsFailed && !allFailed && !railFailureShown) {
+        railFailureShown = true;
+        return HomeReadResults(
+          content: content,
+          failed: true,
+          retry: retryRails,
+        );
+      }
+      return content;
+    }
+
     void gallery(PromotionEntityType kind, String title) {
       final list = groups[kind];
       if (list != null) {
-        section(kind.name, title, HomeReading(HomeGallery(title, list)));
+        section(kind.name, title,
+            HomeReading(railResults(HomeGallery(title, list))));
       }
     }
 
-    section(
-        'programme',
-        l.homeRailEventsTitle,
-        HomeProgrammeChapter(
-          stories,
-          stair,
-          () => _retryStoryPart(stories.retryEvents),
-          _event,
-          more: () => _action('map'),
-        ));
-    section(
-        'near',
-        l.homeBoardNear,
-        _HomeNearChapter(
-          key: ValueKey((_identity, _nearRefresh)),
-          onMap: () => _action('map'),
-        ));
+    HomeMessage notLoaded() =>
+        HomeMessage(offline ? l.commonOffline : l.commonDidNotLoad,
+            retry: _refresh);
+    final nearOut = allFailed && _nearRead == _NearRead.failed;
+    // The line stands under the first word that did not load.
+    final nearPart = allFailed && _nearRead == _NearRead.partial;
+    final nearSaysIt = (nearOut || nearPart) && user == null;
+    void nearby() {
+      if (nearSaysIt && nearOut) {
+        section(
+            'near',
+            l.homeBoardNear,
+            HomeChapter(l.homeBoardNear, notLoaded(),
+                link: HomeLink(l.homeBoardOnMap, () => _action('map'),
+                    icon: KubusGlyph.map)));
+      } else if (!nearOut) {
+        section(
+            'near',
+            l.homeBoardNear,
+            _HomeNearChapter(
+              key: ValueKey((_identity, _nearRefresh)),
+              guest: user == null,
+              quiet: allFailed,
+              notice: nearSaysIt ? notLoaded() : null,
+              onMap: () => _action('map'),
+              onRead: _readNear,
+            ));
+      }
+    }
+
+    // A guest reads what is near first, then what happens today.
+    if (user == null) nearby();
+    if (!allFailed) {
+      section(
+          'programme',
+          l.homeRailEventsTitle,
+          HomePageDemand(
+            onNearEnd: () => loadMore(stories.loadMoreEvents),
+            child: Builder(
+              builder: (context) => HomeProgrammeChapter(
+                stories,
+                HomeOpeningShown.of(context) ? besideOpening : stair,
+                _retryProgrammeEvents,
+                _event,
+                more: () => _action('map'),
+                headingFocusNode: _programmeHeadingFocusNode,
+              ),
+            ),
+          ));
+    } else if (!nearSaysIt) {
+      section(
+          'programme',
+          l.homeRailEventsTitle,
+          Builder(
+              builder: (context) => HomeChapter(
+                  l.homeRailEventsTitle, notLoaded(),
+                  falls: true,
+                  stair:
+                      HomeOpeningShown.of(context) ? besideOpening : stair)));
+    }
+    if (user != null) nearby();
     section(
         'follow',
         l.homeBoardFollow,
-        HomeFollow(
-          stories,
-          () => _action('community'),
-          () => _retryStoryPart(stories.retryPeople),
+        HomePageDemand(
+          onNearEnd: () => loadMore(stories.loadMorePeople),
+          child: HomeFollow(
+            stories,
+            () => _action('community'),
+            () => _retryStoryPart(stories.retryPeople),
+            quiet: allFailed,
+          ),
         ));
     if (desktop != null) {
-      section(
-          'panels', l.homeBoardTrending, HomeReading(desktop.panels(activity)));
+      section('panels', l.homeBoardTrending,
+          HomeReading(desktop.panels(activity, allFailed)));
     }
+    final feed = HomePageDemand(
+      onNearEnd: () => loadMore(stories.loadMorePosts),
+      child: HomeFeed(
+        stories,
+        () => _action('community'),
+        () => _retryStoryPart(stories.retryPosts),
+        quiet: allFailed,
+      ),
+    );
     section(
         'you',
         l.commonYou,
         HomeChapter(
             l.commonYou,
-            HomeTabs(
-                stats: desktop != null
-                    ? metrics
-                    : PhoneHomeSummary(
-                        wallet: walletLine,
-                        activity: activity,
-                        metrics: metrics),
-                feed: HomeFeed(
-                  stories,
-                  () => _action('community'),
-                  () => _retryStoryPart(stories.retryPosts),
-                ),
-                community: () => _action('community')),
+            // A guest has no numbers and so no tabs: one sentence, then the
+            // feed.
+            !profile.isSignedIn
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: KubusSpace.s34,
+                    children: [metrics, feed])
+                : HomeTabs(
+                    stats: desktop != null
+                        ? metrics
+                        : PhoneHomeSummary(
+                            wallet: walletLine,
+                            activity: activity,
+                            metrics: metrics),
+                    feed: feed),
             falls: true,
             centered: true));
-    if (groups.isEmpty) {
+    // Nothing ranked yet shows nothing.
+    if (!allFailed &&
+        groups.isEmpty &&
+        (rails.featuredLoading || railsFailed)) {
       section(
           'status',
           l.homeRailArtworksTitle,
           HomeReading(HomeMessage(
-              rails.featuredLoading
-                  ? l.commonLoading
-                  : rails.error != null
-                      ? l.homeRailsUnavailableDescription
-                      : l.homeRailsWarmingDescription,
-              retry: rails.error == null
-                  ? null
-                  : () => rails.loadHomeRails(locale: _locale!, force: true))));
+              rails.featuredLoading ? l.commonLoading : l.commonDidNotLoad,
+              retry: rails.error == null ? null : retryRails)));
     }
     if (desktop == null) {
       gallery(PromotionEntityType.profile, l.homeRailArtistsTitle);
@@ -498,7 +833,11 @@ class _HomeScreenState extends State<HomeScreen> {
       ]) {
         final items = groups[kind];
         if (items != null && items.isNotEmpty) {
-          section(kind.name, title, HomeGallery(title, items, compact: true));
+          section(
+              kind.name,
+              title,
+              HomeReading(
+                  railResults(HomeGallery(title, items, compact: true))));
         }
       }
     }
@@ -534,41 +873,61 @@ class _HomeScreenState extends State<HomeScreen> {
     if (shortcuts.isNotEmpty) {
       section('quick', actionTitle, const SizedBox.shrink());
     }
-    section('support', l.supportSectionTitle,
-        const HomeReading(SupportSectionCard()));
-    return Scaffold(
-        backgroundColor: KubusFamilyColors.of(context).ground,
-        body: Padding(
-            padding: EdgeInsets.only(
-                left: KubusGrid.of(context).isDesktop
-                    ? homeNoSpacing
-                    : KubusIslandScope.maybeOf(context)?.uprightInset ??
-                        homeNoSpacing),
-            child: Stack(children: [
-              Positioned.fill(
-                  child: HomeFlow(
-                      key: ValueKey(_identity),
-                      desktopRailInset: desktop == null
-                          ? null
-                          : KubusGrid.of(context).isDesktop
-                              ? KubusIslandScope.maybeOf(context)
-                                      ?.uprightInset ??
-                                  KubusIslandMetrics.uprightInset(
-                                      MediaQuery.sizeOf(context).width)
-                              : homeNoSpacing,
-                      refresh: _refresh,
-                      header: header,
-                      sections: sections,
-                      shortcuts: shortcuts,
-                      slot: 'quick',
-                      shortcutsTitle: actionTitle,
-                      owner: user?.accountId ?? 'guest')),
-              if (searching)
-                Positioned.fill(
-                    child: HomeSearch(
-                        close: () => setState(() => searching = false),
-                        select: _handleHomeSearchResultTap))
-            ])));
+    // Donation links are not part of a store build.
+    if (AppConfig.web3Enabled) {
+      section('support', l.supportSectionTitle,
+          const HomeReading(SupportSectionCard()));
+    }
+    // Home has its own semantics node: signing in under a covering route
+    // rebuilds it, and without the node the desktop flush hits a null node.
+    return Semantics(
+        container: true,
+        explicitChildNodes: true,
+        child: Scaffold(
+            backgroundColor: KubusFamilyColors.of(context).ground,
+            body: Padding(
+                padding: EdgeInsets.only(
+                    left: KubusGrid.of(context).isDesktop
+                        ? homeNoSpacing
+                        : KubusIslandScope.maybeOf(context)?.uprightInset ??
+                            homeNoSpacing),
+                child: Stack(children: [
+                  // Home under the open search is out of reach for the
+                  // keyboard and a screen reader.
+                  Positioned.fill(
+                      child: ExcludeFocus(
+                          excluding: searching,
+                          child: ExcludeSemantics(
+                              excluding: searching,
+                              child: HomeFlow(
+                                  key: ValueKey(_identity),
+                                  desktopRailInset: desktop == null
+                                      ? null
+                                      : KubusGrid.of(context).isDesktop
+                                          ? KubusIslandScope.maybeOf(context)
+                                                  ?.uprightInset ??
+                                              KubusIslandMetrics.uprightInset(
+                                                  MediaQuery.sizeOf(context)
+                                                      .width)
+                                          : homeNoSpacing,
+                                  refresh: _refresh,
+                                  header: header,
+                                  opening: opening,
+                                  sections: sections,
+                                  shortcuts: shortcuts,
+                                  sectionFocusController:
+                                      _sectionFocusController,
+                                  programmeHeadingFocusNode:
+                                      _programmeHeadingFocusNode,
+                                  slot: 'quick',
+                                  shortcutsTitle: actionTitle,
+                                  owner: user?.accountId ?? 'guest')))),
+                  if (searching)
+                    Positioned.fill(
+                        child: HomeSearch(
+                            close: () => setState(() => searching = false),
+                            select: _handleHomeSearchResultTap))
+                ]))));
   }
 
   Future<void> _copyWalletAddress(String walletAddress) async {
@@ -760,8 +1119,24 @@ class _HomeScreenState extends State<HomeScreen> {
 /// Keep permission, position and hydration updates local to this chapter.
 /// The parent keys it by account and manual refresh.
 class _HomeNearChapter extends StatefulWidget {
-  const _HomeNearChapter({super.key, required this.onMap});
+  const _HomeNearChapter(
+      {super.key,
+      required this.onMap,
+      required this.guest,
+      required this.quiet,
+      this.notice,
+      required this.onRead});
   final VoidCallback onMap;
+  final void Function(_NearRead, Object?) onRead;
+
+  /// Without a position a guest has one action: use my location.
+  final bool guest;
+
+  /// Home already says that nothing loaded; the works that did stay.
+  final bool quiet;
+
+  /// Home's one line for everything that did not load, under the works kept.
+  final Widget? notice;
 
   @override
   State<_HomeNearChapter> createState() => _HomeNearChapterState();
@@ -816,18 +1191,43 @@ class _HomeNearChapterState extends State<_HomeNearChapter> {
                 detail: nearbyScope.detailLabel(l, row.meters.round()),
                 photo: HomePhoto(
                     ArtworkMediaResolver.resolveCover(artwork: row.work),
-                    unavailableLabel: l.communityMediaImageUnavailable)))
+                    recordId: row.work.id,
+                    artwork: true)))
             .toList();
     if (active && origin != null && !_location.loading) {
       _nearby.ensure(origin, artworks!.fetchArtworksByIds, settled);
     }
+    final read = origin != null && _nearby.failed
+        ? (near.isEmpty ? _NearRead.failed : _NearRead.partial)
+        : near.isNotEmpty
+            ? _NearRead.ok
+            : _location.loading || _nearby.loading
+                ? _NearRead.pending
+                : origin == null
+                    ? _NearRead.none
+                    : _NearRead.ok;
+    final error = _nearby.failed && origin != null ? _nearby.error : null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onRead(read, error);
+    });
     return HomeChapter(
         l.homeBoardNear,
-        near.isNotEmpty
-            ? HomeNear(near)
-            : _nearby.failed && origin != null
-                ? HomeMessage(l.homeNearFailed,
-                    retry: () => setState(_nearby.clear))
+        widget.notice != null && near.isNotEmpty
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: KubusSpace.s21,
+                children: [HomeNear(near), widget.notice!])
+            : origin != null && (near.isNotEmpty || _nearby.failed)
+                ? HomeNearbyResults(
+                    items: near,
+                    failed:
+                        _nearby.failed && !(widget.quiet && near.isNotEmpty),
+                    retry: () => setState(() => _nearby.retry(
+                          origin,
+                          artworks!.fetchArtworksByIds,
+                          settled,
+                        )),
+                  )
                 : origin == null
                     ? _location.loading
                         ? HomeMessage(l.homeNearLocating)
@@ -838,17 +1238,19 @@ class _HomeNearChapterState extends State<_HomeNearChapter> {
                                       unawaited(_location.resolve(settled,
                                           prompt: true));
                                     }),
-                                ink: true))
+                                ink: !KubusGrid.of(context).isDesktop))
                     : _location.loading || _nearby.loading
                         ? HomeMessage(l.homeNearLoading)
                         : HomeMessage(l.homeNearEmpty,
                             action: HomeLink(l.homeBoardOnMap, widget.onMap,
-                                ink: true)),
-        link: origin != null &&
-                near.isEmpty &&
-                !_location.loading &&
-                !_nearby.loading &&
-                !_nearby.failed
+                                ink: !KubusGrid.of(context).isDesktop)),
+        link: (widget.guest && origin == null) ||
+                (origin != null && _nearby.failed) ||
+                (origin != null &&
+                    near.isEmpty &&
+                    !_location.loading &&
+                    !_nearby.loading &&
+                    !_nearby.failed)
             ? null
             : HomeLink(l.homeBoardOnMap, widget.onMap, icon: KubusGlyph.map));
   }

@@ -12,7 +12,9 @@
 // Exits non-zero on any failed check.
 import fs from 'node:fs';
 import path from 'node:path';
-import { chromium, firefox } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
+import { observeFirstFrame, waitForUsableFrame } from './lib/first_frame.mjs';
+import { installStableNetworkStubs } from './lib/stable_network.mjs';
 
 const WEB = (process.env.WEB_URL || 'http://127.0.0.1:8090').replace(/\/$/, '');
 const ARTWORK_PATH = process.env.ARTWORK_PATH || '';
@@ -67,6 +69,27 @@ const click = async (page, re, waitMs = 10000) => {
   await page.waitForTimeout(2500);
   return true;
 };
+const settingsVisible = () => [...document.querySelectorAll('flt-semantics')].some(node => {
+  const label = node.getAttribute('aria-label') || node.textContent || '';
+  const rect = node.getBoundingClientRect();
+  return /Jezik in videz|Poišči nastavitev|Language and appearance|Search settings/i.test(label)
+    && rect.width > 4 && rect.height > 4 && rect.bottom > 0 && rect.top < innerHeight
+    && rect.right > 0 && rect.left < innerWidth && getComputedStyle(node).visibility === 'visible';
+});
+const waitForSettings = page => page.waitForFunction(settingsVisible, undefined, { timeout: 10000 });
+
+async function cacheHits() {
+  const response = await fetch(WEB + '/__qa/bootstrap-revalidations');
+  if (!response.ok) throw Error('Missing local cache evidence');
+  return response.json();
+}
+
+async function assertCacheReuse(before) {
+  const after = await cacheHits();
+  if (!Number.isInteger(after) || after <= before) throw Error('WebKit did not reuse cached bootstrap bytes');
+  return after;
+}
+
 const settleTitle = async (page, expected, ms = 15000) => {
   const end = Date.now() + ms;
   while (Date.now() < end) { if ((await page.title()) === expected) return true; await page.waitForTimeout(400); }
@@ -74,7 +97,9 @@ const settleTitle = async (page, expected, ms = 15000) => {
 };
 
 for (const browserName of BROWSERS) {
-  const browser = await (browserName === 'firefox' ? firefox : chromium).launch();
+  const engine = { chromium, firefox, webkit }[browserName];
+  if (!engine) throw new Error('Unsupported browser ' + browserName);
+  const browser = await engine.launch();
   try {
     // 1. bare roots: served head vs hydrated head
     for (const p of ['/', '/en', '/sl']) {
@@ -86,34 +111,64 @@ for (const browserName of BROWSERS) {
       check(browserName, `${p}: Open Graph and Twitter titles match the title`, unescape(served.ogTitle) === unescape(served.title) && unescape(served.twitterTitle) === unescape(served.title), `${served.ogTitle} | ${served.twitterTitle}`);
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'en-US' });
       const page = await ctx.newPage();
+      await observeFirstFrame(page);
+      // Playwright routing disables the entire context's HTTP cache.
+      const warmReload = browserName === 'webkit' && p === '/';
+      const local = new URL(WEB).hostname === '127.0.0.1';
+      if (!warmReload && local) await installStableNetworkStubs(page);
       const errors = []; page.on('pageerror', (e) => errors.push(String((e && (e.stack || e.message)) || e).replace(/\s+/g, ' ').slice(0, 400)));
       const fontRequests = []; page.on('request', (r) => { if (/fonts\.(googleapis|gstatic)\.com/.test(r.url())) fontRequests.push(r.url()); });
       await page.goto(WEB + p, { waitUntil: 'load' });
       const early = await page.title();
       check(browserName, `${p}: title before Flutter initialization equals the served title`, early === unescape(served.title), early);
+      await waitForUsableFrame(page);
       await page.waitForTimeout(10000);
       await enableSemantics(page);
       const live = await liveHead(page);
       check(browserName, `${p}: title after Flutter initialization is unchanged (no generic fallback)`, live.title === unescape(served.title), live.title);
       check(browserName, `${p}: hydrated head keeps canonical, lang, Open Graph/Twitter titles and the approved image`, live.canonical === served.canonical && live.lang === served.lang && unescape(live.ogTitle) === unescape(served.ogTitle) && unescape(live.twitterTitle) === unescape(served.twitterTitle) && live.ogImage === APPROVED_IMAGE && live.twitterImage === APPROVED_IMAGE, JSON.stringify({ c: live.canonical, l: live.lang }));
+      if (warmReload) {
+        let hits = local ? await cacheHits() : 0;
+        // Keep the same profile and engine process across the Safari regression sequence.
+        for (let reload = 0; reload < 2; reload++) {
+          const response = await page.reload({ waitUntil: 'domcontentloaded' });
+          if (!response?.ok()) throw Error('WebKit reload did not return an app document');
+          await waitForUsableFrame(page);
+          if (local) {
+            hits = await assertCacheReuse(hits);
+            check(browserName, 'WebKit reused the bootstrap on reload ' + (reload + 1), hits > 0, hits + ' conditional 304 responses');
+          } else {
+            const reused = await page.evaluate(() => performance.getEntriesByType('resource').some(entry =>
+              new URL(entry.name).pathname === '/flutter_bootstrap.js' &&
+              entry.decodedBodySize > 0 && (entry.transferSize === 0 || entry.responseStatus === 304)));
+            check(browserName, 'WebKit bootstrap cache reuse on reload ' + (reload + 1), reused);
+          }
+          check(browserName, 'warm reload ' + (reload + 1) + ' retains the title',
+            await settleTitle(page, unescape(served.title)), await page.title());
+        }
+      }
       check(browserName, `${p}: no third-party font request, no page error`, fontRequests.length === 0 && errors.length === 0, `${fontRequests.join(',')} ${errors.join('|')}`);
       if (p === '/sl') {
         // 2. in-app navigation and history
+        if (await page.evaluate(settingsVisible)) throw Error('Settings already open before click');
         const historyBefore = await page.evaluate(() => history.length);
         const nav = await click(page, /^Nastavitve$|^Settings$/);
+        if (!nav) throw Error('Settings control missing');
+        await waitForSettings(page);
         const afterNav = await page.title();
         const historyAfter = await page.evaluate(() => history.length);
         check(browserName, '/sl: in-app navigation keeps a localized (Slovenian) title', nav && /Odprti zemljevid/.test(afterNav), `${nav} ${afterNav}`);
         if (historyAfter > historyBefore) {
           await page.goBack();
           await page.waitForTimeout(2500);
-          check(browserName, '/sl: browser back restores the localized title', await settleTitle(page, unescape(served.title), 8000), await page.title());
+          check(browserName, '/sl: browser back restores the localized title', !(await page.evaluate(settingsVisible)) && await settleTitle(page, unescape(served.title), 8000), await page.title());
           await page.goForward();
           await page.waitForTimeout(2500);
+          await waitForSettings(page);
           const fwd = await page.title();
           check(browserName, '/sl: browser forward keeps a localized title (never the generic brand)', fwd !== generic && /Odprti zemljevid/.test(fwd), fwd);
         } else {
-          check(browserName, '/sl: in-app navigation replaces the history entry (no back/forward step to verify here)', true, `history ${historyBefore} -> ${historyAfter}`);
+          check(browserName, '/sl: Settings opened without adding history', historyAfter === historyBefore && await page.evaluate(settingsVisible), `history ${historyBefore} -> ${historyAfter}`);
         }
         await page.screenshot({ path: path.join(OUT, `${browserName}-sl.png`) });
       }

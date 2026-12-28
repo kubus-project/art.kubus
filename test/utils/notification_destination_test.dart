@@ -10,7 +10,6 @@ import 'package:art_kubus/screens/home_updates_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
-import 'package:art_kubus/screens/desktop/community/desktop_community_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/wallet_home.dart';
 import 'package:art_kubus/screens/web3/marketplace/marketplace.dart';
 import 'package:art_kubus/screens/web3/dao/governance_hub.dart';
@@ -296,7 +295,7 @@ void main() {
           (
             AppDestination.messages,
             'Aa',
-            phone ? MessagesScreen : DesktopCommunityScreen,
+            MessagesScreen,
             ['app://messages/Aa', '/messages?conversationId=Aa']
           ),
         ];
@@ -405,13 +404,13 @@ void main() {
             },
             AppDestination.messages,
             null,
-            phone ? MessagesScreen : DesktopCommunityScreen
+            MessagesScreen
           ),
           (
             {'type': 'dm', 'conversation_id': 'Chat'},
             AppDestination.messages,
             'Chat',
-            phone ? MessagesScreen : DesktopCommunityScreen
+            MessagesScreen
           ),
         ]) {
           final destination = AppDestination.resolve(raw);

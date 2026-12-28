@@ -98,7 +98,8 @@ void main() {
     final chainState = File('lib/services/external_wallet_chain_state.dart')
         .readAsStringSync();
     final connector = File('lib/services/external_wallet_reown_connector.dart')
-        .readAsStringSync();
+        .readAsStringSync()
+        .replaceAll('\r\n', '\n');
     final signer = File('lib/services/external_wallet_signer_service.dart')
         .readAsStringSync();
 

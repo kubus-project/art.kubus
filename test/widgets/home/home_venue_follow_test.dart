@@ -55,6 +55,35 @@ void main() {
     AccountSessionFixture.end();
     api.setHttpClient(createPlatformHttpClient());
   });
+  testWidgets('a failed read says so and only reads again', (tester) async {
+    final methods = <String>[];
+    api.setHttpClient(MockClient((request) async {
+      // A failed read is also noted elsewhere; only the follow counts here.
+      if (!request.url.path.endsWith('/follow')) return status(false);
+      methods.add(request.method);
+      return methods.length == 1
+          ? http.Response('{"success":false}', 500,
+              headers: {'content-type': 'application/json'})
+          : status(false);
+    }));
+    final prior = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      size: const Size(390, 844),
+      signedInProfile: qaOwner().copyWith(userId: account, walletAddress: ''),
+      child: const Scaffold(
+          body: InstitutionFollowButton(
+              institutionId: venue, returnRoute: '/en/institutions/$venue')),
+    );
+    FlutterError.onError = prior;
+    await tester.pumpAndSettle();
+    expect(find.text('This did not load.'), findsOneWidget);
+    expect(find.textContaining('Follow venue'), findsNothing);
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Follow venue'), findsOneWidget);
+    expect(methods, ['GET', 'GET']);
+  });
   for (final sl in [true, false]) {
     testWidgets(
         'guest sees a venue headline without a replayable follow in ${sl ? "SL" : "EN"}',
@@ -215,6 +244,9 @@ void main() {
         .element(find.byType(HomeFollowingSection))
         .read<HomeFollowingProvider>();
     following.initialize();
+    await tester.pump();
+    // The stored block list of a signed-in account is read first.
+    await tester.runAsync(() async => Future<void>.delayed(Duration.zero));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect((events, posts), (1, 1));

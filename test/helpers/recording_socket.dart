@@ -20,6 +20,12 @@ class RecordingSocket implements io.Socket {
   void emit(String event, [dynamic data]) =>
       emits.add(RecordedEmit(event, data));
 
+  @override
+  io.Socket disconnect() {
+    connected = false;
+    return this;
+  }
+
   /// The data of every emit named [event], in order.
   List<dynamic> emitsOf(String event) => emits
       .where((emit) => emit.event == event)

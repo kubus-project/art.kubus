@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../common/kubus_family_brand.dart';
 
 /// Feed caption that collapses after a few lines, with `more` and `less`.
 ///
@@ -65,7 +66,10 @@ class _CommunityPostCaptionState extends State<CommunityPostCaption> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final painter = TextPainter(
-          text: TextSpan(text: widget.text, style: effectiveStyle),
+          text: KubusFamilyBrandText.span(
+            widget.text,
+            style: effectiveStyle,
+          ),
           maxLines: _previewLines,
           textDirection: direction,
           textScaler: textScaler,
@@ -75,7 +79,7 @@ class _CommunityPostCaptionState extends State<CommunityPostCaption> {
         painter.dispose();
 
         final collapsed = overflows && !_expanded;
-        final body = Text(
+        final body = KubusFamilyBrandText(
           widget.text,
           style: widget.style,
           maxLines: collapsed ? _previewLines : null,

@@ -1,5 +1,10 @@
 import 'package:flutter/foundation.dart';
 
+/// Allowance for an event that publishes only a start: it counts as still
+/// happening for this long after it begins. The assumed end is never shown or
+/// sent (R70).
+const Duration kProgrammeEventAssumedDuration = Duration(hours: 3);
+
 /// What a venue's published programme looks like on its institution marker:
 /// a small flag in the exhibition colour when it holds at least one exhibition
 /// and one in the event colour when it holds at least one event.

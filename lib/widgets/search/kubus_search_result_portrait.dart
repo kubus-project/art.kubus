@@ -75,6 +75,7 @@ class KubusSearchResultPortrait extends StatelessWidget {
         institutionId: identity.userId!,
         radius: radius,
         cornerRadiusFactor: cornerRadiusFactor,
+        showRoleBadge: false,
       );
       final media = MediaUrlResolver.resolveDisplayUrl(result.previewImageUrl,
           maxWidth: 256);

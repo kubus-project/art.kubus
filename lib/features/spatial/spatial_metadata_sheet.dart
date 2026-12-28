@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../../widgets/common/keyboard_inset_padding.dart';
-import '../../widgets/kubus_kit.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/common/kubus_sheet.dart';
+import '../../widgets/creator/flat/creator_fields.dart';
+import '../../widgets/home/home_parts.dart';
+import '../../widgets/kubus_button.dart';
 
 /// The user-editable part of a capture's metadata.
 @immutable
@@ -41,10 +44,9 @@ class SpatialMetadataSheet extends StatefulWidget {
     String? initialNote,
     required String fallbackName,
   }) =>
-      showModalBottomSheet<SpatialMetadataEdit>(
+      showKubusSheet<SpatialMetadataEdit>(
         context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
+        title: AppLocalizations.of(context)!.spatialEditMetadataTitle,
         builder: (_) => SpatialMetadataSheet(
           initialDisplayName: initialDisplayName,
           initialNote: initialNote,
@@ -72,63 +74,38 @@ class _SpatialMetadataSheetState extends State<SpatialMetadataSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return SafeArea(
-      child: KeyboardInsetPadding(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(KubusSpacing.lg),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Text(
-                l10n.spatialEditMetadataTitle,
-                style: KubusTextStyles.sheetTitle,
-              ),
-              const SizedBox(height: KubusSpacing.md),
-              KubusTextField(
-                controller: _name,
-                label: l10n.spatialEditDisplayNameLabel,
-                hintText: widget.fallbackName,
-                helperText: l10n.spatialEditDisplayNameHint,
-                textInputAction: TextInputAction.next,
-              ),
-              const SizedBox(height: KubusSpacing.md),
-              KubusTextField(
-                controller: _note,
-                label: l10n.spatialEditNoteLabel,
-                maxLines: 3,
-              ),
-              const SizedBox(height: KubusSpacing.lg),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: KubusButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      label: l10n.commonCancel,
-                      variant: KubusButtonVariant.secondary,
-                      isFullWidth: true,
-                    ),
-                  ),
-                  const SizedBox(width: KubusSpacing.sm),
-                  Expanded(
-                    child: KubusButton(
-                      onPressed: () => Navigator.of(context).pop(
-                        SpatialMetadataEdit(
-                          displayName: _name.text.trim(),
-                          note: _note.text.trim(),
-                        ),
-                      ),
-                      label: l10n.commonSave,
-                      variant: KubusButtonVariant.accent,
-                      isFullWidth: true,
-                    ),
-                  ),
-                ],
-              ),
-            ],
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        CreatorTextBox(
+          controller: _name,
+          label: l10n.spatialEditDisplayNameLabel,
+          hint: widget.fallbackName,
+          helper: l10n.spatialEditDisplayNameHint,
+          textInputAction: TextInputAction.next,
+        ),
+        const SizedBox(height: KubusSpace.s13),
+        CreatorTextBox(
+          controller: _note,
+          label: l10n.spatialEditNoteLabel,
+          maxLines: 3,
+        ),
+        const SizedBox(height: KubusSpace.s21),
+        KubusButton(
+          form: true,
+          isFullWidth: true,
+          label: l10n.commonSave,
+          onPressed: () => Navigator.of(context).pop(
+            SpatialMetadataEdit(
+              displayName: _name.text.trim(),
+              note: _note.text.trim(),
+            ),
           ),
         ),
-      ),
+        const SizedBox(height: KubusSpace.s8),
+        HomeLink(l10n.commonCancel, () => Navigator.of(context).pop()),
+      ],
     );
   }
 }

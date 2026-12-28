@@ -53,9 +53,13 @@ enum AppDestination {
   institution(ShareEntityType.institution),
   collection(ShareEntityType.collection),
   saved,
+
+  /// The owner's private page for a 3D view waiting for their answer.
+  preparedScan,
   achievement,
   messages,
   invites,
+  help,
   wallet,
   connectWallet,
   importWallet,
@@ -175,6 +179,9 @@ enum AppDestination {
         return at(ordinary, null, '/settings/availability-node/advanced');
       }
     }
+    if (head == 'prepared-scan' && parts.length == 2 && second != null) {
+      return at(preparedScan, second);
+    }
     final key = head == 'settings' ? second?.toLowerCase() : head;
     switch (key) {
       case 'kubus-node' || 'availability-node' || 'node':
@@ -215,12 +222,20 @@ enum AppDestination {
         return at(marker, second);
       case 'users':
         return at(profile, second);
-      case 'achievement' || 'achievements' || 'challenge':
+      case 'achievement' ||
+            'achievements' ||
+            'badge' ||
+            'badges' ||
+            'challenge':
         return at(achievement);
       case 'saved':
         return at(saved);
       case 'collab' || 'collab_invite' || 'project':
         return at(invites);
+      case 'invites':
+        return at(invites);
+      case 'support' || 'help':
+        return at(help);
       case 'messages':
         return at(
             messages,
@@ -361,6 +376,8 @@ enum AppDestination {
     if (activity == ActivityCategory.nft && kind == artwork) {
       kind = mintedArtwork;
     }
+    // Its target is the artwork, but it opens the owner's answer, not the work.
+    if (type == 'spatial_scan_offered') kind = preparedScan;
     final sender = _map(data['sender']);
     final postId = field([
       'postId',
@@ -395,7 +412,8 @@ enum AppDestination {
         kind = profile;
       }
     }
-    final id = link?.id ??
+    final id = (kind == preparedScan ? artworkId ?? targetId : null) ??
+        link?.id ??
         (kind == entity && kind != ordinary ? targetId : null) ??
         switch (kind) {
           post => postId,

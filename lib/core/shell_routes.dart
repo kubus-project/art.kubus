@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../config/config.dart';
 import '../main_app.dart';
 import '../screens/activity/advanced_analytics_screen.dart';
+import '../screens/settings_entry_screen.dart';
 import '../features/map/shared/map_entry_camera.dart';
 import '../services/share/share_deep_link_parser.dart';
 import '../services/share/share_types.dart';
@@ -34,18 +35,32 @@ class ShellRoutes {
     analytics,
   };
 
-  /// The destination a notification click opens when the browser cold-loads
-  /// its URL: Updates, or a direct-message conversation. Such a load must go
-  /// through [AppInitializer] first (wallet, profile and session restore), and
-  /// only then open this destination, as a tap on a running app does.
-  static ResolvedDestination? coldNotificationDestination(Uri uri) {
+  /// A utility destination that must wait for session restoration on a cold
+  /// browser load, then open through the same shell stack as a menu tap.
+  static ResolvedDestination? coldShellDestination(Uri uri) {
     if (uri.path == notificationUpdatesRoutePath) {
       return AppDestination.resolve(notificationUpdatesRoutePath);
     }
-    if (uri.path != '/messages' && !uri.path.startsWith('/messages/')) {
-      return null;
-    }
     final destination = AppDestination.resolve(uri);
+    if (destination.kind == AppDestination.preparedScan) {
+      return (destination.id?.length ?? 0) <= 128 ? destination : null;
+    }
+    // Only the page itself: `/rewards` and `/staking` are older names whose
+    // own route answers them.
+    if (uri.path == '/wallet') {
+      return AppConfig.allowsDestination(destination) ? destination : null;
+    }
+    if (uri.path != '/messages' && !uri.path.startsWith('/messages/')) {
+      return AppConfig.allowsDestination(destination) &&
+              const {
+                AppDestination.saved,
+                AppDestination.achievement,
+                AppDestination.invites,
+                AppDestination.help,
+              }.contains(destination.kind)
+          ? destination
+          : null;
+    }
     if (destination.kind != AppDestination.messages ||
         !AppConfig.allowsDestination(destination) ||
         (destination.id?.length ?? 0) > 128) {
@@ -54,16 +69,16 @@ class ShellRoutes {
     return destination;
   }
 
-  /// Opens [dispatch] with the cold notification destination of [uri], once
+  /// Opens [dispatch] with the cold shell destination of [uri], once
   /// [AppInitializer] has finished its routing decision and only when that
   /// decision was a shell: a person it sent to onboarding, sign-in or wallet
   /// setup finishes that step first, with nothing pushed over it. Returns
   /// whether [uri] is such a cold entry.
-  static bool scheduleColdNotificationRoute(
+  static bool scheduleColdShellRoute(
     Uri uri,
     void Function(ResolvedDestination destination) dispatch,
   ) {
-    final destination = coldNotificationDestination(uri);
+    final destination = coldShellDestination(uri);
     if (destination == null) return false;
     AppStartupGate.runWhenReady(() {
       if (AppStartupGate.enteredShell) dispatch(destination);
@@ -72,16 +87,53 @@ class ShellRoutes {
   }
 
   static bool shouldWrapInitialUri(Uri uri) {
-    if (coldNotificationDestination(uri) != null) return true;
+    if (coldShellDestination(uri) != null) return true;
+    // Mails link here; the session must be restored before Settings opens.
+    if (SettingsEntryScreen.routeFor(uri) != null) return true;
     // Analytics is a cold entry only after AppInitializer has hydrated the
     // existing provider tree. Query values are deliberately inert here.
     if (uri.path == analytics) return true;
-    if (!initializerWrapped.contains(uri.path)) return false;
+    if (!initializerWrapped.contains(uri.path) &&
+        _localizedShellRoute(uri) == null) {
+      return false;
+    }
     // Map camera parameters are a public launch target, not incidental query
     // state. Keep the complete URI through initialization so the shell can
     // seed the existing map screen with this camera.
-    if (uri.path == map && MapEntryCamera.fromUri(uri) != null) return true;
+    if (MapEntryCamera.fromUri(uri) != null) return true;
     return uri.queryParameters.keys.every(_isBenignLaunchParameter);
+  }
+
+  /// The shell entry [uri] opens: `/en/map` and `/sl/zemljevid` are the map as
+  /// much as `/map` is, and start with the same stored session.
+  static String shellRouteOf(Uri uri) => _localizedShellRoute(uri) ?? uri.path;
+
+  /// Resolve the client route behind a localized address while retaining its
+  /// query and fragment for attribution and post-auth continuation.
+  static Uri routeLookupUri(Uri uri) {
+    final parts = _localizedPathParts(uri);
+    if (parts == null) return uri;
+    return uri.replace(path: '/${parts.last}');
+  }
+
+  static String? _localizedShellRoute(Uri uri) {
+    final parts = _localizedPathParts(uri);
+    if (parts == null) return null;
+    final destination = AppDestination.resolve(uri);
+    if (destination.id != null || destination.target != null) return null;
+    return switch (destination.kind) {
+      AppDestination.marker => map,
+      AppDestination.post => community,
+      _ => null,
+    };
+  }
+
+  static List<String>? _localizedPathParts(Uri uri) {
+    final parts = uri.pathSegments.where((part) => part.isNotEmpty).toList();
+    if (parts.length != 2 || (parts.first != 'en' && parts.first != 'sl')) {
+      return null;
+    }
+    return parts;
   }
 
   static bool _isBenignLaunchParameter(String rawKey) {
@@ -110,6 +162,24 @@ class ShellRoutes {
   ) =>
       target?.type == ShareEntityType.artwork ||
       target?.type == ShareEntityType.institution;
+
+  /// Whether a phone layout has just crossed into desktop while the exact
+  /// public entry still owns the address and its own route is still on top.
+  /// The caller rechecks route identity before removing it.
+  static bool shouldHandoffPhonePublicEntryToDesktop({
+    required bool isWeb,
+    required bool wasDesktopLayout,
+    required bool isDesktopLayout,
+    required String? entryPath,
+    required String browserPath,
+    required bool entryRouteIsTop,
+  }) =>
+      isWeb &&
+      !wasDesktopLayout &&
+      isDesktopLayout &&
+      entryPath != null &&
+      entryPath == browserPath &&
+      entryRouteIsTop;
 
   /// Resume the default map after an entity detail returns only when tab 0 is
   /// still selected. Other deep-link flows can have moved the shell to Home.

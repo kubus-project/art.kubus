@@ -18,6 +18,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../helpers/secure_storage_absent.dart';
 import '../../support/account_session_fixture.dart';
 import '../../support/held_session_credential_store.dart';
+import '../../support/semantics_tree.dart';
+import '../../support/spatial_page_test_harness.dart';
 
 void main() {
   final api = BackendApiService();
@@ -67,7 +69,10 @@ void main() {
 
   Future<void> mountPage(WidgetTester tester, Widget page) async {
     await tester.runAsync(() async {
-      await tester.pumpWidget(page);
+      await tester.pumpWidget(spatialPageTestHarness(
+        accountId: 'spatial-upload-owner',
+        child: page,
+      ));
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
     await tester.pumpAndSettle();
@@ -131,6 +136,19 @@ void main() {
     expect(complete, findsOneWidget);
   });
 
+  testWidgets('the draft percentage is spoken once', (tester) async {
+    api.setHttpClient(MockClient((request) async => draft(4)));
+    final semantics = tester.ensureSemantics();
+    await mountPage(tester, screen());
+    expect([
+      for (final node in spokenNodes(tester))
+        if (node.value.contains('%') || node.label.contains('%')) node.value,
+    ], [
+      '50%'
+    ]);
+    semantics.dispose();
+  });
+
   testWidgets('a token refresh for the same account does not stop the upload',
       (tester) async {
     installEmptySecureStorage();
@@ -186,6 +204,17 @@ void main() {
           request.url.path ==
               '/api/publications/spatial/drafts/artwork-poster') {
         return draft(8, ready: true, artwork: 'artwork-poster');
+      }
+      // A ready draft's page reads whether it was sent already.
+      if (request.method == 'GET' &&
+          request.url.path ==
+              '/api/publications/spatial/drafts/artwork-poster/draft-1/submission') {
+        return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {'submission': null, 'markers': <Object>[]},
+            }),
+            200);
       }
       return http.Response('{}', 404);
     }));

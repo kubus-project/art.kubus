@@ -1,5 +1,6 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/app_refresh_provider.dart';
 import 'package:art_kubus/providers/artwork_drafts_provider.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
@@ -7,6 +8,7 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/tile_providers.dart';
 import 'package:art_kubus/providers/web3provider.dart';
+import 'package:art_kubus/screens/settings/settings_check.dart';
 import 'package:art_kubus/screens/web3/artist/artwork_creator_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,6 +46,7 @@ void main() {
     final profile = ProfileProvider()
       ..setCurrentUser(UserProfile(
         id: 'u1',
+        userId: 'u1',
         walletAddress: 'WalletUploader1111111111111111111111111111111',
         username: 'uploader',
         displayName: 'Uploader Person',
@@ -57,6 +60,9 @@ void main() {
       MultiProvider(
         providers: [
           ChangeNotifierProvider<ArtworkDraftsProvider>.value(value: provider),
+          // The phone frame draws the island, which shows the unread mark.
+          ChangeNotifierProvider<NotificationProvider>(
+              create: (_) => NotificationProvider()),
           ChangeNotifierProvider<ProfileProvider>.value(value: profile),
           ChangeNotifierProvider<ThemeProvider>.value(value: theme),
           ChangeNotifierProvider<Web3Provider>(create: (_) => Web3Provider()),
@@ -131,6 +137,8 @@ void main() {
         (tester) async {
       final (provider, id) = await pump(tester, locale: const Locale('en'));
       await tester.ensureVisible(toggle());
+      // The scroll is laid out before the tap looks for the row.
+      await tester.pump();
       await tester.tap(toggle());
       await tester.pump();
 
@@ -148,12 +156,19 @@ void main() {
               ))
               .readOnly,
           isTrue);
-      expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
+      // R60.1: an on/off row is the family square, not the Material box.
+      expect(
+          tester
+              .widget<SettingsCheck>(find.byKey(const Key('creator_self')))
+              .value,
+          isTrue);
     });
 
     testWidgets('unticking releases the field again', (tester) async {
       final (provider, id) = await pump(tester, locale: const Locale('en'));
       await tester.ensureVisible(toggle());
+      // The scroll is laid out before the tap looks for the row.
+      await tester.pump();
       await tester.tap(toggle());
       await tester.pump();
       expect(provider.getDraft(id)!.authoredBySelf, isTrue);

@@ -78,6 +78,10 @@ bool isEntityNotFoundError(Object error) {
   return status == 404 || status == 410;
 }
 
+/// Whether [error] is the API's 403: the record exists but is not for this
+/// reader, so asking again cannot help.
+bool isEntityForbiddenError(Object error) => _statusOf(error) == 403;
+
 /// A 4xx other than the retryable 408 and 429 is the API's answer.
 bool _isAnswer(int status) =>
     status == 404 ||

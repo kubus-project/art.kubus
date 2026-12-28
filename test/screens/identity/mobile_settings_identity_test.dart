@@ -12,7 +12,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../support/forced_sign_out_fixture.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/product_v5_qa_fixtures.dart';
+import '../../support/qa_platform_provider.dart';
 import 'identity_test_wallets.dart';
+import 'package:art_kubus/providers/promotion_provider.dart';
+import '../../support/quiet_promotions.dart';
 
 /// Mobile Settings already gates its account panel on a live session; this
 /// pins it so the consolidation keeps it identical when signed in and neutral
@@ -23,8 +26,11 @@ void main() {
 
   List<SingleChildWidget> providers(String wallet) => [
         ...heldWalletProviders(wallet),
-        ChangeNotifierProvider<PlatformProvider>(
-            create: (_) => PlatformProvider()),
+        ChangeNotifierProvider<PromotionProvider>(
+            create: (_) => QuietPromotions()),
+        ChangeNotifierProvider<PlatformProvider>.value(
+          value: qaPlatformProvider(),
+        ),
         ChangeNotifierProvider<SecurityGateProvider>(
             create: (_) => SecurityGateProvider()),
         ChangeNotifierProvider<EmailPreferencesProvider>(

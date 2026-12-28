@@ -5,6 +5,7 @@ import 'inline_loading.dart';
 import '../l10n/app_localizations.dart';
 import '../models/user_persona.dart';
 import '../utils/design_tokens.dart';
+import 'common/kubus_stock_icon.dart';
 
 class UserPersonaPickerContent extends StatelessWidget {
   const UserPersonaPickerContent({
@@ -139,7 +140,7 @@ class _PersonaTile extends StatelessWidget {
                   color: color.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(KubusRadius.md),
                 ),
-                child: Icon(icon, color: color, size: 24),
+                child: KubusStockIcon(icon, color: color, size: 24),
               ),
               const SizedBox(width: KubusSpacing.sm + KubusSpacing.xxs),
               Expanded(
@@ -173,9 +174,9 @@ class _PersonaTile extends StatelessWidget {
                   child: InlineLoading(tileSize: 4, color: color),
                 )
               else if (selected)
-                Icon(Icons.check_circle, color: color, size: 20)
+                KubusStockIcon(Icons.check_circle, color: color, size: 20)
               else if (showChevron)
-                Icon(
+                KubusStockIcon(
                   Icons.chevron_right,
                   color: scheme.onSurface.withValues(alpha: 0.35),
                 ),

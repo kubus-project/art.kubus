@@ -75,6 +75,134 @@ void main() {
       );
     });
 
+    test('accepts every shared entity kind only at its localized exact route',
+        () {
+      const entries = <(ShareEntityType, String, String, String)>[
+        (ShareEntityType.event, 'event', 'events', 'dogodki'),
+        (ShareEntityType.exhibition, 'exhibition', 'exhibitions', 'razstave'),
+        (ShareEntityType.artwork, 'artwork', 'artworks', 'umetnine'),
+        (
+          ShareEntityType.institution,
+          'institution',
+          'institutions',
+          'institucije'
+        ),
+        (ShareEntityType.profile, 'profile', 'profiles', 'profili'),
+        (ShareEntityType.collection, 'collection', 'collections', 'zbirke'),
+      ];
+
+      for (final (type, wireType, english, slovenian) in entries) {
+        for (final (locale, segment) in <(String, String)>[
+          ('en', english),
+          ('sl', slovenian),
+        ]) {
+          final path = '/$locale/$segment/$wireType-1';
+          expect(
+            matchesCanonicalPublicEntry(
+              seededTarget: PublicEntityTakeoverTarget(
+                type: wireType,
+                id: '$wireType-1',
+                path: path,
+                browserRoute: '$path?source=share#details',
+              ),
+              requestedTarget: ShareDeepLinkTarget(
+                type: type,
+                id: '$wireType-1',
+                localeCode: locale,
+              ),
+            ),
+            isTrue,
+            reason: '$type at $path',
+          );
+          expect(
+            matchesCanonicalPublicEntry(
+              seededTarget: PublicEntityTakeoverTarget(
+                type: wireType,
+                id: '$wireType-1',
+                path: path,
+                browserRoute: path,
+              ),
+              requestedTarget: ShareDeepLinkTarget(
+                type: type,
+                id: '$wireType-2',
+                localeCode: locale,
+              ),
+            ),
+            isFalse,
+            reason: 'wrong ID for $type at $path',
+          );
+        }
+      }
+    });
+
+    test('names mobile public routes with their exact browser entry', () {
+      const entries = <(ShareEntityType, String, String)>[
+        (ShareEntityType.event, 'event', 'events'),
+        (ShareEntityType.exhibition, 'exhibition', 'exhibitions'),
+        (ShareEntityType.artwork, 'artwork', 'artworks'),
+        (ShareEntityType.institution, 'institution', 'institutions'),
+        (ShareEntityType.profile, 'profile', 'profiles'),
+        (ShareEntityType.collection, 'collection', 'collections'),
+      ];
+
+      for (final (type, wireType, segment) in entries) {
+        final path = '/en/$segment/$wireType-1';
+        final browserRoute = '$path?source=share#details';
+        final seeded = PublicEntityTakeoverTarget(
+          type: wireType,
+          id: '$wireType-1',
+          path: path,
+          browserRoute: browserRoute,
+        );
+        final requested = ShareDeepLinkTarget(
+          type: type,
+          id: '$wireType-1',
+          localeCode: 'en',
+        );
+
+        expect(
+          canonicalPublicEntryRouteName(
+            isWeb: true,
+            seededTarget: seeded,
+            requestedTarget: requested,
+            browserUri: Uri.parse(browserRoute),
+          ),
+          browserRoute,
+          reason: '$type keeps query and fragment in its route identity',
+        );
+        expect(
+          canonicalPublicEntryRouteName(
+            isWeb: true,
+            seededTarget: seeded,
+            requestedTarget: requested,
+            browserUri: Uri.parse('/en/$segment/other?source=share#details'),
+          ),
+          isNull,
+          reason: '$type route name stops when another path owns the address',
+        );
+      }
+
+      expect(
+        canonicalPublicEntryRouteName(
+          isWeb: false,
+          seededTarget: const PublicEntityTakeoverTarget(
+            type: 'event',
+            id: 'event-1',
+            path: '/en/events/event-1',
+            browserRoute: '/en/events/event-1',
+          ),
+          requestedTarget: const ShareDeepLinkTarget(
+            type: ShareEntityType.event,
+            id: 'event-1',
+            localeCode: 'en',
+          ),
+          browserUri: Uri.parse('/en/events/event-1'),
+        ),
+        isNull,
+        reason: 'native route naming stays unchanged',
+      );
+    });
+
     test('accepts Slovenian profile route but rejects a different locale path',
         () {
       final requested = ShareDeepLinkTarget(
@@ -196,11 +324,143 @@ void main() {
     });
   });
 
-  testWidgets(
-      'public entry subscreen exposes navigation without reserving rail',
-      (tester) async {
-    var openCount = 0;
+  test('a localized address still names only its seeded public entry', () {
+    const records = <(ShareEntityType, String, String, String)>[
+      (ShareEntityType.event, 'event', 'events', 'dogodki'),
+      (ShareEntityType.exhibition, 'exhibition', 'exhibitions', 'razstave'),
+      (ShareEntityType.artwork, 'artwork', 'artworks', 'umetnine'),
+      (ShareEntityType.profile, 'profile', 'profiles', 'profili'),
+      (ShareEntityType.collection, 'collection', 'collections', 'zbirke'),
+      (
+        ShareEntityType.institution,
+        'institution',
+        'institutions',
+        'institucije'
+      ),
+    ];
 
+    for (final (type, wireType, english, slovenian) in records) {
+      final englishPath = '/en/$english/$wireType-1';
+      final slovenianPath = '/sl/$slovenian/$wireType-1';
+      final browserRoute = '$englishPath?source=share#details';
+      final seeded = PublicEntityTakeoverTarget(
+        type: wireType,
+        id: '$wireType-1',
+        path: englishPath,
+        browserRoute: browserRoute,
+      );
+
+      expect(
+        matchesLocalizedCanonicalPublicEntryAddress(
+          seededTarget: seeded,
+          requestedTarget: ShareDeepLinkTarget(
+            type: type,
+            id: '$wireType-1',
+            localeCode: 'sl',
+          ),
+          browserUri: Uri.parse('$slovenianPath?source=share#details'),
+        ),
+        isTrue,
+        reason: '$type may use its translated address for the same entry',
+      );
+      expect(
+        canonicalPublicEntryRouteName(
+          isWeb: true,
+          seededTarget: seeded,
+          requestedTarget: ShareDeepLinkTarget(
+            type: type,
+            id: '$wireType-1',
+            localeCode: 'sl',
+          ),
+          browserUri: Uri.parse('$slovenianPath?source=share#details'),
+        ),
+        browserRoute,
+        reason: '$type keeps the entry route query and fragment',
+      );
+      final slovenianSeed = PublicEntityTakeoverTarget(
+        type: wireType,
+        id: '$wireType-1',
+        path: slovenianPath,
+        browserRoute: '$slovenianPath?source=share#details',
+      );
+      expect(
+        matchesLocalizedCanonicalPublicEntryAddress(
+          seededTarget: slovenianSeed,
+          requestedTarget: ShareDeepLinkTarget(
+            type: type,
+            id: '$wireType-1',
+            localeCode: 'en',
+          ),
+          browserUri: Uri.parse('$englishPath?source=share#details'),
+        ),
+        isTrue,
+        reason: '$type may return to its English address',
+      );
+      expect(
+        matchesCanonicalPublicEntry(
+          seededTarget: slovenianSeed,
+          requestedTarget: ShareDeepLinkTarget(
+            type: type,
+            id: '$wireType-1',
+            localeCode: 'en',
+          ),
+        ),
+        isFalse,
+        reason: 'strict startup and visitor matching stays locale exact',
+      );
+      expect(
+        matchesLocalizedCanonicalPublicEntryAddress(
+          seededTarget: seeded,
+          requestedTarget: ShareDeepLinkTarget(
+            type: type,
+            id: '$wireType-2',
+            localeCode: 'sl',
+          ),
+          browserUri:
+              Uri.parse('/sl/$slovenian/$wireType-2?source=share#details'),
+        ),
+        isFalse,
+        reason: '$type rejects another record address',
+      );
+      expect(
+        matchesLocalizedCanonicalPublicEntryAddress(
+          seededTarget: seeded,
+          requestedTarget: ShareDeepLinkTarget(
+            type: type,
+            id: '$wireType-1',
+            localeCode: 'sl',
+          ),
+          browserUri:
+              Uri.parse('/sl/$slovenian/other-record?source=share#details'),
+        ),
+        isFalse,
+        reason: '$type rejects another browser path',
+      );
+      for (final changed in <String>[
+        slovenianPath,
+        '$slovenianPath?source=other#details',
+        '$slovenianPath?source=share#other',
+        '$englishPath?source=share&attendance=proof#details',
+      ]) {
+        expect(
+          matchesLocalizedCanonicalPublicEntryAddress(
+            seededTarget: seeded,
+            requestedTarget: ShareDeepLinkTarget(
+              type: type,
+              id: '$wireType-1',
+              localeCode: 'sl',
+            ),
+            browserUri: Uri.parse(changed),
+          ),
+          isFalse,
+          reason: '$changed is no longer the link that opened the app',
+        );
+      }
+    }
+  });
+
+  testWidgets('public entry keeps the ordinary desktop sub-screen head',
+      (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: DesktopShellScope(
@@ -212,8 +472,7 @@ void main() {
           setFunctionsPanelContent: (_) {},
           closeFunctionsPanel: () {},
           canPop: true,
-          isCanonicalPublicEntry: true,
-          onOpenPublicEntryNavigation: () => openCount += 1,
+          isPublicEntityView: true,
           child: const DesktopSubScreen(
             title: 'Artwork',
             child: Text('Public content'),
@@ -222,15 +481,14 @@ void main() {
       ),
     );
 
-    expect(find.text('art.kubus'), findsOneWidget);
-    expect(find.text('Artwork'), findsNothing);
-    expect(find.byIcon(Icons.menu), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.menu));
-    expect(openCount, 1);
+    expect(find.text('art.kubus'), findsNothing);
+    expect(find.text('Artwork'), findsOneWidget);
+    expect(find.byIcon(Icons.menu), findsNothing);
+    expect(find.byTooltip('Back'), findsOneWidget);
     expect(find.text('Public content'), findsOneWidget);
   });
 
-  testWidgets('clearing public-entry state restores the ordinary shell header',
+  testWidgets('public-view state does not replace the ordinary shell head',
       (tester) async {
     final publicEntryMode = ValueNotifier<bool>(true);
 
@@ -246,8 +504,7 @@ void main() {
               setFunctionsPanelContent: (_) {},
               closeFunctionsPanel: () {},
               canPop: true,
-              isCanonicalPublicEntry: isPublicEntry,
-              onOpenPublicEntryNavigation: () {},
+              isPublicEntityView: isPublicEntry,
               child: const DesktopSubScreen(
                 title: 'Artwork',
                 child: Text('Public content'),
@@ -257,8 +514,10 @@ void main() {
         );
 
     await tester.pumpWidget(buildShell());
-    expect(find.text('art.kubus'), findsOneWidget);
-    expect(find.byIcon(Icons.menu), findsOneWidget);
+    expect(find.text('Artwork'), findsOneWidget);
+    expect(find.text('art.kubus'), findsNothing);
+    expect(find.byIcon(Icons.menu), findsNothing);
+    expect(find.byTooltip('Back'), findsOneWidget);
 
     publicEntryMode.value = false;
     await tester.pump();
@@ -266,6 +525,7 @@ void main() {
     expect(find.text('Artwork'), findsOneWidget);
     expect(find.text('art.kubus'), findsNothing);
     expect(find.byIcon(Icons.menu), findsNothing);
+    expect(find.byTooltip('Back'), findsOneWidget);
     expect(find.text('Public content'), findsOneWidget);
     publicEntryMode.dispose();
   });

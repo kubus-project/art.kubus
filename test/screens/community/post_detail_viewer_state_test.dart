@@ -15,6 +15,9 @@ import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
+import '../../support/product_v5_qa_fixtures.dart';
+
+Finder _likeAction() => find.bySemanticsLabel(RegExp(r'^Like,'));
 
 /// A signed-in viewer opens a post by its route. As in the browser run, the
 /// post read is anonymous (isLiked false) and the viewer's own like arrives
@@ -110,6 +113,7 @@ void main() {
         tester,
         child: PostDetailScreen(postId: 'post-1'),
         size: const Size(390, 844),
+        signedInProfile: qaOwner(),
         extraProviders: <SingleChildWidget>[
           ChangeNotifierProvider<CollabProvider>.value(value: collab),
           ChangeNotifierProvider<ChatProvider>.value(value: chat),
@@ -124,13 +128,12 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 400)));
       await tester.pump();
 
-      expect(
-        find.descendant(
-          of: find.byType(CommunityPostCard),
-          matching: find.byIcon(Icons.favorite),
-        ),
-        findsOneWidget,
+      final like = find.descendant(
+        of: find.byType(CommunityPostCard),
+        matching: _likeAction(),
       );
+      expect(like, findsOneWidget);
+      expect(tester.widget<Semantics>(like).properties.toggled, isTrue);
       final card =
           tester.widget<CommunityPostCard>(find.byType(CommunityPostCard));
       expect(card.post.isLiked, isTrue);

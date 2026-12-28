@@ -5,11 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/protected_action_requirements.dart';
+import '../models/pending_action_intent.dart';
 import '../models/user_persona.dart';
 import '../config/config.dart';
 import '../providers/config_provider.dart';
 import '../providers/app_mode_provider.dart';
 import '../providers/profile_provider.dart';
+import '../providers/pending_action_provider.dart';
+import '../providers/artwork_provider.dart';
 import '../providers/saved_items_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../providers/cache_provider.dart';
@@ -29,7 +32,9 @@ import '../services/auth/auth_deep_link_parser.dart';
 import '../services/share/share_deep_link_parser.dart';
 import '../screens/onboarding/onboarding_flow_screen.dart';
 import '../screens/desktop/desktop_shell.dart';
+import '../screens/settings_entry_screen.dart';
 import '../features/map/shared/map_entry_camera.dart';
+import '../widgets/kubus_snackbar.dart';
 import '../widgets/app_loading.dart';
 import 'app_navigator.dart' show AppStartupGate, appNavigatorKey;
 import 'app_initializer_helper.dart';
@@ -67,6 +72,33 @@ ColdStartEntry resolveDegradedPublicDiscoveryEntry({
   );
 }
 
+/// Releases an email-waiting action only after the current account's server
+/// security status confirms its email. Unknown status leaves the action waiting.
+@visibleForTesting
+Future<void> resumeWaitingPendingActionAfterEmailVerification(
+  PendingActionProvider pendingActionProvider, {
+  required Future<Map<String, dynamic>> Function() readStatus,
+}) async {
+  if (pendingActionProvider.pending?.status !=
+          PendingActionStatus.waitingForEmail ||
+      !pendingActionProvider.isForSignedInAccount) {
+    return;
+  }
+
+  final backendApi = BackendApiService();
+  final sessionAtStart = backendApi.pendingAuthAccountKey;
+  final epochAtStart = backendApi.authSessionEpoch;
+  final status = await readStatus();
+  if (AuthOnboardingService.emailConfirmedSignal(status) != true) return;
+
+  final sameSession = backendApi.authSessionEpoch == epochAtStart &&
+      (sessionAtStart.isEmpty ||
+          backendApi.isSessionOfAccount(sessionAtStart)) &&
+      pendingActionProvider.isForSignedInAccount;
+  if (!sameSession) return;
+  await pendingActionProvider.emailConfirmationArrived();
+}
+
 class AppInitializer extends StatefulWidget {
   const AppInitializer({
     super.key,
@@ -84,12 +116,10 @@ class AppInitializer extends StatefulWidget {
 }
 
 class _AppInitializerState extends State<AppInitializer> {
-  static const String _serverVersionOfflineLabel = 'offline';
   String? initializationError;
   Completer<void>? _initCompleter;
   Timer? _startupWatchdog;
   bool _didNavigate = false;
-  String? _serverVersion;
 
   String get _onboardingRouteName => onboardingStartupRouteName(
         explicit: widget.explicitOnboarding,
@@ -112,10 +142,10 @@ class _AppInitializerState extends State<AppInitializer> {
   void _replaceWithShell(NavigatorState navigator, String route) {
     AppStartupGate.markShellEntered();
     final launchUri = widget.initialUri ?? (kIsWeb ? Uri.base : null);
-    final mapEntryUri =
-        route == ShellRoutes.map && launchUri?.path == ShellRoutes.map
-            ? launchUri
-            : null;
+    final mapEntryUri = route == ShellRoutes.map &&
+            MapEntryCamera.isMapPath(launchUri?.path ?? '')
+        ? launchUri
+        : null;
     if (mapEntryUri == null) {
       navigator.pushReplacementNamed(route);
       return;
@@ -138,10 +168,6 @@ class _AppInitializerState extends State<AppInitializer> {
     final nextVersion = normalized.isEmpty ? null : normalized;
 
     await configProvider.setServerVersion(nextVersion);
-    if (!mounted) return;
-    setState(() {
-      _serverVersion = nextVersion;
-    });
   }
 
   ShareDeepLinkTarget? get _pendingShareTarget {
@@ -225,9 +251,10 @@ class _AppInitializerState extends State<AppInitializer> {
       final context = navigator.context;
       final l10n = AppLocalizations.of(context);
       if (l10n == null) return;
+      final profile = context.read<ProfileProvider?>();
       // An unconfirmed sign-out cannot be fixed by signing in: sign-in waits
       // behind the same unconfirmed revocation. Say so, without a sign-in action.
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      ScaffoldMessenger.maybeOf(context)?.showKubusSnackBar(
         SnackBar(
           content: Text(
             unresolved
@@ -241,6 +268,15 @@ class _AppInitializerState extends State<AppInitializer> {
                   onPressed: () => navigator.pushNamed('/sign-in'),
                 ),
         ),
+        tone: KubusSnackBarTone.warning,
+        clearExisting: false,
+        // A restore that failed keeps its Sign in action until dealt with, or
+        // until the account is signed in.
+        persist: !unresolved,
+        standing: unresolved || profile == null
+            ? null
+            : KubusNoticeCondition(
+                changes: profile, holds: () => !profile.isSignedIn),
       );
     });
   }
@@ -448,11 +484,6 @@ class _AppInitializerState extends State<AppInitializer> {
       StartupTrace.mark('app_mode init kicked off (deferred)');
       if (!mounted) return;
 
-      final cachedServerVersion = (configProvider.serverVersion ?? '').trim();
-      setState(() {
-        _serverVersion =
-            cachedServerVersion.isEmpty ? null : cachedServerVersion;
-      });
       unawaited(_refreshServerVersion(configProvider));
 
       // Ensure cache provider is hydrated before any screen depends on it.
@@ -561,14 +592,12 @@ class _AppInitializerState extends State<AppInitializer> {
         context,
         listen: false,
       );
-      unawaited(
-        _safeStep<void>(
-          'saved_items.initialize',
-          () =>
-              savedItemsProvider.initialize(syncBackend: !signedOutPublicRead),
-          timeout: const Duration(seconds: 6),
-        ),
+      final savedItemsInitialization = _safeStep<void>(
+        'saved_items.initialize',
+        () => savedItemsProvider.initialize(syncBackend: !signedOutPublicRead),
+        timeout: const Duration(seconds: 6),
       );
+      unawaited(savedItemsInitialization);
       if (!mounted) return;
 
       // ProfileProvider always uses backend data.
@@ -585,7 +614,10 @@ class _AppInitializerState extends State<AppInitializer> {
       // structured flow. A journey with no recorded scope is an account-only
       // one: role, profile and wallet are only ever requested by an action.
       final resumeScope = ProtectedActionRequirements.fromStorage(
-            OnboardingStateService.capabilityScopeSync(prefs),
+            OnboardingStateService.capabilityScopeSync(
+              prefs,
+              accountKey: prefs.getString('user_id'),
+            ),
           ) ??
           ProtectedActionRequirements.accountOnly;
       await BackendApiService().loadAuthToken();
@@ -633,6 +665,61 @@ class _AppInitializerState extends State<AppInitializer> {
           );
         }
       }
+
+      final legacyDraftScopeKey = hasValidSession
+          ? OnboardingStateService.buildAuthOnboardingScopeKey(
+              walletAddress: walletAddress,
+              userId: (prefs.getString('user_id') ?? '').trim(),
+            )
+          : null;
+      await OnboardingStateService.migrateLegacyIntroductionDrafts(
+        prefs: prefs,
+        scopeKey: legacyDraftScopeKey,
+        signedInEmail:
+            hasValidSession ? BackendApiService().getCurrentAuthEmail() : null,
+        priorStoredAccountScopeKey:
+            hasValidSession ? (prefs.getString('user_id') ?? '').trim() : null,
+      );
+
+      PendingActionProvider? pendingActionProvider;
+      PendingActionIntent? keptAction;
+      if (hasValidSession) {
+        if (!mounted) return;
+        try {
+          pendingActionProvider = Provider.of<PendingActionProvider>(
+            context,
+            listen: false,
+          );
+          final artworkProvider = Provider.of<ArtworkProvider>(
+            context,
+            listen: false,
+          );
+          keptAction = await pendingActionProvider.restore();
+          if (keptAction?.status == PendingActionStatus.waitingForEmail &&
+              pendingActionProvider.isForSignedInAccount) {
+            await resumeWaitingPendingActionAfterEmailVerification(
+              pendingActionProvider,
+              readStatus: BackendApiService().getAccountSecurityStatus,
+            );
+            keptAction = pendingActionProvider.pending;
+          }
+          if (keptAction?.status == PendingActionStatus.captured &&
+              pendingActionProvider.isForSignedInAccount) {
+            await savedItemsInitialization;
+            if (!mounted) return;
+            await pendingActionProvider.confirm(
+              artworkProvider: artworkProvider,
+              savedItemsProvider: savedItemsProvider,
+            );
+            keptAction = pendingActionProvider.pending;
+          }
+        } catch (e) {
+          AppConfig.debugPrint(
+            'AppInitializer: kept action recovery skipped/failed: $e',
+          );
+        }
+      }
+      final hasKeptAction = keptAction != null;
       final hasLocalAccount = AuthGatingService.hasLocalAccountSync(
         prefs: prefs,
       );
@@ -645,15 +732,25 @@ class _AppInitializerState extends State<AppInitializer> {
       if (guestEntry) {
         unawaited(TelemetryService().trackGuestAppLoaded());
       }
+      final pendingVerificationEmailForStartup =
+          OnboardingStateService.pendingVerificationEmailSync(
+        prefs,
+        accountKey:
+            hasValidSession ? (prefs.getString('user_id') ?? '').trim() : null,
+        signedInEmail: BackendApiService().getCurrentAuthEmail(),
+      );
+      final startupAuthOnboardingScopeKey =
+          OnboardingStateService.buildAuthOnboardingScopeKey(
+        walletAddress: hasValidSession ? walletAddress : null,
+        userId:
+            hasValidSession ? (prefs.getString('user_id') ?? '').trim() : '',
+      );
       final hasPendingAuthOnboarding =
           OnboardingStateService.hasPendingAuthOnboardingSync(
-        prefs,
-        scopeKey: OnboardingStateService.buildAuthOnboardingScopeKey(
-          walletAddress: walletAddress,
-          // Onboarding-record scope key, not an identity source.
-          userId: (prefs.getString('user_id') ?? '').trim(),
-        ),
-      );
+                prefs,
+                scopeKey: startupAuthOnboardingScopeKey,
+              ) ||
+              (pendingVerificationEmailForStartup ?? '').isNotEmpty;
       final requiresWalletBackup =
           AppConfig.isFeatureEnabled('walletBackupOnboarding')
               ? await walletProvider.isMnemonicBackupRequired(
@@ -662,29 +759,79 @@ class _AppInitializerState extends State<AppInitializer> {
               : false;
       final authOnboardingScopeKey =
           OnboardingStateService.buildAuthOnboardingScopeKey(
-        walletAddress: walletAddress,
+        walletAddress: hasValidSession ? walletAddress : null,
         // Onboarding-record scope key, not an identity source.
-        userId: (prefs.getString('user_id') ?? '').trim(),
+        userId:
+            hasValidSession ? (prefs.getString('user_id') ?? '').trim() : '',
       );
-      final pendingAuthOnboardingResume = hasValidSession
-          ? await AuthOnboardingService.resolveStructuredOnboardingResume(
-              prefs: prefs,
-              hasPendingAuthOnboarding: hasPendingAuthOnboarding,
-              hasAuthenticatedSession: hasValidSession,
-              hasHydratedProfile: profileProvider.hasHydratedProfile,
-              hasUsableProfile: profileProvider.hasUsablePublicProfile,
-              requiresWalletBackup: requiresWalletBackup,
-              heuristicNextStepId:
-                  profileProvider.nextStructuredOnboardingStepId,
-              persona: profileProvider.userPersona?.storageValue,
-              flowScopeKey: authOnboardingScopeKey,
-              requirements: resumeScope,
-            )
-          : const StructuredOnboardingResumeState(
-              requiresStructuredOnboarding: false,
-            );
+      final resumeFullIntroduction =
+          OnboardingStateService.isFullIntroductionPendingSync(
+        prefs,
+        scopeKey: authOnboardingScopeKey,
+      );
+      final pendingAuthOnboardingResume =
+          hasValidSession || resumeFullIntroduction
+              ? await AuthOnboardingService.resolveStructuredOnboardingResume(
+                  prefs: prefs,
+                  hasPendingAuthOnboarding: hasPendingAuthOnboarding,
+                  hasAuthenticatedSession: hasValidSession,
+                  hasHydratedProfile: profileProvider.hasHydratedProfile,
+                  hasUsableProfile: profileProvider.hasUsablePublicProfile,
+                  requiresWalletBackup: requiresWalletBackup,
+                  heuristicNextStepId:
+                      profileProvider.nextStructuredOnboardingStepId,
+                  persona: profileProvider.userPersona?.storageValue,
+                  flowScopeKey: authOnboardingScopeKey,
+                  requirements: resumeScope,
+                  resumeFullIntroduction: resumeFullIntroduction,
+                  hasKeptAction: hasKeptAction,
+                )
+              : const StructuredOnboardingResumeState(
+                  requiresStructuredOnboarding: false,
+                );
       final pendingAuthOnboardingStepId =
           pendingAuthOnboardingResume.nextStepId;
+      Future<void> offerInterruptedIntroduction({
+        required String initialStepId,
+        required String completionRoute,
+        Object? completionArguments,
+        required bool offerHasKeptAction,
+      }) async {
+        if (!mounted || _didNavigate) return;
+        DeferredOnboardingProvider? provider;
+        try {
+          provider = Provider.of<DeferredOnboardingProvider>(
+            context,
+            listen: false,
+          );
+        } catch (_) {
+          return;
+        }
+        if (!OnboardingStateService.isFullIntroductionOfferOpenSync(
+          prefs,
+          scopeKey: authOnboardingScopeKey,
+        )) {
+          return;
+        }
+        provider.offerInterruptedIntroduction(
+          initialStepId: initialStepId,
+          completionRoute: completionRoute,
+          completionArguments: completionArguments,
+          requirements: resumeScope,
+          hasKeptAction: offerHasKeptAction,
+          onAnswered: () async {
+            try {
+              await OnboardingStateService.claimFullIntroductionOfferOnce(
+                prefs: prefs,
+                scopeKey: authOnboardingScopeKey,
+              );
+            } catch (_) {
+              // Asked once more at the next start: better than never.
+            }
+          },
+        );
+      }
+
       final hasActiveGoogleOnboardingGuard =
           OnboardingStateService.hasActiveGoogleOnboardingRegistrationGuardSync(
         prefs,
@@ -744,8 +891,8 @@ class _AppInitializerState extends State<AppInitializer> {
       // result is replayed by the platform listener after startup completes.
       await _safeStep<void>(
         'resolve platform initial link',
+        // Bounded in the service (platformInitialLinkWaitLimit).
         GuestSessionService.waitForPlatformInitialLinkResolution,
-        timeout: const Duration(seconds: 3),
       );
       if (!mounted || _didNavigate) return;
 
@@ -795,6 +942,20 @@ class _AppInitializerState extends State<AppInitializer> {
       //
       // NOTE: We intentionally do NOT consume the pending target here because
       // AppInitializer's navigator context does not have DesktopShellScope.
+      final settingsRoute = SettingsEntryScreen.routeFor(widget.initialUri);
+      if (settingsRoute != null && !widget.explicitOnboarding) {
+        _didNavigate = true;
+        if (!hasValidSession) {
+          navigator.pushReplacementNamed('/sign-in',
+              arguments: {'redirectRoute': settingsRoute});
+          return;
+        }
+        unawaited(maybeStartWarmUp());
+        AppStartupGate.markShellEntered();
+        navigator.pushReplacementNamed(settingsRoute);
+        return;
+      }
+
       final pendingDeepLink = _pendingShareTarget;
       if (pendingDeepLink != null && !widget.explicitOnboarding) {
         // A public deep link opens its target and stays public: the visitor
@@ -911,10 +1072,9 @@ class _AppInitializerState extends State<AppInitializer> {
         // flag set here would otherwise be missing from every later event.
         unawaited(TelemetryService().refreshEntryAttribution(prefs: prefs));
         if (!mounted) return;
+        final pendingVerificationEmail = pendingVerificationEmailForStartup;
         final hasPendingVerificationEmail =
-            prefs.getBool('onboarding_pending_email_verification_v1') ?? false;
-        final pendingVerificationEmail =
-            (prefs.getString('onboarding_verification_email_v3') ?? '').trim();
+            (pendingVerificationEmail ?? '').isNotEmpty;
         // Only arm the onboarding resume when the visitor already started an
         // account and left it incomplete. A visitor with no account in flight
         // gets the contextual activation surface on their first protected
@@ -922,9 +1082,7 @@ class _AppInitializerState extends State<AppInitializer> {
         // ad traffic never converted.
         final resumeStep = (pendingAuthOnboardingStepId ?? '').trim().isNotEmpty
             ? pendingAuthOnboardingStepId!.trim()
-            : hasPendingAuthOnboarding &&
-                    hasPendingVerificationEmail &&
-                    pendingVerificationEmail.isNotEmpty
+            : hasPendingAuthOnboarding && hasPendingVerificationEmail
                 ? 'verifyEmail'
                 : null;
         if (resumeStep != null) {
@@ -942,13 +1100,13 @@ class _AppInitializerState extends State<AppInitializer> {
       if (hasPendingAuthOnboarding) {
         // Use the helper to decide if this is a no-session pending-auth case.
         // The helper returns 'none' for valid-session cases (deferred to resolver below).
+        final pendingVerificationEmail = pendingVerificationEmailForStartup;
         final hasPendingVerificationEmail =
-            prefs.getBool('onboarding_pending_email_verification_v1') ?? false;
-        final pendingVerificationEmail = prefs.getString(
-          'onboarding_verification_email_v3',
-        );
+            (pendingVerificationEmail ?? '').isNotEmpty;
 
-        if (hasActiveAccountLinkGuard && hasValidSession) {
+        if (AppConfig.web3Enabled &&
+            hasActiveAccountLinkGuard &&
+            hasValidSession) {
           final hydratedProfileWallet =
               (profileProvider.heldProfile?.walletAddress ?? '').trim();
           final hasResolvedWallet = hydratedProfileWallet.isNotEmpty ||
@@ -983,6 +1141,25 @@ class _AppInitializerState extends State<AppInitializer> {
         );
 
         if (startupDecision.route == StartupRouteType.onboarding) {
+          if (resumeFullIntroduction) {
+            final shellRoute = ShellRoutes.resolvePreferredShellRoute(
+              widget.preferredShellRoute,
+            );
+            final initialStepId =
+                (pendingAuthOnboardingStepId ?? '').trim().isNotEmpty
+                    ? pendingAuthOnboardingStepId!.trim()
+                    : (startupDecision.onboardingInitialStepId ?? '');
+            await offerInterruptedIntroduction(
+              initialStepId: initialStepId,
+              completionRoute: shellRoute,
+              offerHasKeptAction: hasKeptAction,
+            );
+            if (!mounted || _didNavigate) return;
+            unawaited(maybeStartWarmUp(publicRead: true));
+            _didNavigate = true;
+            _replaceWithShell(navigator, shellRoute);
+            return;
+          }
           // Pending auth onboarding without valid session -> onboarding
           if (kDebugMode) {
             debugPrint(
@@ -994,8 +1171,14 @@ class _AppInitializerState extends State<AppInitializer> {
             MaterialPageRoute(
               builder: (context) => OnboardingFlowScreen(
                 forceDesktop: isDesktop,
-                initialStepId: startupDecision.onboardingInitialStepId,
+                initialStepId: resumeFullIntroduction
+                    ? (pendingAuthOnboardingStepId ?? 'welcome')
+                    : startupDecision.onboardingInitialStepId,
                 requirements: resumeScope,
+                isNewAccountJourney: resumeFullIntroduction,
+                hasKeptAction: hasKeptAction,
+                completionRoute: keptAction?.returnRoute,
+                completionArguments: keptAction?.returnArguments,
               ),
               settings: RouteSettings(name: _onboardingRouteName),
             ),
@@ -1013,6 +1196,22 @@ class _AppInitializerState extends State<AppInitializer> {
             scopeKey: authOnboardingScopeKey,
           );
         } else {
+          if (resumeFullIntroduction) {
+            final shellRoute = ShellRoutes.resolvePreferredShellRoute(
+              widget.preferredShellRoute,
+            );
+            await offerInterruptedIntroduction(
+              initialStepId: pendingAuthOnboardingStepId,
+              completionRoute: keptAction?.returnRoute ?? shellRoute,
+              completionArguments: keptAction?.returnArguments,
+              offerHasKeptAction: hasKeptAction,
+            );
+            if (!mounted || _didNavigate) return;
+            unawaited(maybeStartWarmUp());
+            _didNavigate = true;
+            _replaceWithShell(navigator, shellRoute);
+            return;
+          }
           if (kDebugMode) {
             debugPrint(
               'AppInitializer: route -> OnboardingFlowScreen (pending auth onboarding resume)',
@@ -1025,6 +1224,10 @@ class _AppInitializerState extends State<AppInitializer> {
                 forceDesktop: isDesktop,
                 initialStepId: pendingAuthOnboardingStepId,
                 requirements: resumeScope,
+                isNewAccountJourney: resumeFullIntroduction,
+                hasKeptAction: hasKeptAction,
+                completionRoute: keptAction?.returnRoute,
+                completionArguments: keptAction?.returnArguments,
               ),
               settings: RouteSettings(name: _onboardingRouteName),
             ),
@@ -1038,8 +1241,10 @@ class _AppInitializerState extends State<AppInitializer> {
             (profileProvider.heldProfile?.walletAddress ?? '').trim();
         final hasResolvedWallet = hydratedProfileWallet.isNotEmpty ||
             (walletAddress ?? '').trim().isNotEmpty;
-        if (!hasValidSession ||
-            (hasActiveAccountLinkGuard && !hasResolvedWallet)) {
+        final accountLinkNeedsWallet = AppConfig.web3Enabled &&
+            hasActiveAccountLinkGuard &&
+            !hasResolvedWallet;
+        if (!hasValidSession || accountLinkNeedsWallet) {
           final initialStepId = hasValidSession ? 'walletConnect' : 'account';
           if (kDebugMode) {
             debugPrint(
@@ -1052,9 +1257,12 @@ class _AppInitializerState extends State<AppInitializer> {
               builder: (context) => OnboardingFlowScreen(
                 forceDesktop: isDesktop,
                 initialStepId: initialStepId,
-                requiresWalletSetup:
-                    hasActiveAccountLinkGuard && hasValidSession,
-                requirements: hasActiveAccountLinkGuard && hasValidSession
+                requiresWalletSetup: AppConfig.web3Enabled &&
+                    hasActiveAccountLinkGuard &&
+                    hasValidSession,
+                requirements: AppConfig.web3Enabled &&
+                        hasActiveAccountLinkGuard &&
+                        hasValidSession
                     ? ProtectedActionRequirements.wallet
                     : resumeScope,
               ),
@@ -1079,6 +1287,10 @@ class _AppInitializerState extends State<AppInitializer> {
                 forceDesktop: isDesktop,
                 initialStepId: pendingAuthOnboardingStepId,
                 requirements: resumeScope,
+                isNewAccountJourney: resumeFullIntroduction,
+                hasKeptAction: hasKeptAction,
+                completionRoute: keptAction?.returnRoute,
+                completionArguments: keptAction?.returnArguments,
               ),
               settings: RouteSettings(name: _onboardingRouteName),
             ),
@@ -1147,16 +1359,9 @@ class _AppInitializerState extends State<AppInitializer> {
 
   @override
   Widget build(BuildContext context) {
-    final serverVersion = (_serverVersion ?? '').trim().isEmpty
-        ? _serverVersionOfflineLabel
-        : _serverVersion!.trim();
-
-    return Scaffold(
+    return const Scaffold(
       backgroundColor: Colors.transparent,
-      body: AppLoading(
-        appVersion: AppInfo.fullVersion,
-        serverVersion: serverVersion,
-      ),
+      body: AppLoading(),
     );
   }
 }

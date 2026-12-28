@@ -19,6 +19,7 @@ import 'kubus_map_marker_rendering.dart';
 Future<List<Map<String, dynamic>>> kubusBuildMarkerFeatureList({
   required List<ArtMarker> markers,
   required bool useClustering,
+  bool useCrowding = false,
   required double zoom,
   required int Function(double zoom) clusterGridLevelForZoom,
   required bool sortClustersBySizeDesc,
@@ -33,7 +34,23 @@ Future<List<Map<String, dynamic>>> kubusBuildMarkerFeatureList({
 
   final features = <Map<String, dynamic>>[];
 
-  if (useClustering) {
+  if (useCrowding) {
+    final clusters = kubusCrowdingBucketsWithPinned(
+      markers,
+      zoom,
+      sortBySizeDesc: sortClustersBySizeDesc,
+      pinnedMarkerIds: pinnedMarkerIds,
+    );
+
+    for (final cluster in clusters) {
+      if (shouldAbort()) return const <Map<String, dynamic>>[];
+      final feature = cluster.markers.length == 1
+          ? await buildMarkerFeature(cluster.markers.first)
+          : await buildClusterFeature(cluster);
+      if (shouldAbort()) return const <Map<String, dynamic>>[];
+      if (feature.isNotEmpty) features.add(feature);
+    }
+  } else if (useClustering) {
     final level = clusterGridLevelForZoom(zoom);
     final clusters = kubusClusterBucketsWithPinned(
       markers,

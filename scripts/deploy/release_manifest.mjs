@@ -4,8 +4,9 @@
 //   release_manifest.mjs build  --dir D --tag T --sha S --version V --build-number N --ios-mode signed|unsigned [--notes-out F]
 //   release_manifest.mjs verify --dir D --tag T --sha S
 //
-// `build` accepts exactly the expected Android and iOS files for the tag and
-// commit, refuses a missing or stray file, and writes release-manifest.json
+// `build` accepts exactly the expected web-profile APK, store-profile AAB and
+// iOS files for the tag and commit, refuses a missing or stray file, and writes
+// release-manifest.json
 // (hashes, sizes, and whether the IPA is signed). `verify` re-checks that
 // manifest against the files and SHA256SUMS, also after publication. A release
 // that lacks a platform therefore cannot be described as complete.
@@ -21,7 +22,7 @@ const SHA256 = /^[0-9a-f]{64}$/;
 
 export function expectedFiles(tag, sha, iosMode) {
   const base = `art.kubus-${tag}-${sha}`;
-  const android = [`${base}.apk`, `${base}.aab`];
+  const android = [`${base}.apk`, `${base}-store.aab`];
   if (iosMode === 'signed') return { android, ios: [`${base}.ipa`, `${base}.ios-build.json`] };
   if (iosMode === 'unsigned') return { android, ios: [`${base}-unsigned.ipa`, `${base}-unsigned.ios-build.json`] };
   throw new Error(`ios mode must be signed or unsigned (got ${iosMode}).`);
@@ -104,7 +105,7 @@ export function releaseNotes(manifest) {
     '',
     `Source commit \`${manifest.sourceSha}\`, version ${manifest.version} (build ${manifest.buildNumber}). Verify downloads against \`SHA256SUMS\`; \`${MANIFEST_NAME}\` records each file's hash and signing state.`,
     '',
-    '- **Android** APK and AAB, signed with the release keystore.',
+    '- **Android** APK (web profile) and AAB (store profile with Web3 disabled), signed with the release keystore.',
   ];
   lines.push(
     ios.signed

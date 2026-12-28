@@ -11,7 +11,6 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/street_art_claims_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
-import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/map/dialogs/street_art_claims_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -268,7 +267,8 @@ Future<void> _capture(
     expect(find.text(l10n.mapMarkerClaimSubmitButton), findsWidgets);
     expect(find.text(l10n.commonClose), findsOneWidget);
   }
-  final dialogSize = tester.getSize(find.byType(LiquidGlassPanel).last);
+  final dialogSize =
+      tester.getSize(find.byKey(const ValueKey('kubus_dialog_panel')).last);
   // A single short claim should wrap to its content rather than reserve the
   // old 340px list viewport. This leaves room for more of the underlying map.
   if (claims.length == 1 && owner && !nestedReview) {

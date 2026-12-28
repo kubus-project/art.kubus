@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -11,10 +13,16 @@ import '../../providers/exhibitions_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../utils/creator_display_format.dart';
-import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/search_suggestions.dart';
 import '../../utils/media_url_resolver.dart';
-import '../common/keyboard_inset_padding.dart';
+import '../common/kubus_family_brand.dart';
+import '../common/kubus_icon.dart';
+import '../common/kubus_pressable.dart';
+import '../common/kubus_problem_line.dart';
+import '../common/kubus_sheet.dart';
+import '../creator/flat/creator_fields.dart';
+import '../home/home_parts.dart' show HomeChoices, HomeLink;
 import '../inline_loading.dart';
 
 class CommunitySubjectSelection {
@@ -27,38 +35,23 @@ class CommunitySubjectSelection {
 class CommunitySubjectPicker {
   CommunitySubjectPicker._();
 
+  /// [current] is the subject that is linked now, shown on top with its
+  /// "Remove" link. A caller that only knows the kind passes [initialType].
   static Future<CommunitySubjectSelection?> pick(
     BuildContext context, {
     String? initialType,
-  }) async {
-    final isDesktop = MediaQuery.of(context).size.width >= 900;
-    final content = _CommunitySubjectPickerContent(initialType: initialType);
-
-    return showModalBottomSheet<CommunitySubjectSelection>(
+    CommunitySubjectPreview? current,
+  }) {
+    final search = TextEditingController();
+    return showKubusSheet<CommunitySubjectSelection>(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (sheetContext) => KeyboardInsetPadding(
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth:
-                  isDesktop ? 720 : MediaQuery.of(sheetContext).size.width,
-              maxHeight: isDesktop
-                  ? 720
-                  : MediaQuery.of(sheetContext).size.height * 0.75,
-            ),
-            child: Container(
-              decoration: BoxDecoration(
-                color: Theme.of(sheetContext).colorScheme.surface,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(KubusRadius.xl),
-                ),
-              ),
-              child: content,
-            ),
-          ),
+      title: AppLocalizations.of(context)!.communitySubjectSelectTitle,
+      builder: (_) => KubusDisposedWithSheet(
+        onDispose: search.dispose,
+        child: _CommunitySubjectPickerContent(
+          initialType: initialType,
+          current: current,
+          search: search,
         ),
       ),
     );
@@ -66,9 +59,15 @@ class CommunitySubjectPicker {
 }
 
 class _CommunitySubjectPickerContent extends StatefulWidget {
-  const _CommunitySubjectPickerContent({this.initialType});
+  const _CommunitySubjectPickerContent({
+    required this.search,
+    this.initialType,
+    this.current,
+  });
 
   final String? initialType;
+  final CommunitySubjectPreview? current;
+  final TextEditingController search;
 
   @override
   State<_CommunitySubjectPickerContent> createState() =>
@@ -80,20 +79,28 @@ class _CommunitySubjectPickerContentState
   late final List<String> _types;
   final Map<String, Future<List<Map<String, dynamic>>>>
       _institutionSearchCache = {};
+  Future<List<Map<String, dynamic>>>? _artworks;
+  String? _artworksOf;
 
   late String _selectedType;
   String _query = '';
+  bool _askedForExhibitions = false;
+  bool _askedForCollections = false;
 
   @override
   void initState() {
     super.initState();
     _types = _buildTypes();
     final initial = (widget.initialType ?? '').trim().toLowerCase();
-    _selectedType = _types.contains(initial) ? initial : 'none';
+    _selectedType = _types.contains(initial) ? initial : _types.first;
   }
 
+  /// Something is linked now, so there is something to take off.
+  bool get _linked =>
+      widget.current != null || (widget.initialType ?? '').trim().isNotEmpty;
+
   List<String> _buildTypes() {
-    final types = <String>['none', 'artwork'];
+    final types = <String>['artwork'];
     if (AppConfig.isFeatureEnabled('exhibitions')) {
       types.add('exhibition');
     }
@@ -109,145 +116,47 @@ class _CommunitySubjectPickerContentState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final subjectProvider = context.read<CommunitySubjectProvider>();
+    final current = widget.current;
 
     return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          width: KubusChromeMetrics.sheetHandleWidth,
-          height: KubusChromeMetrics.sheetHandleHeight,
-          margin: const EdgeInsets.symmetric(vertical: KubusSpacing.sm),
-          decoration: BoxDecoration(
-            color: scheme.outline.withValues(alpha: 0.4),
-            borderRadius: BorderRadius.circular(KubusRadius.xs),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            KubusSpacing.lg,
-            KubusSpacing.none,
-            KubusSpacing.lg,
-            KubusSpacing.sm,
-          ),
-          child: Row(
-            children: [
-              Text(
-                l10n.communitySubjectPickerTitle,
-                style: KubusTextStyles.sheetTitle
-                    .copyWith(color: scheme.onSurface),
-              ),
-              const Spacer(),
-              IconButton(
-                onPressed: () => Navigator.of(context).maybePop(),
-                color: scheme.onSurface,
-                icon: const Icon(Icons.close),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.lg),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: _types.map((type) {
-                final selected = _selectedType == type;
-                return Padding(
-                  padding: const EdgeInsets.only(right: KubusSpacing.sm),
-                  child: ChoiceChip(
-                    label: Text(
-                      _typeLabel(l10n, type),
-                      style: KubusTypography.textTheme.labelMedium?.copyWith(
-                        color: scheme.onSurface,
-                        fontWeight:
-                            selected ? FontWeight.w600 : FontWeight.w500,
-                      ),
-                    ),
-                    selected: selected,
-                    showCheckmark: false,
-                    onSelected: (_) {
-                      setState(() {
-                        _selectedType = type;
-                        _query = '';
-                      });
-                    },
-                  ),
-                );
-              }).toList(),
+        if (_linked) ...[
+          if (current != null) _SubjectRow(preview: current),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: HomeLink(
+              l10n.commonRemove,
+              () => Navigator.of(context)
+                  .pop(const CommunitySubjectSelection(cleared: true)),
+              start: true,
+              semanticLabel: l10n.communitySubjectRemoveTooltip,
             ),
           ),
-        ),
-        const SizedBox(height: KubusSpacing.sm),
-        if (_selectedType == 'none')
-          _buildNoneState(context, l10n)
-        else ...[
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.lg),
-            child: TextField(
-              decoration: InputDecoration(
-                hintText: l10n.communitySubjectPickerSearchHint,
-                prefixIcon: Icon(
-                  Icons.search,
-                  color: scheme.onPrimaryContainer.withValues(alpha: 0.72),
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(KubusRadius.lg),
-                  borderSide: BorderSide.none,
-                ),
-                filled: true,
-                fillColor: scheme.primaryContainer.withValues(alpha: 0.4),
-              ),
-              style: KubusTypography.textTheme.bodyMedium
-                  ?.copyWith(color: scheme.onPrimaryContainer),
-              cursorColor: scheme.onPrimaryContainer,
-              onChanged: (value) => setState(() => _query = value.trim()),
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.sm),
-          Expanded(
-            child: _buildSubjectList(
-              context,
-              l10n,
-              subjectProvider,
-            ),
-          ),
+          const SizedBox(height: KubusSpace.s21),
         ],
-      ],
-    );
-  }
-
-  Widget _buildNoneState(BuildContext context, AppLocalizations l10n) {
-    final scheme = Theme.of(context).colorScheme;
-    return Expanded(
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.link_off,
-                color: scheme.onSurface.withValues(alpha: 0.5)),
-            const SizedBox(height: KubusSpacing.sm),
-            Text(
-              l10n.communitySubjectNoneLabel,
-              style: KubusTextStyles.sheetSubtitle.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.7),
-              ),
-            ),
-            const SizedBox(height: KubusSpacing.sm),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.of(context)
-                    .pop(const CommunitySubjectSelection(cleared: true));
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                foregroundColor: Theme.of(context).colorScheme.onPrimary,
-              ),
-              child: Text(l10n.commonRemove),
-            ),
-          ],
+        HomeChoices(
+          [for (final type in _types) _typeLabel(l10n, type)],
+          _types.indexOf(_selectedType),
+          (index) => setState(() {
+            _selectedType = _types[index];
+            _query = '';
+            widget.search.clear();
+          }),
+          choiceKeyPrefix: 'subject-kind',
         ),
-      ),
+        const SizedBox(height: KubusSpace.s21),
+        CreatorTextBox(
+          label: l10n.communitySubjectPickerSearchHint,
+          controller: widget.search,
+          textInputAction: TextInputAction.search,
+          onChanged: (value) => setState(() => _query = value.trim()),
+        ),
+        const SizedBox(height: KubusSpace.s13),
+        _buildSubjectList(context, l10n, subjectProvider),
+      ],
     );
   }
 
@@ -270,38 +179,67 @@ class _CommunitySubjectPickerContentState
     }
   }
 
+  static const Widget _loading = Padding(
+    padding: EdgeInsets.symmetric(vertical: KubusSpace.s21),
+    child: Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: InlineLoading.square(size: 24, tileSize: 4),
+    ),
+  );
+
+  Widget _buildFailed(AppLocalizations l10n, VoidCallback retry) =>
+      KubusProblemLine(
+        l10n.commonDidNotLoad,
+        retryLabel: l10n.commonRetry,
+        onRetry: retry,
+      );
+
+  Widget _buildRows(
+    CommunitySubjectProvider subjectProvider,
+    List<CommunitySubjectPreview> previews,
+  ) =>
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final preview in previews)
+            _SubjectRow(
+              preview: preview,
+              onTap: () {
+                subjectProvider.upsertPreview(preview);
+                Navigator.of(context)
+                    .pop(CommunitySubjectSelection(preview: preview));
+              },
+            ),
+        ],
+      );
+
   Widget _buildArtworkList(
     BuildContext context,
     AppLocalizations l10n,
     CommunitySubjectProvider subjectProvider,
   ) {
-    final wallet = context.read<WalletProvider>().currentWalletAddress;
+    final wallet = context.watch<WalletProvider>().currentWalletAddress;
+    // The works of one wallet are never offered under the next.
+    if (wallet != _artworksOf) {
+      _artworksOf = wallet;
+      _artworks = null;
+    }
     if (wallet == null || wallet.isEmpty) {
-      return Center(
-        child: Text(
-          l10n.communityConnectWalletFirstToast,
-          style: KubusTypography.textTheme.bodyMedium,
-          textAlign: TextAlign.center,
-        ),
-      );
+      return _buildEmptyList(l10n.communityConnectWalletFirstToast);
     }
 
     return FutureBuilder<List<Map<String, dynamic>>>(
-      future: BackendApiService()
+      key: ValueKey<String>('subject-artworks-$wallet'),
+      future: _artworks ??= BackendApiService()
           .getProfileArtworks(wallet, relationship: 'managed', limit: 50)
           .then<List<Map<String, dynamic>>>((page) => page.items),
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: InlineLoading(expand: false));
+          return _loading;
         }
         if (snapshot.hasError) {
-          return Center(
-            child: Text(
-              l10n.communitySubjectPickerLoadFailed,
-              style: KubusTypography.textTheme.bodyMedium,
-              textAlign: TextAlign.center,
-            ),
-          );
+          return _buildFailed(l10n, () => setState(() => _artworks = null));
         }
         final artworks = snapshot.data ?? const [];
         final filtered = _filterByQuery(
@@ -311,33 +249,19 @@ class _CommunitySubjectPickerContentState
         if (filtered.isEmpty) {
           return _buildEmptyList(l10n.communitySubjectPickerEmptyArtwork);
         }
-        return ListView.separated(
-          padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
-          itemCount: filtered.length,
-          separatorBuilder: (_, __) => const Divider(height: 1),
-          itemBuilder: (ctx, index) {
-            final raw = filtered[index];
-            final ref = CommunitySubjectRef(
-              type: 'artwork',
-              id: (raw['id'] ?? raw['artworkId']).toString(),
-            );
-            final preview = CommunitySubjectPreview(
-              ref: ref,
-              title: (raw['title'] ?? 'Artwork').toString(),
+        return _buildRows(subjectProvider, [
+          for (final raw in filtered)
+            CommunitySubjectPreview(
+              ref: CommunitySubjectRef(
+                type: 'artwork',
+                id: (raw['id'] ?? raw['artworkId']).toString(),
+              ),
+              title: (raw['title'] ?? l10n.commonArtwork).toString(),
               imageUrl: MediaUrlResolver.resolveDisplayUrl(
                 raw['imageUrl'] ?? raw['coverImage'] ?? raw['cover_image'],
               ),
-            );
-            return _SubjectListTile(
-              preview: preview,
-              onTap: () {
-                subjectProvider.upsertPreview(preview);
-                Navigator.of(ctx)
-                    .pop(CommunitySubjectSelection(preview: preview));
-              },
-            );
-          },
-        );
+            ),
+        ]);
       },
     );
   }
@@ -348,41 +272,37 @@ class _CommunitySubjectPickerContentState
     CommunitySubjectProvider subjectProvider,
   ) {
     final provider = context.watch<ExhibitionsProvider>();
-    final shouldLoad = provider.exhibitions.isEmpty && !provider.isLoading;
-    if (shouldLoad) {
-      Future.microtask(() => provider.loadExhibitions(refresh: true));
+    // A record that was opened is not the list, and the owner's draft among
+    // them is not a subject of a public post.
+    // An empty list is asked for once more each time the picker opens.
+    if (!_askedForExhibitions && !provider.isListLoading) {
+      _askedForExhibitions = true;
+      Future.microtask(provider.ensurePublicList);
     }
-    if (provider.isLoading && provider.exhibitions.isEmpty) {
-      return const Center(child: InlineLoading(expand: false));
+    final listed = [
+      for (final exhibition in provider.exhibitions)
+        if (exhibition.status?.trim().toLowerCase() != 'draft') exhibition,
+    ];
+    if (provider.isListLoading && listed.isEmpty) return _loading;
+    if (listed.isEmpty && provider.error != null) {
+      return _buildFailed(l10n, () => unawaited(provider.ensurePublicList()));
     }
     final filtered = _filterByQuery(
-      provider.exhibitions,
+      listed,
       (exhibition) => exhibition.title,
     );
     if (filtered.isEmpty) {
       return _buildEmptyList(l10n.communitySubjectPickerEmptyExhibition);
     }
-    return ListView.separated(
-      padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
-      itemCount: filtered.length,
-      separatorBuilder: (_, __) => const Divider(height: 1),
-      itemBuilder: (ctx, index) {
-        final Exhibition exhibition = filtered[index];
-        final preview = CommunitySubjectPreview(
+    return _buildRows(subjectProvider, [
+      for (final Exhibition exhibition in filtered)
+        CommunitySubjectPreview(
           ref: CommunitySubjectRef(type: 'exhibition', id: exhibition.id),
           title: exhibition.title,
           subtitle: exhibition.locationName,
           imageUrl: MediaUrlResolver.resolveDisplayUrl(exhibition.coverUrl),
-        );
-        return _SubjectListTile(
-          preview: preview,
-          onTap: () {
-            subjectProvider.upsertPreview(preview);
-            Navigator.of(ctx).pop(CommunitySubjectSelection(preview: preview));
-          },
-        );
-      },
-    );
+        ),
+    ]);
   }
 
   Widget _buildCollectionList(
@@ -391,11 +311,20 @@ class _CommunitySubjectPickerContentState
     CommunitySubjectProvider subjectProvider,
   ) {
     final provider = context.watch<CollectionsProvider>();
-    if (!provider.listInitialized && !provider.listLoading) {
+    // Asked once each time the picker opens, so a failure is not asked again
+    // in a loop.
+    if (!_askedForCollections &&
+        !provider.listInitialized &&
+        !provider.listLoading) {
+      _askedForCollections = true;
       Future.microtask(() => provider.loadCollections(refresh: true));
     }
-    if (provider.listLoading && provider.collections.isEmpty) {
-      return const Center(child: InlineLoading(expand: false));
+    if (provider.listLoading && provider.collections.isEmpty) return _loading;
+    if (provider.collections.isEmpty && provider.listError != null) {
+      return _buildFailed(
+        l10n,
+        () => unawaited(provider.loadCollections(refresh: true)),
+      );
     }
     final filtered = _filterByQuery(
       provider.collections,
@@ -404,26 +333,14 @@ class _CommunitySubjectPickerContentState
     if (filtered.isEmpty) {
       return _buildEmptyList(l10n.communitySubjectPickerEmptyCollection);
     }
-    return ListView.separated(
-      padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
-      itemCount: filtered.length,
-      separatorBuilder: (_, __) => const Divider(height: 1),
-      itemBuilder: (ctx, index) {
-        final collection = filtered[index];
-        final preview = CommunitySubjectPreview(
+    return _buildRows(subjectProvider, [
+      for (final collection in filtered)
+        CommunitySubjectPreview(
           ref: CommunitySubjectRef(type: 'collection', id: collection.id),
           title: collection.name,
           imageUrl: MediaUrlResolver.resolveDisplayUrl(collection.thumbnailUrl),
-        );
-        return _SubjectListTile(
-          preview: preview,
-          onTap: () {
-            subjectProvider.upsertPreview(preview);
-            Navigator.of(ctx).pop(CommunitySubjectSelection(preview: preview));
-          },
-        );
-      },
-    );
+        ),
+    ]);
   }
 
   Widget _buildInstitutionList(
@@ -438,15 +355,14 @@ class _CommunitySubjectPickerContentState
       future: _searchInstitutions(_query),
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: InlineLoading(expand: false));
+          return _loading;
         }
         if (snapshot.hasError) {
-          return Center(
-            child: Text(
-              l10n.communitySubjectPickerLoadFailed,
-              style: KubusTypography.textTheme.bodyMedium,
-              textAlign: TextAlign.center,
-            ),
+          return _buildFailed(
+            l10n,
+            () => setState(() {
+              _institutionSearchCache.remove(_query.toLowerCase());
+            }),
           );
         }
         final results = snapshot.data ?? const [];
@@ -458,49 +374,33 @@ class _CommunitySubjectPickerContentState
                   '')
               .toString(),
         );
-        if (filtered.isEmpty) {
+        final previews = <CommunitySubjectPreview>[];
+        for (final profile in filtered) {
+          final wallet =
+              (profile['walletAddress'] ?? profile['wallet'] ?? '').toString();
+          if (wallet.isEmpty) continue;
+          final rawUsername = (profile['username'] ?? '').toString().trim();
+          final formatted = CreatorDisplayFormat.format(
+            fallbackLabel: maskWallet(wallet),
+            displayName:
+                (profile['displayName'] ?? profile['display_name'])?.toString(),
+            username: rawUsername,
+            wallet: wallet,
+          );
+          final image = profile['coverImageUrl'] ??
+              profile['cover_image_url'] ??
+              profile['avatar'];
+          previews.add(CommunitySubjectPreview(
+            ref: CommunitySubjectRef(type: 'institution', id: wallet),
+            title: formatted.primary,
+            subtitle: formatted.secondary,
+            imageUrl: MediaUrlResolver.resolveDisplayUrl(image?.toString()),
+          ));
+        }
+        if (previews.isEmpty) {
           return _buildEmptyList(l10n.communitySubjectPickerEmptyInstitution);
         }
-        return ListView.separated(
-          padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
-          itemCount: filtered.length,
-          separatorBuilder: (_, __) => const Divider(height: 1),
-          itemBuilder: (ctx, index) {
-            final profile = filtered[index];
-            final wallet = (profile['walletAddress'] ?? profile['wallet'] ?? '')
-                .toString();
-            if (wallet.isEmpty) {
-              return const SizedBox.shrink();
-            }
-            final rawUsername = (profile['username'] ?? '').toString().trim();
-            final formatted = CreatorDisplayFormat.format(
-              fallbackLabel: maskWallet(wallet),
-              displayName: (profile['displayName'] ?? profile['display_name'])
-                  ?.toString(),
-              username: rawUsername,
-              wallet: wallet,
-            );
-            final title = formatted.primary;
-            final subtitle = formatted.secondary;
-            final image = profile['coverImageUrl'] ??
-                profile['cover_image_url'] ??
-                profile['avatar'];
-            final preview = CommunitySubjectPreview(
-              ref: CommunitySubjectRef(type: 'institution', id: wallet),
-              title: title,
-              subtitle: subtitle,
-              imageUrl: MediaUrlResolver.resolveDisplayUrl(image?.toString()),
-            );
-            return _SubjectListTile(
-              preview: preview,
-              onTap: () {
-                subjectProvider.upsertPreview(preview);
-                Navigator.of(ctx)
-                    .pop(CommunitySubjectSelection(preview: preview));
-              },
-            );
-          },
-        );
+        return _buildRows(subjectProvider, previews);
       },
     );
   }
@@ -514,6 +414,9 @@ class _CommunitySubjectPickerContentState
         limit: 40,
         page: 1,
       );
+      if (response['success'] == false) {
+        throw StateError('institution search refused');
+      }
       final results = response['results'];
       if (results is Map<String, dynamic>) {
         final profiles = results['profiles'];
@@ -542,23 +445,13 @@ class _CommunitySubjectPickerContentState
         .toList();
   }
 
-  Widget _buildEmptyList(String message) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(KubusSpacing.lg),
-        child: Text(
-          message,
-          textAlign: TextAlign.center,
-          style: KubusTypography.textTheme.bodyMedium,
-        ),
-      ),
-    );
-  }
+  Widget _buildEmptyList(String message) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: KubusSpace.s13),
+        child: Text(message, style: KubusFamilyType.of(context).body),
+      );
 
   String _typeLabel(AppLocalizations l10n, String type) {
     switch (type) {
-      case 'none':
-        return l10n.communitySubjectNoneLabel;
       case 'artwork':
         return l10n.commonArtwork;
       case 'exhibition':
@@ -573,58 +466,82 @@ class _CommunitySubjectPickerContentState
   }
 }
 
-class _SubjectListTile extends StatelessWidget {
-  const _SubjectListTile({
+/// One subject as a ruled row. Without [onTap] it only says what is linked.
+class _SubjectRow extends StatelessWidget {
+  const _SubjectRow({
     required this.preview,
-    required this.onTap,
+    this.onTap,
   });
 
   final CommunitySubjectPreview preview;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
     final imageUrl = preview.imageUrl;
-    return ListTile(
-      leading: imageUrl != null && imageUrl.isNotEmpty
-          ? ClipRRect(
-              borderRadius: BorderRadius.circular(KubusRadius.sm),
-              child: Image.network(
-                imageUrl,
-                width: 48,
-                height: 48,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Icon(
-                  Icons.image_not_supported_outlined,
-                  color: scheme.onSurface.withValues(alpha: 0.5),
-                ),
-              ),
-            )
-          : Icon(
-              Icons.insert_drive_file_outlined,
-              color: scheme.onSurface.withValues(alpha: 0.5),
+    final subtitle = (preview.subtitle ?? '').trim();
+    final noPicture = ColoredBox(
+      color: colors.offset,
+      child: Center(
+        child: KubusIcon(KubusGlyph.nopicture, size: 21, color: colors.ink),
+      ),
+    );
+    final row = DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: colors.offset, width: 2)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+        child: Row(
+          children: [
+            SizedBox.square(
+              dimension: KubusSpace.s55,
+              child: imageUrl != null && imageUrl.isNotEmpty
+                  ? Image.network(
+                      imageUrl,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => noPicture,
+                    )
+                  : noPicture,
             ),
-      title: Text(
-        preview.title,
-        style: KubusTypography.textTheme.bodyMedium?.copyWith(
-          fontWeight: FontWeight.w500,
-          color: scheme.onSurface,
+            const SizedBox(width: KubusSpace.s13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  KubusFamilyBrandText(
+                    preview.title,
+                    style: type.rowTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (subtitle.isNotEmpty) ...[
+                    const SizedBox(height: KubusSpace.s8),
+                    KubusFamilyBrandText(
+                      subtitle,
+                      style: type.smallStrong.copyWith(
+                        color: colors.secondary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ),
       ),
-      subtitle: (preview.subtitle ?? '').trim().isNotEmpty
-          ? Text(
-              preview.subtitle!,
-              style: KubusTextStyles.navMetaLabel.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.6),
-              ),
-            )
-          : null,
-      trailing: Icon(
-        Icons.chevron_right,
-        color: scheme.onSurface.withValues(alpha: 0.68),
-      ),
-      onTap: onTap,
+    );
+    if (onTap == null) return row;
+    return KubusPressable(
+      label: [preview.title, if (subtitle.isNotEmpty) subtitle].join(', '),
+      onPressed: onTap,
+      focusGap: 0,
+      child: row,
     );
   }
 }

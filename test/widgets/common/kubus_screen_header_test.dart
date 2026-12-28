@@ -1,7 +1,9 @@
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_screen_header.dart';
 import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -185,23 +187,22 @@ void main() {
     expect(title.maxLines, 2);
   });
 
-  testWidgets('header titles stay plain unless the caller opts in to branding',
+  testWidgets('a header title without the name is one plain run',
       (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
           body: Column(
             children: [
-              KubusHeaderText(title: 'Kubus Smith'),
-              KubusHeaderText(title: 'art.kubus', brandTitle: true),
+              KubusHeaderText(title: 'Community Overview'),
+              KubusHeaderText(title: 'art.kubus'),
             ],
           ),
         ),
       ),
     );
 
-    // A user-authored title mentioning kubus is a single plain run.
-    expect(find.text('Kubus Smith'), findsOneWidget);
+    expect(find.text('Community Overview'), findsOneWidget);
     final branded = tester
         .widgetList<RichText>(find.byType(RichText))
         .firstWhere((r) => r.text.toPlainText() == 'art.kubus');
@@ -234,5 +235,80 @@ void main() {
     // A sentence-ending full stop does not make the brand a host name.
     expect(KubusFamilyBrandText.containsBrandToken('Join art.kubus.'), isTrue);
     expect(KubusFamilyBrandText.containsBrandToken('Open kubus Node'), isTrue);
+  });
+
+  test('family brand matcher table preserves only intended name letters', () {
+    const cases = <(String, List<String>)>[
+      ('a greeting', <String>[]),
+      ('kubus starts here', <String>['kubus']),
+      ('we use kubus', <String>['kubus']),
+      ('(kubus), KUBUS!', <String>['kubus', 'KUBUS']),
+      ('KUBUS', <String>['KUBUS']),
+      (
+        'kubusa kubusu kubusom kubusi kubusov kubuse kubusih',
+        <String>[
+          'kubus',
+          'kubus',
+          'kubus',
+          'kubus',
+          'kubus',
+          'kubus',
+          'kubus',
+        ],
+      ),
+      ('art.kubus.site node.kubus.site', <String>[]),
+      ('@kubus #kubus', <String>[]),
+      ('team@kubus.site', <String>[]),
+      (
+        'art.kubus, node.kubus and kubus',
+        <String>['kubus', 'kubus', 'kubus'],
+      ),
+      ('kubuspark kubus-node', <String>[]),
+    ];
+
+    for (final (copy, expected) in cases) {
+      final matches = KubusFamilyBrandText.styledRanges(copy)
+          .map((range) => copy.substring(range.start, range.end))
+          .toList();
+      expect(matches, expected, reason: copy);
+      expect(KubusFamilyBrandText.span(copy).toPlainText(), copy);
+    }
+  });
+
+  testWidgets('rich brand styling keeps links and selectable text intact',
+      (tester) async {
+    var tapped = false;
+    final link = TapGestureRecognizer()..onTap = () => tapped = true;
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: KubusFamilyBrandText.rich(
+            TextSpan(
+              text: 'Read this: ',
+              children: [TextSpan(text: 'Open kubus link', recognizer: link)],
+            ),
+            selectable: true,
+          ),
+        ),
+      ),
+    );
+
+    final rich = tester.widget<RichText>(find.byType(RichText).first);
+    expect(rich.text.toPlainText(), 'Read this: Open kubus link');
+    final spans = <TextSpan>[];
+    rich.text.visitChildren((span) {
+      if (span is TextSpan) spans.add(span);
+      return true;
+    });
+    expect(spans.any((span) => span.recognizer == link), isTrue);
+    // A screen reader meets the link as a link, not as words in one long label.
+    expect(find.semantics.byFlag(SemanticsFlag.isLink), findsAtLeast(1));
+
+    // The link text remains hit-testable after its brand letters are split.
+    await tester.tapOnText(find.textRange.ofSubstring('kubus'));
+    expect(tapped, isTrue);
+    semantics.dispose();
+    link.dispose();
   });
 }

@@ -18,18 +18,24 @@ import '../../providers/profile_provider.dart';
 import '../../providers/spatial_library_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/spatial_library_store.dart';
+import '../home/home_parts.dart';
 import '../inline_loading.dart';
 import '../../screens/spatial/artwork_spatial_upload_screen.dart';
 import '../../screens/spatial/spatial_capture_launch.dart';
 import '../../screens/spatial/spatial_library_detail_screen.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/media_url_resolver.dart';
-import '../common/kubus_reading_surface.dart';
 import '../kubus_button.dart';
+import '../common/programme_load_failure.dart';
+import '../common/artwork_cover_fallback.dart';
+import '../common/kubus_icon.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
 import 'spatial_account_rebuild.dart';
 import 'spatial_lazy_reveal.dart';
 import 'spatial_viewer.dart';
+import 'walk/walk_around_mount.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 
 /// The upload check the archive section should be running now: the artwork and
 /// the account that asked, or null when no check may run.
@@ -48,7 +54,21 @@ import 'spatial_viewer.dart';
   required bool switchPending,
   required String liveAccountKey,
 }) =>
-    signedIn && !switchPending ? (artworkId, liveAccountKey) : null;
+    signedIn &&
+            !switchPending &&
+            artworkId == ArtworkSpatialUploadScreen.pilotArtworkId
+        ? (artworkId, liveAccountKey)
+        : null;
+
+@visibleForTesting
+bool canCaptureArtworkSpatialData({
+  required bool featureEnabled,
+  required bool signedIn,
+  required bool viewerIsOwner,
+  required bool isArtist,
+  required bool isInstitution,
+}) =>
+    featureEnabled && signedIn && (viewerIsOwner || isArtist || isInstitution);
 
 /// The artwork's spatial presence, on the artwork's own screen.
 ///
@@ -60,6 +80,8 @@ class ArtworkSpatialArchiveSection extends StatefulWidget {
   const ArtworkSpatialArchiveSection({
     required this.artwork,
     this.contextMarkerId,
+    this.onOwnedRouteOpened,
+    this.topGap = 0,
     super.key,
   });
 
@@ -71,6 +93,13 @@ class ArtworkSpatialArchiveSection extends StatefulWidget {
   /// specific map pin is filed against that pin, not against whichever marker
   /// the artwork happens to name.
   final String? contextMarkerId;
+
+  /// Lets the owning artwork page close account-specific surfaces on switch.
+  final void Function(Route<dynamic>?)? onOwnedRouteOpened;
+
+  /// The room above the section. It belongs to the section because a section
+  /// with nothing to show must not leave an empty band on the page.
+  final double topGap;
 
   @override
   State<ArtworkSpatialArchiveSection> createState() =>
@@ -175,7 +204,6 @@ class _ArtworkSpatialArchiveSectionState
     final provider = context.watch<ArtworkProvider>();
     final history = provider.spatialHistoryFor(widget.artwork.id);
     final error = provider.spatialHistoryErrorFor(widget.artwork.id);
-    final knownCount = widget.artwork.spatialCaptureCount;
     final l10n = AppLocalizations.of(context)!;
 
     // Drafts are resolved from each record's own artworkId, and shown only on
@@ -189,67 +217,54 @@ class _ArtworkSpatialArchiveSectionState
         .toList(growable: false);
 
     final hasPublic = history != null && history.history.isNotEmpty;
+    // Where the page's picture can host the walk, the section opens that stage
+    // instead of mounting a viewer of its own: one large canvas, one stage.
+    final walk =
+        WalkAroundHost.openerFor(widget.artwork.id, history?.current?.content);
     final canCapture = _canCapture(context);
 
+    final historyLoading = provider.isSpatialHistoryLoading(widget.artwork.id);
     if (!hasPublic &&
-        knownCount == 0 &&
         drafts.isEmpty &&
         !canCapture &&
         !_canUpload &&
-        history == null) {
+        error == null) {
       return const SizedBox.shrink();
     }
 
-    final showHistoryError =
-        !hasPublic && knownCount > 0 && error != null && drafts.isEmpty;
+    final showHistoryError = !hasPublic && error != null;
     final historyError = showHistoryError
-        ? Row(
-            children: <Widget>[
-              const Icon(Icons.view_in_ar_outlined),
-              const SizedBox(width: KubusSpacing.sm),
-              Expanded(child: Text(l10n.spatialViewerUnavailable)),
-              TextButton(
-                onPressed: () => unawaited(
-                  provider.loadSpatialHistory(widget.artwork.id, refresh: true),
-                ),
-                child: Text(l10n.spatialViewerRetry),
-              ),
-            ],
+        ? ProgrammeLoadFailure(
+            message: l10n.commonDidNotLoad,
+            onRetry: () => unawaited(
+              provider.loadSpatialHistory(widget.artwork.id, refresh: true),
+            ),
           )
         : null;
-    if (historyError != null && !_canUpload) {
-      return KubusReadingSurface(child: historyError);
-    }
 
-    return KubusReadingSurface(
+    final type = KubusFamilyType.of(context);
+    return Padding(
+      padding: EdgeInsets.only(top: widget.topGap),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
-              const Icon(Icons.view_in_ar_outlined),
-              const SizedBox(width: KubusSpacing.sm),
               Expanded(
-                child: Text(
-                  l10n.spatialArchiveTitle,
-                  style: Theme.of(context).textTheme.titleLarge,
+                child: Semantics(
+                  headingLevel: 2,
+                  child: Text(l10n.spatialUploadWord, style: type.section),
                 ),
               ),
               if (hasPublic)
-                Text(l10n.spatialCaptureCount(history.history.length)),
+                Text(
+                  l10n.spatialCaptureCount(history.history.length),
+                  style: type.small,
+                ),
             ],
           ),
           if (historyError != null) historyError,
-          if (!hasPublic && history != null && knownCount == 0) ...<Widget>[
-            const SizedBox(height: KubusSpacing.sm),
-            Text(
-              l10n.subjectSpatialArchiveEmpty,
-              style: KubusTextStyles.bodySmall.copyWith(
-                color: KubusColorRoles.of(context).foregroundMuted,
-              ),
-            ),
-          ],
-          if (!hasPublic && provider.isSpatialHistoryLoading(widget.artwork.id))
+          if (!hasPublic && historyLoading)
             const Padding(
               padding: EdgeInsets.only(top: KubusSpacing.sm),
               child: InlineLoading(height: 2, tileSize: 1),
@@ -257,35 +272,28 @@ class _ArtworkSpatialArchiveSectionState
           if (hasPublic) ...<Widget>[
             const SizedBox(height: KubusSpacing.sm),
             _PublicArchiveSummary(history: history),
-            if (kIsWeb) ...<Widget>[
+            if (kIsWeb && walk == null) ...<Widget>[
               const SizedBox(height: KubusSpacing.md),
               _InlineArchiveViewer(
                 key: const ValueKey<String>('spatial-inline-viewer'),
                 content: history.current!.content,
+                recordId: widget.artwork.id,
                 suspended: _dialogOpen,
                 posterUrl: _posterUrl,
               ),
             ],
             const SizedBox(height: KubusSpacing.md),
-            FilledButton.icon(
-              onPressed: () => _openArchive(context, history),
-              icon: const Icon(Icons.threed_rotation_rounded),
-              label: Text(l10n.spatialViewIn3d),
+            KubusButton(
+              form: true,
+              onPressed: walk ?? () => _openArchive(context, history),
+              label: l10n.spatialViewIn3d,
+              glyph: KubusGlyph.ar,
             ),
           ],
           if (drafts.isNotEmpty) ...<Widget>[
             const SizedBox(height: KubusSpacing.lg),
-            Text(
-              l10n.spatialArtworkDraftsTitle,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: KubusSpacing.xxs),
-            Text(
-              l10n.spatialArtworkDraftsSubtitle,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-            ),
+            Text(l10n.spatialArtworkDraftsTitle, style: type.rowTitle),
+            Text(l10n.spatialArtworkDraftsSubtitle, style: type.small),
             const SizedBox(height: KubusSpacing.sm),
             for (final record in drafts) ...<Widget>[
               SpatialRecordCard(
@@ -295,13 +303,15 @@ class _ArtworkSpatialArchiveSectionState
                 markerDirectory: SpatialMarkerDirectory(
                   management: context.read<MarkerManagementProvider?>(),
                 ),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
+                onTap: () {
+                  final route = MaterialPageRoute<void>(
                     builder: (_) => SpatialLibraryDetailScreen(
                       localSpatialId: record.localSpatialId,
                     ),
-                  ),
-                ),
+                  );
+                  widget.onOwnedRouteOpened?.call(route);
+                  Navigator.of(context).push(route);
+                },
               ),
               const SizedBox(height: KubusSpacing.sm),
             ],
@@ -310,42 +320,38 @@ class _ArtworkSpatialArchiveSectionState
               widget.artwork.id ==
                   ArtworkSpatialUploadScreen.pilotArtworkId) ...<Widget>[
             const SizedBox(height: KubusSpacing.md),
-            KubusButton(
-              onPressed: () {
+            HomeLink(
+              l10n.spatialDraftUploadTitle,
+              () {
                 // The upload is bound to the account the entry was checked for,
                 // not to the live session. After a switch the live account has
                 // no check, so the screen it opens shows that it is unavailable
                 // and sends nothing for the account that is not checked.
                 final check = _uploadCheck;
                 if (check == null) return;
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => ArtworkSpatialUploadScreen(
-                      artworkId: widget.artwork.id,
-                      accountKey: check.$2,
-                      posterUrl: _posterUrl,
-                    ),
+                final route = MaterialPageRoute<void>(
+                  builder: (_) => ArtworkSpatialUploadScreen(
+                    artworkId: widget.artwork.id,
+                    accountKey: check.$2,
+                    posterUrl: _posterUrl,
                   ),
                 );
+                widget.onOwnedRouteOpened?.call(route);
+                Navigator.of(context).push(route);
               },
-              label: l10n.spatialDraftUploadTitle,
-              icon: Icons.upload_file_outlined,
-              variant: KubusButtonVariant.secondary,
-              isFullWidth: true,
+              start: true,
             ),
           ],
           if (canCapture) ...<Widget>[
             const SizedBox(height: KubusSpacing.md),
-            KubusButton(
-              onPressed: () => unawaited(_startCapture(context, hasPublic)),
+            HomeLink(
               // Continuing a public archive is a different intent from making
               // the first one, and the label says which.
-              label: hasPublic
+              hasPublic
                   ? l10n.spatialArtworkAddUpdate
                   : l10n.spatialArtworkCaptureCta,
-              icon: Icons.center_focus_strong,
-              variant: KubusButtonVariant.secondary,
-              isFullWidth: true,
+              () => unawaited(_startCapture(context, hasPublic)),
+              start: true,
             ),
           ],
         ],
@@ -358,10 +364,15 @@ class _ArtworkSpatialArchiveSectionState
   /// No profile means no permission, which is also the right answer when the
   /// section renders somewhere the profile graph is not mounted.
   bool _canCapture(BuildContext context) {
-    if (!AppConfig.isFeatureEnabled('availabilityNodes')) return false;
-    final profile = context.watch<ProfileProvider?>()?.currentUser;
-    if (profile == null) return false;
-    return profile.isArtist || profile.isInstitution;
+    final profile = context.watch<ProfileProvider?>();
+    final currentUser = profile?.currentUser;
+    return canCaptureArtworkSpatialData(
+      featureEnabled: AppConfig.isFeatureEnabled('availabilityNodes'),
+      signedIn: profile?.isSignedIn ?? false,
+      viewerIsOwner: widget.artwork.viewerIsOwner == true,
+      isArtist: currentUser?.isArtist ?? false,
+      isInstitution: currentUser?.isInstitution ?? false,
+    );
   }
 
   /// Opens AR with this artwork already chosen.
@@ -393,10 +404,12 @@ class _ArtworkSpatialArchiveSectionState
   ) async {
     setState(() => _dialogOpen = true);
     try {
-      await showDialog<void>(
+      await showAccountDialog<void>(
         context: context,
-        builder: (_) =>
-            _SpatialArchiveDialog(history: history, posterUrl: _posterUrl),
+        builder: (dialogContext) {
+          widget.onOwnedRouteOpened?.call(ModalRoute.of(dialogContext));
+          return _SpatialArchiveDialog(history: history, posterUrl: _posterUrl);
+        },
       );
     } finally {
       if (mounted) setState(() => _dialogOpen = false);
@@ -411,18 +424,19 @@ class _ArtworkSpatialArchiveSectionState
 class _InlineArchiveViewer extends StatelessWidget {
   const _InlineArchiveViewer({
     required this.content,
+    required this.recordId,
     required this.suspended,
     this.posterUrl,
     super.key,
   });
 
   final SpatialContent content;
+  final String recordId;
   final bool suspended;
   final String? posterUrl;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final nodeService = context.read<KubusNodeProvider>().service;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -433,31 +447,21 @@ class _InlineArchiveViewer extends StatelessWidget {
         // that replaces it while the fullscreen dialog is open has the same
         // total height, so the page does not jump when the dialog opens/closes.
         final liveHeight = height + 36;
-        final placeholder = ColoredBox(
-          color: scheme.surfaceContainerHighest,
-          child: Center(
-            child: Icon(
-              Icons.view_in_ar_outlined,
-              size: 40,
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
+        final placeholder = Center(
+          child: ArtworkCoverFallback(recordId: recordId),
         );
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(KubusRadius.md),
-          child: suspended
-              ? SizedBox(height: liveHeight, child: placeholder)
-              : SpatialLazyReveal(
-                  height: liveHeight,
-                  placeholder: placeholder,
-                  child: SpatialViewer(
-                    key: ValueKey<String>('inline-${content.id}'),
-                    content: content,
-                    nodeService: nodeService,
-                    posterUrl: posterUrl,
-                  ),
+        return suspended
+            ? SizedBox(height: liveHeight, child: placeholder)
+            : SpatialLazyReveal(
+                height: liveHeight,
+                placeholder: placeholder,
+                child: SpatialViewer(
+                  key: ValueKey<String>('inline-${content.id}'),
+                  content: content,
+                  nodeService: nodeService,
+                  posterUrl: posterUrl,
                 ),
-        );
+              );
       },
     );
   }
@@ -472,8 +476,8 @@ class _PublicArchiveSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final roles = KubusColorRoles.of(context);
+    final type = KubusFamilyType.of(context);
     final current = history.current!;
     final date = MaterialLocalizations.of(context)
         .formatMediumDate(current.capturedAt.toLocal());
@@ -482,29 +486,28 @@ class _PublicArchiveSummary extends StatelessWidget {
       children: <Widget>[
         Row(
           children: <Widget>[
-            Icon(Icons.public_rounded, color: roles.positiveAction, size: 18),
-            const SizedBox(width: KubusSpacing.xs),
-            Text(
-              l10n.spatialLibraryCurrentPublicVersion,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+            SizedBox.square(
+              dimension: 13,
+              child: ColoredBox(color: roles.positiveAction),
+            ),
+            const SizedBox(width: KubusSpace.s8),
+            Expanded(
+              child: Text(
+                l10n.spatialLibraryCurrentPublicVersion,
+                style: type.small,
+              ),
             ),
             const SizedBox(width: KubusSpacing.sm),
             Text(
               l10n.spatialLibraryVersionLabel(current.version),
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+              style: type.body.copyWith(fontWeight: FontWeight.w600),
             ),
           ],
         ),
         const SizedBox(height: KubusSpacing.xs),
         Text(
           l10n.spatialCapturedOn(date),
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+          style: type.body,
         ),
       ],
     );
@@ -542,10 +545,11 @@ class _SpatialArchiveDialogState extends State<_SpatialArchiveDialog> {
     return Dialog.fullscreen(
       child: Scaffold(
         appBar: AppBar(
-          title: Text(l10n.spatialArchiveTitle),
+          title: Text(l10n.spatialUploadWord),
           leading: IconButton(
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
             onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.close_rounded),
+            icon: const KubusIcon(KubusGlyph.close),
           ),
         ),
         body: Column(
@@ -574,29 +578,19 @@ class _SpatialArchiveDialogState extends State<_SpatialArchiveDialog> {
                     children: [
                       Text(
                         l10n.spatialHistoryTitle,
-                        style: Theme.of(context).textTheme.titleMedium,
+                        style: KubusFamilyType.of(context).rowTitle,
                       ),
                       const SizedBox(height: KubusSpacing.sm),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            for (final capture in widget.history.history) ...[
-                              ChoiceChip(
-                                selected: capture.id == selected.id,
-                                avatar:
-                                    const Icon(Icons.layers_outlined, size: 18),
-                                label: Text(
-                                  l10n.spatialLibraryVersionLabel(
-                                    capture.version,
-                                  ),
-                                ),
-                                onSelected: (_) =>
-                                    setState(() => selected = capture),
-                              ),
-                              const SizedBox(width: KubusSpacing.sm),
-                            ],
-                          ],
+                      HomeChoices(
+                        <String>[
+                          for (final capture in widget.history.history)
+                            l10n.spatialLibraryVersionLabel(capture.version),
+                        ],
+                        widget.history.history.indexWhere(
+                          (capture) => capture.id == selected.id,
+                        ),
+                        (index) => setState(
+                          () => selected = widget.history.history[index],
                         ),
                       ),
                     ],

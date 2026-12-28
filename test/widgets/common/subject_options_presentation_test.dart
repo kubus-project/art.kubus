@@ -164,8 +164,9 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
 
-      final icon = tester.widget<Icon>(find.byIcon(Icons.delete_outline));
-      expect(icon.color, ThemeData.light(useMaterial3: true).colorScheme.error);
+      final label = tester.widget<Text>(find.text('Delete'));
+      expect(label.style!.color,
+          ThemeData.light(useMaterial3: true).colorScheme.error);
     });
 
     testWidgets('focus returns to the control that opened the dialog',
@@ -229,8 +230,8 @@ void main() {
     });
   });
 
-  group('the shared presentation is unchanged for other callers', () {
-    testWidgets('adaptive on a phone keeps the draggable bottom sheet',
+  group('every other caller gets the family sheet', () {
+    testWidgets('adaptive on a phone is the square family sheet at the foot',
         (tester) async {
       await _setViewport(tester, const Size(390, 844));
       await tester.pumpWidget(_harness(
@@ -241,11 +242,18 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(KubusAlertDialog), findsNothing);
-      expect(find.byType(DraggableScrollableSheet), findsOneWidget);
-      expect(find.text('Edit'), findsOneWidget);
+      final sheet = tester.getRect(find.byKey(const ValueKey('kubus_sheet')));
+      expect(sheet.left, 0);
+      expect(sheet.right, 390);
+      expect(sheet.bottom, 844);
+      // As tall as its rows, never a half-empty panel.
+      expect(sheet.height, lessThan(844 * .4));
+      expect(find.byType(LiquidGlassPanel), findsNothing);
+      expect(tester.getSize(find.widgetWithText(ListTile, 'Edit')).height,
+          greaterThanOrEqualTo(48));
     });
 
-    testWidgets('adaptive on a wide window keeps the bottom-aligned sheet',
+    testWidgets('adaptive on a wide window is the centred family panel',
         (tester) async {
       await _setViewport(tester, const Size(1440, 900));
       await tester.pumpWidget(_harness(
@@ -255,7 +263,7 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(KubusAlertDialog), findsNothing);
+      expect(find.byType(KubusAlertDialog), findsOneWidget);
       expect(find.text('Edit'), findsOneWidget);
     });
   });

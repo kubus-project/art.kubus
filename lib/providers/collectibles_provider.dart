@@ -33,6 +33,7 @@ class CollectiblesProvider with ChangeNotifier {
     _legacySeries.clear();
     _legacyCollectibles.clear();
     _walletCollectibleIndex.clear();
+    _walletCollectiblesUnread.clear();
     _isLoading = false;
     _error = null;
     notifyListeners();
@@ -44,6 +45,16 @@ class CollectiblesProvider with ChangeNotifier {
   final BackendApiService _backendApiService;
   ArtworkProvider? _artworkProvider;
   final Map<String, List<Map<String, dynamic>>> _walletCollectibleIndex = {};
+
+  /// Wallets whose latest index read failed.
+  final Set<String> _walletCollectiblesUnread = <String>{};
+
+  /// What [walletAddress] owns has been read; until then none is not "none".
+  bool hasReadCollectiblesOf(String walletAddress) =>
+      _walletCollectibleIndex.containsKey(_canonicalWallet(walletAddress));
+
+  bool collectiblesReadFailedFor(String walletAddress) =>
+      _walletCollectiblesUnread.contains(_canonicalWallet(walletAddress));
 
   AppLocalizations get _l10n {
     final languageCode =
@@ -134,13 +145,21 @@ class CollectiblesProvider with ChangeNotifier {
       final rawCollectibles = payload is Map<String, dynamic>
           ? payload['collectibles']
           : response['collectibles'];
+      if (rawCollectibles is! List) {
+        throw const FormatException('No list of collectibles');
+      }
       final records = _normalizeBackendCollectibleRecords(rawCollectibles);
-      // An index read for an account that has since signed out is not kept.
-      if (epoch != _accountEpoch) return;
+      // An index read for an account that has since signed out is not kept. An
+      // open page is told, so that it reads for the account now signed in.
+      if (epoch != _accountEpoch) return notifyListeners();
       _walletCollectibleIndex[normalized] = records;
+      _walletCollectiblesUnread.remove(normalized);
       notifyListeners();
     } catch (_) {
       // The provider must keep working when the dedicated index is unavailable.
+      if (epoch != _accountEpoch) return notifyListeners();
+      _walletCollectiblesUnread.add(normalized);
+      notifyListeners();
     }
   }
 
@@ -175,7 +194,8 @@ class CollectiblesProvider with ChangeNotifier {
       final soldOutCompare =
           (a.isSoldOut ? 1 : 0).compareTo(b.isSoldOut ? 1 : 0);
       if (soldOutCompare != 0) return soldOutCompare;
-      return b.sortTimestamp.compareTo(a.sortTimestamp);
+      return compareCollectibleDatesNewestFirst(
+          a.sortTimestamp, b.sortTimestamp);
     });
     return featured.take(limit).toList(growable: false);
   }
@@ -183,7 +203,8 @@ class CollectiblesProvider with ChangeNotifier {
   List<MarketplaceArtworkEntry> getTrendingMarketplaceEntries(
       {int limit = 10}) {
     final trending = marketplaceEntries.toList();
-    trending.sort((a, b) => b.sortTimestamp.compareTo(a.sortTimestamp));
+    trending.sort((a, b) =>
+        compareCollectibleDatesNewestFirst(a.sortTimestamp, b.sortTimestamp));
     return trending.take(limit).toList(growable: false);
   }
 
@@ -268,7 +289,8 @@ class CollectiblesProvider with ChangeNotifier {
   // Get trending series (most recent activity)
   List<CollectibleSeries> getTrendingSeries({int limit = 10}) {
     final sortedSeries = List<CollectibleSeries>.from(allSeries);
-    sortedSeries.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    sortedSeries.sort(
+        (a, b) => compareCollectibleDatesNewestFirst(a.createdAt, b.createdAt));
     return sortedSeries.take(limit).toList();
   }
 
@@ -597,7 +619,8 @@ class CollectiblesProvider with ChangeNotifier {
       );
     }
 
-    entries.sort((a, b) => b.sortTimestamp.compareTo(a.sortTimestamp));
+    entries.sort((a, b) =>
+        compareCollectibleDatesNewestFirst(a.sortTimestamp, b.sortTimestamp));
     return List<MarketplaceArtworkEntry>.unmodifiable(entries);
   }
 
@@ -641,7 +664,7 @@ class CollectiblesProvider with ChangeNotifier {
     for (final artwork in artworkProvider.artworks) {
       if (!artwork.isActive || !_hasBackendMintedProof(artwork)) continue;
       final walletAddress = (artwork.walletAddress ?? '').trim();
-      final mintedAt = artwork.updatedAt ?? artwork.createdAt;
+      final mintedAt = artwork.mediaVersionDate;
       series.add(
         CollectibleSeries(
           id: _seriesIdForArtwork(artwork.id),
@@ -693,7 +716,7 @@ class CollectiblesProvider with ChangeNotifier {
     for (final artwork in artworkProvider.artworks) {
       if (!artwork.isActive || !_hasBackendMintedProof(artwork)) continue;
       final walletAddress = (artwork.walletAddress ?? '').trim();
-      final mintedAt = artwork.updatedAt ?? artwork.createdAt;
+      final mintedAt = artwork.mediaVersionDate;
       collectibles.add(
         Collectible(
           id: _collectibleIdForArtwork(artwork.id),
@@ -707,9 +730,7 @@ class CollectiblesProvider with ChangeNotifier {
           currentListingPrice: artwork.isForSale && artwork.price != null
               ? '${artwork.price}'
               : null,
-          listedAt: artwork.isForSale
-              ? (artwork.updatedAt ?? artwork.createdAt)
-              : null,
+          listedAt: artwork.isForSale ? mintedAt : null,
           properties: {
             'artwork_id': artwork.id,
             'mint_address': artwork.nftMintAddress,
@@ -738,7 +759,8 @@ class CollectiblesProvider with ChangeNotifier {
       collectibles.add(legacy);
     }
 
-    collectibles.sort((a, b) => b.mintedAt.compareTo(a.mintedAt));
+    collectibles.sort(
+        (a, b) => compareCollectibleDatesNewestFirst(a.mintedAt, b.mintedAt));
     return collectibles;
   }
 
@@ -758,7 +780,9 @@ class CollectiblesProvider with ChangeNotifier {
       imageUrl: series.imageUrl,
       position: const LatLng(0, 0),
       rewards: 0,
-      createdAt: series.createdAt,
+      createdAt: series.createdAt ??
+          DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      hasCreatedAt: series.createdAt != null,
       isNft: true,
       isPublic: true,
       isActive: true,
@@ -934,11 +958,13 @@ class CollectiblesProvider with ChangeNotifier {
     return null;
   }
 
-  CollectibleRarity _inferRarity(Artwork artwork) {
-    if (artwork.likesCount >= 200) return CollectibleRarity.legendary;
-    if (artwork.likesCount >= 100) return CollectibleRarity.epic;
-    if (artwork.likesCount >= 50) return CollectibleRarity.rare;
-    if (artwork.likesCount >= 20) return CollectibleRarity.uncommon;
+  CollectibleRarity? _inferRarity(Artwork artwork) {
+    final likes = artwork.reportedLikesCount;
+    if (likes == null) return null;
+    if (likes >= 200) return CollectibleRarity.legendary;
+    if (likes >= 100) return CollectibleRarity.epic;
+    if (likes >= 50) return CollectibleRarity.rare;
+    if (likes >= 20) return CollectibleRarity.uncommon;
     return CollectibleRarity.common;
   }
 
@@ -1023,7 +1049,7 @@ class CollectiblesProvider with ChangeNotifier {
       ..sort((a, b) {
         final aListedAt = a.listedAt ?? a.mintedAt;
         final bListedAt = b.listedAt ?? b.mintedAt;
-        return bListedAt.compareTo(aListedAt);
+        return compareCollectibleDatesNewestFirst(aListedAt, bListedAt);
       });
 
     if (listedCollectibles.isNotEmpty) {
@@ -1063,7 +1089,7 @@ class CollectiblesProvider with ChangeNotifier {
       ..sort((a, b) {
         final aSoldAt = a.lastSaleAt ?? a.mintedAt;
         final bSoldAt = b.lastSaleAt ?? b.mintedAt;
-        return bSoldAt.compareTo(aSoldAt);
+        return compareCollectibleDatesNewestFirst(aSoldAt, bSoldAt);
       });
     if (soldCollectibles.isNotEmpty) {
       return MarketplaceDisplayValue(

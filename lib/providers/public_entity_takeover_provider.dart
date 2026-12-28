@@ -29,8 +29,6 @@ class PublicEntityTakeoverTarget {
 
 class PublicEntityTakeoverProvider extends ChangeNotifier {
   PublicEntityTakeoverTarget? _target;
-  bool _restoreDesktopShell = false;
-  bool get restoreDesktopShell => _restoreDesktopShell;
   Map<String, dynamic>? _bootstrap;
   DateTime? _bootstrapExpiresAt;
   bool _readyDispatched = false;
@@ -159,10 +157,8 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
     required Uri initialUri,
     required ShareDeepLinkTarget target,
     Uri? entryUri,
-    bool restoreDesktopShell = false,
   }) {
     if (!AppConfig.allowsDestination(target)) return;
-    _restoreDesktopShell = restoreDesktopShell;
     if (!AppConfig.isFeatureEnabled('publicFlutterTakeover')) {
       return;
     }

@@ -1,4 +1,5 @@
 import 'package:art_kubus/widgets/messaging/messaging_composer.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -63,4 +64,43 @@ void main() {
     await tester.pump();
     expect(sends, 2);
   });
+
+  testWidgets('a click on send leaves the field ready for the next message',
+      (tester) async {
+    final controller = TextEditingController(text: 'Hello');
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: MessagingComposer(
+              controller: controller,
+              onSend: controller.clear,
+              onAttach: () {},
+              hintText: 'Type a message...',
+              sendTooltip: 'Send',
+              attachTooltip: 'Attach a file',
+            ),
+          ),
+        ),
+      ),
+    );
+    bool focused() => tester
+        .state<EditableTextState>(find.byType(EditableText))
+        .widget
+        .focusNode
+        .hasFocus;
+
+    await tester.tap(find.byType(TextField), kind: PointerDeviceKind.mouse);
+    await tester.pump();
+    expect(focused(), isTrue);
+    await tester.tap(
+      find.byKey(const Key('thread_send')),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(controller.text, isEmpty);
+    expect(focused(), isTrue);
+  }, variant: TargetPlatformVariant.desktop());
 }

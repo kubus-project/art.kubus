@@ -19,18 +19,25 @@ function run({ entityPage = true } = {}) {
     .replace('{{flutter_service_worker_version}}', '"sw-1"');
   const sandbox = {
     _flutter: { buildConfig: { engineRevision: 'rev' }, loader: { load: (options) => { state.loaderOptions = options; return new Promise(() => {}); } } },
-    document: { readyState: 'complete', getElementById: (id) => (entityPage && id === 'kubus-public-entity-bootstrap' ? {} : null) },
+    location: { href: 'https://example.test/en/artworks/1', origin: 'https://example.test' },
+    document: {
+      readyState: 'complete',
+      hidden: false,
+      documentElement: { classList: { contains: () => false } },
+      getElementById: (id) => (entityPage && id === 'kubus-public-entity-bootstrap' ? {} : null),
+    },
+    navigator: { connection: { saveData: true } },
     setTimeout: (fn, ms) => { state.timers.push({ fn, ms, id: state.timers.length + 1 }); return state.timers.length; },
     clearTimeout: (id) => { state.cleared.push(id); },
     requestIdleCallback: (fn) => { fn(); },
     addEventListener: (name, fn) => { (state.listeners[name] ||= []).push(fn); },
     removeEventListener: (name, fn) => { state.listeners[name] = (state.listeners[name] || []).filter((x) => x !== fn); },
-    kubusPublicTakeover: entityPage ? { bootstrapStarted() {}, hostElement: () => null, engineReady: () => { state.ready += 1; }, fail: () => { state.fails += 1; } } : undefined,
+    kubusPublicTakeover: entityPage ? { bootstrapStarted() {}, hostElement: () => null, registerStartNow: (fn) => { state.startNow = fn; }, engineReady: () => { state.ready += 1; }, fail: () => { state.fails += 1; } } : undefined,
   };
   sandbox.globalThis = sandbox;
   vm.runInNewContext(source, sandbox);
-  // The engine start is gated on the document having painted: release it like the page would.
-  for (const t of state.timers.filter((x) => x.ms === 150)) t.fn();
+  // A public page starts the engine when the visitor asks for the app.
+  state.startNow?.();
   state.reject = (reason) => { for (const fn of [...(state.listeners.unhandledrejection || [])]) fn({ reason }); };
   state.ceiling = () => state.timers.find((x) => x.ms === 150000);
   return state;

@@ -9,6 +9,8 @@ import 'package:art_kubus/services/spatial_library_store.dart';
 import 'package:art_kubus/services/spatial_web_delivery.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../spatial/spatial_test_fixtures.dart';
+
 const _spatialId = '11111111-1111-4111-8111-111111111111';
 const _artworkId = '22222222-2222-4222-8222-222222222222';
 const _manifestCid = 'Qmaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -81,6 +83,7 @@ void main() {
   late SpatialLibraryRecord record;
 
   setUp(() async {
+    signInSpatialAccount();
     captureRoot = await Directory.systemTemp.createTemp('publish-capture-');
     libraryRoot = await Directory.systemTemp.createTemp('publish-library-');
     store = SpatialLibraryStore(root: libraryRoot);

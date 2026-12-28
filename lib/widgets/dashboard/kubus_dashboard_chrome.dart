@@ -4,6 +4,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_atmosphere.dart';
 import '../inline_loading.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// PRODUCT v5 chrome for the advanced dashboards (Artist Studio, Institution
 /// Hub, DAO). Flat surfaces, hairline rules, a structural notion line, and
@@ -157,7 +158,7 @@ class KubusStatusPanel extends StatelessWidget {
   const KubusStatusPanel({
     super.key,
     required this.title,
-    required this.description,
+    this.description,
     this.statusLabel,
     this.tone = KubusStatusTone.neutral,
     this.isLoading = false,
@@ -171,7 +172,7 @@ class KubusStatusPanel extends StatelessWidget {
   });
 
   final String title;
-  final String description;
+  final String? description;
   final String? statusLabel;
   final KubusStatusTone tone;
   final bool isLoading;
@@ -207,13 +208,15 @@ class KubusStatusPanel extends StatelessWidget {
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: KubusSpacing.xxs),
-          Text(
-            description,
-            style: KubusTextStyles.detailCaption.copyWith(
-              color: roles.foregroundMuted,
+          if (description != null && description!.trim().isNotEmpty) ...[
+            const SizedBox(height: KubusSpacing.xxs),
+            Text(
+              description!,
+              style: KubusTextStyles.detailCaption.copyWith(
+                color: roles.foregroundMuted,
+              ),
             ),
-          ),
+          ],
           if (statusLabel != null || isLoading) ...[
             const SizedBox(height: KubusSpacing.sm),
             Wrap(
@@ -397,7 +400,7 @@ class _DashboardTabButton extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               ExcludeSemantics(
-                child: Icon(tab.icon, size: 20, color: foreground),
+                child: KubusStockIcon(tab.icon, size: 20, color: foreground),
               ),
               const SizedBox(height: KubusSpacing.xxs),
               Text(
@@ -459,7 +462,8 @@ class KubusNoticeBanner extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ExcludeSemantics(child: Icon(icon, size: 20, color: color)),
+            ExcludeSemantics(
+                child: KubusStockIcon(icon, size: 20, color: color)),
             const SizedBox(width: KubusSpacing.sm + KubusSpacing.xs),
             Expanded(
               child: Column(

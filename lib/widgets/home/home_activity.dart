@@ -50,8 +50,11 @@ String homeTime(AppLocalizations l, DateTime stamp, DateTime now) {
 }
 
 class HomeActivity extends StatefulWidget {
-  const HomeActivity({super.key, this.more});
+  const HomeActivity({super.key, this.more, this.quiet = false});
   final VoidCallback? more;
+
+  /// Home already says that nothing loaded; the rows that did stay.
+  final bool quiet;
   @override
   State<HomeActivity> createState() => _HomeActivityState();
 }
@@ -91,30 +94,42 @@ class _HomeActivityState extends State<HomeActivity> {
             provider.isLoading
                 ? l.commonLoading
                 : provider.error != null
-                    ? l.homeUnableToLoadActivityTitle
+                    ? l.commonDidNotLoad
                     : l.homeNoRecentActivityDescription,
             retry: provider.error == null
                 ? null
-                : () => provider.refresh(force: true)),
-      for (final a in rows.take(widget.more == null ? rows.length : 3))
-        Padding(
-            key: ValueKey<String>('activity:${a.id}'),
-            padding: EdgeInsets.only(
-                right: widget.more == null || KubusGrid.of(context).isDesktop
-                    ? homeNoSpacing
-                    : KubusSpace.s34),
-            child: HomeRow(
-                HomeEntry(
-                    [
-                      a.title,
-                      if (widget.more == null && a.description.isNotEmpty)
-                        a.description
-                    ].join('\n'),
-                    () => ActivityNavigation.open(context, a),
-                    id: a.id,
-                    detail: homeTime(l, a.timestamp, DateTime.now()),
-                    glyph: activityGlyph(a)),
-                height: KubusGrid.of(context).isDesktop ? 52 : 56))
+                : () => unawaited(provider.retryFailedReads())),
+      if (rows.isNotEmpty)
+        HomeReadResults(
+          failed: provider.error != null && !widget.quiet,
+          retry: () => unawaited(provider.retryFailedReads()),
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final a in rows.take(widget.more == null ? rows.length : 3))
+                Padding(
+                    key: ValueKey<String>('activity:${a.id}'),
+                    padding: EdgeInsets.only(
+                        right: widget.more == null ||
+                                KubusGrid.of(context).isDesktop
+                            ? homeNoSpacing
+                            : KubusSpace.s34),
+                    child: HomeRow(
+                        HomeEntry(
+                            [
+                              a.title,
+                              if (widget.more == null &&
+                                  a.description.isNotEmpty)
+                                a.description
+                            ].join('\n'),
+                            () => ActivityNavigation.open(context, a),
+                            id: a.id,
+                            detail: homeTime(l, a.timestamp, DateTime.now()),
+                            glyph: activityGlyph(a)),
+                        height: KubusGrid.of(context).isDesktop ? 52 : 56))
+            ],
+          ),
+        )
     ]);
   }
 }

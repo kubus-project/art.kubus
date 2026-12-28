@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/screens/spatial/artwork_spatial_review_screen.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_upload_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/utils/spatial_review_action.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/account_session_fixture.dart';
 import '../../support/held_session_credential_store.dart';
+import '../../support/spatial_page_test_harness.dart';
 
 const _artworkId = 'artwork-for-upload';
 const _draftPath = '/api/publications/spatial/drafts/$_artworkId';
@@ -26,22 +29,53 @@ http.Response _ok(Object? data) => http.Response(
     );
 
 void main() {
-  final api = BackendApiService();
+  late BackendApiService api;
 
   late List<http.Request> requests;
   var draftReads = 0;
   var sourceReads = 0;
+  var draftReadStatus = 200;
+  Object? draftReadData;
+  Map<String, dynamic>? submissionReply;
 
   setUp(() {
+    api = BackendApiService();
     SharedPreferences.setMockInitialValues(<String, Object>{});
     api.resetCredentialStoreForTesting();
     api.setAuthTokenForTesting(AccountSessionFixture.jwt(accountId: _owner));
     requests = [];
     draftReads = 0;
     sourceReads = 0;
+    draftReadStatus = 200;
+    draftReadData = null;
+    submissionReply = null;
   });
 
   tearDown(() => api.setAuthTokenForTesting(null));
+
+  test('only information_required or no submission allows another submit', () {
+    expect(spatialReviewCanSubmitAgain(null), isTrue,
+        reason: 'a candidate without a submission is ready to submit');
+    expect(
+        spatialReviewCanSubmitAgain(<String, dynamic>{
+          'state': 'information_required',
+        }),
+        isTrue,
+        reason: 'changes requested leave the form editable');
+    for (final state in <String>[
+      'withdrawn',
+      'publishing',
+      'failed',
+      'published',
+      'pending_verification',
+      'held',
+      'unknown',
+    ]) {
+      expect(spatialReviewCanSubmitAgain(<String, dynamic>{'state': state}),
+          isFalse,
+          reason: '$state cannot be submitted again in this review');
+    }
+  });
 
   Future<void> settle(WidgetTester tester) async {
     for (var i = 0; i < 40; i++) {
@@ -74,7 +108,13 @@ void main() {
       requests.add(request);
       if (request.method == 'GET' && request.url.path == _draftPath) {
         draftReads += 1;
-        return _ok(null);
+        return draftReadStatus == 200
+            ? _ok(draftReadData)
+            : http.Response('{}', draftReadStatus);
+      }
+      if (request.method == 'GET' &&
+          request.url.path == '$_draftPath/draft-1/submission') {
+        return _ok(submissionReply ?? <String, dynamic>{});
       }
       if (request.method == 'GET' && request.url.path == _sourcesPath) {
         sourceReads += 1;
@@ -83,23 +123,26 @@ void main() {
       return http.Response('{}', 404);
     }));
     await tester.runAsync(() async {
-      await tester.pumpWidget(MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: Center(
-              child: FilledButton(
-                onPressed: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute<void>(
-                    builder: (_) => ArtworkSpatialUploadScreen(
-                      artworkId: _artworkId,
-                      accountKey: accountKey ?? api.authAccountKey,
-                      pickFile: () async => null,
+      await tester.pumpWidget(spatialPageTestHarness(
+        accountId: _owner,
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: FilledButton(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ArtworkSpatialUploadScreen(
+                        artworkId: _artworkId,
+                        accountKey: accountKey ?? api.authAccountKey,
+                        pickFile: () async => null,
+                      ),
                     ),
                   ),
+                  child: const Text('open upload'),
                 ),
-                child: const Text('open upload'),
               ),
             ),
           ),
@@ -173,6 +216,125 @@ void main() {
     expect(sourceReads, 0,
         reason: 'no source check runs for the signed-in account');
     expect(requests, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a failed draft read says it did not load and offers Retry',
+      (tester) async {
+    draftReadStatus = 500;
+    await mount(tester);
+
+    expect(find.text('This did not load.'), findsOneWidget);
+    expect(
+        find.text(
+            'Could not complete the request. Any saved upload progress is kept.'),
+        findsNothing);
+    expect(find.text('Retry'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('an unavailable draft does not offer Retry', (tester) async {
+    draftReadStatus = 404;
+    await mount(tester);
+
+    expect(find.text('Spatial uploads are unavailable on this server.'),
+        findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a submitted draft has its submission status and no Remove',
+      (tester) async {
+    draftReadData = <String, dynamic>{
+      'id': 'draft-1',
+      'artworkId': _artworkId,
+      'origin': 'upload',
+      'fileName': 'model.ply',
+      'format': 'ply',
+      'sizeBytes': 4,
+      'receivedBytes': 4,
+      'sha256': List<String>.filled(64, 'a').join(),
+      'state': 'ready',
+      'chunkSizeBytes': 4,
+    };
+    submissionReply = <String, dynamic>{
+      'submission': <String, dynamic>{
+        'id': 'submission-1',
+        'revision': 1,
+        'state': 'published',
+        'deliveryState': 'published',
+      },
+    };
+    await mount(tester);
+
+    expect(find.text('Published'), findsOneWidget);
+    expect(find.text('Preview and submit'), findsNothing,
+        reason: 'a published model has nothing left to submit');
+    expect(find.text('Open the review'), findsOneWidget);
+    expect(find.text('Remove private draft'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('changes requested keeps Preview and submit', (tester) async {
+    draftReadData = <String, dynamic>{
+      'id': 'draft-1',
+      'artworkId': _artworkId,
+      'origin': 'upload',
+      'fileName': 'model.ply',
+      'format': 'ply',
+      'sizeBytes': 4,
+      'receivedBytes': 4,
+      'sha256': List<String>.filled(64, 'a').join(),
+      'state': 'ready',
+      'chunkSizeBytes': 4,
+    };
+    submissionReply = <String, dynamic>{
+      'submission': <String, dynamic>{
+        'id': 'submission-1',
+        'revision': 2,
+        'state': 'information_required',
+        'deliveryState': 'information_required',
+      },
+    };
+    await mount(tester);
+
+    expect(find.text('Preview and submit'), findsOneWidget,
+        reason: 'the review accepts an updated submission');
+    expect(find.text('Open the review'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('withdrawn submission opens its existing review', (tester) async {
+    draftReadData = <String, dynamic>{
+      'id': 'draft-1',
+      'artworkId': _artworkId,
+      'origin': 'upload',
+      'fileName': 'model.ply',
+      'format': 'ply',
+      'sizeBytes': 4,
+      'receivedBytes': 4,
+      'sha256': List<String>.filled(64, 'a').join(),
+      'state': 'ready',
+      'chunkSizeBytes': 4,
+    };
+    submissionReply = <String, dynamic>{
+      'submission': <String, dynamic>{
+        'id': 'submission-1',
+        'revision': 2,
+        'state': 'withdrawn',
+        'deliveryState': 'published',
+      },
+    };
+    await mount(tester);
+
+    expect(find.text('Open the review'), findsOneWidget);
+    expect(find.text('Preview and submit'), findsNothing);
+    await tester.tap(find.text('Open the review'));
+    // The first frame of a new page is laid out unseen.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(ArtworkSpatialReviewScreen), findsOneWidget,
+        reason: 'withdrawn is read-only and the existing review still opens');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

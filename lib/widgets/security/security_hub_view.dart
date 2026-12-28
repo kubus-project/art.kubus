@@ -1,8 +1,9 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'recent_sign_in_sheet.dart';
 import '../inline_loading.dart';
 import 'package:provider/provider.dart';
 
@@ -21,16 +22,24 @@ import '../../services/security/pin_management.dart';
 import '../../services/settings_service.dart';
 import '../../services/wallet_backup_passkey_service.dart';
 import '../../services/wallet_recovery_flow_service.dart';
-import '../../utils/design_tokens.dart';
+import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/common/kubus_account_watch.dart';
+import '../common/kubus_family_brand.dart';
+import '../common/kubus_icon.dart';
+import '../common/kubus_flat_link.dart';
+import '../common/kubus_problem_line.dart';
+import '../common/kubus_sheet.dart';
+import '../forms/kubus_form.dart';
 import '../glass_components.dart';
+import '../home/home_parts.dart';
 import '../kubus_button.dart';
-import '../kubus_card.dart';
 import '../kubus_snackbar.dart';
+import '../navigation/kubus_page.dart';
+import '../navigation/kubus_place.dart';
 import '../wallet_backup_prompts.dart';
 import 'security_danger_zone.dart';
 import 'security_method_row.dart';
-import 'security_state_pill.dart';
-import 'security_summary_card.dart';
 
 enum SecurityHubMode {
   requiredSetup,
@@ -70,7 +79,9 @@ class SecurityHubView extends StatefulWidget {
 class _SecurityHubViewState extends State<SecurityHubView> {
   final TextEditingController _pinController = TextEditingController();
   final TextEditingController _confirmController = TextEditingController();
-  static const _passkeyProtectionService = PasskeyProtectionService();
+  late final _passkeyProtectionService =
+      context.read<PasskeyProtectionService?>() ??
+          const PasskeyProtectionService();
 
   _RequiredSetupStep _requiredStep = _RequiredSetupStep.pin;
   bool _busy = false;
@@ -81,8 +92,102 @@ class _SecurityHubViewState extends State<SecurityHubView> {
   bool _passkeysSupported = false;
   bool _allowRequiredPop = false;
   String? _statusError;
+  // Which reads failed, so that the page never calls an unread state missing
+  // or safe.
+  bool _settingsReadFailed = false;
+  bool _walletReadFailed = false;
+  bool _backupReadFailed = false;
+  bool _accountPasskeyReadFailed = false;
   String? _inlineError;
   AccountPasskeyStatus _accountPasskeyStatus = AccountPasskeyStatus.empty;
+  WalletProvider? _wallet;
+  String _shownWallet = '';
+  ProfileProvider? _profile;
+  bool _readSignedIn = false;
+  int _readGeneration = 0;
+  BuildContext? _pinSheet;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final profile = Provider.of<ProfileProvider>(context, listen: false);
+    if (!identical(profile, _profile)) {
+      _profile?.removeListener(_profileChanged);
+      _profile = profile..addListener(_profileChanged);
+      _readSignedIn = profile.isSignedIn;
+    }
+    final wallet = Provider.of<WalletProvider>(context, listen: false);
+    if (identical(wallet, _wallet)) return;
+    _wallet?.removeListener(_walletChanged);
+    _wallet = wallet..addListener(_walletChanged);
+    _shownWallet = wallet.currentWalletAddress ?? '';
+  }
+
+  /// Another wallet while the page is open: its state is read, the held one was
+  /// dropped with the wallet it belonged to.
+  void _walletChanged() {
+    final wallet = _wallet?.currentWalletAddress ?? '';
+    if (!mounted || wallet == _shownWallet) return;
+    final hadWallet = _shownWallet.isNotEmpty;
+    _shownWallet = wallet;
+    // An answer still on its way belongs to the wallet that left.
+    _readGeneration++;
+    scheduleMicrotask(() => _readAgainForNewIdentity(replaced: hadWallet));
+  }
+
+  /// The passkeys are read for a signed-in account only: when its profile
+  /// arrives after the page, they are read then.
+  void _profileChanged() {
+    final signedIn = _profile?.isSignedIn ?? false;
+    if (!mounted || signedIn == _readSignedIn) return;
+    _readSignedIn = signedIn;
+    if (!signedIn) return;
+    _readGeneration++;
+    scheduleMicrotask(() {
+      if (mounted) unawaited(_refresh());
+    });
+  }
+
+  /// Another account or wallet: nothing read for the one before stays on the
+  /// page, and the new one's state is read.
+  void _readAgainForNewIdentity({required bool replaced}) {
+    if (!mounted) return;
+    // A PIN typed for the one before is not offered to the next. An account or
+    // wallet that only finished loading replaced nobody.
+    if (replaced) {
+      _pinController.clear();
+      _confirmController.clear();
+      final sheet = _pinSheet;
+      if (sheet != null && sheet.mounted) closeKubusRoute(sheet);
+    }
+    setState(() {
+      if (replaced) _requiredStep = _RequiredSetupStep.pin;
+      _loading = true;
+      _hasPin = false;
+      _biometricsAvailable = false;
+      _backupPhraseRequired = false;
+      _accountPasskeyStatus = AccountPasskeyStatus.empty;
+      _statusError = null;
+      _inlineError = null;
+    });
+    unawaited(_refresh());
+  }
+
+  /// The account and wallet a step begins with. A question, a password or a
+  /// fingerprint may take minutes: what was asked about one wallet is never
+  /// done to the next.
+  ({String wallet, bool Function() held}) _holdIdentity() {
+    final provider = context.read<WalletProvider>();
+    final wallet = (provider.currentWalletAddress ?? '').trim();
+    final accountHeld = kubusAccountHeld(context);
+    return (
+      wallet: wallet,
+      held: () =>
+          mounted &&
+          accountHeld() &&
+          (provider.currentWalletAddress ?? '').trim() == wallet,
+    );
+  }
 
   @override
   void initState() {
@@ -94,6 +199,8 @@ class _SecurityHubViewState extends State<SecurityHubView> {
 
   @override
   void dispose() {
+    _wallet?.removeListener(_walletChanged);
+    _profile?.removeListener(_profileChanged);
     _pinController.dispose();
     _confirmController.dispose();
     super.dispose();
@@ -108,6 +215,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
   }
 
   Future<void> _refresh() async {
+    final generation = ++_readGeneration;
     final walletProvider = context.read<WalletProvider>();
     final isSignedIn = context.read<ProfileProvider>().isSignedIn;
     final gate = context.read<SecurityGateProvider>();
@@ -118,38 +226,53 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     var backupPhraseRequired = false;
     var passkeysSupported = false;
     var accountPasskeyStatus = AccountPasskeyStatus.empty;
+    var settingsReadFailed = false;
+    var walletReadFailed = false;
+    var backupReadFailed = false;
+    var accountPasskeyReadFailed = false;
 
     try {
       await gate.reloadSettings().timeout(const Duration(seconds: 3));
     } catch (_) {
+      settingsReadFailed = true;
       statusError = l10n.securityHubLocalSecuritySettingsUnavailable;
     }
 
-    try {
-      hasPin = await walletProvider
-          .hasPin()
-          .timeout(const Duration(seconds: 3), onTimeout: () => false);
-      biometricsAvailable = await walletProvider
-          .canUseBiometrics()
-          .timeout(const Duration(seconds: 3), onTimeout: () => false);
-      backupPhraseRequired = await walletProvider
-          .isMnemonicBackupRequired()
-          .timeout(const Duration(seconds: 3), onTimeout: () => false);
-      if (AppConfig.isFeatureEnabled('encryptedWalletBackup')) {
+    // Each answer stands alone: a store that cannot be read is not "no PIN", and
+    // it does not keep the server from being asked about the backup.
+    Future<bool> read(Future<bool> Function() question) async {
+      try {
+        return await question().timeout(const Duration(seconds: 3));
+      } catch (_) {
+        walletReadFailed = true;
+        statusError ??= l10n.securityHubWalletSecurityStatusRefreshFailed;
+        return false;
+      }
+    }
+
+    hasPin = await read(walletProvider.hasPinOrThrow);
+    biometricsAvailable = await read(walletProvider.canUseBiometrics);
+    backupPhraseRequired = await read(walletProvider.isMnemonicBackupRequired);
+    if (AppConfig.isFeatureEnabled('encryptedWalletBackup')) {
+      try {
+        await walletProvider
+            .refreshEncryptedWalletBackupStatus()
+            .timeout(const Duration(seconds: 5));
+      } catch (_) {
+        backupReadFailed = true;
+        statusError ??= l10n.securityHubEncryptedBackupStatusRefreshFailed;
+      }
+    }
+    if (AppConfig.isFeatureEnabled('walletBackupPasskeyWeb')) {
+      if (isSignedIn) {
         try {
-          await walletProvider
-              .refreshEncryptedWalletBackupStatus()
-              .timeout(const Duration(seconds: 5));
+          await walletProvider.getWalletRecoveryPasskeys();
         } catch (_) {
-          statusError ??= l10n.securityHubEncryptedBackupStatusRefreshFailed;
+          // WalletProvider owns this read error so the passkey row can show the
+          // required failed-read state and retry action without exposing it.
         }
       }
-      passkeysSupported =
-          AppConfig.isFeatureEnabled('walletBackupPasskeyWeb') &&
-              kIsWeb &&
-              await isWalletBackupPasskeySupported();
-    } catch (_) {
-      statusError ??= l10n.securityHubWalletSecurityStatusRefreshFailed;
+      passkeysSupported = kIsWeb && await read(isWalletBackupPasskeySupported);
     }
 
     if (_passkeyProtectionService.isAvailable && isSignedIn) {
@@ -158,11 +281,12 @@ class _SecurityHubViewState extends State<SecurityHubView> {
             .getAccountStatus(BackendApiService())
             .timeout(const Duration(seconds: 4));
       } catch (_) {
+        accountPasskeyReadFailed = true;
         statusError ??= l10n.securityHubAccountPasskeyStatusUnavailable;
       }
     }
 
-    if (!mounted) return;
+    if (!mounted || generation != _readGeneration) return;
     setState(() {
       _hasPin = hasPin;
       _biometricsAvailable = biometricsAvailable;
@@ -170,8 +294,26 @@ class _SecurityHubViewState extends State<SecurityHubView> {
       _passkeysSupported = passkeysSupported;
       _accountPasskeyStatus = accountPasskeyStatus;
       _statusError = statusError;
+      _settingsReadFailed = settingsReadFailed;
+      _walletReadFailed = walletReadFailed;
+      _backupReadFailed = backupReadFailed;
+      _accountPasskeyReadFailed = accountPasskeyReadFailed;
       _loading = false;
     });
+  }
+
+  /// Says why the PIN or the fingerprint was not set: under the fields of the
+  /// required setup, and as a notice where the sheet has already closed.
+  void _sayLocalFailure(String? message) {
+    if (message == null) return;
+    if (_isRequiredSetup) {
+      setState(() => _inlineError = message);
+      return;
+    }
+    ScaffoldMessenger.of(context).showKubusSnackBar(
+      SnackBar(content: Text(message)),
+      tone: KubusSnackBarTone.error,
+    );
   }
 
   Future<void> _completeRequiredSetup() async {
@@ -198,17 +340,19 @@ class _SecurityHubViewState extends State<SecurityHubView> {
           .setOrReplacePin(resolvedPin, resolvedConfirm);
       if (!mounted) return;
       if (!result.isSuccess) {
-        setState(() => _inlineError = switch (result.outcome) {
-              PinManagementOutcome.invalid => switch (result.issue) {
-                  PinFormatIssue.tooShort => l10n.settingsPinMinLengthError,
-                  PinFormatIssue.mismatch => l10n.settingsPinMismatchError,
-                  _ => l10n.settingsPinInvalidFormatError,
-                },
-              PinManagementOutcome.authenticationFailed => null,
-              _ => l10n.settingsPinSetFailedToast,
-            });
+        _sayLocalFailure(switch (result.outcome) {
+          PinManagementOutcome.invalid => switch (result.issue) {
+              PinFormatIssue.tooShort => l10n.settingsPinMinLengthError,
+              PinFormatIssue.mismatch => l10n.settingsPinMismatchError,
+              _ => l10n.settingsPinInvalidFormatError,
+            },
+          PinManagementOutcome.authenticationFailed => null,
+          _ => l10n.settingsPinSetFailedToast,
+        });
         return;
       }
+      _pinController.clear();
+      _confirmController.clear();
       final current = await SettingsService.loadSettings();
       if (!mounted) return;
       await _refresh();
@@ -230,7 +374,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
       }
     } catch (_) {
       if (!mounted) return;
-      setState(() => _inlineError = l10n.settingsPinSetFailedToast);
+      _sayLocalFailure(l10n.settingsPinSetFailedToast);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -252,7 +396,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
       if (!mounted) return;
       if (result.outcome == PinManagementOutcome.authenticationFailed) return;
       if (!result.isSuccess) {
-        setState(() => _inlineError = l10n.settingsPinClearFailedToast);
+        _sayLocalFailure(l10n.settingsPinClearFailedToast);
         return;
       }
       await _refresh();
@@ -270,77 +414,52 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     final l10n = AppLocalizations.of(context)!;
     final pinController = TextEditingController();
     final confirmController = TextEditingController();
-    await showModalBottomSheet<void>(
+    await showKubusSheet<void>(
       context: context,
-      isScrollControlled: true,
+      title: l10n.securityHubSetLocalPin,
       builder: (sheetContext) {
-        final scheme = Theme.of(sheetContext).colorScheme;
-        return SafeArea(
-          child: Padding(
-            padding: EdgeInsets.only(
-              left: KubusSpacing.md,
-              right: KubusSpacing.md,
-              top: KubusSpacing.md,
-              bottom: MediaQuery.of(sheetContext).viewInsets.bottom +
-                  KubusSpacing.md,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  l10n.securityHubSetLocalPin,
-                  style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-                const SizedBox(height: KubusSpacing.sm),
-                TextField(
-                  controller: pinController,
-                  keyboardType: TextInputType.number,
-                  obscureText: true,
-                  decoration: InputDecoration(
-                    labelText: l10n.commonPinLabel,
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: KubusSpacing.sm),
-                TextField(
-                  controller: confirmController,
-                  keyboardType: TextInputType.number,
-                  obscureText: true,
-                  decoration: InputDecoration(
-                    labelText: l10n.settingsConfirmPinLabel,
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: KubusSpacing.md),
-                FilledButton.icon(
-                  onPressed: () {
-                    Navigator.of(sheetContext).pop();
-                    unawaited(_setLocalPin(
-                      pin: pinController.text,
-                      confirm: confirmController.text,
-                    ));
-                  },
-                  icon: const Icon(Icons.lock_rounded),
-                  label: Text(l10n.securityHubSavePin),
-                ),
-                Text(
-                  l10n.securityHubPinStaysOnDevice,
-                  style: Theme.of(sheetContext).textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurface.withValues(alpha: 0.66),
-                      ),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
+        _pinSheet = sheetContext;
+        return KubusDisposedWithSheet(
+          onDispose: () {
+            pinController.dispose();
+            confirmController.dispose();
+          },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _PinField(
+                label: l10n.commonPinLabel,
+                controller: pinController,
+              ),
+              const SizedBox(height: KubusSpace.s13),
+              _PinField(
+                label: l10n.settingsConfirmPinLabel,
+                controller: confirmController,
+              ),
+              const SizedBox(height: KubusSpace.s21),
+              KubusButton(
+                form: true,
+                isFullWidth: true,
+                onPressed: () {
+                  final pin = pinController.text;
+                  final confirm = confirmController.text;
+                  Navigator.of(sheetContext).pop();
+                  unawaited(_setLocalPin(pin: pin, confirm: confirm));
+                },
+                label: l10n.securityHubSavePin,
+              ),
+              const SizedBox(height: KubusSpace.s13),
+              Text(
+                l10n.securityHubPinStaysOnDevice,
+                style: KubusFamilyType.of(sheetContext).small,
+              ),
+            ],
           ),
         );
       },
     );
-    pinController.dispose();
-    confirmController.dispose();
+    _pinSheet = null;
   }
 
   Future<void> _enableBiometrics() async {
@@ -393,7 +512,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
       if (_isRequiredSetup) await _completeRequiredSetup();
     } catch (_) {
       if (!mounted) return;
-      setState(() => _inlineError = l10n.securityHubBiometricApprovalFailed);
+      _sayLocalFailure(l10n.securityHubBiometricApprovalFailed);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -442,7 +561,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
     final verified = await gate.requireSensitiveActionVerification();
-    if (!mounted) return false;
+    if (!mounted || !kubusRouteIsOpen(context)) return false;
     if (!verified) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.securityHubAuthenticationFailed)),
@@ -455,25 +574,33 @@ class _SecurityHubViewState extends State<SecurityHubView> {
 
   Future<void> _createAccountPasskey() async {
     if (_busy) return;
-    if (!await _requireLocalAuthentication() || !mounted) return;
+    final attempt =
+        AuthAttempt(accountHeld: () => mounted && kubusRouteIsOpen(context));
+    if (!await _requireLocalAuthentication() || !mounted || !attempt.current) {
+      return;
+    }
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
     try {
-      await _passkeyProtectionService.registerAccountPasskey(
-        api: BackendApiService(),
-        deviceLabel: l10n.walletBackupProtectionDefaultPasskeyName,
-        purpose: 'account_sign_in',
+      await runWithRecentSignIn(
+        context,
+        () => _passkeyProtectionService.registerAccountPasskey(
+          api: BackendApiService(),
+          deviceLabel: l10n.walletBackupProtectionDefaultPasskeyName,
+          purpose: 'account_sign_in',
+        ),
+        attempt: attempt,
       );
-      if (!mounted) return;
+      if (!mounted || !attempt.current) return;
       await _refresh();
-      if (!mounted) return;
+      if (!mounted || !attempt.current) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.securityHubAccountPasskeyAdded)),
         tone: KubusSnackBarTone.success,
       );
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || !attempt.current) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(_friendlySecurityError(error, l10n))),
         tone: KubusSnackBarTone.error,
@@ -486,13 +613,16 @@ class _SecurityHubViewState extends State<SecurityHubView> {
   Future<void> _removeAccountPasskey(String id) async {
     if (_busy) return;
     final l10n = AppLocalizations.of(context)!;
+    final accountHeld = kubusAccountHeld(context);
     final confirmed = await _confirmDestructive(
       title: l10n.securityHubRemoveAccountPasskeyTitle,
       body: l10n.securityHubRemoveAccountPasskeyBody,
       action: l10n.accountPasskeyRemoveAction,
     );
-    if (!confirmed || !mounted) return;
-    if (!await _requireLocalAuthentication() || !mounted) return;
+    if (!confirmed || !mounted || !accountHeld()) return;
+    if (!await _requireLocalAuthentication() || !mounted || !accountHeld()) {
+      return;
+    }
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
     try {
@@ -520,7 +650,9 @@ class _SecurityHubViewState extends State<SecurityHubView> {
 
   Future<void> _createWalletRecoveryPasskey() async {
     if (_busy) return;
-    if (!await _requireLocalAuthentication() || !mounted) return;
+    final step = _holdIdentity();
+    if (!await _requireLocalAuthentication() || !step.held()) return;
+    if (!mounted) return;
     final walletProvider = context.read<WalletProvider>();
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
@@ -532,12 +664,14 @@ class _SecurityHubViewState extends State<SecurityHubView> {
       initialValue: l10n.walletBackupProtectionDefaultPasskeyName,
       actionLabel: l10n.securityHubAddWalletRecoveryPasskey,
     );
-    if (!mounted || nickname == null) return;
+    if (nickname == null || !step.held()) return;
     setState(() => _busy = true);
     try {
       final passkey = await walletProvider.enrollEncryptedWalletBackupPasskey(
         nickname: nickname,
+        walletAddress: step.wallet,
       );
+      if (passkey == null) return;
       if (!mounted) return;
       await _refresh();
       await widget.onBackupStateChanged?.call();
@@ -566,18 +700,23 @@ class _SecurityHubViewState extends State<SecurityHubView> {
   Future<void> _removeWalletRecoveryPasskey(String id) async {
     if (_busy) return;
     final l10n = AppLocalizations.of(context)!;
+    final step = _holdIdentity();
     final confirmed = await _confirmDestructive(
       title: l10n.securityHubRemoveWalletRecoveryPasskeyTitle,
       body: l10n.securityHubRemoveWalletRecoveryPasskeyBody,
       action: l10n.securityHubRemoveRecoveryPasskeyAction,
     );
-    if (!confirmed || !mounted) return;
-    if (!await _requireLocalAuthentication() || !mounted) return;
+    if (!confirmed || !step.held()) return;
+    if (!await _requireLocalAuthentication() || !step.held()) return;
+    if (!mounted) return;
     final walletProvider = context.read<WalletProvider>();
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
     try {
-      await walletProvider.revokeEncryptedWalletBackupPasskey(id);
+      await walletProvider.revokeEncryptedWalletBackupPasskey(
+        id,
+        walletAddress: step.wallet,
+      );
       if (!mounted) return;
       await _refresh();
       await widget.onBackupStateChanged?.call();
@@ -607,10 +746,19 @@ class _SecurityHubViewState extends State<SecurityHubView> {
 
   Future<void> _showWalletRecoveryPasskeys() async {
     final l10n = AppLocalizations.of(context)!;
+    final wallet = context.read<WalletProvider>().currentWalletAddress;
+    var closing = false;
     await showKubusDialog<void>(
       context: context,
       builder: (dialogContext) {
-        final scheme = Theme.of(dialogContext).colorScheme;
+        final current = dialogContext
+            .select<WalletProvider, String?>((w) => w.currentWalletAddress);
+        if (current != wallet && !closing) {
+          closing = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+          });
+        }
         return KubusAlertDialog(
           title: Text(
             l10n.securityHubManageWalletRecoveryPasskeys,
@@ -619,26 +767,15 @@ class _SecurityHubViewState extends State<SecurityHubView> {
             constraints: const BoxConstraints(maxWidth: 560),
             child: Consumer<WalletProvider>(
               builder: (context, walletProvider, _) {
-                final passkeys = walletProvider.encryptedWalletBackupPasskeys;
+                final passkeys = walletProvider.walletRecoveryPasskeys;
                 if (passkeys.isEmpty) {
-                  return Text(
-                    l10n.securityHubNoWalletRecoveryPasskeys,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurface.withValues(alpha: 0.72),
-                        ),
-                  );
+                  return Text(l10n.securityHubNoWalletRecoveryPasskeys);
                 }
                 return Column(
                   mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: passkeys
-                      .map(
-                        (passkey) => Padding(
-                          padding: const EdgeInsets.only(
-                            bottom: KubusSpacing.sm,
-                          ),
-                          child: _buildWalletRecoveryPasskeyItem(passkey),
-                        ),
-                      )
+                      .map(_buildWalletRecoveryPasskeyItem)
                       .toList(growable: false),
                 );
               },
@@ -659,7 +796,8 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     WalletBackupPasskeyDefinition passkey,
   ) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final type = KubusFamilyType.of(context);
+    final destructive = KubusColorRoles.of(context).destructive;
     final passkeyId = (passkey.id ?? '').trim();
     final lastActivity = passkey.lastUsedAt != null
         ? l10n.securityHubLastUsedOn(_formatDate(passkey.lastUsedAt, l10n))
@@ -674,27 +812,21 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     final recoveryMaterial = passkey.hasEncryptedRecoveryKey
         ? l10n.securityHubRecoveryMaterialEncrypted
         : l10n.securityHubNoEncryptedRecoveryMaterial;
+    final canOpenBackup = _opensBackup(passkey);
 
     return Container(
       key: ValueKey<String>(
         'wallet-recovery-passkey-${passkeyId.isEmpty ? passkey.credentialId : passkeyId}',
       ),
-      padding: const EdgeInsets.all(KubusSpacing.sm),
+      padding: const EdgeInsets.symmetric(vertical: KubusSpace.s13),
       decoration: BoxDecoration(
-        color: scheme.surface.withValues(alpha: 0.40),
-        borderRadius: KubusRadius.circular(KubusRadius.sm),
-        border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.44),
+        border: Border(
+          bottom: BorderSide(color: KubusColorRoles.of(context).rule),
         ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            Icons.devices_other_rounded,
-            color: passkey.prfSupported ? scheme.primary : KubusColors.warning,
-          ),
-          const SizedBox(width: KubusSpacing.sm),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -702,18 +834,13 @@ class _SecurityHubViewState extends State<SecurityHubView> {
               children: [
                 Text(
                   _walletRecoveryPasskeyLabel(passkey, l10n),
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: scheme.onSurface,
-                      ),
+                  style: type.rowTitle,
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: KubusSpace.s8),
                 Text(
                   l10n.securityHubCreatedOn(
                       _formatDate(passkey.createdAt, l10n)),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurface.withValues(alpha: 0.72),
-                      ),
+                  style: type.small,
                 ),
                 Text(
                   l10n.securityHubPasskeyStatusSummary(
@@ -721,21 +848,26 @@ class _SecurityHubViewState extends State<SecurityHubView> {
                     prfLabel,
                     recoveryMaterial,
                   ),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurface.withValues(alpha: 0.66),
-                        height: 1.28,
-                      ),
+                  style: type.small,
                 ),
+                if (!canOpenBackup) ...[
+                  const SizedBox(height: KubusSpace.s8),
+                  Text(
+                    l10n.securityHubWalletRecoveryPasskeyUnfinished,
+                    style: type.small
+                        .copyWith(color: KubusFamilyColors.of(context).ink),
+                  ),
+                ],
               ],
             ),
           ),
-          const SizedBox(width: KubusSpacing.sm),
-          IconButton.filledTonal(
+          const SizedBox(width: KubusSpace.s8),
+          IconButton(
             tooltip: l10n.commonDelete,
             onPressed: _busy || passkeyId.isEmpty
                 ? null
                 : () => _removeWalletRecoveryPasskey(passkeyId),
-            icon: Icon(Icons.delete_outline, color: scheme.error),
+            icon: KubusIcon(KubusGlyph.trash, color: destructive),
           ),
         ],
       ),
@@ -748,8 +880,9 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     final gate = context.read<SecurityGateProvider>();
     final walletProvider = context.read<WalletProvider>();
     final messenger = ScaffoldMessenger.of(context);
+    final step = _holdIdentity();
     final verified = await gate.requireSensitiveActionVerification();
-    if (!mounted) return;
+    if (!mounted || !step.held()) return;
     if (!verified) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.securityHubAuthenticationFailed)),
@@ -764,12 +897,14 @@ class _SecurityHubViewState extends State<SecurityHubView> {
       confirm: true,
       actionLabel: l10n.securityHubSaveEncryptedBackup,
     );
-    if (!mounted || password == null) return;
+    if (password == null || !step.held()) return;
     setState(() => _busy = true);
     try {
-      await walletProvider.createEncryptedWalletBackup(
+      final definition = await walletProvider.createEncryptedWalletBackup(
         recoveryPassword: password,
+        walletAddress: step.wallet,
       );
+      if (definition == null) return;
       if (!mounted) return;
       await _refresh();
       await widget.onBackupStateChanged?.call();
@@ -794,18 +929,21 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     final l10n = AppLocalizations.of(context)!;
     final walletProvider = context.read<WalletProvider>();
     final messenger = ScaffoldMessenger.of(context);
+    final step = _holdIdentity();
     final password = await showWalletBackupPasswordPrompt(
       context: context,
       title: l10n.walletBackupProtectionVerifyBackupAction,
       description: l10n.securityHubVerifyBackupDescription,
       actionLabel: l10n.walletBackupProtectionVerifyBackupAction,
     );
-    if (!mounted || password == null) return;
+    if (password == null || !step.held()) return;
     setState(() => _busy = true);
     try {
-      await walletProvider.verifyEncryptedWalletBackup(
+      final mnemonic = await walletProvider.verifyEncryptedWalletBackup(
         recoveryPassword: password,
+        walletAddress: step.wallet,
       );
+      if (mnemonic == null) return;
       if (!mounted) return;
       await _refresh();
       await widget.onBackupStateChanged?.call();
@@ -828,17 +966,18 @@ class _SecurityHubViewState extends State<SecurityHubView> {
   Future<void> _deleteBackup() async {
     if (_busy) return;
     final l10n = AppLocalizations.of(context)!;
+    final step = _holdIdentity();
     final confirmed = await _confirmDestructive(
       title: l10n.walletBackupProtectionDeleteBackupTitle,
       body: l10n.securityHubDeleteBackupDialogBody,
       action: l10n.walletBackupProtectionDeleteBackupAction,
     );
-    if (!confirmed || !mounted) return;
+    if (!confirmed || !mounted || !step.held()) return;
     final gate = context.read<SecurityGateProvider>();
     final walletProvider = context.read<WalletProvider>();
     final messenger = ScaffoldMessenger.of(context);
     final verified = await gate.requireSensitiveActionVerification();
-    if (!mounted) return;
+    if (!mounted || !step.held()) return;
     if (!verified) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.securityHubAuthenticationFailed)),
@@ -848,7 +987,9 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     }
     setState(() => _busy = true);
     try {
-      await walletProvider.deleteEncryptedWalletBackup();
+      await walletProvider.deleteEncryptedWalletBackup(
+        walletAddress: step.wallet,
+      );
       if (!mounted) return;
       await _refresh();
       await widget.onBackupStateChanged?.call();
@@ -947,7 +1088,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
       builder: (dialogContext) => KubusAlertDialog(
         size: KubusDialogSize.compact,
         title: Text(title),
-        content: Text(body),
+        content: KubusFamilyBrandText(body),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -956,8 +1097,8 @@ class _SecurityHubViewState extends State<SecurityHubView> {
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
             style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(dialogContext).colorScheme.error,
-              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+              backgroundColor: KubusColorRoles.of(dialogContext).destructive,
+              foregroundColor: KubusColorRoles.of(dialogContext).onDestructive,
             ),
             child: Text(action),
           ),
@@ -970,12 +1111,12 @@ class _SecurityHubViewState extends State<SecurityHubView> {
   String _friendlySecurityError(Object error, AppLocalizations l10n) {
     final raw = error.toString().trim();
     if (error is PasskeyAppException || error is BackendApiRequestException) {
-      return passkeyUserMessage(error);
+      return localizedPasskeyUserMessage(error, l10n);
     }
     if (raw.contains('InvalidStateError') ||
         raw.contains('NotAllowedError') ||
         raw.contains('SecurityError')) {
-      return passkeyUserMessage(error);
+      return localizedPasskeyUserMessage(error, l10n);
     }
     const encryptedPrefix = 'EncryptedWalletBackupException(';
     if (raw.startsWith(encryptedPrefix) && raw.endsWith(')')) {
@@ -1019,177 +1160,185 @@ class _SecurityHubViewState extends State<SecurityHubView> {
         '${local.day.toString().padLeft(2, '0')}';
   }
 
-  SecurityHubStatus _walletAccessStatus(WalletAuthoritySnapshot authority) {
-    if (authority.canTransact) return SecurityHubStatus.secured;
-    if (authority.canRestoreFromEncryptedBackup) {
-      return SecurityHubStatus.recommended;
-    }
-    if (authority.hasWalletIdentity) return SecurityHubStatus.available;
-    return SecurityHubStatus.disabled;
-  }
-
-  String _walletAccessLabel(
-    WalletAuthoritySnapshot authority,
-    AppLocalizations l10n, {
-    required bool isSignedIn,
-  }) {
-    return switch (authority.state) {
-      WalletAuthorityState.localSignerReady => l10n.securityHubLocalSignerReady,
-      WalletAuthorityState.externalWalletReady =>
-        l10n.walletSessionStateExternalWalletReady,
-      WalletAuthorityState.encryptedBackupAvailableSignerMissing =>
-        l10n.securityHubRecoveryAvailable,
-      WalletAuthorityState.walletReadOnly => l10n.securityHubStatusReadOnly,
-      WalletAuthorityState.noWallet => isSignedIn
-          ? l10n.securityHubAccountOnly
-          : l10n.walletSecuritySignedOutMethod,
-      WalletAuthorityState.recoveryNeeded =>
-        l10n.walletSessionStateRecoveryNeeded,
-    };
-  }
-
-  List<SecuritySummaryCard> _summaryCards(WalletProvider walletProvider) {
-    final authority = walletProvider.authority;
-    final l10n = AppLocalizations.of(context)!;
-    final accountPasskeys = _accountPasskeyStatus.passkeys.length;
-    final walletPasskeys = walletProvider.encryptedWalletBackupPasskeys.length;
-    return [
-      SecuritySummaryCard(
-        title: l10n.walletSecurityWalletAddressLabel,
-        value: _walletLabel(authority.walletAddress, l10n),
-        detail: authority.hasWalletIdentity
-            ? l10n.securityHubCurrentAccountWallet
-            : l10n.authConnectWalletButton,
-        icon: Icons.account_balance_wallet_outlined,
-        status: authority.hasWalletIdentity
-            ? SecurityHubStatus.secured
-            : SecurityHubStatus.disabled,
-      ),
-      SecuritySummaryCard(
-        title: l10n.securityHubWalletAccess,
-        value: _walletAccessLabel(
-          authority,
-          l10n,
-          isSignedIn: context.watch<ProfileProvider>().isSignedIn,
-        ),
-        detail: authority.externalWalletConnected
-            ? authority.externalWalletName ??
-                l10n.securityHubExternalSignerConnected
-            : authority.canTransact
-                ? l10n.securityHubLocalWalletCanSign
-                : l10n.securityHubRestoreSigningBeforeTransfers,
-        icon: Icons.draw_outlined,
-        status: _walletAccessStatus(authority),
-      ),
-      SecuritySummaryCard(
-        title: l10n.walletBackupProtectionPasskeysTitle,
-        value: l10n.securityHubPasskeyCounts(accountPasskeys, walletPasskeys),
-        detail: l10n.securityHubSignInRecoverySeparate,
-        icon: Icons.key_rounded,
-        status: accountPasskeys > 0 || walletPasskeys > 0
-            ? SecurityHubStatus.secured
-            : SecurityHubStatus.available,
-      ),
-    ];
-  }
-
   Widget _buildRequiredSetupPanel() {
-    final scheme = Theme.of(context).colorScheme;
+    final type = KubusFamilyType.of(context);
     final l10n = AppLocalizations.of(context)!;
-    return KubusCard(
+    return Column(
       key: const ValueKey('security-required-setup-card'),
-      padding: const EdgeInsets.all(KubusSpacing.lg),
-      color: scheme.surfaceContainerHighest,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            l10n.securityHubSecureThisDevice,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: scheme.onSurface,
-                  fontWeight: FontWeight.w800,
-                ),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(l10n.securityHubSecureThisDevice, style: type.subheading),
+        ),
+        const SizedBox(height: KubusSpace.s8),
+        Text(
+          _requiredStep == _RequiredSetupStep.pin
+              ? l10n.securityHubSetUpLocalUnlockDescription
+              : l10n.securityHubBiometricUnlockPromptDescription,
+          style: type.body,
+        ),
+        const SizedBox(height: KubusSpace.s21),
+        if (_requiredStep == _RequiredSetupStep.pin) ...[
+          _PinField(
+            label: l10n.commonPinLabel,
+            controller: _pinController,
+            enabled: !_busy,
           ),
-          const SizedBox(height: KubusSpacing.sm),
-          Text(
-            _requiredStep == _RequiredSetupStep.pin
-                ? l10n.securityHubSetUpLocalUnlockDescription
-                : l10n.securityHubBiometricUnlockPromptDescription,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurface.withValues(alpha: 0.72),
-                  height: 1.35,
-                ),
+          const SizedBox(height: KubusSpace.s13),
+          _PinField(
+            label: l10n.settingsConfirmPinLabel,
+            controller: _confirmController,
+            enabled: !_busy,
           ),
-          const SizedBox(height: KubusSpacing.lg),
-          if (_requiredStep == _RequiredSetupStep.pin) ...[
-            TextField(
-              controller: _pinController,
-              keyboardType: TextInputType.number,
-              obscureText: true,
-              enabled: !_busy,
-              decoration: InputDecoration(
-                labelText: l10n.commonPinLabel,
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: KubusSpacing.sm),
-            TextField(
-              controller: _confirmController,
-              keyboardType: TextInputType.number,
-              obscureText: true,
-              enabled: !_busy,
-              decoration: InputDecoration(
-                labelText: l10n.settingsConfirmPinLabel,
-                border: OutlineInputBorder(),
-              ),
-            ),
-            if (_inlineError != null) ...[
-              const SizedBox(height: KubusSpacing.sm),
-              Text(_inlineError!, style: TextStyle(color: scheme.error)),
-            ],
-            const SizedBox(height: KubusSpacing.md),
-            KubusButton(
-              onPressed: _busy ? null : () => _setLocalPin(),
-              isLoading: _busy,
-              icon: Icons.lock_rounded,
-              label: l10n.commonContinue,
-              isFullWidth: true,
-            ),
-          ] else ...[
-            if (_inlineError != null) ...[
-              Text(_inlineError!, style: TextStyle(color: scheme.error)),
-              const SizedBox(height: KubusSpacing.sm),
-            ],
-            KubusButton(
-              onPressed: _busy ? null : _enableBiometrics,
-              isLoading: _busy,
-              icon: Icons.fingerprint_rounded,
-              label: l10n.securityHubEnableBiometrics,
-              isFullWidth: true,
-            ),
-            const SizedBox(height: KubusSpacing.sm),
-            KubusButton(
-              onPressed: _busy ? null : _skipBiometrics,
-              icon: Icons.schedule_rounded,
-              label: l10n.commonSkipForNow,
-              variant: KubusButtonVariant.secondary,
-              isFullWidth: true,
-            ),
+          if (_inlineError != null) ...[
+            const SizedBox(height: KubusSpace.s13),
+            KubusProblemLine(_inlineError!),
           ],
-          const SizedBox(height: KubusSpacing.sm),
-          TextButton(
-            onPressed: _busy
-                ? null
-                : () => context.read<SecurityGateProvider>().logout(),
-            child: Text(l10n.settingsLogoutButton),
+          const SizedBox(height: KubusSpace.s21),
+          KubusButton(
+            form: true,
+            onPressed: _busy ? null : () => _setLocalPin(),
+            isLoading: _busy,
+            label: l10n.commonContinue,
+            isFullWidth: true,
+          ),
+        ] else ...[
+          if (_inlineError != null) ...[
+            KubusProblemLine(_inlineError!),
+            const SizedBox(height: KubusSpace.s13),
+          ],
+          KubusButton(
+            form: true,
+            onPressed: _busy ? null : _enableBiometrics,
+            isLoading: _busy,
+            label: l10n.securityHubEnableBiometrics,
+            isFullWidth: true,
+          ),
+          const SizedBox(height: KubusSpace.s8),
+          KubusFlatLink(
+            onPressed: _busy ? null : _skipBiometrics,
+            label: l10n.commonSkipForNow,
           ),
         ],
-      ),
+        const SizedBox(height: KubusSpace.s8),
+        KubusFlatLink(
+          onPressed: _busy
+              ? null
+              : () => context.read<SecurityGateProvider>().logout(),
+          label: l10n.settingsLogoutButton,
+        ),
+      ],
     );
   }
 
-  Widget _buildMethodsList(WalletProvider walletProvider) {
-    final gate = context.watch<SecurityGateProvider>();
+  static bool _opensBackup(WalletBackupPasskeyDefinition passkey) =>
+      passkey.prfSupported &&
+      passkey.hasEncryptedRecoveryKey &&
+      (passkey.wrappingAlgorithm ?? '').trim().isNotEmpty;
+
+  /// Recovery passkeys are registered, and none of them can open the backup.
+  bool _onlyUnfinishedRecoveryPasskeys(WalletProvider walletProvider) {
+    if (!AppConfig.isFeatureEnabled('walletBackupPasskeyWeb')) return false;
+    final passkeys = walletProvider.walletRecoveryPasskeys;
+    return passkeys.isNotEmpty && !passkeys.any(_opensBackup);
+  }
+
+  /// The one thing that matters now: what is missing, said once, and the one
+  /// action that mends it. A state that was not read is never called missing
+  /// or safe.
+  Widget? _buildLead(WalletProvider walletProvider) {
+    final l10n = AppLocalizations.of(context)!;
+    final authority = walletProvider.authority;
+    final walletRead = !_walletReadFailed;
+    final backupFeature = AppConfig.isFeatureEnabled('encryptedWalletBackup');
+    final isSignedIn = context.watch<ProfileProvider>().isSignedIn;
+    String? sentence;
+    String? action;
+    VoidCallback? mend;
+    if (authority.canRestoreFromEncryptedBackup) {
+      sentence = l10n.securityLeadCannotSign;
+      action = l10n.securityHubRestoreAccess;
+      mend = _restoreSignerFromBackup;
+    } else if (walletRead && _backupPhraseRequired) {
+      sentence = l10n.securityLeadPhraseNotSaved;
+      action = l10n.securityLeadSavePhrase;
+      mend = _revealRecoveryPhrase;
+    } else if (walletRead &&
+        !_backupReadFailed &&
+        backupFeature &&
+        isSignedIn &&
+        authority.hasWalletIdentity &&
+        authority.hasLocalSigner &&
+        !walletProvider.hasEncryptedWalletBackup) {
+      sentence = l10n.securityLeadNoBackup;
+      action = l10n.securityLeadMakeBackup;
+      mend = _createOrUpdateBackup;
+    } else if (walletRead && !_settingsReadFailed && !_hasPin) {
+      sentence = l10n.securityLeadNoPin;
+      action = l10n.securityLeadSetPin;
+      mend = _showPinSheet;
+    } else if (authority.hasWalletIdentity && !authority.canTransact) {
+      sentence = l10n.securityLeadCannotSign;
+    } else if (_statusError == null &&
+        !_walletReadFailed &&
+        !_settingsReadFailed &&
+        !_backupReadFailed &&
+        !_accountPasskeyReadFailed &&
+        !walletProvider.hasWalletRecoveryPasskeyLoadError &&
+        !_onlyUnfinishedRecoveryPasskeys(walletProvider)) {
+      sentence = l10n.securityLeadNothingMissing;
+    }
+    if (sentence == null) return null;
+    final type = KubusFamilyType.of(context);
+    return Column(
+      key: const ValueKey('security-lead'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(sentence, style: type.subheading),
+        if (action != null) ...[
+          const SizedBox(height: KubusSpace.s21),
+          KubusButton(
+            form: true,
+            onPressed: _busy ? null : mend,
+            label: action,
+            isFullWidth: true,
+          ),
+        ],
+      ],
+    );
+  }
+
+  String _autoLockLabel(String value, AppLocalizations l10n) =>
+      <String, String>{
+        'Immediately': l10n.settingsAutoLockImmediately,
+        '10 seconds': l10n.settingsAutoLock10Seconds,
+        '30 seconds': l10n.settingsAutoLock30Seconds,
+        '1 minute': l10n.settingsAutoLock1Minute,
+        '5 minutes': l10n.settingsAutoLock5Minutes,
+        '15 minutes': l10n.settingsAutoLock15Minutes,
+        '30 minutes': l10n.settingsAutoLock30Minutes,
+        '1 hour': l10n.settingsAutoLock1Hour,
+        '3 hours': l10n.settingsAutoLock3Hours,
+        '6 hours': l10n.settingsAutoLock6Hours,
+        '12 hours': l10n.settingsAutoLock12Hours,
+        '1 day': l10n.settingsAutoLock1Day,
+        'Never': l10n.settingsAutoLockNever,
+      }[value] ??
+      value;
+
+  Future<void> _copyWalletAddress(String address) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context)!;
+    await Clipboard.setData(ClipboardData(text: address));
+    if (!mounted) return;
+    messenger.showKubusSnackBar(
+      SnackBar(content: Text(l10n.walletHomeAddressCopiedToast)),
+      tone: KubusSnackBarTone.success,
+    );
+  }
+
+  List<Widget> _walletRows(WalletProvider walletProvider) {
     final l10n = AppLocalizations.of(context)!;
     final authority = walletProvider.authority;
     final backupFeatureEnabled =
@@ -1198,85 +1347,36 @@ class _SecurityHubViewState extends State<SecurityHubView> {
         AppConfig.isFeatureEnabled('walletBackupPasskeyWeb');
     final walletBackupReady =
         backupFeatureEnabled && walletProvider.hasEncryptedWalletBackup;
-    final recoveryPasskeys = passkeyRecoveryFeatureEnabled && walletBackupReady
-        ? walletProvider.encryptedWalletBackupPasskeys
+    final recoveryPasskeys = passkeyRecoveryFeatureEnabled
+        ? walletProvider.walletRecoveryPasskeys
         : const <WalletBackupPasskeyDefinition>[];
-    final accountPasskeys = _accountPasskeyStatus.passkeys;
-    final passkeyEnabled = _passkeyProtectionService.isAvailable &&
-        context.watch<ProfileProvider>().isSignedIn;
+    final unfinishedOnly = _onlyUnfinishedRecoveryPasskeys(walletProvider);
+    // Without an answer the backup may exist: nothing here says or acts as if
+    // there were none.
+    final backupUnread = _backupReadFailed && !walletBackupReady;
     final needsSignerRestore = authority.canRestoreFromEncryptedBackup;
+    final address = (authority.walletAddress ?? '').trim();
 
-    final rows = <Widget>[
-      SecurityMethodRow(
-        title: l10n.securityHubPinLocalLock,
-        description: l10n.securityHubPinDescription,
-        icon: Icons.lock_rounded,
-        status:
-            _hasPin ? SecurityHubStatus.secured : SecurityHubStatus.recommended,
-        statusLabel: _hasPin
-            ? l10n.securityHubStatusActive
-            : l10n.securityHubStatusRecommended,
-        actions: _hasPin
-            ? [
-                SecurityMethodAction(
-                  label: l10n.settingsSetPinDialogTitle,
-                  icon: Icons.lock_reset_rounded,
-                  onPressed: _busy ? null : _showPinSheet,
-                ),
-                SecurityMethodAction(
-                  label: l10n.settingsClearPinButton,
-                  icon: Icons.lock_open_rounded,
-                  onPressed: _busy ? null : _removePin,
-                ),
-              ]
-            : [
-                SecurityMethodAction(
-                  label: l10n.securityHubSetPin,
-                  icon: Icons.lock_rounded,
-                  onPressed: _busy ? null : _showPinSheet,
-                ),
-              ],
-      ),
-      const SizedBox(height: KubusSpacing.sm),
-      SecurityMethodRow(
-        title: l10n.securityHubBiometricUnlock,
-        description: l10n.securityHubBiometricUnlockDescription,
-        icon: Icons.fingerprint_rounded,
-        status: gate.biometricsEnabled
-            ? SecurityHubStatus.secured
-            : _biometricsAvailable
-                ? SecurityHubStatus.available
-                : SecurityHubStatus.disabled,
-        statusLabel: gate.biometricsEnabled
-            ? l10n.securityHubStatusActive
-            : _biometricsAvailable
-                ? l10n.walletSecurityAvailable
-                : l10n.walletSecurityUnavailable,
-        actions: !gate.biometricsEnabled && _biometricsAvailable
-            ? [
-                SecurityMethodAction(
-                  label: l10n.commonEnable,
-                  icon: Icons.fingerprint_rounded,
-                  onPressed: _busy ? null : _enableBiometrics,
-                ),
-              ]
-            : const <SecurityMethodAction>[],
-      ),
-      const SizedBox(height: KubusSpacing.sm),
+    return [
       SecurityMethodRow(
         title: l10n.walletSecurityWalletAddressLabel,
         description: authority.hasWalletIdentity
             ? _walletLabel(authority.walletAddress, l10n)
             : l10n.securityHubNoWalletConnectedOnDevice,
-        icon: Icons.account_balance_wallet_outlined,
-        status: authority.hasWalletIdentity
-            ? SecurityHubStatus.secured
-            : SecurityHubStatus.disabled,
-        statusLabel: authority.hasWalletIdentity
-            ? l10n.securityHubStatusLinked
-            : l10n.securityHubStatusMissing,
+        descriptionSemanticsLabel: authority.hasWalletIdentity
+            ? l10n.walletAddressSemantic(address)
+            : null,
+        trailing: !authority.hasWalletIdentity || address.isEmpty
+            ? null
+            : IconButton(
+                tooltip: l10n.walletCopyAddressTooltip,
+                onPressed: () => unawaited(_copyWalletAddress(address)),
+                icon: KubusIcon(
+                  KubusGlyph.copy,
+                  color: KubusFamilyColors.of(context).ink,
+                ),
+              ),
       ),
-      const SizedBox(height: KubusSpacing.sm),
       SecurityMethodRow(
         title: l10n.securityHubWalletAccessState,
         description: authority.canTransact
@@ -1289,60 +1389,38 @@ class _SecurityHubViewState extends State<SecurityHubView> {
                 authority.externalWalletName ?? l10n.walletSecurityConnected,
               )
             : null,
-        icon: Icons.verified_user_outlined,
-        status: _walletAccessStatus(authority),
-        statusLabel: _walletAccessLabel(
-          authority,
-          l10n,
-          isSignedIn: context.watch<ProfileProvider>().isSignedIn,
-        ),
         actions: needsSignerRestore
             ? [
                 SecurityMethodAction(
                   label: l10n.securityHubRestoreAccess,
-                  icon: Icons.login_rounded,
                   onPressed: _busy ? null : _restoreSignerFromBackup,
                 ),
               ]
             : const <SecurityMethodAction>[],
       ),
-      const SizedBox(height: KubusSpacing.sm),
       SecurityMethodRow(
-        title: l10n.securityHubLocalSigner,
-        description: authority.hasLocalSigner
-            ? l10n.securityHubLocalWalletSignerAvailable
-            : l10n.securityHubNoLocalSignerAvailable,
-        icon: Icons.edit_note_rounded,
-        status: authority.hasLocalSigner
-            ? SecurityHubStatus.secured
-            : SecurityHubStatus.recommended,
-        statusLabel: authority.hasLocalSigner
-            ? l10n.securityHubStatusReady
-            : l10n.securityHubStatusMissing,
+        title: l10n.securityHubRecoveryPhrase,
+        description: _walletReadFailed
+            ? l10n.securityStateNotRead
+            : _backupPhraseRequired
+                ? l10n.securityHubRecoveryPhraseOfflineDescription
+                : l10n.securityHubNoRecoveryPhraseActionRequired,
+        actions: [
+          SecurityMethodAction(
+            label: l10n.settingsShowPhraseButton,
+            onPressed: _busy ? null : _revealRecoveryPhrase,
+          ),
+        ],
       ),
-      const SizedBox(height: KubusSpacing.sm),
-      SecurityMethodRow(
-        title: l10n.walletSecurityExternalWalletLabel,
-        description: authority.hasExternalSigner
-            ? authority.externalWalletName ??
-                l10n.securityHubExternalWalletConnected
-            : l10n.securityHubNoExternalSignerConnected,
-        icon: Icons.link_rounded,
-        status: authority.hasExternalSigner
-            ? SecurityHubStatus.secured
-            : SecurityHubStatus.disabled,
-        statusLabel: authority.hasExternalSigner
-            ? l10n.walletSecurityConnected
-            : l10n.settingsWalletConnectionNotConnected,
-      ),
-      const SizedBox(height: KubusSpacing.sm),
       SecurityMethodRow(
         title: l10n.securityHubEncryptedServerBackup,
         description: !backupFeatureEnabled
             ? l10n.securityHubEncryptedBackupDisabledDescription
-            : walletBackupReady
-                ? l10n.securityHubEncryptedBackupAvailableDescription
-                : l10n.securityHubEncryptedBackupDescription,
+            : backupUnread
+                ? l10n.securityStateNotRead
+                : walletBackupReady
+                    ? l10n.securityHubEncryptedBackupAvailableDescription
+                    : l10n.securityHubEncryptedBackupDescription,
         helper: walletProvider.encryptedWalletBackupLastVerifiedAt == null
             ? null
             : l10n.walletBackupProtectionLastVerifiedLabel(
@@ -1351,167 +1429,229 @@ class _SecurityHubViewState extends State<SecurityHubView> {
                   l10n,
                 ),
               ),
-        icon: Icons.cloud_done_outlined,
-        status: !backupFeatureEnabled
-            ? SecurityHubStatus.disabled
-            : walletBackupReady
-                ? SecurityHubStatus.secured
-                : SecurityHubStatus.recommended,
-        statusLabel: !backupFeatureEnabled
-            ? l10n.commonDisabled
-            : walletBackupReady
-                ? l10n.walletSecurityConfigured
-                : l10n.securityHubStatusRecommended,
-        actions: backupFeatureEnabled
+        actions: backupFeatureEnabled && !backupUnread
             ? [
                 SecurityMethodAction(
                   label: walletBackupReady
                       ? l10n.securityHubUpdateBackup
                       : l10n.walletBackupProtectionCreateBackupAction,
-                  icon: Icons.cloud_upload_outlined,
                   onPressed: _busy ? null : _createOrUpdateBackup,
                 ),
                 if (walletBackupReady)
                   SecurityMethodAction(
                     label: l10n.securityHubVerifyBackup,
-                    icon: Icons.fact_check_outlined,
                     onPressed: _busy ? null : _verifyBackup,
                   ),
               ]
             : const <SecurityMethodAction>[],
       ),
-      const SizedBox(height: KubusSpacing.sm),
-      SecurityMethodRow(
-        title: l10n.securityHubRecoveryPhrase,
-        description: _backupPhraseRequired
-            ? l10n.securityHubRecoveryPhraseOfflineDescription
-            : l10n.securityHubNoRecoveryPhraseActionRequired,
-        icon: Icons.description_outlined,
-        status: _backupPhraseRequired
-            ? SecurityHubStatus.recommended
-            : SecurityHubStatus.secured,
-        statusLabel: _backupPhraseRequired
-            ? l10n.securityHubBackUpOffline
-            : l10n.securityHubStatusChecked,
-        actions: [
-          SecurityMethodAction(
-            label: l10n.settingsShowPhraseButton,
-            icon: Icons.visibility_outlined,
-            onPressed: _busy ? null : _revealRecoveryPhrase,
+      if (passkeyRecoveryFeatureEnabled &&
+          walletProvider.hasWalletRecoveryPasskeyLoadError)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: KubusSpace.s13),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.stateReadFailedTitle,
+                  style: KubusFamilyType.of(context).body,
+                ),
+              ),
+              KubusFlatLink(
+                onPressed:
+                    _busy || walletProvider.isWalletRecoveryPasskeyListLoading
+                        ? null
+                        : () => unawaited(_refresh()),
+                label: l10n.commonRetry,
+              ),
+            ],
           ),
-        ],
-      ),
-      const SizedBox(height: KubusSpacing.sm),
+        )
+      else if (passkeyRecoveryFeatureEnabled &&
+          walletProvider.isWalletRecoveryPasskeyListLoading)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: KubusSpace.s13),
+          child: Text(
+            l10n.commonLoading,
+            style: KubusFamilyType.of(context).body,
+          ),
+        )
+      else
+        SecurityMethodRow(
+          title: l10n.securityHubWalletRecoveryPasskey,
+          description: !passkeyRecoveryFeatureEnabled
+              ? l10n.commonDisabled
+              : recoveryPasskeys.isNotEmpty
+                  ? l10n.securityHubRegisteredCount(recoveryPasskeys.length)
+                  : l10n.securityHubWalletRecoveryPasskeyDescription,
+          helper: !passkeyRecoveryFeatureEnabled
+              ? null
+              : !_passkeysSupported && kIsWeb
+                  ? l10n.securityHubPrfUnsupportedBrowser
+                  : unfinishedOnly
+                      ? l10n.securityHubWalletRecoveryPasskeyUnfinished
+                      : recoveryPasskeys.isEmpty &&
+                              !walletBackupReady &&
+                              !backupUnread
+                          ? l10n.securityHubSetUpBackupFirst
+                          : null,
+          actions: [
+            if (recoveryPasskeys.isNotEmpty)
+              SecurityMethodAction(
+                label: l10n.securityHubManageWalletRecoveryPasskeys,
+                onPressed: _busy ? null : _showWalletRecoveryPasskeys,
+              ),
+            if (passkeyRecoveryFeatureEnabled &&
+                _passkeysSupported &&
+                walletBackupReady)
+              SecurityMethodAction(
+                label: l10n.securityHubAddWalletRecoveryPasskey,
+                onPressed: _busy ? null : _createWalletRecoveryPasskey,
+              ),
+          ],
+        ),
+    ];
+  }
+
+  List<Widget> _accountRows() {
+    final l10n = AppLocalizations.of(context)!;
+    final accountPasskeys = _accountPasskeyStatus.passkeys;
+    final passkeyEnabled = _passkeyProtectionService.isAvailable &&
+        context.watch<ProfileProvider>().isSignedIn;
+    return [
       SecurityMethodRow(
         title: l10n.securityHubAccountSignInPasskey,
-        description: l10n.securityHubAccountSignInDescription,
-        icon: Icons.key_rounded,
-        status: _accountPasskeyStatus.accountSignInReady
-            ? SecurityHubStatus.secured
-            : passkeyEnabled
-                ? SecurityHubStatus.available
-                : SecurityHubStatus.disabled,
-        statusLabel: _accountPasskeyStatus.accountSignInReady
-            ? l10n.securityHubRegisteredCount(accountPasskeys.length)
-            : passkeyEnabled
-                ? l10n.walletSecurityAvailable
-                : l10n.walletSecurityUnavailable,
+        description: _accountPasskeyReadFailed
+            ? l10n.securityStateNotRead
+            : _accountPasskeyStatus.accountSignInReady
+                ? l10n.securityHubRegisteredCount(accountPasskeys.length)
+                : passkeyEnabled
+                    ? l10n.securityStateNoPasskey
+                    : l10n.securityStateNotAvailableHere,
+        helper: AppConfig.isFeatureEnabled('web3')
+            ? l10n.securityHubAccountSignInDescription
+            : l10n.securityHubAccountSignInStoreDescription,
         actions: passkeyEnabled
             ? [
                 SecurityMethodAction(
                   label: l10n.securityHubAddAccountPasskey,
-                  icon: Icons.add_rounded,
                   onPressed: _busy ? null : _createAccountPasskey,
                 ),
               ]
             : const <SecurityMethodAction>[],
       ),
-      ...accountPasskeys.expand(
-        (passkey) => [
-          const SizedBox(height: KubusSpacing.xs),
-          SecurityMethodRow(
-            title: passkey.deviceLabel ?? l10n.securityHubAccountSignInPasskey,
-            description: l10n.securityHubCreatedAndLastUsed(
-              _formatDate(passkey.createdAt, l10n),
-              _formatDate(passkey.lastUsedAt, l10n),
-            ),
-            helper: passkey.prfSupported
-                ? l10n.securityHubPasskeyPurposePrfCapable(
-                    passkey.purpose ?? 'account_sign_in',
-                  )
-                : l10n.securityHubPasskeyPurpose(
-                    passkey.purpose ?? 'account_sign_in',
-                  ),
-            icon: Icons.devices_rounded,
-            status: SecurityHubStatus.secured,
-            statusLabel: l10n.walletSecuritySignInMethodLabel,
-            actions: [
-              SecurityMethodAction(
-                label: l10n.commonRemove,
-                icon: Icons.delete_outline,
-                destructive: true,
-                onPressed:
-                    _busy ? null : () => _removeAccountPasskey(passkey.id),
-              ),
-            ],
+      for (final passkey in accountPasskeys)
+        SecurityMethodRow(
+          title: passkey.deviceLabel ?? l10n.securityHubAccountSignInPasskey,
+          description: l10n.securityHubCreatedAndLastUsed(
+            _formatDate(passkey.createdAt, l10n),
+            _formatDate(passkey.lastUsedAt, l10n),
           ),
-        ],
-      ),
-      const SizedBox(height: KubusSpacing.sm),
+          helper: passkey.prfSupported
+              ? l10n.securityHubPasskeyPurposePrfCapable(
+                  passkey.purpose ?? 'account_sign_in',
+                )
+              : l10n.securityHubPasskeyPurpose(
+                  passkey.purpose ?? 'account_sign_in',
+                ),
+          actions: [
+            SecurityMethodAction(
+              label: l10n.commonRemove,
+              destructive: true,
+              onPressed: _busy ? null : () => _removeAccountPasskey(passkey.id),
+            ),
+          ],
+        ),
+    ];
+  }
+
+  List<Widget> _deviceRows() {
+    final gate = context.watch<SecurityGateProvider>();
+    final l10n = AppLocalizations.of(context)!;
+    final pinUnread = _settingsReadFailed || _walletReadFailed;
+    // The rule of the gate: it locks for an account on this device, and needs
+    // something to open the lock with.
+    final locksItself = gate.hasLocalAccount &&
+        (gate.requirePin || gate.biometricsEnabled) &&
+        (_hasPin || (gate.biometricsEnabled && _biometricsAvailable)) &&
+        gate.autoLockSeconds != 0;
+    return [
       SecurityMethodRow(
-        title: l10n.securityHubWalletRecoveryPasskey,
-        description: l10n.securityHubWalletRecoveryPasskeyDescription,
-        icon: Icons.settings_backup_restore_rounded,
-        status: recoveryPasskeys.isNotEmpty
-            ? SecurityHubStatus.secured
-            : passkeyRecoveryFeatureEnabled &&
-                    _passkeysSupported &&
-                    walletBackupReady
-                ? SecurityHubStatus.available
-                : SecurityHubStatus.recommended,
-        statusLabel: recoveryPasskeys.isNotEmpty
-            ? l10n.securityHubRegisteredCount(recoveryPasskeys.length)
-            : passkeyRecoveryFeatureEnabled &&
-                    _passkeysSupported &&
-                    walletBackupReady
-                ? l10n.walletSecurityAvailable
-                : !passkeyRecoveryFeatureEnabled
-                    ? l10n.commonDisabled
-                    : l10n.securityHubSetUpBackupFirst,
-        helper: passkeyRecoveryFeatureEnabled && !_passkeysSupported && kIsWeb
-            ? l10n.securityHubPrfUnsupportedBrowser
+        title: l10n.securityHubPinLocalLock,
+        description: pinUnread && !_hasPin
+            ? l10n.securityStateNotRead
+            : _hasPin
+                ? l10n.securityStatePinSet
+                : l10n.securityStateNoPin,
+        helper: AppConfig.isFeatureEnabled('web3')
+            ? l10n.securityHubPinDescription
+            : l10n.securityHubPinStoreDescription,
+        actions: _hasPin
+            ? [
+                SecurityMethodAction(
+                  label: l10n.settingsSetPinDialogTitle,
+                  onPressed: _busy ? null : _showPinSheet,
+                ),
+                SecurityMethodAction(
+                  label: l10n.settingsClearPinButton,
+                  onPressed: _busy ? null : _removePin,
+                ),
+              ]
+            : [
+                SecurityMethodAction(
+                  label: l10n.securityHubSetPin,
+                  onPressed: _busy ? null : _showPinSheet,
+                ),
+              ],
+      ),
+      SecurityMethodRow(
+        title: l10n.securityHubBiometricUnlock,
+        description: _settingsReadFailed || _walletReadFailed
+            ? l10n.securityStateNotRead
+            : gate.biometricsEnabled
+                ? l10n.securityStateBiometricsOn
+                : _biometricsAvailable
+                    ? l10n.securityStateBiometricsOff
+                    : l10n.securityStateNotAvailableHere,
+        helper: l10n.securityHubBiometricUnlockDescription,
+        actions: !_settingsReadFailed &&
+                !gate.biometricsEnabled &&
+                _biometricsAvailable
+            ? [
+                SecurityMethodAction(
+                  label: l10n.commonEnable,
+                  onPressed: _busy ? null : _enableBiometrics,
+                ),
+              ]
+            : const <SecurityMethodAction>[],
+      ),
+      SecurityMethodRow(
+        title: l10n.settingsAutoLockTileTitle,
+        description: pinUnread
+            ? l10n.securityStateNotRead
+            : locksItself
+                ? _autoLockLabel(gate.settings.autoLockTime, l10n)
+                : l10n.securityStateAutoLockOff,
+        helper: !pinUnread && locksItself
+            ? l10n.settingsAutoLockNotSignOutHint
             : null,
-        actions: [
-          if (recoveryPasskeys.isNotEmpty)
-            SecurityMethodAction(
-              label: l10n.securityHubManageWalletRecoveryPasskeys,
-              icon: Icons.manage_accounts_outlined,
-              onPressed: _busy ? null : _showWalletRecoveryPasskeys,
-            ),
-          if (passkeyRecoveryFeatureEnabled &&
-              _passkeysSupported &&
-              walletBackupReady)
-            SecurityMethodAction(
-              label: l10n.securityHubAddWalletRecoveryPasskey,
-              icon: Icons.add_rounded,
-              onPressed: _busy ? null : _createWalletRecoveryPasskey,
-            ),
-        ],
       ),
     ];
+  }
 
+  Widget _buildMethodsList(WalletProvider walletProvider) {
+    final l10n = AppLocalizations.of(context)!;
+    final walletBackupReady =
+        AppConfig.isFeatureEnabled('encryptedWalletBackup') &&
+            walletProvider.hasEncryptedWalletBackup;
     final dangerRows = <SecurityMethodRow>[
       if (walletBackupReady)
         SecurityMethodRow(
           title: l10n.walletBackupProtectionDeleteBackupAction,
           description: l10n.securityHubDeleteBackupRowDescription,
-          icon: Icons.delete_forever_outlined,
-          status: SecurityHubStatus.destructive,
-          statusLabel: l10n.securityHubStatusDestructive,
           actions: [
             SecurityMethodAction(
               label: l10n.securityHubDeleteBackupAction,
-              icon: Icons.delete_outline,
               destructive: true,
               onPressed: _busy ? null : _deleteBackup,
             ),
@@ -1523,119 +1663,21 @@ class _SecurityHubViewState extends State<SecurityHubView> {
       key: const ValueKey('security-methods-list'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ...rows,
-        const SizedBox(height: KubusSpacing.md),
-        SecurityDangerZone(rows: dangerRows),
-      ],
-    );
-  }
-
-  Widget _buildStatusMessage() {
-    final scheme = Theme.of(context).colorScheme;
-    if (_statusError == null) return const SizedBox.shrink();
-    return Container(
-      padding: const EdgeInsets.all(KubusSpacing.sm),
-      decoration: BoxDecoration(
-        color: KubusColors.warning.withValues(alpha: 0.12),
-        borderRadius: KubusRadius.circular(KubusRadius.sm),
-        border: Border.all(
-          color: KubusColors.warning.withValues(alpha: 0.24),
-        ),
-      ),
-      child: Text(
-        _statusError!,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: scheme.onSurface.withValues(alpha: 0.82),
-              height: 1.35,
-            ),
-      ),
-    );
-  }
-
-  Widget _buildHubContent(bool desktop, WalletProvider walletProvider) {
-    final scheme = Theme.of(context).colorScheme;
-    final l10n = AppLocalizations.of(context)!;
-    final summary = Wrap(
-      spacing: KubusSpacing.md,
-      runSpacing: KubusSpacing.md,
-      children: _summaryCards(walletProvider),
-    );
-    final header = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          _isRequiredSetup
-              ? l10n.securityHubAccountSecurity
-              : l10n.securityHubTitle,
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                color: scheme.onSurface,
-                fontWeight: FontWeight.w900,
-              ),
-        ),
-        const SizedBox(height: KubusSpacing.xs),
-        Text(
-          _isRequiredSetup
-              ? l10n.securityHubSetUpLocalUnlockStepsDescription
-              : l10n.securityHubSummaryDescription,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.72),
-                height: 1.4,
-              ),
-        ),
-      ],
-    );
-
-    final methods = _buildMethodsList(walletProvider);
-    final requiredPanel = _isRequiredSetup ? _buildRequiredSetupPanel() : null;
-
-    if (desktop) {
-      return Row(
-        key: ValueKey<String>(_isRequiredSetup
-            ? 'security-setup-desktop-layout'
-            : 'security-hub-manage-desktop-layout'),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            flex: 7,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                header,
-                const SizedBox(height: KubusSpacing.lg),
-                summary,
-                const SizedBox(height: KubusSpacing.lg),
-                _buildStatusMessage(),
-                if (_statusError != null)
-                  const SizedBox(height: KubusSpacing.md),
-                methods,
-              ],
-            ),
-          ),
-          if (requiredPanel != null) ...[
-            const SizedBox(width: KubusSpacing.lg),
-            Expanded(flex: 4, child: requiredPanel),
-          ],
+        HomeHeading(l10n.securityGroupWallet),
+        const SizedBox(height: KubusSpace.s8),
+        ..._walletRows(walletProvider),
+        const SizedBox(height: KubusSpace.s34),
+        HomeHeading(l10n.securityGroupAccountPasskeys),
+        const SizedBox(height: KubusSpace.s8),
+        ..._accountRows(),
+        const SizedBox(height: KubusSpace.s34),
+        HomeHeading(l10n.securityGroupThisDevice),
+        const SizedBox(height: KubusSpace.s8),
+        ..._deviceRows(),
+        if (dangerRows.isNotEmpty) ...[
+          const SizedBox(height: KubusSpace.s34),
+          SecurityDangerZone(rows: dangerRows),
         ],
-      );
-    }
-
-    return Column(
-      key: ValueKey<String>(_isRequiredSetup
-          ? 'security-setup-mobile-layout'
-          : 'security-hub-manage-mobile-layout'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        header,
-        const SizedBox(height: KubusSpacing.md),
-        summary,
-        const SizedBox(height: KubusSpacing.md),
-        _buildStatusMessage(),
-        if (_statusError != null) const SizedBox(height: KubusSpacing.md),
-        if (requiredPanel != null) ...[
-          requiredPanel,
-          const SizedBox(height: KubusSpacing.md),
-        ],
-        methods,
       ],
     );
   }
@@ -1643,43 +1685,107 @@ class _SecurityHubViewState extends State<SecurityHubView> {
   @override
   Widget build(BuildContext context) {
     final walletProvider = context.watch<WalletProvider>();
+    final l10n = AppLocalizations.of(context)!;
+    final canLeave = !_isRequiredSetup &&
+        ((DesktopShellScope.of(context)?.canPop ?? false) ||
+            Navigator.of(context).canPop());
     return PopScope(
       canPop: !_isRequiredSetup || _allowRequiredPop,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final desktop = constraints.maxWidth >= 900;
-          final content = _loading
-              ? const Center(child: InlineLoading(width: 40, height: 40))
-              : _buildHubContent(desktop, walletProvider);
-          return RefreshIndicator(
-            onRefresh: _refresh,
-            child: SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.all(
-                desktop ? KubusSpacing.xl : KubusSpacing.md,
-              ),
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: math.max(0, constraints.maxHeight - 32),
-                ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: desktop ? 1180 : 620,
-                    ),
-                    child: KeyedSubtree(
-                      key: ValueKey<String>(desktop
-                          ? 'security-hub-desktop-layout'
-                          : 'security-hub-mobile-layout'),
-                      child: content,
-                    ),
+      child: KubusAccountWatch(
+        onChanged: (_, hadAccount) {
+          _readGeneration++;
+          _readAgainForNewIdentity(replaced: hadAccount);
+        },
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final desktop = KubusGrid.forWidth(constraints.maxWidth).isDesktop;
+            final side = <Widget>[
+              if (!_loading) ...[
+                if (_statusError != null) ...[
+                  KubusProblemLine(
+                    _statusError!,
+                    retryLabel: l10n.commonRetry,
+                    onRetry: () => unawaited(_refresh()),
+                  ),
+                  const SizedBox(height: KubusSpace.s21),
+                ],
+                if (_isRequiredSetup)
+                  _buildRequiredSetupPanel()
+                else
+                  _buildLead(walletProvider) ?? const SizedBox.shrink(),
+                // On a phone the groups follow straight under this column.
+                if (!desktop) const SizedBox(height: KubusSpace.s34),
+              ],
+            ];
+            return KubusPage(
+              title: l10n.securityPageTitle,
+              place: AppConfig.isFeatureEnabled('web3')
+                  ? KubusPlace.wallet
+                  : KubusPlace.settings,
+              showBack: canLeave,
+              onBack: () => popDesktopShellAware(context),
+              island: !_isRequiredSetup,
+              onRefresh: _refresh,
+              side: side,
+              slivers: [
+                SliverToBoxAdapter(
+                  child: KeyedSubtree(
+                    key: ValueKey<String>(desktop
+                        ? 'security-hub-desktop-layout'
+                        : 'security-hub-mobile-layout'),
+                    child: _loading
+                        ? const Center(
+                            child: InlineLoading(width: 40, height: 40))
+                        : KeyedSubtree(
+                            key: ValueKey<String>(_isRequiredSetup
+                                ? desktop
+                                    ? 'security-setup-desktop-layout'
+                                    : 'security-setup-mobile-layout'
+                                : desktop
+                                    ? 'security-hub-manage-desktop-layout'
+                                    : 'security-hub-manage-mobile-layout'),
+                            child: _buildMethodsList(walletProvider),
+                          ),
                   ),
                 ),
-              ),
-            ),
-          );
-        },
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// A PIN field under its own name, square like every family field.
+class _PinField extends StatelessWidget {
+  const _PinField({
+    required this.label,
+    required this.controller,
+    this.enabled = true,
+  });
+
+  final String label;
+  final TextEditingController controller;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    return MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(label, style: KubusFamilyType.of(context).smallStrong),
+          const SizedBox(height: KubusSpace.s8),
+          TextField(
+            controller: controller,
+            keyboardType: TextInputType.number,
+            obscureText: true,
+            enabled: enabled,
+            style: kubusFlatFieldTextStyle(context),
+            decoration: kubusFlatFieldDecoration(context),
+          ),
+        ],
       ),
     );
   }

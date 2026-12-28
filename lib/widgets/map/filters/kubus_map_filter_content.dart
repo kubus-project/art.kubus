@@ -4,8 +4,10 @@ import '../../../features/map/filters/map_filter_state.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/art_marker.dart';
 import '../../../utils/kubus_family_tokens.dart';
+import '../../common/kubus_icon.dart';
 import '../../common/kubus_pressable.dart';
 import '../../common/kubus_square_title.dart';
+import '../map_family_chrome.dart';
 import '../map_request_failure.dart';
 import 'kubus_map_marker_layer_chips.dart';
 
@@ -24,6 +26,7 @@ class KubusMapFilterContent extends StatelessWidget {
     this.resultCount,
     this.onShow,
     this.onRetry,
+    this.onClose,
     this.loading = false,
     this.minNearMeRadiusKm = KubusMapFilterState.minNearMeRadiusKm,
     this.maxNearMeRadiusKm = KubusMapFilterState.maxNearMeRadiusKm,
@@ -39,6 +42,9 @@ class KubusMapFilterContent extends StatelessWidget {
   final int? resultCount;
   final VoidCallback? onShow;
   final VoidCallback? onRetry;
+
+  /// Closes a panel that has no other way out on screen: the Near panel's Close.
+  final VoidCallback? onClose;
   final bool loading;
   final double minNearMeRadiusKm;
   final double maxNearMeRadiusKm;
@@ -89,30 +95,54 @@ class KubusMapFilterContent extends StatelessWidget {
         child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 11),
             child: Text(l10n.commonReset, style: t.link)));
-    final countText = Semantics(
-        key: const ValueKey('map_filter_active_count'),
-        liveRegion: true,
-        child:
-            Text(loading ? l10n.commonLoading : label, style: t.smallStrong));
+    // "Active filters: 0" says nothing: the line appears with something to say.
+    final countText = !loading && count == null && state.activeFilterCount == 0
+        ? null
+        : Semantics(
+            key: const ValueKey('map_filter_active_count'),
+            liveRegion: true,
+            child: Text(loading ? l10n.commonLoading : label,
+                style: t.smallStrong));
+    final closing = onClose != null;
     return Padding(
-        padding: const EdgeInsets.fromLTRB(21, 3, 21, 34),
+        padding: EdgeInsets.fromLTRB(21, closing ? 13 : 3, 21, 34),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (closing)
+            Row(children: [
+              Expanded(child: countText ?? const SizedBox.shrink()),
+              MapSquare(l10n.commonClose, KubusGlyph.close, onClose)
+            ]),
           LayoutBuilder(builder: (context, box) {
             final compact = box.maxWidth < 320 ||
                 MediaQuery.textScalerOf(context).scale(17) > 19;
+            // Reset is there only with something to reset (R59/9).
+            final shown = state.isDefault ? null : reset;
+            // The closing panel is the desktop one: the word is drawn as
+            // "Near" is in the panel that shares its place.
             final title = KubusSquareTitle(
-                title: l10n.mapFiltersTitle, square: 8, contentGap: 0);
+                title: l10n.mapFiltersTitle,
+                square: closing ? 10 : 8,
+                maxWidth: closing ? 218 : null,
+                contentGap: 0,
+                underHighEnd: compact && shown != null
+                    ? Align(alignment: Alignment.centerRight, child: shown)
+                    : null);
             return compact
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [countText, title, reset])
+                    children: [
+                        if (!closing && countText != null) countText,
+                        title,
+                      ])
                 : SizedBox(
                     height: 217,
                     child: Stack(children: [
                       title,
-                      Positioned(top: 10, child: countText),
-                      Positioned(top: 92, right: 0, child: reset)
+                      if (!closing && countText != null)
+                        Positioned(top: 10, child: countText),
+                      if (shown != null)
+                        Positioned(top: 92, right: 0, child: shown)
                     ]));
           }),
           if (onRetry != null)

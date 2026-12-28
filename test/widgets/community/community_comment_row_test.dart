@@ -7,11 +7,16 @@ import 'package:art_kubus/widgets/community/community_comment_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Comment _comment({bool liked = false, int likes = 0, String? parent}) =>
+Comment _comment({
+  bool liked = false,
+  int likes = 0,
+  String? parent,
+  String author = 'Ana Kovač',
+}) =>
     Comment(
       id: parent == null ? 'c1' : 'c1r1',
       parentCommentId: parent,
-      authorName: 'Ana Kovač',
+      authorName: author,
       authorId: 'ana',
       content: 'Thank you! It took three weekends.',
       timestamp: DateTime(2026, 9, 20, 16),
@@ -78,6 +83,40 @@ void main() {
       expect(size.width, greaterThanOrEqualTo(44), reason: label);
     }
     handle.dispose();
+  });
+
+  testWidgets('a long name takes two lines and the time moves under it',
+      (tester) async {
+    const long = 'Maja Novak, Center za sodobno umetnost';
+    for (final (author, scale, under) in [
+      ('Ana Kovač', 1.0, false),
+      (long, 1.0, true),
+      (long, 2.0, true),
+    ]) {
+      await _pump(
+        tester,
+        MediaQuery(
+          data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+          child: CommunityCommentRow(
+            comment: _comment(author: author),
+            isReply: true,
+            timeLabel: '2h ago',
+          ),
+        ),
+        width: 320,
+      );
+      final name = tester.getRect(find.text(author));
+      final time = tester.getRect(find.textContaining('2h ago'));
+      expect(tester.widget<Text>(find.text(author)).maxLines, 2);
+      if (under) {
+        expect(time.top, greaterThanOrEqualTo(name.bottom));
+        expect(time.left, closeTo(name.left, .01));
+      } else {
+        expect(time.left, greaterThan(name.right));
+      }
+      expect(time.right, lessThanOrEqualTo(320));
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets('no likes count is shown when a comment has no likes',

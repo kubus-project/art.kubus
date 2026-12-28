@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/app_animations.dart';
 import '../../utils/design_tokens.dart';
+import '../common/kubus_stock_icon.dart';
 
 enum CommunityExpandableFabVariant {
   mobile,
@@ -145,7 +146,7 @@ class CommunityExpandableFab extends StatelessWidget {
                                 },
                                 backgroundColor: accentColor,
                                 foregroundColor: scheme.onPrimary,
-                                child: Icon(
+                                child: KubusStockIcon(
                                   option.icon,
                                   size: 20,
                                   color: scheme.onPrimary,
@@ -170,7 +171,7 @@ class CommunityExpandableFab extends StatelessWidget {
           icon: AnimatedRotation(
             turns: isExpanded ? 0.125 : 0,
             duration: animationTheme.short,
-            child: Icon(isExpanded ? Icons.close : mainIcon),
+            child: KubusStockIcon(isExpanded ? Icons.close : mainIcon),
           ),
           label: AnimatedSwitcher(
             duration: animationTheme.short,

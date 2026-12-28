@@ -17,6 +17,10 @@ import '../services/user_action_logger.dart';
 import '../utils/artwork_author_key.dart';
 import '../utils/wallet_utils.dart';
 import 'saved_items_provider.dart';
+import '../models/account_security.dart';
+import 'account_security_provider.dart';
+
+enum ArtworkReservationKind { publication, deletion, edition }
 
 class ArtworkProvider extends ChangeNotifier {
   final List<Artwork> _artworks = [];
@@ -26,6 +30,12 @@ class ArtworkProvider extends ChangeNotifier {
   final Map<String, String?> _commentSubmitErrors = <String, String?>{};
   final Map<String, bool> _loadingStates = {};
   final Map<String, int> _loadingGenerations = <String, int>{};
+  final Map<String, Future<bool>> _inFlightLikeWrites =
+      <String, Future<bool>>{};
+  final Map<String, Completer<bool>> _likeWriteCompleters =
+      <String, Completer<bool>>{};
+  final Map<String, (ArtworkReservationKind, Object)> _artworkReservations =
+      <String, (ArtworkReservationKind, Object)>{};
   int _loadingSequence = 0;
   final Set<String> _walletsWithPrivateArtworks = <String>{};
   final Set<String> _walletsWithPublicArtworks = <String>{};
@@ -64,10 +74,12 @@ class ArtworkProvider extends ChangeNotifier {
   int _accountEpoch = 0;
   static const Duration _artworksFreshWindow = Duration(seconds: 60);
 
-  // Device view history. AccountIdentity purges it on every identity change.
-  static const String _viewHistoryPrefsKey = 'artwork_view_history_v1';
+  // Invalidate pending history operations on account changes and guest exit.
+  int _historyGeneration = 0;
   final List<ViewHistoryEntry> _viewHistory = <ViewHistoryEntry>[];
   bool _historyLoaded = false;
+  bool _historyUnreadable = false;
+  AccountSecurityModel? _retentionAppliedFor;
 
   ArtworkProvider({ArtworkBackendApi? backendApi})
       : _backendApi = backendApi ?? BackendApiService(),
@@ -77,13 +89,23 @@ class ArtworkProvider extends ChangeNotifier {
     // Every identity change (sign-out, wallet mismatch, disconnect, another
     // account's token) drops this provider's account-scoped state.
     AccountIdentity.addListener(_handleAccountIdentityChanged);
+    AccountIdentity.addSessionStartListener(_handleSessionStart);
   }
 
   void _handleAccountIdentityChanged() => clearAccountScopedState();
 
+  /// What a visitor is still reading answers for a visitor: an account that
+  /// signs in meanwhile asks for itself instead of joining that reading.
+  void _handleSessionStart() {
+    _resetHistory();
+    _inFlightArtworkFetches.clear();
+    _inFlightArtworkDetailRefreshes.clear();
+  }
+
   @override
   void dispose() {
     AccountIdentity.removeListener(_handleAccountIdentityChanged);
+    AccountIdentity.removeSessionStartListener(_handleSessionStart);
     super.dispose();
   }
 
@@ -172,6 +194,8 @@ class ArtworkProvider extends ChangeNotifier {
   /// still in flight for the ending session are discarded when they land.
   void clearAccountScopedState() {
     _accountEpoch += 1;
+    _artworksReadFailed = false;
+    _walletsReadFailed.clear();
 
     final ownedWallets = <String>{
       ..._walletsWithPrivateArtworks,
@@ -207,13 +231,23 @@ class ArtworkProvider extends ChangeNotifier {
     _lastArtworksLoadAt = null;
     _inFlightLoadArtworks = null;
     _inFlightArtworkFetches.clear();
+    _likeWriteCompleters.forEach((_, completer) {
+      // Wake confirmed actions that were waiting on a request from the ending
+      // account. The old network request may still finish, but its epoch check
+      // prevents it from changing the current account's artwork state.
+      if (!completer.isCompleted) completer.complete(false);
+    });
+    _likeWriteCompleters.clear();
+    _inFlightLikeWrites.clear();
+    _artworkReservations.removeWhere(
+      (_, reservation) => reservation.$1 != ArtworkReservationKind.edition,
+    );
 
     _spatialHistory.clear();
     _spatialHistoryLoads.clear();
     _spatialHistoryErrors.clear();
 
-    _viewHistory.clear();
-    _historyLoaded = false;
+    _resetHistory();
 
     _comments.clear();
     _commentLoadErrors.clear();
@@ -222,10 +256,12 @@ class ArtworkProvider extends ChangeNotifier {
     for (final id in _artworkById.keys.toList(growable: false)) {
       final artwork = _artworkById[id]!;
       if (artwork.currentPublicMediaAllowed != null ||
+          artwork.viewerIsOwner != null ||
           artwork.mediaPreview != null) {
         _currentMediaDenyIds.add(id);
         _artworkById[id] = artwork.copyWith(
           currentPublicMediaAllowed: false,
+          clearViewerIsOwner: true,
           clearMediaPreview: true,
           mediaPreviewProvided: true,
         );
@@ -263,6 +299,53 @@ class ArtworkProvider extends ChangeNotifier {
 
   /// Get artwork by ID
   Artwork? getArtworkById(String id) => _artworkById[id];
+
+  /// Takes one artwork action reservation across every detail page.
+  ///
+  /// The identity token makes a late release harmless after an account reset
+  /// has allowed a newer action to take the same reservation.
+  Object? takeArtworkReservation(
+      String artworkId, ArtworkReservationKind kind) {
+    final id = artworkId.trim();
+    if (id.isEmpty) return null;
+    if (_artworkReservations.containsKey(id)) return null;
+    final token = Object();
+    _artworkReservations[id] = (kind, token);
+    notifyListeners();
+    return token;
+  }
+
+  bool isArtworkReserved(String artworkId) =>
+      _artworkReservations.containsKey(artworkId.trim());
+
+  void releaseArtworkReservation(
+    String artworkId,
+    ArtworkReservationKind kind,
+    Object token,
+  ) {
+    final id = artworkId.trim();
+    final reservation = _artworkReservations[id];
+    if (reservation == null ||
+        reservation.$1 != kind ||
+        !identical(reservation.$2, token)) {
+      return;
+    }
+    _artworkReservations.remove(id);
+    notifyListeners();
+  }
+
+  Future<T> releaseArtworkReservationWhenSettled<T>(
+    String artworkId,
+    ArtworkReservationKind kind,
+    Object reservation,
+    Future<T> submittedOperation,
+  ) async {
+    try {
+      return await submittedOperation;
+    } finally {
+      releaseArtworkReservation(artworkId, kind, reservation);
+    }
+  }
 
   /// Seeds the normal detail cache from the server's public presentation.
   /// The caller revalidates this value in the background; private/account
@@ -323,7 +406,9 @@ class ArtworkProvider extends ChangeNotifier {
       'category': presentation['type'] == 'collectible'
           ? 'Public collectible'
           : 'Public artwork',
-      'createdAt': DateTime.now().toUtc().toIso8601String(),
+      if (presentation['createdAt'] != null ||
+          presentation['created_at'] != null)
+        'createdAt': presentation['createdAt'] ?? presentation['created_at'],
       'metadata': <String, dynamic>{
         if (imageCreator != null) 'imageAuthor': imageCreator,
         if (imageCreditText != null) 'imageAttribution': imageCreditText,
@@ -353,9 +438,10 @@ class ArtworkProvider extends ChangeNotifier {
       return inflight;
     }
 
+    late final Future<Artwork?> future;
     try {
       final epoch = _accountEpoch;
-      final future = (() async {
+      future = (() async {
         final api = _backendApi;
         return _getCurrentMediaArtwork(api, key);
       })()
@@ -373,7 +459,9 @@ class ArtworkProvider extends ChangeNotifier {
       }
       rethrow;
     } finally {
-      _inFlightArtworkFetches.remove(key);
+      if (identical(_inFlightArtworkFetches[key], future)) {
+        _inFlightArtworkFetches.remove(key);
+      }
     }
   }
 
@@ -470,17 +558,26 @@ class ArtworkProvider extends ChangeNotifier {
   /// Returns the ids that are still missing afterwards (not returned by the
   /// backend — e.g. deleted, private, or an older backend without `ids`
   /// support). Callers may fall back to per-id fetches for those.
-  Future<Set<String>> fetchArtworksByIds(Iterable<String> artworkIds) async {
+  ///
+  /// [onReadFailure] is called when some are missing because the read failed,
+  /// not because the server answered without them.
+  Future<Set<String>> fetchArtworksByIds(
+    Iterable<String> artworkIds, {
+    void Function()? onReadFailure,
+  }) async {
     final wanted = artworkIds
         .map((id) => id.trim())
         .where((id) => id.isNotEmpty && getArtworkById(id) == null)
         .toSet();
     if (wanted.isEmpty) return const <String>{};
 
+    var fromSnapshot = false;
+    var failed = false;
     try {
       final epoch = _accountEpoch;
-      final fetched = await _backendApi.getArtworks(
-        ids: wanted.toList(growable: false),
+      final fetched = await BackendApiService.notingSnapshotAnswers(
+        () => _backendApi.getArtworks(ids: wanted.toList(growable: false)),
+        () => fromSnapshot = true,
       );
       if (epoch != _accountEpoch) return wanted;
       var updated = false;
@@ -496,8 +593,11 @@ class ArtworkProvider extends ChangeNotifier {
       if (kDebugMode) {
         debugPrint('ArtworkProvider: fetchArtworksByIds failed: $e');
       }
+      failed = true;
     }
-    return wanted.where((id) => getArtworkById(id) == null).toSet();
+    final missing = wanted.where((id) => getArtworkById(id) == null).toSet();
+    if (missing.isNotEmpty && (failed || fromSnapshot)) onReadFailure?.call();
+    return missing;
   }
 
   /// Force-refresh a single artwork from the backend and update local cache.
@@ -571,8 +671,14 @@ class ArtworkProvider extends ChangeNotifier {
       return artworkWallet == normalizedWallet;
     }).toList(growable: false);
 
-    matches.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    matches.sort(_compareArtworkCreationDate);
     return matches;
+  }
+
+  static int _compareArtworkCreationDate(Artwork a, Artwork b) {
+    if (a.hasCreatedAt != b.hasCreatedAt) return a.hasCreatedAt ? -1 : 1;
+    final byDate = a.hasCreatedAt ? b.createdAt.compareTo(a.createdAt) : 0;
+    return byDate != 0 ? byDate : a.id.compareTo(b.id);
   }
 
   /// Artwork library visible for [key]. Wallet behavior stays legacy-compatible;
@@ -593,7 +699,7 @@ class ArtworkProvider extends ChangeNotifier {
     final matches = _artworks
         .where((artwork) => ids.contains(artwork.id))
         .toList(growable: false);
-    matches.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    matches.sort(_compareArtworkCreationDate);
     return matches;
   }
 
@@ -618,7 +724,7 @@ class ArtworkProvider extends ChangeNotifier {
     final matches = _artworks
         .where((artwork) => ids.contains(artwork.id) && artwork.isPublic)
         .toList(growable: false);
-    matches.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    matches.sort(_compareArtworkCreationDate);
     return matches;
   }
 
@@ -663,10 +769,12 @@ class ArtworkProvider extends ChangeNotifier {
     if (trusted == null) {
       // A runtime grant copied from an old model is not a new current read.
       if (_currentMediaDenyIds.contains(incoming.id) ||
-          incoming.currentPublicMediaAllowed != null) {
+          incoming.currentPublicMediaAllowed != null ||
+          incoming.viewerIsOwner != null) {
         _currentMediaDenyIds.add(incoming.id);
         return incoming.copyWith(
           currentPublicMediaAllowed: false,
+          clearViewerIsOwner: true,
           clearMediaPreview: true,
           mediaPreviewProvided: true,
         );
@@ -686,6 +794,7 @@ class ArtworkProvider extends ChangeNotifier {
       clearMediaPreview: trusted.mediaPreview == null,
       mediaPreviewProvided: trusted.mediaPreviewProvided,
       currentPublicMediaAllowed: trusted.currentPublicMediaAllowed,
+      viewerIsOwner: trusted.viewerIsOwner,
     );
   }
 
@@ -982,22 +1091,21 @@ class ArtworkProvider extends ChangeNotifier {
     );
   }
 
-  /// Like/Unlike artwork
+  /// Like/Unlike artwork.
   Future<void> toggleLike(String artworkId) async {
-    final artwork = getArtworkById(artworkId);
+    final id = artworkId.trim();
+    if (id.isEmpty || _inFlightLikeWrites.containsKey(id)) return;
+    final artwork = getArtworkById(id);
     if (artwork == null) return;
-    await setLiked(artworkId, !artwork.isLikedByCurrentUser);
+    await setLiked(id, !artwork.isLikedByCurrentUser);
   }
 
   /// Drives the like state to [liked] and reports whether it now holds.
   ///
-  /// Idempotent by design: a replayed action (for example one a visitor
-  /// confirmed after signing up) must never flip a like the user already has.
-  ///
-  /// With [confirmOnServer] the cached flag is not trusted: the backend like is
-  /// sent even when the cache already reads [liked]. A confirmed pending action
-  /// uses this, so its success always means a server write happened, never a
-  /// stale cache read left over from a previous account.
+  /// A normal duplicate tap is ignored while a write is in flight. A confirmed
+  /// pending action waits for that write, then sends its own server request.
+  /// Failed writes restore only the like flag and the known count on the latest
+  /// artwork record, preserving unrelated fields refreshed in the meantime.
   Future<bool> setLiked(
     String artworkId,
     bool liked, {
@@ -1006,21 +1114,55 @@ class ArtworkProvider extends ChangeNotifier {
     final id = artworkId.trim();
     if (id.isEmpty) return false;
 
+    final pending = _inFlightLikeWrites[id];
+    if (pending != null) {
+      if (!confirmOnServer) return false;
+      final epoch = _accountEpoch;
+      await pending;
+      if (epoch != _accountEpoch) return false;
+      return setLiked(id, liked, confirmOnServer: true);
+    }
+
     final artwork = getArtworkById(id);
     if (artwork == null) return false;
     if (!confirmOnServer && artwork.isLikedByCurrentUser == liked) return true;
 
     final alreadyInState = artwork.isLikedByCurrentUser == liked;
     final epoch = _accountEpoch;
+    final request = Completer<bool>();
+    final requestFuture = request.future;
+    _inFlightLikeWrites[id] = requestFuture;
+    _likeWriteCompleters[id] = request;
     final loadingGeneration = _beginLoading('like_$id');
-    final original = artwork;
+    final originalLiked = artwork.isLikedByCurrentUser;
+    final originalLikesCount = artwork.reportedLikesCount;
+    final optimisticLikesCount = originalLikesCount == null
+        ? null
+        : alreadyInState
+            ? originalLikesCount
+            : (liked ? originalLikesCount + 1 : originalLikesCount - 1);
+
+    void rollbackLatestLike() {
+      if (epoch != _accountEpoch) return;
+      final latest = getArtworkById(id);
+      if (latest == null) return;
+      addOrUpdateArtwork(
+        latest.copyWith(
+          isLikedByCurrentUser: originalLiked,
+          // A count that arrived meanwhile is newer than the one before the tap.
+          likesCount: latest.reportedLikesCount == optimisticLikesCount
+              ? originalLikesCount
+              : latest.reportedLikesCount,
+        ),
+      );
+    }
+
+    var succeeded = false;
     try {
       addOrUpdateArtwork(
         artwork.copyWith(
           isLikedByCurrentUser: liked,
-          likesCount: alreadyInState
-              ? artwork.likesCount
-              : (liked ? artwork.likesCount + 1 : artwork.likesCount - 1),
+          likesCount: optimisticLikesCount,
         ),
       );
 
@@ -1032,17 +1174,13 @@ class ArtworkProvider extends ChangeNotifier {
         );
       }
 
-      // Sync with backend and reconcile count.
       try {
         final updatedCount = liked
             ? await _backendApi.likeArtwork(id)
             : await _backendApi.unlikeArtwork(id);
 
         if (confirmOnServer && liked && updatedCount == null) {
-          // The backend answers an accepted like with the new count. No count
-          // means the write only reached the offline outbox, or the server did
-          // not accept it: unconfirmed, so the pending action stays retryable.
-          if (epoch == _accountEpoch) addOrUpdateArtwork(original);
+          rollbackLatestLike();
           return false;
         }
 
@@ -1052,21 +1190,26 @@ class ArtworkProvider extends ChangeNotifier {
             addOrUpdateArtwork(latest.copyWith(likesCount: updatedCount));
           }
         }
+        succeeded = true;
       } catch (e) {
-        // Roll back the optimistic state, unless the account changed while the
-        // request was in flight: the cache then belongs to another identity.
-        if (epoch == _accountEpoch) addOrUpdateArtwork(original);
+        rollbackLatestLike();
         rethrow;
       }
-      return true;
     } catch (e) {
       if (epoch == _accountEpoch) {
         _setError('Failed to update like: $e');
       }
-      return false;
     } finally {
       _endLoading('like_$id', loadingGeneration);
+      if (identical(_inFlightLikeWrites[id], requestFuture)) {
+        _inFlightLikeWrites.remove(id);
+      }
+      if (identical(_likeWriteCompleters[id], request)) {
+        _likeWriteCompleters.remove(id);
+      }
+      if (!request.isCompleted) request.complete(succeeded);
     }
+    return succeeded;
   }
 
   /// Toggle artwork bookmark state.
@@ -1139,7 +1282,9 @@ class ArtworkProvider extends ChangeNotifier {
         final updatedArtwork = artwork.copyWith(
           status: ArtworkStatus.discovered,
           discoveredAt: DateTime.now(),
-          discoveryCount: artwork.discoveryCount + 1,
+          discoveryCount: artwork.reportedDiscoveryCount == null
+              ? null
+              : artwork.discoveryCount + 1,
         );
         addOrUpdateArtwork(updatedArtwork);
 
@@ -1187,17 +1332,25 @@ class ArtworkProvider extends ChangeNotifier {
     try {
       final artwork = getArtworkById(artworkId);
       if (artwork != null) {
+        final epoch = _accountEpoch;
+        final key = AccountIdentity.viewHistoryKey;
+        bool current() =>
+            epoch == _accountEpoch && key == AccountIdentity.viewHistoryKey;
         final updatedArtwork = artwork.copyWith(
-          viewsCount: artwork.viewsCount + 1,
+          viewsCount: artwork.reportedViewsCount == null
+              ? null
+              : artwork.viewsCount + 1,
         );
         addOrUpdateArtwork(updatedArtwork);
+        if (!current()) return;
         await _recordViewHistory(updatedArtwork);
+        if (!current()) return;
 
         // Sync with backend and reconcile server count (deduplicates per day for authed users).
         final serverViews = await _backendApi.recordArtworkView(artworkId);
-        if (serverViews != null) {
+        if (current() && serverViews != null) {
           final latest = getArtworkById(artworkId);
-          if (latest != null && latest.viewsCount != serverViews) {
+          if (latest != null && latest.reportedViewsCount != serverViews) {
             addOrUpdateArtwork(latest.copyWith(viewsCount: serverViews));
           }
         }
@@ -1205,7 +1358,8 @@ class ArtworkProvider extends ChangeNotifier {
     } catch (e) {
       // Silent fail for view counting
       if (kDebugMode) {
-        debugPrint('ArtworkProvider: incrementViewCount failed: $e');
+        debugPrint(
+            'ArtworkProvider: incrementViewCount failed: ${e.runtimeType}');
       }
     }
   }
@@ -1235,7 +1389,9 @@ class ArtworkProvider extends ChangeNotifier {
       // Keep the artwork's cached commentsCount consistent with what the UI is showing.
       final total = _countArtworkComments(nested);
       final artwork = getArtworkById(artworkId);
-      if (artwork != null && artwork.commentsCount != total) {
+      if (artwork != null &&
+          fetched.length < 100 &&
+          artwork.reportedCommentsCount != total) {
         addOrUpdateArtwork(artwork.copyWith(commentsCount: total));
       }
       notifyListeners();
@@ -1253,6 +1409,9 @@ class ArtworkProvider extends ChangeNotifier {
   List<ArtworkComment> getComments(String artworkId) {
     return _comments[artworkId] ?? [];
   }
+
+  /// Whether the thread was read for this account, so an empty one is empty.
+  bool commentsKnown(String artworkId) => _comments.containsKey(artworkId);
 
   String? commentLoadError(String artworkId) => _commentLoadErrors[artworkId];
   String? commentSubmitError(String artworkId) =>
@@ -1375,7 +1534,7 @@ class ArtworkProvider extends ChangeNotifier {
       final updatedCount = await _backendApi.deleteArtworkComment(commentId);
       if (updatedCount != null) {
         final artwork = getArtworkById(artworkId);
-        if (artwork != null && artwork.commentsCount != updatedCount) {
+        if (artwork != null && artwork.reportedCommentsCount != updatedCount) {
           addOrUpdateArtwork(artwork.copyWith(commentsCount: updatedCount));
         }
       }
@@ -1416,7 +1575,32 @@ class ArtworkProvider extends ChangeNotifier {
     }
   }
 
+  /// The last read of the public list failed. Another action's [error] says
+  /// nothing about it.
+  bool get artworksReadFailed => _artworksReadFailed;
+
+  /// Whether this account has received a successful public artwork list.
+  bool get hasLoadedArtworks => _lastArtworksLoadAt != null;
+
+  @visibleForTesting
+  void debugSetArtworkReadStateForTesting({
+    required bool hasLoaded,
+    bool failed = false,
+  }) {
+    _lastArtworksLoadAt = hasLoaded ? DateTime.now() : null;
+    _artworksReadFailed = failed;
+    notifyListeners();
+  }
+
+  bool _artworksReadFailed = false;
+
+  /// The last read of this wallet's own works failed.
+  bool walletArtworksReadFailed(String? walletAddress) =>
+      _walletsReadFailed.contains(WalletUtils.canonical(walletAddress));
+  final Set<String> _walletsReadFailed = <String>{};
+
   Future<void> _loadArtworksInternal({bool refresh = false}) async {
+    _artworksReadFailed = false;
     final loadingGeneration = _beginLoading('load_artworks');
     final epoch = _accountEpoch;
 
@@ -1440,6 +1624,10 @@ class ArtworkProvider extends ChangeNotifier {
           .map(_mergeSavedBookmarkState)
           .map(_bindCurrentMediaToTrustedUrls)
           .toList(growable: false);
+      final heldComments = {
+        for (final id in _comments.keys)
+          id: _artworkById[id]?.reportedCommentsCount,
+      };
       _artworks
         ..clear()
         ..addAll(merged);
@@ -1452,11 +1640,19 @@ class ArtworkProvider extends ChangeNotifier {
       _supplementalArtworkIds.removeWhere(
         (artworkId) => !_artworkById.containsKey(artworkId),
       );
-      _comments.clear();
+      // The threads already read stay, unless the list now counts another
+      // number: someone wrote or removed a comment, so the page reads again.
+      _comments.removeWhere((artworkId, _) {
+        final artwork = _artworkById[artworkId];
+        if (artwork == null) return true;
+        final counted = artwork.reportedCommentsCount;
+        return counted != null && counted != heldComments[artworkId];
+      });
       _lastArtworksLoadAt = DateTime.now();
 
       notifyListeners();
     } catch (e) {
+      if (epoch == _accountEpoch) _artworksReadFailed = true;
       _setError('Failed to load artworks: $e');
     } finally {
       _endLoading('load_artworks', loadingGeneration);
@@ -1503,10 +1699,12 @@ class ArtworkProvider extends ChangeNotifier {
         updated = true;
       }
       cacheSet.add(cacheKey);
+      _walletsReadFailed.remove(cacheKey);
       if (updated) {
         notifyListeners();
       }
     } catch (e) {
+      if (epoch == _accountEpoch) _walletsReadFailed.add(cacheKey);
       _setError('Failed to load wallet artworks: $e');
     } finally {
       _endLoading(operationKey, loadingGeneration);
@@ -1620,14 +1818,24 @@ class ArtworkProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _resetHistory() {
+    _historyGeneration++;
+    _viewHistory.clear();
+    _historyLoaded = false;
+    _historyUnreadable = false;
+    _retentionAppliedFor = null;
+  }
+
   Future<void> ensureHistoryLoaded() async {
     if (_historyLoaded) return;
+    final generation = _historyGeneration;
+    final key = AccountIdentity.viewHistoryKey;
     try {
-      final epoch = _accountEpoch;
       final prefs = await SharedPreferences.getInstance();
       // History read for an account that has since changed is not loaded.
-      if (epoch != _accountEpoch) return;
-      final raw = prefs.getStringList(_viewHistoryPrefsKey) ?? <String>[];
+      if (generation != _historyGeneration) return;
+      final raw = prefs.getStringList(key) ?? <String>[];
+      _historyUnreadable = false;
       _viewHistory
         ..clear()
         ..addAll(
@@ -1641,15 +1849,26 @@ class ArtworkProvider extends ChangeNotifier {
             return null;
           }).whereType<ViewHistoryEntry>(),
         );
+      if (raw.isNotEmpty && _viewHistory.isEmpty) {
+        throw const FormatException('no readable view history entry');
+      }
       _historyLoaded = true;
       notifyListeners();
     } catch (e) {
+      if (generation != _historyGeneration) return;
       if (kDebugMode) {
         debugPrint('ArtworkProvider: ensureHistoryLoaded error: $e');
       }
-      _historyLoaded = true;
+      // Stays unloaded, so it can be read again and is never written over.
+      _historyUnreadable = true;
+      notifyListeners();
     }
   }
+
+  bool get historyLoaded => _historyLoaded;
+
+  /// The stored list could not be read. It is left as it is on the device.
+  bool get historyUnreadable => _historyUnreadable;
 
   List<ViewHistoryEntry> get viewHistoryEntries =>
       List.unmodifiable(_viewHistory);
@@ -1661,20 +1880,54 @@ class ArtworkProvider extends ChangeNotifier {
         .toList();
   }
 
-  Future<void> clearViewHistory() async {
+  /// Removes what was opened before [cutoff] from this device's history.
+  Future<void> pruneViewHistoryOlderThan(DateTime cutoff) async {
+    final generation = _historyGeneration;
+    final key = AccountIdentity.viewHistoryKey;
     await ensureHistoryLoaded();
+    if (generation != _historyGeneration) return;
+    final before = _viewHistory.length;
+    _viewHistory.removeWhere((entry) => entry.viewedAt.isBefore(cutoff));
+    if (_viewHistory.length == before) return;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (generation != _historyGeneration) return;
+      await prefs.setStringList(
+        key,
+        _viewHistory.map((e) => jsonEncode(e.toJson())).toList(),
+      );
+    } catch (_) {}
+  }
+
+  /// Applies the account's activity history choice to this device, once for
+  /// every answer the server gives. Without an answer nothing is pruned.
+  void bindAccountSecurity(AccountSecurityProvider security) {
+    final cutoff = security.retentionCutoffInForce;
+    final answer = security.model;
+    if (cutoff == null || identical(answer, _retentionAppliedFor)) return;
+    _retentionAppliedFor = answer;
+    unawaited(pruneViewHistoryOlderThan(cutoff));
+  }
+
+  Future<void> clearViewHistory() async {
+    final generation = _historyGeneration;
+    final key = AccountIdentity.viewHistoryKey;
+    await ensureHistoryLoaded();
+    if (generation != _historyGeneration) return;
     _viewHistory.clear();
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_viewHistoryPrefsKey);
+      if (generation == _historyGeneration) await prefs.remove(key);
     } catch (_) {}
   }
 
   Future<void> _recordViewHistory(Artwork artwork) async {
-    final epoch = _accountEpoch;
+    final generation = _historyGeneration;
+    final key = AccountIdentity.viewHistoryKey;
     await ensureHistoryLoaded();
-    if (epoch != _accountEpoch) return;
+    if (generation != _historyGeneration || _historyUnreadable) return;
     _viewHistory.removeWhere((entry) => entry.artworkId == artwork.id);
     _viewHistory.insert(
       0,
@@ -1690,15 +1943,14 @@ class ArtworkProvider extends ChangeNotifier {
 
     try {
       final prefs = await SharedPreferences.getInstance();
-      // A write from before an account change would put the previous
-      // account's history back on the device.
-      if (epoch != _accountEpoch) return;
+      if (generation != _historyGeneration) return;
       await prefs.setStringList(
-        _viewHistoryPrefsKey,
+        key,
         _viewHistory.map((e) => jsonEncode(e.toJson())).toList(),
       );
     } catch (_) {}
 
+    if (generation != _historyGeneration) return;
     try {
       await UserActionLogger.logArtworkView(
         artworkId: artwork.id,

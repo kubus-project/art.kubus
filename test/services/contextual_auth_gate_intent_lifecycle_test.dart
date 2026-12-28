@@ -108,6 +108,28 @@ void main() {
       expect(pendingActions.isAwaitingConfirmation, isFalse);
       expect(pendingActions.pending, isNull);
     });
+
+    test('an account-bound intent expires after its 30-day owner window',
+        () async {
+      final pendingActions = PendingActionProvider();
+      final now = DateTime.now().toUtc();
+      final oldOwnedIntent = PendingActionIntent.create(
+        actionType: PendingActionType.like,
+        targetType: PendingActionTargetType.post,
+        targetId: 'post-1',
+        returnRoute: '/p/post-1',
+        sourceScreen: 'community_feed',
+        nowUtc: now.subtract(const Duration(days: 31)),
+      )!
+          .copyWith(
+        capturedByUserId: 'owner-a',
+        accountBoundAtUtc: now.subtract(const Duration(days: 31)),
+      );
+      await const PendingActionService().save(oldOwnedIntent);
+
+      expect(await const PendingActionService().read(), isNull);
+      expect(pendingActions.isAwaitingConfirmation, isFalse);
+    });
   });
 }
 

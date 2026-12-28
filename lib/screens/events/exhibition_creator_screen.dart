@@ -19,15 +19,21 @@ import '../../widgets/collaboration_panel.dart';
 import 'exhibition_workspace_heading.dart';
 import 'exhibition_workspace_role.dart';
 import '../../utils/media_url_resolver.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/common/kubus_cached_image.dart';
+import '../../widgets/common/kubus_family_brand.dart';
 import '../../providers/exhibitions_provider.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../desktop/desktop_shell.dart';
 import '../../widgets/creator/creator_kit.dart';
 import '../../widgets/creator/creator_poap_section.dart';
+import '../../widgets/creator/flat/unsaved_guard.dart';
 import 'exhibition_detail_screen.dart' show localizedEventRelationTypeLabel;
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
+import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/common/kubus_stock_icon.dart';
+import '../../widgets/common/kubus_icon.dart';
 
 class ExhibitionCreatorScreen extends StatefulWidget {
   /// When `true` the screen omits its own Scaffold / AppBar because the
@@ -73,6 +79,12 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
   bool _published = false;
   bool _submitting = false;
   bool _closing = false;
+
+  /// Close was pressed on a later step: the question stands, not a step back.
+  bool _closeAsked = false;
+
+  /// The form as it was last saved; null until a save went through.
+  String? _savedSnapshot;
   Exhibition? _createdExhibition;
   String? _eventId;
 
@@ -105,6 +117,50 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
   ];
 
   bool get _isEditing => widget.initialExhibition != null;
+
+  String _snapshot() => <Object?>[
+        _titleController.text,
+        _descriptionController.text,
+        _locationController.text,
+        _startsAt,
+        _endsAt,
+        _published,
+        _coverFileName,
+        _worksToLink.keys.join(','),
+        _worksToUnlink.join(','),
+        for (final event in _linkedEvents)
+          '${event.id}:${_relationTypeByEventId[event.id]}',
+        _removedEventIds.join(','),
+        _poapConfig.enabled,
+        _poapConfig.titleController.text,
+        _poapConfig.descriptionController.text,
+        _poapConfig.rewardController.text,
+        _poapConfig.rarity,
+        _poapConfig.proofType,
+        _poapConfig.iconFileName,
+      ].join('\u0000');
+
+  /// There is something here that leaving would lose.
+  bool get _dirty {
+    final saved = _savedSnapshot;
+    if (saved != null) return _snapshot() != saved;
+    final initial = widget.initialExhibition;
+    return _titleController.text != (initial?.title ?? '') ||
+        _descriptionController.text != (initial?.description ?? '') ||
+        _locationController.text != (initial?.locationName ?? '') ||
+        _startsAt != initial?.startsAt ||
+        _endsAt != initial?.endsAt ||
+        _published != (initial?.isPublished ?? false) ||
+        _coverBytes != null ||
+        _worksToLink.isNotEmpty ||
+        _worksToUnlink.isNotEmpty ||
+        _removedEventIds.isNotEmpty ||
+        _linkedEvents.any((event) =>
+            !_initiallyLinkedEventIds.contains(event.id) ||
+            (_relationTypeByEventId[event.id] ?? 'program') !=
+                (event.relationType ?? 'program')) ||
+        _badgeTouched;
+  }
 
   @override
   void initState() {
@@ -254,6 +310,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       if (bytes == null || bytes.isEmpty) return;
 
       setState(() {
+        _badgeTouched = true;
         _poapConfig.iconBytes = bytes;
         _poapConfig.iconFileName = name.isNotEmpty ? name : 'poap_icon.png';
       });
@@ -431,6 +488,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     setState(() {
       _step = step;
       _validationError = error;
+      _closeAsked = false;
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
@@ -531,7 +589,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       if (_linkedEvents.isEmpty) Text(l10n.exhibitionCreatorProgramEmpty),
       for (final event in _linkedEvents)
         Builder(builder: (context) {
-          final date = event.startSchedule?.forDisplay(event.scheduleLocation);
+          final date = event.startWall;
           final relation = _relationTypeByEventId[event.id] ?? 'program';
           return PopupMenuButton<String>(
               enabled: !_submitting,
@@ -557,13 +615,13 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
               child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 44),
                   child: Row(children: [
-                    const Icon(Icons.event_outlined),
+                    const KubusStockIcon(Icons.event_outlined),
                     const SizedBox(width: 13),
                     Expanded(
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                          Text(event.title,
+                          KubusFamilyBrandText(event.title,
                               maxLines: 2, overflow: TextOverflow.ellipsis),
                           if (relation != 'program')
                             Text(localizedEventRelationTypeLabel(
@@ -579,7 +637,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                                   DateFormat.Hm(l10n.localeName).format(date),
                               ].join(' · '),
                               textAlign: TextAlign.end)),
-                    const Icon(Icons.chevron_right, size: 18),
+                    const KubusStockIcon(Icons.chevron_right, size: 18),
                   ])));
         }),
       Wrap(spacing: 8, children: [
@@ -589,19 +647,21 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                 foregroundColor: scheme.secondary,
                 padding: EdgeInsets.zero,
                 alignment: Alignment.centerLeft),
-            icon: const Icon(Icons.add),
+            icon: const KubusStockIcon(Icons.add),
             label: Text(l10n.exhibitionCreatorAttachEvent)),
         if (wide)
           TextButton.icon(
               onPressed: _submitting
                   ? null
-                  : () =>
-                      CreatorShellNavigation.openEventCreatorWorkspace(context),
-              icon: const Icon(Icons.add),
+                  : () => CreatorShellNavigation.openEventCreatorWorkspace(
+                      context,
+                      overShell: true),
+              icon: const KubusStockIcon(Icons.add),
               label: Text(l10n.exhibitionCreatorCreateEventForExhibition))
         else
           PopupMenuButton<int>(
               tooltip: l10n.commonMore,
+              icon: const KubusIcon(KubusGlyph.more),
               enabled: !_submitting,
               itemBuilder: (_) => [
                     PopupMenuItem(
@@ -610,7 +670,8 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                             l10n.exhibitionCreatorCreateEventForExhibition))
                   ],
               onSelected: (_) =>
-                  CreatorShellNavigation.openEventCreatorWorkspace(context)),
+                  CreatorShellNavigation.openEventCreatorWorkspace(context,
+                      overShell: true)),
       ]),
     ]);
   }
@@ -634,6 +695,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                       ? null
                       : () => setState(() => _published = visible),
                   style: TextButton.styleFrom(
+                      textStyle: KubusFamilyType.of(context).smallStrong,
                       shape: const RoundedRectangleBorder(),
                       disabledForegroundColor:
                           visible == (_published && !widget.forceDraftOnly)
@@ -686,7 +748,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           TextButton.icon(
               onPressed: _submitting ? null : _pickCoverImage,
-              icon: const Icon(Icons.image_outlined),
+              icon: const KubusStockIcon(Icons.image_outlined),
               label: Text(url != null || _coverBytes != null
                   ? l10n.commonChangeCover
                   : l10n.commonUpload)),
@@ -700,7 +762,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                           _coverFileName = null;
                         }),
                 tooltip: l10n.commonRemove,
-                icon: Icon(Icons.close, color: scheme.onSurface)),
+                icon: KubusStockIcon(Icons.close, color: scheme.onSurface)),
         ])),
       ]),
     ]);
@@ -728,10 +790,10 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                             _worksToUnlink.add(id);
                           }
                         }),
-                icon: const Icon(Icons.close))),
+                icon: const KubusStockIcon(Icons.close))),
       TextButton.icon(
           onPressed: _submitting ? null : _selectWorks,
-          icon: const Icon(Icons.add),
+          icon: const KubusStockIcon(Icons.add),
           label: Text(l10n.exhibitionCreatorWorksHint)),
     ]);
   }
@@ -910,7 +972,8 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       popDesktopShellAware(context);
       return;
     }
-    setState(() => _closing = true);
+    // From a later step the question comes first, and no step is taken back.
+    setState(() => _closeAsked = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) popDesktopShellAware(context);
     });
@@ -930,14 +993,17 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     final next = _step.index < _CreatorStep.values.length - 1
         ? _CreatorStep.values[_step.index + 1]
         : null;
-    final back = OutlinedButton(
-        onPressed: _submitting ? null : _back,
-        style: OutlinedButton.styleFrom(
-            shape: const RoundedRectangleBorder(),
-            minimumSize: Size(wide ? 160 : 0, 55),
-            side: BorderSide(color: scheme.onSurface, width: 2),
-            foregroundColor: scheme.onSurface),
-        child: Text(l10n.commonBack));
+    // Beside the rail its Back takes this step too (the PopScope below).
+    final back = KubusIslandScope.railHasBackOf(context)
+        ? const SizedBox.shrink()
+        : OutlinedButton(
+            onPressed: _submitting ? null : _back,
+            style: OutlinedButton.styleFrom(
+                shape: const RoundedRectangleBorder(),
+                minimumSize: Size(wide ? 160 : 0, 55),
+                side: BorderSide(color: scheme.onSurface, width: 2),
+                foregroundColor: scheme.onSurface),
+            child: Text(l10n.commonBack));
     final forward = FilledButton(
         key: const ValueKey('show-creator-next'),
         onPressed: _submitting
@@ -979,7 +1045,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                     child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
+                          KubusStockIcon(
                               step.index < _step.index
                                   ? Icons.check_box
                                   : step == _step
@@ -1029,15 +1095,15 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
             final controls = Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  if (!wide)
+                  if (!wide && !KubusIslandScope.railHasBackOf(context))
                     IconButton(
                         tooltip: l10n.commonBack,
                         onPressed: _submitting ? null : _back,
-                        icon: const Icon(Icons.arrow_back)),
+                        icon: const KubusStockIcon(Icons.arrow_back)),
                   IconButton(
                       tooltip: l10n.commonClose,
                       onPressed: _submitting ? null : _close,
-                      icon: const Icon(Icons.close)),
+                      icon: const KubusStockIcon(Icons.close)),
                 ]);
             final heading = ExhibitionWorkspaceHeading(
                 caption: progress,
@@ -1076,14 +1142,32 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
         : Center(child: Text(l10n.exhibitionCreatorDisabledMessage));
     final paper =
         Material(color: Theme.of(context).colorScheme.surface, child: body);
+    final view = widget.embedded
+        ? SizedBox.expand(child: paper)
+        : Scaffold(body: SafeArea(child: SizedBox.expand(child: paper)));
+    // On the phone system Back takes a step back, and only the first step can
+    // be left. In the desktop shell every way out asks where it stands.
+    final inShell = DesktopShellScope.of(context) != null;
+    final leavable =
+        inShell || _closing || _closeAsked || _step == _CreatorStep.basics;
     return PopScope<Object?>(
-        canPop: !_submitting && (_closing || _step == _CreatorStep.basics),
+        canPop: !_submitting && leavable,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && !_submitting && _step != _CreatorStep.basics) _back();
+          if (!didPop && !_submitting && !leavable) _back();
         },
-        child: widget.embedded
-            ? SizedBox.expand(child: paper)
-            : Scaffold(body: SafeArea(child: SizedBox.expand(child: paper))));
+        child: ListenableBuilder(
+            listenable: Listenable.merge([
+              _titleController,
+              _descriptionController,
+              _locationController,
+            ]),
+            builder: (context, _) => CreatorUnsavedGuard(
+                dirty: !_closing && _dirty,
+                holdsPop: leavable,
+                // Kept after Close: the phone's Back takes steps again.
+                onKept: () => setState(() => _closeAsked = false),
+                busy: _submitting && !_closing,
+                child: view)));
   }
 
   Future<void> _pickDate({required bool isStart}) async {
@@ -1194,6 +1278,9 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
         return;
       }
 
+      // What is on the page is now stored.
+      setState(() => _savedSnapshot = _snapshot());
+
       // Keep the "My exhibitions" list in sync without blocking the save UX.
       unawaited(provider.loadExhibitions(mine: true, refresh: true));
 
@@ -1206,11 +1293,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
         );
 
         if (_isEditing) {
-          if (shellScope?.canPop ?? false) {
-            shellScope!.popScreen();
-          } else {
-            _closeAfterSave();
-          }
+          _closeAfterSave();
           return;
         }
 
@@ -1227,6 +1310,13 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       }
 
       if (widget.onCreated != null) {
+        // The caller may close the page: let the guard stand down first.
+        setState(() {
+          _closing = true;
+          _submitting = false;
+        });
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted) return;
         widget.onCreated!.call();
         return;
       }

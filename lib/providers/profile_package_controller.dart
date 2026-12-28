@@ -1,18 +1,25 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../community/community_interactions.dart';
+import '../core/conversation_navigator.dart';
 import '../models/achievement_preview_data_state.dart';
 import '../models/profile_package.dart';
 import '../models/user.dart';
 import '../services/backend_api_service.dart';
+import '../services/account_cache_store.dart';
+import '../services/account_identity.dart';
 import '../services/profile_package_mutation_tracker.dart';
 import '../services/profile_package_service.dart';
+import '../services/public_action_outbox_service.dart';
 import '../services/public_entity_load_outcome.dart';
 import '../services/user_service.dart';
 import '../utils/wallet_utils.dart';
 import '../utils/page_progress.dart';
+import 'chat_provider.dart';
 import 'community_interactions_provider.dart';
 import 'saved_items_provider.dart';
 import 'stats_provider.dart';
@@ -36,7 +43,30 @@ bool _isPublicProfileWallet(String value) {
       !normalized.toLowerCase().startsWith('linked_auth:');
 }
 
+String _followIdentity(User? value) {
+  if (value == null) return '';
+  final accountId = UserService.accountIdOrNull(value.userId);
+  if (accountId != null) return 'account:$accountId';
+  return 'target:${(value.followTargetId ?? value.id).trim().toLowerCase()}';
+}
+
 class ProfilePackageController extends ChangeNotifier {
+  static final Set<
+      ({
+        BuildContext page,
+        String target,
+        String account,
+        int accountGeneration,
+        int chatGeneration,
+      })> _conversationRequestsOpening = {};
+  static final Expando<
+      ({
+        String target,
+        String account,
+        int accountGeneration,
+        int chatGeneration,
+      })> _currentConversationTargetByPage = Expando();
+
   ProfilePackageController({
     required String walletAddress,
     BackendApiService? backendApiService,
@@ -47,6 +77,11 @@ class ProfilePackageController extends ChangeNotifier {
     Future<ProfileExtendedPackage?>? initialExtendedPackageFuture,
     ProfilePackage? initialPackage,
     Future<ProfilePackage?>? initialPackageFuture,
+    Future<UserFollowMutationResult> Function(User target, bool shouldFollow)?
+        followMutation,
+    Future<bool?> Function(User target)? followStateResolver,
+    bool resolveFollowState = true,
+    this.publicPostsOnly = false,
   })  : _walletAddress = walletAddress.trim(),
         _backendApiService = backendApiService ?? BackendApiService(),
         _username = username?.trim(),
@@ -57,7 +92,15 @@ class ProfilePackageController extends ChangeNotifier {
               (package) => _criticalOutcomeOf(package?.critical),
             ),
         _initialExtendedPackageFuture = initialExtendedPackageFuture ??
-            initialPackageFuture?.then((package) => package?.extended) {
+            initialPackageFuture?.then((package) => package?.extended),
+        _followMutation = followMutation,
+        _followStateResolver = followStateResolver,
+        _readsFollowState = resolveFollowState {
+    if (_readsFollowState) {
+      AccountIdentity.addListener(_clearFollowStateForViewer);
+      AccountIdentity.addSessionStartListener(_refreshFollowStateForViewer);
+      _followOutbox.addListener(_handleFollowOutboxChanged);
+    }
     final package = initialPackage;
     if (package != null && package.isComplete) {
       _package = package;
@@ -82,6 +125,13 @@ class ProfilePackageController extends ChangeNotifier {
           ? const PublicEntityNotFound()
           : PublicEntityFound(critical);
   final Future<ProfileExtendedPackage?>? _initialExtendedPackageFuture;
+  final Future<UserFollowMutationResult> Function(User, bool)? _followMutation;
+  final Future<bool?> Function(User)? _followStateResolver;
+  final bool _readsFollowState;
+
+  /// Pages of posts hold only what everybody may see.
+  final bool publicPostsOnly;
+  final PublicActionOutboxService _followOutbox = PublicActionOutboxService();
 
   ProfilePackage? _package;
   bool _isLoadingCritical = true;
@@ -117,38 +167,86 @@ class ProfilePackageController extends ChangeNotifier {
   int? _documentedArtworksTotal;
   List<Map<String, dynamic>> _artistCollections = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _artistEvents = <Map<String, dynamic>>[];
+  bool _postsLoadFailed = false;
+  bool _worksLoadFailed = false;
+  bool _publicArtLoadFailed = false;
+  bool _collectionsLoadFailed = false;
+  bool _eventsLoadFailed = false;
   int _loadEpoch = 0;
   int _extendedLoadEpoch = 0;
+  int _followStateRevision = 0;
+  final Map<
+      ({String account, String target}),
+      ({
+        AccountCacheScope scope,
+        Future<UserFollowMutationResult?> future,
+      })> _activeFollowOperations = {};
+  UserFollowMutationResult? _pendingFollowMutation;
+  String? _pendingFollowTargetId;
+  String _pendingFollowIdentity = '';
+  AccountCacheScope? _pendingFollowScope;
+  int? _pendingFollowCountRevision;
+  bool _pendingFollowReconcileInFlight = false;
+  bool _pendingFollowReconcileRequested = false;
+  String? _followOutboxWatchedTargetId;
+  AccountCacheScope? _followOutboxWatchedScope;
+  bool _followOutboxSawQueuedTarget = false;
+  int _pendingFollowOutboxObservations = 0;
+  bool _observingFollowOutbox = false;
+  int _followCounterRevision = 0;
   bool _disposed = false;
 
   ProfilePackage? get package => _package;
   User? get user => _package?.user;
-
-  /// Public wallet of the profile, or null for walletless account profiles.
-  String? get _postsAuthorWallet {
-    for (final candidate in <String?>[user?.id, _walletAddress]) {
-      final value = candidate?.trim() ?? '';
-      if (_isPublicProfileWallet(value)) return value;
-    }
-    return null;
-  }
-
-  /// Account user id (UUID) of the profile when one is known.
-  String? get _postsAuthorUserId {
-    for (final candidate in <String?>[user?.id, _walletAddress]) {
-      final value = candidate?.trim() ?? '';
-      if (value.isNotEmpty && _isProfileUuid(value)) return value;
-    }
-    return null;
-  }
+  bool get isFollowPending => _pendingFollowMutation != null;
 
   /// The one author key sent with profile post requests. A wallet wins; the
   /// backend ANDs authorWallet with authorUserId, so sending both can only drop
   /// posts. Both null means nothing is fetched (never the global feed).
   ({String? wallet, String? userId}) get _postsAuthorKey {
-    final wallet = _postsAuthorWallet;
-    if (wallet != null) return (wallet: wallet, userId: null);
-    return (wallet: null, userId: _postsAuthorUserId);
+    return _postsAuthorKeyFor(user);
+  }
+
+  ({String? wallet, String? userId}) _postsAuthorKeyFor(User? target) {
+    final wallet = <String?>[target?.id, _walletAddress]
+        .map((candidate) => candidate?.trim() ?? '')
+        .firstWhere(_isPublicProfileWallet, orElse: () => '');
+    if (wallet.isNotEmpty) return (wallet: wallet, userId: null);
+    final userId = <String?>[target?.id, _walletAddress]
+        .map((candidate) => candidate?.trim() ?? '')
+        .firstWhere(_isProfileUuid, orElse: () => '');
+    return (wallet: null, userId: userId.isEmpty ? null : userId);
+  }
+
+  String _extendedProfileIdentity(User? target) => target == null
+      ? ''
+      : '${target.id}|${target.userId ?? ''}|${target.profileId ?? ''}|'
+              '${target.walletAddress ?? ''}'
+          .toLowerCase();
+
+  void _resetExtendedStateForProfileChange() {
+    _posts = <CommunityPost>[];
+    _postsLoading = false;
+    _postsError = null;
+    _currentPage = 1;
+    _postsProgress = const PageProgress();
+    _fetchedPostIds.clear();
+    _loadingMore = false;
+    _artistDataLoaded = false;
+    _artistDataLoading = false;
+    _artistArtworks = <Map<String, dynamic>>[];
+    _documentedArtworks = <Map<String, dynamic>>[];
+    _authoredArtworksTotal = null;
+    _documentedArtworksTotal = null;
+    _artistCollections = <Map<String, dynamic>>[];
+    _artistEvents = <Map<String, dynamic>>[];
+    _postsLoadFailed = false;
+    _worksLoadFailed = false;
+    _publicArtLoadFailed = false;
+    _collectionsLoadFailed = false;
+    _eventsLoadFailed = false;
+    _isLoadingExtended = false;
+    _resetPostsForProfileChange();
   }
 
   /// Posts for this profile. A walletless profile sends `authorUserId` only,
@@ -171,6 +269,30 @@ class ProfilePackageController extends ChangeNotifier {
 
   bool get isLoadingCritical => _isLoadingCritical;
   bool get isLoadingExtended => _isLoadingExtended;
+  bool get postsLoadFailed => _postsLoadFailed;
+  bool get worksLoadFailed => _worksLoadFailed;
+  bool get publicArtLoadFailed => _publicArtLoadFailed;
+  bool get collectionsLoadFailed => _collectionsLoadFailed;
+  bool get eventsLoadFailed => _eventsLoadFailed;
+  bool get extendedReadFailed {
+    final target = user;
+    final eventsWereRequested =
+        target?.isArtist == true || target?.isInstitution == true;
+    return _postsLoadFailed &&
+        _worksLoadFailed &&
+        _publicArtLoadFailed &&
+        _collectionsLoadFailed &&
+        (!eventsWereRequested || _eventsLoadFailed);
+  }
+
+  bool get hasExtendedListData =>
+      _posts.isNotEmpty ||
+      _artistArtworks.isNotEmpty ||
+      _documentedArtworks.isNotEmpty ||
+      _artistCollections.isNotEmpty ||
+      _artistEvents.isNotEmpty;
+  bool get extendedReadFailedWithoutData =>
+      extendedReadFailed && !hasExtendedListData;
   Object? get error => _error;
   bool get criticalLoadFailedTransiently => _criticalLoadFailedTransiently;
   bool get criticalLoadNotFound => _criticalLoadNotFound;
@@ -209,8 +331,38 @@ class ProfilePackageController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    if (_readsFollowState) {
+      AccountIdentity.removeListener(_clearFollowStateForViewer);
+      AccountIdentity.removeSessionStartListener(_refreshFollowStateForViewer);
+      _followOutbox.removeListener(_handleFollowOutboxChanged);
+    }
     _postsSession.start();
     super.dispose();
+  }
+
+  void _clearFollowStateForViewer() {
+    if (_disposed) return;
+    _clearPendingFollow();
+    _resetFollowOutboxWatch();
+    final current = _package;
+    if (current != null && current.user.isFollowing) {
+      _package = current.copyWith(
+        user: current.user.copyWith(isFollowing: false),
+      );
+      _notifyListenersSafe();
+    }
+    scheduleMicrotask(_refreshFollowStateForViewer);
+  }
+
+  void _refreshFollowStateForViewer() {
+    if (!_readsFollowState ||
+        _disposed ||
+        AccountCacheScope.capture().account.isEmpty ||
+        _backendApiService.hasPendingAccountSwitch) {
+      return;
+    }
+    unawaited(refreshFollowStateFromServer());
+    unawaited(_restoreQueuedFollow());
   }
 
   AchievementPreviewDataState get achievementPreviewDataState {
@@ -228,11 +380,22 @@ class ProfilePackageController extends ChangeNotifier {
     return AchievementPreviewDataState.fallback;
   }
 
+  Future<PublicEntityLoadOutcome<ProfileCriticalPackage>> _askForCritical({
+    required bool forceRefresh,
+  }) =>
+      ProfilePackageService.loadPublicProfileCriticalOutcome(
+        _walletAddress,
+        forceRefresh: forceRefresh,
+        username: _username,
+        includeFollowState: _readsFollowState,
+      );
+
   Future<void> load({
     bool forceRefresh = false,
     bool includeExtended = true,
   }) async {
     final epoch = ++_loadEpoch;
+    final scope = AccountCacheScope.capture();
     _error = null;
     _criticalLoadFailedTransiently = false;
     _criticalLoadNotFound = false;
@@ -248,7 +411,11 @@ class ProfilePackageController extends ChangeNotifier {
             allowStale: true,
           );
       if (cached != null && cached.isComplete) {
-        applyCritical(cached);
+        applyCritical(
+          cached,
+          isFollowingOverride: _readsFollowState ? null : false,
+        );
+        if (_readsFollowState) unawaited(_restoreQueuedFollow());
         if (includeExtended) {
           unawaited(loadExtended(forceRefresh: false));
         }
@@ -258,14 +425,15 @@ class ProfilePackageController extends ChangeNotifier {
     }
 
     try {
-      final outcome = !forceRefresh && _initialCriticalPackageFuture != null
+      var outcome = !forceRefresh && _initialCriticalPackageFuture != null
           ? await _initialCriticalPackageFuture
-          : await ProfilePackageService.loadPublicProfileCriticalOutcome(
-              _walletAddress,
-              forceRefresh: forceRefresh,
-              username: _username,
-            );
-      if (epoch != _loadEpoch) return;
+          : await _askForCritical(forceRefresh: forceRefresh);
+      if (epoch != _loadEpoch || _disposed) return;
+      if (identical(outcome, ProfilePackageService.overtaken)) {
+        // The page is still open: ask for the session that is here now.
+        outcome = await _askForCritical(forceRefresh: true);
+        if (epoch != _loadEpoch) return;
+      }
       final critical = outcome.valueOrNull;
       if (critical == null || !critical.isComplete) {
         _package = null;
@@ -278,7 +446,15 @@ class ProfilePackageController extends ChangeNotifier {
         _notifyListenersSafe();
         return;
       }
-      applyCritical(critical);
+      applyCritical(
+        critical,
+        isFollowingOverride:
+            !_readsFollowState || !scope.isCurrent ? false : null,
+      );
+      if (_readsFollowState && !scope.isCurrent) {
+        scheduleMicrotask(_refreshFollowStateForViewer);
+      }
+      if (_readsFollowState) unawaited(_restoreQueuedFollow());
       if (includeExtended) {
         unawaited(loadExtended(forceRefresh: forceRefresh));
       }
@@ -288,6 +464,8 @@ class ProfilePackageController extends ChangeNotifier {
       _isLoadingCritical = false;
       if (_package == null) {
         _postsLoading = false;
+        // No answer arrived, so the profile is not reported as missing.
+        _criticalLoadFailedTransiently = true;
       }
       _notifyListenersSafe();
     }
@@ -295,22 +473,66 @@ class ProfilePackageController extends ChangeNotifier {
 
   Future<void> refresh() async {
     final epoch = ++_loadEpoch;
+    final scope = AccountCacheScope.capture();
+    final followRevision = _followStateRevision;
+    final targetIdentity = _followIdentity(user);
     final critical =
         await ProfilePackageService.loadPublicProfileCriticalPackage(
       _walletAddress,
       forceRefresh: true,
       username: _username,
+      includeFollowState: _readsFollowState,
     );
-    if (epoch != _loadEpoch || _disposed) return;
+    if (epoch != _loadEpoch || _disposed || !scope.isCurrent) return;
     if (critical != null && critical.isComplete) {
-      applyCritical(critical);
+      if (!_applyCriticalPreservingFollowState(
+        critical,
+        followRevision: followRevision,
+        targetIdentity: targetIdentity,
+      )) {
+        return;
+      }
     }
     await loadExtended(forceRefresh: true);
+    if (_readsFollowState) await _reconcilePendingFollow();
+  }
+
+  bool _applyCriticalPreservingFollowState(
+    ProfileCriticalPackage critical, {
+    required int followRevision,
+    required String targetIdentity,
+  }) {
+    final current = user;
+    if (current != null && !WalletUtils.equals(current.id, critical.user.id)) {
+      return false;
+    }
+    if (targetIdentity.isNotEmpty &&
+        (_followIdentity(current) != targetIdentity ||
+            _followIdentity(critical.user) != targetIdentity)) {
+      return false;
+    }
+
+    final preserveFollowState = followRevision != _followStateRevision ||
+        _pendingFollowMutation != null;
+    applyCritical(
+      critical,
+      isFollowingOverride: _readsFollowState ? null : false,
+    );
+    if (_readsFollowState && preserveFollowState && current != null) {
+      patchUser((latest) => latest.copyWith(
+            isFollowing: current.isFollowing,
+            followersCount: current.followersCount,
+            followingCount: current.followingCount,
+          ));
+    }
+    return true;
   }
 
   Future<void> loadExtended({bool forceRefresh = false}) async {
     final epoch = ++_extendedLoadEpoch;
+    final scope = AccountCacheScope.capture();
     final currentUser = user;
+    final profileIdentity = _extendedProfileIdentity(currentUser);
     final wallet = currentUser?.id ?? _walletAddress;
     if (wallet.trim().isEmpty) return;
 
@@ -327,7 +549,8 @@ class ProfilePackageController extends ChangeNotifier {
 
     _isLoadingExtended = true;
     _artistDataLoading = true;
-    if (_posts.isEmpty) _postsLoading = true;
+    _postsLoading = true;
+    _postsError = null;
     _notifyListenersSafe();
 
     try {
@@ -340,23 +563,49 @@ class ProfilePackageController extends ChangeNotifier {
               includeShowcase: true,
               user: currentUser,
             );
-      if (epoch != _extendedLoadEpoch || _disposed) return;
+      if (epoch != _extendedLoadEpoch ||
+          _disposed ||
+          profileIdentity != _extendedProfileIdentity(user)) {
+        return;
+      }
+      if (!scope.isCurrent) {
+        // Read for the former viewer: this one gets a read of their own.
+        await loadExtended(forceRefresh: true);
+        return;
+      }
       if (extended != null) {
         applyExtended(extended);
       } else {
-        _isLoadingExtended = false;
-        _artistDataLoading = false;
-        _postsLoading = false;
+        _markExtendedReadFailed();
         _notifyListenersSafe();
       }
     } catch (e) {
-      if (epoch != _extendedLoadEpoch || _disposed) return;
+      if (epoch != _extendedLoadEpoch ||
+          _disposed ||
+          profileIdentity != _extendedProfileIdentity(user)) {
+        return;
+      }
+      if (!scope.isCurrent) {
+        // Read for the former viewer: this one gets a read of their own.
+        await loadExtended(forceRefresh: true);
+        return;
+      }
       _error = e;
-      _isLoadingExtended = false;
-      _artistDataLoading = false;
-      _postsLoading = false;
+      _markExtendedReadFailed();
       _notifyListenersSafe();
     }
+  }
+
+  void _markExtendedReadFailed() {
+    _isLoadingExtended = false;
+    _artistDataLoaded = true;
+    _artistDataLoading = false;
+    _postsLoading = false;
+    _postsLoadFailed = true;
+    _worksLoadFailed = true;
+    _publicArtLoadFailed = true;
+    _collectionsLoadFailed = true;
+    _eventsLoadFailed = true;
   }
 
   void _resetPostsForProfileChange() {
@@ -372,14 +621,34 @@ class ProfilePackageController extends ChangeNotifier {
     _postsError = null;
   }
 
-  void applyCritical(ProfileCriticalPackage critical) {
+  void applyCritical(
+    ProfileCriticalPackage critical, {
+    bool? isFollowingOverride,
+  }) {
     final current = _package;
     final previousAuthor = _postsAuthorKey;
-    _package = ProfilePackage.fromParts(
+    final nextUser = isFollowingOverride == null
+        ? critical.user
+        : critical.user.copyWith(isFollowing: isFollowingOverride);
+    final profileChanged = current != null &&
+        _extendedProfileIdentity(current.user) !=
+            _extendedProfileIdentity(nextUser);
+    final nextPackage = ProfilePackage.fromParts(
       critical: critical,
-      extended: current?.extended,
+      extended: profileChanged ? null : current?.extended,
     );
-    if (current != null && previousAuthor != _postsAuthorKey) {
+    _package = isFollowingOverride == null
+        ? nextPackage
+        : nextPackage.copyWith(
+            user: nextPackage.user.copyWith(
+              isFollowing: isFollowingOverride,
+            ),
+          );
+    _followCounterRevision++;
+    if (profileChanged) {
+      _extendedLoadEpoch++;
+      _resetExtendedStateForProfileChange();
+    } else if (current != null && previousAuthor != _postsAuthorKey) {
       _resetPostsForProfileChange();
     }
     _isLoadingCritical = false;
@@ -403,19 +672,56 @@ class ProfilePackageController extends ChangeNotifier {
       _notifyListenersSafe();
       return;
     }
-    _package = ProfilePackage.fromParts(
-      critical: critical,
-      extended: extended,
+    final previous = _package?.extended;
+    final resolved = ProfileExtendedPackage(
+      initialPosts: extended.postsUnavailable || extended.initialPosts == null
+          ? previous?.initialPosts
+          : extended.initialPosts,
+      postsUnavailable: extended.postsUnavailable,
+      artistArtworks: extended.authoredArtworksUnavailable
+          ? previous?.artistArtworks ?? extended.artistArtworks
+          : extended.artistArtworks,
+      documentedArtworks: extended.documentedArtworksUnavailable
+          ? previous?.documentedArtworks ?? extended.documentedArtworks
+          : extended.documentedArtworks,
+      authoredArtworksTotal: extended.authoredArtworksUnavailable
+          ? previous?.authoredArtworksTotal ?? extended.authoredArtworksTotal
+          : extended.authoredArtworksTotal,
+      documentedArtworksTotal: extended.documentedArtworksUnavailable
+          ? previous?.documentedArtworksTotal ??
+              extended.documentedArtworksTotal
+          : extended.documentedArtworksTotal,
+      authoredArtworksUnavailable: extended.authoredArtworksUnavailable,
+      documentedArtworksUnavailable: extended.documentedArtworksUnavailable,
+      artistCollections: extended.collectionsUnavailable
+          ? previous?.artistCollections ?? extended.artistCollections
+          : extended.artistCollections,
+      collectionsUnavailable: extended.collectionsUnavailable,
+      artistEvents: extended.eventsUnavailable
+          ? previous?.artistEvents ?? extended.artistEvents
+          : extended.artistEvents,
+      eventsUnavailable: extended.eventsUnavailable,
+      fetchedAt: extended.fetchedAt,
     );
-    _hydrateExtendedState(extended);
+    _package = ProfilePackage.fromParts(critical: critical, extended: resolved);
+    _hydrateExtendedState(resolved);
     _isLoadingExtended = false;
     _notifyListenersSafe();
   }
 
   void applyPackage(ProfilePackage package) {
     final previousAuthor = _postsAuthorKey;
+    final profileChanged = _package != null &&
+        _extendedProfileIdentity(_package!.user) !=
+            _extendedProfileIdentity(package.user);
     _package = package;
-    if (previousAuthor != _postsAuthorKey) _resetPostsForProfileChange();
+    _followCounterRevision++;
+    if (profileChanged) {
+      _extendedLoadEpoch++;
+      _resetExtendedStateForProfileChange();
+    } else if (previousAuthor != _postsAuthorKey) {
+      _resetPostsForProfileChange();
+    }
     _isLoadingCritical = false;
     _error = null;
     _publicStreetArtAddedCount = package.publicStats['publicStreetArtAdded'] ??
@@ -428,6 +734,9 @@ class ProfilePackageController extends ChangeNotifier {
     final current = _package;
     if (current == null) return;
     final nextUser = patch(current.user);
+    if (nextUser.followersCount != current.user.followersCount) {
+      _followCounterRevision++;
+    }
     _package = current.copyWith(user: nextUser);
     UserService.setUsersInCache([nextUser]);
     ProfilePackageMutationTracker.userPatched(
@@ -441,6 +750,7 @@ class ProfilePackageController extends ChangeNotifier {
     if (patch.isEmpty) return;
     final current = _package;
     if (current == null) return;
+    if (patch.containsKey('followers')) _followCounterRevision++;
     final nextStats = <String, int>{...current.publicStats, ...patch};
     final nextUser = current.user.copyWith(
       postsCount: nextStats['posts'] ?? current.user.postsCount,
@@ -623,6 +933,7 @@ class ProfilePackageController extends ChangeNotifier {
               limit: pageSize,
               authorWallet: wallet,
               authorUserId: userId,
+              publicOnly: publicPostsOnly,
               onRawPageCount: (count) => rawPageCount = count,
             );
       if (!_postsSession.isCurrent(session)) return;
@@ -727,6 +1038,7 @@ class ProfilePackageController extends ChangeNotifier {
               limit: pageSize,
               authorWallet: wallet,
               authorUserId: userId,
+              publicOnly: publicPostsOnly,
               onRawPageCount: (count) => rawPageCount = count,
             );
       if (!_postsSession.isCurrent(session)) return;
@@ -842,38 +1154,788 @@ class ProfilePackageController extends ChangeNotifier {
     }
   }
 
-  Future<void> refreshFollowStateFromServer() async {
-    final current = user;
-    if (current == null) return;
+  Future<UserFollowMutationResult?> toggleFollow() {
+    if (!_readsFollowState) {
+      return Future<UserFollowMutationResult?>.value();
+    }
+    final target = user;
+    if (target == null) return Future<UserFollowMutationResult?>.value();
+    final targetIdentity = _followIdentity(target);
+    final scope = AccountCacheScope.capture();
+    final pendingFollow = _pendingFollowMutation;
+    if (pendingFollow != null) {
+      if (_pendingFollowScope?.isCurrent == true &&
+          _pendingFollowIdentity == targetIdentity) {
+        return Future<UserFollowMutationResult?>.value(pendingFollow);
+      }
+      _clearPendingFollow();
+    }
+
+    final key = (account: scope.account, target: targetIdentity);
+    final active = _activeFollowOperations[key];
+    if (active != null && active.scope.isCurrent) return active.future;
+
+    // Reserve the account/target pair before invoking any callback or awaiting
+    // authentication, mutation, or status reconciliation.
+    final completer = Completer<UserFollowMutationResult?>();
+    final operation = completer.future;
+    _activeFollowOperations[key] = (scope: scope, future: operation);
+    unawaited(_completeFollowOperation(
+      key: key,
+      target: target,
+      targetIdentity: targetIdentity,
+      scope: scope,
+      completer: completer,
+      operation: operation,
+    ));
+    return operation;
+  }
+
+  Future<void> _completeFollowOperation({
+    required ({String account, String target}) key,
+    required User target,
+    required String targetIdentity,
+    required AccountCacheScope scope,
+    required Completer<UserFollowMutationResult?> completer,
+    required Future<UserFollowMutationResult?> operation,
+  }) async {
     try {
-      final fresh = await UserService.getUserById(
-        current.id,
-        forceRefresh: true,
-        includeAchievements: false,
-      );
-      if (fresh == null) return;
-      patchUser((latest) => latest.copyWith(isFollowing: fresh.isFollowing));
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('ProfilePackageController.refreshFollowStateFromServer: $e');
+      completer.complete(await _performFollowToggle(
+        target,
+        targetIdentity: targetIdentity,
+        scope: scope,
+      ));
+    } catch (error, stackTrace) {
+      completer.completeError(error, stackTrace);
+    } finally {
+      if (identical(_activeFollowOperations[key]?.future, operation)) {
+        _activeFollowOperations.remove(key);
+      }
+      if (_pendingFollowMutation == null &&
+          _followOutboxWatchedScope == scope &&
+          _followOutboxWatchedTargetId == _followActionTarget(target)) {
+        _resetFollowOutboxWatch();
       }
     }
   }
 
+  Future<UserFollowMutationResult?> _performFollowToggle(
+    User target, {
+    required String targetIdentity,
+    required AccountCacheScope scope,
+  }) async {
+    _followStateRevision++;
+    final followCounterRevision = _followCounterRevision;
+    final requestedIsFollowing = !target.isFollowing;
+    final actionTargetId = _followActionTarget(target);
+    _followOutboxWatchedTargetId = actionTargetId;
+    _followOutboxWatchedScope = scope;
+    _followOutboxSawQueuedTarget = false;
+    bool isCurrent() =>
+        !_disposed &&
+        scope.isCurrent &&
+        _followIdentity(user) == targetIdentity;
+
+    late UserFollowMutationResult mutation;
+    var didReconcile = false;
+    try {
+      mutation = _followMutation != null
+          ? await _followMutation(target, requestedIsFollowing)
+          : await _performFollowMutation(
+              target,
+              requestedIsFollowing,
+              scope: scope,
+            );
+    } catch (error) {
+      if (!isCurrent()) return null;
+      if (kDebugMode) {
+        debugPrint('ProfilePackageController.toggleFollow: $error');
+      }
+      final confirmed = await _resolveFollowState(target);
+      if (!isCurrent()) return null;
+      didReconcile = true;
+      if (confirmed == null) rethrow;
+      mutation = _followResult(
+        target: target,
+        shouldFollow: requestedIsFollowing,
+        confirmed: confirmed,
+      );
+    }
+
+    if (!didReconcile && !mutation.pending && !mutation.hasCanonicalCounters) {
+      final confirmed = await _resolveFollowState(target);
+      if (!isCurrent()) return null;
+      if (confirmed != null) {
+        mutation = _followResult(
+          target: target,
+          shouldFollow: requestedIsFollowing,
+          confirmed: confirmed,
+          previous: mutation,
+        );
+      } else if (!mutation.pending) {
+        mutation = _pendingFollowResult(
+          mutation,
+          requestedIsFollowing,
+        );
+      }
+    }
+
+    if (!isCurrent()) return null;
+    if (mutation.pending) {
+      try {
+        final queued = await hasQueuedFollow(actionTargetId);
+        if (!isCurrent()) return null;
+        if (queued) _followOutboxSawQueuedTarget = true;
+      } catch (error) {
+        if (kDebugMode) {
+          debugPrint('ProfilePackageController.followOutboxChanged: $error');
+        }
+      }
+      if (!isCurrent()) return null;
+    }
+    if (!mutation.pending) {
+      _followStateRevision++;
+      _patchFollowResult(mutation);
+    } else {
+      // Reconcile on a later outbox change or explicit refresh. An immediate
+      // status read can race the outbox enqueue and mistake pending for failure.
+      _pendingFollowMutation = mutation;
+      _pendingFollowTargetId = actionTargetId;
+      _pendingFollowIdentity = targetIdentity;
+      _pendingFollowScope = scope;
+      _pendingFollowCountRevision = followCounterRevision;
+      _notifyListenersSafe();
+      // The queue may have drained before the first status read, before this
+      // pending state was installed. Re-read it now that reconciliation has a
+      // pending record to update. A still-queued or unreadable queue remains
+      // pending; only a readable empty queue proceeds to server status.
+      scheduleMicrotask(() => unawaited(_reconcilePendingFollow()));
+    }
+    return mutation;
+  }
+
+  Future<bool?> reconcileFollowState() async {
+    if (!_readsFollowState) return false;
+    if (_pendingFollowMutation != null) {
+      return _reconcilePendingFollow();
+    }
+    final target = user;
+    if (target == null) return null;
+    final scope = AccountCacheScope.capture();
+    final epoch = _loadEpoch;
+    final followRevision = _followStateRevision;
+    final targetIdentity = _followIdentity(target);
+    final confirmed = await _resolveFollowState(target);
+    if (_disposed ||
+        !scope.isCurrent ||
+        epoch != _loadEpoch ||
+        followRevision != _followStateRevision ||
+        _followIdentity(user) != targetIdentity) {
+      return null;
+    }
+    if (confirmed != null) {
+      _followStateRevision++;
+      patchUser((latest) => latest.copyWith(isFollowing: confirmed));
+    }
+    return confirmed;
+  }
+
+  Future<void> refreshFollowStateFromServer() async {
+    if (!_readsFollowState) return;
+    await reconcileFollowState();
+  }
+
+  String _followActionTarget(User target) =>
+      UserService.accountIdOrNull(target.userId) ??
+      (target.followTargetId ?? target.id).trim();
+
+  void _handleFollowOutboxChanged() {
+    if (_disposed) return;
+    final targetId = _pendingFollowTargetId ?? _followOutboxWatchedTargetId;
+    final scope = _pendingFollowScope ?? _followOutboxWatchedScope;
+    if (targetId == null || scope == null || !scope.isCurrent) return;
+    _pendingFollowOutboxObservations++;
+    if (_observingFollowOutbox) return;
+    unawaited(_observeFollowOutboxChanges(targetId, scope));
+  }
+
+  Future<void> _observeFollowOutboxChanges(
+    String targetId,
+    AccountCacheScope scope,
+  ) async {
+    _observingFollowOutbox = true;
+    try {
+      while (_pendingFollowOutboxObservations > 0) {
+        _pendingFollowOutboxObservations--;
+        if (_disposed ||
+            !scope.isCurrent ||
+            (targetId != _pendingFollowTargetId &&
+                targetId != _followOutboxWatchedTargetId)) {
+          return;
+        }
+        final queued = await hasQueuedFollow(targetId);
+        if (_disposed ||
+            !scope.isCurrent ||
+            (targetId != _pendingFollowTargetId &&
+                targetId != _followOutboxWatchedTargetId)) {
+          return;
+        }
+        if (queued) {
+          _followOutboxSawQueuedTarget = true;
+        } else if (_followOutboxSawQueuedTarget) {
+          _followOutboxSawQueuedTarget = false;
+          if (_pendingFollowMutation != null &&
+              targetId == _pendingFollowTargetId) {
+            unawaited(_reconcilePendingFollow());
+          }
+        }
+      }
+    } catch (error) {
+      if (kDebugMode) {
+        debugPrint('ProfilePackageController.followOutboxChanged: $error');
+      }
+    } finally {
+      _observingFollowOutbox = false;
+      if (_pendingFollowOutboxObservations > 0 && !_disposed) {
+        final nextTargetId =
+            _pendingFollowTargetId ?? _followOutboxWatchedTargetId;
+        final nextScope = _pendingFollowScope ?? _followOutboxWatchedScope;
+        if (nextTargetId != null && nextScope != null && nextScope.isCurrent) {
+          unawaited(_observeFollowOutboxChanges(nextTargetId, nextScope));
+        }
+      }
+    }
+  }
+
+  /// A follow left waiting by an earlier visit is still waiting when the
+  /// profile opens again: show it as pending instead of offering a second one.
+  Future<void> _restoreQueuedFollow() async {
+    final target = user;
+    if (!_readsFollowState ||
+        _disposed ||
+        target == null ||
+        _pendingFollowMutation != null) {
+      return;
+    }
+    final scope = AccountCacheScope.capture();
+    final identity = _followIdentity(target);
+    final targetId = _followActionTarget(target);
+    final bool queued;
+    try {
+      queued = await hasQueuedFollow(targetId);
+    } catch (_) {
+      return;
+    }
+    if (!queued ||
+        _disposed ||
+        !scope.isCurrent ||
+        _pendingFollowMutation != null ||
+        _activeFollowOperations.values
+            .any((operation) => operation.scope.isCurrent) ||
+        _followIdentity(user) != identity) {
+      return;
+    }
+    final isFollowing = user?.isFollowing ?? false;
+    _pendingFollowMutation = UserFollowMutationResult(
+      isFollowing: isFollowing,
+      targetWallet: targetId,
+      pending: true,
+      requestedIsFollowing: !isFollowing,
+    );
+    _pendingFollowTargetId = targetId;
+    _pendingFollowIdentity = identity;
+    _pendingFollowScope = scope;
+    _pendingFollowCountRevision = _followCounterRevision;
+    _followOutboxSawQueuedTarget = true;
+    _notifyListenersSafe();
+    // The queue may have been sent between the read and this line.
+    _handleFollowOutboxChanged();
+  }
+
+  Future<bool?> _reconcilePendingFollow() async {
+    if (_disposed) return null;
+    if (_pendingFollowReconcileInFlight) {
+      _pendingFollowReconcileRequested = true;
+      return null;
+    }
+    final pending = _pendingFollowMutation;
+    final target = user;
+    final targetId = _pendingFollowTargetId;
+    final scope = _pendingFollowScope;
+    if (pending == null ||
+        target == null ||
+        targetId == null ||
+        scope == null) {
+      return null;
+    }
+    if (!scope.isCurrent || _pendingFollowIdentity != _followIdentity(target)) {
+      _clearPendingFollow();
+      return null;
+    }
+
+    _pendingFollowReconcileInFlight = true;
+    try {
+      final bool queued;
+      try {
+        queued = await hasQueuedFollow(targetId);
+      } catch (error) {
+        if (kDebugMode) {
+          debugPrint('ProfilePackageController.followOutboxChanged: $error');
+        }
+        return null;
+      }
+      if (_disposed ||
+          !scope.isCurrent ||
+          _pendingFollowMutation != pending ||
+          _pendingFollowIdentity != _followIdentity(user)) {
+        return null;
+      }
+      if (queued) {
+        _followOutboxSawQueuedTarget = true;
+        return null;
+      }
+      final confirmed = await _resolveFollowState(target);
+      if (_disposed ||
+          !scope.isCurrent ||
+          _pendingFollowMutation != pending ||
+          _pendingFollowIdentity != _followIdentity(user)) {
+        return null;
+      }
+      // An unknown status is not success. It stays waiting, and an explicit
+      // refresh reads it again.
+      if (confirmed == null) return null;
+      final shouldAdjustFollowerCount =
+          _pendingFollowCountRevision == _followCounterRevision;
+      _clearPendingFollow(notify: false);
+      _followStateRevision++;
+      final currentUser = user;
+      if (currentUser == null || currentUser.isFollowing == confirmed) {
+        _notifyListenersSafe();
+      } else {
+        patchUser((latest) => latest.copyWith(
+              isFollowing: confirmed,
+              followersCount: shouldAdjustFollowerCount
+                  ? confirmed
+                      ? latest.followersCount + 1
+                      : latest.followersCount > 0
+                          ? latest.followersCount - 1
+                          : 0
+                  : latest.followersCount,
+            ));
+      }
+      return confirmed;
+    } finally {
+      _pendingFollowReconcileInFlight = false;
+      final retryRequested = _pendingFollowReconcileRequested &&
+          !_disposed &&
+          _pendingFollowMutation != null;
+      _pendingFollowReconcileRequested = false;
+      if (retryRequested) {
+        scheduleMicrotask(() => unawaited(_reconcilePendingFollow()));
+      }
+    }
+  }
+
+  void _clearPendingFollow({bool notify = true}) {
+    if (_pendingFollowMutation == null) return;
+    _pendingFollowMutation = null;
+    _pendingFollowTargetId = null;
+    _pendingFollowIdentity = '';
+    _pendingFollowScope = null;
+    _pendingFollowCountRevision = null;
+    _pendingFollowReconcileRequested = false;
+    _resetFollowOutboxWatch();
+    if (notify) _notifyListenersSafe();
+  }
+
+  void _resetFollowOutboxWatch() {
+    _followOutboxWatchedTargetId = null;
+    _followOutboxWatchedScope = null;
+    _followOutboxSawQueuedTarget = false;
+    _pendingFollowOutboxObservations = 0;
+  }
+
+  Future<UserFollowMutationResult> _performFollowMutation(
+    User target,
+    bool shouldFollow, {
+    AccountCacheScope? scope,
+  }) {
+    final accountId = target.userId?.trim();
+    if (accountId != null && accountId.isNotEmpty) {
+      return UserService.setFollowStateByUserId(
+        accountId,
+        shouldFollow: shouldFollow,
+        scope: scope,
+      );
+    }
+    return UserService.setFollowState(
+      target.followTargetId ?? target.id,
+      shouldFollow: shouldFollow,
+      displayName: target.name,
+      username: target.username,
+      avatarUrl: target.profileImageUrl,
+      scope: scope,
+    );
+  }
+
+  Future<bool?> _resolveFollowState(User target) async {
+    try {
+      if (_followStateResolver != null) {
+        return await _followStateResolver(target);
+      }
+      final accountId = target.userId?.trim();
+      if (accountId != null && accountId.isNotEmpty) {
+        return UserService.fetchAuthoritativeFollowStateByUserId(accountId);
+      }
+      return UserService.fetchAuthoritativeFollowState(
+        target.followTargetId ?? target.id,
+      );
+    } catch (error) {
+      if (kDebugMode) {
+        debugPrint('ProfilePackageController.reconcileFollowState: $error');
+      }
+      return null;
+    }
+  }
+
+  void _patchFollowResult(UserFollowMutationResult mutation) {
+    patchUser((latest) => latest.copyWith(
+          isFollowing: mutation.isFollowing,
+          followersCount: mutation.followersCount ?? latest.followersCount,
+          followingCount: mutation.followingCount ?? latest.followingCount,
+        ));
+  }
+
+  static UserFollowMutationResult _followResult({
+    required User target,
+    required bool shouldFollow,
+    required bool confirmed,
+    UserFollowMutationResult? previous,
+  }) =>
+      UserFollowMutationResult(
+        isFollowing: confirmed,
+        targetWallet:
+            previous?.targetWallet ?? target.followTargetId ?? target.id,
+        followersCount: previous?.followersCount,
+        followingCount: previous?.followingCount,
+        actorFollowingCount: previous?.actorFollowingCount,
+        changed: previous?.changed,
+        followCreated: previous?.followCreated,
+        unfollowed: previous?.unfollowed,
+        removed: previous?.removed,
+        hasCanonicalPayload: previous?.hasCanonicalPayload ?? false,
+        pending: false,
+        requestedIsFollowing: shouldFollow,
+      );
+
+  static UserFollowMutationResult _pendingFollowResult(
+    UserFollowMutationResult previous,
+    bool shouldFollow,
+  ) =>
+      UserFollowMutationResult(
+        isFollowing: previous.isFollowing,
+        targetWallet: previous.targetWallet,
+        followersCount: previous.followersCount,
+        followingCount: previous.followingCount,
+        actorFollowingCount: previous.actorFollowingCount,
+        changed: previous.changed,
+        followCreated: previous.followCreated,
+        unfollowed: previous.unfollowed,
+        removed: previous.removed,
+        hasCanonicalPayload: previous.hasCanonicalPayload,
+        pending: true,
+        requestedIsFollowing: shouldFollow,
+      );
+
+  static Future<UserFollowMutationResult> setAccountFollowState({
+    required String accountUserId,
+    required bool shouldFollow,
+    AccountCacheScope? scope,
+  }) =>
+      _setFollowState(
+        targetId: accountUserId,
+        shouldFollow: shouldFollow,
+        isAccount: true,
+        scope: scope,
+      );
+
+  static Future<bool?> fetchAccountFollowState(String accountUserId) =>
+      UserService.fetchAuthoritativeFollowStateByUserId(accountUserId);
+
+  /// Whether the signed-in viewer still has a follow or unfollow of [targetId]
+  /// waiting to be sent. The session decides whose queue is read: a signer
+  /// kept from an earlier account must not lend its queue to this viewer, and
+  /// a locked signer is no proof that the action was sent.
+  static Future<bool> hasQueuedFollow(String targetId) {
+    final api = BackendApiService();
+    return PublicActionOutboxService().hasQueuedFollowForTarget(
+      targetId,
+      authenticatedWallet:
+          api.authAccountKey.isEmpty ? null : api.authWalletAddress,
+    );
+  }
+
+  /// Follow a linked account's queue without creating a partial user profile.
+  /// The first read also covers a replay completed before the listener attached.
+  static VoidCallback watchAccountFollowQueue({
+    required String accountUserId,
+    required AccountCacheScope scope,
+    required ValueChanged<bool> onChange,
+  }) {
+    final api = BackendApiService();
+    final wallet = api.authWalletAddress.trim();
+    if (wallet.isEmpty || !scope.isCurrent || api.hasPendingAccountSwitch) {
+      return () {};
+    }
+
+    final outbox = PublicActionOutboxService();
+    var revision = 0;
+    bool? previous;
+
+    Future<void> read() async {
+      final request = ++revision;
+      final bool queued;
+      try {
+        queued = await outbox.hasQueuedFollowForTarget(
+          accountUserId,
+          authenticatedWallet: wallet,
+        );
+      } catch (_) {
+        // An unreadable queue is no evidence that a pending action drained.
+        return;
+      }
+      if (request != revision ||
+          !scope.isCurrent ||
+          api.hasPendingAccountSwitch ||
+          wallet != api.authWalletAddress.trim() ||
+          previous == queued) {
+        return;
+      }
+      previous = queued;
+      onChange(queued);
+    }
+
+    void changed() => unawaited(read());
+    outbox.addListener(changed);
+    changed();
+    return () {
+      revision++;
+      outbox.removeListener(changed);
+    };
+  }
+
+  static Future<bool?> fetchWalletFollowState(String walletAddress) =>
+      UserService.fetchAuthoritativeFollowState(walletAddress);
+
+  static Future<UserFollowMutationResult> setWalletFollowState({
+    required String walletAddress,
+    required bool shouldFollow,
+    String? displayName,
+    String? username,
+    String? avatarUrl,
+    AccountCacheScope? scope,
+  }) =>
+      _setFollowState(
+        targetId: walletAddress,
+        shouldFollow: shouldFollow,
+        isAccount: false,
+        displayName: displayName,
+        username: username,
+        avatarUrl: avatarUrl,
+        scope: scope,
+      );
+
+  static Future<UserFollowMutationResult> _setFollowState({
+    required String targetId,
+    required bool shouldFollow,
+    required bool isAccount,
+    String? displayName,
+    String? username,
+    String? avatarUrl,
+    AccountCacheScope? scope,
+  }) async {
+    final actionScope = scope ?? AccountCacheScope.capture();
+    UserFollowMutationResult staleResult() => UserFollowMutationResult(
+          isFollowing: !shouldFollow,
+          targetWallet: targetId,
+          pending: true,
+          requestedIsFollowing: shouldFollow,
+        );
+    late UserFollowMutationResult mutation;
+    try {
+      mutation = isAccount
+          ? await UserService.setFollowStateByUserId(
+              targetId,
+              shouldFollow: shouldFollow,
+              scope: actionScope,
+            )
+          : await UserService.setFollowState(
+              targetId,
+              shouldFollow: shouldFollow,
+              displayName: displayName,
+              username: username,
+              avatarUrl: avatarUrl,
+              scope: actionScope,
+            );
+    } catch (_) {
+      if (!actionScope.isCurrent) return staleResult();
+      final confirmed = isAccount
+          ? await UserService.fetchAuthoritativeFollowStateByUserId(targetId)
+          : await UserService.fetchAuthoritativeFollowState(targetId);
+      if (!actionScope.isCurrent) return staleResult();
+      if (confirmed == null) rethrow;
+      return UserFollowMutationResult(
+        isFollowing: confirmed,
+        targetWallet: targetId,
+        pending: false,
+        requestedIsFollowing: shouldFollow,
+      );
+    }
+
+    if (!actionScope.isCurrent) return staleResult();
+    if (!mutation.pending && !mutation.hasCanonicalCounters) {
+      final confirmed = isAccount
+          ? await UserService.fetchAuthoritativeFollowStateByUserId(targetId)
+          : await UserService.fetchAuthoritativeFollowState(targetId);
+      if (!actionScope.isCurrent) return staleResult();
+      if (confirmed != null) {
+        return UserFollowMutationResult(
+          isFollowing: confirmed,
+          targetWallet: mutation.targetWallet,
+          followersCount: mutation.followersCount,
+          followingCount: mutation.followingCount,
+          actorFollowingCount: mutation.actorFollowingCount,
+          changed: mutation.changed,
+          followCreated: mutation.followCreated,
+          unfollowed: mutation.unfollowed,
+          removed: mutation.removed,
+          hasCanonicalPayload: mutation.hasCanonicalPayload,
+          requestedIsFollowing: shouldFollow,
+        );
+      }
+      return _pendingFollowResult(mutation, shouldFollow);
+    }
+    return mutation;
+  }
+
+  static Future<ConversationCreateOutcome?> openConversation({
+    required BuildContext context,
+    required String targetId,
+    required String displayName,
+    String? avatarUrl,
+  }) async {
+    final target = targetId.trim();
+    if (target.isEmpty) return null;
+
+    final chat = context.read<ChatProvider>();
+    final route = ModalRoute.of(context);
+    final scope = AccountCacheScope.capture();
+    final generation = chat.sessionGeneration;
+    final targetScope = (
+      target: target,
+      account: scope.account,
+      accountGeneration: scope.generation,
+      chatGeneration: generation,
+    );
+    final requestKey = (
+      page: context,
+      target: targetScope.target,
+      account: targetScope.account,
+      accountGeneration: targetScope.accountGeneration,
+      chatGeneration: targetScope.chatGeneration,
+    );
+    _currentConversationTargetByPage[context] = targetScope;
+    if (!_conversationRequestsOpening.add(requestKey)) return null;
+    try {
+      final outcome = await chat.createConversationOutcome(
+        '',
+        false,
+        [target],
+        openConversationOnCreate: false,
+      );
+      if (!scope.isCurrent) return null;
+      if (!context.mounted ||
+          _currentConversationTargetByPage[context] != targetScope) {
+        return null;
+      }
+      if (route != null && !route.isCurrent) {
+        return null;
+      }
+      if (chat.sessionGeneration != generation) {
+        return outcome.conversation == null
+            ? outcome
+            : const ConversationCreateOutcome();
+      }
+      if (outcome.recipientUnavailable || outcome.conversation == null) {
+        return outcome;
+      }
+
+      final conversation = outcome.conversation!;
+      final preloaded = chat.getPreloadedProfileMapsForConversation(
+        conversation.id,
+      );
+      final rawMembers = (preloaded['members'] as List<dynamic>?)
+              ?.whereType<String>()
+              .toList(growable: false) ??
+          <String>[];
+      final members = rawMembers.isNotEmpty ? rawMembers : <String>[target];
+      final avatars = Map<String, String?>.from(
+        (preloaded['avatars'] as Map<String, String?>?) ?? <String, String?>{},
+      );
+      final names = Map<String, String?>.from(
+        (preloaded['names'] as Map<String, String?>?) ?? <String, String?>{},
+      );
+      final primary = members.first;
+      if ((avatars[primary] ?? '').isEmpty &&
+          (avatarUrl ?? '').trim().isNotEmpty) {
+        avatars[primary] = avatarUrl;
+      }
+      if ((names[primary] ?? '').isEmpty && displayName.trim().isNotEmpty) {
+        names[primary] = displayName.trim();
+      }
+
+      await ConversationNavigator.openConversationWithPreload(
+        context,
+        conversation,
+        preloadedMembers: members,
+        preloadedAvatars: avatars,
+        preloadedDisplayNames: names,
+      );
+      if (!context.mounted ||
+          _currentConversationTargetByPage[context] != targetScope) {
+        return null;
+      }
+      if (!scope.isCurrent) return null;
+      return outcome;
+    } finally {
+      _conversationRequestsOpening.remove(requestKey);
+    }
+  }
+
   Future<void> _refreshCriticalInBackground(int epoch) async {
+    final scope = AccountCacheScope.capture();
+    final followRevision = _followStateRevision;
+    final targetIdentity = _followIdentity(user);
     try {
       final fresh =
           await ProfilePackageService.loadPublicProfileCriticalPackage(
         _walletAddress,
         forceRefresh: true,
         username: _username,
+        includeFollowState: _readsFollowState,
       );
-      if (fresh == null || !fresh.isComplete || epoch != _loadEpoch) return;
-      final current = user;
-      if (current != null && !WalletUtils.equals(current.id, fresh.user.id)) {
+      if (fresh == null ||
+          !fresh.isComplete ||
+          epoch != _loadEpoch ||
+          !scope.isCurrent ||
+          _disposed) {
         return;
       }
-      applyCritical(fresh);
+      _applyCriticalPreservingFollowState(
+        fresh,
+        followRevision: followRevision,
+        targetIdentity: targetIdentity,
+      );
     } catch (e) {
       if (kDebugMode) {
         debugPrint('ProfilePackageController._refreshCriticalInBackground: $e');
@@ -922,6 +1984,8 @@ class ProfilePackageController extends ChangeNotifier {
         pageSize: 20,
       );
       _loadingMore = false;
+    } else if (extended.postsUnavailable) {
+      _postsLoading = false;
     }
     _artistArtworks = extended.artistArtworks
         .map((item) => Map<String, dynamic>.from(item))
@@ -940,6 +2004,11 @@ class ProfilePackageController extends ChangeNotifier {
     _artistDataLoaded = true;
     _artistDataLoading = false;
     _isLoadingExtended = false;
+    _postsLoadFailed = extended.postsUnavailable;
+    _worksLoadFailed = extended.authoredArtworksUnavailable;
+    _publicArtLoadFailed = extended.documentedArtworksUnavailable;
+    _collectionsLoadFailed = extended.collectionsUnavailable;
+    _eventsLoadFailed = extended.eventsUnavailable;
   }
 
   void _notifyListenersSafe() {

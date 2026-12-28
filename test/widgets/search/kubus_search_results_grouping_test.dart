@@ -1,3 +1,4 @@
+import 'package:art_kubus/widgets/search/kubus_search_result_row.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/services/search_service.dart';
@@ -111,7 +112,6 @@ void main() {
                 KubusSearchResultsOverlay(
                   controller: controller,
                   minCharsHint: 'min chars',
-                  noResultsText: 'no results',
                   onResultTap: (_) {},
                 ),
               ],
@@ -127,18 +127,20 @@ void main() {
     return controller;
   }
 
-  testWidgets('results render under type headings with counts', (tester) async {
+  testWidgets('results render under type headings, with no counts',
+      (tester) async {
     await pumpSearch(tester, size: const Size(390, 844));
 
-    expect(find.text('ARTWORKS'), findsOneWidget);
-    expect(find.text('PROFILES'), findsOneWidget);
-    expect(find.text('EVENTS'), findsOneWidget);
-    expect(find.text('2'), findsOneWidget);
-    expect(find.byType(ListTile), findsNWidgets(4));
+    expect(find.text('Artworks'), findsOneWidget);
+    expect(find.text('People'), findsOneWidget);
+    expect(find.text('Events'), findsOneWidget);
+    // The service states no total, so no count is shown.
+    expect(find.text('2'), findsNothing);
+    expect(find.byType(KubusSearchResultRow), findsNWidgets(4));
 
-    final artworks = tester.getTopLeft(find.text('ARTWORKS')).dy;
-    final profiles = tester.getTopLeft(find.text('PROFILES')).dy;
-    final events = tester.getTopLeft(find.text('EVENTS')).dy;
+    final artworks = tester.getTopLeft(find.text('Artworks')).dy;
+    final profiles = tester.getTopLeft(find.text('People')).dy;
+    final events = tester.getTopLeft(find.text('Events')).dy;
     expect(artworks, lessThan(profiles));
     expect(profiles, lessThan(events));
   });
@@ -149,7 +151,7 @@ void main() {
       size: const Size(390, 844),
       locale: const Locale('sl'),
     );
-    expect(find.text('DOGODKI'), findsOneWidget);
+    expect(find.text('Dogodki'), findsOneWidget);
   });
 
   for (final width in <double>[320, 390]) {
@@ -158,7 +160,7 @@ void main() {
       await pumpSearch(tester, size: Size(width, 700));
 
       final field = tester.getRect(find.byType(TextField));
-      final tile = tester.getRect(find.byType(ListTile).first);
+      final tile = tester.getRect(find.byType(KubusSearchResultRow).first);
       expect(tile.right, lessThanOrEqualTo(width));
       // The panel is anchored to, and no wider than, the field row.
       expect(tile.left, greaterThanOrEqualTo(field.left - 24));

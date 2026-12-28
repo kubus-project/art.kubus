@@ -1,3 +1,4 @@
+import 'package:art_kubus/widgets/common/kubus_stock_icon.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
@@ -67,7 +68,7 @@ void main() {
 
   testWidgets(
       'the flat state draws no fill, border or radius and reads at 15 px or '
-      'more; the default keeps its surface', (tester) async {
+      'more; the default draws none either (plan S4)', (tester) async {
     final semantics = tester.ensureSemantics();
     Iterable<BoxDecoration> decorations() => tester
         .widgetList<DecoratedBox>(find.descendant(
@@ -101,22 +102,21 @@ void main() {
 
     // It brings no space of its own above or below: the caller sets it.
     expect(
-        tester.getTopLeft(find.byType(Icon)).dy -
+        tester.getTopLeft(find.byType(KubusStockIcon)).dy -
             tester.getTopLeft(find.byType(EmptyStateCard)).dy,
         0);
 
     await tester.pumpWidget(host(const Center(
       child: EmptyStateCard(title: 'No records', description: 'None yet.'),
     )));
-    final surface = decorations().single;
-    expect(surface.border, isNotNull);
-    expect(surface.borderRadius, isNot(BorderRadius.zero));
+    expect(decorations().where((d) => d.border != null), isEmpty);
+    expect(find.byType(KubusStockIcon), findsNothing);
     semantics.dispose();
   });
 
   testWidgets(
       'the flat state\'s action is a square text link of at least 48 px; the '
-      'default keeps its button', (tester) async {
+      'default has one ink action (plan S4)', (tester) async {
     var taps = 0;
     Widget state({required bool flat}) => host(Center(
           child: EmptyStateCard(
@@ -147,8 +147,16 @@ void main() {
     expect(taps, 1);
 
     await tester.pumpWidget(state(flat: false));
-    expect(find.byType(KubusButton), findsOneWidget);
-    await tester.tap(find.byType(KubusButton));
+    final button = find.widgetWithText(TextButton, 'Refresh');
+    expect(tester.getSize(button).height, 48);
+    expect(
+        tester
+            .widget<TextButton>(button)
+            .style!
+            .shape!
+            .resolve(<WidgetState>{}),
+        const RoundedRectangleBorder());
+    await tester.tap(button);
     expect(taps, 2);
   });
 

@@ -293,8 +293,8 @@ test('SSR family assets are byte-pinned and served with usable MIME, CSP, and re
     'kubus-squares.js': '6880b2cdc1fd45b552920b579a7edd6158267074eb8df2a6d7a3b77a720be5de',
     'kubus-squares-seed.js': '4a85bdc7488b925a99b2d178a4a69bb7b6118f61edd5e62e8119f7599927474c',
     'kubus-squares-data.json': 'fbf07d40c61979d7fe21e70f9370d0dca4bd204f2dccb23de3b98cf80ecf96fb',
-    'kubus-squares.woff2': 'ab01c220abb4f920603685c7d2f395c891e6c760678e5a33ebf470e639a34885',
-    'kubus-squares.otf': '5a1997064fdc41d38a49674ffa8f2d58d5544ebbad175f8dc3021212e9dafddf',
+    'kubus-squares.woff2': '5eb67b83891acf1ae003e1de034fd40ffb1be1e51cb9e3e8b18cfe3642a8b9ca',
+    'kubus-squares.otf': '6d41dbaf718d1259336f625983d5ddf82af9c007ccdc9c477732ab6f78903828',
   };
   for (const [name, expected] of Object.entries(hashes)) {
     const bytes = readFileSync(resolve(repoRoot, 'web', 'family', name));
@@ -520,7 +520,7 @@ test('release artifact workflows propagate generated metadata to platform builds
   assert.match(web, /--build-number="\$\{\{ steps\.metadata\.outputs\.build_number \}\}"/);
   assert.match(web, /KUBUS_BUILD_DATE: \$\{\{ steps\.metadata\.outputs\.build_date \}\}/);
   assert.match(mobile, /build_number: \$\{\{ steps\.metadata\.outputs\.build_number \}\}/);
-  assert.equal((mobile.match(/--build-number="\$\{\{ needs\.source\.outputs\.build_number \}\}"/g) || []).length, 4);
+  assert.equal((mobile.match(/--build-number="?\$\{\{ needs\.source\.outputs\.build_number \}\}"/g) || []).length, 4);
   assert.match(config, /String\.fromEnvironment\(\s*'KUBUS_APP_VERSION'/);
   assert.match(config, /int\.fromEnvironment\(\s*'KUBUS_BUILD_NUMBER'/);
   assert.match(config, /String\.fromEnvironment\(\s*'KUBUS_BUILD_DATE'/);
@@ -665,6 +665,17 @@ test('canonical public takeover waits for exact entity readiness and keeps root 
   assert.match(takeover, /responseStatus === 0 \|\| latest\.responseStatus >= 400/);
   assert.match(takeover, /document\.addEventListener\("DOMContentLoaded", verifyBootstrapRequest\)/);
   assert.doesNotMatch(takeover, /setTimeout\([^)]*,\s*2000\)/);
+});
+
+test('the private page of a prepared 3D view survives a reload', () => {
+  const htaccess = readFileSync(resolve(repoRoot, 'web', '.htaccess'), 'utf8');
+  const rules = [...htaccess.matchAll(/^\s*RewriteRule (\S+) index\.html \[L\]/gm)]
+    .map(([, pattern]) => new RegExp(pattern))
+    .filter((pattern) => !pattern.test(''));
+  const served = (path) => rules.some((pattern) => pattern.test(path));
+  assert.ok(served('prepared-scan/contract-scan'), '/prepared-scan/<id> boots the app');
+  assert.ok(!served('prepared-scan'), 'without an id it is not a page');
+  assert.ok(!served('prepared-scan/a/b'), 'nothing deeper is a page');
 });
 
 test('web routing reserves public HTML, interactive app and real 404 surfaces', () => {
@@ -889,8 +900,8 @@ test('production smoke verifies direct app entry and unknown-route status', () =
 
   // Root, /en and /sl now boot the Flutter application directly; Flutter is
   // required at the locale entries rather than being a failure signal.
-  assert.match(smoke, /\/en does not boot the Flutter application/);
-  assert.match(smoke, /\/sl does not boot the Flutter application/);
+  assert.match(smoke, /for route in app onboarding register support en sl; do[\s\S]*?flutter_shell\.mjs" "\$work_dir\/\$route\.html"/);
+  assert.match(smoke, /if root_status=.*\)" &&[\s\S]*?flutter_shell\.mjs" "\$work_dir\/root\.html"/);
   assert.doesNotMatch(smoke, /public HTML unexpectedly loads the interactive app bundle/i);
   assert.match(smoke, /__deploy_unknown_\$SOURCE_SHA/);
   assert.match(smoke, /write-out '%\{http_code\}'.* = 404/);
@@ -1015,7 +1026,7 @@ test('production deployment enforces and can roll back the canonical takeover sm
   assert.match(release, /public_takeover_url: \$\{\{ vars\.PUBLIC_TAKEOVER_URL \}\}/);
   assert.match(release, /public_takeover_missing_url: \$\{\{ vars\.PUBLIC_TAKEOVER_MISSING_URL \}\}/);
 
-  assert.match(smoke, /npx playwright install --with-deps chromium firefox/);
+  assert.match(deploy, /npx --no-install playwright install --with-deps chromium firefox[\s\S]*id: promote/);
   assert.match(smoke, /npm --prefix scripts\/qa run qa:public-takeover/);
   assert.match(
     deploy,

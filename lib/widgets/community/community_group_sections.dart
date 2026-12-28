@@ -4,6 +4,7 @@ import '../../l10n/app_localizations.dart';
 import '../../models/community_group.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
 
 /// The Groups tab's two lists: the groups the caller belongs to or owns, then
 /// public groups the caller can still join. A group moves from the second list
@@ -27,9 +28,9 @@ class CommunityGroupSections extends StatelessWidget {
   final bool flat;
 
   /// 34 px (the group gap, contract 4.3) above a section head: the search
-  /// field over the first one leaves 16, a group card over the second one 32.
+  /// field over the first one leaves 16, a group row over the second one 21.
   static const double _flatLeadGap = 34 - KubusSpacing.md;
-  static const double _flatSectionGap = 34 - KubusSpacing.xl;
+  static const double _flatSectionGap = 34 - KubusSpace.s21;
 
   @override
   Widget build(BuildContext context) {

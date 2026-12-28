@@ -7,6 +7,7 @@ import '../models/community_group.dart';
 import '../models/community_subject.dart';
 import 'community_session.dart';
 import '../services/backend_api_service.dart';
+import '../services/account_identity.dart';
 import '../utils/page_progress.dart';
 import '../services/profile_package_mutation_tracker.dart';
 import 'community_interactions_provider.dart';
@@ -75,6 +76,19 @@ class CommunityPostDraft {
           clearLocationLabel ? null : (locationLabel ?? this.locationLabel),
     );
   }
+}
+
+@immutable
+class CommunityCommentDraftForAuth {
+  const CommunityCommentDraftForAuth({
+    required this.text,
+    this.replyToCommentId,
+    this.replyToAuthorName,
+  });
+
+  final String text;
+  final String? replyToCommentId;
+  final String? replyToAuthorName;
 }
 
 class _Pages<T> {
@@ -238,7 +252,10 @@ class CommunityHubProvider extends CommunitySession {
       list.consecutiveFullyDroppedPages = 0;
     }
     late final Future<void> work;
-    bool current() => person == session && identical(list.request, work);
+    // A closed page answers to nobody. The request may be sent (and the person
+    // read again) only after the provider has been disposed.
+    bool current() =>
+        !isDisposed && person == session && identical(list.request, work);
     Future<void> run() async {
       var rows = page == 1 ? <T>[] : [...list.rows];
       bool deleted(T row) =>
@@ -409,9 +426,24 @@ class CommunityHubProvider extends CommunitySession {
     if (isDisposed) return;
     _deletedPostIds.clear();
     _draft = const CommunityPostDraft();
-    _pendingCommentDraftPostId = null;
-    _pendingCommentDraft = null;
-    _pendingCommentDraftAt = null;
+    _draftRevision++;
+    draftBody = '';
+    final nextAccountKey = AccountIdentity.accountKey;
+    if ((_pendingCommentDraftAccountKey ?? '').isEmpty &&
+        nextAccountKey.isNotEmpty &&
+        _pendingCommentDraftPostId != null) {
+      // Keep only the guest draft's first account transition. A later
+      // account-to-account change clears every private draft field.
+      _pendingCommentDraftAccountKey = nextAccountKey;
+      _pendingCommentDraftAt = DateTime.now();
+    } else {
+      _pendingCommentDraftPostId = null;
+      _pendingCommentDraft = null;
+      _pendingCommentDraftAt = null;
+      _pendingCommentDraftAccountKey = null;
+      _pendingCommentReplyToCommentId = null;
+      _pendingCommentReplyToAuthorName = null;
+    }
     final pendingDirectory = _directory.request != null &&
         !_directory.dispatched &&
         _directory.page == 1 &&
@@ -737,7 +769,21 @@ class CommunityHubProvider extends CommunitySession {
 
   // ---------- Composer draft state ----------
   CommunityPostDraft _draft = const CommunityPostDraft();
+  int _draftRevision = 0;
+  String _draftBody = '';
+
+  /// The words typed in a composer, kept while its page is away. Not notified:
+  /// the composer is the only reader.
+  String get draftBody => _draftBody;
+
+  set draftBody(String value) {
+    if (_draftBody == value) return;
+    _draftBody = value;
+    _draftRevision++;
+  }
+
   CommunityPostDraft get draft => _draft;
+  int get draftRevision => _draftRevision;
 
   int _composerOpenNonce = 0;
   int get composerOpenNonce => _composerOpenNonce;
@@ -745,7 +791,21 @@ class CommunityHubProvider extends CommunitySession {
   void resetDraft() {
     if (isDisposed) return;
     _draft = const CommunityPostDraft();
+    _draftBody = '';
+    _draftRevision++;
     notifyListeners();
+  }
+
+  /// Clears only the draft that was submitted at [revision].
+  bool resetDraftIfRevision(int revision) {
+    if (isDisposed || revision != _draftRevision) return false;
+    resetDraft();
+    return true;
+  }
+
+  void _replaceDraft(CommunityPostDraft next) {
+    _draft = next;
+    _draftRevision++;
   }
 
   void bindSubjectProvider(CommunitySubjectProvider? provider) {
@@ -758,19 +818,21 @@ class CommunityHubProvider extends CommunitySession {
     if (isDisposed) return;
     if (category.trim().isEmpty) return;
     if (_draft.category == category) return;
-    _draft = _draft.copyWith(category: category);
+    _replaceDraft(_draft.copyWith(category: category));
     notifyListeners();
   }
 
   void setDraftGroup(CommunityGroupSummary? group) {
     if (isDisposed) return;
-    _draft = _draft.copyWith(targetGroup: group, clearGroup: group == null);
+    _replaceDraft(
+        _draft.copyWith(targetGroup: group, clearGroup: group == null));
     notifyListeners();
   }
 
   void setDraftArtwork(CommunityArtworkReference? artwork) {
     if (isDisposed) return;
-    _draft = _draft.copyWith(artwork: artwork, clearArtwork: artwork == null);
+    _replaceDraft(
+        _draft.copyWith(artwork: artwork, clearArtwork: artwork == null));
     notifyListeners();
   }
 
@@ -780,7 +842,7 @@ class CommunityHubProvider extends CommunitySession {
     final nextId = id?.trim();
     if ((nextType == null || nextType.isEmpty) ||
         (nextId == null || nextId.isEmpty)) {
-      _draft = _draft.copyWith(clearSubject: true);
+      _replaceDraft(_draft.copyWith(clearSubject: true));
       notifyListeners();
       return;
     }
@@ -793,12 +855,12 @@ class CommunityHubProvider extends CommunitySession {
     } else {
       subjects[existingIndex] = ref;
     }
-    _draft = _draft.copyWith(
+    _replaceDraft(_draft.copyWith(
       subjectType: _draft.subjectType ?? nextType,
       subjectId: _draft.subjectId ?? nextId,
       subjects: subjects,
       clearSubject: false,
-    );
+    ));
     notifyListeners();
   }
 
@@ -806,23 +868,23 @@ class CommunityHubProvider extends CommunitySession {
     if (isDisposed) return;
     final subjects =
         _draft.subjects.where((subject) => subject.key != ref.key).toList();
-    _draft = _draft.copyWith(
+    _replaceDraft(_draft.copyWith(
       subjectType: subjects.isEmpty ? null : subjects.first.normalizedType,
       subjectId: subjects.isEmpty ? null : subjects.first.id,
       subjects: subjects,
       clearSubject: subjects.isEmpty,
-    );
+    ));
     notifyListeners();
   }
 
   void setDraftLocation(CommunityLocation? location, {String? label}) {
     if (isDisposed) return;
-    _draft = _draft.copyWith(
+    _replaceDraft(_draft.copyWith(
       location: location,
       clearLocation: location == null,
       locationLabel: label,
       clearLocationLabel: label == null,
-    );
+    ));
     notifyListeners();
   }
 
@@ -832,14 +894,14 @@ class CommunityHubProvider extends CommunitySession {
     if (normalized.isEmpty) return;
     if (_draft.tags.contains(normalized)) return;
     final updated = [..._draft.tags, normalized];
-    _draft = _draft.copyWith(tags: updated);
+    _replaceDraft(_draft.copyWith(tags: updated));
     notifyListeners();
   }
 
   void removeTag(String tag) {
     if (isDisposed) return;
     final updated = _draft.tags.where((t) => t != tag).toList();
-    _draft = _draft.copyWith(tags: updated);
+    _replaceDraft(_draft.copyWith(tags: updated));
     notifyListeners();
   }
 
@@ -849,14 +911,14 @@ class CommunityHubProvider extends CommunitySession {
     if (normalized.isEmpty) return;
     if (_draft.mentions.contains(normalized)) return;
     final updated = [..._draft.mentions, normalized];
-    _draft = _draft.copyWith(mentions: updated);
+    _replaceDraft(_draft.copyWith(mentions: updated));
     notifyListeners();
   }
 
   void removeMention(String handle) {
     if (isDisposed) return;
     final updated = _draft.mentions.where((m) => m != handle).toList();
-    _draft = _draft.copyWith(mentions: updated);
+    _replaceDraft(_draft.copyWith(mentions: updated));
     notifyListeners();
   }
 
@@ -892,34 +954,69 @@ class CommunityHubProvider extends CommunitySession {
   String? _pendingCommentDraftPostId;
   String? _pendingCommentDraft;
   DateTime? _pendingCommentDraftAt;
+  String? _pendingCommentDraftAccountKey;
+  String? _pendingCommentReplyToCommentId;
+  String? _pendingCommentReplyToAuthorName;
 
   /// Keeps a comment the guest typed on [postId] while they go through
   /// sign-in. A sign-in route can replace the feed the comment was typed in,
   /// so the text is held here until the post's composer picks it up.
-  void rememberCommentDraftForAuth(String postId, String text) {
+  void rememberCommentDraftForAuth(
+    String postId,
+    String text, {
+    String? replyToCommentId,
+    String? replyToAuthorName,
+  }) {
     if (isDisposed) return;
-    if (text.trim().isEmpty) return;
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
     _pendingCommentDraftPostId = postId;
-    _pendingCommentDraft = text;
+    _pendingCommentDraft =
+        trimmed.length > 2000 ? trimmed.substring(0, 2000) : trimmed;
     _pendingCommentDraftAt = DateTime.now();
+    _pendingCommentDraftAccountKey = AccountIdentity.accountKey;
+    _pendingCommentReplyToCommentId = replyToCommentId?.trim();
+    _pendingCommentReplyToAuthorName = replyToAuthorName?.trim();
   }
 
   /// Returns and clears the comment kept for [postId]. A draft for another
   /// post stays put; an abandoned one expires after [maxAge].
   String? takeCommentDraftForAuth(
     String postId, {
-    Duration maxAge = const Duration(minutes: 30),
+    Duration? maxAge,
+  }) {
+    return takeCommentDraftContextForAuth(postId, maxAge: maxAge)?.text;
+  }
+
+  CommunityCommentDraftForAuth? takeCommentDraftContextForAuth(
+    String postId, {
+    Duration? maxAge,
   }) {
     if (isDisposed) return null;
     if (_pendingCommentDraftPostId != postId) return null;
     final draft = _pendingCommentDraft;
     final at = _pendingCommentDraftAt;
+    final owner = _pendingCommentDraftAccountKey;
+    final replyId = _pendingCommentReplyToCommentId;
+    final replyName = _pendingCommentReplyToAuthorName;
+    if ((owner ?? '') != AccountIdentity.accountKey) return null;
     _pendingCommentDraftPostId = null;
     _pendingCommentDraft = null;
     _pendingCommentDraftAt = null;
+    _pendingCommentDraftAccountKey = null;
+    _pendingCommentReplyToCommentId = null;
+    _pendingCommentReplyToAuthorName = null;
     if (draft == null || at == null) return null;
-    if (DateTime.now().difference(at) >= maxAge) return null;
-    return draft;
+    final lifetime = maxAge ??
+        (owner == null || owner.isEmpty
+            ? const Duration(hours: 24)
+            : const Duration(days: 30));
+    if (DateTime.now().difference(at) >= lifetime) return null;
+    return CommunityCommentDraftForAuth(
+      text: draft,
+      replyToCommentId: replyId,
+      replyToAuthorName: replyName,
+    );
   }
 
   /// Request that a community composer opens (mobile sheet or desktop inline),
@@ -934,13 +1031,15 @@ class CommunityHubProvider extends CommunitySession {
     if (isDisposed) return;
     final nextCategory = presetCategory?.trim();
     if (nextCategory != null && nextCategory.isNotEmpty) {
-      _draft = _draft.copyWith(category: nextCategory);
+      _replaceDraft(_draft.copyWith(category: nextCategory));
     }
     if (presetGroup != null) {
-      _draft = _draft.copyWith(targetGroup: presetGroup, clearGroup: false);
+      _replaceDraft(
+          _draft.copyWith(targetGroup: presetGroup, clearGroup: false));
     }
     if (presetArtwork != null) {
-      _draft = _draft.copyWith(artwork: presetArtwork, clearArtwork: false);
+      _replaceDraft(
+          _draft.copyWith(artwork: presetArtwork, clearArtwork: false));
     }
     final nextSubjectType = subjectType?.trim();
     final nextSubjectId = subjectId?.trim();
@@ -948,14 +1047,14 @@ class CommunityHubProvider extends CommunitySession {
         nextSubjectType.isNotEmpty &&
         nextSubjectId != null &&
         nextSubjectId.isNotEmpty) {
-      _draft = _draft.copyWith(
+      _replaceDraft(_draft.copyWith(
         subjectType: nextSubjectType,
         subjectId: nextSubjectId,
         subjects: <CommunitySubjectRef>[
           CommunitySubjectRef(type: nextSubjectType, id: nextSubjectId),
         ],
         clearSubject: false,
-      );
+      ));
     }
 
     _composerOpenNonce++;

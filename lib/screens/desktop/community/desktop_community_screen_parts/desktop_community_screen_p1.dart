@@ -92,9 +92,16 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     final fence = CommunitySessionFence(
       context.read<CommunityHubProvider>(),
     );
+    final read = ++_followingRead;
     try {
-      final wallets = await UserService.getFollowingUsers();
-      if (!mounted || !fence.isCurrent) return;
+      // Null when the server did not answer: what is shown stays.
+      final wallets = await UserService.getKnownFollowingUsers();
+      if (wallets == null ||
+          !mounted ||
+          !fence.isCurrent ||
+          read != _followingRead) {
+        return;
+      }
       _applyState(() {
         _followingWallets = wallets
             .map(WalletUtils.canonical)
@@ -102,6 +109,16 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
             .toSet();
       });
     } catch (_) {}
+  }
+
+  /// A follow pressed as a guest went through after the sign-in. The list may
+  /// have been read before it: the button says so at once, and only a newer
+  /// reading replaces that.
+  void _applySettledFollow(String targetId) {
+    final wallet = WalletUtils.canonical(targetId);
+    if (!mounted || wallet.isEmpty) return;
+    _applyState(() => _followingWallets.add(wallet));
+    unawaited(_syncFollowingWallets());
   }
 
   Future<void> _toggleSuggestedFollow({
@@ -141,8 +158,6 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     final fence = CommunitySessionFence(
       context.read<CommunityHubProvider>(),
     );
-    final actorWalletAddress =
-        context.read<WalletProvider?>()?.currentWalletAddress ?? '';
     final actionKey = '${fence.session}:$wallet';
     if (_followRequestsInFlight.contains(actionKey)) return;
 
@@ -158,70 +173,76 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
       }
     });
 
-    // Optimistically persist local follow state so it survives reloads.
+    var keepPendingFollowBusy = false;
     try {
-      if (shouldFollow) {
-        await UserService.followUser(
-          wallet,
-          actorWalletAddress: actorWalletAddress,
-        );
-      } else {
-        await UserService.unfollowUser(
-          wallet,
-          actorWalletAddress: actorWalletAddress,
-        );
+      if (await ProfilePackageController.hasQueuedFollow(wallet)) {
+        if (!mounted || !fence.isCurrent) return;
+        keepPendingFollowBusy = true;
+        _applyState(() {
+          _pendingSuggestedFollowTargets[actionKey] = wallet;
+          if (wasFollowing) {
+            _followingWallets.add(wallet);
+          } else {
+            _followingWallets.remove(wallet);
+          }
+        });
+        // The queue may have been sent between its read and this entry.
+        scheduleMicrotask(_onSuggestedFollowOutboxChanged);
+        return;
       }
-      if (!fence.isCurrent) return;
-    } catch (_) {
-      if (!fence.isCurrent) return;
-    }
-
-    final backend = BackendApiService();
-    try {
-      if (shouldFollow) {
-        await backend.followUser(wallet);
-      } else {
-        await backend.unfollowUser(wallet);
-      }
+      final mutation = await ProfilePackageController.setWalletFollowState(
+        walletAddress: wallet,
+        shouldFollow: shouldFollow,
+        displayName: displayName,
+      );
       if (!mounted || !fence.isCurrent) return;
-      _applyState(() => _followRequestsInFlight.remove(actionKey));
-      _appRefreshProvider?.triggerCommunity();
-      _appRefreshProvider?.triggerProfile();
+      if (mutation.pending) {
+        keepPendingFollowBusy = true;
+        _applyState(() {
+          _pendingSuggestedFollowTargets[actionKey] = wallet;
+          if (wasFollowing) {
+            _followingWallets.add(wallet);
+          } else {
+            _followingWallets.remove(wallet);
+          }
+        });
+        scheduleMicrotask(_onSuggestedFollowOutboxChanged);
+        return;
+      }
+      _applyState(() {
+        _followRequestsInFlight.remove(actionKey);
+        if (mutation.isFollowing) {
+          _followingWallets.add(wallet);
+        } else {
+          _followingWallets.remove(wallet);
+        }
+      });
 
+      final confirmed = mutation.isFollowing == shouldFollow;
+      if (confirmed) {
+        _appRefreshProvider?.triggerCommunity();
+        _appRefreshProvider?.triggerProfile();
+      }
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(
           content: Text(
-            shouldFollow
-                ? l10n.userProfileNowFollowingToast(displayName)
-                : l10n.userProfileUnfollowedToast(displayName),
+            confirmed
+                ? (shouldFollow
+                    ? l10n.userProfileNowFollowingToast(displayName)
+                    : l10n.userProfileUnfollowedToast(displayName))
+                : l10n.userProfileFollowUpdateFailedToast,
           ),
-          duration: const Duration(seconds: 2),
+          duration: Duration(seconds: confirmed ? 2 : 3),
         ),
       );
     } catch (_) {
-      if (!fence.isCurrent) return;
-      // Roll back optimistic state on failure.
-      try {
-        if (shouldFollow) {
-          await UserService.unfollowUser(
-            wallet,
-            actorWalletAddress: actorWalletAddress,
-          );
-        } else {
-          await UserService.followUser(
-            wallet,
-            actorWalletAddress: actorWalletAddress,
-          );
-        }
-      } catch (_) {}
-
       if (!mounted || !fence.isCurrent) return;
       _applyState(() {
         _followRequestsInFlight.remove(actionKey);
-        if (shouldFollow) {
-          _followingWallets.remove(wallet);
-        } else {
+        if (wasFollowing) {
           _followingWallets.add(wallet);
+        } else {
+          _followingWallets.remove(wallet);
         }
       });
 
@@ -232,10 +253,50 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
         ),
       );
     } finally {
-      if (mounted && fence.isCurrent) {
+      if (!keepPendingFollowBusy && mounted && fence.isCurrent) {
         _applyState(() => _followRequestsInFlight.remove(actionKey));
       }
     }
+  }
+
+  void _onSuggestedFollowOutboxChanged() {
+    if (!mounted || _pendingSuggestedFollowTargets.isEmpty) return;
+    final pending = Map<String, String>.of(_pendingSuggestedFollowTargets);
+    for (final entry in pending.entries) {
+      unawaited(
+        _reconcilePendingSuggestedFollow(entry.key, entry.value),
+      );
+    }
+  }
+
+  Future<void> _reconcilePendingSuggestedFollow(
+    String actionKey,
+    String wallet,
+  ) async {
+    final fence = CommunitySessionFence(context.read<CommunityHubProvider>());
+    try {
+      if (await ProfilePackageController.hasQueuedFollow(wallet)) return;
+      if (!mounted ||
+          !fence.isCurrent ||
+          _pendingSuggestedFollowTargets[actionKey] != wallet) {
+        return;
+      }
+      final confirmed =
+          await ProfilePackageController.fetchWalletFollowState(wallet);
+      if (!mounted ||
+          !fence.isCurrent ||
+          _pendingSuggestedFollowTargets[actionKey] != wallet) {
+        return;
+      }
+      _applyState(() {
+        _pendingSuggestedFollowTargets.remove(actionKey);
+        _followRequestsInFlight.remove(actionKey);
+        // An unreadable answer changes nothing shown, but the button works
+        // again: a repeated follow is one follow on the server.
+        if (confirmed == true) _followingWallets.add(wallet);
+        if (confirmed == false) _followingWallets.remove(wallet);
+      });
+    } catch (_) {}
   }
 
   Future<void> _loadFeed() async {
@@ -376,25 +437,57 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     return _loadTimeline(_discover, _discoverSortMode);
   }
 
-  Future<void> _loadTimeline(CommunityTimeline list, String sort) {
+  Future<void> _loadTimeline(
+    CommunityTimeline list,
+    String sort, {
+    bool loadMore = false,
+  }) {
     if (!list.loaded &&
         list.following &&
         context.read<HomeFollowingProvider?>()?.isFollowingEnabled == false) {
       return Future<void>.value();
     }
-    return list.read(context.read<CommunityInteractionsProvider>(),
-        sort: sort,
-        mounted: () => mounted,
-        changed: () => _applyState(() {}),
-        prime: _primeSubjectPreviews,
-        fetch: _arOnly.contains(list.following ? 'following' : 'discover')
-            ? (_) => _backendApi.getCommunityPosts(
-                limit: math.max(24, list.posts.length),
-                followingOnly: list.following,
-                surface: list.following ? 'following' : 'discover',
-                arOnly: true,
-                sort: sort)
-            : null);
+    final fetch = _arOnly.contains(list.following ? 'following' : 'discover')
+        ? ({
+            required int page,
+            required int limit,
+            required void Function(int rawPageCount) onRawPageCount,
+          }) =>
+            _backendApi.getCommunityPosts(
+              page: page,
+              limit: limit,
+              followingOnly: list.following,
+              surface: list.following ? 'following' : 'discover',
+              arOnly: true,
+              sort: sort,
+              onRawPageCount: onRawPageCount,
+            )
+        : null;
+    final owner = context.read<CommunityInteractionsProvider>();
+    final args = (
+      sort: sort,
+      mounted: () => mounted,
+      changed: () => _applyState(() {}),
+      prime: _primeSubjectPreviews,
+      fetch: fetch,
+    );
+    return loadMore
+        ? list.loadMore(
+            owner,
+            sort: args.sort,
+            mounted: args.mounted,
+            changed: args.changed,
+            prime: args.prime,
+            fetch: args.fetch,
+          )
+        : list.read(
+            owner,
+            sort: args.sort,
+            mounted: args.mounted,
+            changed: args.changed,
+            prime: args.prime,
+            fetch: args.fetch,
+          );
   }
 
   Future<void> _loadSidebarData() async {
@@ -585,12 +678,6 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
                 initialAction: route.initialAction,
               );
         break;
-      case _PaneViewType.conversation:
-        final conversation = route.conversation;
-        child = conversation == null
-            ? const SizedBox.shrink()
-            : _buildConversationPane(conversation, themeProvider);
-        break;
     }
     return KeyedSubtree(
       key: ValueKey(route.viewKey),
@@ -601,24 +688,8 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
   void _popPane() {
     if (_paneStack.isEmpty) return;
     _applyState(() {
-      final removed = _paneStack.removeLast();
-      if (removed.type == _PaneViewType.conversation) {
-        _activeConversationId = null;
-      }
+      _paneStack.removeLast();
     });
-  }
-
-  Color _paneBackdropColor(ThemeProvider themeProvider) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-    final tintedSurface = Color.lerp(
-          scheme.surface,
-          themeProvider.accentColor,
-          isDark ? 0.05 : 0.025,
-        ) ??
-        scheme.surface;
-    return tintedSurface.withValues(alpha: isDark ? 0.96 : 0.92);
   }
 
   Widget _buildTagFeedPane(String tag, ThemeProvider theme) {
@@ -637,8 +708,10 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(children: [
-              _feedIcon(KubusGlyph.back, l.desktopCommunityBackToFeedTooltip,
-                  _popPane),
+              // Inside the shell the rail has the one Back (R65).
+              if (!KubusIslandScope.railHasBackOf(context))
+                _feedIcon(KubusGlyph.back, l.desktopCommunityBackToFeedTooltip,
+                    _popPane),
               Expanded(child: Text('#$tag', style: type.subheading)),
               if (count is num && count > 0)
                 Flexible(
@@ -650,8 +723,7 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
             if (list.loading)
               _feedLoading(l.desktopCommunityTagFeedLoadingPostsLabel(tag))
             else if (list.error != null)
-              _feedNotice(l.userProfilePostsLoadFailedDescription,
-                  l.commonRetry, refresh)
+              _feedNotice(l.commonDidNotLoad, l.commonRetry, refresh)
             else if (posts.isEmpty)
               _feedNotice(l.desktopCommunityTagFeedNoPostsFoundError(tag),
                   l.commonRefresh, refresh),
@@ -687,30 +759,12 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
   }) {
     return Container(
       key: ValueKey('post-pane-${post.id}'),
-      color: _paneBackdropColor(themeProvider),
+      // It covers the feed below on the page's own ground.
+      color: KubusFamilyColors.of(context).ground,
       child: PostDetailScreen(
         post: post,
         initialAction: initialAction,
         onClose: _popPane,
-      ),
-    );
-  }
-
-  Widget _buildConversationPane(
-    Conversation conversation,
-    ThemeProvider themeProvider,
-  ) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-
-    // Full-height, full-width conversation panel
-    return Container(
-      key: ValueKey('conversation-pane-${conversation.id}'),
-      color: scheme.surface,
-      child: ConversationScreen(
-        conversation: conversation,
-        onClose: _popPane,
-        presentation: ConversationPresentation.embedded,
       ),
     );
   }
@@ -726,7 +780,6 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
             (route.tag?.toLowerCase() == tagKey),
       );
       _paneStack.add(_PaneRoute.tag(sanitized));
-      _activeConversationId = null;
     });
     await _loadTagFeed(sanitized);
   }
@@ -770,25 +823,29 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
         mounted: current,
         changed: () => _applyState(() {}),
         prime: _primeSubjectPreviews,
-        fetch: (quiet) async {
+        fetch: ({
+          required int page,
+          required int limit,
+          required void Function(int rawPageCount) onRawPageCount,
+        }) async {
           try {
             final rows = await _backendApi.getCommunityPosts(
-                page: 1,
-                limit: 50,
+                page: page,
+                limit: limit,
                 tag: sanitized,
                 sort: list.sortMode,
                 followingOnly: list.following,
-                arOnly: list.arOnly);
+                arOnly: list.arOnly,
+                onRawPageCount: onRawPageCount);
             // A local tag match cannot prove a follow relationship or AR.
-            if (quiet ||
-                rows.isNotEmpty ||
+            if (rows.isNotEmpty ||
                 !current() ||
                 list.following ||
                 list.arOnly) {
               return rows;
             }
           } catch (_) {
-            if (quiet || !current() || list.following || list.arOnly) rethrow;
+            if (!current() || list.following || list.arOnly) rethrow;
             final local = _filterLocalPostsByTag(sanitized);
             if (local.isEmpty) rethrow;
             return local;

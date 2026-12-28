@@ -109,4 +109,46 @@ void main() {
     expect(provider.getAchievementProgress('first_post')?.isCompleted, isTrue);
     expect(provider.totalKub8Earned, 5);
   });
+
+  test('starting the task list again keeps the badges the server gave',
+      () async {
+    BackendApiService().setAuthTokenForTesting('token');
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (!request.url.path.endsWith('/api/achievements/me')) {
+        return http.Response('{}', 404);
+      }
+      return http.Response(
+        jsonEncode({
+          'success': true,
+          'definitions': [
+            {
+              // Not in the app's own list.
+              'code': 'good_eye',
+              'title': 'Good eye',
+              'category': 'discovery',
+              'rarity': 'common',
+              'requiredCount': 5,
+            },
+          ],
+          'progress': <Object>[],
+          'unlocked': [
+            {'code': 'good_eye', 'unlockedAt': '2026-05-25T00:00:00.000Z'},
+          ],
+        }),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }));
+
+    final provider = TaskProvider();
+    addTearDown(provider.dispose);
+    await provider.refreshAchievementsForCurrentUser();
+    // The map does this when it opens.
+    provider.initializeProgress();
+
+    final badge = provider.getAchievementProgress('good_eye');
+    expect(badge?.isCompleted, isTrue);
+    expect(badge?.currentProgress, 5);
+    expect(badge?.completedDate, DateTime.utc(2026, 5, 25));
+  });
 }

@@ -84,6 +84,10 @@ Future<void> _pumpCreator(
   required CollectionsProvider collections,
   required Web3Provider web3,
 }) async {
+  // Desktop width: the phone's island reads providers this test leaves out.
+  tester.view.physicalSize = const Size(1440, 900);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MultiProvider(
       providers: [
@@ -100,6 +104,9 @@ Future<void> _pumpCreator(
     ),
   );
 }
+
+/// The checks drawn on chosen works.
+Finder _chosen() => find.byKey(const ValueKey<bool>(true));
 
 Future<void> _pumpFrames(WidgetTester tester, [int count = 4]) async {
   for (var i = 0; i < count; i++) {
@@ -147,22 +154,18 @@ void main() {
     final localizations = AppLocalizations.of(
       tester.element(find.byType(CollectionCreator)),
     )!;
-    final loadButton =
-        find.text(localizations.collectionCreatorLoadArtworkLibraryLabel);
-    await tester.ensureVisible(loadButton);
-    await tester.pump();
-    await tester.tap(loadButton);
+    // The library opens with the page (no button asks for it any more).
     await _pumpFrames(tester);
     expect(find.text('Private A library item'), findsOneWidget);
     expect(api.calls, contains((mine: true, authorProfileId: null)));
     expect(api.calls, contains((mine: false, authorProfileId: _profileA)));
 
-    final checkbox = find.byType(Checkbox).first;
-    await tester.ensureVisible(checkbox);
+    final tile = find.text('Private A library item');
+    await tester.ensureVisible(tile);
     await tester.pump();
-    await tester.tap(checkbox);
+    await tester.tap(tile);
     await _pumpFrames(tester);
-    expect(tester.widget<Checkbox>(find.byType(Checkbox).first).value, isTrue);
+    expect(_chosen(), findsOneWidget);
 
     // Refreshing the token/profile with the same canonical identity keeps the
     // current selection; account identity changes are the reset boundary.
@@ -172,8 +175,10 @@ void main() {
     );
     await _pumpFrames(tester);
     expect(find.text('Private A library item'), findsWidgets);
-    expect(tester.widget<Checkbox>(find.byType(Checkbox).first).value, isTrue);
+    expect(_chosen(), findsOneWidget);
 
+    // B has no works of its own; B's library loads by itself too.
+    api.returnOwnArtwork = false;
     AccountSessionFixture.start(accountId: _accountB);
     profileProvider.setCurrentUser(
       _profile(accountId: _accountB, profileId: _profileB),
@@ -182,9 +187,9 @@ void main() {
     await _pumpFrames(tester);
 
     expect(find.text('Private A library item'), findsNothing);
-    expect(find.byType(Checkbox), findsNothing);
-    expect(api.calls, hasLength(2));
-    expect(localizations.commonRetry, isNotEmpty);
+    expect(_chosen(), findsNothing);
+    expect(find.text(localizations.collectionWorksChosen(0)), findsOneWidget);
+    expect(api.calls, hasLength(4));
   });
 
   testWidgets('late A library response cannot restore A content after switch',
@@ -211,17 +216,13 @@ void main() {
       web3: web3Provider,
     );
 
-    final localizations = AppLocalizations.of(
-      tester.element(find.byType(CollectionCreator)),
-    )!;
-    final loadButton =
-        find.text(localizations.collectionCreatorLoadArtworkLibraryLabel);
-    await tester.ensureVisible(loadButton);
-    await tester.pump();
-    await tester.tap(loadButton);
     await tester.pump();
     expect(api.calls, contains((mine: true, authorProfileId: null)));
 
+    // Only A's read is held back.
+    final held = api.delayedMine!;
+    api.delayedMine = null;
+    api.returnOwnArtwork = false;
     AccountSessionFixture.start(accountId: _accountB);
     profileProvider.setCurrentUser(
       _profile(accountId: _accountB, profileId: _profileB),
@@ -229,7 +230,7 @@ void main() {
     AccountIdentity.notifyListenersChanged();
     await _pumpFrames(tester);
 
-    api.delayedMine!.complete([_artwork('Late private A item')]);
+    held.complete([_artwork('Late private A item')]);
     await _pumpFrames(tester);
 
     expect(find.text('Late private A item'), findsNothing);

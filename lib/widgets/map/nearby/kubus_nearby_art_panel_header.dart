@@ -15,6 +15,8 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
     required this.titleKey,
     required this.measurementKey,
     required this.artworkCount,
+    this.countKnown = true,
+    this.showTools = true,
     required this.discoveryProgress,
     required this.viewportScope,
     required this.radiusKm,
@@ -32,6 +34,14 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
   final Key? titleKey;
   final Key? measurementKey;
   final int artworkCount;
+
+  /// Whether [artworkCount] may be said yet.
+  final bool countKnown;
+
+  /// Off with no location and after a failed read without rows: there is
+  /// nothing to order or narrow, and the sentence of the state below stands
+  /// under the word.
+  final bool showTools;
   final double? discoveryProgress;
   final bool viewportScope;
   final double radiusKm;
@@ -58,8 +68,8 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
     final label = discoveryProgress == null
         ? summary
         : l10n.mapNearProgress(summary, (discoveryProgress! * 100).round());
-    final count =
-        Text(label, style: t.smallStrong.copyWith(color: c.secondary));
+    final count = Text(countKnown ? label : '',
+        style: t.smallStrong.copyWith(color: c.secondary));
     final order = sort == KubusNearbyArtSort.nearest
         ? l10n.mapSortNearest
         : sort.label(l10n);
@@ -111,13 +121,25 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
                         const KubusIcon(KubusGlyph.chevron, size: 14)
                       ]))),
         ]);
+    final narrow = MediaQuery.sizeOf(context).width < 390;
+    final large = MediaQuery.textScalerOf(context).scale(17) > 22;
     final word = KubusSquareTitle(
         title: l10n.mapNearTitle,
         // The desktop header has 205 px between the title and tool origins.
         // Let the square font step down for longer translated headings.
-        maxWidth: mobile ? null : 218,
+        maxWidth: !mobile
+            ? 218
+            // Without the tools the word steps down on a narrow phone and with
+            // large text, and once more with both, so that the actions stay
+            // inside the half-open sheet.
+            : showTools || !narrow && !large
+                ? null
+                : narrow && large
+                    ? 160
+                    : 190,
         square: mobile ? 8 : 10,
-        contentGap: 0);
+        // With nothing between them the sentence is the next thing.
+        contentGap: showTools ? 0 : KubusSpace.s34);
     final title = KeyedSubtree(
         key: titleKey,
         child: onExpand == null
@@ -132,6 +154,7 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 21),
         child: LayoutBuilder(builder: (context, box) {
           if (!mobile &&
+              showTools &&
               box.maxWidth >= 280 &&
               MediaQuery.textScalerOf(context).scale(17) <= 17 &&
               radiusKm < 10 &&
@@ -155,6 +178,7 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
           }
           if (box.maxWidth >= 340 &&
               mobile &&
+              showTools &&
               !l10n.localeName.startsWith('sl') &&
               !viewportScope &&
               radiusKm < 10 &&
@@ -169,17 +193,21 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
                 ]));
           }
           return Padding(
-              padding: const EdgeInsets.only(top: 13, bottom: 21),
+              padding: EdgeInsets.only(
+                  // The sheet's handle is room enough above a lone word.
+                  top: mobile && !showTools ? 0 : 13,
+                  bottom: showTools ? 21 : 0),
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(children: [
-                      Expanded(child: count),
-                      if (onClose != null)
-                        MapSquare(l10n.commonClose, KubusGlyph.close, onClose)
-                    ]),
+                    if (showTools || onClose != null)
+                      Row(children: [
+                        Expanded(child: count),
+                        if (onClose != null)
+                          MapSquare(l10n.commonClose, KubusGlyph.close, onClose)
+                      ]),
                     title,
-                    tools
+                    if (showTools) tools
                   ]));
         }));
   }

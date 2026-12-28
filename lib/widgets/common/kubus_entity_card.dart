@@ -77,6 +77,7 @@ class KubusEntityCard extends StatefulWidget {
     this.fallbackGlyph,
     this.imageUrl,
     this.mediaChild,
+    this.mediaFallback,
     this.subtitle,
     this.subtitleWidget,
     this.meta,
@@ -125,6 +126,10 @@ class KubusEntityCard extends StatefulWidget {
   /// Optional in-memory or otherwise surface-owned media. When supplied, the
   /// shared URL cache is not asked to load [imageUrl].
   final Widget? mediaChild;
+
+  /// Optional family picture used while [imageUrl] loads or when it fails.
+  /// When omitted, the shared entity-role field remains the default.
+  final Widget? mediaFallback;
 
   /// Creator, institution, authorship or category context. Secondary.
   final String? subtitle;
@@ -463,8 +468,10 @@ class _KubusEntityCardState extends State<KubusEntityCard> {
                 cacheVersion: widget.cacheVersion,
                 semanticLabel: widget.imageSemanticLabel,
                 excludeFromSemantics: widget.imageSemanticLabel == null,
-                placeholderBuilder: (context) => _buildField(context, roles),
-                errorBuilder: (context, _, __) => _buildField(context, roles),
+                placeholderBuilder: (context) =>
+                    widget.mediaFallback ?? _buildField(context, roles),
+                errorBuilder: (context, _, __) =>
+                    widget.mediaFallback ?? _buildField(context, roles),
               )
             : _buildField(context, roles));
 

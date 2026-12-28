@@ -10,7 +10,7 @@ import 'package:art_kubus/screens/desktop/desktop_settings_screen.dart';
 import 'package:art_kubus/screens/home_screen.dart';
 import 'package:art_kubus/screens/season0/season0_screen.dart';
 import 'package:art_kubus/screens/settings_screen.dart';
-import 'package:art_kubus/screens/web3/artist/artist_studio_create_screen.dart';
+import 'package:art_kubus/screens/web3/artist/artist_studio.dart';
 import 'package:art_kubus/screens/web3/wallet/connectwallet_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/wallet_home.dart';
 import 'package:art_kubus/services/share/share_types.dart';
@@ -32,6 +32,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../support/product_surface_harness.dart';
 import '../support/product_v5_qa_fixtures.dart';
 import '../support/qa_font_loader.dart';
+import '../support/qa_platform_provider.dart';
 
 /// Tile-system visual matrix (0.8.0 visual hardening): every destination
 /// surface that moved onto the shared action tile, plus the hover evidence.
@@ -370,20 +371,20 @@ void main() {
     );
   });
 
-  // -------------------------------------------------------- studio create tab
-  scene('studio-create-390', (tester) async {
+  // -------------------------------------------------------------- studio
+  scene('studio-390', (tester) async {
     await surface(
       tester,
-      'studio-create-390-light-en',
-      () => const Scaffold(body: ArtistStudioCreateScreen()),
+      'studio-390-light-en',
+      () => const ArtistStudio(),
       signedIn: artist,
     );
   });
-  scene('studio-create-320-dark-sl', (tester) async {
+  scene('studio-320-dark-sl', (tester) async {
     await surface(
       tester,
-      'studio-create-320-dark-sl',
-      () => const Scaffold(body: ArtistStudioCreateScreen()),
+      'studio-320-dark-sl',
+      () => const ArtistStudio(),
       size: const Size(320, 900),
       brightness: Brightness.dark,
       locale: const Locale('sl'),
@@ -512,7 +513,7 @@ void main() {
 const Size _mobile = Size(390, 844);
 
 SingleChildWidget _platform() => ChangeNotifierProvider<PlatformProvider>.value(
-      value: PlatformProvider(),
+      value: qaPlatformProvider(),
     );
 
 class _HoverTarget {

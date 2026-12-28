@@ -1,6 +1,5 @@
 // NOTE: use_build_context_synchronously lint handled per-instance; avoid file-level ignore
 
-import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 // NOTE: use_build_context_synchronously lint handled per-instance; avoid file-level ignore
 import 'dart:async';
@@ -9,21 +8,27 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart'
+    show KubusFamilyColors, KubusFamilyType, KubusSpace;
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import '../../widgets/community/community_post_media_carousel.dart';
 import '../../widgets/community/community_post_token_chip.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../utils/wallet_utils.dart';
 import '../../utils/community_search_results.dart';
-import '../../utils/search_suggestions.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/home/home_following_section.dart';
+import '../../widgets/home/home_parts.dart' show HomeMessage;
 import '../../widgets/identity/kubus_identity_avatar.dart';
-import '../../widgets/common/keyboard_inset_padding.dart';
+import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_family_brand.dart';
+import '../../widgets/community/community_inline_comments.dart';
 import '../../widgets/common/kubus_flat_link.dart';
 import '../../widgets/common/kubus_flat_tap.dart';
+import '../../widgets/common/kubus_cached_image.dart';
 import '../../widgets/empty_state_card.dart';
+import '../../widgets/achievement/badge_unlock.dart';
 import '../../widgets/forms/kubus_form.dart'
     show KubusFlatFieldNode, kubusFlatFieldDecoration, kubusFlatFieldTextStyle;
 import '../../widgets/profile_identity_summary.dart';
@@ -33,6 +38,7 @@ import '../../services/pending_action_executor.dart';
 import '../../widgets/community/community_post_card.dart';
 import '../../widgets/community/community_post_options_sheet.dart';
 import '../../widgets/community/community_search_institution_tile.dart';
+import '../../widgets/community/community_search_row.dart';
 import '../../widgets/community/community_subject_picker.dart';
 import 'package:provider/provider.dart';
 import '../../providers/app_mode_provider.dart';
@@ -51,6 +57,7 @@ import '../../providers/home_following_provider.dart';
 import '../../providers/task_provider.dart';
 import '../../models/community_group.dart';
 import '../../services/backend_api_service.dart';
+import '../../services/stored_wallet_address.dart';
 import '../../services/community_post_save_controller.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../services/profile_package_mutation_tracker.dart';
@@ -62,6 +69,7 @@ import '../../providers/community_session.dart';
 import '../../utils/map_navigation.dart';
 import 'post_detail_screen.dart';
 import 'group_feed_screen.dart';
+import '../desktop/desktop_shell_scope.dart';
 import '../web3/achievements/achievements_page.dart';
 import '../../community/community_interactions.dart';
 import '../../community/community_post_media.dart';
@@ -86,13 +94,14 @@ import '../../utils/home/home_quick_action_models.dart';
 import '../../utils/institution_navigation.dart';
 import '../../widgets/community/community_composer_controls.dart';
 import '../../widgets/community/community_composer_layout.dart';
-import '../../widgets/community/community_expandable_fab.dart';
 import '../../widgets/community/community_group_card.dart';
 import 'community_group_creation.dart';
 import '../../widgets/community/community_group_picker_content.dart';
 import '../../widgets/community/community_group_sections.dart';
 import '../../widgets/community/community_likes_sheet.dart';
+import '../../widgets/community/community_repost_flow.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_distance_format.dart';
 import '../../utils/community_subject_navigation.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/profile_identity_navigation.dart';
@@ -112,8 +121,16 @@ import '../../widgets/search/kubus_search_controller.dart';
 import '../../widgets/search/kubus_search_result.dart';
 import '../../widgets/search/kubus_general_search.dart' as kubus_search;
 import '../home_updates_screen.dart';
-import '../../widgets/common/kubus_focus_ring.dart';
 import '../../widgets/common/kubus_reading_order.dart';
+import '../../widgets/common/kubus_account_watch.dart';
+import '../../widgets/common/kubus_problem_line.dart';
+import '../../widgets/common/kubus_send_hold.dart';
+import '../../widgets/common/kubus_title_ramp.dart' show KubusSlant;
+import '../../widgets/navigation/kubus_page.dart';
+import '../../widgets/navigation/kubus_place.dart';
+import '../../widgets/creator/flat/creator_fields.dart';
+import '../../widgets/common/kubus_sheet.dart';
+import '../../widgets/common/kubus_stock_icon.dart';
 
 part 'community_screen_parts/community_screen_p1.dart';
 part 'community_screen_parts/community_screen_p2.dart';
@@ -122,6 +139,103 @@ part 'community_screen_parts/community_screen_p4.dart';
 part 'community_screen_parts/community_screen_p5.dart';
 
 enum CommunityFeedType { following, discover }
+
+typedef _CommunityPostComposerBuilder = Widget Function(
+  BuildContext context,
+  _CommunityPostComposerDraft draft,
+  StateSetter setPageState,
+);
+
+/// A page-owned snapshot and its editor resources live for the open composer
+/// route, independent of which shell frame presents that route.
+class _CommunityPostComposerDraft {
+  _CommunityPostComposerDraft({
+    required String initialBody,
+    required CommunityPostDraft initialDetails,
+  })  : details = initialDetails.copyWith(),
+        bodyController = TextEditingController(text: initialBody),
+        tagController = TextEditingController(),
+        mentionController = TextEditingController(),
+        media = CommunityComposerMediaController(
+          maxItems: communityComposerMaxMediaItems(),
+        );
+
+  CommunityPostDraft details;
+  final TextEditingController bodyController;
+  final TextEditingController tagController;
+  final TextEditingController mentionController;
+  final CommunityComposerMediaController media;
+  bool isPosting = false;
+  bool isSubmitting = false;
+  String? failureMessage;
+
+  /// Empties the page at once when its account's session ends. The page itself
+  /// closes when the next profile is known, which can take a while.
+  void clearForAccountChange() {
+    details = CommunityPostDraft();
+    bodyController.clear();
+    tagController.clear();
+    mentionController.clear();
+    media.clear(accountChanged: true);
+    isPosting = false;
+    isSubmitting = false;
+    failureMessage = null;
+  }
+
+  void dispose() {
+    bodyController.dispose();
+    tagController.dispose();
+    mentionController.dispose();
+    media.dispose();
+  }
+}
+
+class _CommunityPostComposerPage extends StatefulWidget {
+  const _CommunityPostComposerPage({
+    super.key,
+    required this.initialBody,
+    required this.initialDetails,
+    required this.builder,
+  });
+
+  final String initialBody;
+  final CommunityPostDraft initialDetails;
+  final _CommunityPostComposerBuilder builder;
+
+  @override
+  State<_CommunityPostComposerPage> createState() =>
+      _CommunityPostComposerPageState();
+}
+
+class _CommunityPostComposerPageState
+    extends State<_CommunityPostComposerPage> {
+  late final _CommunityPostComposerDraft _draft = _CommunityPostComposerDraft(
+    initialBody: widget.initialBody,
+    initialDetails: widget.initialDetails,
+  );
+  late final VoidCallback _stopAccountReset;
+
+  @override
+  void initState() {
+    super.initState();
+    _stopAccountReset =
+        context.read<CommunityHubProvider>().listenForAccountReset(() {
+      _draft.clearForAccountChange();
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _stopAccountReset();
+    _draft.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(context, _draft, setState);
+}
 
 class CommunityScreen extends StatefulWidget {
   const CommunityScreen({super.key});
@@ -139,19 +253,7 @@ class _CommunityScreenState extends State<CommunityScreen>
   // Extension method tear-offs create fresh closures. Retain the registered
   // callbacks so dispose removes the same listeners from the shared socket.
   late final NotificationCallback _postListener = _handleIncomingPost;
-  late final NotificationCallback _notificationListener =
-      _onSocketNotificationForCommunity;
-
-  late AnimationController _animationController;
-  late Animation<double> _fadeAnimation;
-  late Animation<Offset> _slideAnimation;
-  late AnimationController _bellController;
-  late Animation<double> _bellScale;
-  late AnimationController _messagePulseController;
-  late Animation<double> _messageScale;
-  int _messageUnreadCount = 0;
   int _bellUnreadCount = 0;
-  bool _animationsInitialized = false;
   int _lastHandledComposerOpenNonce = 0;
 
   late TabController _tabController;
@@ -215,7 +317,6 @@ class _CommunityScreenState extends State<CommunityScreen>
   final Map<String, TextEditingController> _inlineCommentControllers =
       <String, TextEditingController>{};
   final Map<String, String?> _inlineReplyToCommentIds = <String, String?>{};
-  bool get _isLoading => _timeline.loading;
   CommunityFeedType _activeFeed = CommunityFeedType.following;
   // Change detection snapshot only; the live answer always comes from
   // ProfileProvider.isSignedIn.
@@ -239,16 +340,6 @@ class _CommunityScreenState extends State<CommunityScreen>
   // Keep ids of posts we just created locally to suppress duplicate socket echoes
   final Set<String> _recentlyCreatedPostIds = <String>{};
 
-  // New post state
-  final TextEditingController _newPostController = TextEditingController();
-  TextEditingController? _composerTagController;
-  TextEditingController? _composerMentionController;
-  bool _isPostingNew = false;
-  bool _composerSubmitting = false;
-  final CommunityComposerMediaController _composerMedia =
-      CommunityComposerMediaController(
-    maxItems: communityComposerMaxMediaItems(),
-  );
   AppRefreshProvider? _appRefreshProvider;
   int _lastCommunityRefreshVersion = 0;
   int _lastGlobalRefreshVersion = 0;
@@ -283,12 +374,6 @@ class _CommunityScreenState extends State<CommunityScreen>
       _recentlyCreatedPostIds.clear();
       _groupSearchDebounce?.cancel();
       _groupSearchController.clear();
-      _newPostController.clear();
-      _isPostingNew = false;
-      _composerSubmitting = false;
-      _composerTagController?.clear();
-      _composerMentionController?.clear();
-      _composerMedia.clear(accountChanged: true);
       _groupActionsInFlight.clear();
       _deleteDialogOpenPostIds.clear();
       _deleteInFlightPostIds.clear();
@@ -459,55 +544,6 @@ class _CommunityScreenState extends State<CommunityScreen>
       _selectFeedForProfile(isSignedIn);
     }
     _likeSettlements.attach(readPendingActionsOrNull(context));
-    if (!_animationsInitialized) {
-      _animationsInitialized = true;
-      final animationTheme = context.animationTheme;
-
-      _animationController = AnimationController(
-        duration: animationTheme.long,
-        vsync: this,
-      );
-
-      _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-        CurvedAnimation(
-          parent: _animationController,
-          curve: animationTheme.fadeCurve,
-        ),
-      );
-
-      _slideAnimation =
-          Tween<Offset>(begin: const Offset(0, 0.3), end: Offset.zero).animate(
-        CurvedAnimation(
-          parent: _animationController,
-          curve: animationTheme.defaultCurve,
-        ),
-      );
-
-      _bellController = AnimationController(
-        duration: animationTheme.short,
-        vsync: this,
-      );
-
-      _bellScale = Tween<double>(begin: 1.0, end: 1.18).animate(
-        CurvedAnimation(
-          parent: _bellController,
-          curve: animationTheme.emphasisCurve,
-        ),
-      );
-
-      _messagePulseController = AnimationController(
-        duration: animationTheme.short,
-        vsync: this,
-      );
-      _messageScale = Tween<double>(begin: 1.0, end: 1.12).animate(
-        CurvedAnimation(
-          parent: _messagePulseController,
-          curve: animationTheme.defaultCurve,
-        ),
-      );
-
-      _animationController.forward();
-    }
   }
 
   DateTime? _lastConfigChange;
@@ -529,21 +565,12 @@ class _CommunityScreenState extends State<CommunityScreen>
       // Provider may not be available during dispose
     }
 
-    _animationController.dispose();
-    _composerMedia.dispose();
-    try {
-      SocketService().removeNotificationListener(
-        _notificationListener,
-      );
-    } catch (_) {}
     try {
       Provider.of<NotificationProvider>(
         context,
         listen: false,
       ).removeListener(_onNotificationProviderChange);
     } catch (_) {}
-    _bellController.dispose();
-    _messagePulseController.dispose();
     try {
       _appRefreshProvider?.removeListener(_onAppRefreshTriggered);
     } catch (_) {}
@@ -560,8 +587,6 @@ class _CommunityScreenState extends State<CommunityScreen>
     _communitySearchController
       ..removeListener(_handleCommunitySearchControllerChanged)
       ..dispose();
-    _composerTagController?.dispose();
-    _composerMentionController?.dispose();
     for (final controller in _inlineCommentControllers.values) {
       controller.dispose();
     }
@@ -592,64 +617,51 @@ class _CommunityScreenState extends State<CommunityScreen>
             policy: OrderedTraversalPolicy(),
             child: Stack(
               children: [
-                AnimatedBuilder(
-                  animation: _animationController,
-                  builder: (context, child) {
-                    return FadeTransition(
-                      opacity: _fadeAnimation,
-                      child: SlideTransition(
-                        position: _slideAnimation,
-                        // The Feed is a phone column: on a tablet-width screen
-                        // (up to the desktop breakpoint) it keeps a readable
-                        // width in the middle instead of stretching its media.
-                        // The scroll views keep the full width (see
-                        // [_feedColumnExtraInset]); only their content is inset.
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            _feedColumnExtraInset = math.max(
-                              0.0,
-                              (constraints.maxWidth - _feedColumnMaxWidth) / 2,
-                            );
-                            return NestedScrollView(
-                              controller: _feedScrollController,
-                              headerSliverBuilder: (
-                                BuildContext context,
-                                bool innerBoxIsScrolled,
-                              ) {
-                                return [
-                                  SliverToBoxAdapter(
-                                    child: FocusTraversalOrder(
-                                      order: const NumericFocusOrder(0),
-                                      child: _buildAppBar(),
-                                    ),
-                                  ),
-                                ];
-                              },
-                              body: FocusTraversalOrder(
-                                order: const NumericFocusOrder(2),
-                                // The results live above the scroll view. Keep the
-                                // covered section out of reading order only.
-                                child: ExcludeSemantics(
-                                  excluding: _communitySearchController
-                                              .activeFieldLink !=
-                                          null &&
-                                      _communitySearchController
-                                          .state.isOverlayVisible,
-                                  child: FocusTraversalGroup(
-                                    child: TabBarView(
-                                      controller: _tabController,
-                                      children: [
-                                        _buildDiscoverTab(),
-                                        _buildFeedTab(),
-                                        _buildGroupsTab(),
-                                        _buildArtTab(),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
+                // The Feed is a phone column: on a tablet-width screen (up to
+                // the desktop breakpoint) it keeps a readable width instead
+                // of stretching its media. Content is inset within the full
+                // width scroll views (see [_feedColumnExtraInset]).
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    _feedColumnExtraInset = math.max(
+                      0.0,
+                      (constraints.maxWidth - _feedColumnMaxWidth) / 2,
+                    );
+                    return NestedScrollView(
+                      controller: _feedScrollController,
+                      headerSliverBuilder: (
+                        BuildContext context,
+                        bool innerBoxIsScrolled,
+                      ) {
+                        return [
+                          SliverToBoxAdapter(
+                            child: FocusTraversalOrder(
+                              order: const NumericFocusOrder(0),
+                              child: _buildAppBar(),
+                            ),
+                          ),
+                        ];
+                      },
+                      body: FocusTraversalOrder(
+                        order: const NumericFocusOrder(2),
+                        // The results live above the scroll view. Keep the
+                        // covered section out of reading order only.
+                        child: ExcludeSemantics(
+                          excluding: _communitySearchController
+                                      .activeFieldLink !=
+                                  null &&
+                              _communitySearchController.state.isOverlayVisible,
+                          child: FocusTraversalGroup(
+                            child: TabBarView(
+                              controller: _tabController,
+                              children: [
+                                _buildDiscoverTab(),
+                                _buildFeedTab(),
+                                _buildGroupsTab(),
+                                _buildArtTab(),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     );
@@ -660,20 +672,11 @@ class _CommunityScreenState extends State<CommunityScreen>
                   child: FocusTraversalGroup(
                     child: kubus_search.KubusSearchResultsOverlay(
                       controller: _communitySearchController,
-                      accentColor: context.read<ThemeProvider>().accentColor,
                       minCharsHint: AppLocalizations.of(
                         context,
                       )!
                           .desktopCommunitySearchMinCharsHint,
-                      noResultsText: AppLocalizations.of(
-                        context,
-                      )!
-                          .communitySearchEmptyNoResults,
                       maxWidth: 520,
-                      // The family's floating sheet under the flat field: square,
-                      // no hairline, on the offset block.
-                      panelRadius: 0,
-                      flat: true,
                       onResultTap: (result) {
                         unawaited(_handleCommunitySearchResultTap(result));
                       },
@@ -703,6 +706,4 @@ class _CommunityScreenState extends State<CommunityScreen>
     final query = _communitySearchQuery.toLowerCase();
     return query.startsWith('#') ? query.substring(1) : query;
   }
-
-  bool get _hasSelectedMedia => _composerMedia.isNotEmpty;
 }

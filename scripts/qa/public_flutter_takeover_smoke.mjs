@@ -14,15 +14,19 @@ const smokeProxyOption = smokeSocksProxy
   ? { server: smokeSocksProxy.replace(/^socks5h:/, 'socks5:') }
   : undefined;
 let smokeApiContext = null;
+const TIMEOUT_MS = 60000;
+const PUBLIC_REST_MS = 5000;
+const ENTITY_READY_TIMEOUT_MS = 180000;
 
 async function rawFetch(url, init = {}) {
-  if (!smokeProxyOption) return fetch(url, init);
+  if (!smokeProxyOption) return fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!smokeApiContext) smokeApiContext = await request.newContext({ proxy: smokeProxyOption });
   const response = await smokeApiContext.fetch(url, {
     method: init.method ?? 'GET',
     headers: init.headers ?? {},
     maxRedirects: (init.redirect === 'manual' || init.redirect === 'error') ? 0 : 20,
     failOnStatusCode: false,
+    timeout: TIMEOUT_MS,
   });
   const headers = response.headers();
   return {
@@ -160,6 +164,10 @@ async function verifyRawHttp() {
 
   const hasTakeover = containsTakeoverMarkup(body);
   ensure(hasTakeover === expectTakeover, `takeover markup expected=${expectTakeover} actual=${hasTakeover}`);
+  if (expectTakeover) {
+    ensure(!/<link\b(?=[^>]*\brel=["']preload["'])(?=[^>]*\bas=["']script["'])(?=[^>]*\bhref=["'](?:\/)?main\.dart\.js(?:[?#][^"']*)?["'])[^>]*>/i.test(body),
+      'public entity HTML must leave main.dart.js to the low-priority idle prefetch');
+  }
 
   const { response: missingResponse, body: missingBody } = await fetchResponse(missingUrl);
   ensure(missingResponse.status === 404, `missing URL returned ${missingResponse.status}`);
@@ -182,6 +190,16 @@ async function verifyRawHttp() {
   }
 
   return { status: response.status, cacheControl: response.headers.get('cache-control') };
+}
+
+const QUIET_DOWNLOAD = /^(?:\/main\.dart\.js|\/assets\/FontManifest\.json|\/assets\/AssetManifest\.bin\.json|.*\/canvaskit\.(?:js|wasm))$/;
+
+function isQuietDownload(request) {
+  return request.resourceType() === 'fetch' && QUIET_DOWNLOAD.test(new URL(request.url()).pathname);
+}
+
+function isAbort(errorText) {
+  return /abort|cancel/i.test(errorText || '');
 }
 
 function escapeRegex(value) {
@@ -232,12 +250,22 @@ async function verifyBrowser(
   const httpFailures = [];
   const guestRestoreChecks = [];
   let homeRailsRequests = 0;
+  const mainBundleRequests = [];
+  // The quiet download answers for itself: a broken address must fail here even though a tap would still open the app.
+  const quietResponses = [];
   page.on('request', (request) => {
-    if (request.method() === 'GET' && new URL(request.url()).pathname === '/api/public/home-rails') {
+    const url = new URL(request.url());
+    if (request.method() === 'GET' && url.pathname === '/api/public/home-rails') {
       homeRailsRequests += 1;
+    }
+    if (url.pathname === '/main.dart.js') {
+      mainBundleRequests.push({ resourceType: request.resourceType(), url: url.pathname });
     }
   });
   page.on('response', (response) => {
+    if (isQuietDownload(response.request())) {
+      quietResponses.push({ url: new URL(response.url()).pathname, status: response.status() });
+    }
     if (response.status() < 400) return;
     if (response.url() === productionGuestRestoreUrl) {
       guestRestoreChecks.push((async () => {
@@ -265,6 +293,7 @@ async function verifyBrowser(
     consoleErrors.push({ text, url: message.location().url });
   });
   page.on('requestfailed', (request) => {
+    if (isQuietDownload(request) && isAbort(request.failure()?.errorText)) return; // A tap stops it.
     if (!isExternalBeaconCspFailure(request)) {
       failedRequests.push({ url: request.url(), error: request.failure()?.errorText });
     }
@@ -302,7 +331,69 @@ async function verifyBrowser(
     await page.locator('#public-document h1').waitFor();
     ensure(await page.locator('#public-document').evaluate((node) => !node.inert), `${browserLabel} SSR was hidden before readiness`);
     releaseBoot();
-    await page.waitForFunction(() => document.documentElement.classList.contains('kubus-takeover-complete'), null, { timeout: 90000 });
+    await page.waitForLoadState('load', { timeout: 30000 });
+    await page.waitForTimeout(PUBLIC_REST_MS);
+    const rest = await page.evaluate(() => {
+      const panel = document.querySelector('[data-kubus-takeover-status]');
+      return {
+        active: document.documentElement.classList.contains('kubus-takeover-active'),
+        complete: document.documentElement.classList.contains('kubus-takeover-complete'),
+        panelVisible: !!panel && getComputedStyle(panel).display !== 'none',
+        appFrame: !!document.querySelector('flutter-view'),
+        mainScriptTag: [...document.scripts].some((script) => new URL(script.src, location.href).pathname === '/main.dart.js'),
+        appEvents: globalThis.__kubusTakeoverSmokeEvents,
+      };
+    });
+    ensure(!rest.active && !rest.complete, `${browserLabel} started takeover before a tap`);
+    ensure(!rest.panelVisible, `${browserLabel} painted a status panel at rest`);
+    ensure(!rest.appFrame && !rest.mainScriptTag, `${browserLabel} executed the app bundle before a tap`);
+    ensure(!mainBundleRequests.some((entry) => entry.resourceType === 'script'),
+      `${browserLabel} executed main.dart.js before a tap`);
+    ensure(rest.appEvents.length === 0, `${browserLabel} emitted app entity events before a tap`);
+    const canPrefetch = await page.evaluate(() => {
+      const connection = navigator.connection;
+      return !connection?.saveData && !['slow-2g', '2g', '3g'].includes(connection?.effectiveType);
+    });
+    ensure(!canPrefetch || mainBundleRequests.some((entry) => entry.resourceType === 'fetch'),
+      `${browserLabel} did not quietly prefetch main.dart.js after ${PUBLIC_REST_MS} ms at rest`);
+    ensure(quietResponses.every((entry) => entry.status < 400),
+      `${browserLabel} quiet download failed: ${JSON.stringify(quietResponses)}`);
+
+    const appLink = page.locator('[data-kubus-open], a.kubus-open, [data-kubus-takeover-app], a[data-kubus-app-link]').first();
+    await appLink.click();
+    const opening = await appLink.evaluate((node) => {
+      const panel = document.querySelector('[data-kubus-takeover-status]');
+      const graphic = !!node.querySelector('img,svg,canvas,video,audio,picture,iframe,object,embed,[role="img"],[aria-hidden="true"]');
+      return {
+        controlState: node.getAttribute('data-state'),
+        controlBusy: node.getAttribute('aria-busy'),
+        text: node.textContent.trim(),
+        graphic,
+        capable: document.documentElement.classList.contains('kubus-takeover-capable'),
+        panelVisible: !!panel && getComputedStyle(panel).display !== 'none',
+        panelState: panel?.getAttribute('data-state'),
+        message: panel?.querySelector('[data-kubus-takeover-message]')?.textContent || '',
+      };
+    });
+    ensure(opening.controlState === 'opening', `${browserLabel} did not mark the tapped control opening`);
+    if (opening.graphic) {
+      ensure(opening.controlBusy === 'true', `${browserLabel} did not mark the graphic link busy`);
+    } else {
+      const expectedOpening = new URL(canonicalUrl).pathname.startsWith('/sl/')
+        ? 'Odpiram art.kubus…'
+        : 'Opening art.kubus…';
+      ensure(opening.text === expectedOpening, `${browserLabel} did not update the text link at tap`);
+    }
+    if (opening.capable) {
+      ensure(opening.panelVisible && opening.panelState === 'opening', `${browserLabel} did not show the reserved opening panel at tap`);
+      ensure(opening.message === (new URL(canonicalUrl).pathname.startsWith('/sl/')
+        ? 'Odpiram art.kubus…'
+        : 'Opening art.kubus…'), `${browserLabel} opening live region did not speak the opening copy`);
+    } else {
+      ensure(!opening.panelVisible, `${browserLabel} showed an opening panel without reserved space`);
+    }
+    await page.waitForFunction(() => document.documentElement.classList.contains('kubus-takeover-complete'), null,
+      { timeout: ENTITY_READY_TIMEOUT_MS });
     const state = await page.evaluate(() => ({
       events: globalThis.__kubusTakeoverSmokeEvents,
       active: document.documentElement.classList.contains('kubus-takeover-active'),
@@ -310,6 +401,7 @@ async function verifyBrowser(
       ssrHidden: document.querySelector('#public-document')?.getAttribute('aria-hidden'),
       hostHidden: document.querySelector('#flutter-host')?.getAttribute('aria-hidden'),
       marks: Object.fromEntries(performance.getEntriesByType('mark').map((entry) => [entry.name, Math.round(entry.startTime)])),
+      controlState: document.querySelector('[data-kubus-open], a.kubus-open, a[data-kubus-app-link]')?.getAttribute('data-state'),
     }));
     ensure(state.active && state.complete, `${browserLabel} did not activate takeover classes`);
     ensure(state.ssrHidden === 'true', `${browserLabel} left SSR active after readiness`);
@@ -341,11 +433,19 @@ async function verifyBrowser(
     const consoleErrorMessages = criticalConsoleErrors.map(({ text }) => text);
     ensure(consoleErrorMessages.length === 0, `${browserLabel} console errors: ${consoleErrorMessages.join(' | ')}; HTTP failures: ${JSON.stringify(httpFailures)}`);
     ensure(failedRequests.length === 0, `${browserLabel} failed requests: ${JSON.stringify(failedRequests)}`);
+    // Someone already in the app gets it back after a reload, at the same address and without a tap.
+    await page.reload({ waitUntil: 'commit' });
+    await page.waitForFunction(() => document.documentElement.classList.contains('kubus-takeover-complete'), null,
+      { timeout: ENTITY_READY_TIMEOUT_MS }).catch(() => {
+      throw new Error(`${browserLabel} did not return to the app after a reload`);
+    });
+    ensure(page.url() === canonicalUrl, `${browserLabel} changed the address on reload`);
     return {
       browser: browserName,
       viewport: viewportName,
       repetition,
       takeover: true,
+      restSeconds: PUBLIC_REST_MS / 1000,
       marks: state.marks,
       consoleErrors: consoleErrorMessages,
       externalBeaconCspErrors,
@@ -383,9 +483,23 @@ async function verifyFallback(browser, viewport, mode) {
     const state = await page.evaluate(() => ({
       semanticVisible: !document.querySelector('#public-document')?.inert,
       complete: document.documentElement.classList.contains('kubus-takeover-complete'),
+      panelVisible: (() => {
+        const panel = document.querySelector('[data-kubus-takeover-status]');
+        return !!panel && getComputedStyle(panel).display !== 'none';
+      })(),
     }));
     ensure(state.semanticVisible && !state.complete, `${mode} hid the usable semantic frame`);
     ensure(page.url() === canonicalUrl, `${mode} rewrote the entity URL`);
+    if (mode === 'failed-bundle') {
+      ensure(!state.panelVisible, 'a bootstrap failure before a tap must stay silent');
+      const appLink = page.locator('[data-kubus-open], a.kubus-open, a[data-kubus-app-link]').first();
+      const target = await appLink.getAttribute('href');
+      ensure(target, 'failed bundle page has a native app address');
+      await appLink.click();
+      await page.waitForFunction((href) => location.pathname === new URL(href, location.href).pathname, target, { timeout: 10000 });
+      ensure(page.url() === new URL(target, canonicalUrl).toString(), `${mode} did not follow the link's own app address`);
+      return { mode, ...state, followedAppAddress: page.url() };
+    }
     return { mode, ...state };
   } finally {
     await context.close();

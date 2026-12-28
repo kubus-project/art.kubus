@@ -20,7 +20,15 @@ class AppTelemetryConfig {
 
   static const Duration sessionRotation = Duration(hours: 6);
 
-  static const String queuePrefsKey = 'app_telemetry_queue_v3';
+  static const String queuePrefsKey = 'app_telemetry_queue_v4';
+
+  /// Queues of earlier versions. Their events may carry campaign tags that are
+  /// no longer accepted, so they are removed and never sent.
+  static const List<String> supersededQueuePrefsKeys = <String>[
+    'app_telemetry_queue_v2',
+    'app_telemetry_queue_v3',
+    'app_telemetry_queue_v3_scope',
+  ];
   static const String droppedCountPrefsKey = 'app_telemetry_dropped_v1';
 
   /// The telemetry session survives an app restart within [sessionRotation].

@@ -40,8 +40,10 @@ void main() {
       size: const Size(390, 844),
     );
 
-    await tester
-        .tap(find.widgetWithIcon(TextButton, Icons.add_comment_outlined));
+    // A guest has no plus: "Sign in" is the way, through the same gate (the
+    // lead's step 2 correction, point 4).
+    expect(find.byKey(const Key('inbox_new')), findsNothing);
+    await tester.tap(find.widgetWithText(TextButton, 'Sign in'));
     await tester.pumpAndSettle();
 
     expect(find.text('Create a free account to start a chat'), findsOneWidget);

@@ -64,6 +64,73 @@ void main() {
       expect(provider.requirements, ProtectedActionRequirements.accountOnly);
     });
 
+    testWidgets('accepting the startup offer starts the saved journey once',
+        (tester) async {
+      var capturedNewAccountJourney = false;
+      var capturedKeptAction = false;
+      final provider = DeferredOnboardingProvider(
+        onboardingBuilder: ({
+          required bool forceDesktop,
+          required String initialStepId,
+          required String completionRoute,
+          required Object? completionArguments,
+          required ProtectedActionRequirements requirements,
+          required bool requiresWalletSetup,
+          required completionNavigation,
+          required bool isNewAccountJourney,
+          required bool hasKeptAction,
+        }) {
+          expect(initialStepId, 'profile');
+          expect(completionRoute, '/artwork/item-1');
+          capturedNewAccountJourney = isNewAccountJourney;
+          capturedKeptAction = hasKeptAction;
+          return const Scaffold(body: Text('offered introduction'));
+        },
+      );
+      provider.offerInterruptedIntroduction(
+        initialStepId: 'profile',
+        completionRoute: '/artwork/item-1',
+        requirements: ProtectedActionRequirements.accountOnly,
+        hasKeptAction: true,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () =>
+                    provider.startInterruptedIntroductionOffer(context),
+                child: const Text('accept offer'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('accept offer'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('offered introduction'), findsOneWidget);
+      expect(provider.interruptedIntroductionOffer, isNull);
+      expect(capturedNewAccountJourney, isTrue);
+      expect(capturedKeptAction, isTrue);
+    });
+
+    test('dismissing the startup offer clears only the in-memory offer', () {
+      final provider = DeferredOnboardingProvider()
+        ..offerInterruptedIntroduction(
+          initialStepId: 'role',
+          completionRoute: '/map',
+          requirements: ProtectedActionRequirements.accountOnly,
+          hasKeptAction: false,
+        );
+
+      provider.dismissInterruptedIntroductionOffer();
+
+      expect(provider.interruptedIntroductionOffer, isNull);
+      expect(provider.enabledForSession, isFalse);
+    });
+
     testWidgets(
         'a resumed journey exposes a future that completes when it closes, '
         'so a locked destination can continue after sign-in', (tester) async {
@@ -76,6 +143,8 @@ void main() {
           required ProtectedActionRequirements requirements,
           required bool requiresWalletSetup,
           required completionNavigation,
+          required bool isNewAccountJourney,
+          required bool hasKeptAction,
         }) =>
             Builder(
           builder: (context) => Scaffold(

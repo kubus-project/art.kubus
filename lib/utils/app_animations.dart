@@ -51,7 +51,8 @@ class AppAnimationTheme extends ThemeExtension<AppAnimationTheme> {
   }
 
   @override
-  ThemeExtension<AppAnimationTheme> lerp(ThemeExtension<AppAnimationTheme>? other, double t) {
+  ThemeExtension<AppAnimationTheme> lerp(
+      ThemeExtension<AppAnimationTheme>? other, double t) {
     if (other is! AppAnimationTheme) return this;
     return AppAnimationTheme(
       short: _lerpDuration(short, other.short, t),
@@ -89,7 +90,8 @@ class AppAnimations {
     builders: {
       TargetPlatform.android: KubusSharedAxisPageTransitionsBuilder(),
       TargetPlatform.iOS: KubusSharedAxisPageTransitionsBuilder(),
-      TargetPlatform.macOS: KubusSharedAxisPageTransitionsBuilder(transitionType: SharedAxisTransitionType.scaled),
+      TargetPlatform.macOS: KubusSharedAxisPageTransitionsBuilder(
+          transitionType: SharedAxisTransitionType.scaled),
       TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
       TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
     },
@@ -109,7 +111,8 @@ class AppAnimations {
     return FadeTransition(
       opacity: CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
       child: SlideTransition(
-        position: animation.drive(slideTween.chain(CurveTween(curve: Curves.easeOutCubic))),
+        position: animation
+            .drive(slideTween.chain(CurveTween(curve: Curves.easeOutCubic))),
         child: secondaryAnimation == null
             ? child
             : AnimatedBuilder(

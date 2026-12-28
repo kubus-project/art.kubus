@@ -113,78 +113,77 @@ class KubusMapConstraintStrip extends StatelessWidget {
     ).panelEnter;
 
     final wide = KubusGrid.of(context).isDesktop;
+    final content = constraints.isEmpty
+        ? const SizedBox(
+            key: ValueKey<String>('map_constraint_strip_empty'),
+            width: 0,
+          )
+        : Semantics(
+            container: true,
+            label: l10n.mapConstraintsLabel,
+            child: Padding(
+                key: const ValueKey<String>('map_constraint_strip'),
+                padding: wide
+                    ? const EdgeInsets.only(bottom: 8, right: 8)
+                    : const EdgeInsets.only(top: 24),
+                child: Wrap(spacing: 13, children: [
+                  for (final constraint in constraints)
+                    Builder(builder: (context) {
+                      final label = kubusMapConstraintLabel(l10n, constraint);
+                      final c = KubusFamilyColors.of(context);
+                      return KubusPressable(
+                          key: ValueKey<String>(
+                              'map_constraint_${constraint.stableKey}'),
+                          label: constraint.clearable
+                              ? l10n.mapConstraintClear(label)
+                              : label,
+                          onPressed: constraint.clearable
+                              ? () => onClear(constraint)
+                              : null,
+                          onHold: onResetAll,
+                          holdHint: l10n.mapConstraintResetAll,
+                          child: KubusOffsetBlock(
+                              depth: wide ? 8 : 0,
+                              color: c.ground,
+                              child: ConstrainedBox(
+                                  constraints:
+                                      BoxConstraints(minHeight: wide ? 48 : 44),
+                                  child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8),
+                                      child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          spacing: 8,
+                                          children: [
+                                            Flexible(
+                                                child: Text(label,
+                                                    style: KubusFamilyType.of(
+                                                            context)
+                                                        .smallStrong)),
+                                            if (constraint.clearable)
+                                              KubusIcon(KubusGlyph.close,
+                                                  size: 16, color: c.secondary)
+                                          ])))));
+                    }),
+                  if (constraints
+                      .any((c) => c.kind == KubusMapConstraintKind.query))
+                    KubusPressable(
+                        key: const ValueKey<String>('map_constraint_reset_all'),
+                        label: l10n.mapConstraintResetAll,
+                        onPressed: onResetAll,
+                        child: Padding(
+                            padding: const EdgeInsets.all(13),
+                            child: Text(l10n.mapConstraintResetAll,
+                                style: KubusFamilyType.of(context).link))),
+                ])));
+    // A size animation with no time in it asserts: nothing to animate then.
+    if (motion.duration == Duration.zero) return content;
     return AnimatedSize(
         clipBehavior: Clip.none,
         duration: motion.duration,
         curve: motion.curve,
         alignment: Alignment.topLeft,
-        child: constraints.isEmpty
-            ? const SizedBox(
-                key: ValueKey<String>('map_constraint_strip_empty'),
-                width: 0,
-              )
-            : Semantics(
-                container: true,
-                label: l10n.mapConstraintsLabel,
-                child: Padding(
-                    key: const ValueKey<String>('map_constraint_strip'),
-                    padding: wide
-                        ? const EdgeInsets.only(bottom: 8, right: 8)
-                        : const EdgeInsets.only(top: 24),
-                    child: Wrap(spacing: 13, children: [
-                      for (final constraint in constraints)
-                        Builder(builder: (context) {
-                          final label =
-                              kubusMapConstraintLabel(l10n, constraint);
-                          final c = KubusFamilyColors.of(context);
-                          return KubusPressable(
-                              key: ValueKey<String>(
-                                  'map_constraint_${constraint.stableKey}'),
-                              label: constraint.clearable
-                                  ? l10n.mapConstraintClear(label)
-                                  : label,
-                              onPressed: constraint.clearable
-                                  ? () => onClear(constraint)
-                                  : null,
-                              onHold: onResetAll,
-                              holdHint: l10n.mapConstraintResetAll,
-                              child: KubusOffsetBlock(
-                                  depth: wide ? 8 : 0,
-                                  color: c.ground,
-                                  child: ConstrainedBox(
-                                      constraints: BoxConstraints(
-                                          minHeight: wide ? 48 : 44),
-                                      child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 8),
-                                          child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              spacing: 8,
-                                              children: [
-                                                Flexible(
-                                                    child: Text(label,
-                                                        style:
-                                                            KubusFamilyType.of(
-                                                                    context)
-                                                                .smallStrong)),
-                                                if (constraint.clearable)
-                                                  KubusIcon(KubusGlyph.close,
-                                                      size: 16,
-                                                      color: c.secondary)
-                                              ])))));
-                        }),
-                      if (constraints
-                          .any((c) => c.kind == KubusMapConstraintKind.query))
-                        KubusPressable(
-                            key: const ValueKey<String>(
-                                'map_constraint_reset_all'),
-                            label: l10n.mapConstraintResetAll,
-                            onPressed: onResetAll,
-                            child: Padding(
-                                padding: const EdgeInsets.all(13),
-                                child: Text(l10n.mapConstraintResetAll,
-                                    style: KubusFamilyType.of(context).link))),
-                    ]))));
+        child: content);
   }
 }
 

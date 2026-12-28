@@ -4,12 +4,14 @@ import 'package:provider/provider.dart';
 import '../l10n/app_localizations.dart';
 import '../models/exhibition.dart';
 import '../models/event.dart';
+import '../features/web3/web3_entry_gate.dart';
 import '../providers/artwork_drafts_provider.dart';
 import '../screens/art/collection_detail_screen.dart';
 import '../screens/art/collection_settings_screen.dart';
 import '../screens/desktop/desktop_shell.dart';
 import '../screens/events/exhibition_creator_screen.dart';
 import '../screens/events/exhibition_detail_screen.dart';
+import '../screens/events/event_detail_screen.dart';
 import '../screens/map_markers/manage_markers_screen.dart';
 import '../screens/web3/artist/artwork_creator.dart';
 import '../screens/web3/artist/collection_creator.dart';
@@ -21,17 +23,12 @@ class CreatorShellNavigation {
   static Future<void> openArtworkCreatorWorkspace(
     BuildContext context, {
     VoidCallback? onCreated,
+    bool overShell = false,
   }) async {
-    final shellScope = DesktopShellScope.of(context);
-    final isDesktop =
-        shellScope != null || DesktopBreakpoints.isDesktop(context);
+    // Over the shell the page behind stays mounted and keeps what was typed.
+    final shellScope = overShell ? null : DesktopShellScope.of(context);
     final draftId = context.read<ArtworkDraftsProvider>().createDraft();
-    final screen = ArtworkCreator(
-      draftId: draftId,
-      onCreated: onCreated,
-      embedded: isDesktop,
-      showAppBar: !isDesktop,
-    );
+    final screen = ArtworkCreator(draftId: draftId, onCreated: onCreated);
 
     if (shellScope != null) {
       shellScope.pushScreen(screen);
@@ -47,6 +44,7 @@ class CreatorShellNavigation {
     BuildContext context, {
     void Function(String collectionId)? onCreated,
   }) async {
+    if (!Web3EntryGate.canOpenRoute('/collection/create')) return;
     final shellScope = DesktopShellScope.of(context);
     final isDesktop =
         shellScope != null || DesktopBreakpoints.isDesktop(context);
@@ -96,10 +94,12 @@ class CreatorShellNavigation {
     Exhibition? initialExhibition,
     String? eventId,
     VoidCallback? onCreated,
+    bool overShell = false,
   }) async {
-    final shellScope = DesktopShellScope.of(context);
-    final isDesktop =
-        shellScope != null || DesktopBreakpoints.isDesktop(context);
+    // Over the shell the page behind stays mounted and keeps what was typed.
+    final shellScope = overShell ? null : DesktopShellScope.of(context);
+    final isDesktop = !overShell &&
+        (shellScope != null || DesktopBreakpoints.isDesktop(context));
     final screen = ExhibitionCreatorScreen(
       initialExhibition: initialExhibition,
       eventId: eventId,
@@ -125,51 +125,66 @@ class CreatorShellNavigation {
     bool replace = false,
   }) async {
     final shellScope = DesktopShellScope.of(context);
-    final isDesktop =
-        shellScope != null || DesktopBreakpoints.isDesktop(context);
     final l10n = AppLocalizations.of(context);
     final title = _textOrFallback(
       titleOverride ?? initialExhibition?.title,
       l10n?.commonViewDetails ?? l10n?.commonExhibition ?? 'Exhibition',
     );
     final screen = ExhibitionDetailScreen(
+      // Preserve detail state while openInShell swaps the desktop and phone
+      // wrappers.
+      key: GlobalKey(),
       exhibitionId: exhibitionId,
       initialExhibition: initialExhibition,
-      embedded: isDesktop,
+      embedded: shellScope != null,
     );
 
-    if (shellScope != null) {
-      shellScope.pushScreen(
-        DesktopSubScreen(
-          title: title,
-          child: screen,
+    await openInShell(
+      context,
+      page: screen,
+      title: title,
+      phonePageOwnsIsland: true,
+      replace: replace,
+    );
+  }
+
+  static Future<void> openEventDetailWorkspace(
+    BuildContext context, {
+    required String eventId,
+    KubusEvent? initialEvent,
+    String? titleOverride,
+    bool programmePresentation = false,
+    bool overShell = false,
+  }) async {
+    if (overShell) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => EventDetailScreen(
+            eventId: eventId,
+            initialEvent: initialEvent,
+            programmePresentation: programmePresentation,
+          ),
         ),
       );
       return;
     }
-
-    if (isDesktop) {
-      final route = MaterialPageRoute(
-        builder: (_) => DesktopSubScreen(
-          title: title,
-          child: screen,
-        ),
-      );
-      if (replace) {
-        await Navigator.of(context).pushReplacement(route);
-      } else {
-        await Navigator.of(context).push(route);
-      }
-      return;
-    }
-
-    final route = MaterialPageRoute(builder: (_) => screen);
-    if (replace) {
-      await Navigator.of(context).pushReplacement(route);
-      return;
-    }
-
-    await Navigator.of(context).push(route);
+    final l10n = AppLocalizations.of(context);
+    final title = _textOrFallback(
+      titleOverride ?? initialEvent?.title,
+      l10n?.commonViewDetails ?? l10n?.commonEvent ?? 'Event',
+    );
+    await openInShell(
+      context,
+      page: EventDetailScreen(
+        // One visit even when the shell changes layout during a resize.
+        key: GlobalKey(),
+        eventId: eventId,
+        initialEvent: initialEvent,
+        programmePresentation: programmePresentation,
+      ),
+      title: title,
+      phonePageOwnsIsland: true,
+    );
   }
 
   static Future<void> openCollectionDetailWorkspace(
@@ -217,10 +232,12 @@ class CreatorShellNavigation {
   static Future<void> openEventCreatorWorkspace(
     BuildContext context, {
     KubusEvent? initialEvent,
+    bool overShell = false,
   }) async {
-    final shellScope = DesktopShellScope.of(context);
-    final isDesktop =
-        shellScope != null || DesktopBreakpoints.isDesktop(context);
+    // Over the shell the page behind stays mounted and keeps what was typed.
+    final shellScope = overShell ? null : DesktopShellScope.of(context);
+    final isDesktop = !overShell &&
+        (shellScope != null || DesktopBreakpoints.isDesktop(context));
     final screen = EventCreator(
       initialEvent: initialEvent,
       embedded: isDesktop,
@@ -232,7 +249,7 @@ class CreatorShellNavigation {
     }
 
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => Scaffold(body: screen)),
+      MaterialPageRoute(builder: (_) => screen),
     );
   }
 

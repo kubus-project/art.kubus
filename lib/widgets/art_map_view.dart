@@ -14,8 +14,12 @@ import '../features/map/shared/map_spatial_framing.dart';
 import '../services/map_style_service.dart';
 import '../services/webgl_context_helper.dart';
 import '../services/web_maplibre_runtime.dart';
+import '../l10n/app_localizations.dart';
 import '../utils/design_tokens.dart';
-import 'kubus_snackbar.dart';
+import '../utils/kubus_family_tokens.dart';
+import '../services/large_canvas_hold.dart';
+import 'common/kubus_offset_block.dart';
+import 'common/kubus_problem_line.dart';
 
 /// What [ArtMapView]'s style-load watchdog should do when it fires.
 enum MapStyleTimeoutOutcome {
@@ -46,8 +50,11 @@ class ArtMapView extends StatefulWidget {
     super.key,
     required this.initialCenter,
     required this.initialZoom,
+    this.initialTilt,
+    this.initialBearing,
     required this.minZoom,
     required this.maxZoom,
+    this.zoomLimits,
     required this.isDarkMode,
     required this.styleAsset,
     required this.onMapCreated,
@@ -55,6 +62,7 @@ class ArtMapView extends StatefulWidget {
     this.attributionButtonMargins,
     this.onStyleLoaded,
     this.onStyleReloading,
+    this.onStyleFailure,
     this.onCameraMove,
     this.onCameraIdle,
     this.onMapClick,
@@ -69,8 +77,16 @@ class ArtMapView extends StatefulWidget {
 
   final ll.LatLng initialCenter;
   final double initialZoom;
+
+  /// The camera's tilt and turn when the view is made; the preference's
+  /// opening view when not given.
+  final double? initialTilt;
+  final double? initialBearing;
   final double minZoom;
   final double maxZoom;
+
+  /// Where the view says which zoom limits it enforces.
+  final ValueNotifier<({double min, double max})>? zoomLimits;
   final bool isDarkMode;
   final String styleAsset;
 
@@ -78,6 +94,11 @@ class ArtMapView extends StatefulWidget {
   final ml.AttributionButtonPosition? attributionButtonPosition;
   final math.Point<double>? attributionButtonMargins;
   final VoidCallback? onStyleLoaded;
+
+  /// Called when this view determines that its style or platform view failed
+  /// to start. Ordinary map screens keep their existing error and fallback UI;
+  /// short-lived previews can replace the view with their local drawing.
+  final ValueChanged<String>? onStyleFailure;
 
   /// Called right before this view swaps the style on a live map (theme
   /// change, fallback). Everything the app installed on the old style is about
@@ -166,13 +187,11 @@ class ArtMapView extends StatefulWidget {
     required bool featureEnabled,
   }) {
     if (!isWeb || !featureEnabled) return false;
-    final isMobileWeb =
-        platform == TargetPlatform.android || platform == TargetPlatform.iOS;
-    return !isMobileWeb;
+    return !LargeCanvasHold.isMobileWeb(isWeb: isWeb, platform: platform);
   }
 
-  @visibleForTesting
-  static Color mapLoadingBackdropColorForTest({required bool isDarkMode}) {
+  /// The flat ground the map stands on until its style arrives.
+  static Color loadingGround({required bool isDarkMode}) {
     if (isDarkMode) {
       return Color.lerp(
             KubusColors.backgroundDark,
@@ -189,6 +208,10 @@ class ArtMapView extends StatefulWidget {
         ) ??
         KubusColors.backgroundLight;
   }
+
+  @visibleForTesting
+  static Color mapLoadingBackdropColorForTest({required bool isDarkMode}) =>
+      loadingGround(isDarkMode: isDarkMode);
 
   /// Backdrop color used for transient WebGL recovery UI.
   ///
@@ -269,7 +292,6 @@ class _ArtMapViewState extends State<ArtMapView> {
   bool _styleLoaded = false;
   bool _didFallback = false;
   bool _styleFailed = false;
-  String? _styleFailureReason;
   Stopwatch? _styleStopwatch;
   bool _webGLHealthy = true;
   bool _webGLRecovering = false;
@@ -538,7 +560,6 @@ class _ArtMapViewState extends State<ArtMapView> {
     _styleLoaded = false;
     _didFallback = false;
     _styleFailed = false;
-    _styleFailureReason = null;
     _styleRequestId++;
     _styleStopwatch = Stopwatch()..start();
   }
@@ -551,10 +572,11 @@ class _ArtMapViewState extends State<ArtMapView> {
       // failure while the browser is still recovering.
       return;
     }
+    final wasFailed = _styleFailed;
     setState(() {
       _styleFailed = true;
-      _styleFailureReason = reason;
     });
+    if (!wasFailed) widget.onStyleFailure?.call(reason);
   }
 
   Future<void> _attemptFallbackStyle() async {
@@ -569,18 +591,8 @@ class _ArtMapViewState extends State<ArtMapView> {
         ? MapStyleService.devFallbackStyleUrl
         : MapStyleService.fallbackStyleRef(isDarkMode: widget.isDarkMode);
 
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    messenger?.showKubusSnackBar(
-      SnackBar(
-        content: Text(
-          MapStyleService.devFallbackEnabled
-              ? 'Map style failed to load; using a fallback style.'
-              : 'Map style failed to load; using a bundled fallback style.',
-        ),
-        duration: const Duration(seconds: 4),
-      ),
-      tone: KubusSnackBarTone.warning,
-    );
+    // The replacement style draws the same map; nobody needs to be told.
+    AppConfig.debugPrint('ArtMapView: using the fallback map style');
 
     try {
       final resolved = await MapStyleService.resolveStyleString(
@@ -662,8 +674,32 @@ class _ArtMapViewState extends State<ArtMapView> {
     });
   }
 
+  /// A globe must keep filling the view: below this zoom it would shrink into
+  /// a small ball in an empty field. The flat map keeps its own minimum.
+  /// Quantised so a resize does not rewrite the option per pixel.
+  double _minZoomFor(Size size) => KubusMapCapabilities.current.supportsGlobe
+      ? (MapSpatialFraming.globeMinZoomFor(size) * 20).roundToDouble() / 20
+      : widget.minZoom;
+
+  void _publishZoomLimits(Size size) {
+    final target = widget.zoomLimits;
+    if (target == null) return;
+    final next = (min: _minZoomFor(size), max: widget.maxZoom);
+    if (target.value == next) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) target.value = next;
+    });
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, box) {
+          _publishZoomLimits(box.biggest);
+          return _buildView(context);
+        },
+      );
+
+  Widget _buildView(BuildContext context) {
     final bindingName = WidgetsBinding.instance.runtimeType.toString();
     final isWidgetTest = bindingName.contains('TestWidgetsFlutterBinding') ||
         bindingName.contains('AutomatedTestWidgetsFlutterBinding');
@@ -729,18 +765,8 @@ class _ArtMapViewState extends State<ArtMapView> {
         // stale and ignored rather than overwriting state that now belongs
         // to the newer view.
         final viewEpoch = _mapViewEpoch;
-        // A globe must keep filling the view: below this zoom it would shrink
-        // into a small ball in an empty field. The flat map keeps its own
-        // minimum. Quantised so a resize does not rewrite the option per pixel.
-        final capabilities = KubusMapCapabilities.current;
-        final effectiveMinZoom = capabilities.supportsGlobe
-            ? (MapSpatialFraming.globeMinZoomFor(
-                          Size(constraints.maxWidth, constraints.maxHeight),
-                        ) *
-                        20)
-                    .roundToDouble() /
-                20
-            : widget.minZoom;
+        final effectiveMinZoom =
+            _minZoomFor(Size(constraints.maxWidth, constraints.maxHeight));
         return SizedBox.expand(
           child: Stack(
             children: [
@@ -763,8 +789,9 @@ class _ArtMapViewState extends State<ArtMapView> {
                     widget.initialCenter.longitude,
                   ),
                   zoom: widget.initialZoom,
-                  tilt: MapViewModePrefs.initialPitch,
-                  bearing: MapViewModePrefs.initialBearing,
+                  tilt: widget.initialTilt ?? MapViewModePrefs.initialPitch,
+                  bearing:
+                      widget.initialBearing ?? MapViewModePrefs.initialBearing,
                 ),
                 // Preserve the WebGL drawing buffer to improve context stability
                 // in some environments, but can significantly hurt performance.
@@ -861,7 +888,6 @@ class _ArtMapViewState extends State<ArtMapView> {
                   setState(() {
                     _styleLoaded = true;
                     _styleFailed = false;
-                    _styleFailureReason = null;
                   });
                   widget.onStyleLoaded?.call();
                 },
@@ -900,32 +926,24 @@ class _ArtMapViewState extends State<ArtMapView> {
                 Positioned(
                   left: 0,
                   right: 0,
-                  bottom: KubusSpacing.lg,
+                  bottom: KubusSpace.s21,
                   child: IgnorePointer(
                     ignoring: true,
                     child: Align(
                       alignment: Alignment.bottomCenter,
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(
-                          horizontal: KubusSpacing.md,
-                        ),
+                      child: Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: KubusSpacing.md,
-                          vertical: KubusSpacing.sm,
+                          horizontal: KubusSpace.s21,
                         ),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.42),
-                          borderRadius: BorderRadius.circular(KubusRadius.lg),
-                          border: KubusBorders.onDark(),
-                        ),
-                        child: Text(
-                          'Recovering map rendering…',
-                          textAlign: TextAlign.center,
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: Colors.white.withValues(alpha: 0.85),
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                        child: KubusOffsetBlock(
+                          child: Padding(
+                            padding: const EdgeInsets.all(KubusSpace.s13),
+                            child: Text(
+                              AppLocalizations.of(context)!.mapComingBack,
+                              textAlign: TextAlign.center,
+                              style: KubusFamilyType.of(context).small,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -935,39 +953,42 @@ class _ArtMapViewState extends State<ArtMapView> {
                 styleFailed: _styleFailed,
               ))
                 Positioned.fill(
-                  child: IgnorePointer(
-                    ignoring: false,
-                    child: Container(
-                      color: Colors.black.withValues(alpha: 0.15),
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.all(KubusSpacing.md),
-                      child: _StyleErrorCard(
-                        reason:
-                            _styleFailureReason ?? 'Map style failed to load.',
-                        onRetry: () {
-                          if (!mounted) return;
-                          final needsRecreate =
-                              ArtMapView.retryRequiresMapRecreation(
-                            hasController: _controller != null,
-                          );
-                          setState(() {
-                            _styleFailed = false;
-                            _styleFailureReason = null;
-                            if (needsRecreate) {
-                              _mapViewEpoch += 1;
-                            }
-                          });
-                          _resetStyleLoadState();
-                          _refreshStyleFuture();
-                          _startStyleHealthCheck();
-                          // A fresh platform view will report its own style via
-                          // onMapCreated -> _resetStyleLoadState; only apply the
-                          // resolved style directly when a controller already
-                          // exists (the failAndFallback case).
-                          if (!needsRecreate) {
-                            unawaited(_applyStyleToController());
-                          }
-                        },
+                  child: ColoredBox(
+                    color: KubusFamilyColors.of(context).ground,
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(KubusSpace.s21),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 360),
+                          child: KubusProblemLine(
+                            AppLocalizations.of(context)!.commonDidNotLoad,
+                            retryLabel:
+                                AppLocalizations.of(context)!.commonRetry,
+                            onRetry: () {
+                              if (!mounted) return;
+                              final needsRecreate =
+                                  ArtMapView.retryRequiresMapRecreation(
+                                hasController: _controller != null,
+                              );
+                              setState(() {
+                                _styleFailed = false;
+                                if (needsRecreate) {
+                                  _mapViewEpoch += 1;
+                                }
+                              });
+                              _resetStyleLoadState();
+                              _refreshStyleFuture();
+                              _startStyleHealthCheck();
+                              // A fresh platform view will report its own style via
+                              // onMapCreated -> _resetStyleLoadState; only apply the
+                              // resolved style directly when a controller already
+                              // exists (the failAndFallback case).
+                              if (!needsRecreate) {
+                                unawaited(_applyStyleToController());
+                              }
+                            },
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -982,82 +1003,6 @@ class _ArtMapViewState extends State<ArtMapView> {
   Color _mapLoadingBackdropColor() {
     return ArtMapView.mapLoadingBackdropColorForTest(
       isDarkMode: widget.isDarkMode,
-    );
-  }
-}
-
-class _StyleErrorCard extends StatelessWidget {
-  const _StyleErrorCard({
-    required this.reason,
-    required this.onRetry,
-  });
-
-  final String reason;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bg = scheme.surface.withValues(alpha: isDark ? 0.92 : 0.97);
-    final border = scheme.outlineVariant.withValues(alpha: 0.40);
-    final titleColor = scheme.error;
-
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 360),
-      child: Material(
-        color: Colors.transparent,
-        child: Container(
-          padding: const EdgeInsets.all(KubusSpacing.md),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(KubusRadius.lg),
-            border: Border.all(color: border),
-            boxShadow: [
-              BoxShadow(
-                color: scheme.shadow.withValues(alpha: isDark ? 0.28 : 0.18),
-                blurRadius: 18,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.warning_amber_rounded, color: titleColor),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Map style error',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: titleColor,
-                        ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                reason,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-              ),
-              const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.icon(
-                  onPressed: onRetry,
-                  icon: const Icon(Icons.refresh, size: 18),
-                  label: const Text('Retry'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

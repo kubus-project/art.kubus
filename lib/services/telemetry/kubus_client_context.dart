@@ -1,3 +1,4 @@
+import 'browser_privacy_signal.dart';
 import 'optional_analytics_consent.dart';
 
 class KubusClientContextSnapshot {
@@ -14,6 +15,7 @@ class KubusClientContextSnapshot {
   final String flowStage;
 
   Map<String, String> toHeaders() {
+    if (isPrivacySignalActive()) return const {};
     return {
       'x-kubus-session-id': sessionId,
       'x-kubus-screen-name': screenName,
@@ -63,6 +65,7 @@ class KubusClientContext {
   Map<String, String> get headers {
     final snapshot = _snapshot;
     if (!_enabled ||
+        isPrivacySignalActive() ||
         !OptionalAnalyticsConsent.instance.granted ||
         snapshot == null) {
       return const {};
@@ -70,8 +73,11 @@ class KubusClientContext {
     return snapshot.toHeaders();
   }
 
-  KubusClientContextSnapshot? get snapshot =>
-      _enabled && OptionalAnalyticsConsent.instance.granted ? _snapshot : null;
+  KubusClientContextSnapshot? get snapshot => _enabled &&
+          !isPrivacySignalActive() &&
+          OptionalAnalyticsConsent.instance.granted
+      ? _snapshot
+      : null;
 
   static String? _clamp(String? value, int maxLen) {
     final raw = (value ?? '').trim();

@@ -1,5 +1,6 @@
 import 'package:art_kubus/models/community_group.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -12,6 +13,7 @@ import '../../utils/app_color_utils.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/kubus_distance_format.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/profile_identity_navigation.dart';
 import '../../utils/profile_package_prefetcher.dart';
@@ -28,6 +30,8 @@ import '../../models/pending_action_intent.dart';
 import '../../providers/pending_action_provider.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
 import 'post_like_settlement.dart';
+import '../common/kubus_family_brand.dart';
+import '../common/kubus_stock_icon.dart';
 
 part 'community_post_card_flat.dart';
 part 'community_post_card_interactions.dart';
@@ -62,11 +66,15 @@ class CommunityPostCard extends StatelessWidget {
     this.homePanel = false,
     this.flatFeed = false,
     this.desktopFeed = false,
+    this.profileRow = false,
     this.desktopPostDetail = false,
+    this.externalPostRail = false,
+    this.desktopPostOpening = false,
     this.flatPostDetail = false,
     this.leadingAuthorAction,
     this.inlineComments,
     this.pinnedSurfaceName,
+    this.replyCount,
   }) : assert(
           !homePanel || onMoreOptions == null,
           'The flat Home card has no more-options control; '
@@ -75,6 +83,13 @@ class CommunityPostCard extends StatelessWidget {
 
   final CommunityPost post;
   final Color accentColor;
+
+  /// The number of replies the page already knows, when it is newer than the
+  /// one the post was read with. The post itself is never copied for it: likes
+  /// and saves arrive on that one object.
+  final int? replyCount;
+
+  int get shownReplyCount => replyCount ?? post.commentCount;
 
   /// Entry previews use the same age and localized counts as a full card.
   static String age(BuildContext context, CommunityPost post) =>
@@ -127,6 +142,8 @@ class CommunityPostCard extends StatelessWidget {
   /// Desktop post detail places the title in a left rail beside the
   /// reading column. Feed cards keep their ordinary single-column layout.
   final bool desktopPostDetail;
+  final bool externalPostRail;
+  final bool desktopPostOpening;
   final bool flatPostDetail;
 
   /// Optional control at the author row's leading edge, used by phone detail
@@ -136,7 +153,17 @@ class CommunityPostCard extends StatelessWidget {
   /// How far the flat post's action row starts left of its column: each icon
   /// stands this far into its 48 px target. The caller gives the flat post this
   /// much more room on the left, so the column itself stays on the gutter.
+  /// A post in the list on its author's own page: a thin line above, the name
+  /// and the time on one line, no portrait, the counts in a line of their own
+  /// and the five actions spread over the column. A quoted post keeps its
+  /// author's portrait.
+  final bool profileRow;
+
   static const double flatActionReach = 20;
+
+  /// The same reach on the post's own page, where no count target takes part
+  /// of the space before the next icon.
+  static const double detailActionReach = 21;
 
   // The detail card, replies and pinned composer share this reading column.
   static const double detailTitleWidth = 320;
@@ -154,7 +181,11 @@ class CommunityPostCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (flatFeed || desktopFeed || desktopPostDetail) {
+    if (flatFeed ||
+        desktopFeed ||
+        desktopPostDetail ||
+        desktopPostOpening ||
+        profileRow) {
       return _FlatPostCard(card: this);
     }
     final l10n = AppLocalizations.of(context);
@@ -206,7 +237,7 @@ class CommunityPostCard extends StatelessWidget {
                 Expanded(
                   child: _InteractionButton(
                     square: homePanel,
-                    glyph: homePanel ? KubusGlyph.like : null,
+                    glyph: homePanel ? KubusGlyph.heart(post.isLiked) : null,
                     icon: post.isLiked ? Icons.favorite : Icons.favorite_border,
                     semanticLabel: _actionLabel([
                       l10n?.communityPostActionLike,
@@ -231,7 +262,7 @@ class CommunityPostCard extends StatelessWidget {
                     icon: Icons.comment_outlined,
                     semanticLabel: _actionLabel([
                       l10n?.communityPostActionComment,
-                      l10n?.commonCommentsCount(post.commentCount),
+                      l10n?.commonCommentsCount(shownReplyCount),
                     ]),
                     onTap: onOpenComments,
                     isActive: commentsExpanded,
@@ -261,7 +292,9 @@ class CommunityPostCard extends StatelessWidget {
                 Expanded(
                   child: _InteractionButton(
                     square: homePanel,
-                    glyph: homePanel ? KubusGlyph.save : null,
+                    glyph: homePanel
+                        ? KubusGlyph.bookmark(post.isBookmarked)
+                        : null,
                     icon: post.isBookmarked
                         ? Icons.bookmark
                         : Icons.bookmark_border,
@@ -360,7 +393,7 @@ class CommunityPostCard extends StatelessWidget {
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(),
                               onPressed: onMoreOptions,
-                              icon: Icon(
+                              icon: KubusStockIcon(
                                 Icons.more_vert,
                                 size: 18,
                                 color: scheme.onSurface.withValues(alpha: 0.6),
@@ -447,7 +480,7 @@ class CommunityPostCard extends StatelessWidget {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
+                              KubusStockIcon(
                                 _getCategoryIcon(post.category),
                                 size: 14,
                                 color: accentColor,
@@ -538,7 +571,7 @@ class CommunityPostCard extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: color),
+          KubusStockIcon(icon, size: 13, color: color),
           const SizedBox(width: KubusSpacing.xs + KubusSpacing.xxs),
           Text(
             label,

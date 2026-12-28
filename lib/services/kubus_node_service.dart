@@ -9,6 +9,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/kubus_node_models.dart';
+import 'account_identity.dart';
+import 'backend_api_service.dart';
 import 'node/http_node_transport.dart';
 import 'node/kubus_node_transport.dart';
 import 'node/node_identity_proof.dart';
@@ -122,7 +124,9 @@ class KubusNodeService {
     KubusNodeCredentialStore? credentialStore,
     bool? isWeb,
     KubusNodeTransport? transport,
+    String? Function()? owner,
   })  : _client = client ?? http.Client(),
+        _ownerOf = owner ?? _sessionOwner,
         _store = credentialStore ?? SecureKubusNodeCredentialStore(),
         _isWeb = isWeb ?? kIsWeb {
     final resolver = transport == null
@@ -174,6 +178,51 @@ class KubusNodeService {
   /// instruction to forget the Node, so it must not leave that behind on a
   /// device that has upgraded.
   static const _legacyEndpointsKey = 'kubus_node_endpoints_v2';
+
+  /// Everything one pairing is stored under. A pairing belongs to the account
+  /// that made it, so each account has its own copy of these keys; the bare
+  /// names are what builds before that wrote, and have no owner.
+  static const _pairingKeys = <String>[
+    _endpointKey,
+    _credentialKey,
+    _fingerprintKey,
+    _publicKeyKey,
+    _nodeIdKey,
+    _remoteEndpointKey,
+    _remotePairingKey,
+  ];
+
+  /// Set for an account that ended its own pairing while a guest's was stored
+  /// on this device: that Node must not take its place unasked.
+  static const _unpairedKey = 'kubus_node_unpaired_v1';
+
+  static String? _sessionOwner() => BackendApiService().hasPendingAccountSwitch
+      ? null
+      : AccountIdentity.accountKey;
+
+  static String _keyFor(String base, String owner) =>
+      AccountIdentity.scopedKey(base, accountKey: owner) ?? '$base.guest';
+
+  /// Whose pairing this device speaks for now: an account's key, empty for a
+  /// guest, or null while one account is taking over from another.
+  String? get currentOwner => _ownerOf();
+  final String? Function() _ownerOf;
+
+  /// Raised when the pairing in memory is put down, so that work begun for it
+  /// installs nothing and sends nothing afterwards.
+  int _epoch = 0;
+
+  /// Raised when the channels to a Node are ended, so that one still being
+  /// negotiated is not installed afterwards.
+  int _pairings = 0;
+  Future<void> _adoption = Future<void>.value();
+
+  void _requireSameOwner(String? owner, int epoch) {
+    if (owner == null || epoch != _epoch || owner != _ownerOf()) {
+      throw StateError('The account changed.');
+    }
+  }
+
   final http.Client _client;
   final KubusNodeCredentialStore _store;
   final bool _isWeb;
@@ -225,6 +274,16 @@ class KubusNodeService {
   Map<KubusNodeTransportKind, TransportHealthRecord> get transportHealth =>
       _resolver?.health ??
       const <KubusNodeTransportKind, TransportHealthRecord>{};
+
+  /// Adds a rung as a connected WebRTC channel is added, without the wire.
+  @visibleForTesting
+  void adoptTransportForTesting(KubusNodeTransport transport) =>
+      _resolver?.adopt(transport);
+
+  /// Opens a verified channel. A test answers it without the wire.
+  @visibleForTesting
+  Future<KubusNodeTransport> Function(NodeRtcConnector connector, String nodeId)
+      connectChannel = (connector, nodeId) => connector.connect(nodeId);
 
   /// The paired Node's public key, or null when this pairing predates it.
   ///
@@ -285,15 +344,23 @@ class KubusNodeService {
         },
       ),
     );
-    _endpoint = _readStoredEndpoint(await _store.read(_endpointKey));
-    _credential = await _store.read(_credentialKey);
-    _fingerprint = await _store.read(_fingerprintKey);
-    _publicKeyBase64Url = await _store.read(_publicKeyKey);
-    _nodeId = await _store.read(_nodeIdKey);
-    _remoteEndpoint = _readStoredEndpoint(
-      await _store.read(_remoteEndpointKey),
-    );
-    final remoteRecord = await _store.read(_remotePairingKey);
+    return open();
+  }
+
+  /// Reads the pairing of the account that is signed in now.
+  Future<bool> open() async {
+    final owner = _ownerOf();
+    if (owner == null) return false;
+    final epoch = _epoch;
+    if (owner.isNotEmpty) await _adoptPairing(owner);
+    Future<String?> read(String base) => _store.read(_keyFor(base, owner));
+    var endpoint = _readStoredEndpoint(await read(_endpointKey));
+    var credential = await read(_credentialKey);
+    var fingerprint = await read(_fingerprintKey);
+    var publicKeyBase64Url = await read(_publicKeyKey);
+    var nodeId = await read(_nodeIdKey);
+    var remoteEndpoint = _readStoredEndpoint(await read(_remoteEndpointKey));
+    final remoteRecord = await read(_remotePairingKey);
     if (remoteRecord != null) {
       final record = jsonDecode(remoteRecord) as Map<String, dynamic>;
       final publicKey = _decodePublicKey(record['publicKey'] as String);
@@ -301,15 +368,95 @@ class KubusNodeService {
           sha256.convert(publicKey).toString() != record['fingerprint']) {
         throw const KubusNodeIdentityException();
       }
-      _nodeId = record['nodeId'] as String;
-      _publicKeyBase64Url = record['publicKey'] as String;
-      _fingerprint = record['fingerprint'] as String;
-      _credential = record['credential'] as String;
-      _endpoint = null;
-      _remoteEndpoint = null;
+      nodeId = record['nodeId'] as String;
+      publicKeyBase64Url = record['publicKey'] as String;
+      fingerprint = record['fingerprint'] as String;
+      credential = record['credential'] as String;
+      endpoint = null;
+      remoteEndpoint = null;
     }
+    if (epoch != _epoch || owner != _ownerOf()) return false;
+    _provenOrigins.clear();
+    _endpoint = endpoint;
+    _credential = credential;
+    _fingerprint = fingerprint;
+    _publicKeyBase64Url = publicKeyBase64Url;
+    _nodeId = nodeId;
+    _remoteEndpoint = remoteEndpoint;
     _syncHttpTransports();
     return isPaired;
+  }
+
+  /// A pairing stored before pairings had owners goes to the account that is
+  /// signed in when it is first read. One made as a guest moves to the account
+  /// too, unless that account has its own or ended it; then the guest's stays
+  /// where it is.
+  /// One read at a time, so that two accounts can never both take either.
+  Future<void> _adoptPairing(String owner) {
+    final adoption = _adoption.catchError((_) {}).then((_) async {
+      await _movePairing((base) => base, owner);
+      final own = await _store.read(_keyFor(_credentialKey, owner)) ??
+          await _store.read(_keyFor(_remotePairingKey, owner)) ??
+          await _store.read(_keyFor(_unpairedKey, owner));
+      if (own == null) {
+        await _movePairing((base) => _keyFor(base, ''), owner);
+      }
+    });
+    _adoption = adoption;
+    return adoption;
+  }
+
+  Future<void> _movePairing(String Function(String) from, String owner) async {
+    final moved = <String, String>{};
+    for (final base in _pairingKeys) {
+      final value = await _store.read(from(base));
+      if (value != null) moved[base] = value;
+    }
+    if (moved.isEmpty) return;
+    for (final base in _pairingKeys) {
+      final value = moved[base];
+      if (value == null) {
+        await _store.delete(_keyFor(base, owner));
+      } else {
+        await _store.write(_keyFor(base, owner), value);
+      }
+    }
+    for (final base in moved.keys) {
+      await _store.delete(from(base));
+    }
+  }
+
+  /// Puts the pairing down: every channel to the Node is closed and nothing of
+  /// it stays in memory. What is stored stays, for its owner.
+  void close() {
+    _epoch++;
+    _endChannels();
+    final resolver = _resolver;
+    if (resolver != null) {
+      for (final kind in KubusNodeTransportKind.values) {
+        _detachRung(resolver.release(kind));
+      }
+    }
+    _endpoint = null;
+    _credential = null;
+    _fingerprint = null;
+    _publicKeyBase64Url = null;
+    _nodeId = null;
+    _remoteEndpoint = null;
+    _provenOrigins.clear();
+    _probesInFlight.clear();
+  }
+
+  /// Ends signalling and every channel negotiated through it.
+  void _endChannels() {
+    _pairings++;
+    final signaling = _signaling;
+    _signaling = null;
+    if (signaling != null) unawaited(signaling.dispose());
+    final resolver = _resolver;
+    if (resolver == null) return;
+    _detachRung(resolver.release(KubusNodeTransportKind.webRtcDirect));
+    _detachRung(resolver.release(KubusNodeTransportKind.webRtcRelay));
   }
 
   /// Re-reads a stored address, dropping one this build would refuse to store.
@@ -340,20 +487,31 @@ class KubusNodeService {
     if (!supportsRemoteIdentityVerification) {
       throw StateError('Re-pair this Node before enabling remote access.');
     }
+    final epoch = _epoch;
+    final pairing = _pairings;
+    bool stale() => epoch != _epoch || pairing != _pairings;
     final previous = _signaling;
     if (previous != null) await previous.dispose();
+    if (stale()) return null;
     final signaling = NodeSignalingClient(
       baseUrl: signalingBaseUrl,
-      authToken: authToken,
+      authToken: () async => stale() ? null : authToken(),
     );
     _signaling = signaling;
     try {
-      final transport = await NodeRtcConnector(
-        signaling: signaling,
-        iceConfiguration: iceConfiguration,
-        pairedPublicKey: () => pairedPublicKey,
-        credential: () => _credential,
-      ).connect(nodeId);
+      final transport = await connectChannel(
+          NodeRtcConnector(
+            signaling: signaling,
+            iceConfiguration: iceConfiguration,
+            pairedPublicKey: () => pairedPublicKey,
+            credential: () => stale() ? null : _credential,
+          ),
+          nodeId);
+      if (stale()) {
+        transport.close();
+        await signaling.dispose();
+        return null;
+      }
       // Only a previous WebRTC rung can be displaced here — kinds match — and
       // this service built it on a peer connection of its own, so it is this
       // service's to close.
@@ -394,42 +552,61 @@ class KubusNodeService {
     String randomValue() => base64Url
         .encode(List<int>.generate(32, (_) => random.nextInt(256)))
         .replaceAll('=', '');
+    final owner = _ownerOf();
+    final epoch = _epoch;
+    _requireSameOwner(owner, epoch);
+    final pairing = _pairings;
+    void requireWanted() {
+      _requireSameOwner(owner, epoch);
+      if (pairing != _pairings) throw StateError('Another Node was paired.');
+    }
+
     var deviceId = await _store.read(_deviceIdKey);
     if (deviceId == null) {
       deviceId = randomValue();
       await _store.write(_deviceIdKey, deviceId);
     }
     final verifier = randomValue();
-    final signaling =
-        NodeSignalingClient(baseUrl: signalingBaseUrl, authToken: authToken);
+    final signaling = NodeSignalingClient(
+      baseUrl: signalingBaseUrl,
+      authToken: () async => epoch == _epoch ? authToken() : null,
+    );
     String? credential;
     try {
-      final transport = await NodeRtcConnector(
-        signaling: signaling,
-        iceConfiguration: iceConfiguration,
-        pairedPublicKey: () => expectedKey,
-        authorizeVerifiedChannel: (transport, sessionId) async {
-          final authorization = await authorize(sessionId, deviceId!,
-              sha256.convert(utf8.encode(verifier)).toString());
-          final response = await transport.request(KubusNodeRequest(
-            method: 'POST',
-            path: '/local/v1/pairing/remote-attach',
-            jsonBody: {'authorization': authorization, 'verifier': verifier},
-          ));
-          final result = _decode(response);
-          final issued = result['token'];
-          if (issued is! String || !issued.startsWith('kubus_local_')) {
-            throw StateError('Node did not authorize this device.');
-          }
-          credential = issued;
-          return issued;
-        },
-      ).connect(nodeId);
+      final transport = await connectChannel(
+          NodeRtcConnector(
+            signaling: signaling,
+            iceConfiguration: iceConfiguration,
+            pairedPublicKey: () => expectedKey,
+            authorizeVerifiedChannel: (transport, sessionId) async {
+              // Never authorized in the name of whoever signed in meanwhile.
+              requireWanted();
+              final authorization = await authorize(sessionId, deviceId!,
+                  sha256.convert(utf8.encode(verifier)).toString());
+              final response = await transport.request(KubusNodeRequest(
+                method: 'POST',
+                path: '/local/v1/pairing/remote-attach',
+                jsonBody: {
+                  'authorization': authorization,
+                  'verifier': verifier
+                },
+              ));
+              final result = _decode(response);
+              final issued = result['token'];
+              if (issued is! String || !issued.startsWith('kubus_local_')) {
+                throw StateError('Node did not authorize this device.');
+              }
+              credential = issued;
+              return issued;
+            },
+          ),
+          nodeId);
       try {
         // One secure-storage write is the commit point, preventing mixed keys
         // and credentials if the process dies between individual writes.
+        requireWanted();
         await _store.write(
-            _remotePairingKey,
+            _keyFor(_remotePairingKey, owner!),
             jsonEncode({
               'nodeId': nodeId,
               'publicKey': publicKey,
@@ -441,6 +618,11 @@ class KubusNodeService {
         rethrow;
       }
       await _signaling?.dispose();
+      if (epoch != _epoch || pairing != _pairings) {
+        transport.close();
+        throw StateError('The pairing changed.');
+      }
+      _pairings++;
       _signaling = signaling;
       for (final kind in KubusNodeTransportKind.values) {
         _detachRung(resolver.release(kind));
@@ -470,6 +652,9 @@ class KubusNodeService {
     KubusNodePairingPayload payload, {
     String label = 'art.kubus app',
   }) async {
+    final owner = _ownerOf();
+    final epoch = _epoch;
+    _requireSameOwner(owner, epoch);
     final candidates = payload.endpoints;
     // Scheme policy is enforced here, at the transport boundary, and not only
     // in the QR parser: a caller can build a [KubusNodePairingPayload] by hand,
@@ -565,6 +750,10 @@ class KubusNodeService {
       throw StateError('Unable to reach this paired kubus Node: $lastError');
     }
 
+    _requireSameOwner(owner, epoch);
+    // Nothing negotiated with the last Node may carry this one's traffic.
+    if (nodeId != _nodeId) _endChannels();
+    String key(String base) => _keyFor(base, owner!);
     _endpoint = connected;
     _credential = token;
     _fingerprint = fingerprint;
@@ -572,24 +761,24 @@ class KubusNodeService {
     _nodeId = nodeId;
     _remoteEndpoint = _httpsEndpoint(candidates);
     _syncHttpTransports();
-    await _store.write(_endpointKey, connected.toString());
-    await _store.write(_credentialKey, token);
-    await _store.write(_fingerprintKey, fingerprint);
-    await _store.write(_nodeIdKey, nodeId);
+    await _store.write(key(_endpointKey), connected.toString());
+    await _store.write(key(_credentialKey), token);
+    await _store.write(key(_fingerprintKey), fingerprint);
+    await _store.write(key(_nodeIdKey), nodeId);
     if (publicKey.isNotEmpty) {
-      await _store.write(_publicKeyKey, publicKey);
+      await _store.write(key(_publicKeyKey), publicKey);
     } else {
       // An older payload carries no key. Clear any key from a previous pairing
       // rather than leaving a stale one that would verify the wrong Node.
-      await _store.delete(_publicKeyKey);
+      await _store.delete(key(_publicKeyKey));
     }
     final remote = _remoteEndpoint;
     if (remote != null) {
-      await _store.write(_remoteEndpointKey, remote.toString());
+      await _store.write(key(_remoteEndpointKey), remote.toString());
     } else {
-      await _store.delete(_remoteEndpointKey);
+      await _store.delete(key(_remoteEndpointKey));
     }
-    await _store.delete(_remotePairingKey);
+    await _store.delete(key(_remotePairingKey));
   }
 
   /// The first address in [endpoints] that can work from outside the LAN.
@@ -718,10 +907,15 @@ class KubusNodeService {
     if (endpoint == null) {
       throw KubusNodeIdentityException(transport.kind.name);
     }
+    final epoch = _epoch;
     await _proveEndpointIdentity(
       endpoint,
       fresh: _carriesPrivatePayload(request),
     );
+    // The proof was for the pairing that was here when it began.
+    if (epoch != _epoch) {
+      throw KubusNodeIdentityException(transport.kind.name);
+    }
   }
 
   /// Whether [request] carries — or returns — data that must never reach the
@@ -1054,31 +1248,18 @@ class KubusNodeService {
   /// scratch instead of inheriting a verdict about a Node that is no longer
   /// paired.
   Future<void> unpair() async {
-    await _signaling?.dispose();
-    _signaling = null;
-    final resolver = _resolver;
-    if (resolver != null) {
-      for (final kind in KubusNodeTransportKind.values) {
-        _detachRung(resolver.release(kind));
-      }
-    }
-    _endpoint = null;
-    _credential = null;
-    _fingerprint = null;
-    _publicKeyBase64Url = null;
-    _nodeId = null;
-    _remoteEndpoint = null;
-    _provenOrigins.clear();
-    _probesInFlight.clear();
+    final owner = _ownerOf();
+    if (owner == null) return;
+    close();
+    final guestPairing = owner.isEmpty
+        ? null
+        : await _store.read(_keyFor(_credentialKey, '')) ??
+            await _store.read(_keyFor(_remotePairingKey, ''));
     await Future.wait([
-      _store.delete(_endpointKey),
-      _store.delete(_credentialKey),
-      _store.delete(_fingerprintKey),
-      _store.delete(_publicKeyKey),
-      _store.delete(_nodeIdKey),
-      _store.delete(_remoteEndpointKey),
+      if (guestPairing != null) _store.write(_keyFor(_unpairedKey, owner), '1'),
+      for (final base in _pairingKeys) _store.delete(_keyFor(base, owner)),
+      // The address list of earlier builds, which nothing reads.
       _store.delete(_legacyEndpointsKey),
-      _store.delete(_remotePairingKey),
     ]);
   }
 
@@ -1290,7 +1471,9 @@ class KubusNodeService {
   /// must not reach a host that turned out to be someone else.
   Future<void> downloadContentToFile(String cid, File destination) async {
     if (!isPaired) throw StateError('No kubus Node is paired.');
+    final epoch = _epoch;
     final endpoint = await _provenHttpEndpoint();
+    if (epoch != _epoch) throw StateError('No kubus Node is paired.');
     final path = '/local/v1/content/${Uri.encodeComponent(cid)}';
     final request = http.Request('GET', _resolve(endpoint, path))
       ..headers['Authorization'] = 'Bearer $_credential';

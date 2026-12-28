@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/models/kubus_node_models.dart';
 import 'package:art_kubus/providers/kubus_node_provider.dart';
 import 'package:art_kubus/services/kubus_node_service.dart';
@@ -103,6 +104,11 @@ Future<KubusNodeService> _pairedService(bool Function() reachable) async {
 }
 
 void main() {
+  // Ruling on node review finding 2: a pairing belongs to an account, and a
+  // guest reads none. These pairings are a signed-in account's.
+  setUp(() => AccountIdentity.setAccountKey('account-a'));
+  tearDown(AccountIdentity.resetForTesting);
+
   setUpAll(() async {
     _node = await _NodeIdentity.create();
   });
@@ -125,7 +131,8 @@ void main() {
     expect(provider.state, KubusNodeConnectionState.error);
     expect(
         provider.connectionDetail, KubusNodeConnectionDetail.identityMismatch);
-    expect(store.values['kubus_node_remote_pairing_v1'], saved);
+    // The account it went to keeps it.
+    expect(store.values['kubus_node_remote_pairing_v1.account-a'], saved);
     provider.dispose();
   });
 

@@ -39,6 +39,14 @@ Text _bodyText(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('collapsed long text has no gradient fade', (tester) async {
+    await tester.pumpWidget(
+      _wrap(child: ExpandableDetailText(text: _longText)),
+    );
+
+    expect(find.byType(ShaderMask), findsNothing);
+  });
+
   testWidgets('clamps long text initially and shows the expand toggle',
       (tester) async {
     await tester.pumpWidget(
@@ -70,6 +78,30 @@ void main() {
 
     expect(_bodyText(tester).maxLines, 8);
     expect(find.text(l10n.detailShowMore), findsOneWidget);
+  });
+
+  testWidgets('the toggle starts at the edge of its text and says its state',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _wrap(child: ExpandableDetailText(text: _longText)),
+    );
+    final l10n = _l10n(tester);
+    final body = tester.getTopLeft(find.byType(ExpandableDetailText)).dx;
+
+    expect(tester.getTopLeft(find.text(l10n.detailShowMore)).dx, body);
+    expect(tester.getSize(find.byType(TextButton)).height,
+        greaterThanOrEqualTo(48));
+    expect(tester.getSemantics(find.byType(TextButton)),
+        isSemantics(isButton: true, hasExpandedState: true, isExpanded: false));
+
+    await tester.tap(find.text(l10n.detailShowMore));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(tester.getTopLeft(find.text(l10n.detailShowLess)).dx, body);
+    expect(tester.getSemantics(find.byType(TextButton)),
+        isSemantics(isButton: true, hasExpandedState: true, isExpanded: true));
+    semantics.dispose();
   });
 
   testWidgets('short text renders plainly without a toggle', (tester) async {

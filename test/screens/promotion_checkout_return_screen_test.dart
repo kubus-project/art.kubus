@@ -51,7 +51,7 @@ void main() {
       sessionId: 'cs_test_123',
     );
 
-    expect(find.text('Plačilo promocije'), findsOneWidget);
+    expect(find.byType(AppBar), findsNothing);
     expect(find.text('Plačilo za promocijo je prejeto'), findsOneWidget);
     expect(
       find.text(
@@ -92,7 +92,7 @@ void main() {
       status: 'pending',
     );
 
-    expect(find.text('Plačilo promocije'), findsNWidgets(2));
+    expect(find.text('Plačilo promocije'), findsOneWidget);
     expect(
       find.text(
         'Vrni se v aplikacijo in preveri trenutno stanje zahteve za promocijo.',
@@ -111,7 +111,7 @@ void main() {
       sessionId: 'cs_test_789',
     );
 
-    expect(find.text('Promotion Checkout'), findsOneWidget);
+    expect(find.byType(AppBar), findsNothing);
     expect(find.text('Promotion payment received'), findsOneWidget);
     expect(find.textContaining('Stripe session: cs_test_789'), findsOneWidget);
     expect(find.text('Open app'), findsOneWidget);

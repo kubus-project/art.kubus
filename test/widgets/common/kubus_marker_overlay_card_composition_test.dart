@@ -90,7 +90,6 @@ KubusMarkerOverlayCard _card({
     distanceText: distanceText,
     onClose: () {},
     onPrimaryAction: () {},
-    primaryActionIcon: Icons.info_outline,
     primaryActionLabel: 'More info',
     actions: actions,
     stackCount: stackCount,

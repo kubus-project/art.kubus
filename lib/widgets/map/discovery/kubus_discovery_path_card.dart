@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../utils/app_animations.dart';
 import '../../../utils/design_tokens.dart';
+import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/kubus_map_tokens.dart';
 import '../../common/kubus_offset_block.dart';
 import '../../inline_progress.dart';
@@ -75,7 +76,7 @@ class KubusDiscoveryPathCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final colors = KubusFamilyColors.of(context);
 
     final radius = BorderRadius.circular(surfaceRadius);
     final animation = context.animationTheme;
@@ -92,9 +93,10 @@ class KubusDiscoveryPathCard extends StatelessWidget {
           progress: overallProgress,
           rows: 3,
           cols: 5,
-          color: scheme.onSurface,
-          backgroundColor:
-              scheme.surfaceContainerHighest.withValues(alpha: 0.35),
+          color: colors.ink,
+          backgroundColor: colors.ground,
+          tileRadius: 0,
+          borderRadius: BorderRadius.zero,
         ),
         SizedBox(width: badgeGap),
         Expanded(
@@ -128,9 +130,10 @@ class KubusDiscoveryPathCard extends StatelessWidget {
           cols: 4,
           tileSize: 5,
           gap: 2,
-          color: scheme.onSurface,
-          backgroundColor:
-              scheme.surfaceContainerHighest.withValues(alpha: 0.35),
+          color: colors.ink,
+          backgroundColor: colors.ground,
+          tileRadius: 0,
+          borderRadius: BorderRadius.zero,
         ),
         SizedBox(width: badgeGap),
         Expanded(
@@ -168,15 +171,20 @@ class KubusDiscoveryPathCard extends StatelessWidget {
       ],
     );
 
+    final Widget area = expanded
+        ? SizedBox(width: double.infinity, child: expandedContent)
+        : const SizedBox(width: double.infinity, height: 0);
+    // A size animation with no time in it asserts: nothing to animate then.
     final expandedArea = ClipRect(
-      child: AnimatedSize(
-        duration: mapMotion.duration,
-        curve: mapMotion.curve,
-        alignment: isUpward ? Alignment.bottomCenter : Alignment.topCenter,
-        child: expanded
-            ? SizedBox(width: double.infinity, child: expandedContent)
-            : const SizedBox(width: double.infinity, height: 0),
-      ),
+      child: mapMotion.duration == Duration.zero
+          ? area
+          : AnimatedSize(
+              duration: mapMotion.duration,
+              curve: mapMotion.curve,
+              alignment:
+                  isUpward ? Alignment.bottomCenter : Alignment.topCenter,
+              child: area,
+            ),
     );
 
     Widget card = Semantics(
@@ -190,7 +198,7 @@ class KubusDiscoveryPathCard extends StatelessWidget {
         constraints: constraints,
         child: KubusOffsetBlock(
             child: buildKubusMapChromeSurface(
-          fill: scheme.surface,
+          fill: colors.ground,
           showRule: false,
           context: context,
           borderRadius: radius,

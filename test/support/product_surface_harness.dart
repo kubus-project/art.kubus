@@ -1,4 +1,5 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/account_verification_provider.dart';
 import 'package:art_kubus/providers/app_mode_provider.dart';
@@ -64,6 +65,8 @@ Future<List<String>> pumpProductSurface(
   List<SingleChildWidget> extraProviders = const <SingleChildWidget>[],
   List<NavigatorObserver> navigatorObservers = const <NavigatorObserver>[],
   Map<String, WidgetBuilder> routes = const {},
+  GlobalKey<NavigatorState>? navigatorKey,
+  TransitionBuilder? builder,
   Duration settle = const Duration(seconds: 2),
 }) async {
   final errors = <String>[];
@@ -110,7 +113,8 @@ Future<List<String>> pumpProductSurface(
             create: (_) => NavigationProvider()),
         ChangeNotifierProvider<PendingActionProvider>(
             create: (_) => PendingActionProvider()),
-        ChangeNotifierProvider<DAOProvider>(create: (_) => DAOProvider()),
+        if (AppConfig.web3Enabled)
+          ChangeNotifierProvider<DAOProvider>(create: (_) => DAOProvider()),
         // Signed out by default, as in the app before an account is read; tests
         // that need a standing override it through extraProviders.
         ChangeNotifierProvider<AccountVerificationProvider>(
@@ -118,7 +122,8 @@ Future<List<String>> pumpProductSurface(
         ChangeNotifierProvider<StatsProvider>(create: (_) => StatsProvider()),
         ChangeNotifierProvider<ChatProvider>(create: (_) => ChatProvider()),
         ChangeNotifierProvider<WalletProvider>(create: (_) => WalletProvider()),
-        ChangeNotifierProvider<Web3Provider>(create: (_) => Web3Provider()),
+        if (AppConfig.web3Enabled)
+          ChangeNotifierProvider<Web3Provider>(create: (_) => Web3Provider()),
         ChangeNotifierProvider<TaskProvider>(create: (_) => TaskProvider()),
         ChangeNotifierProvider<ArtworkProvider>(
             create: (_) => ArtworkProvider()),
@@ -169,6 +174,8 @@ Future<List<String>> pumpProductSurface(
         debugShowCheckedModeBanner: false,
         navigatorObservers: navigatorObservers,
         routes: routes,
+        navigatorKey: navigatorKey,
+        builder: builder,
         locale: locale,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,

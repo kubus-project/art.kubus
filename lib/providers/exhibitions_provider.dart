@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../config/config.dart';
 import '../models/event.dart';
 import '../models/exhibition.dart';
 import '../services/account_identity.dart';
@@ -34,6 +35,7 @@ class ExhibitionsProvider extends ChangeNotifier {
     _accountEpoch += 1;
     _exhibitions.clear();
     _myExhibitions.clear();
+    _myCurrent.clear();
     _byId.clear();
     _detailHydratedIds.clear();
     _poapByExhibitionId.clear();
@@ -41,11 +43,15 @@ class ExhibitionsProvider extends ChangeNotifier {
     _selected = null;
     _initialized = false;
     _error = null;
+    _myExhibitionsError = null;
     _isListLoading = false;
     _isDetailLoading = false;
     _isMyExhibitionsLoading = false;
+    _isMutating = false;
+    _isUploadingCover = false;
     _isPoapLoading = false;
     _isPoapClaiming = false;
+    _isRelationSyncing = false;
     notifyListeners();
   }
 
@@ -57,6 +63,7 @@ class ExhibitionsProvider extends ChangeNotifier {
 
   final List<Exhibition> _exhibitions = <Exhibition>[];
   final List<Exhibition> _myExhibitions = <Exhibition>[];
+  final List<Exhibition> _myCurrent = <Exhibition>[];
   final Map<String, Exhibition> _byId = <String, Exhibition>{};
 
   /// Ids whose cached entry came from a detail endpoint rather than a list
@@ -81,11 +88,15 @@ class ExhibitionsProvider extends ChangeNotifier {
   bool _isMyExhibitionsLoading = false;
 
   String? _error;
+  String? _myExhibitionsError;
   bool _initialized = false;
   Exhibition? _selected;
 
   List<Exhibition> get exhibitions => List.unmodifiable(_exhibitions);
   List<Exhibition> get myExhibitions => List.unmodifiable(_myExhibitions);
+
+  /// The read of [loadMyCurrentExhibitions].
+  List<Exhibition> get myCurrentExhibitions => List.unmodifiable(_myCurrent);
   Exhibition? get selectedExhibition => _selected;
   Exhibition? exhibitionById(String id) => _byId[id.trim()];
 
@@ -138,6 +149,10 @@ class ExhibitionsProvider extends ChangeNotifier {
   bool get isLoading => _isListLoading || _isDetailLoading;
 
   String? get error => _error;
+
+  /// Why the account's own list is missing. [error] is whatever failed last,
+  /// a detail or a save among them, and says nothing about this list.
+  String? get myExhibitionsError => _myExhibitionsError;
   bool get initialized => _initialized;
 
   ExhibitionPoapStatus? poapStatusFor(String exhibitionId) =>
@@ -151,6 +166,34 @@ class ExhibitionsProvider extends ChangeNotifier {
     if (_initialized && !refresh) return;
     _initialized = true;
     await loadExhibitions(refresh: true);
+  }
+
+  /// Reads the public list when nothing stands in it: a list that failed counts
+  /// as initialized, and offline the empty saved copy stands in without an
+  /// error. Adds to what is held: records outside the list keep their detail.
+  /// Starting the provider stays with the app's own start.
+  Future<void> ensurePublicList() async {
+    if (_isListLoading || (_initialized && _exhibitions.isNotEmpty)) return;
+    await loadExhibitions();
+  }
+
+  /// Reads the member's exhibitions that have not ended before [from], as many
+  /// as the server gives at once. Held apart from [myExhibitions], which other
+  /// pages list and count in full. False when the read failed.
+  Future<bool> loadMyCurrentExhibitions({required String from}) async {
+    final epoch = _accountEpoch;
+    try {
+      final next =
+          await _api.listExhibitions(mine: true, from: from, limit: 100);
+      if (epoch != _accountEpoch) return true;
+      _myCurrent
+        ..clear()
+        ..addAll(next);
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> loadExhibitions({
@@ -168,6 +211,7 @@ class ExhibitionsProvider extends ChangeNotifier {
     final epoch = _accountEpoch;
     _setFlag(mine ? _Flag.myList : _Flag.list, true);
     _error = null;
+    if (mine) _myExhibitionsError = null;
     try {
       final next = await _api.listExhibitions(
         eventId: eventId,
@@ -215,6 +259,7 @@ class ExhibitionsProvider extends ChangeNotifier {
     } catch (e) {
       if (epoch == _accountEpoch) {
         _error = e.toString();
+        if (mine) _myExhibitionsError = _error;
         notifyListeners();
       }
     } finally {
@@ -280,11 +325,13 @@ class ExhibitionsProvider extends ChangeNotifier {
   /// operations that happen around this one; none of them creates an
   /// exhibition, so none of them emits a contribution.
   Future<Exhibition?> createExhibition(Map<String, dynamic> payload) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.mutating, true);
     _error = null;
     _noteContributionStarted();
     try {
       final created = await _api.createExhibition(payload);
+      if (epoch != _accountEpoch) return null;
       if (created != null) {
         _upsert(created, notify: false, detailHydrated: true);
         _selected = created;
@@ -293,11 +340,13 @@ class ExhibitionsProvider extends ChangeNotifier {
       }
       return created;
     } catch (e) {
-      _error = e.toString();
-      notifyListeners();
+      if (epoch == _accountEpoch) {
+        _error = e.toString();
+        notifyListeners();
+      }
       rethrow;
     } finally {
-      _setFlag(_Flag.mutating, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.mutating, false);
     }
   }
 
@@ -325,10 +374,12 @@ class ExhibitionsProvider extends ChangeNotifier {
     String id,
     Map<String, dynamic> updates,
   ) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.mutating, true);
     _error = null;
     try {
       final updated = await _api.updateExhibition(id, updates);
+      if (epoch != _accountEpoch) return null;
       if (updated != null) {
         _upsert(updated, notify: false, detailHydrated: true);
         if (_selected?.id == id) _selected = updated;
@@ -336,11 +387,13 @@ class ExhibitionsProvider extends ChangeNotifier {
       }
       return updated;
     } catch (e) {
-      _error = e.toString();
-      notifyListeners();
+      if (epoch == _accountEpoch) {
+        _error = e.toString();
+        notifyListeners();
+      }
       rethrow;
     } finally {
-      _setFlag(_Flag.mutating, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.mutating, false);
     }
   }
 
@@ -348,6 +401,7 @@ class ExhibitionsProvider extends ChangeNotifier {
     required Uint8List bytes,
     required String fileName,
   }) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.uploadingCover, true);
     _error = null;
     try {
@@ -357,24 +411,30 @@ class ExhibitionsProvider extends ChangeNotifier {
         fileType: 'exhibition_cover',
         metadata: const <String, String>{'folder': 'exhibitions/covers'},
       );
+      if (epoch != _accountEpoch) return null;
       final url = result['uploadedUrl']?.toString();
       return (url != null && url.trim().isNotEmpty) ? url.trim() : null;
     } catch (e) {
-      _error = e.toString();
-      notifyListeners();
+      if (epoch == _accountEpoch) {
+        _error = e.toString();
+        notifyListeners();
+      }
       rethrow;
     } finally {
-      _setFlag(_Flag.uploadingCover, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.uploadingCover, false);
     }
   }
 
   Future<void> deleteExhibition(String id) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.mutating, true);
     _error = null;
     try {
       await _api.deleteExhibition(id);
+      if (epoch != _accountEpoch) return;
       _exhibitions.removeWhere((e) => e.id == id);
       _myExhibitions.removeWhere((e) => e.id == id);
+      _myCurrent.removeWhere((e) => e.id == id);
       _byId.remove(id);
       _detailHydratedIds.remove(id.trim());
       _poapByExhibitionId.remove(id);
@@ -382,11 +442,13 @@ class ExhibitionsProvider extends ChangeNotifier {
       if (_selected?.id == id) _selected = null;
       notifyListeners();
     } catch (e) {
-      _error = e.toString();
-      notifyListeners();
+      if (epoch == _accountEpoch) {
+        _error = e.toString();
+        notifyListeners();
+      }
       rethrow;
     } finally {
-      _setFlag(_Flag.mutating, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.mutating, false);
     }
   }
 
@@ -394,6 +456,7 @@ class ExhibitionsProvider extends ChangeNotifier {
     String exhibitionId,
     List<String> artworkIds,
   ) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.relation, true);
     _error = null;
     try {
@@ -401,6 +464,7 @@ class ExhibitionsProvider extends ChangeNotifier {
         exhibitionId,
         artworkIds,
       );
+      if (epoch != _accountEpoch) return;
 
       // Update local exhibition immediately so the UI reflects linked artworks
       // even if the backend detail endpoint doesn't yet return artworkIds.
@@ -446,11 +510,13 @@ class ExhibitionsProvider extends ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      _error = e.toString();
-      notifyListeners();
+      if (epoch == _accountEpoch) {
+        _error = e.toString();
+        notifyListeners();
+      }
       rethrow;
     } finally {
-      _setFlag(_Flag.relation, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.relation, false);
     }
   }
 
@@ -458,10 +524,12 @@ class ExhibitionsProvider extends ChangeNotifier {
     String exhibitionId,
     String artworkId,
   ) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.relation, true);
     _error = null;
     try {
       await _api.unlinkExhibitionArtwork(exhibitionId, artworkId);
+      if (epoch != _accountEpoch) return;
 
       // Keep UI responsive by updating local cache immediately.
       final current = _byId[exhibitionId];
@@ -474,11 +542,13 @@ class ExhibitionsProvider extends ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      _error = e.toString();
-      notifyListeners();
+      if (epoch == _accountEpoch) {
+        _error = e.toString();
+        notifyListeners();
+      }
       rethrow;
     } finally {
-      _setFlag(_Flag.relation, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.relation, false);
     }
   }
 
@@ -486,16 +556,20 @@ class ExhibitionsProvider extends ChangeNotifier {
     String exhibitionId,
     List<String> markerIds,
   ) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.relation, true);
     _error = null;
     try {
       await _api.linkExhibitionMarkers(exhibitionId, markerIds);
+      if (epoch != _accountEpoch) return;
     } catch (e) {
-      _error = e.toString();
-      notifyListeners();
+      if (epoch == _accountEpoch) {
+        _error = e.toString();
+        notifyListeners();
+      }
       rethrow;
     } finally {
-      _setFlag(_Flag.relation, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.relation, false);
     }
   }
 
@@ -503,16 +577,20 @@ class ExhibitionsProvider extends ChangeNotifier {
     String exhibitionId,
     String markerId,
   ) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.relation, true);
     _error = null;
     try {
       await _api.unlinkExhibitionMarker(exhibitionId, markerId);
+      if (epoch != _accountEpoch) return;
     } catch (e) {
-      _error = e.toString();
-      notifyListeners();
+      if (epoch == _accountEpoch) {
+        _error = e.toString();
+        notifyListeners();
+      }
       rethrow;
     } finally {
-      _setFlag(_Flag.relation, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.relation, false);
     }
   }
 
@@ -523,6 +601,7 @@ class ExhibitionsProvider extends ChangeNotifier {
     int limit = 50,
     int offset = 0,
   }) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.relation, true);
     try {
       final events = await _api.listExhibitionEvents(
@@ -530,6 +609,9 @@ class ExhibitionsProvider extends ChangeNotifier {
         limit: limit,
         offset: offset,
       );
+      // Asked for an account that has since signed out: neither kept nor
+      // handed back.
+      if (epoch != _accountEpoch) return const <KubusEvent>[];
       if (refresh) {
         _programEventsByExhibitionId[exhibitionId] = events;
       } else {
@@ -546,7 +628,7 @@ class ExhibitionsProvider extends ChangeNotifier {
       debugPrint('ExhibitionsProvider.listExhibitionEvents failed: $e');
       rethrow;
     } finally {
-      _setFlag(_Flag.relation, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.relation, false);
     }
   }
 
@@ -556,6 +638,7 @@ class ExhibitionsProvider extends ChangeNotifier {
     String? relationType,
     int? sortOrder,
   }) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.relation, true);
     try {
       await _api.linkExhibitionEvents(
@@ -564,12 +647,13 @@ class ExhibitionsProvider extends ChangeNotifier {
         relationType: relationType,
         sortOrder: sortOrder,
       );
+      if (epoch != _accountEpoch) return;
       await listExhibitionEvents(exhibitionId, refresh: true);
     } catch (e) {
       debugPrint('ExhibitionsProvider.linkExhibitionEvents failed: $e');
       rethrow;
     } finally {
-      _setFlag(_Flag.relation, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.relation, false);
     }
   }
 
@@ -577,9 +661,11 @@ class ExhibitionsProvider extends ChangeNotifier {
     String exhibitionId,
     String eventId,
   ) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.relation, true);
     try {
       await _api.unlinkExhibitionEvent(exhibitionId, eventId);
+      if (epoch != _accountEpoch) return;
       final existing = _programEventsByExhibitionId[exhibitionId];
       if (existing != null) {
         _programEventsByExhibitionId[exhibitionId] =
@@ -590,7 +676,7 @@ class ExhibitionsProvider extends ChangeNotifier {
       debugPrint('ExhibitionsProvider.unlinkExhibitionEvent failed: $e');
       rethrow;
     } finally {
-      _setFlag(_Flag.relation, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.relation, false);
     }
   }
 
@@ -602,9 +688,11 @@ class ExhibitionsProvider extends ChangeNotifier {
       return _poapByExhibitionId[exhibitionId];
     }
 
+    final epoch = _accountEpoch;
     _setFlag(_Flag.poapLoading, true);
     try {
       final status = await _api.getExhibitionPoap(exhibitionId);
+      if (epoch != _accountEpoch) return null;
       if (status != null) {
         _poapByExhibitionId[exhibitionId] = status;
         notifyListeners();
@@ -614,7 +702,7 @@ class ExhibitionsProvider extends ChangeNotifier {
       debugPrint('ExhibitionsProvider.fetchExhibitionPoap failed: $e');
       rethrow;
     } finally {
-      _setFlag(_Flag.poapLoading, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.poapLoading, false);
     }
   }
 
@@ -623,9 +711,11 @@ class ExhibitionsProvider extends ChangeNotifier {
     String exhibitionId,
     Map<String, dynamic> payload,
   ) async {
+    final epoch = _accountEpoch;
     _setFlag(_Flag.relation, true);
     try {
       await _api.upsertExhibitionPoap(exhibitionId, payload);
+      if (epoch != _accountEpoch) return;
       // Refresh cached status so detail pages show the new config.
       try {
         await fetchExhibitionPoap(exhibitionId, force: true);
@@ -637,7 +727,7 @@ class ExhibitionsProvider extends ChangeNotifier {
       debugPrint('ExhibitionsProvider.upsertExhibitionPoap failed: $e');
       rethrow;
     } finally {
-      _setFlag(_Flag.relation, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.relation, false);
     }
   }
 
@@ -695,6 +785,8 @@ class ExhibitionsProvider extends ChangeNotifier {
     String? claimProofToken,
     String? proofSource,
   }) async {
+    if (!AppConfig.web3Enabled) return null;
+    final epoch = _accountEpoch;
     _setFlag(_Flag.poapClaiming, true);
     try {
       final status = await _api.claimExhibitionPoap(
@@ -703,6 +795,7 @@ class ExhibitionsProvider extends ChangeNotifier {
         claimProofToken: claimProofToken,
         proofSource: proofSource,
       );
+      if (epoch != _accountEpoch) return null;
       if (status != null) {
         _poapByExhibitionId[exhibitionId] = status;
         notifyListeners();
@@ -712,7 +805,7 @@ class ExhibitionsProvider extends ChangeNotifier {
       debugPrint('ExhibitionsProvider.claimExhibitionPoap failed: $e');
       rethrow;
     } finally {
-      _setFlag(_Flag.poapClaiming, false);
+      if (epoch == _accountEpoch) _setFlag(_Flag.poapClaiming, false);
     }
   }
 
@@ -742,6 +835,10 @@ class ExhibitionsProvider extends ChangeNotifier {
     final myIdx = _myExhibitions.indexWhere((e) => e.id == exhibition.id);
     if (myIdx >= 0) {
       _myExhibitions[myIdx] = exhibition;
+    }
+    final currentIdx = _myCurrent.indexWhere((e) => e.id == exhibition.id);
+    if (currentIdx >= 0) {
+      _myCurrent[currentIdx] = exhibition;
     }
     if (notify) notifyListeners();
   }

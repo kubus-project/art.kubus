@@ -1,3 +1,5 @@
+import 'package:art_kubus/models/event.dart';
+import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/models/institution.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/institution_provider.dart';
@@ -31,6 +33,24 @@ Institution _institution(String id) => Institution(
     );
 
 void main() {
+  test('a draft is never offered as a marker subject', () {
+    expect(
+      markerSubjectExhibitions([
+        Exhibition(id: 'a', title: 'Open', status: 'published'),
+        Exhibition(id: 'b', title: 'Unlisted', status: 'draft'),
+        Exhibition(id: 'c', title: 'Unstated'),
+      ]).map((e) => e.id),
+      ['a', 'c'],
+    );
+    expect(
+      markerSubjectEvents([
+        KubusEvent(id: 'a', title: 'Open', status: 'published'),
+        KubusEvent(id: 'b', title: 'Unlisted', status: 'draft'),
+      ]).map((e) => e.id),
+      ['a'],
+    );
+  });
+
   // A signed-in surface has a live session behind its held profile.
   setUp(() => AccountSessionFixture.start(
         accountId: 'loader-account',

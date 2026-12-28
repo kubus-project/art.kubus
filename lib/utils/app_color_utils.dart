@@ -292,7 +292,7 @@ class AppColorUtils {
   }) {
     final resolvedRoles = roles;
     final exhibitionAccent = resolvedRoles?.exhibition ?? exhibitionColor;
-    final eventAccent = resolvedRoles?.statCoral ?? eventColor;
+    final eventAccent = resolvedRoles?.event ?? eventColor;
     final streetArtAccent = resolvedRoles?.statAmber ?? streetArtColor;
     final institutionAccent = resolvedRoles?.statGreen ?? institutionColor;
     final artworkAccent = resolvedRoles?.statTeal ?? KubusColors.accentTealDark;

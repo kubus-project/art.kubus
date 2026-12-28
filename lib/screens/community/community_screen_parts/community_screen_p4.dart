@@ -4,125 +4,30 @@ part of '../community_screen.dart';
 // private state access is intact. setState is routed through
 // the State's _applyState shim.
 extension _CommunityScreenStatePart4 on _CommunityScreenState {
-  Widget _buildSearchSuggestionsList({
-    required List<Map<String, dynamic>> suggestions,
-    required String searchType,
-    required ThemeProvider themeProvider,
-    required ColorScheme scheme,
-    required void Function(Map<String, dynamic>) onSelect,
-  }) {
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      itemCount: suggestions.length + 1,
-      itemBuilder: (context, index) {
-        if (index == 0) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              searchType == 'tags'
-                  ? AppLocalizations.of(context)!.communityPopularTagsTitle
-                  : AppLocalizations.of(context)!.communitySuggestionsTitle,
-              style: KubusTypography.inter(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurface.withValues(alpha: 0.6),
-              ),
-            ),
-          );
-        }
-        final suggestion = suggestions[index - 1];
-        return _buildSearchResultTile(
-          result: suggestion,
-          searchType: searchType,
-          themeProvider: themeProvider,
-          scheme: scheme,
-          onTap: () => onSelect(suggestion),
-        );
-      },
-    );
-  }
-
-  Widget _buildSearchResultsList({
-    required List<Map<String, dynamic>> results,
-    required String searchType,
-    required ThemeProvider themeProvider,
-    required ColorScheme scheme,
-    required void Function(Map<String, dynamic>) onSelect,
-  }) {
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      itemCount: results.length,
-      itemBuilder: (context, index) {
-        final result = results[index];
-        return _buildSearchResultTile(
-          result: result,
-          searchType: searchType,
-          themeProvider: themeProvider,
-          scheme: scheme,
-          onTap: () => onSelect(result),
-        );
-      },
-    );
-  }
-
   Widget _buildSearchResultTile({
     required Map<String, dynamic> result,
     required String searchType,
-    required ThemeProvider themeProvider,
-    required ColorScheme scheme,
     required VoidCallback onTap,
   }) {
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
     if (searchType == 'tags') {
       final tag = result['tag'] ?? result['name'] ?? '';
-      final rawCount = result['count'] ?? result['search_count'] ?? 0;
-      final count =
-          rawCount is num ? rawCount : num.tryParse(rawCount.toString()) ?? 0;
+      final rawCount = result['count'] ?? result['search_count'];
+      final count = rawCount is num
+          ? rawCount
+          : rawCount == null
+              ? null
+              : num.tryParse(rawCount.toString());
       final isCustom = result['isCustom'] == true;
 
-      return ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 4),
-        leading: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: themeProvider.accentColor.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(
-            Icons.tag,
-            color: themeProvider.accentColor,
-            size: 20,
-          ),
-        ),
-        title: Text(
-          '#$tag',
-          style: KubusTypography.inter(
-            fontWeight: FontWeight.w600,
-            color: scheme.onSurface,
-          ),
-        ),
+      return CommunitySearchRow(
+        title: KubusFamilyBrandText('#$tag', style: type.rowTitle),
         subtitle: isCustom
-            ? Text(
-                AppLocalizations.of(context)!.communitySearchAddNewTag,
-                style: KubusTypography.inter(
-                  fontSize: 12,
-                  color: scheme.onSurface.withValues(alpha: 0.6),
-                ),
-              )
-            : count > 0
-                ? Text(
-                    AppLocalizations.of(context)!.communitySearchTagUses(count),
-                    style: KubusTypography.inter(
-                      fontSize: 12,
-                      color: scheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                  )
+            ? AppLocalizations.of(context)!.communitySearchAddNewTag
+            : count != null && count > 0
+                ? AppLocalizations.of(context)!.communitySearchTagUses(count)
                 : null,
-        trailing: Icon(
-          Icons.add_circle_outline,
-          size: 20,
-          color: scheme.onSurface.withValues(alpha: 0.72),
-        ),
         onTap: onTap,
       );
     } else if (searchType == 'profiles') {
@@ -131,28 +36,16 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         fallbackLabel: AppLocalizations.of(context)!.commonUnknownArtist,
       );
 
-      return ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 4),
+      return CommunitySearchRow(
         title: ProfileIdentitySummary(
           identity: identity,
           layout: ProfileIdentityLayout.row,
           avatarRadius: 20,
           allowFabricatedFallback: true,
-          onTap: onTap,
-          titleStyle: KubusTypography.inter(
-            fontWeight: FontWeight.w600,
-            color: scheme.onSurface,
-          ),
-          subtitleStyle: KubusTypography.inter(
-            fontSize: 12,
-            color: scheme.onSurface.withValues(alpha: 0.6),
-          ),
+          titleStyle: type.rowTitle,
+          subtitleStyle: type.small.copyWith(color: colors.secondary),
         ),
-        trailing: Icon(
-          Icons.add_circle_outline,
-          size: 20,
-          color: scheme.onSurface.withValues(alpha: 0.72),
-        ),
+        trailing: KubusStockIcon(Icons.add, size: 18, color: colors.secondary),
         onTap: onTap,
       );
     } else if (searchType == 'artworks') {
@@ -167,58 +60,33 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           ? null
           : MediaUrlResolver.resolveDisplayUrl(image.toString());
 
-      return ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 4),
-        leading: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: themeProvider.accentColor.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(KubusRadius.sm),
-          ),
-          child: resolvedImage != null
-              ? ClipRRect(
-                  borderRadius: BorderRadius.circular(KubusRadius.sm),
-                  child: Image.network(
-                    resolvedImage,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Icon(
-                      Icons.image,
-                      color: themeProvider.accentColor,
-                    ),
-                  ),
-                )
-              : Icon(
-                  Icons.view_in_ar,
-                  color: themeProvider.accentColor,
-                ),
-        ),
-        title: Text(
-          title,
-          style: KubusTypography.inter(
-            fontWeight: FontWeight.w600,
-            color: scheme.onSurface,
-          ),
+      return CommunitySearchRow(
+        title: KubusFamilyBrandText(
+          title.toString(),
+          style: type.rowTitle,
+          maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-        subtitle: Text(
-          AppLocalizations.of(context)!.commonByArtist(artist.toString()),
-          style: KubusTypography.inter(
-            fontSize: 12,
-            color: scheme.onSurface.withValues(alpha: 0.6),
-          ),
+        subtitle:
+            AppLocalizations.of(context)!.commonByArtist(artist.toString()),
+        leading: SizedBox.square(
+          dimension: KubusSpace.s55,
+          child: resolvedImage == null
+              ? KubusStockIcon(Icons.view_in_ar,
+                  size: 20, color: colors.secondary)
+              : KubusCachedImage(
+                  imageUrl: resolvedImage,
+                  width: KubusSpace.s55,
+                  height: KubusSpace.s55,
+                  fit: BoxFit.cover,
+                ),
         ),
-        trailing: Icon(
-          Icons.add_circle_outline,
-          size: 20,
-          color: scheme.onSurface.withValues(alpha: 0.72),
-        ),
+        trailing: KubusStockIcon(Icons.add, size: 18, color: colors.secondary),
         onTap: onTap,
       );
     } else if (searchType == 'institutions') {
       return CommunitySearchInstitutionTile(
         institution: result,
-        accentColor: themeProvider.accentColor,
         fallbackName:
             AppLocalizations.of(context)!.communitySearchFallbackInstitution,
         onTap: onTap,
@@ -228,30 +96,17 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           AppLocalizations.of(context)!.communitySearchFallbackScreen;
       final icon = result['icon'] as IconData? ?? Icons.open_in_new;
 
-      return ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 4),
-        leading: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: themeProvider.accentColor.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(icon, color: themeProvider.accentColor, size: 20),
-        ),
-        title: Text(
+      return CommunitySearchRow(
+        title: KubusFamilyBrandText(
           name.toString(),
-          style: KubusTypography.inter(fontWeight: FontWeight.w600),
+          style: type.rowTitle,
+          maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-        subtitle: Text(
-          AppLocalizations.of(context)!.communityOpenScreenSubtitle,
-          style: KubusTypography.inter(
-            fontSize: 12,
-            color: scheme.onSurface.withValues(alpha: 0.6),
-          ),
-        ),
-        trailing: const Icon(Icons.chevron_right, size: 20),
+        subtitle: AppLocalizations.of(context)!.communityOpenScreenSubtitle,
+        leading: KubusStockIcon(icon, size: 18, color: colors.secondary),
+        trailing:
+            const KubusIcon(KubusGlyph.chevron, size: 16, quarterTurns: 3),
         onTap: onTap,
       );
     } else if (searchType == 'posts') {
@@ -267,91 +122,94 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           ? content.trim()
           : AppLocalizations.of(context)!.communityViewPostButton;
 
-      return ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 4),
-        leading: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: themeProvider.accentColor.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(Icons.article_outlined,
-              color: themeProvider.accentColor, size: 20),
-        ),
-        title: Text(
+      return CommunitySearchRow(
+        title: KubusFamilyBrandText(
           snippet,
-          style: KubusTypography.inter(fontWeight: FontWeight.w600),
+          style: type.rowTitle,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-        subtitle: Text(
-          author,
-          style: KubusTypography.inter(
-            fontSize: 12,
-            color: scheme.onSurface.withValues(alpha: 0.6),
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: const Icon(Icons.chevron_right, size: 20),
+        subtitle: author,
+        leading: KubusStockIcon(Icons.article_outlined,
+            size: 18, color: colors.secondary),
+        trailing:
+            const KubusIcon(KubusGlyph.chevron, size: 16, quarterTurns: 3),
         onTap: onTap,
       );
     }
 
     // Default tile
-    return ListTile(
-      title: Text(result.toString()),
+    return CommunitySearchRow(
+      title: KubusFamilyBrandText(result.toString(), style: type.rowTitle),
       onTap: onTap,
     );
   }
 
-  Future<CommunityGroupSummary?> _showGroupPicker() async {
-    final hub = Provider.of<CommunityHubProvider>(context, listen: false);
+  Future<CommunityGroupSummary?> _showComposerGroupPicker(
+    BuildContext pageContext,
+    CommunityHubProvider hub,
+  ) async {
     final fence = CommunitySessionFence(hub);
-    await _ensureGroupsLoaded();
-    if (!mounted || !fence.isCurrent) return null;
+    if (!hub.groupsInitialized && !hub.groupsLoading) {
+      try {
+        await hub.loadGroups(refresh: false, loadMore: false);
+      } catch (error) {
+        if (kDebugMode) {
+          debugPrint(
+            'CommunityScreen: failed to load groups for composer: $error',
+          );
+        }
+        if (pageContext.mounted && fence.isCurrent) {
+          ScaffoldMessenger.of(pageContext).showKubusSnackBar(
+            SnackBar(
+              content: Text(AppLocalizations.of(pageContext)!
+                  .communityGroupsRefreshFailedToast),
+            ),
+          );
+        }
+        return null;
+      }
+    }
+    if (!pageContext.mounted || !fence.isCurrent) return null;
     final joined = hub.groups.where((g) => g.isMember || g.isOwner).toList();
     if (joined.isEmpty) {
-      if (!mounted) return null;
-      _showSnack(
-        AppLocalizations.of(context)!.communityGroupPickerJoinFirstToast,
+      ScaffoldMessenger.of(pageContext).showKubusSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(pageContext)!
+              .communityGroupPickerJoinFirstToast),
+        ),
       );
       return null;
     }
-    return showModalBottomSheet<CommunityGroupSummary>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        height: MediaQuery.of(context).size.height * 0.6,
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(KubusRadius.xl),
-          ),
-        ),
+    final l10n = AppLocalizations.of(pageContext)!;
+    return showKubusSheet<CommunityGroupSummary>(
+      context: pageContext,
+      title: l10n.communityGroupPickerTitle,
+      builder: (ctx) => SizedBox(
+        height: MediaQuery.sizeOf(ctx).height * 0.6,
         child: CommunityGroupPickerContent(
-          title: AppLocalizations.of(context)!.communityGroupPickerTitle,
           groups: joined,
-          showHandle: true,
-          headerPadding: const EdgeInsets.fromLTRB(24, 0, 24, 0),
-          listPadding: const EdgeInsets.symmetric(horizontal: 16),
           subtitleBuilder: (group) => group.description?.isNotEmpty == true
               ? group.description!
-              : AppLocalizations.of(context)!.communityGroupNoDescription,
+              : AppLocalizations.of(ctx)!.communityGroupNoDescription,
           onSelect: (group) => Navigator.of(ctx).pop(group),
-          headerTrailing: const SizedBox.shrink(),
         ),
       ),
     );
   }
 
-  Future<void> _captureDraftLocation(StateSetter setModalState) async {
-    final hub = Provider.of<CommunityHubProvider>(context, listen: false);
+  Future<void> _captureDraftLocation(
+    BuildContext pageContext,
+    _CommunityPostComposerDraft composerDraft,
+    StateSetter setPageState,
+  ) async {
+    final hub = pageContext.read<CommunityHubProvider>();
     final fence = CommunitySessionFence(hub);
-    final l10n = AppLocalizations.of(context)!;
-    final locationData = await _obtainCurrentLocation();
-    if (locationData == null || !fence.isCurrent) return;
+    final l10n = AppLocalizations.of(pageContext)!;
+    final locationData = await _obtainCurrentLocation(pageContext);
+    if (locationData == null || !pageContext.mounted || !fence.isCurrent) {
+      return;
+    }
     final lat = locationData.latitude;
     final lng = locationData.longitude;
     final label = (lat != null && lng != null)
@@ -360,23 +218,31 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
             lng.toStringAsFixed(3),
           )
         : l10n.communityComposerCurrentLocationLabel;
-    hub.setDraftLocation(
-      CommunityLocation(name: label, lat: lat, lng: lng),
-      label: label,
+    _updateComposerDetails(
+      composerDraft,
+      setPageState,
+      (current) => current.copyWith(
+        location: CommunityLocation(name: label, lat: lat, lng: lng),
+        locationLabel: label,
+        clearLocation: false,
+        clearLocationLabel: false,
+      ),
     );
-    setModalState(() {});
   }
 
   Future<void> _promptLocationLabelEdit(
+    BuildContext pageContext,
+    _CommunityPostComposerDraft composerDraft,
+    StateSetter setPageState,
     CommunityLocation? location, {
     String? initialLabel,
   }) async {
-    final hub = Provider.of<CommunityHubProvider>(context, listen: false);
+    final hub = pageContext.read<CommunityHubProvider>();
     final fence = CommunitySessionFence(hub);
     final controller = TextEditingController(text: initialLabel ?? '');
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = AppLocalizations.of(pageContext)!;
     final result = await showKubusDialog<String>(
-      context: context,
+      context: pageContext,
       builder: (ctx) => KubusAlertDialog(
         title: Text(l10n.communityNameThisPlaceTitle),
         content: TextField(
@@ -396,8 +262,22 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         ],
       ),
     );
-    if (result == null || result.isEmpty || !fence.isCurrent) return;
-    hub.setDraftLocation(location, label: result);
+    if (result == null ||
+        result.isEmpty ||
+        !pageContext.mounted ||
+        !fence.isCurrent) {
+      return;
+    }
+    _updateComposerDetails(
+      composerDraft,
+      setPageState,
+      (current) => current.copyWith(
+        location: location,
+        locationLabel: result,
+        clearLocation: location == null,
+        clearLocationLabel: false,
+      ),
+    );
   }
 
   /// Publish gate. A walletless signed-in account posts as itself, and a guest
@@ -411,15 +291,14 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     try {
       final walletProvider = ctx.read<WalletProvider?>();
       final prefs = await SharedPreferences.getInstance();
-      if (!mounted || !fence.isCurrent) return false;
-      final walletAddress = prefs.getString('wallet') ??
-          prefs.getString('wallet_address') ??
-          prefs.getString('walletAddress');
+      if (!ctx.mounted || !fence.isCurrent) return false;
+      final walletAddress = StoredWalletAddress.read(
+          prefs, const <String>['wallet', 'wallet_address', 'walletAddress']);
       if (walletAddress == null || walletAddress.isEmpty) {
-        if (!mounted) return false;
-        final l10n = AppLocalizations.of(context)!;
+        if (!ctx.mounted) return false;
+        final l10n = AppLocalizations.of(ctx)!;
         final canPost = await const ContextualAuthGate().ensureAuthenticated(
-          context,
+          ctx,
           requirements: ProtectedActionRequirements.participant,
           actionLabel: l10n.communityComposeAuthAction,
           returnRoute: '/community',
@@ -427,11 +306,8 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           onAuthJourneyStarted: () =>
               hub.rememberComposeIntentForAuth(CommunityComposeIntent.post),
         );
-        if (!canPost || !mounted || !fence.isCurrent) return false;
-        if (!context.read<ProfileProvider>().isSignedIn) {
-          _showSnack(l10n.communityPostingNeedsWalletToast);
-          return false;
-        }
+        if (!canPost || !ctx.mounted || !fence.isCurrent) return false;
+        if (!ctx.read<ProfileProvider>().isSignedIn) return false;
         return true;
       }
       final api = BackendApiService();
@@ -470,32 +346,36 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       if (kDebugMode) {
         debugPrint('CommunityScreen: wallet auth failed: $e');
       }
-      if (!mounted) return false;
-      final l10n = AppLocalizations.of(context)!;
-      _showSnack(l10n.communityUnableToAuthenticateToast);
+      if (!ctx.mounted) return false;
+      final l10n = AppLocalizations.of(ctx)!;
+      ScaffoldMessenger.of(ctx).showKubusSnackBar(
+        SnackBar(content: Text(l10n.communityUnableToAuthenticateToast)),
+      );
       return false;
     }
   }
 
-  String _resolveComposerPostType() {
+  String _resolveComposerPostType(_CommunityPostComposerDraft composerDraft) {
     return communityComposerPostType(
-      hasImage: _composerMedia.hasImages,
-      hasVideo: _composerMedia.hasVideos,
+      hasImage: composerDraft.media.hasImages,
+      hasVideo: composerDraft.media.hasVideos,
     );
   }
 
   Future<CommunityPost> _submitCommunityPost({
+    required BuildContext pageContext,
+    required _CommunityPostComposerDraft composerDraft,
     required CommunityHubProvider hub,
+    required CommunityPostDraft draft,
     required String content,
     required List<String> mediaUrls,
   }) async {
-    final draft = hub.draft;
     final location = draft.location;
     final locationLabel = draft.locationLabel ?? location?.name;
     final artworkId = draft.artwork?.id;
     final subjectType = draft.subjectType;
     final subjectId = draft.subjectId;
-    final postType = _resolveComposerPostType();
+    final postType = _resolveComposerPostType(composerDraft);
     final tags = draft.tags;
     final mentions = draft.mentions;
     final category = draft.category.isNotEmpty ? draft.category : 'post';
@@ -504,7 +384,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       final created = await hub.submitGroupPost(
         draft.targetGroup!.id,
         content: content,
-        idempotencyKey: _composerMedia.submissionKey,
+        idempotencyKey: composerDraft.media.submissionKey,
         mediaUrls: mediaUrls.isEmpty ? null : mediaUrls,
         artworkId: artworkId,
         subjectType: subjectType,
@@ -523,9 +403,11 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       return created;
     }
 
-    return context.read<CommunityInteractionsProvider>().createCommunityPost(
+    return pageContext
+        .read<CommunityInteractionsProvider>()
+        .createCommunityPost(
           content: content,
-          idempotencyKey: _composerMedia.submissionKey,
+          idempotencyKey: composerDraft.media.submissionKey,
           mediaUrls: mediaUrls.isEmpty ? null : mediaUrls,
           artworkId: artworkId,
           subjectType: subjectType,
@@ -544,39 +426,57 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
   }
 
   /// Publishes the composer once. The flag is set synchronously, so a second tap
-  /// during the wallet check cannot start a second post.
+  /// during account checks cannot start a second post.
   Future<void> _submitComposer({
-    required BuildContext sheetContext,
-    required StateSetter setModalState,
+    required BuildContext pageContext,
+    required _CommunityPostComposerDraft composerDraft,
+    required StateSetter setPageState,
     required CommunityHubProvider hub,
+    required ValueChanged<CommunityPost> onPublished,
   }) async {
-    if (_composerSubmitting) return;
+    if (composerDraft.isSubmitting) return;
     final fence = CommunitySessionFence(hub);
-    _composerSubmitting = true;
+    composerDraft.isSubmitting = true;
+    if (pageContext.mounted) {
+      setPageState(() => composerDraft.failureMessage = null);
+    }
     try {
       await _runComposerSubmit(
-        sheetContext: sheetContext,
-        setModalState: setModalState,
+        pageContext: pageContext,
+        composerDraft: composerDraft,
+        setPageState: setPageState,
         hub: hub,
+        onPublished: onPublished,
       );
     } finally {
-      if (fence.isCurrent) _composerSubmitting = false;
+      if (fence.isCurrent && pageContext.mounted) {
+        setPageState(() {
+          composerDraft.isSubmitting = false;
+          composerDraft.isPosting = false;
+        });
+      }
     }
   }
 
   Future<void> _runComposerSubmit({
-    required BuildContext sheetContext,
-    required StateSetter setModalState,
+    required BuildContext pageContext,
+    required _CommunityPostComposerDraft composerDraft,
+    required StateSetter setPageState,
     required CommunityHubProvider hub,
+    required ValueChanged<CommunityPost> onPublished,
   }) async {
     final fence = CommunitySessionFence(hub);
-    final messenger = ScaffoldMessenger.of(sheetContext);
-    final navigator = Navigator.of(sheetContext);
-    final l10n = AppLocalizations.of(sheetContext)!;
+    void update(VoidCallback change) {
+      if (pageContext.mounted && fence.isCurrent) setPageState(change);
+    }
+
+    final messenger = ScaffoldMessenger.of(pageContext);
+    final l10n = AppLocalizations.of(pageContext)!;
     final appModeProvider =
-        Provider.of<AppModeProvider?>(sheetContext, listen: false);
-    final content = _newPostController.text.trim();
-    if (content.isEmpty && !_hasSelectedMedia) {
+        Provider.of<AppModeProvider?>(pageContext, listen: false);
+    final submittedBody = composerDraft.bodyController.text;
+    final content = submittedBody.trim();
+    if (content.isEmpty && composerDraft.media.isEmpty) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.communityComposerAddContentToast)),
       );
@@ -596,7 +496,12 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       return;
     }
 
-    if (!await _ensurePostingIdentity(sheetContext, hub) || !fence.isCurrent) {
+    final submissionDraft = composerDraft.details;
+    final submissionDraftRevision = hub.draftRevision;
+    final groupName = submissionDraft.targetGroup?.name;
+    final isGroupPost = submissionDraft.targetGroup != null;
+
+    if (!await _ensurePostingIdentity(pageContext, hub) || !fence.isCurrent) {
       return;
     }
     if (appModeProvider?.isIpfsFallbackMode ?? false) {
@@ -612,40 +517,55 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       return;
     }
 
-    setModalState(() => _isPostingNew = true);
-    var loadingCleared = false;
+    update(() => composerDraft.isPosting = true);
+    var submittedDraftCleared = false;
 
     try {
-      final groupName = hub.draft.targetGroup?.name;
-      final isGroupPost = hub.draft.targetGroup != null;
-
       final api = BackendApiService();
-      final createdPost = await _composerMedia.publish<CommunityPost>(
+      final createdPost = await composerDraft.media.publish<CommunityPost>(
         upload: (item, isCurrentSession) => uploadCommunityComposerMediaItem(
           api,
           item,
           isCurrentSession: isCurrentSession,
         ),
-        submit: (mediaUrls) => _submitCommunityPost(
-          hub: hub,
-          content: content.isEmpty
-              ? communityComposerMediaFallbackCaption(
-                  l10n,
-                  hasImages: _composerMedia.hasImages,
-                  hasVideos: _composerMedia.hasVideos,
-                )
-              : content,
-          mediaUrls: mediaUrls,
-        ),
+        submit: (mediaUrls) async {
+          final created = await _submitCommunityPost(
+            pageContext: pageContext,
+            composerDraft: composerDraft,
+            hub: hub,
+            draft: submissionDraft,
+            content: content.isEmpty
+                ? communityComposerMediaFallbackCaption(
+                    l10n,
+                    hasImages: composerDraft.media.hasImages,
+                    hasVideos: composerDraft.media.hasVideos,
+                  )
+                : content,
+            mediaUrls: mediaUrls,
+          );
+          // The words are sent, whether the page is still there or not.
+          if (fence.isCurrent) {
+            submittedDraftCleared =
+                hub.resetDraftIfRevision(submissionDraftRevision);
+          }
+          return created;
+        },
       );
 
       if (!fence.isCurrent) throw const CommunitySessionChanged();
-      setModalState(() => _isPostingNew = false);
-      loadingCleared = true;
-      if (!mounted) return;
-
-      _handlePostSuccess(createdPost, isGroupPost: isGroupPost);
-      navigator.pop();
+      if (mounted) {
+        _handlePostSuccess(
+          createdPost,
+          isGroupPost: isGroupPost,
+          draft: submissionDraft,
+          submittedDraftCleared: submittedDraftCleared,
+          composerDraft: composerDraft,
+        );
+      }
+      onPublished(createdPost);
+      if (pageContext.mounted) {
+        closeKubusRoute(pageContext);
+      }
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
@@ -664,24 +584,16 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       if (kDebugMode) {
         debugPrint('CommunityScreen: create post failed: $e');
       }
-      if (!mounted || !fence.isCurrent) return;
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(
-            communityComposerFailureMessage(
-              l10n,
-              e,
-              unuploadedMediaCount: _composerMedia.hasFailedUploads
-                  ? _composerMedia.unuploadedCount
-                  : null,
-            ),
-          ),
+      if (!pageContext.mounted || !fence.isCurrent) return;
+      update(
+        () => composerDraft.failureMessage = communityComposerFailureMessage(
+          l10n,
+          e,
+          unuploadedMediaCount: composerDraft.media.hasFailedUploads
+              ? composerDraft.media.unuploadedCount
+              : null,
         ),
       );
-    } finally {
-      if (!loadingCleared && fence.isCurrent) {
-        setModalState(() => _isPostingNew = false);
-      }
     }
   }
 
@@ -720,53 +632,31 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     return resolved;
   }
 
-  void _handlePostSuccess(CommunityPost createdPost,
-      {required bool isGroupPost}) {
-    final hub = Provider.of<CommunityHubProvider>(context, listen: false);
+  void _handlePostSuccess(
+    CommunityPost createdPost, {
+    required bool isGroupPost,
+    required CommunityPostDraft draft,
+    required bool submittedDraftCleared,
+    required _CommunityPostComposerDraft composerDraft,
+  }) {
     final subjectProvider =
         Provider.of<CommunitySubjectProvider>(context, listen: false);
-    final draft = hub.draft;
     final resolvedPost = _mergeDraftSubject(createdPost, draft);
     final achievementResult = resolvedPost.achievementResult;
     if (achievementResult != null) {
       context.read<TaskProvider>().applyAchievementResult(achievementResult);
-      if (achievementResult.unlocked.isNotEmpty) {
-        final first = achievementResult.unlocked.first;
-        final extra = achievementResult.unlocked.length > 1
-            ? ' +${achievementResult.unlocked.length - 1}'
-            : '';
-        final l10n = AppLocalizations.of(context)!;
-        ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(
-            content: Text(
-              l10n.communityAchievementUnlockedToast(
-                first.title,
-                extra,
-                first.kub8Reward.round(),
-                first.rewardCurrency,
-              ),
-            ),
-            action: SnackBarAction(
-              label: l10n.communityViewAchievementsAction,
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const AchievementsPage(),
-                  ),
-                );
-              },
-            ),
-          ),
-        );
-      }
+      showBadgeUnlocked(
+        context,
+        achievementResult.unlocked,
+        onView: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const AchievementsPage()),
+        ),
+      );
     }
-    hub.resetDraft();
     if (!mounted) return;
     subjectProvider.primeFromPosts([resolvedPost]);
     final restartFirstLoad = !isGroupPost && _timeline.loading;
     _applyState(() {
-      _newPostController.clear();
-      _composerMedia.clear();
       if (restartFirstLoad) {
         _timeline.reset();
       } else if (!isGroupPost) {
@@ -780,6 +670,10 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         } else {
           _discoverFeedPosts = updated;
         }
+      }
+      if (submittedDraftCleared) {
+        composerDraft.bodyController.clear();
+        composerDraft.media.clear();
       }
     });
     if (restartFirstLoad) unawaited(_loadCommunityData());
@@ -925,10 +819,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       title: title,
       loader: loader,
       formatTimeAgo: _getTimeAgo,
-      errorMessage:
-          AppLocalizations.of(context)!.postDetailLoadLikesFailedMessage,
-      unnamedUserLabel: 'Unnamed User',
-      showDetailedError: true,
+      unnamedUserLabel: AppLocalizations.of(context)!.commonUnnamed,
       allowFabricatedFallback: true,
     );
   }

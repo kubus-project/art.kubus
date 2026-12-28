@@ -33,6 +33,10 @@ String _jwt(Map<String, Object?> claims) {
 class _Messages {
   final List<String> addPaths = <String>[];
   final List<Map<String, dynamic>> addBodies = <Map<String, dynamic>>[];
+  bool rejectAdd = false;
+  bool rejectRemove = false;
+  bool rejectRename = false;
+  bool rejectTransfer = false;
 
   http.StreamedResponse _json(int status, Object body) => http.StreamedResponse(
         Stream.value(utf8.encode(jsonEncode(body))),
@@ -50,7 +54,31 @@ class _Messages {
         path == '/api/messages/$_conversationId/members') {
       addPaths.add(path);
       addBodies.add(jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>);
-      return _json(200, {'success': true});
+      return _json(200, {
+        'success': !rejectAdd,
+        if (rejectAdd) 'error': 'add rejected',
+      });
+    }
+    if (((request.method == 'DELETE' &&
+                path == '/api/messages/$_conversationId/members') ||
+            (request.method == 'POST' &&
+                path == '/api/messages/$_conversationId/members/remove')) &&
+        rejectRemove) {
+      return _json(403, {'success': false, 'error': 'remove rejected'});
+    }
+    if (request.method == 'PATCH' &&
+        path == '/api/messages/$_conversationId/rename') {
+      return _json(200, {
+        'success': !rejectRename,
+        if (rejectRename) 'error': 'rename rejected',
+      });
+    }
+    if (request.method == 'POST' &&
+        path == '/api/messages/$_conversationId/transfer-owner') {
+      return _json(200, {
+        'success': !rejectTransfer,
+        if (rejectTransfer) 'error': 'transfer rejected',
+      });
     }
     return _json(200, {'success': true, 'data': <dynamic>[]});
   }
@@ -127,5 +155,42 @@ void main() {
 
     expect(result, isNull);
     expect(messages.addBodies, isEmpty);
+  });
+
+  test('a rejected add member response does not complete as success', () async {
+    messages.rejectAdd = true;
+    final provider = ChatProvider();
+    addTearDown(provider.dispose);
+
+    await expectLater(
+      provider.addMember(_conversationId, _walletMember),
+      throwsA(isA<StateError>()),
+    );
+  });
+
+  test('a rejected rename response is reported to the caller', () async {
+    messages.rejectRename = true;
+    final provider = ChatProvider();
+    addTearDown(provider.dispose);
+
+    await expectLater(
+      provider.renameConversation(_conversationId, 'Rejected title'),
+      throwsA(isA<StateError>()),
+    );
+  });
+
+  test('rejected remove and ownership responses are reported', () async {
+    messages.rejectRemove = true;
+    messages.rejectTransfer = true;
+    final provider = ChatProvider();
+
+    await expectLater(
+      provider.removeMember(_conversationId, _walletMember),
+      throwsA(isA<StateError>()),
+    );
+    await expectLater(
+      provider.transferOwnership(_conversationId, _walletMember),
+      throwsA(isA<StateError>()),
+    );
   });
 }

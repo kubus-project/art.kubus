@@ -1,0 +1,16 @@
+name: kubus_web3_runtime
+description: Real web3 runtime selected for web and development builds.
+publish_to: none
+version: 0.0.1
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  solana: ^0.32.0
+  bs58: ^1.0.2
+  bip39: ^1.0.6
+  reown_appkit: ^1.8.3
+  qr_flutter: ^4.1.0
+dependency_overrides:
+  pointycastle: ^4.0.0

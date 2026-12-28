@@ -1,3 +1,10 @@
+import 'dart:async';
+
+import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/models/profile_package.dart';
 import 'package:art_kubus/models/user.dart' as identity;
@@ -11,6 +18,7 @@ import 'package:art_kubus/screens/desktop/community/desktop_profile_screen.dart'
 import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.dart'
     as desktop_visitor;
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
+import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/services/share/share_deep_link_parser.dart';
 import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/services/public_entity_load_outcome.dart';
@@ -22,6 +30,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
 import '../support/account_session_fixture.dart';
 import '../helpers/secure_storage_absent.dart';
+import '../support/profile_fixtures.dart';
+import '../support/profile_screen_harness.dart';
 
 const _accountId = '11111111-1111-4111-8111-111111111111';
 const _wallet = 'ArtistWallet111111111111111111111111111111111';
@@ -36,6 +46,175 @@ void main() {
     AccountSessionFixture.start(accountId: _accountId, wallet: _wallet);
   });
   tearDown(AccountSessionFixture.end);
+
+  testWidgets('profile event link uses the shell opener when one is present',
+      (tester) async {
+    const eventTitle = 'Shell event from profile navigation';
+    for (final size in <Size>[const Size(390, 844), const Size(1024, 900)]) {
+      await pumpProfileSurface(
+        tester,
+        surface: ProfileSurface.mobilePublicInShellStack,
+        size: size,
+        user: ProfileFixtures.user(isArtist: true),
+        artistEvents: const <Map<String, dynamic>>[
+          <String, dynamic>{'id': 'profile-nav-event', 'title': eventTitle},
+        ],
+      );
+
+      await tester.ensureVisible(find.text(eventTitle));
+      await tester.tap(find.text(eventTitle));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.byType(EventDetailScreen), findsOneWidget,
+          reason: '$size profile event is mounted in shell history');
+      await tester.tap(find.byKey(const Key('page_back')).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(EventDetailScreen), findsNothing);
+      expect(find.text(eventTitle), findsOneWidget,
+          reason: '$size shell Back returns to the profile');
+    }
+  });
+
+  testWidgets('Copy link writes the public profile address, then says so',
+      (tester) async {
+    final copied = <String>[];
+    _mockClipboard(tester, (text) => copied.add(text));
+    await pumpProfileSurface(
+      tester,
+      surface: ProfileSurface.desktopPublic,
+      size: const Size(1280, 900),
+      user: ProfileFixtures.user()
+          .copyWith(walletAddress: ProfileFixtures.wallet),
+    );
+
+    await _chooseCopyLink(tester);
+
+    expect(copied.single, contains(ProfileFixtures.wallet));
+    expect(find.text('Profile link copied to clipboard'), findsOneWidget);
+  });
+
+  testWidgets('a clipboard failure is said, never reported as copied',
+      (tester) async {
+    _mockClipboard(tester, (_) => throw PlatformException(code: 'denied'));
+    await pumpProfileSurface(
+      tester,
+      surface: ProfileSurface.desktopPublic,
+      size: const Size(1280, 900),
+      user: ProfileFixtures.user()
+          .copyWith(walletAddress: ProfileFixtures.wallet),
+    );
+
+    await _chooseCopyLink(tester);
+
+    expect(find.text('Profile link copied to clipboard'), findsNothing);
+    expect(
+        find.text('Something went wrong. Please try again.'), findsOneWidget);
+  });
+
+  testWidgets('Back returns a profile to the same scroll offset',
+      (tester) async {
+    await pumpProfileSurface(
+      tester,
+      surface: ProfileSurface.desktopPublicInShellStack,
+      size: const Size(1024, 500),
+      user: ProfileFixtures.user(isArtist: true),
+    );
+    Finder scrollable() => find
+        .descendant(
+          of: find.byType(desktop_visitor.UserProfileScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    ScrollPosition position() =>
+        tester.state<ScrollableState>(scrollable()).position;
+
+    position().jumpTo(120);
+    await tester.pump();
+    DesktopShellScope.of(tester.element(scrollable()))!
+        .pushScreen(const Text('detail'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(desktop_visitor.UserProfileScreen), findsNothing);
+    DesktopShellScope.of(tester.element(find.text('detail')))!.popScreen();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(position().pixels, 120);
+  });
+
+  for (final surface in <ProfileSurface>[
+    ProfileSurface.mobilePublic,
+    ProfileSurface.desktopPublic,
+  ]) {
+    testWidgets('$surface Message prepares one conversation and says a failure',
+        (tester) async {
+      final response = Completer<http.Response>();
+      final posts = <String>[];
+      BackendApiService().setHttpClient(legacyProfileClient((request) async {
+        if (request.method == 'POST' && request.url.path == '/api/messages') {
+          posts.add(request.url.path);
+          return response.future;
+        }
+        return http.Response('', 400);
+      }));
+      await _pumpMessaging(tester, surface);
+
+      await tester.tap(find.text('Message'));
+      await _drive(tester);
+      await tester.tap(find.text('Message'));
+      await _drive(tester);
+      expect(posts, hasLength(1));
+
+      response.complete(http.Response('{"success":false}', 500));
+      await _drive(tester);
+      expect(find.text('Message'), findsOneWidget, reason: 'the page is kept');
+      expect(find.byType(SnackBar), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _drive(tester);
+    });
+
+    testWidgets('$surface says nothing about a message after sign-out',
+        (tester) async {
+      final response = Completer<http.Response>();
+      var posts = 0;
+      BackendApiService().setHttpClient(legacyProfileClient((request) async {
+        if (request.method == 'POST' && request.url.path == '/api/messages') {
+          posts++;
+          return response.future;
+        }
+        return http.Response('', 400);
+      }));
+      await _pumpMessaging(tester, surface);
+
+      await tester.tap(find.text('Message'));
+      await _drive(tester);
+      expect(posts, 1);
+      AccountSessionFixture.end();
+      await AccountIdentity.notifyChanged();
+      await tester.pump();
+      response.complete(http.Response('{"success":false}', 500));
+      await _drive(tester);
+      expect(find.byType(SnackBar), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _drive(tester);
+    });
+  }
+
+  testWidgets('the owner profile as a tab root has no Back', (tester) async {
+    for (final surface in <ProfileSurface>[
+      ProfileSurface.mobileOwner,
+      ProfileSurface.desktopOwner,
+    ]) {
+      await pumpProfileSurface(tester,
+          surface: surface,
+          size: surface == ProfileSurface.mobileOwner
+              ? const Size(390, 844)
+              : const Size(1280, 900));
+      expect(find.byTooltip('Back'), findsNothing, reason: '$surface');
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
 
   testWidgets('username-only entry resolves the account before owner routing',
       (tester) async {
@@ -70,7 +249,7 @@ void main() {
           data: const MediaQueryData(size: Size(390, 844)),
           child: Builder(
             builder: (context) => TextButton(
-              onPressed: () => UserProfileNavigation.openCommunityOverlay(
+              onPressed: () => UserProfileNavigation.open(
                 context,
                 userId: '',
                 username: 'current_artist',
@@ -376,3 +555,57 @@ UserProfile _ownerProfile({String userId = _accountId}) => UserProfile(
       createdAt: DateTime.utc(2026),
       updatedAt: DateTime.utc(2026),
     );
+
+void _mockClipboard(WidgetTester tester, void Function(String text) onCopy) {
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    SystemChannels.platform,
+    (call) async {
+      if (call.method == 'Clipboard.setData') {
+        onCopy((call.arguments as Map)['text'] as String);
+      }
+      return null;
+    },
+  );
+  addTearDown(() => tester.binding.defaultBinaryMessenger
+      .setMockMethodCallHandler(SystemChannels.platform, null));
+}
+
+Future<void> _chooseCopyLink(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('More'));
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+  await tester.tap(find.text('Copy profile link'));
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+}
+
+Future<void> _pumpMessaging(WidgetTester tester, ProfileSurface surface) async {
+  BackendApiService().setAuthTokenForTesting(_messagingToken);
+  addTearDown(() {
+    BackendApiService().setAuthTokenForTesting(null);
+    BackendApiService().setHttpClient(createPlatformHttpClient());
+  });
+  final provider = ProfileProvider()..setCurrentUser(_ownerProfile());
+  await pumpProfileSurface(
+    tester,
+    surface: surface,
+    size: surface == ProfileSurface.mobilePublic
+        ? const Size(390, 844)
+        : const Size(1280, 900),
+    injectedProfileProvider: provider,
+  );
+}
+
+/// The messaging flow awaits real I/O and timeout timers.
+Future<void> _drive(WidgetTester tester) async {
+  for (var i = 0; i < 20; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+const _messagingToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
+    'eyJleHAiOjQ3MzM4NTYwMDAsIndhbGxldEFkZHJlc3MiOiJXYWxsZXRUZXN0MTExMTExMTExMTExMTExMTExMTExMTExMTExMSJ9.'
+    'signature';

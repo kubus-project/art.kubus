@@ -8,6 +8,7 @@ import 'package:art_kubus/providers/kubus_node_provider.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_review_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/spatial_device_class.dart';
+import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +18,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/account_session_fixture.dart';
+import '../../support/spatial_page_test_harness.dart';
 
 /// Stands in for the spatial viewer: it asks for the private bytes exactly as
 /// the real viewer does and shows what came back.
@@ -150,22 +152,25 @@ void main() {
 
   Future<void> mount(WidgetTester tester, SpatialUploadDraft draft) async {
     await tester.runAsync(() async {
-      await tester.pumpWidget(MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: ChangeNotifierProvider<KubusNodeProvider?>.value(
-          value: KubusNodeProvider(),
-          child: ArtworkSpatialReviewScreen(
-            draft: draft,
-            accountKey: api.authAccountKey,
-            posterUrl: 'https://example.test/poster.jpg',
-            viewerBuilder: (content, node, privateBytes, poster, onResult) =>
-                _FakeViewer(
-                    content: content,
-                    privateBytes: privateBytes,
-                    poster: poster,
-                    onResult: onResult),
+      await tester.pumpWidget(spatialPageTestHarness(
+        accountId: api.authAccountKey,
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ChangeNotifierProvider<KubusNodeProvider?>.value(
+            value: KubusNodeProvider(),
+            child: ArtworkSpatialReviewScreen(
+              draft: draft,
+              accountKey: api.authAccountKey,
+              posterUrl: 'https://example.test/poster.jpg',
+              viewerBuilder: (content, node, privateBytes, poster, onResult) =>
+                  _FakeViewer(
+                      content: content,
+                      privateBytes: privateBytes,
+                      poster: poster,
+                      onResult: onResult),
+            ),
           ),
         ),
       ));
@@ -187,8 +192,11 @@ void main() {
   Future<void> unmount(WidgetTester tester) =>
       tester.pumpWidget(const SizedBox.shrink());
 
-  ChoiceChip chip(WidgetTester tester, String text) =>
-      tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, text));
+  String selectedVariant(WidgetTester tester) => tester
+      .widget<CreatorChoice<String>>(
+        find.byKey(const ValueKey('spatial-review-variant-lightweight')),
+      )
+      .selected;
 
   testWidgets(
       'a constrained device previews the lightweight and loads the full on '
@@ -204,17 +212,15 @@ void main() {
     expect(find.text('poster https://example.test/poster.jpg'), findsOneWidget);
     expect(find.text('Showing a lighter preview suited to this device.'),
         findsOneWidget);
-    // Both sizes stay on the two-option control; the lightweight one is shown.
-    expect(chip(tester, 'Full quality (64 B)').selected, isFalse);
-    expect(chip(tester, 'Lightweight preview (16 B)').selected, isTrue);
+    // R62.2 keeps the chosen variant in the family square-choice control.
+    expect(selectedVariant(tester), 'lightweight');
 
     await tapText(tester, 'Full quality (64 B)');
 
     expect(previews, hasLength(2));
     expect(previews.last.queryParameters.containsKey('variant'), isFalse);
     expect(find.text('loaded 64'), findsOneWidget);
-    expect(chip(tester, 'Full quality (64 B)').selected, isTrue);
-    expect(chip(tester, 'Lightweight preview (16 B)').selected, isFalse);
+    expect(selectedVariant(tester), 'full');
     expect(find.text('Showing a lighter preview suited to this device.'),
         findsNothing);
     await unmount(tester);
@@ -229,7 +235,7 @@ void main() {
 
     expect(previews.single.queryParameters.containsKey('variant'), isFalse);
     expect(find.text('loaded 64'), findsOneWidget);
-    expect(chip(tester, 'Full quality (64 B)').selected, isTrue);
+    expect(selectedVariant(tester), 'full');
     await unmount(tester);
   });
 
@@ -258,15 +264,13 @@ void main() {
     await tapText(tester, 'Open private preview');
 
     expect(find.text('viewer failed'), findsOneWidget);
-    expect(find.text('The preview could not be loaded. You can try again.'),
-        findsOneWidget);
+    expect(find.text('This did not load.'), findsOneWidget);
     expect(find.text('poster https://example.test/poster.jpg'), findsOneWidget);
 
     failPreview = false;
     await tapText(tester, 'Full quality (64 B)');
     expect(find.text('loaded 64'), findsOneWidget);
-    expect(find.text('The preview could not be loaded. You can try again.'),
-        findsNothing);
+    expect(find.text('This did not load.'), findsNothing);
     await unmount(tester);
   });
 }

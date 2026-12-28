@@ -1,7 +1,6 @@
 // Pre-paint capability handshake for the public entity takeover (ES5, parser-blocking, same origin).
-// Loaded from <head>, so the class below exists before the first paint. The takeover section is
-// painted at once when this file is present, which removes the layout shift of a late reveal. Without this
-// file (an older web build, a 404 for it) the class is absent and the section stays hidden, as before.
+// Loaded from <head>, it reserves the fixed band's page space before first paint. Fresh visits keep
+// the band itself hidden; a prior app session or installed app gets the loading state immediately.
 (function () {
   var root = document.documentElement;
 
@@ -60,23 +59,44 @@
     }
   } catch (_) {}
 
-  root.classList.add("kubus-takeover-capable");
+  // Safety: locale sanitization is complete before page-specific startup state is applied.
+  var autoStart = false;
+  try {
+    autoStart = window.sessionStorage.getItem("kubus-app-started") === "1";
+  } catch (_) {}
+  try {
+    if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) autoStart = true;
+  } catch (_) {}
 
-  // Safety: the main takeover script never ran (blocked, failed or missing). The section then moves to
-  // the failed state with its failure text; Retry and Open in art.kubus stay usable, and the SSR page is untouched.
-  setTimeout(function () {
-    if (globalThis.kubusPublicTakeover !== undefined) return;
-    var status = document.getElementById("flutter-takeover-status");
-    if (!status || status.getAttribute("data-state") !== "pending") return;
-    status.setAttribute("data-state", "failed");
-    status.removeAttribute("hidden");
-    // Retry and the app link are shown only in the failed state; the pending panel carries no link.
-    var actions = status.querySelector("[data-kubus-takeover-actions]");
-    if (actions) actions.style.display = "";
-    var message = status.querySelector("[data-kubus-takeover-message]");
-    var failure = status.getAttribute("data-failure-text");
-    if (message && failure) message.textContent = failure;
-  }, 12000);
+  root.classList.add("kubus-takeover-capable");
+  // This runs in the head: the status line further down does not exist yet. The page's own style shows the
+  // pending line to every capable browser; at rest there is nothing to announce, so it stays hidden until a tap
+  // reveals it. The page keeps the line's space, so revealing it moves nothing.
+  if (autoStart) {
+    root.classList.add("kubus-takeover-auto-start");
+  } else {
+    var rest = document.createElement("style");
+    rest.textContent = "#flutter-takeover-status[hidden][data-state=pending]{display:none!important}";
+    document.head.appendChild(rest);
+  }
+
+  // Only an already-running app session gets an automatic-start fallback. A search visit has no
+  // safety timer that could reveal copy while its server page is being read.
+  if (autoStart) {
+    setTimeout(function () {
+      if (globalThis.kubusPublicTakeover !== undefined) return;
+      var current = document.getElementById("flutter-takeover-status");
+      if (!current || (current.getAttribute("data-state") !== "pending" && current.getAttribute("data-state") !== "loading")) return;
+      current.setAttribute("data-state", "failed");
+      current.removeAttribute("hidden");
+      current.style.display = "";
+      var actions = current.querySelector("[data-kubus-takeover-actions]");
+      if (actions) actions.style.display = "";
+      var message = current.querySelector("[data-kubus-takeover-message]");
+      var failure = current.getAttribute("data-failure-text");
+      if (message && failure) message.textContent = failure;
+    }, 12000);
+  }
 
   // Retry must work even when the main takeover script never ran (blocked, failed or not yet executed).
   // Once that script is present it owns the button, so this handler steps aside. One reload per activation.

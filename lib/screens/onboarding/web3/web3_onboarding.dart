@@ -3,9 +3,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../../config/config.dart';
 import '../../../services/onboarding_state_service.dart';
-import '../../../utils/design_tokens.dart';
-import '../../../utils/kubus_color_roles.dart';
+import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/common/kubus_context_icon.dart';
+import '../../../widgets/common/kubus_icon.dart';
+import '../../../widgets/common/kubus_flat_link.dart';
 import '../../../widgets/kubus_button.dart';
 import '../../desktop/desktop_shell.dart';
 import '../../desktop/onboarding/desktop_web3_onboarding.dart'
@@ -127,9 +128,9 @@ class _Web3OnboardingScreenState extends State<Web3OnboardingScreen>
       });
     }
 
-    final roles = KubusColorRoles.of(context);
+    final colors = KubusFamilyColors.of(context);
     return ColoredBox(
-      color: roles.ground,
+      color: colors.ground,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: SafeArea(
@@ -163,22 +164,12 @@ class _Web3OnboardingScreenState extends State<Web3OnboardingScreen>
 
   Widget _buildHeader() {
     final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
+    final type = KubusFamilyType.of(context);
     final currentStep = _currentPage + 1;
     final totalSteps = widget.pages.length;
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(
-        KubusSpacing.lg,
-        KubusSpacing.sm,
-        KubusSpacing.sm,
-        KubusSpacing.sm,
-      ),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: roles.rule, width: KubusSizes.hairline),
-        ),
-      ),
+    return Padding(
+      padding: const EdgeInsets.all(KubusSpace.s21),
       child: Row(
         children: [
           Expanded(
@@ -186,27 +177,18 @@ class _Web3OnboardingScreenState extends State<Web3OnboardingScreen>
               widget.featureTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: roles.foreground,
-                  ),
+              style: type.subheading,
             ),
           ),
           if (totalSteps > 0)
             Text(
               '$currentStep / $totalSteps',
-              style: KubusTextStyles.machineValue.copyWith(
-                color: roles.foregroundMuted,
-              ),
+              style: type.smallStrong,
             ),
-          const SizedBox(width: KubusSpacing.xs),
-          TextButton(
+          const SizedBox(width: KubusSpace.s13),
+          KubusFlatLink(
             onPressed: _skipOnboarding,
-            style: TextButton.styleFrom(
-              foregroundColor: roles.foreground,
-              minimumSize: const Size(48, 44),
-            ),
-            child: Text(l10n.commonSkip),
+            label: l10n.commonSkip,
           ),
         ],
       ),
@@ -219,10 +201,10 @@ class _Web3OnboardingScreenState extends State<Web3OnboardingScreen>
         final isTablet = constraints.maxWidth > 600;
         return SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(
-            isTablet ? KubusSpacing.xl : KubusSpacing.lg,
-            KubusSpacing.xl,
-            isTablet ? KubusSpacing.xl : KubusSpacing.lg,
-            KubusSpacing.lg,
+            isTablet ? KubusSpace.s34 : KubusSpace.s21,
+            KubusSpace.s34,
+            isTablet ? KubusSpace.s34 : KubusSpace.s21,
+            KubusSpace.s21,
           ),
           child: Align(
             alignment: Alignment.topLeft,
@@ -234,10 +216,6 @@ class _Web3OnboardingScreenState extends State<Web3OnboardingScreen>
                 description: page.description,
                 features: page.features,
                 large: isTablet,
-                accent: Web3OnboardingPageBody.accentFor(
-                  KubusColorRoles.of(context),
-                  widget.featureKey,
-                ),
               ),
             ),
           ),
@@ -248,21 +226,9 @@ class _Web3OnboardingScreenState extends State<Web3OnboardingScreen>
 
   Widget _buildBottomNavigation() {
     final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(
-        KubusSpacing.lg,
-        KubusSpacing.md,
-        KubusSpacing.lg,
-        KubusSpacing.md,
-      ),
-      decoration: BoxDecoration(
-        color: roles.surface,
-        border: Border(
-          top: BorderSide(color: roles.rule, width: KubusSizes.hairline),
-        ),
-      ),
+    return Padding(
+      padding: const EdgeInsets.all(KubusSpace.s21),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -272,29 +238,22 @@ class _Web3OnboardingScreenState extends State<Web3OnboardingScreen>
             label:
                 l10n.commonStepOfTotal(_currentPage + 1, widget.pages.length),
           ),
-          const SizedBox(height: KubusSpacing.md),
+          const SizedBox(height: KubusSpace.s13),
           Row(
             children: [
               if (_currentPage > 0) ...[
-                Expanded(
-                  child: KubusButton(
-                    onPressed: _previousPage,
-                    label: l10n.commonBack,
-                    variant: KubusButtonVariant.secondary,
-                    isFullWidth: true,
-                  ),
+                KubusFlatLink(
+                  onPressed: _previousPage,
+                  label: l10n.commonBack,
                 ),
-                const SizedBox(width: KubusSpacing.sm),
+                const Spacer(),
               ],
-              Expanded(
-                flex: _currentPage == 0 ? 1 : 2,
-                child: KubusButton(
-                  onPressed: _nextPage,
-                  label: _currentPage == widget.pages.length - 1
-                      ? l10n.commonGetStarted
-                      : l10n.commonNext,
-                  isFullWidth: true,
-                ),
+              KubusButton(
+                onPressed: _nextPage,
+                label: _currentPage == widget.pages.length - 1
+                    ? l10n.commonGetStarted
+                    : l10n.commonNext,
+                form: true,
               ),
             ],
           ),
@@ -304,12 +263,8 @@ class _Web3OnboardingScreenState extends State<Web3OnboardingScreen>
   }
 }
 
-/// Page body shared by the mobile and desktop feature introductions: the
-/// feature's hero context tile, title, lede and a plain check list. The
-/// colour belongs to
-/// the feature ([accentFor]: governance green, studio coral, institution
-/// blue, marketplace orange), not to the page, so a four-page intro does not
-/// cycle through a rainbow.
+/// Page body shared by the mobile and desktop feature introductions: a family
+/// glyph, title, lede and a plain check list.
 class Web3OnboardingPageBody extends StatelessWidget {
   const Web3OnboardingPageBody({
     super.key,
@@ -318,20 +273,9 @@ class Web3OnboardingPageBody extends StatelessWidget {
     required this.description,
     required this.features,
     this.large = false,
-    this.accent,
   });
 
-  /// Feature colour; see [accentFor]. Defaults to the family active colour.
-  final Color? accent;
-
-  /// The intro colour for a feature key (`DAO`, `Artist Studio`, …).
-  static Color accentFor(KubusColorRoles roles, String featureKey) {
-    final key = featureKey.trim().toLowerCase().replaceAll(' ', '_');
-    const known = {'dao', 'artist_studio', 'institution_hub', 'marketplace'};
-    return known.contains(key) ? roles.web3AccentForKey(key) : roles.active;
-  }
-
-  final IconData icon;
+  final KubusGlyph icon;
   final String title;
   final String description;
   final List<String> features;
@@ -340,71 +284,48 @@ class Web3OnboardingPageBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
-    final textTheme = Theme.of(context).textTheme;
-    final tone = accent ?? roles.active;
-    // No ghost glyph here: the body is reading text from edge to edge.
+    final type = KubusFamilyType.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        KubusContextIcon(
-          icon: icon,
-          accent: tone,
-          size: KubusContextIconSize.hero,
+        KubusIcon(
+          icon,
+          size: KubusContextIconSize.hero.glyph,
+          color: KubusFamilyColors.of(context).ink,
         ),
-        const SizedBox(height: KubusSpacing.lg),
+        const SizedBox(height: KubusSpace.s21),
         Semantics(
           header: true,
           child: Text(
             title,
-            style: (large ? textTheme.displaySmall : textTheme.headlineMedium)
-                ?.copyWith(
-              color: roles.foreground,
-              fontWeight: FontWeight.w800,
-              height: 1.05,
-            ),
+            style: large ? type.objectTitle : type.heading,
           ),
         ),
-        const SizedBox(height: KubusSpacing.md),
+        const SizedBox(height: KubusSpace.s13),
         Text(
           description,
-          style: textTheme.bodyLarge?.copyWith(
-            color: roles.foregroundMuted,
-            height: 1.5,
-          ),
+          style: type.lede,
         ),
         if (features.isNotEmpty) ...[
-          const SizedBox(height: KubusSpacing.xl),
+          const SizedBox(height: KubusSpace.s34),
           Text(
-            // Structural labels carry no trailing punctuation.
-            l10n.web3OnboardingKeyFeaturesTitle
-                .replaceAll(RegExp(r'[:\s]+$'), '')
-                .toUpperCase(),
-            style: KubusTextStyles.structuralLabel.copyWith(
-              color: roles.foregroundMuted,
-              letterSpacing: 0.8,
-            ),
+            l10n.web3OnboardingKeyFeaturesTitle,
+            style: type.subheading,
           ),
-          const SizedBox(height: KubusSpacing.sm),
+          const SizedBox(height: KubusSpace.s13),
           for (final feature in features)
             Padding(
-              padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
+              padding: const EdgeInsets.only(bottom: KubusSpace.s13),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Icon(Icons.check, size: 18, color: roles.success),
-                  ),
-                  const SizedBox(width: KubusSpacing.sm),
+                  Text('•', style: type.control),
+                  const SizedBox(width: KubusSpace.s13),
                   Expanded(
                     child: Text(
                       feature,
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: roles.foreground,
-                        height: 1.4,
-                      ),
+                      style: type.body,
                     ),
                   ),
                 ],
@@ -432,7 +353,8 @@ class Web3OnboardingProgress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
     final reduceMotion =
         MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     return Semantics(
@@ -448,26 +370,23 @@ class Web3OnboardingProgress extends StatelessWidget {
                 duration: reduceMotion
                     ? Duration.zero
                     : const Duration(milliseconds: 200),
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                width: index == current ? 20 : 6,
-                height: 6,
+                margin: const EdgeInsets.symmetric(horizontal: KubusSpace.s8),
+                width: index == current ? KubusSpace.s21 : KubusSpace.s8,
+                height: KubusSpace.s8,
                 decoration: BoxDecoration(
                   color: index == current
-                      ? roles.active
+                      ? colors.ink
                       : index < current
-                          ? roles.ruleStrong
-                          : roles.rule,
-                  borderRadius: BorderRadius.circular(KubusRadius.pill),
+                          ? colors.secondary
+                          : colors.secondary.withValues(alpha: 0.4),
                 ),
               ),
             ),
           ),
-          const SizedBox(height: KubusSpacing.xs),
+          const SizedBox(height: KubusSpace.s8),
           Text(
             label,
-            style: KubusTextStyles.machineValue.copyWith(
-              color: roles.foregroundSubtle,
-            ),
+            style: type.small,
           ),
         ],
       ),
@@ -478,7 +397,7 @@ class Web3OnboardingProgress extends StatelessWidget {
 class OnboardingPage {
   final String title;
   final String description;
-  final IconData icon;
+  final KubusGlyph icon;
   final List<Color> gradientColors;
   final List<String> features;
 

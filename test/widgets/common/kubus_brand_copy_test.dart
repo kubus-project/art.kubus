@@ -5,6 +5,7 @@ import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'package:art_kubus/widgets/common/kubus_screen_header.dart';
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
+import 'package:art_kubus/widgets/public_entity_not_found_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -105,7 +106,6 @@ void main() {
       home: Scaffold(
         body: KubusScreenHeaderBar(
           title: 'art.kubus',
-          brandTitle: true,
           compact: true,
           titleStyle: KubusTextStyles.screenTitle,
         ),
@@ -119,20 +119,30 @@ void main() {
     expect(rich.text.toPlainText(), 'art.kubus');
   });
 
-  testWidgets('without brandTitle the header bar title stays plain',
+  testWidgets('a header names kubus the same way in what a person wrote',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
-        body: KubusScreenHeaderBar(title: 'art.kubus', compact: true),
+        body: KubusScreenHeaderBar(
+          title: 'Friends of kubus',
+          subtitle: 'Write to hello@kubus.site about kubus',
+          compact: true,
+        ),
       ),
     ));
-    final rich = tester.widget<RichText>(find.byType(RichText).first);
-    expect(brandRuns(rich.text), isEmpty);
+    final lines = tester.widgetList<RichText>(find.byType(RichText)).toList();
+    final title =
+        lines.singleWhere((r) => r.text.toPlainText() == 'Friends of kubus');
+    final subtitle = lines.singleWhere(
+        (r) => r.text.toPlainText() == 'Write to hello@kubus.site about kubus');
+    expect(brandRuns(title.text), hasLength(1));
+    // The address keeps its own letters.
+    expect(brandRuns(subtitle.text), hasLength(1));
   });
 
   testWidgets(
-      'the unavailable public artwork page titles art.kubus in brand '
-      'style', (tester) async {
+      'the unavailable shared page says what is missing without a brand '
+      'strip', (tester) async {
     await tester.pumpWidget(MaterialApp(
       locale: const Locale('en'),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -141,17 +151,17 @@ void main() {
         entityLabel: 'Artwork',
         reason: UnavailableEntityReason.notFound,
         onRetry: () {},
-        canonicalPublicEntry: true,
+        publicEntityView: true,
       ),
     ));
     await tester.pump();
-    final bar = find.descendant(
-      of: find.byType(AppBar),
-      matching: find.byType(RichText),
-    );
-    final runs = brandRuns(tester.widget<RichText>(bar.first).text);
-    expect(runs, hasLength(1));
-    expect(runs.single.style?.fontStyle, FontStyle.italic);
+    // Only the sentence names kubus, never a strip above it.
+    expect(
+        find.descendant(
+            of: find.byType(AppBar), matching: find.byType(RichText)),
+        findsNothing);
+    expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
+    expect(find.textContaining('Oops'), findsWidgets);
   });
 
   test('brand-bearing pilot strings are never handed to a plain Text', () {
@@ -187,24 +197,121 @@ void main() {
     expect(offenders, isEmpty);
   });
 
-  testWidgets(
-      'the public profile app bar renders art.kubus with kubus bold italic',
-      (tester) async {
+  test('record and people copy goes through the family brand renderer', () {
+    final plainFields = <String, List<RegExp>>{
+      'lib/widgets/common/programme_detail_head.dart': [
+        RegExp(r'\bText\(\s*title,\s*key:\s*textKey'),
+      ],
+      'lib/widgets/detail/gallery_presentation.dart': [
+        RegExp(r'\bText\(\s*artwork\.(?:title|artist|description)'),
+      ],
+      'lib/widgets/community/community_post_card_flat.dart': [
+        RegExp(r'\bText\(\s*event\.title'),
+      ],
+      'lib/screens/community/profile_screen_methods.dart': [
+        RegExp(r'\bText\(\s*artwork\.title'),
+      ],
+      'lib/screens/community/profile_posts_screen.dart': [
+        RegExp(r'\bText\(\s*name,\s*style:\s*titleStyle'),
+      ],
+      'lib/widgets/community/community_subject_picker.dart': [
+        RegExp(r'\bText\(\s*preview\.(?:title|subtitle)'),
+      ],
+      'lib/widgets/community/community_search_institution_tile.dart': [
+        RegExp(r'\bText\(\s*name,\s*style:'),
+      ],
+      'lib/widgets/common/programme_relation_row.dart': [
+        RegExp(r'\bText\(title,\s*style:\s*type\.rowTitle'),
+      ],
+      'lib/widgets/common/artwork_wall.dart': [
+        RegExp(r'\bText\(title,\s*style:\s*type\.rowTitle'),
+        RegExp(r'\bText\(credit,\s*style:\s*type\.small'),
+      ],
+      'lib/widgets/home/home_parts.dart': [
+        RegExp(r'\bText\(entry\.title'),
+      ],
+      'lib/screens/events/event_detail_screen.dart': [
+        RegExp(r'\bText\(exhibition\.title'),
+      ],
+      'lib/screens/events/exhibition_detail_screen.dart': [
+        RegExp(r'\bText\(event\.title'),
+      ],
+      'lib/screens/events/exhibition_list_screen.dart': [
+        RegExp(r'\bText\(exhibition\.title'),
+      ],
+      'lib/screens/events/exhibition_creator_screen.dart': [
+        RegExp(r'\bText\(event\.title'),
+      ],
+      'lib/screens/art/collection_settings_screen.dart': [
+        RegExp(r'\bText\(art\.title'),
+      ],
+      'lib/screens/art/found_screen.dart': [
+        RegExp(r'\bText\(find\.artwork\.title'),
+        RegExp(r'\bText\(title,\s*semanticsLabel:'),
+      ],
+      'lib/screens/art/artwork_edit_screen.dart': [
+        RegExp(
+            r'\bText\(l10n\.artistGalleryDeleteConfirmBody\(artwork\.title\)'),
+        RegExp(r'\bText\(l10n\.artistGalleryDeletedToast\(artwork\.title\)'),
+      ],
+      'lib/widgets/artwork_detail/management.dart': [
+        RegExp(
+            r'\bText\(l10n\.artistGalleryDeleteConfirmBody\(artwork\.title\)'),
+        RegExp(r'\bText\(l10n\.artistGalleryDeletedToast\(artwork\.title\)'),
+      ],
+      'lib/screens/web3/artist/artist_portfolio_screen.dart': [
+        RegExp(r'\bText\(l10n\.artistGalleryDeleteConfirmBody\(title\)'),
+        RegExp(r'\bText\(l10n\.artistGalleryDeletedToast\(artwork\.title\)'),
+      ],
+      'lib/screens/art/ar_screen.dart': [
+        RegExp(r'\bText\(l10n\.arMarkerNearbyToast\(marker\.name\)'),
+      ],
+      'lib/widgets/ar_marker_scanner.dart': [
+        RegExp(r"\bText\(artworkData\['title'\]"),
+        RegExp(r"\bText\(artworkData\['description'\]"),
+        RegExp(r'\bText\(dialogL10n\.arMarkerScannerByArtist'),
+      ],
+      'lib/screens/spatial/artwork_spatial_source_screen.dart': [
+        RegExp(r'\bText\(artwork\.title\.trim\(\)'),
+      ],
+      'lib/screens/spatial/spatial_library_detail_screen.dart': [
+        RegExp(r'\bText\(display\.title'),
+      ],
+      'lib/widgets/verification/institution_verification_panel.dart': [
+        RegExp(r'\bText\(membership\.institutionName'),
+      ],
+      'lib/screens/community/group_feed_screen.dart': [
+        RegExp(r'\bText\(summary\.name'),
+      ],
+    };
+    final offenders = <String>[];
+    for (final entry in plainFields.entries) {
+      final source = File(entry.key).readAsStringSync();
+      if (entry.value.any((pattern) => pattern.hasMatch(source))) {
+        offenders.add(entry.key);
+      }
+    }
+    expect(offenders, isEmpty);
+  });
+
+  testWidgets('the shared profile has no brand strip', (tester) async {
     await pumpProfileSurface(
       tester,
       surface: ProfileSurface.mobilePublic,
-      canonicalPublicEntry: true,
+      publicEntityView: true,
     );
-    final bar = find.descendant(
-      of: find.byType(AppBar),
-      matching: find.byType(RichText),
+    expect(
+      find
+          .descendant(
+            of: find.byType(AppBar),
+            matching: find.byType(RichText),
+          )
+          .evaluate()
+          .where((element) => (element.widget as RichText)
+              .text
+              .toPlainText()
+              .contains('kubus')),
+      isEmpty,
     );
-    final texts = tester.widgetList<RichText>(bar).toList();
-    final branded = texts.where((t) => t.text.toPlainText() == 'art.kubus');
-    expect(branded, hasLength(1));
-    final runs = brandRuns(branded.single.text);
-    expect(runs, hasLength(1));
-    expect(runs.single.style?.fontStyle, FontStyle.italic);
-    expect(runs.single.style?.fontWeight, FontWeight.w800);
   });
 }

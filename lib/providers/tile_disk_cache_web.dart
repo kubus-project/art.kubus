@@ -10,15 +10,18 @@ import 'tile_disk_cache.dart';
 class TileDiskCacheImpl implements TileDiskCache {
   // Keep the footprint small on web; tiles are often 20–60kb each.
   static const int _defaultMaxEntries = 400;
-  static const int _maxEntryBytes = 200 * 1024; // Skip anything larger than ~200kb
+  static const int _maxEntryBytes =
+      200 * 1024; // Skip anything larger than ~200kb
   static const String _indexKey = '__tile_cache_keys__';
   final int maxEntries;
 
   TileDiskCacheImpl._(this.maxEntries);
 
-  static Future<TileDiskCache?> create({int maxEntries = _defaultMaxEntries}) async {
+  static Future<TileDiskCache?> create(
+      {int maxEntries = _defaultMaxEntries}) async {
     // Cap the requested entries to keep localStorage reasonable.
-    final effective = maxEntries <= 0 ? _defaultMaxEntries : maxEntries.clamp(50, 5000);
+    final effective =
+        maxEntries <= 0 ? _defaultMaxEntries : maxEntries.clamp(50, 5000);
     return TileDiskCacheImpl._(effective);
   }
 

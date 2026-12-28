@@ -196,34 +196,51 @@ void main() {
         lessThanOrEqualTo(299.01));
   });
 
+  // R58 point 8: a label that cannot follow the reader's size under its cube
+  // leaves the stair, which keeps its place.
   testWidgets('labels grow with the reader\'s text and never cut a word',
       (tester) async {
-    for (final scale in const <double>[1, 1.3, 2]) {
+    const labels = ['Studio', 'Institucija', 'Vozlišče', 'Shranjeno'];
+    var taps = 0;
+    final rects = <double, List<Rect>>{};
+    for (final scale in const <double>[1, 2]) {
       await _pump(
         tester,
         KubusCubeStair(
           slant: KubusSlant.falling,
-          items: [
-            for (final l in ['Studio', 'Institucija', 'Vozlišče', 'Shranjeno'])
-              place(l)
-          ],
+          items: [for (final l in labels) place(l, onPressed: () => taps++)],
         ),
+        page: const Size(320, 900),
         textScale: scale,
       );
-      for (final label in const ['Studio', 'Institucija', 'Shranjeno']) {
-        final text = tester.renderObject<RenderBox>(find.text(label));
-        final cube = tester.getRect(
-          find.ancestor(of: find.text(label), matching: find.byType(KubusCube)),
+      rects[scale] = [
+        for (var i = 0; i < 4; i++)
+          tester.getTopLeft(find.byType(KubusCube).at(i)) &
+              Size(tester.getSize(find.byType(KubusCube).at(i)).width, 0),
+      ];
+      for (final label in labels) {
+        final inCube = find.ancestor(
+          of: find.text(label),
+          matching: find.byType(KubusCube),
         );
-        final height = tester.getRect(find.text(label)).height;
-        expect(height, greaterThanOrEqualTo(18));
-        expect(height, lessThanOrEqualTo(2 * 18 * scale + 0.01));
+        if (scale == 1) {
+          expect(inCube, findsOneWidget);
+          continue;
+        }
+        expect(inCube, findsNothing);
+        final row = find.byKey(ValueKey<String>('cube-link:$label'));
+        expect(tester.getSize(row).height, greaterThanOrEqualTo(44));
         expect(
-          text.localToGlobal(Offset(0, text.size.height)).dy,
-          lessThanOrEqualTo(cube.bottom + 0.01),
+          tester.getRect(row).top,
+          greaterThan(tester.getRect(find.byType(KubusCube).last).bottom),
         );
+        expect(tester.getSize(find.text(label)).height,
+            greaterThanOrEqualTo(36 - 0.01));
+        await tester.tap(row);
       }
     }
+    expect(rects[2], rects[1]);
+    expect(taps, 4);
     expect(tester.takeException(), isNull);
   });
 

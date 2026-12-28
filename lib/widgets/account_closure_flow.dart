@@ -10,10 +10,10 @@ import '../providers/wallet_provider.dart';
 import '../services/account_closure_coordinator.dart';
 import '../services/backend_api_service.dart';
 import '../services/settings_service.dart';
-import '../utils/design_tokens.dart';
-import 'glass_components.dart';
-import 'inline_loading.dart';
+import 'common/kubus_account_watch.dart';
+import 'settings_confirmation.dart';
 import 'kubus_snackbar.dart';
+import 'security/recent_sign_in_sheet.dart';
 
 /// Test seam. When set, [confirmAndCloseAccount] uses this coordinator.
 @visibleForTesting
@@ -33,8 +33,10 @@ Future<void> confirmAndCloseAccount(BuildContext context) async {
   final navigator = Navigator.of(context, rootNavigator: true);
   final messenger = ScaffoldMessenger.of(context);
   final walletProvider = Provider.of<WalletProvider>(context, listen: false);
-  final notificationProvider =
-      Provider.of<NotificationProvider>(context, listen: false);
+  final notificationProvider = Provider.of<NotificationProvider>(
+    context,
+    listen: false,
+  );
   final profileProvider = Provider.of<ProfileProvider>(context, listen: false);
   final coordinator =
       debugAccountClosureCoordinator ?? _sharedAccountClosureCoordinator;
@@ -60,7 +62,8 @@ Future<void> confirmAndCloseAccount(BuildContext context) async {
           );
         } catch (e) {
           debugPrint(
-              'AccountClosure: local reset after acceptance failed (${e.runtimeType})');
+            'AccountClosure: local reset after acceptance failed (${e.runtimeType})',
+          );
         }
         messenger.showKubusSnackBar(
           SnackBar(
@@ -87,7 +90,8 @@ Future<void> confirmAndCloseAccount(BuildContext context) async {
             );
           } catch (e) {
             debugPrint(
-                'AccountClosure: pending sign-out failed (${e.runtimeType})');
+              'AccountClosure: pending sign-out failed (${e.runtimeType})',
+            );
           }
         }());
         messenger.showKubusSnackBar(
@@ -106,12 +110,12 @@ Future<void> confirmAndCloseAccount(BuildContext context) async {
             );
             break;
           case AccountClosureFailure.refused:
+          // Still too old straight after signing in: refused like any other.
+          case AccountClosureFailure.signInTooOld:
             // The server declined. Say so, so the refusal is never mistaken
             // for success or silently ignored.
             messenger.showKubusSnackBar(
-              SnackBar(
-                content: Text(l10n.settingsDeleteAccountRefusedToast),
-              ),
+              SnackBar(content: Text(l10n.settingsDeleteAccountRefusedToast)),
             );
             break;
           case AccountClosureFailure.sessionChanged:
@@ -125,63 +129,36 @@ Future<void> confirmAndCloseAccount(BuildContext context) async {
     }
   }
 
-  final agreed = await showKubusDialog<bool>(
-    context: context,
-    builder: (dialogContext) {
-      final scheme = Theme.of(dialogContext).colorScheme;
-      return KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        backgroundColor: scheme.surface,
-        title: Text(
-          l10n.settingsDeleteAccountDialogTitle,
-          style: KubusTypography.inter(
-            color: scheme.onSurface,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        content: Text(
-          l10n.settingsDeleteAccountDialogBody,
-          style: KubusTypography.inter(color: scheme.onSurface),
-        ),
-        actions: [
-          TextButton(
-            autofocus: true,
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(
-              l10n.commonCancel,
-              style: KubusTypography.inter(color: scheme.outline),
-            ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: scheme.error,
-              foregroundColor: scheme.onError,
-            ),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(l10n.settingsDeleteForeverButton),
-          ),
-        ],
-      );
-    },
-  );
-  if (agreed != true || !context.mounted) return;
-
-  await showKubusDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => _AccountClosureConfirmDialog(
+  final attempt = AuthAttempt(accountHeld: kubusAccountHeld(context));
+  final agreed = await showSettingsConfirmation<bool>(
+      context,
+      (ctx) => SettingsConfirmation(
+          title: l10n.settingsDeleteAccountDialogTitle,
+          body: l10n.settingsDeleteAccountDialogBody,
+          confirm: l10n.commonContinue,
+          onConfirm: () => Navigator.pop(ctx, true)));
+  if (agreed != true || !context.mounted || !attempt.current) {
+    return;
+  }
+  await showSettingsConfirmation<void>(
+    context,
+    (_) => _AccountClosureConfirmDialog(
+      attempt: attempt,
       coordinator: coordinator,
       onOutcome: applyOutcome,
     ),
+    dismissible: false,
   );
 }
 
 class _AccountClosureConfirmDialog extends StatefulWidget {
   const _AccountClosureConfirmDialog({
+    required this.attempt,
     required this.coordinator,
     required this.onOutcome,
   });
 
+  final AuthAttempt attempt;
   final AccountClosureCoordinator coordinator;
   final Future<void> Function(
     AccountClosureOutcome outcome,
@@ -195,85 +172,72 @@ class _AccountClosureConfirmDialog extends StatefulWidget {
 
 class _AccountClosureConfirmDialogState
     extends State<_AccountClosureConfirmDialog> {
+  late AuthAttempt _attempt = widget.attempt;
   bool _busy = false;
 
+  @override
+  void dispose() {
+    _attempt.cancel();
+    super.dispose();
+  }
+
   void _closeDialog() {
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) closeKubusRoute(context);
   }
 
   Future<void> _confirm() async {
+    final attempt = _attempt;
+    if (!attempt.current) {
+      _closeDialog();
+      return;
+    }
     setState(() => _busy = true);
-    final outcome = await widget.coordinator.run();
+    var outcome = await attempt.run(widget.coordinator.run);
+    if (outcome
+        case AccountClosureFailed(reason: AccountClosureFailure.signInTooOld)
+        when mounted && attempt.current) {
+      final confirmed = await showRecentSignInSheet(context, attempt: attempt);
+      if (!mounted) return;
+      if (!attempt.sameSession) {
+        _closeDialog();
+        return;
+      }
+      if (!confirmed) {
+        // A new tap is a new operation, still on the same session.
+        _attempt = AuthAttempt(accountHeld: attempt.accountHeld);
+        setState(() => _busy = false);
+        return;
+      }
+      if (!attempt.current) {
+        _closeDialog();
+        return;
+      }
+      outcome = await attempt.retry<AccountClosureOutcome>(
+          widget.coordinator.run,
+          open: () => mounted);
+    }
+    if (!mounted) return;
+    // Closing ends this session by itself; only somebody signed in since then
+    // must not see the outcome.
+    if (!attempt.current &&
+        BackendApiService().pendingAuthAccountKey.isNotEmpty) {
+      _closeDialog();
+      return;
+    }
     await widget.onOutcome(outcome, _closeDialog);
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    return PopScope(
-      canPop: !_busy,
-      child: Semantics(
-        scopesRoute: true,
-        namesRoute: true,
-        explicitChildNodes: true,
-        label: l10n.settingsFinalConfirmationTitle,
-        child: KubusAlertDialog(
-          size: KubusDialogSize.compact,
-          backgroundColor: scheme.surface,
-          title: Semantics(
-            header: true,
-            child: Text(
-              l10n.settingsFinalConfirmationTitle,
-              style: KubusTypography.inter(
-                color: scheme.onSurface,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          content: _busy
-              ? Semantics(
-                  liveRegion: true,
-                  child: Row(
-                    children: [
-                      const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child:
-                            InlineLoading(width: 20, height: 20, tileSize: 6),
-                      ),
-                      const SizedBox(width: KubusSpacing.md),
-                      Expanded(
-                        child: Text(
-                          l10n.settingsDeleteAccountBusy,
-                          style: KubusTypography.inter(color: scheme.onSurface),
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              : Text(
-                  l10n.settingsDeleteAccountFinalConfirmationBody,
-                  style: KubusTypography.inter(color: scheme.onSurface),
-                ),
-          actions: [
-            TextButton(
-              onPressed: _busy ? null : () => Navigator.of(context).pop(),
-              child: Text(
-                l10n.commonCancel,
-                style: KubusTypography.inter(color: scheme.outline),
-              ),
-            ),
-            TextButton(
-              onPressed: _busy ? null : _confirm,
-              child: Text(
-                l10n.settingsConfirmButton,
-                style: KubusTypography.inter(color: scheme.error),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    return SettingsConfirmation(
+        key: ObjectKey(_attempt),
+        title: l10n.settingsFinalConfirmationTitle,
+        body: _busy
+            ? l10n.settingsDeleteAccountBusy
+            : l10n.settingsDeleteAccountFinalConfirmationBody,
+        confirm: l10n.settingsRequestDeletionButton,
+        onConfirm: _confirm,
+        busy: _busy);
   }
 }

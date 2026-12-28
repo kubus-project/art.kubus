@@ -224,6 +224,9 @@ class KubusFamilyType {
       ? _sofia(24, 29, FontWeight.w800, _colors.ink)
       : _sofia(21, 25, FontWeight.w800, _colors.ink);
 
+  /// Plain profile section headings share the Events and Collections rhythm.
+  TextStyle get section => _sofia(21, 26, FontWeight.w600, _colors.ink);
+
   TextStyle get lede => _wide
       ? _sofia(21, 30, FontWeight.w400, _colors.ink)
       : _sofia(19, 28, FontWeight.w400, _colors.ink);

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../services/content_report_service.dart';
 import '../utils/design_tokens.dart';
+import 'common/kubus_check_square.dart';
 import 'glass_components.dart';
 import 'legal_document_link_action.dart';
 
@@ -140,13 +141,12 @@ class _ReportContentDialogState extends State<_ReportContentDialog> {
             ),
           ),
           if (needsStatement)
-            CheckboxListTile(
+            KubusCheckRow(
               key: const ValueKey<String>('report-good-faith'),
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              value: _goodFaith,
-              onChanged: (value) => setState(() => _goodFaith = value ?? false),
+              label: l10n.reportContentGoodFaith,
               title: Text(l10n.reportContentGoodFaith),
+              value: _goodFaith,
+              onChanged: (value) => setState(() => _goodFaith = value),
             ),
           const SizedBox(height: KubusSpacing.sm),
           TextField(

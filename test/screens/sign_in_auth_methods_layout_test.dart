@@ -15,6 +15,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/google_auth_service.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/auth_methods_panel_sections.dart';
+import 'package:art_kubus/widgets/auth_entry_controls.dart';
 import 'package:art_kubus/widgets/google_sign_in_button.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/kubus_auth_method_button.dart';
@@ -86,6 +87,29 @@ void main() {
   tearDown(() {
     GoogleAuthService().setSignInOverrideForTesting(null);
     BackendApiService().setAuthTokenForTesting(null);
+  });
+
+  test('refused email copy names only enabled sign-in alternatives', () async {
+    for (final locale in const [Locale('en'), Locale('sl')]) {
+      final l10n = await AppLocalizations.delegate.load(locale);
+      final cases = [
+        (false, false, l10n.authEmailSignInMismatch),
+        (true, false, l10n.authEmailSignInMismatchWithGoogle),
+        (false, true, l10n.authEmailSignInMismatchWithWalletOnly),
+        (true, true, l10n.authEmailSignInMismatchWithWallet),
+      ];
+      for (final (google, wallet, expected) in cases) {
+        expect(
+          AuthEmailSignInAlternatives(
+            googleEnabled: google,
+            walletEnabled: wallet,
+          ).refusedEmailSignInMessage(l10n),
+          expected,
+          reason:
+              'locale ${locale.languageCode}, Google=$google, wallet=$wallet',
+        );
+      }
+    }
   });
 
   Future<void> setAuthFailure(int statusCode, {String? errorCode}) async {
@@ -221,7 +245,8 @@ void main() {
       ),
     );
 
-    expect(_authButtonSize(tester, 'Email'), const Size(320, 56));
+    // Lead's note of 22 December: the flat form control is 55 high.
+    expect(_authButtonSize(tester, 'Email'), const Size(320, 55));
   });
 
   testWidgets('Google button uses a fixed-size painted logo, not text glyph',
@@ -417,7 +442,7 @@ void main() {
         .readAsStringSync();
 
     expect(source, contains('GoogleSignInButton'));
-    expect(source, contains('GoogleAuthService().signIn()'));
+    expect(source, contains('signIn: GoogleAuthService().signIn'));
     expect(source, isNot(contains('renderButton(')));
     expect(source, isNot(contains('authenticationEvents.listen')));
     expect(source, isNot(contains('transparent activation layer')));
@@ -479,7 +504,14 @@ void main() {
       await setAuthFailure(statusCode);
       final l10n = await pumpSignIn(tester, const Locale('en'));
       await openEmailAndSubmit(tester, l10n);
-      expect(find.text(l10n.authEmailSignInFailed), findsOneWidget);
+      // Lead's note of 22 December: a refused pair says what to do, and never
+      // which of the two is wrong.
+      expect(
+          find.text(statusCode == 401
+              ? AuthEmailSignInAlternatives.fromConfig()
+                  .refusedEmailSignInMessage(l10n)
+              : l10n.authEmailSignInFailed),
+          findsOneWidget);
     });
 
     testWidgets('native Google $statusCode keeps the existing failure message',

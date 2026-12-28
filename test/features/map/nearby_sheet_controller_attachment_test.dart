@@ -253,10 +253,11 @@ void main() {
         source,
         matches(
           RegExp(
-            r'final sheet = Align\(\s*(?://[^\n]*\n\s*)*key: _nearbySheetKey,',
+            r'return NotificationListener<SizeChangedLayoutNotification>\('
+            r'\s*(?://[^\n]*\n\s*)*key: _nearbySheetKey,',
           ),
         ),
-        reason: 'the Align returned by _buildBottomSheet is the map stack '
+        reason: 'the listener returned by _buildBottomSheet is the map stack '
             'child; it is the element that must survive surface transitions',
       );
     });

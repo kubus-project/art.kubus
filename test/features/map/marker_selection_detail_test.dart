@@ -62,25 +62,74 @@ void main() {
     }
   });
 
-  test('detail scale tracks the symbol interpolation and clamps at both ends',
-      () {
-    final stops = MapMarkerStyleConfig.iconSizeExpression();
-    for (var i = 3; i < stops.length; i += 2) {
+  test('two marker curves follow the table and measure the R46 cases', () {
+    const table = <(double, double, double, double, double)>[
+      (14, .88, .88, 45, 45),
+      (16, 1.7, 1.4, 88, 72),
+      (17, 3.0, 1.62, 155, 83),
+      (18, 5.0, 2.25, 258, 116),
+      (19, 7.0, 3.15, 361, 162),
+      (21, 7.5, 3.375, 386, 174),
+    ];
+    for (final (zoom, buildingScale, artworkScale, buildingWidth, artworkWidth)
+        in table) {
       expect(
-          MapMarkerStyleConfig.symbolScale(stops[i] as double), stops[i + 1]);
+        MapMarkerStyleConfig.symbolScale(zoom, institution: true),
+        buildingScale,
+        reason: 'building scale at z$zoom',
+      );
+      expect(
+        MapMarkerStyleConfig.symbolScale(zoom),
+        artworkScale,
+        reason: 'artwork scale at z$zoom',
+      );
+      expect(
+        MapMarkerStyleConfig.symbolSquareWidthPx(
+          zoom,
+          institution: true,
+          pitched: true,
+        ),
+        closeTo(buildingWidth, .5),
+        reason: 'building square width at z$zoom',
+      );
+      expect(
+        MapMarkerStyleConfig.symbolSquareWidthPx(zoom, pitched: true),
+        closeTo(artworkWidth, .5),
+        reason: 'artwork square width at z$zoom',
+      );
     }
-    expect(MapMarkerStyleConfig.symbolScale(3), stops[4]);
-    expect(MapMarkerStyleConfig.symbolScale(9), closeTo(.65, .001));
-    expect(MapMarkerStyleConfig.symbolScale(14), closeTo(.88, .001));
-    expect(MapMarkerStyleConfig.symbolScale(15), closeTo(1.14, .001));
-    expect(MapMarkerStyleConfig.symbolScale(18), closeTo(1.84, .001));
-    expect(MapMarkerStyleConfig.symbolScale(22), stops.last);
+
+    expect(MapMarkerStyleConfig.symbolScale(10), closeTo(.685, .0001));
     expect(
-        MapMarkerStyleConfig.symbolScale(19, pitched: true),
-        closeTo(
-            MapMarkerStyleConfig.stableCloseScale *
-                MapMarkerStyleConfig.pitchedSymbolScale,
-            .0001));
+      MapMarkerStyleConfig.symbolSquareWidthPx(10, pitched: true),
+      closeTo(35.3, .1),
+      reason: 'selected artwork width at zoom 10 (R46)',
+    );
+    expect(
+      MapMarkerStyleConfig.symbolSquareWidthPx(
+        21,
+        institution: true,
+        pitched: true,
+      ),
+      closeTo(386.4, .1),
+      reason: 'maximum marker width at zoom 21 (R46)',
+    );
+    expect(MapMarkerStyleConfig.maxInstitutionSymbolScale, 7.5);
+    expect(MapMarkerStyleConfig.maxArtworkSymbolScale, 3.4);
+    for (final (zoom, scale) in <(double, double)>[
+      (7, .58),
+      (9, .65),
+      (11, .72),
+      (14, .88),
+    ]) {
+      expect(MapMarkerStyleConfig.symbolScale(zoom), closeTo(scale, 1e-12),
+          reason: 'artwork unchanged through z$zoom');
+      expect(MapMarkerStyleConfig.symbolScale(zoom, institution: true),
+          closeTo(scale, 1e-12),
+          reason: 'building unchanged through z$zoom');
+    }
+    expect(MapMarkerStyleConfig.symbolScale(14), .88,
+        reason: 'the approved curves are unchanged through zoom 14');
   });
 
   testWidgets(

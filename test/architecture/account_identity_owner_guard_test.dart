@@ -82,6 +82,7 @@ void main() {
       'lib/utils/auth_wallet_result_normalizer.dart',
       'lib/widgets/auth/post_auth_loading_screen.dart',
       'lib/widgets/auth_methods_panel.dart',
+      'lib/widgets/home/home_stories.dart',
       'lib/widgets/onboarding/onboarding_wallet_connect_step.dart',
       'lib/widgets/profile/profile_people_list.dart',
     };
@@ -199,6 +200,10 @@ void main() {
           'lib/providers/profile_provider.dart',
           // Reads that email from the owner for the custody panel.
           'lib/widgets/wallet_custody_status_panel.dart',
+          // Reads the live owner email for the desktop security section.
+          'lib/screens/desktop/desktop_settings_screen_parts/desktop_settings_screen_p1.dart',
+          // Reads the live owner email for the phone security section.
+          'lib/screens/settings_screen_parts/settings_screen_p4.dart',
         },
       ),
       isEmpty,
@@ -297,6 +302,17 @@ void main() {
       'lib/providers/activation_prompt_provider.dart',
       'lib/providers/attendance_provider.dart',
       'lib/providers/chat_provider.dart',
+      // A member list or a promotion request asked for by one account is
+      // dropped when another has signed in meanwhile.
+      'lib/providers/collab_provider.dart',
+      'lib/providers/promotion_provider.dart',
+      'lib/widgets/collaboration_panel.dart',
+      // A payment on its way belongs to the account that sent it: its answer
+      // is dropped when another has signed in.
+      'lib/providers/wallet_provider.dart',
+      'lib/screens/web3/wallet/send_token_screen.dart',
+      'lib/screens/web3/wallet/token_swap.dart',
+      'lib/widgets/promotion/promotion_builder_sheet.dart',
       'lib/providers/community_art_discovery_provider.dart',
       'lib/providers/community_comments_provider.dart',
       'lib/providers/community_hub_provider.dart',
@@ -307,7 +323,15 @@ void main() {
       'lib/providers/saved_items_provider.dart',
       'lib/providers/security_gate_provider.dart',
       'lib/providers/task_provider.dart',
+      // Asks for the account's Nodes once more after another account signs in.
+      'lib/screens/node/kubus_node_screen.dart',
+      // What was looked at last is read again after another account signs in.
+      'lib/widgets/home/home_search.dart',
+      // Lookups of saved records belong to the account that asked for them.
+      'lib/screens/activity/saved_items_screen.dart',
       // Per-account storage scope.
+      // Each account keeps its own Node pairing on the device.
+      'lib/services/kubus_node_service.dart',
       'lib/community/community_interactions.dart',
       'lib/services/artwork_private_preview_client.dart',
       'lib/services/block_list_service.dart',
@@ -318,6 +342,29 @@ void main() {
       // Staleness tokens of an in-flight artist-data load.
       'lib/screens/community/profile_screen.dart',
       'lib/screens/desktop/community/desktop_profile_screen.dart',
+      // Which badges this account has already been shown, and the change of
+      // account that starts that record again.
+      'lib/screens/web3/achievements/achievements_page.dart',
+      // Pages one account has typed in are closed when another signs in.
+      'lib/screens/desktop/desktop_shell.dart',
+      // Closes the offer of an unfinished recording when the account changes.
+      'lib/screens/art/ar_screen.dart',
+      // Closes the open marker card when the account changes.
+      'lib/features/map/controller/kubus_map_controller.dart',
+      // A place or claim whose signature was refused goes with its account.
+      'lib/screens/map_screen.dart',
+      'lib/screens/desktop/desktop_map_screen.dart',
+      // An unfinished introduction and a waiting e-mail check are kept for the
+      // account that started them, and never shown to the next one.
+      'lib/screens/onboarding/onboarding_flow_screen.dart',
+      'lib/services/onboarding_state_service.dart',
+      // The offer to finish that introduction goes when the account changes.
+      'lib/providers/deferred_onboarding_provider.dart',
+      'lib/widgets/auth/interrupted_introduction_offer.dart',
+      // The block list the story rows wait for belongs to one account.
+      'lib/widgets/home/home_stories.dart',
+      // Drops the answer of a nearby read the account before asked for.
+      'lib/widgets/detail/close_by_row.dart',
     };
     expect(
       filesMatching(
@@ -355,7 +402,16 @@ void main() {
     const scopedStorageReaders = <String>{
       'lib/community/community_interactions.dart',
       'lib/services/block_list_service.dart',
+      // Each account keeps its own Node pairing on the device.
+      'lib/services/kubus_node_service.dart',
       'lib/services/user_action_service.dart',
+      // The badges already shown to this account.
+      'lib/screens/web3/achievements/achievements_page.dart',
+      // The unfinished introduction of this account.
+      'lib/screens/onboarding/onboarding_flow_screen.dart',
+      'lib/services/onboarding_state_service.dart',
+      // The terms this account accepted and the server has not confirmed yet.
+      'lib/services/post_auth_coordinator.dart',
     };
     expect(
       filesMatching(

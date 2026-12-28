@@ -311,3 +311,17 @@ test('the in-page probe still reports a healthy map as visible content', () => {
   assert.equal(verdict.visible, true);
   assert.equal(verdict.map.renderedFeatures, 5);
 });
+
+for (const [engine, errorText, otherText] of [
+  ['Firefox', 'NS_BINDING_ABORTED', 'NS_BINDING_REDIRECTED'],
+  ['WebKit', 'Load request cancelled', 'Could not connect to the server.'],
+]) test(`${engine} cancellation is restricted to obsolete GET tiles on a painted map`, () => {
+  const cancelled = abortedFailure({ errorText });
+  const result = (failure, mapContent = visibleMap) => evaluateRequestFailures({ failures: [failure], mapContent }).ok;
+  assert.equal(result(cancelled), true);
+  assert.equal(result(cancelled, null), false);
+  for (const change of [{ method: 'POST' }, { url: TILESET + '/style.json' },
+    { errorText: otherText }, { resourceType: 'document' }]) {
+    assert.equal(result({ ...cancelled, ...change }), false);
+  }
+});

@@ -46,9 +46,9 @@ class CommunityFeedHeader extends StatefulWidget {
   });
 
   /// How far the actions reach past the column's right edge: the last one's
-  /// 28 px icon stands 10 px inside its 48 px target, so the icon, not the
-  /// target, ends on the gutter.
-  static const double actionReach = 10;
+  /// 24 px icon stands 12 px inside its 48 px target, so its edge lands on the
+  /// column's edge.
+  static const double actionReach = 12;
 
   final String title;
   final List<CommunityFeedSection> sections;
@@ -286,6 +286,30 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
           ),
         );
       },
+    );
+  }
+}
+
+/// A feed row rises into place once when it first joins the timeline. Stable
+/// post keys keep later rebuilds from replaying the arrival; reduced motion
+/// paints the final position immediately.
+class CommunityFeedArrival extends StatelessWidget {
+  const CommunityFeedArrival({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) => Transform.translate(
+        offset: Offset(0, 8 * (1 - value)),
+        child: child,
+      ),
+      child: child,
     );
   }
 }

@@ -106,4 +106,23 @@ void main() {
       isFalse,
     );
   });
+
+  test('a strict block-list read reports failure and a later read can retry',
+      () async {
+    var reads = 0;
+    BlockListService().setReadAccountSetOverrideForTesting((_) async {
+      reads++;
+      if (reads == 1) throw StateError('store unavailable');
+      return <String>{_walletAuthor};
+    });
+    addTearDown(
+        () => BlockListService().setReadAccountSetOverrideForTesting(null));
+
+    await expectLater(
+      BlockListService().readBlockedWallets(),
+      throwsA(isA<StateError>()),
+    );
+    expect(await BlockListService().readBlockedWallets(), {_walletAuthor});
+    expect(reads, 2);
+  });
 }

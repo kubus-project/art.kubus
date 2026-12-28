@@ -30,7 +30,7 @@ List<CommunitySubjectPreview> _resolvePostSubjectPreviews(
       preview = CommunitySubjectPreview(
         ref: subjectRef,
         title: subjectRef.title!.trim(),
-        subtitle: subjectRef.subtitle ?? subjectRef.ownerName,
+        subtitle: subjectRef.subtitle,
         imageUrl: MediaUrlResolver.resolveDisplayUrl(subjectRef.imageUrl),
         startsAt: subjectRef.startsAt,
         startsAtHasTime: subjectRef.startsAtHasTime,
@@ -93,6 +93,8 @@ class _PostMetadataSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context)!;
+    final distance = formatOptionalDistanceKm(l10n, post.distanceKm);
     final subjectPreviews =
         (resolvedPreviews ?? _resolvePostSubjectPreviews(context, post))
             .where((preview) => preview.ref.key != excludeSubjectKey)
@@ -171,11 +173,8 @@ class _PostMetadataSection extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.location_on,
-                    size: 16,
-                    color: scheme.tertiary,
-                  ),
+                  KubusStockIcon(Icons.location_on,
+                      size: 16, color: scheme.tertiary),
                   const SizedBox(width: KubusSpacing.xs + KubusSpacing.xxs),
                   Flexible(
                     child: Text(
@@ -186,13 +185,14 @@ class _PostMetadataSection extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  if (post.distanceKm != null) ...[
+                  if (distance != null) ...[
                     const SizedBox(width: KubusSpacing.sm),
                     Text(
-                      '· ${post.distanceKm!.toStringAsFixed(1)} km',
+                      '· $distance',
                       style: KubusTextStyles.compactBadge.copyWith(
-                        color:
-                            scheme.onTertiaryContainer.withValues(alpha: 0.7),
+                        color: scheme.onTertiaryContainer.withValues(
+                          alpha: 0.7,
+                        ),
                       ),
                     ),
                   ],
@@ -207,13 +207,15 @@ class _PostMetadataSection extends StatelessWidget {
             spacing: KubusSpacing.sm,
             runSpacing: KubusSpacing.sm,
             children: subjectPreviews
-                .map((preview) => _SubjectPreviewChip(
-                      preview: preview,
-                      accentColor: accentColor,
-                      onTap: onOpenSubject == null
-                          ? null
-                          : () => onOpenSubject!(preview),
-                    ))
+                .map(
+                  (preview) => _SubjectPreviewChip(
+                    preview: preview,
+                    accentColor: accentColor,
+                    onTap: onOpenSubject == null
+                        ? null
+                        : () => onOpenSubject!(preview),
+                  ),
+                )
                 .toList(growable: false),
           ),
         ],
@@ -233,14 +235,14 @@ class _PostMetadataSection extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
+                  KubusStockIcon(
                     Icons.groups_2,
                     size: 16,
                     color: scheme.onSurfaceVariant,
                   ),
                   const SizedBox(width: KubusSpacing.sm),
                   Flexible(
-                    child: Text(
+                    child: KubusFamilyBrandText(
                       post.group!.name,
                       style: KubusTextStyles.navMetaLabel.copyWith(
                         fontWeight: FontWeight.w500,
@@ -274,8 +276,11 @@ class _SubjectPreviewChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
-    final subjectTypeLabel =
-        _subjectTypeLabel(context, preview.ref.normalizedType, l10n);
+    final subjectTypeLabel = _subjectTypeLabel(
+      context,
+      preview.ref.normalizedType,
+      l10n,
+    );
     final imageUrl = preview.imageUrl;
 
     return ConstrainedBox(
@@ -305,14 +310,14 @@ class _SubjectPreviewChip extends StatelessWidget {
                         child: Image.network(
                           MediaUrlResolver.resolveDisplayUrl(imageUrl)!,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Icon(
+                          errorBuilder: (_, __, ___) => KubusStockIcon(
                             _subjectTypeIcon(preview.ref.normalizedType),
                             color: accentColor,
                             size: 18,
                           ),
                         ),
                       )
-                    : Icon(
+                    : KubusStockIcon(
                         _subjectTypeIcon(preview.ref.normalizedType),
                         color: accentColor,
                         size: 18,
@@ -324,7 +329,7 @@ class _SubjectPreviewChip extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    KubusFamilyBrandText(
                       preview.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -347,7 +352,7 @@ class _SubjectPreviewChip extends StatelessWidget {
               ),
               if (onTap != null) ...[
                 const SizedBox(width: KubusSpacing.xs),
-                Icon(
+                KubusStockIcon(
                   Icons.chevron_right,
                   size: 18,
                   color: scheme.onSurface.withValues(alpha: 0.4),

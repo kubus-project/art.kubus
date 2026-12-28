@@ -11,7 +11,11 @@ class GoogleSignInButton extends StatelessWidget {
     required this.onPressed,
     required this.isLoading,
     required this.colorScheme,
+    this.enabled = true,
   });
+
+  /// False while another way in is being tried.
+  final bool enabled;
 
   final Future<void> Function() onPressed;
   final bool isLoading;
@@ -24,7 +28,7 @@ class GoogleSignInButton extends StatelessWidget {
     final baseForeground = isDark ? Colors.white : KubusBrandColors.googleInk;
 
     return KubusAuthMethodButton(
-      onPressed: isLoading ? null : () async => onPressed(),
+      onPressed: isLoading || !enabled ? null : () async => onPressed(),
       isLoading: isLoading,
       label: l10n.authContinueWithGoogleLabel,
       loadingLabel: l10n.authGoogleConnectingLabel,

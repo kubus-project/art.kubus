@@ -4,10 +4,6 @@ import '../../../models/public_venue_projection.dart';
 
 export '../../../models/programme_flags.dart';
 
-/// Allowance for an event that publishes only a start: it counts as still
-/// happening for this long after it begins.
-const Duration kProgrammeEventAssumedDuration = Duration(hours: 3);
-
 /// The schedule statuses the public venue read emits for items that are going
 /// ahead. The backend's vocabulary is `scheduled`, `postponed` and `cancelled`
 /// (events) plus `new_date_to_be_announced` and friends (exhibitions); the read

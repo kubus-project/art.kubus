@@ -8,10 +8,10 @@
 
 <IfModule mod_headers.c>
   Header set X-Content-Type-Options "nosniff"
-  <FilesMatch "\.(?:css|js|json)$">
+  <FilesMatch "^(index(?:\.(?:en|sl))?\.html|kubus-web-revision\.txt|.*\.(?:js|mjs|css|json|bin|wasm|frag|ttf|otf|woff2?))$">
     Header set Cache-Control "no-cache, max-age=0, must-revalidate"
   </FilesMatch>
-  <FilesMatch "\.(?:woff2|otf)$">
-    Header set Cache-Control "public, max-age=86400, must-revalidate"
+  <FilesMatch "\.(?:png|jpe?g|webp|svg|gif|ico)$">
+    Header set Cache-Control "public, max-age=86400"
   </FilesMatch>
 </IfModule>

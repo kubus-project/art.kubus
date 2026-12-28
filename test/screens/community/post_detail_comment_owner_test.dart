@@ -528,7 +528,7 @@ void main() {
     await deletion;
     expect(_menuOf('c1'), findsNothing);
     expect(find.byType(CommunityCommentRow), findsOneWidget);
-    expect(find.text('Could not refresh comments.'), findsOneWidget);
+    expect(find.text('This did not load.'), findsOneWidget);
     expect(find.textContaining('private detail'), findsNothing);
   });
 

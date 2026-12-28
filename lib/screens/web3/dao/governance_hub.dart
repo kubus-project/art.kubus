@@ -1,104 +1,120 @@
-import 'package:flutter/material.dart';
-import '../../../widgets/inline_loading.dart';
-import '../../../widgets/common/kubus_meter_bar.dart';
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:art_kubus/l10n/app_localizations.dart';
-import 'package:art_kubus/widgets/glass_components.dart';
-import '../../onboarding/web3/web3_onboarding.dart';
-import '../../onboarding/web3/onboarding_data.dart';
-import '../../../providers/dao_provider.dart';
-import '../../../providers/web3provider.dart';
-import '../../../providers/wallet_provider.dart';
-import '../../../utils/wallet_presentation_state.dart';
-import '../../../providers/profile_provider.dart';
-import '../../../widgets/empty_state_card.dart';
-import '../../../models/dao.dart';
-import '../../../utils/wallet_utils.dart';
-import '../../../utils/wallet_action_guard.dart';
-import '../../../utils/dao_action_state.dart';
-import '../../../utils/kubus_color_roles.dart';
-import '../../../utils/kubus_labs_feature.dart';
-import '../../../utils/design_tokens.dart';
-import 'package:art_kubus/widgets/kubus_snackbar.dart';
-import 'package:art_kubus/widgets/common/kubus_labs_adornment.dart';
-import 'package:art_kubus/widgets/common/kubus_stat_card.dart';
-import '../../../widgets/common/kubus_action_tile.dart';
-import '../../../widgets/topbar_icon.dart';
+
 import '../../../features/web3/web3_capabilities.dart';
-import '../../../widgets/dashboard/kubus_dashboard_chrome.dart';
-import '../../../widgets/states/kubus_product_states.dart';
-import '../../../widgets/kubus_button.dart';
-import '../../../widgets/dao/dao_metric_strip.dart';
+import '../../../l10n/app_localizations.dart';
+import '../../../models/dao.dart';
+import '../../../providers/dao_provider.dart';
+import '../../../providers/profile_provider.dart';
+import '../../../providers/wallet_provider.dart';
+import '../../../providers/web3provider.dart';
+import '../../../utils/dao_action_state.dart';
+import '../../../utils/kubus_family_tokens.dart';
+import '../../../utils/wallet_action_guard.dart';
+import '../../../utils/wallet_utils.dart';
+import '../../../widgets/common/kubus_cube.dart';
+import '../../../widgets/common/kubus_family_brand.dart';
+import '../../../widgets/common/kubus_icon.dart';
+import '../../../widgets/common/kubus_problem_line.dart';
+import '../../../widgets/common/kubus_sheet.dart';
+import '../../../widgets/dao/dao_proposal_entry.dart';
 import '../../../widgets/dao/dao_proposal_status.dart';
+import '../../../widgets/dao/governance_delegates.dart';
+import '../../../widgets/dao/governance_delegation.dart';
+import '../../../widgets/dao/governance_labels.dart';
+import '../../../widgets/dao/governance_lead.dart';
+import '../../../widgets/dao/governance_parts.dart';
+import '../../../widgets/dao/governance_treasury.dart';
+import '../../../widgets/dao/governance_votes.dart';
+import '../../../widgets/home/home_parts.dart';
+import '../../../widgets/kubus_snackbar.dart';
+import '../../../widgets/navigation/kubus_island.dart';
+import '../../../widgets/navigation/kubus_page.dart';
+import '../../../widgets/navigation/kubus_place.dart';
+import '../../desktop/desktop_shell.dart';
+import '../../support_center_screen.dart';
+import 'dao_analytics.dart';
+import 'propose_page.dart';
 
-class GovernanceHub extends StatelessWidget {
-  final ValueNotifier<int>? selectedIndexNotifier;
-  final bool embedded;
-
+/// Community governance: your voting power, the open proposals, what you voted,
+/// the treasury and the delegates. One page for phone and desktop.
+class GovernanceHub extends StatefulWidget
+    with DesktopPageHead
+    implements KubusIslandAware {
   const GovernanceHub({
     super.key,
     this.selectedIndexNotifier,
     this.embedded = false,
   });
 
-  @override
-  Widget build(BuildContext context) {
-    return GovernanceWorkspace(
-      selectedIndexNotifier: selectedIndexNotifier,
-      embedded: embedded,
-    );
-  }
-}
-
-class GovernanceWorkspace extends StatefulWidget {
-  const GovernanceWorkspace({
-    super.key,
-    this.selectedIndexNotifier,
-    this.embedded = false,
-    this.desktopLayout = false,
-  });
-
+  /// The section to show: 0 proposals, 1 your votes, 2 a new proposal (a page
+  /// of its own), 3 treasury, 4 delegates.
   final ValueNotifier<int>? selectedIndexNotifier;
   final bool embedded;
-  final bool desktopLayout;
 
   @override
-  State<GovernanceWorkspace> createState() => _GovernanceWorkspaceState();
+  bool get ownsDesktopBack => true;
+
+  @override
+  KubusPlace get desktopPlace => KubusPlace.governance;
+
+  @override
+  State<GovernanceHub> createState() => _GovernanceHubState();
 }
 
-class _GovernanceWorkspaceState extends State<GovernanceWorkspace>
-    with TickerProviderStateMixin {
-  static const String _categoryPlatformUpdate = 'platform_update';
-  static const String _categoryNewFeature = 'new_feature';
-  static const String _categoryPolicyChange = 'policy_change';
-  static const String _categoryTreasuryAllocation = 'treasury_allocation';
-  static const String _categoryCommunityInitiative = 'community_initiative';
-  static const String _categoryTechnicalImprovement = 'technical_improvement';
-  static const List<String> _proposalCategories = [
-    _categoryPlatformUpdate,
-    _categoryNewFeature,
-    _categoryPolicyChange,
-    _categoryTreasuryAllocation,
-    _categoryCommunityInitiative,
-    _categoryTechnicalImprovement,
-  ];
+class _GovernanceHubState extends State<GovernanceHub> {
+  static const int _proposals = 0;
+  static const int _votes = 1;
+  static const int _propose = 2;
+  static const int _treasury = 3;
+  static const int _delegates = 4;
 
-  int _selectedIndex = 0;
-  late AnimationController _animationController;
-  late Animation<double> _fadeAnimation;
-  final DaoActionState _daoActionState = DaoActionState();
-  VoidCallback? _selectedIndexListener;
+  final DaoActionState _actions = DaoActionState();
 
-  // Proposal creation form controllers
-  final _titleController = TextEditingController();
-  final _descriptionController = TextEditingController();
-  final _categoryController = TextEditingController();
-  String _selectedCategory = _categoryPlatformUpdate;
-  final _votingPeriodController = TextEditingController();
+  /// Proposals whose sent vote is being answered anew.
+  final Set<String> _changingVote = <String>{};
+  ({String proposalId, String message})? _voteProblem;
+  bool _delegationFailed = false;
+  int _selectedIndex = _proposals;
 
-  KubusColorRoles get _roles => KubusColorRoles.of(context);
-  Color get _daoAccent => _roles.web3DaoAccent;
+  @override
+  void initState() {
+    super.initState();
+    final asked = widget.selectedIndexNotifier?.value ?? _proposals;
+    if (asked != _propose) _selectedIndex = asked;
+    widget.selectedIndexNotifier?.addListener(_onSectionAsked);
+    // Voting power reads the wallet's KUB8 balance.
+    // Wallet values sync when a wallet screen opens, not at app start.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<WalletProvider>().ensureWalletData().ignore();
+      // Treasury on-chain balance is a Solana read; only governance needs it.
+      context.read<DAOProvider>().ensureTreasuryOnChainBalance().ignore();
+      if (asked == _propose) _onSectionAsked();
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.selectedIndexNotifier?.removeListener(_onSectionAsked);
+    super.dispose();
+  }
+
+  void _onSectionAsked() {
+    final notifier = widget.selectedIndexNotifier;
+    if (notifier == null || !mounted) return;
+    final next = notifier.value;
+    if (next == _propose) {
+      // A new proposal is a page of its own; the section below stays.
+      notifier.value = _selectedIndex;
+      if (_capabilities(listen: false).canCreateProposal) _openPropose();
+      return;
+    }
+    if (next != _selectedIndex) setState(() => _selectedIndex = next);
+  }
 
   Web3Capabilities _capabilities({
     bool proposalAllowsVoting = true,
@@ -120,104 +136,63 @@ class _GovernanceWorkspaceState extends State<GovernanceWorkspace>
   }
 
   List<int> _visibleSections(Web3Capabilities capabilities) => <int>[
-        0,
-        if (capabilities.canViewOwnGovernanceHistory) 1,
-        if (capabilities.canCreateProposal) 2,
-        3,
-        if (capabilities.hasAccount) 4,
+        _proposals,
+        if (capabilities.canViewOwnGovernanceHistory) _votes,
+        _treasury,
+        if (capabilities.hasAccount) _delegates,
       ];
 
-  @override
-  void initState() {
-    super.initState();
-    _selectedIndex = widget.selectedIndexNotifier?.value ?? 0;
-    _animationController = AnimationController(
-      duration: const Duration(milliseconds: 800),
-      vsync: this,
-    );
-
-    _fadeAnimation = Tween<double>(
-      begin: 0.0,
-      end: 1.0,
-    ).animate(CurvedAnimation(
-      parent: _animationController,
-      curve: Curves.easeInOut,
-    ));
-
-    // Initialize pages list but don't build widgets yet
-    _checkOnboarding();
-    _animationController.forward();
-    // Voting power reads the wallet's KUB8 balance.
-    // Wallet values sync when a wallet screen opens, not at app start.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      Provider.of<WalletProvider>(context, listen: false)
-          .ensureWalletData()
-          .ignore();
-      // Treasury on-chain balance is a Solana read; only governance needs it.
-      Provider.of<DAOProvider>(context, listen: false)
-          .ensureTreasuryOnChainBalance()
-          .ignore();
-    });
-
-    final notifier = widget.selectedIndexNotifier;
-    if (notifier != null) {
-      _selectedIndexListener = () {
-        final next = notifier.value;
-        if (next == _selectedIndex) return;
-        if (!mounted) return;
-        setState(() => _selectedIndex = next);
-      };
-      notifier.addListener(_selectedIndexListener!);
-    }
-  }
-
-  @override
-  void dispose() {
-    if (_selectedIndexListener != null) {
-      widget.selectedIndexNotifier?.removeListener(_selectedIndexListener!);
-      _selectedIndexListener = null;
-    }
-    _animationController.dispose();
-    _titleController.dispose();
-    _descriptionController.dispose();
-    _categoryController.dispose();
-    _votingPeriodController.dispose();
-    super.dispose();
-  }
-
-  void _setSelectedIndex(int next, {bool syncNotifier = true}) {
+  void _setSelectedIndex(int next) {
     if (next == _selectedIndex) return;
     setState(() => _selectedIndex = next);
-    if (syncNotifier) {
-      final notifier = widget.selectedIndexNotifier;
-      if (notifier != null && notifier.value != next) {
-        notifier.value = next;
-      }
-    }
+    final notifier = widget.selectedIndexNotifier;
+    if (notifier != null && notifier.value != next) notifier.value = next;
   }
 
-  Future<void> _checkOnboarding() async {
-    if (await isOnboardingNeeded(DAOOnboardingData.featureKey)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _showOnboarding();
-      });
-    }
+  Future<void> _refresh() async {
+    final dao = context.read<DAOProvider>();
+    final wallet = context.read<WalletProvider>();
+    await dao.refreshData(force: true);
+    await dao.ensureTreasuryOnChainBalance();
+    await wallet.ensureWalletData();
   }
 
-  void _showOnboarding() {
+  void _openPage(Widget page) {
+    final shell = DesktopShellScope.of(context);
+    if (shell != null) {
+      shell.pushScreen(page);
+      return;
+    }
+    unawaited(Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => page),
+    ));
+  }
+
+  void _openPropose() => _openPage(const ProposePage());
+
+  void _openHelp() => _openPage(const SupportCenterScreen());
+
+  void _openFigures() {
+    final shell = DesktopShellScope.of(context);
+    _openPage(shell == null
+        ? const DAOAnalytics()
+        : DesktopSubScreen(
+            title: AppLocalizations.of(context)!
+                .desktopGovernanceAnalyticsScreenTitle,
+            child: const DAOAnalytics(embedded: true),
+          ));
+  }
+
+  void _showInfo() {
     final l10n = AppLocalizations.of(context)!;
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => Web3OnboardingScreen(
-          featureKey: DAOOnboardingData.featureKey,
-          featureTitle: DAOOnboardingData.featureTitle(l10n),
-          pages: DAOOnboardingData.pages(l10n),
-          onComplete: () {},
-        ),
+    unawaited(showKubusSheet<void>(
+      context: context,
+      title: l10n.daoHubInfoDialogTitle,
+      builder: (context) => KubusFamilyBrandText(
+        l10n.daoHubInfoDialogBody,
+        style: KubusFamilyType.of(context).body,
       ),
-    );
+    ));
   }
 
   @override
@@ -225,1646 +200,121 @@ class _GovernanceWorkspaceState extends State<GovernanceWorkspace>
     final l10n = AppLocalizations.of(context)!;
     final capabilities = _capabilities();
     if (!capabilities.canViewGovernance) {
-      return Scaffold(
-        backgroundColor: Colors.transparent,
-        body: Center(
-          child: EmptyStateCard(
-            icon: Icons.how_to_vote_outlined,
-            title: l10n.commonDisabled,
-            description: l10n.exhibitionListDisabledSubtitle,
+      return KubusPage(
+        title: l10n.governancePageTitle,
+        place: KubusPlace.governance,
+        embedded: widget.embedded,
+        slivers: [
+          SliverToBoxAdapter(
+            child: HomeMessage(l10n.exhibitionListDisabledSubtitle),
           ),
-        ),
+        ],
       );
     }
-    final visibleSections = _visibleSections(capabilities);
-    final selectedIndex = visibleSections.contains(_selectedIndex)
-        ? _selectedIndex
-        : visibleSections.first;
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: widget.embedded
-          ? null
-          : AppBar(
-              backgroundColor: Colors.transparent,
-              surfaceTintColor: Colors.transparent,
-              elevation: 0,
-              scrolledUnderElevation: 0,
-              // No title: the dashboard header below is the page title
-              // (and carries any Lab marker). The bar holds actions only.
-              actions: [
-                TopBarIcon(
-                  tooltip: l10n.profileHelpSupportTitle,
-                  icon: Icon(
-                    Icons.help_outline,
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                  onPressed: _showOnboarding,
-                ),
-                TopBarIcon(
-                  tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
-                  icon: Icon(
-                    Icons.info_outline,
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                  onPressed: _showGovernanceInfo,
-                ),
-              ],
-            ),
-      body: FadeTransition(
-        opacity: _fadeAnimation,
-        child: widget.desktopLayout
-            ? Column(
-                children: [
-                  _buildGovernanceHeader(),
-                  _buildNavigationTabs(capabilities, selectedIndex),
-                  if (capabilities.hasAccount && !capabilities.canTransact)
-                    _buildParticipationState(capabilities),
-                  Expanded(
-                    child: _buildSelectedTabBody(
-                      capabilities,
-                      selectedIndex,
-                    ),
-                  ),
-                ],
-              )
-            : NestedScrollView(
-                headerSliverBuilder:
-                    (BuildContext context, bool innerBoxIsScrolled) {
-                  return [
-                    SliverToBoxAdapter(
-                      child: Column(
-                        children: [
-                          _buildGovernanceHeader(),
-                          _buildNavigationTabs(capabilities, selectedIndex),
-                          if (capabilities.hasAccount &&
-                              !capabilities.canTransact)
-                            _buildParticipationState(capabilities),
-                        ],
-                      ),
-                    ),
-                  ];
-                },
-                body: _buildSelectedTabBody(capabilities, selectedIndex),
-              ),
-      ),
-    );
-  }
 
-  Widget _buildSelectedTabBody(
-    Web3Capabilities capabilities,
-    int selectedIndex,
-  ) {
-    switch (selectedIndex) {
-      case 0:
-        return _buildActiveProposals();
-      case 1:
-        return _buildVotingHistory();
-      case 2:
-        return capabilities.canCreateProposal
-            ? _buildCreateProposal()
-            : _buildParticipationState(capabilities);
-      case 3:
-        return _buildTreasury();
-      case 4:
-        return _buildDelegation(capabilities);
-      default:
-        return _buildActiveProposals();
-    }
-  }
+    final visible = _visibleSections(capabilities);
+    final selected =
+        visible.contains(_selectedIndex) ? _selectedIndex : visible.first;
+    final wallet = context.watch<WalletProvider>();
+    final network = wallet.currentSolanaNetwork.trim().toLowerCase();
+    final testNetwork = capabilities.hasWalletIdentity &&
+        (network.contains('devnet') || network.contains('testnet'));
+    final desktop = KubusGrid.of(context).isDesktop;
+    final labels = <int, String>{
+      _proposals: l10n.daoHubTabActiveProposals,
+      _votes: l10n.governanceYourVotes,
+      _treasury: l10n.daoHubTabTreasury,
+      _delegates: l10n.governanceDelegatesLabel,
+    };
 
-  /// Wallet gating appears only where signing is needed: this explains why
-  /// the viewer cannot vote/propose yet and offers the one recovery that
-  /// applies (connect a wallet, or restore signing for a read-only one).
-  Widget _buildParticipationState(Web3Capabilities capabilities) {
-    final l10n = AppLocalizations.of(context)!;
-    final walletProvider = context.watch<WalletProvider>();
-    final authority = walletProvider.authority;
-    // While the account's wallet linkage is still settling, neither "no wallet"
-    // nor "connect one" may be shown: the state is unknown until it settles.
-    if (!capabilities.hasWalletIdentity &&
-        WalletPresentationStateResolver.linkagePendingFor(walletProvider)) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(
-          KubusSpacing.md,
-          KubusSpacing.sm,
-          KubusSpacing.md,
-          0,
-        ),
-        child: KubusNoticeBanner(
-          margin: EdgeInsets.zero,
-          icon: Icons.hourglass_empty_outlined,
-          title: l10n.settingsBackupStatusChecking,
-          message: l10n.walletHomeLoadingLabel,
-        ),
-      );
-    }
-    final message = !capabilities.hasWalletIdentity
-        ? l10n.walletActionAccountShellNeedsWalletToast
-        : authority.canRestoreFromEncryptedBackup
-            ? l10n.walletActionEncryptedBackupRestoreToast
-            : l10n.walletActionReadOnlyReconnectToast;
-    // Same wallet-identity branches as the message above: "Restore wallet" only
-    // when a server-side backup is proven restorable; otherwise reconnect the
-    // wallet already linked, or connect one when the account has none.
-    final actionLabel = !capabilities.hasWalletIdentity
-        ? l10n.authConnectWalletButton
-        : authority.canRestoreFromEncryptedBackup
-            ? l10n.walletHomeRestoreWalletAction
-            : l10n.commonReconnect;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        KubusSpacing.md,
-        KubusSpacing.sm,
-        KubusSpacing.md,
-        0,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    return KubusPage(
+      title: l10n.governancePageTitle,
+      place: KubusPlace.governance,
+      embedded: widget.embedded,
+      onRefresh: _refresh,
+      actions: Column(
         mainAxisSize: MainAxisSize.min,
-        children: [
-          KubusNoticeBanner(
-            margin: EdgeInsets.zero,
-            icon: Icons.lock_outline,
-            title: !capabilities.hasWalletIdentity
-                ? l10n.stateWalletTitle
-                : l10n.walletReadOnlyStatus,
-            message: message,
-          ),
-          const SizedBox(height: KubusSpacing.sm),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: KubusButton(
-              onPressed: () => WalletActionGuard.ensureSignerAccess(
-                context: context,
-                profileProvider: context.read<ProfileProvider>(),
-                walletProvider: context.read<WalletProvider>(),
-                returnRoute: '/governance',
-              ),
-              label: actionLabel,
-              variant: KubusButtonVariant.secondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildGovernanceHeader() {
-    return Consumer2<DAOProvider, Web3Provider>(
-      builder: (context, daoProvider, web3Provider, child) {
-        final l10n = AppLocalizations.of(context)!;
-        final capabilities = _capabilities();
-        // Voting power is the KUB8 the backend snapshots at vote time.
-        final votingPower = web3Provider.kub8Balance.toStringAsFixed(2);
-        final activeProposals =
-            daoProvider.getActiveProposals().length.toString();
-        final totalMembers = daoProvider.delegates.length.toString();
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            KubusDashboardHeader(
-              notion: l10n.dashboardNotionInfrastructure,
-              title: l10n.daoHubAppBarTitle,
-              accent: KubusColorRoles.of(context).web3DaoAccent,
-              glyph: Icons.how_to_vote_outlined,
-              lede: l10n.daoHubHeaderSubtitle,
-              actions: const [
-                KubusLabsAdornment.inlinePill(
-                  feature: KubusLabsFeature.dao,
-                  emphasized: true,
-                ),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                KubusSpacing.md,
-                0,
-                KubusSpacing.md,
-                KubusSpacing.sm,
-              ),
-              child: DaoMetricStrip(
-                metrics: [
-                  if (capabilities.hasAccount)
-                    DaoMetric(
-                      title: l10n.daoHubStatYourVotingPowerLabel,
-                      value: '$votingPower KUB8',
-                      icon: Icons.how_to_vote_outlined,
-                      semanticsLabel: l10n.walletBalanceAmountSemantic(
-                        l10n.daoHubStatYourVotingPowerLabel,
-                        votingPower,
-                        'KUB8',
-                      ),
-                    ),
-                  DaoMetric(
-                    title: l10n.daoHubStatActiveProposalsLabel,
-                    value: activeProposals,
-                    icon: Icons.ballot_outlined,
-                  ),
-                  DaoMetric(
-                    title: l10n.daoHubStatTotalDelegatesLabel,
-                    value: totalMembers,
-                    icon: Icons.groups_outlined,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildNavigationTabs(
-    Web3Capabilities capabilities,
-    int selectedIndex,
-  ) {
-    final l10n = AppLocalizations.of(context)!;
-    // Section indices are fixed (0..4); only some are visible.
-    final visible = <(int, KubusDashboardTab)>[
-      (
-        0,
-        KubusDashboardTab(
-          label: l10n.daoHubTabActiveProposals,
-          icon: Icons.how_to_vote_outlined,
-        ),
-      ),
-      if (capabilities.canViewOwnGovernanceHistory)
-        (
-          1,
-          KubusDashboardTab(
-            label: l10n.daoHubTabVotingHistory,
-            icon: Icons.history,
-          ),
-        ),
-      if (capabilities.canCreateProposal)
-        (
-          2,
-          KubusDashboardTab(
-            label: l10n.daoHubTabCreateProposal,
-            icon: Icons.add_circle_outline,
-          ),
-        ),
-      (
-        3,
-        KubusDashboardTab(
-          label: l10n.daoHubTabTreasury,
-          icon: Icons.account_balance_outlined,
-        ),
-      ),
-      if (capabilities.hasAccount)
-        (
-          4,
-          KubusDashboardTab(
-            label: l10n.daoHubTabDelegation,
-            icon: Icons.people_outline,
-          ),
-        ),
-    ];
-    final position = visible.indexWhere((item) => item.$1 == selectedIndex);
-    return KubusDashboardTabs(
-      selectedIndex: position < 0 ? 0 : position,
-      onSelected: (i) => _setSelectedIndex(visible[i].$1),
-      tabs: [for (final item in visible) item.$2],
-    );
-  }
-
-  /// Distinct states: loading, network failure (never shown as "no
-  /// proposals"), no proposals, and the proposal list with a not-eligible
-  /// note when the wallet can sign but holds no voting power.
-  Widget _buildActiveProposals() {
-    return Consumer2<DAOProvider, Web3Provider>(
-      builder: (context, daoProvider, web3Provider, child) {
-        final l10n = AppLocalizations.of(context)!;
-        final activeProposals = daoProvider.getActiveProposals();
-        final isEmpty = activeProposals.isEmpty;
-        final capabilities = _capabilities();
-        final notEligible = capabilities.canVote &&
-            activeProposals.isNotEmpty &&
-            web3Provider.kub8Balance <= 0;
-
-        // The proposal list has four distinct states.
-        final Widget body;
-        if (daoProvider.isLoading && isEmpty) {
-          body = const KubusSectionLoading(rows: 3, rowHeight: 160);
-        } else if (daoProvider.loadError != null && isEmpty) {
-          body = KubusStateView.fromError(
-            daoProvider.loadError,
-            onRetry: () => daoProvider.refreshData(force: true),
-          );
-        } else if (isEmpty) {
-          // "Nothing to vote on" is the moment the one task that is not a
-          // place to go applies: put a proposal forward.
-          body = Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              EmptyStateCard(
-                icon: Icons.how_to_vote,
-                title: l10n.daoActiveProposalsEmptyTitle,
-                description: l10n.daoActiveProposalsEmptyDescription,
-              ),
-              _buildCreateProposalTask(capabilities),
-            ],
-          );
-        } else {
-          body = Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ...activeProposals
-                  .map((proposal) => _buildProposalCard(proposal)),
-            ],
-          );
-        }
-
-        return ListView(
-          padding: const EdgeInsets.all(KubusSpacing.md),
-          children: [
-            if (notEligible) ...[
-              KubusNoticeBanner(
-                margin: EdgeInsets.zero,
-                icon: Icons.info_outline,
-                tone: KubusStatusTone.neutral,
-                title: l10n.daoNotEligibleTitle,
-                message: l10n.daoNotEligibleBody,
-              ),
-              const SizedBox(height: KubusSpacing.md),
-            ],
-            body,
-          ],
-        );
-      },
-    );
-  }
-
-  /// The one governance task that is not already a tab: put a proposal
-  /// forward, offered when there is nothing to vote on.
-  ///
-  /// It takes [KubusActionTile], the product's destination language, because it
-  /// is a primary task. Treasury, delegation and voting history are *not*
-  /// offered as tiles here: they are the tabs directly above, and printing the
-  /// same navigation twice is noise. Proposal rows stay proposal content and the
-  /// header numbers stay [KubusStatCard].
-  ///
-  /// Gated exactly as the Create proposal tab is, so nothing becomes reachable
-  /// that was not already.
-  Widget _buildCreateProposalTask(Web3Capabilities capabilities) {
-    if (!capabilities.canCreateProposal) return const SizedBox.shrink();
-    final l10n = AppLocalizations.of(context)!;
-    final accent = KubusColorRoles.of(context).web3DaoAccent;
-
-    return Padding(
-      padding: const EdgeInsets.only(top: KubusSpacing.md),
-      child: KubusActionTile(
-        key: const ValueKey<String>('dao_task_create_proposal'),
-        title: l10n.daoHubTabCreateProposal,
-        icon: Icons.add_circle_outline,
-        accent: accent,
-        layout: KubusActionTileLayout.inline,
-        onTap: () => _setSelectedIndex(2),
-      ),
-    );
-  }
-
-  Widget _buildProposalCard(Proposal proposal) {
-    final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
-    final material = MaterialLocalizations.of(context);
-    final totalVotes = proposal.totalVotes;
-    final supportPct = (proposal.supportPercentage * 100).clamp(0, 100);
-    final capabilities = _capabilities(
-      proposalAllowsVoting: proposal.isActive,
-    );
-    final end = proposal.votingEndDate;
-    final timeline = end == null
-        ? null
-        : (end.isAfter(DateTime.now())
-            ? l10n.daoVotingEndsLabel(material.formatMediumDate(end.toLocal()))
-            : l10n
-                .daoVotingEndedLabel(material.formatMediumDate(end.toLocal())));
-    final quorumPercent = (proposal.quorumRequired * 100)
-        .toStringAsFixed(proposal.quorumRequired * 100 % 1 == 0 ? 0 : 1);
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: KubusSpacing.sm + KubusSpacing.xs),
-      padding: const EdgeInsets.all(KubusSpacing.md),
-      decoration: BoxDecoration(
-        color: roles.surface,
-        borderRadius: BorderRadius.circular(KubusRadius.surface),
-        border: Border.all(color: roles.rule),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          KubusNotionLabel(_proposalTypeLabel(proposal.type, l10n)),
-          const SizedBox(height: KubusSpacing.xs),
-          Semantics(
-            header: true,
-            child: Text(
-              proposal.title,
-              style: KubusTextStyles.sectionTitle.copyWith(
-                color: roles.foreground,
-              ),
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.xs),
-          KubusStatusText(
-            label: daoProposalStatusLabel(l10n, proposal.status),
-            tone: daoProposalStatusTone(proposal.status),
-          ),
-          const SizedBox(height: KubusSpacing.sm),
-          Text(
-            proposal.description,
-            maxLines: 4,
-            overflow: TextOverflow.ellipsis,
-            style: KubusTextStyles.detailBody.copyWith(
-              color: roles.foregroundMuted,
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.sm),
-          if (timeline != null)
-            Text(
-              timeline,
-              style: KubusTextStyles.detailCaption.copyWith(
-                color: roles.foreground,
-              ),
-            ),
-          Text(
-            l10n.daoQuorumRequirementLabel(quorumPercent),
-            style: KubusTextStyles.detailCaption.copyWith(
-              color: roles.foregroundMuted,
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.md),
-          KubusNotionLabel(l10n.daoResultsNotion),
-          const SizedBox(height: KubusSpacing.xs),
-          Text(
-            l10n.daoProposalVotesSupportSummaryLabel(
-              totalVotes,
-              supportPct.toStringAsFixed(1),
-            ),
-            style: KubusTextStyles.detailCaption.copyWith(
-              color: roles.foreground,
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.xs),
-          ExcludeSemantics(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(KubusRadius.control),
-              child: SizedBox(
-                width: double.infinity,
-                child: KubusMeterBar(
-                  progress: supportPct / 100,
-                  height: 6,
-                  color: roles.active,
-                  trackColor: roles.surfaceRaised,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.xs),
-          Wrap(
-            spacing: KubusSpacing.md,
-            runSpacing: KubusSpacing.xxs,
-            children: [
-              for (final text in [
-                l10n.daoProposalVotesYesLabel(proposal.yesVotes.toString()),
-                l10n.daoProposalVotesNoLabel(proposal.noVotes.toString()),
-                l10n.daoProposalVotesAbstainLabel(
-                    proposal.abstainVotes.toString()),
-              ])
-                Text(
-                  text,
-                  style: KubusTextStyles.machineValue.copyWith(
-                    color: roles.foregroundMuted,
-                  ),
-                ),
-            ],
-          ),
-          if (capabilities.canVote) ...[
-            const SizedBox(height: KubusSpacing.md),
-            Wrap(
-              spacing: KubusSpacing.sm,
-              runSpacing: KubusSpacing.sm,
-              children: [
-                _buildVoteButton(proposal: proposal, isYes: true),
-                _buildVoteButton(proposal: proposal, isYes: false),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  String _proposalTypeLabel(ProposalType type, AppLocalizations l10n) {
-    switch (type) {
-      case ProposalType.platformUpdate:
-        return l10n.daoProposalTypePlatformUpdate;
-      case ProposalType.rewards:
-        return l10n.daoProposalTypeRewards;
-      case ProposalType.featureRequest:
-        return l10n.daoProposalTypeFeatureRequest;
-      case ProposalType.governance:
-        return l10n.daoProposalTypeGovernance;
-      case ProposalType.community:
-        return l10n.daoProposalTypeCommunity;
-    }
-  }
-
-  Widget _buildVotingHistory() {
-    return Consumer<DAOProvider>(
-      builder: (context, daoProvider, child) {
-        final l10n = AppLocalizations.of(context)!;
-        final scheme = Theme.of(context).colorScheme;
-        final roles = KubusColorRoles.of(context);
-        // Get actual votes from provider - use user's votes if available
-        final viewerWallet =
-            context.watch<WalletProvider>().currentWalletAddress ?? '';
-        final userVotes = daoProvider.votes
-            .where((vote) => WalletUtils.equals(vote.voter, viewerWallet))
-            .take(10)
-            .toList();
-
-        // Convert to display format
-        final votingHistory = userVotes.map((vote) {
-          final proposal = daoProvider.getProposalById(vote.proposalId);
-          final isPassing = proposal?.isPassing == true;
-          return {
-            'title': proposal?.title ?? l10n.daoVotingHistoryUnknownProposal,
-            'date': vote.timestamp.toString().substring(0, 10),
-            'vote': vote.choice.name == 'yes'
-                ? l10n.daoVoteChoiceYes
-                : vote.choice.name == 'no'
-                    ? l10n.daoVoteChoiceNo
-                    : l10n.daoVoteChoiceAbstain,
-            'isPassing': isPassing,
-            'resultLabel': isPassing
-                ? l10n.daoVotingResultPassing
-                : l10n.daoVotingResultNotPassing,
-            'participation': proposal != null && proposal.totalVotes > 0
-                ? '${((proposal.totalVotes / 100000) * 100).toStringAsFixed(0)}%'
-                : l10n.commonNotAvailableShort,
-            'yourPower':
-                l10n.daoVotingHistoryYourPowerLabel('${vote.votingPower} KUB8'),
-          };
-        }).toList();
-
-        // Show placeholder if no voting history
-        if (votingHistory.isEmpty) {
-          return Center(
-            child: EmptyStateCard(
-              icon: Icons.how_to_vote,
-              title: l10n.daoVotingHistoryEmptyTitle,
-              description: l10n.daoVotingHistoryEmptyDescription,
-            ),
-          );
-        }
-
-        return Container(
-          color: Colors.transparent,
-          child: ListView.builder(
-            padding: const EdgeInsets.all(KubusSpacing.md),
-            itemCount: votingHistory.length,
-            itemBuilder: (context, index) {
-              final vote = votingHistory[index];
-              final title = vote['title']?.toString() ?? '';
-              final resultLabel = vote['resultLabel']?.toString() ?? '';
-              final dateLabel = vote['date']?.toString() ?? '';
-              final yourVoteLabel = vote['vote']?.toString() ?? '';
-              final participationLabel =
-                  vote['participation']?.toString() ?? '';
-              final yourPowerLabel = vote['yourPower']?.toString() ?? '';
-              final isPassing = vote['isPassing'] == true;
-              final accent =
-                  isPassing ? roles.positiveAction : roles.negativeAction;
-              return Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(KubusSpacing.md),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(KubusRadius.lg),
-                  border:
-                      Border.all(color: scheme.outline.withValues(alpha: 0.25)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            title,
-                            style: KubusTextStyles.sectionTitle.copyWith(
-                              color: Theme.of(context).colorScheme.onSurface,
-                            ),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: accent.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(KubusRadius.md),
-                            border: Border.all(
-                              color: accent.withValues(alpha: 0.65),
-                            ),
-                          ),
-                          child: Text(
-                            resultLabel,
-                            style: KubusTextStyles.compactBadge.copyWith(
-                              color: accent.withValues(alpha: 0.95),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: KubusSpacing.md),
-                    Row(
-                      children: [
-                        _buildHistoryInfo(
-                            l10n.daoVotingHistoryInfoDateLabel, dateLabel),
-                        const SizedBox(width: 24),
-                        _buildHistoryInfo(
-                            l10n.daoVotingHistoryInfoYourVoteLabel,
-                            yourVoteLabel),
-                        const SizedBox(width: 24),
-                        _buildHistoryInfo(
-                            l10n.daoVotingHistoryInfoParticipationLabel,
-                            participationLabel),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    _buildHistoryInfo(
-                      l10n.daoVotingHistoryInfoYourVotingPowerLabel,
-                      yourPowerLabel,
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildHistoryInfo(String label, String value) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: KubusTextStyles.navMetaLabel.copyWith(
-            color: scheme.onSurface.withValues(alpha: 0.65),
-          ),
-        ),
-        Text(
-          value,
-          style: KubusTextStyles.navLabel.copyWith(
-            color: Theme.of(context).colorScheme.onSurface,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCreateProposal() {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      color: Colors.transparent,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.daoCreateProposalTitle,
-              style: KubusTextStyles.screenTitle.copyWith(
-                color: scheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              l10n.daoCreateProposalSubtitle,
-              style: KubusTextStyles.screenSubtitle.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.7),
-              ),
-            ),
-            const SizedBox(height: 24),
-            _buildFormField(
-              l10n.daoCreateProposalFieldTitleLabel,
-              l10n.daoCreateProposalFieldTitleHint,
-              _titleController,
-            ),
-            const SizedBox(height: 16),
-            _buildCategorySelector(),
-            const SizedBox(height: 16),
-            _buildFormField(
-              l10n.commonDescription,
-              l10n.daoCreateProposalFieldDescriptionHint,
-              _descriptionController,
-              maxLines: 5,
-            ),
-            const SizedBox(height: 16),
-            _buildFormField(
-              l10n.daoCreateProposalFieldVotingPeriodLabel,
-              l10n.daoCreateProposalFieldVotingPeriodHint,
-              _votingPeriodController,
-              keyboardType: TextInputType.number,
-            ),
-            const SizedBox(height: 24),
-            _buildProposalRequirements(),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _daoActionState.proposalSubmitInFlight
-                    ? null
-                    : _submitProposal,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _daoAccent,
-                  foregroundColor: scheme.onPrimary,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(KubusRadius.md),
-                  ),
-                ),
-                child: _daoActionState.proposalSubmitInFlight
-                    ? SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: InlineLoading(
-                          tileSize: 4,
-                          color: scheme.onPrimary,
-                        ),
-                      )
-                    : Text(
-                        l10n.daoCreateProposalSubmitButtonLabel,
-                        style: KubusTextStyles.navLabel.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildVoteButton({
-    required Proposal proposal,
-    required bool isYes,
-  }) {
-    final actionId = DaoActionState.proposalVoteActionId(proposal.id, isYes);
-    final isCurrentAction = _daoActionState.voteActionId == actionId;
-    final isAnyVoteInFlight = _daoActionState.voteActionId != null;
-    final l10n = AppLocalizations.of(context)!;
-
-    return KubusButton(
-      onPressed: isAnyVoteInFlight
-          ? null
-          : () => _submitProposalVote(proposal.id, isYes),
-      isLoading: isCurrentAction,
-      label: isYes ? l10n.daoVoteYesButton : l10n.daoVoteNoButton,
-      variant:
-          isYes ? KubusButtonVariant.primary : KubusButtonVariant.secondary,
-    );
-  }
-
-  Widget _buildFormField(
-    String label,
-    String hint,
-    TextEditingController controller, {
-    int maxLines = 1,
-    TextInputType? keyboardType,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: KubusTextStyles.navLabel.copyWith(
-            color: scheme.onSurface,
-          ),
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: controller,
-          maxLines: maxLines,
-          keyboardType: keyboardType,
-          style: TextStyle(color: scheme.onSurface),
-          decoration: InputDecoration(
-            hintText: hint,
-            hintStyle:
-                TextStyle(color: scheme.onSurface.withValues(alpha: 0.45)),
-            filled: true,
-            fillColor: scheme.surfaceContainerHighest,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(KubusRadius.md),
-              borderSide:
-                  BorderSide(color: scheme.outline.withValues(alpha: 0.25)),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(KubusRadius.md),
-              borderSide:
-                  BorderSide(color: scheme.outline.withValues(alpha: 0.25)),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(KubusRadius.md),
-              borderSide: BorderSide(color: _daoAccent),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCategorySelector() {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          l10n.daoProposalCategoryLabel,
-          style: KubusTextStyles.navLabel.copyWith(
-            color: scheme.onSurface,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(KubusRadius.md),
-            border: Border.all(color: scheme.outline.withValues(alpha: 0.4)),
-          ),
-          child: DropdownButton<String>(
-            value: _selectedCategory,
-            isExpanded: true,
-            underline: const SizedBox(),
-            dropdownColor: scheme.surfaceContainerHighest,
-            style: TextStyle(color: scheme.onSurface),
-            items: _proposalCategories.map((category) {
-              return DropdownMenuItem<String>(
-                value: category,
-                child: Text(_categoryDisplayLabel(category, l10n)),
-              );
-            }).toList(),
-            onChanged: (value) {
-              setState(() {
-                _selectedCategory = value!;
-              });
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  String _categoryDisplayLabel(String category, AppLocalizations l10n) {
-    switch (category) {
-      case _categoryPlatformUpdate:
-        return l10n.daoCategoryPlatformUpdate;
-      case _categoryNewFeature:
-        return l10n.daoCategoryNewFeature;
-      case _categoryPolicyChange:
-        return l10n.daoCategoryPolicyChange;
-      case _categoryTreasuryAllocation:
-        return l10n.daoCategoryTreasuryAllocation;
-      case _categoryCommunityInitiative:
-        return l10n.daoCategoryCommunityInitiative;
-      case _categoryTechnicalImprovement:
-        return l10n.daoCategoryTechnicalImprovement;
-      default:
-        return category;
-    }
-  }
-
-  Widget _buildProposalRequirements() {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(KubusSpacing.md),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(KubusRadius.md),
-        border: Border.all(color: scheme.outline.withValues(alpha: 0.4)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.info_outline, color: scheme.primary, size: 20),
-              const SizedBox(width: 8),
-              Text(
-                l10n.daoProposalRequirementsTitle,
-                style: KubusTextStyles.navLabel.copyWith(
-                  color: scheme.onSurface,
-                ),
+              HomeSquare(
+                KubusGlyph.help,
+                l10n.helpTitle,
+                _openHelp,
+                key: const ValueKey<String>('governance-help'),
               ),
+              HomeSquare(
+                KubusGlyph.chart,
+                l10n.governanceFiguresAction,
+                _openFigures,
+                key: const ValueKey<String>('governance-figures'),
+              ),
+              // A pointer cannot pull the page down.
+              if (desktop)
+                HomeSquare(
+                  KubusGlyph.refresh,
+                  l10n.commonRefresh,
+                  () => unawaited(_refresh()),
+                  key: const ValueKey<String>('governance-refresh'),
+                ),
             ],
           ),
-          const SizedBox(height: 12),
-          _buildRequirementItem(
-              l10n.daoProposalRequirementWalletConnected,
-              Provider.of<WalletProvider>(context, listen: false)
-                  .authority
-                  .canTransact),
-          _buildRequirementItem(
-              l10n.daoProposalRequirementClearlyDefined, true),
-          _buildRequirementItem(l10n.daoProposalRequirementVotingPeriod, true),
-          _buildRequirementItem(l10n.daoProposalRequirementQuorumTargets, true),
+          if (testNetwork)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: KubusSpace.s13),
+              child: Text(
+                l10n.walletHomeTestNetworkLabel,
+                style: KubusFamilyType.of(context).small,
+              ),
+            ),
         ],
       ),
-    );
-  }
-
-  Widget _buildRequirementItem(String text, bool isMet) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: [
-          Icon(
-            isMet ? Icons.check_circle : Icons.cancel,
-            color: isMet ? scheme.primary : scheme.error,
-            size: 16,
+      stair: [
+        if (capabilities.canCreateProposal)
+          KubusCubeItem.action(
+            id: 'governance-propose',
+            label: l10n.governanceNewProposal,
+            glyph: KubusGlyph.add,
+            onPressed: _openPropose,
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: KubusTextStyles.navMetaLabel.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.7),
-              ),
-            ),
+        if (capabilities.canDelegate)
+          KubusCubeItem.action(
+            id: 'governance-delegate',
+            label: l10n.governanceDelegateAction,
+            glyph: KubusGlyph.add,
+            onPressed: () =>
+                showGovernanceDelegateSelection(context, _delegateVote),
           ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _submitProposal() async {
-    if (_daoActionState.proposalSubmitInFlight) return;
-    final messenger = ScaffoldMessenger.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    final l10n = AppLocalizations.of(context)!;
-
-    if (_titleController.text.isEmpty || _descriptionController.text.isEmpty) {
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.daoProposalFillRequiredFieldsToast),
-          backgroundColor: scheme.error,
-        ),
-      );
-      return;
-    }
-
-    final daoProvider = context.read<DAOProvider>();
-    final web3Provider = context.read<Web3Provider>();
-    final walletProvider = context.read<WalletProvider>();
-    final profileProvider = context.read<ProfileProvider>();
-
-    final canProceed = await WalletActionGuard.ensureSignerAccess(
-      context: context,
-      profileProvider: profileProvider,
-      walletProvider: walletProvider,
-      returnRoute: '/governance',
-    );
-    if (!mounted || !canProceed) {
-      return;
-    }
-
-    final wallet =
-        (walletProvider.currentWalletAddress ?? web3Provider.walletAddress)
-            .trim();
-
-    if (wallet.isEmpty) {
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.daoProposalWalletRequiredToast)),
-      );
-      return;
-    }
-
-    final selectedType = () {
-      switch (_selectedCategory) {
-        case _categoryPlatformUpdate:
-          return ProposalType.platformUpdate;
-        case _categoryNewFeature:
-        case _categoryTechnicalImprovement:
-          return ProposalType.featureRequest;
-        case _categoryTreasuryAllocation:
-          return ProposalType.rewards;
-        case _categoryPolicyChange:
-          return ProposalType.governance;
-        case _categoryCommunityInitiative:
-        default:
-          return ProposalType.community;
-      }
-    }();
-
-    final votingDays = int.tryParse(_votingPeriodController.text.trim()) ?? 7;
-
-    if (!_daoActionState.beginProposalSubmit()) return;
-    setState(() {});
-
-    try {
-      await daoProvider.createProposal(
-        title: _titleController.text.trim(),
-        description: _descriptionController.text.trim(),
-        type: selectedType,
-        votingPeriodDays: votingDays,
-      );
-
-      if (!mounted) return;
-
-      _clearForm();
-      _setSelectedIndex(0);
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.daoProposalSubmittedToast),
-          backgroundColor: scheme.surfaceContainerHighest,
-        ),
-      );
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('GovernanceHub: unable to submit proposal: $e');
-      }
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.daoProposalSubmitFailedToast),
-          backgroundColor: scheme.error,
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _daoActionState.endProposalSubmit());
-      }
-    }
-  }
-
-  void _clearForm() {
-    _titleController.clear();
-    _descriptionController.clear();
-    _votingPeriodController.clear();
-    setState(() {
-      _selectedCategory = _categoryPlatformUpdate;
-    });
-  }
-
-  Widget _buildTreasury() {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      color: Colors.transparent,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.daoTreasuryTitle,
-              style: KubusTextStyles.screenTitle.copyWith(
-                color: scheme.onSurface,
-              ),
+      ],
+      side: [
+        GovernanceLead(capabilities: capabilities, onInfo: _showInfo),
+      ],
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: KubusSpace.s21),
+            child: HomeChoices(
+              [for (final section in visible) labels[section]!],
+              visible.indexOf(selected),
+              (choice) => _setSelectedIndex(visible[choice]),
+              choiceKeyPrefix: 'governance-tab',
+              gap: KubusSpace.s8,
             ),
-            const SizedBox(height: 8),
-            Text(
-              l10n.daoTreasurySubtitle,
-              style: KubusTextStyles.screenSubtitle.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.7),
-              ),
-            ),
-            const SizedBox(height: 24),
-            _buildTreasuryOverview(),
-            const SizedBox(height: 24),
-            _buildRecentTransactions(),
-            const SizedBox(height: 24),
-            _buildTreasuryProposals(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTreasuryOverview() {
-    return Consumer<DAOProvider>(
-      builder: (context, daoProvider, child) {
-        final l10n = AppLocalizations.of(context)!;
-        final analytics = daoProvider.getDAOAnalytics();
-        final treasuryAmountDisplay =
-            (analytics['treasuryAmount'] as double? ?? 0.0).toStringAsFixed(2);
-        final transactions = daoProvider.transactions;
-        final inflow = transactions
-            .where((tx) => tx.amount >= 0)
-            .fold<double>(0, (sum, tx) => sum + tx.amount);
-        final outflow = transactions
-            .where((tx) => tx.amount < 0)
-            .fold<double>(0, (sum, tx) => sum + tx.amount.abs());
-        final isOnChain = daoProvider.treasuryOnChainBalance != null;
-        final roles = KubusColorRoles.of(context);
-        return Container(
-          padding: const EdgeInsets.all(KubusChromeMetrics.cardPadding),
-          decoration: BoxDecoration(
-            color: roles.surface,
-            borderRadius: BorderRadius.circular(KubusRadius.surface),
-            border: Border.all(color: roles.rule),
-          ),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.account_balance,
-                      color: Theme.of(context).colorScheme.onSurface, size: 32),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          isOnChain
-                              ? l10n.daoTreasuryOnChainLabel
-                              : l10n.daoTreasuryLedgerLabel,
-                          style: KubusTextStyles.statLabel.copyWith(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurface
-                                .withValues(alpha: 0.8),
-                          ),
-                        ),
-                        Text(
-                          '$treasuryAmountDisplay KUB8',
-                          style: KubusTextStyles.statValue.copyWith(
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(
-                      child: _buildTreasuryStatCard(
-                          l10n.daoTreasuryInflowLabel,
-                          '${inflow.toStringAsFixed(2)} KUB8',
-                          Icons.trending_up)),
-                  const SizedBox(width: 12),
-                  Expanded(
-                      child: _buildTreasuryStatCard(
-                          l10n.daoTreasuryOutflowLabel,
-                          '${outflow.toStringAsFixed(2)} KUB8',
-                          Icons.trending_down)),
-                  const SizedBox(width: 12),
-                  Expanded(
-                      child: _buildTreasuryStatCard(
-                          l10n.daoTreasuryProposalsLabel,
-                          '${daoProvider.proposals.length}',
-                          Icons.security)),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildTreasuryStatCard(String label, String value, IconData icon) {
-    final roles = KubusColorRoles.of(context);
-    return Container(
-      padding: const EdgeInsets.all(KubusSpacing.md),
-      decoration: BoxDecoration(
-        color: roles.surfaceRaised,
-        borderRadius: BorderRadius.circular(KubusRadius.surface),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: Theme.of(context).colorScheme.onSurface, size: 20),
-          const SizedBox(height: KubusSpacing.sm),
-          Text(
-            value,
-            style: KubusTextStyles.sectionTitle.copyWith(
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-          ),
-          Text(
-            label,
-            style: KubusTextStyles.compactBadge.copyWith(
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurface
-                  .withValues(alpha: 0.8),
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRecentTransactions() {
-    return Consumer<DAOProvider>(
-      builder: (context, daoProvider, child) {
-        final l10n = AppLocalizations.of(context)!;
-        final transactions = daoProvider.transactions.take(5).toList();
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.daoRecentTransactionsTitle,
-              style: KubusTextStyles.sectionTitle.copyWith(
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 16),
-            if (transactions.isEmpty)
-              Center(
-                child: EmptyStateCard(
-                  icon: Icons.history,
-                  title: l10n.daoRecentTransactionsEmptyTitle,
-                  description: l10n.daoRecentTransactionsEmptyDescription,
-                ),
-              )
-            else
-              ...transactions.map((tx) => Container(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.all(KubusSpacing.md),
-                    decoration: BoxDecoration(
-                      color:
-                          Theme.of(context).colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(KubusRadius.md),
-                      border: Border.all(
-                          color: Theme.of(context).colorScheme.outline),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: tx.type == 'allocation'
-                                ? Theme.of(context)
-                                    .colorScheme
-                                    .primary
-                                    .withValues(alpha: 0.2)
-                                : tx.type == 'reward'
-                                    ? Theme.of(context)
-                                        .colorScheme
-                                        .secondary
-                                        .withValues(alpha: 0.2)
-                                    : Theme.of(context)
-                                        .colorScheme
-                                        .primary
-                                        .withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(KubusRadius.xl),
-                          ),
-                          child: Icon(
-                            tx.type == 'allocation'
-                                ? Icons.account_balance
-                                : tx.type == 'reward'
-                                    ? Icons.emoji_events
-                                    : Icons.card_giftcard,
-                            color: tx.type == 'allocation'
-                                ? Theme.of(context).colorScheme.primary
-                                : tx.type == 'reward'
-                                    ? Theme.of(context).colorScheme.secondary
-                                    : Theme.of(context).colorScheme.primary,
-                            size: 20,
-                          ),
-                        ),
-                        const SizedBox(width: KubusSpacing.lg),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                tx.type
-                                    .toString()
-                                    .split('.')
-                                    .last
-                                    .toUpperCase(),
-                                style: KubusTextStyles.navLabel.copyWith(
-                                  color:
-                                      Theme.of(context).colorScheme.onSurface,
-                                ),
-                              ),
-                              Text(
-                                tx.description,
-                                style: KubusTextStyles.navMetaLabel.copyWith(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurface
-                                      .withValues(alpha: 0.6),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              '${tx.amount.toStringAsFixed(0)} ${tx.currency}',
-                              style: KubusTextStyles.navLabel.copyWith(
-                                color: Theme.of(context).colorScheme.onSurface,
-                              ),
-                            ),
-                            Text(
-                              _formatDate(tx.timestamp),
-                              style: KubusTextStyles.navMetaLabel.copyWith(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurface
-                                    .withValues(alpha: 0.6),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  )),
-          ],
-        );
-      },
-    );
-  }
-
-  String _formatDate(DateTime date) {
-    final l10n = AppLocalizations.of(context)!;
-    final now = DateTime.now();
-    final difference = now.difference(date);
-
-    if (difference.inDays > 0) {
-      return l10n.commonTimeAgoDays(difference.inDays.toString());
-    } else if (difference.inHours > 0) {
-      return l10n.commonTimeAgoHours(difference.inHours.toString());
-    } else {
-      return l10n.commonTimeAgoMinutes(difference.inMinutes.toString());
-    }
-  }
-
-  Widget _buildTreasuryProposals() {
-    return Consumer<DAOProvider>(
-      builder: (context, daoProvider, child) {
-        final l10n = AppLocalizations.of(context)!;
-        final treasuryProposals = daoProvider.proposals
-            .where((p) => p.type == ProposalType.rewards)
-            .toList();
-
-        if (treasuryProposals.isEmpty) {
-          return EmptyStateCard(
-            icon: Icons.savings,
-            title: l10n.daoTreasuryProposalsEmptyTitle,
-            description: l10n.daoTreasuryProposalsEmptyDescription,
-          );
-        }
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text(
-                  l10n.daoTreasuryProposalsTitle,
-                  style: KubusTextStyles.screenTitle.copyWith(
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                ),
-                if (_capabilities().canCreateProposal) ...[
-                  const Spacer(),
-                  TextButton(
-                    onPressed: () => _setSelectedIndex(2),
-                    child: Text(
-                      l10n.daoCreateProposalButton,
-                      style: TextStyle(color: _daoAccent),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            const SizedBox(height: 16),
-            ...treasuryProposals
-                .map((proposal) => _buildProposalCard(proposal)),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildDelegation(Web3Capabilities capabilities) {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      color: Colors.transparent,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.daoVoteDelegationTitle,
-              style: KubusTextStyles.screenTitle.copyWith(
-                color: scheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              l10n.daoVoteDelegationSubtitle,
-              style: KubusTextStyles.screenSubtitle.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.7),
-              ),
-            ),
-            const SizedBox(height: 24),
-            if (!capabilities.canDelegate) ...[
-              _buildParticipationState(capabilities),
-              const SizedBox(height: KubusSpacing.lg),
-            ],
-            _buildTopDelegates(capabilities),
-            if (capabilities.canDelegate) ...[
-              const SizedBox(height: KubusSpacing.lg),
-              _buildDelegationActions(),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTopDelegates(Web3Capabilities capabilities) {
-    return Consumer<DAOProvider>(
-      builder: (context, daoProvider, child) {
-        final l10n = AppLocalizations.of(context)!;
-        final scheme = Theme.of(context).colorScheme;
-        final delegates = daoProvider.delegates.take(5).toList();
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.daoTopDelegatesTitle,
-              style: KubusTextStyles.sectionTitle.copyWith(
-                color: scheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 16),
-            if (delegates.isEmpty)
-              Center(
-                child: EmptyStateCard(
-                  icon: Icons.people,
-                  title: l10n.daoTopDelegatesEmptyTitle,
-                  description: l10n.daoTopDelegatesEmptyDescription,
-                ),
-              )
-            else
-              ...delegates.map((delegate) => GestureDetector(
-                    onTap: capabilities.canDelegate
-                        ? () => _delegateVote(delegate)
-                        : null,
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: KubusSpacing.md),
-                      padding: const EdgeInsets.all(KubusSpacing.lg),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(KubusRadius.md),
-                        border: Border.all(
-                          color: scheme.outline.withValues(alpha: 0.25),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: _daoAccent,
-                              borderRadius:
-                                  BorderRadius.circular(KubusRadius.xl),
-                            ),
-                            child: Center(
-                              child: Text(
-                                delegate.name.substring(0, 1).toUpperCase(),
-                                style: KubusTextStyles.sectionTitle.copyWith(
-                                  color:
-                                      Theme.of(context).colorScheme.onSurface,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  delegate.name,
-                                  style:
-                                      KubusTextStyles.actionTileTitle.copyWith(
-                                    color:
-                                        Theme.of(context).colorScheme.onSurface,
-                                  ),
-                                ),
-                                Text(
-                                  '${l10n.daoDelegationDelegatorsCountLabel(delegate.delegatorCount)} • ${l10n.daoDelegationParticipationRateLabel((delegate.participationRate * 100).toStringAsFixed(0))}',
-                                  style: KubusTextStyles.navMetaLabel.copyWith(
-                                    color:
-                                        scheme.onSurface.withValues(alpha: 0.7),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                '${(delegate.votingPower / 1000).toStringAsFixed(1)}K KUB8',
-                                style: KubusTextStyles.actionTileTitle.copyWith(
-                                  color: scheme.primary,
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: scheme.primary.withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  l10n.daoDelegateActiveLabel,
-                                  style: KubusTextStyles.compactBadge.copyWith(
-                                    color: scheme.primary,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: KubusSpacing.xs),
-                              if (capabilities.canDelegate)
-                                Text(
-                                  l10n.daoTapToDelegateHint,
-                                  style: KubusTextStyles.compactBadge.copyWith(
-                                    color:
-                                        scheme.onSurface.withValues(alpha: 0.6),
-                                    fontStyle: FontStyle.italic,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  )),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildDelegationActions() {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          l10n.daoDelegationActionsTitle,
-          style: KubusTextStyles.sectionTitle.copyWith(
-            color: scheme.onSurface,
           ),
         ),
-        const SizedBox(height: 8),
-        Text(
-          l10n.daoDelegationActionsSubtitle,
-          style: KubusTextStyles.sectionSubtitle.copyWith(
-            color: scheme.onSurface.withValues(alpha: 0.7),
-          ),
-        ),
-        const SizedBox(height: 16),
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton.icon(
-            onPressed: _showDelegateSelection,
-            icon: Icon(Icons.people_outline, size: 20),
-            label: Text(l10n.daoDelegateToTrustedMembersButton),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: scheme.primary,
-              foregroundColor: scheme.onPrimary,
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(KubusRadius.md),
-              ),
+        SliverToBoxAdapter(
+          child: Align(
+            alignment: AlignmentDirectional.topStart,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: switch (selected) {
+                _votes => const GovernanceVotes(),
+                _treasury => _treasurySection(),
+                _delegates => _delegateSection(capabilities),
+                _ => _proposalSection(capabilities),
+              },
             ),
           ),
         ),
@@ -1872,247 +322,159 @@ class _GovernanceWorkspaceState extends State<GovernanceWorkspace>
     );
   }
 
-  void _showDelegateSelection() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (context) => DraggableScrollableSheet(
-        initialChildSize: 0.7,
-        maxChildSize: 0.9,
-        minChildSize: 0.5,
-        builder: (context, scrollController) {
-          final l10n = AppLocalizations.of(context)!;
-          final scheme = Theme.of(context).colorScheme;
-          return Container(
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest,
-              borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(KubusRadius.xl)),
-            ),
-            child: Column(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(KubusSpacing.xl),
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: scheme.outline.withValues(alpha: 0.6),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        l10n.daoDelegationSelectDelegateTitle,
-                        style: KubusTextStyles.sheetTitle.copyWith(
-                          color: scheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        l10n.daoDelegationSelectDelegateSubtitle,
-                        textAlign: TextAlign.center,
-                        style: KubusTextStyles.sheetSubtitle.copyWith(
-                          color: scheme.onSurface.withValues(alpha: 0.7),
-                        ),
-                      ),
-                    ],
-                  ),
+  Widget _proposalSection(Web3Capabilities capabilities) {
+    final l10n = AppLocalizations.of(context)!;
+    final dao = context.watch<DAOProvider>();
+    final active = dao.getActiveProposals();
+    final earlier =
+        dao.proposals.where((p) => !p.isActive).take(3).toList(growable: false);
+    // Built here, in the page's own build: an entry watches the wallet.
+    final entries = [for (final proposal in active) _entry(proposal)];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GovernanceRead(
+          dao: dao,
+          isEmpty: active.isEmpty,
+          empty: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              GovernanceSentence(l10n.governanceNoOpenProposals),
+              if (capabilities.canCreateProposal)
+                HomeLink(
+                  l10n.governanceWriteFirst,
+                  _openPropose,
+                  key: const ValueKey<String>('dao_task_create_proposal'),
+                  start: true,
                 ),
-                Expanded(
-                  child: Consumer<DAOProvider>(
-                    builder: (context, daoProvider, child) {
-                      final delegates = daoProvider.delegates.take(10).toList();
-
-                      return ListView.builder(
-                        controller: scrollController,
-                        padding: const EdgeInsets.symmetric(horizontal: 24),
-                        itemCount: delegates.length,
-                        itemBuilder: (context, index) {
-                          final delegate = delegates[index];
-                          return Container(
-                            margin: const EdgeInsets.only(bottom: 12),
-                            child: ElevatedButton(
-                              onPressed: () {
-                                Navigator.of(context).pop();
-                                _delegateVote(delegate);
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: scheme.surfaceContainerHighest,
-                                foregroundColor: scheme.onSurface,
-                                padding: const EdgeInsets.all(KubusSpacing.md),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius:
-                                      BorderRadius.circular(KubusRadius.md),
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 40,
-                                    height: 40,
-                                    decoration: BoxDecoration(
-                                      color: _daoAccent,
-                                      borderRadius:
-                                          BorderRadius.circular(KubusRadius.xl),
-                                    ),
-                                    child: Center(
-                                      child: Text(
-                                        delegate.name
-                                            .substring(0, 1)
-                                            .toUpperCase(),
-                                        style: KubusTextStyles.sectionTitle
-                                            .copyWith(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onSurface,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 16),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          delegate.name,
-                                          style: KubusTextStyles.sectionTitle
-                                              .copyWith(
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onSurface,
-                                          ),
-                                        ),
-                                        Text(
-                                          '${l10n.daoDelegationDelegatorsCountLabel(delegate.delegatorCount)} • ${l10n.daoDelegationParticipationRateLabel((delegate.participationRate * 100).toStringAsFixed(0))}',
-                                          style: KubusTextStyles.navMetaLabel
-                                              .copyWith(
-                                            color: scheme.onSurface
-                                                .withValues(alpha: 0.7),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Text(
-                                    '${(delegate.votingPower / 1000).toStringAsFixed(1)}K KUB8',
-                                    style: KubusTextStyles.actionTileTitle
-                                        .copyWith(
-                                      color: scheme.primary,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Icon(
-                                    Icons.arrow_forward_ios,
-                                    color: scheme.onSurface
-                                        .withValues(alpha: 0.55),
-                                    size: 16,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
+            ],
+          ),
+          builder: (context) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: entries,
+          ),
+        ),
+        if (earlier.isNotEmpty) ...[
+          GovernanceHeading(l10n.governanceEarlierProposals),
+          for (final proposal in earlier) _earlierRow(proposal),
+        ],
+      ],
     );
   }
 
-  void _delegateVote(Delegate delegate) {
+  Widget _earlierRow(Proposal proposal) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final votingPowerDisplay =
-        '${context.read<Web3Provider>().kub8Balance.toStringAsFixed(2)} KUB8';
-    showKubusDialog(
-      context: context,
-      builder: (context) => KubusAlertDialog(
-        backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-        title: Text(
-          l10n.daoDelegateVotingPowerDialogTitle,
-          style: KubusTextStyles.sheetTitle.copyWith(color: scheme.onSurface),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.daoDelegateVotingPowerDialogBody(
-                  votingPowerDisplay, delegate.name),
-              style: KubusTextStyles.detailBody.copyWith(
-                color: scheme.onSurface.withValues(alpha: 0.7),
-              ),
+    final type = KubusFamilyType.of(context);
+    return MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const GovernanceRule(),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: KubusSpace.s13),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                KubusFamilyBrandText(proposal.title, style: type.rowTitle),
+                Text(
+                  '${governanceTypeLabel(l10n, proposal.type)} · '
+                  '${daoProposalStatusLabel(l10n, proposal.status)}',
+                  style: type.small,
+                ),
+              ],
             ),
-            const SizedBox(height: KubusSpacing.lg),
-            Container(
-              padding: const EdgeInsets.all(KubusSpacing.md),
-              decoration: BoxDecoration(
-                color: scheme.primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(KubusRadius.md),
-                border: Border.all(color: scheme.primary),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.info_outline, color: scheme.primary, size: 16),
-                      const SizedBox(width: 8),
-                      Text(
-                        l10n.daoDelegationBenefitsTitle,
-                        style: KubusTextStyles.navMetaLabel.copyWith(
-                          color: scheme.primary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: KubusSpacing.sm),
-                  Text(
-                    l10n.daoDelegationBenefitsBody,
-                    style: KubusTextStyles.detailCaption.copyWith(
-                      color: scheme.onSurface.withValues(alpha: 0.7),
-                      height: 1.4,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(l10n.commonCancel,
-                style:
-                    TextStyle(color: scheme.onSurface.withValues(alpha: 0.7))),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              _completeDelegation(delegate);
-            },
-            child: Text(l10n.daoConfirmDelegationButton,
-                style: TextStyle(color: scheme.primary)),
           ),
         ],
       ),
     );
   }
+
+  Widget _entry(Proposal proposal) {
+    final capabilities = _capabilities(proposalAllowsVoting: proposal.isActive);
+    final dao = context.read<DAOProvider>();
+    final wallet = context.read<WalletProvider>().currentWalletAddress ?? '';
+    final balance = context.watch<Web3Provider>().kub8Balance;
+    // The server counts whole tokens and refuses a vote with none.
+    final canVote = capabilities.canVote && (balance == null || balance >= 1);
+    final mine = capabilities.hasAccount && wallet.isNotEmpty
+        ? dao.votes
+            .where((v) =>
+                v.proposalId == proposal.id &&
+                WalletUtils.equals(v.voter, wallet))
+            .firstOrNull
+        : null;
+    final changing = _changingVote.contains(proposal.id);
+    return DaoProposalEntry(
+      key: ValueKey<String>('dao_proposal_${proposal.id}'),
+      proposal: proposal,
+      myChoice: changing && canVote ? null : mine?.choice,
+      canVote: canVote,
+      busyYes: _actions.voteActionId ==
+          DaoActionState.proposalVoteActionId(proposal.id, true),
+      busyNo: _actions.voteActionId ==
+          DaoActionState.proposalVoteActionId(proposal.id, false),
+      voteBlocked: _actions.voteActionId != null,
+      problem: _voteProblem?.proposalId == proposal.id
+          ? _voteProblem!.message
+          : null,
+      onVote: (yes) => unawaited(_submitProposalVote(proposal.id, yes)),
+      onChangeVote:
+          canVote ? () => setState(() => _changingVote.add(proposal.id)) : null,
+    );
+  }
+
+  Widget _treasurySection() {
+    final dao = context.watch<DAOProvider>();
+    return GovernanceTreasury(
+      proposals: [
+        for (final proposal
+            in dao.proposals.where((p) => p.type == ProposalType.rewards))
+          _entry(proposal),
+      ],
+    );
+  }
+
+  Widget _delegateSection(Web3Capabilities capabilities) {
+    final l10n = AppLocalizations.of(context)!;
+    final dao = context.watch<DAOProvider>();
+    final delegates = dao.delegates.take(10).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_delegationFailed) ...[
+          KubusProblemLine(l10n.daoDelegationFailedToast),
+          const SizedBox(height: KubusSpace.s13),
+        ],
+        GovernanceRead(
+          dao: dao,
+          isEmpty: delegates.isEmpty,
+          empty: GovernanceSentence(l10n.daoTopDelegatesEmptyDescription),
+          builder: (context) => Column(
+            children: [
+              for (final delegate in delegates)
+                GovernanceDelegateRow(
+                  delegate: delegate,
+                  onTap: capabilities.canDelegate
+                      ? () => showGovernanceDelegateSheet(
+                          context, delegate, _delegateVote)
+                      : null,
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// What delegating means, then the confirmation, then the delegation.
+  void _delegateVote(Delegate delegate) => confirmGovernanceDelegation(
+        context,
+        delegate,
+        () => unawaited(_completeDelegation(delegate)),
+      );
 
   Future<void> _completeDelegation(Delegate delegate) async {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final profileProvider = context.read<ProfileProvider>();
 
     if (!_capabilities(listen: false).canDelegate) {
@@ -2127,6 +489,7 @@ class _GovernanceWorkspaceState extends State<GovernanceWorkspace>
     );
     if (!mounted || !canProceed) return;
 
+    setState(() => _delegationFailed = false);
     try {
       final result = await context.read<DAOProvider>().delegateVotingPower(
         delegateId: delegate.id,
@@ -2141,7 +504,6 @@ class _GovernanceWorkspaceState extends State<GovernanceWorkspace>
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(
           content: Text(l10n.daoDelegationSuccessToast(delegate.name)),
-          backgroundColor: scheme.primary,
         ),
       );
     } catch (error) {
@@ -2149,23 +511,20 @@ class _GovernanceWorkspaceState extends State<GovernanceWorkspace>
         debugPrint('GovernanceHub: unable to delegate voting power: $error');
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.daoDelegationFailedToast),
-          backgroundColor: scheme.error,
-        ),
-      );
+      // Said beside the delegates, which is where it was asked.
+      setState(() => _delegationFailed = true);
+      _setSelectedIndex(_delegates);
     }
   }
 
   Future<void> _submitProposalVote(String proposalId, bool isYes) async {
-    if (_daoActionState.voteActionId != null) return;
+    if (_actions.voteActionId != null) return;
     final daoProvider = context.read<DAOProvider>();
     final web3Provider = context.read<Web3Provider>();
     final walletProvider = context.read<WalletProvider>();
     final profileProvider = context.read<ProfileProvider>();
     final messenger = ScaffoldMessenger.of(context);
-    final scheme = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context)!;
 
     final proposal = daoProvider.getProposalById(proposalId);
     if (!_capabilities(
@@ -2190,16 +549,13 @@ class _GovernanceWorkspaceState extends State<GovernanceWorkspace>
             .trim();
 
     if (wallet.isEmpty) {
-      messenger.showKubusSnackBar(
-        SnackBar(
-            content:
-                Text(AppLocalizations.of(context)!.daoVoteWalletRequiredToast)),
-      );
+      setState(() => _voteProblem =
+          (proposalId: proposalId, message: l10n.daoVoteWalletRequiredToast));
       return;
     }
 
-    if (!_daoActionState.beginVote(proposalId, isYes)) return;
-    setState(() {});
+    if (!_actions.beginVote(proposalId, isYes)) return;
+    setState(() => _voteProblem = null);
 
     try {
       await daoProvider.castVote(
@@ -2207,14 +563,14 @@ class _GovernanceWorkspaceState extends State<GovernanceWorkspace>
         choice: isYes ? VoteChoice.yes : VoteChoice.no,
       );
       if (!mounted) return;
+      _changingVote.remove(proposalId);
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
             isYes
-                ? AppLocalizations.of(context)!.daoVoteSubmittedYesToast
-                : AppLocalizations.of(context)!.daoVoteSubmittedNoToast,
+                ? l10n.daoVoteSubmittedYesToast
+                : l10n.daoVoteSubmittedNoToast,
           ),
-          backgroundColor: scheme.surfaceContainerHighest,
         ),
       );
     } catch (e) {
@@ -2222,54 +578,12 @@ class _GovernanceWorkspaceState extends State<GovernanceWorkspace>
         debugPrint('GovernanceHub: unable to submit vote: $e');
       }
       if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(context)!.daoVoteSubmitFailedToast),
-          backgroundColor: scheme.error,
-        ),
-      );
+      setState(() => _voteProblem =
+          (proposalId: proposalId, message: l10n.daoVoteSubmitFailedToast));
     } finally {
       if (mounted) {
-        setState(() => _daoActionState.endVote());
+        setState(() => _actions.endVote());
       }
     }
-  }
-
-  void _showGovernanceInfo() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (context) {
-        final l10n = AppLocalizations.of(context)!;
-        final scheme = Theme.of(context).colorScheme;
-        return Container(
-          padding: const EdgeInsets.all(KubusSpacing.lg),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
-            borderRadius:
-                BorderRadius.vertical(top: Radius.circular(KubusRadius.xl)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                l10n.daoHubInfoDialogTitle,
-                style: KubusTextStyles.sheetTitle.copyWith(
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                l10n.daoHubInfoDialogBody,
-                style: KubusTextStyles.sheetSubtitle.copyWith(
-                  color: scheme.onSurface.withValues(alpha: 0.7),
-                  height: 1.4,
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
   }
 }

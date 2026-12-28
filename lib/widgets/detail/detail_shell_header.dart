@@ -5,6 +5,7 @@ import '../inline_loading.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/media_url_resolver.dart';
 import 'detail_shell_tokens.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// A shared header component for detail screens.
 class DetailHeader extends StatelessWidget {
@@ -62,7 +63,7 @@ class DetailHeader extends StatelessWidget {
                   ),
                 ],
               ),
-              child: Icon(
+              child: KubusStockIcon(
                 Icons.arrow_back,
                 size: KubusHeaderMetrics.actionIcon,
                 color: scheme.onSurface,
@@ -182,7 +183,7 @@ class DetailHeader extends StatelessWidget {
         ),
       ),
       child: Center(
-        child: Icon(
+        child: KubusStockIcon(
           Icons.image_outlined,
           size: KubusHeaderMetrics.actionHitArea + KubusSpacing.lg,
           color: scheme.onSurface.withValues(alpha: 0.2),
@@ -310,7 +311,7 @@ class DetailActionsRow extends StatelessWidget {
     if (action.icon != null) {
       return ElevatedButton.icon(
         onPressed: action.onPressed,
-        icon: Icon(action.icon, size: 18),
+        icon: KubusStockIcon(action.icon, size: 18),
         label: Text(
           action.label,
           style: KubusTextStyles.navMetaLabel.copyWith(

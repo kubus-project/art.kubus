@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:isolate';
+import 'screens/settings_entry_screen.dart';
 import 'screens/desktop/desktop_shell_registry.dart';
 import 'utils/activity_navigation.dart';
 import 'utils/notification_navigation.dart';
@@ -7,6 +8,7 @@ import 'package:art_kubus/widgets/app_loading.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:logger/logger.dart';
@@ -16,7 +18,8 @@ import 'providers/chat_provider.dart';
 import 'providers/glass_capabilities_provider.dart';
 import 'providers/app_mode_provider.dart';
 import 'providers/profile_provider.dart';
-import 'providers/web3provider.dart';
+import 'providers/account_security_provider.dart';
+import 'providers/account_passkey_provider.dart';
 import 'providers/themeprovider.dart';
 import 'features/map/session/kubus_map_session_memory.dart';
 import 'features/map/shared/map_entry_camera.dart';
@@ -27,7 +30,6 @@ import 'providers/artwork_drafts_provider.dart';
 import 'providers/artwork_ar_config_provider.dart';
 import 'providers/promotion_provider.dart';
 import 'providers/institution_provider.dart';
-import 'providers/dao_provider.dart';
 import 'providers/wallet_provider.dart';
 import 'providers/notification_provider.dart';
 import 'providers/recent_activity_provider.dart';
@@ -76,11 +78,14 @@ import 'providers/spatial_capture_provider.dart';
 import 'providers/spatial_library_provider.dart';
 import 'providers/availability_operator_provider.dart';
 import 'core/app_initializer.dart';
+import 'core/web3_provider_composition.dart';
+import 'features/web3/web3_entry_gate.dart';
 import 'core/browser_entry_router.dart';
 import 'core/browser_history_step.dart';
 import 'core/public_entry_navigation.dart';
 import 'core/startup_trace.dart';
 import 'core/app_navigator.dart';
+import 'core/dialog_cover_observer.dart';
 import 'core/shell_routes.dart';
 import 'core/shell_entry_screen.dart';
 import 'core/url_strategy.dart';
@@ -116,7 +121,6 @@ import 'services/solana_wallet_service.dart';
 import 'services/socket_service.dart';
 import 'services/backend_api_service.dart';
 import 'services/diagnostics/unhandled_error_reporter.dart';
-import 'services/public_action_outbox_service.dart';
 import 'services/public_fallback_service.dart';
 import 'services/telemetry/telemetry_route_observer.dart';
 import 'services/telemetry/telemetry_service.dart';
@@ -125,13 +129,17 @@ import 'services/webgl_context_helper.dart';
 import 'widgets/glass_components.dart';
 import 'widgets/security_gate_overlay.dart';
 import 'widgets/analytics_consent_prompt.dart';
+import 'widgets/kubus_build_error.dart';
+import 'widgets/auth/interrupted_introduction_offer.dart';
 import 'widgets/auth/pending_action_continuation.dart';
+import 'widgets/creator/flat/unsaved_guard.dart';
 
 import 'features/map/navigation/walking_navigation_debug_harness.dart';
 import 'screens/debug/walking_route_render_harness_screen.dart';
 import 'providers/activation_prompt_provider.dart';
 import 'models/onboarding_completion_navigation.dart';
 import 'models/pending_action_intent.dart';
+import 'widgets/kubus_snackbar.dart';
 
 /// Global unhandled-error router.
 ///
@@ -151,8 +159,7 @@ void _surfaceUnhandledErrorInDebugUi(UnhandledErrorReport report) {
     if (context == null) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
+    messenger.showKubusSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 4),
@@ -206,8 +213,6 @@ void main() {
 
   // Fallback UI for build-time errors so UI doesn't crash with a null-check exception
   ErrorWidget.builder = (FlutterErrorDetails details) {
-    // Keep message minimal and safe for web debugging
-    final message = 'An unexpected error occurred';
     try {
       _unhandledErrors.report(
         details.exception,
@@ -218,21 +223,7 @@ void main() {
     } catch (_) {
       // Never crash the fallback builder.
     }
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: Material(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Text(
-              message,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 16.0),
-            ),
-          ),
-        ),
-      ),
-    );
+    return const KubusBuildError();
   };
 
   runZonedGuarded<Future<void>>(
@@ -243,6 +234,7 @@ void main() {
       try {
         // Initialize Flutter bindings in the guarded zone.
         WidgetsFlutterBinding.ensureInitialized();
+        await initializeDateFormatting();
         StartupTrace.mark('binding ready');
         // Third-party notices for the bundled spatial viewer go on the in-app
         // licence page; the text is read only when that page is opened.
@@ -458,7 +450,9 @@ class _AppLauncherState extends State<AppLauncher> {
               // The web Router owns appNavigatorKey once the app mounts, so
               // the splash must not be a second Navigator with that key.
               return Theme(
-                data: themeProvider.lightTheme,
+                data: themeProvider.getCurrentBrightness() == Brightness.dark
+                    ? themeProvider.darkTheme
+                    : themeProvider.lightTheme,
                 child: const Directionality(
                   textDirection: TextDirection.ltr,
                   child: KubusProductBackground(
@@ -494,11 +488,12 @@ class _AppLauncherState extends State<AppLauncher> {
             );
           }
 
+          final web3Composition = Web3ProviderComposition(
+            enabled: AppConfig.web3Enabled,
+          );
           return MultiProvider(
             providers: [
-              Provider<SolanaWalletService>(
-                create: (_) => SolanaWalletService(),
-              ),
+              ...web3Composition.foundationProviders,
               // Main mobile shell tab state (also used by deep-link flows).
               ChangeNotifierProvider(create: (context) => MainTabProvider()),
               // Marker deep links open inside the already-mounted MapScreen.
@@ -565,7 +560,9 @@ class _AppLauncherState extends State<AppLauncher> {
               ChangeNotifierProvider(create: (context) => PlatformProvider()),
               ChangeNotifierProvider(
                 create: (context) => WalletProvider(
-                  solanaWalletService: context.read<SolanaWalletService>(),
+                  solanaWalletService: web3Composition.enabled
+                      ? context.read<SolanaWalletService>()
+                      : null,
                 ),
               ),
               ChangeNotifierProxyProvider<WalletProvider, ProfileProvider>(
@@ -573,6 +570,52 @@ class _AppLauncherState extends State<AppLauncher> {
                 update: (context, walletProvider, profileProvider) {
                   final provider = profileProvider ?? ProfileProvider();
                   provider.bindWalletProvider(walletProvider);
+                  context.read<SpatialLibraryProvider>()
+                    ..bindProfile(provider)
+                    ..bindSigner(walletProvider);
+                  return provider;
+                },
+              ),
+              ChangeNotifierProxyProvider<ProfileProvider,
+                  AccountSecurityProvider>(
+                create: (_) =>
+                    AccountSecurityProvider(api: BackendApiService()),
+                update: (context, profileProvider, accountSecurityProvider) {
+                  final api = BackendApiService();
+                  final provider = accountSecurityProvider ??
+                      AccountSecurityProvider(api: api);
+                  final accountId = profileProvider.currentUser?.accountId;
+                  provider.bindAccount(
+                    accountId: accountId,
+                    isSignedIn: profileProvider.isSignedIn,
+                    hasAccountToken: profileProvider.isSignedIn &&
+                        api.hasAuthSession &&
+                        !api.hasPendingAccountSwitch &&
+                        accountId != null &&
+                        api.authAccountKey == accountId,
+                    sessionEpoch: api.authSessionEpoch,
+                  );
+                  return provider;
+                },
+              ),
+              ChangeNotifierProxyProvider<ProfileProvider,
+                  AccountPasskeyProvider>(
+                create: (_) => AccountPasskeyProvider(api: BackendApiService()),
+                update: (context, profileProvider, accountPasskeyProvider) {
+                  final api = BackendApiService();
+                  final provider = accountPasskeyProvider ??
+                      AccountPasskeyProvider(api: api);
+                  final accountId = profileProvider.currentUser?.accountId;
+                  provider.bindAccount(
+                    accountId: accountId,
+                    isSignedIn: profileProvider.isSignedIn,
+                    hasAccountToken: profileProvider.isSignedIn &&
+                        api.hasAuthSession &&
+                        !api.hasPendingAccountSwitch &&
+                        accountId != null &&
+                        api.authAccountKey == accountId,
+                    sessionEpoch: api.authSessionEpoch,
+                  );
                   return provider;
                 },
               ),
@@ -767,11 +810,14 @@ class _AppLauncherState extends State<AppLauncher> {
               ChangeNotifierProvider(
                 create: (context) => CollectionsProvider(),
               ),
-              ChangeNotifierProxyProvider<SavedItemsProvider, ArtworkProvider>(
+              ChangeNotifierProxyProvider2<SavedItemsProvider,
+                  AccountSecurityProvider, ArtworkProvider>(
                 create: (context) => ArtworkProvider(),
-                update: (context, savedItemsProvider, artworkProvider) {
+                update: (context, savedItemsProvider, accountSecurityProvider,
+                    artworkProvider) {
                   final provider = artworkProvider ?? ArtworkProvider();
                   provider.bindSavedItemsProvider(savedItemsProvider);
+                  provider.bindAccountSecurity(accountSecurityProvider);
                   return provider;
                 },
               ),
@@ -807,51 +853,9 @@ class _AppLauncherState extends State<AppLauncher> {
                   return provider;
                 },
               ),
-              ChangeNotifierProxyProvider<WalletProvider, DAOProvider>(
-                create: (context) => DAOProvider(
-                  solanaWalletService: context.read<SolanaWalletService>(),
-                ),
-                update: (context, walletProvider, daoProvider) {
-                  final provider = daoProvider ??
-                      DAOProvider(
-                        solanaWalletService:
-                            context.read<SolanaWalletService>(),
-                      );
-                  provider.bindWalletProvider(walletProvider);
-                  return provider;
-                },
-              ),
+              ...web3Composition.walletDependentProviders,
               ChangeNotifierProvider<InstitutionProvider>(
                 create: (context) => InstitutionProvider(),
-              ),
-              ListenableProxyProvider2<SolanaWalletService, WalletProvider,
-                  PublicActionOutboxService>(
-                lazy: false,
-                create: (context) => PublicActionOutboxService(),
-                update: (context, solanaWalletService, walletProvider, outbox) {
-                  final service = outbox ?? PublicActionOutboxService();
-                  service.bindSigner(
-                    walletService: solanaWalletService,
-                    walletAddressResolver: () =>
-                        walletProvider.currentWalletAddress,
-                  );
-                  unawaited(service.initialize());
-                  return service;
-                },
-              ),
-              ChangeNotifierProxyProvider<WalletProvider, Web3Provider>(
-                create: (context) => Web3Provider(
-                  solanaWalletService: context.read<SolanaWalletService>(),
-                ),
-                update: (context, walletProvider, web3Provider) {
-                  final provider = web3Provider ??
-                      Web3Provider(
-                        solanaWalletService:
-                            context.read<SolanaWalletService>(),
-                      );
-                  provider.bindWalletProvider(walletProvider);
-                  return provider;
-                },
               ),
               ChangeNotifierProxyProvider2<ProfileProvider, WalletProvider,
                   AttendanceProvider>(
@@ -959,7 +963,11 @@ class _AppLauncherState extends State<AppLauncher> {
                 update: (context, profileProvider, emailPreferencesProvider) {
                   final provider =
                       emailPreferencesProvider ?? EmailPreferencesProvider();
-                  provider.bindSession(hasSession: profileProvider.isSignedIn);
+                  final backend = BackendApiService();
+                  provider.bindSession(
+                    hasSession: profileProvider.isSignedIn,
+                    accountKey: backend.authAccountKey,
+                  );
                   return provider;
                 },
               ),
@@ -1022,6 +1030,10 @@ class ArtKubus extends StatefulWidget {
       _ArtKubusState._buildAppRoute(settings);
   const ArtKubus({super.key});
 
+  @visibleForTesting
+  static Route<dynamic> buildRouteForTesting(RouteSettings settings) =>
+      _ArtKubusState._buildAppRoute(settings);
+
   @override
   State<ArtKubus> createState() => _ArtKubusState();
 }
@@ -1057,6 +1069,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     _webInitialRoute,
     history: _webHistory,
   );
+  final DialogCoverObserver _dialogCover = DialogCoverObserver();
   late final BrowserEntryRouterDelegate _webRouterDelegate =
       BrowserEntryRouterDelegate(
     navigatorKey: appNavigatorKey,
@@ -1068,8 +1081,10 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       appRouteObserver,
       _urlCoherenceObserver,
       _documentTitleObserver,
+      _dialogCover,
     ],
     restoreRoute: _restoreBrowserRoute,
+    confirmLeave: CreatorUnsavedGuard.confirmLeave,
     history: _webHistory,
     stepBrowserBack: stepBrowserHistoryBack,
   );
@@ -1123,11 +1138,13 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     BrowserEntryRoute configuration,
     NavigatorState navigator,
   ) {
+    // The page on screen may show this address itself; then it stays.
+    if (PublicEntryNavigation.instance
+        .restorePageAddress(configuration.visibleUri)) {
+      return;
+    }
     final route = _buildAppRoute(
-      RouteSettings(
-        name: configuration.visibleUri.toString(),
-        arguments: {'restoreDesktopShell': configuration.desktopShell},
-      ),
+      RouteSettings(name: configuration.visibleUri.toString()),
     );
     navigator.pushAndRemoveUntil(route, (_) => false);
   }
@@ -1135,6 +1152,9 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
   static Map<String, WidgetBuilder> get _namedRoutes => {
         ...ShellRoutes.builders,
         notificationUpdatesRoutePath: (context) => const HomeUpdatesScreen(),
+        SettingsEntryScreen.route: (context) => const SettingsEntryScreen(),
+        SettingsEntryScreen.securityRoute: (context) =>
+            const SettingsEntryScreen(page: 'security'),
         '/ar': (context) => const ARScreen(),
         // A localSpatialId argument opens straight to that capture, so the
         // "Saved" flow lands on the record it just created rather than on a
@@ -1152,8 +1172,9 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
         // The operator-token workflow is advanced setup, not the node's front
         // door. It keeps its own route rather than being what "kubus Node"
         // opens onto.
-        '/settings/availability-node/advanced': (context) =>
-            const AvailabilityNodeOperatorScreen(),
+        if (AppConfig.web3Enabled)
+          '/settings/availability-node/advanced': (context) =>
+              const AvailabilityNodeOperatorScreen(),
         // Post-auth return target for Support Center continuations. Arguments are
         // string-only and identify the section and request, never the draft.
         '/account-closure': (context) => const AccountClosureStatusScreen(),
@@ -1173,18 +1194,27 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
         '/sign-in': (context) {
           final args = ModalRoute.of(context)?.settings.arguments;
           if (args is Map) {
-            final redirectRoute = args['redirectRoute']?.toString();
+            final requestedRedirect = args['redirectRoute']?.toString();
             final redirectArguments = args['redirectArguments'];
             final email = args['email']?.toString();
+            final savedRequirements = ProtectedActionRequirements.fromStorage(
+              args['requirements']?.toString(),
+            );
+            final requiresWalletSetup = args['requiresWalletSetup'] == true;
+            if (!Web3EntryGate.canResumeAuth(
+              requestedRedirect,
+              requiresWallet: requiresWalletSetup ||
+                  savedRequirements?.requiresWallet == true,
+            )) {
+              return SignInScreen(initialEmail: email);
+            }
             return SignInScreen(
-              redirectRoute: redirectRoute,
+              redirectRoute: requestedRedirect,
               redirectArguments: redirectArguments,
               initialEmail: email,
-              requiresWalletSetup: args['requiresWalletSetup'] == true,
-              requirements: ProtectedActionRequirements.fromStorage(
-                    args['requirements']?.toString(),
-                  ) ??
-                  ProtectedActionRequirements.accountOnly,
+              requiresWalletSetup: requiresWalletSetup,
+              requirements:
+                  savedRequirements ?? ProtectedActionRequirements.accountOnly,
             );
           }
           return const SignInScreen();
@@ -1199,31 +1229,55 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
                   ? requested
                   : null,
               redirectArguments: args['redirectArguments'],
+              signInBelow: args['signInBelow'] == true,
             );
           }
-          return const RegisterScreen();
+          // Nothing waits and no page stands below that chose the form: a new
+          // account starts at the introduction's first page.
+          return OnboardingFlowScreen(
+            forceDesktop: DesktopBreakpoints.isDesktop(context),
+            initialStepId: 'welcome',
+            requirements: ProtectedActionRequirements.accountOnly,
+            completionNavigation: OnboardingCompletionNavigation.returnToOrigin,
+          );
         },
         '/onboarding': (context) {
           final args = ModalRoute.of(context)?.settings.arguments;
           if (args is Map) {
+            final requestedCompletion = args['completionRoute']?.toString();
+            final requirements = ProtectedActionRequirements.fromStorage(
+                  args['requirements']?.toString(),
+                ) ??
+                (AppConfig.web3Enabled
+                    ? null
+                    : ProtectedActionRequirements.accountOnly);
+            final requiresWalletSetup = args['requiresWalletSetup'] == true;
+            final preferredAuthMethod = PreferredAuthMethod.fromStorage(
+              args['preferredAuthMethod']?.toString(),
+            );
+            if (!Web3EntryGate.canResumeAuth(
+              requestedCompletion,
+              requiresWallet: requiresWalletSetup ||
+                  requirements?.requiresWallet == true ||
+                  preferredAuthMethod == PreferredAuthMethod.wallet,
+            )) {
+              return const AppInitializer(
+                  preferredShellRoute: ShellRoutes.main);
+            }
             return OnboardingFlowScreen(
               forceDesktop: DesktopBreakpoints.isDesktop(context),
               initialStepId: args['initialStepId']?.toString(),
               completionRoute: PendingActionIntent.isSafeInternalRoute(
-                args['completionRoute']?.toString(),
+                requestedCompletion,
               )
-                  ? args['completionRoute']!.toString()
+                  ? requestedCompletion
                   : null,
               completionArguments: PendingActionIntent.sanitizeReturnArguments(
                 args['completionArguments'],
               ),
-              requiresWalletSetup: args['requiresWalletSetup'] == true,
-              requirements: ProtectedActionRequirements.fromStorage(
-                args['requirements']?.toString(),
-              ),
-              preferredAuthMethod: PreferredAuthMethod.fromStorage(
-                args['preferredAuthMethod']?.toString(),
-              ),
+              requiresWalletSetup: requiresWalletSetup,
+              requirements: requirements,
+              preferredAuthMethod: preferredAuthMethod,
               completionNavigation: OnboardingCompletionNavigation.fromStorage(
                 args['completionNavigation']?.toString(),
               ),
@@ -1243,13 +1297,16 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
           final args = ModalRoute.of(context)?.settings.arguments;
           String? token;
           String? email;
+          var mailNotSent = false;
           if (args is Map) {
+            mailNotSent = args['mailNotSent'] == true;
             token = args['token']?.toString();
             email = args['email']?.toString();
           }
           return VerifyEmailScreen(
             email: email?.trim().isNotEmpty == true ? email!.trim() : null,
             token: token?.trim().isNotEmpty == true ? token!.trim() : null,
+            mailNotSent: mailNotSent,
           );
         },
         '/verify-email/success': (context) {
@@ -1295,8 +1352,10 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
         },
       };
 
-  static Route<dynamic> _buildAppRoute(RouteSettings settings,
-      {ResolvedDestination? resolved}) {
+  static Route<dynamic> _buildAppRoute(
+    RouteSettings settings, {
+    ResolvedDestination? resolved,
+  }) {
     final name = (settings.name ?? '').trim();
     if (name.isEmpty) {
       return MaterialPageRoute(
@@ -1312,6 +1371,15 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       return MaterialPageRoute(
         builder: (_) => const AppInitializer(),
         settings: const RouteSettings(name: '/'),
+      );
+    }
+
+    final failClosedDestination = Web3EntryGate.failClosedDestination(name);
+    if (failClosedDestination != null) {
+      return MaterialPageRoute<void>(
+        builder: (_) =>
+            const AppInitializer(preferredShellRoute: ShellRoutes.main),
+        settings: RouteSettings(name: failClosedDestination),
       );
     }
 
@@ -1402,21 +1470,25 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
         builder: (_) => DeepLinkBootstrapScreen(
           target: target,
           initialUri: uri,
-          restoreDesktopShell: settings.arguments is Map &&
-              (settings.arguments as Map)['restoreDesktopShell'] == true,
         ),
         settings: settings,
       );
     }
 
-    if (destination.kind != AppDestination.ordinary) {
+    // The return from sign-in names the section and the request in its
+    // arguments, and only the named route gives an interrupted text back.
+    final routeLookupUri = ShellRoutes.routeLookupUri(uri);
+    final resumesSupport = destination.kind == AppDestination.help &&
+        settings.arguments is Map &&
+        _namedRoutes.containsKey(routeLookupUri.path);
+    if (destination.kind != AppDestination.ordinary && !resumesSupport) {
       return MaterialPageRoute(
         builder: (context) =>
             ActivityNavigation.screenFor(context, destination)!,
         settings: settings,
       );
     }
-    final namedRouteBuilder = _namedRoutes[uri.path];
+    final namedRouteBuilder = _namedRoutes[routeLookupUri.path];
     if (namedRouteBuilder != null) {
       return MaterialPageRoute(builder: namedRouteBuilder, settings: settings);
     }
@@ -1451,11 +1523,18 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     // `main()` and this is a no-op, which is what keeps attribution
     // first-touch.
     //
-    // Only a URL that actually carries parameters is frozen: a bare platform
-    // route must not claim the snapshot, or a deep link delivered moments
-    // later as `initialUri` would be locked out by the first-touch guard.
+    // Query-bearing entries freeze immediately. A bare native non-root route
+    // is held as a candidate until Android/iOS resolves its initial link, so a
+    // richer link delivered moments later can still claim first touch.
     if (uri.queryParameters.isNotEmpty) {
       GuestSessionService.snapshotLaunchUrl(override: uri);
+      _startEntryAttributionBootstrap();
+    } else if (!kIsWeb &&
+        uri.path != '/' &&
+        GuestSessionService.normalizeEntryRoute(uri.path) != null) {
+      // Keep a bare non-root landing as a fallback until the native link probe
+      // resolves; a richer initial link must get first touch.
+      _bareInitialEntryUri ??= uri;
       _startEntryAttributionBootstrap();
     }
 
@@ -1464,12 +1543,12 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     if (ShellRoutes.shouldWrapInitialUri(uri)) {
       // A notification click that cold-loads Updates or a conversation opens
       // it once initialization is done (and, for a guest, behind sign-in).
-      ShellRoutes.scheduleColdNotificationRoute(
-          uri, _dispatchColdNotificationRoute);
+      ShellRoutes.scheduleColdShellRoute(uri, _dispatchColdShellRoute);
       return <Route<dynamic>>[
         MaterialPageRoute(
-          builder: (_) =>
-              AppInitializer(preferredShellRoute: uri.path, initialUri: uri),
+          builder: (_) => AppInitializer(
+              preferredShellRoute: ShellRoutes.shellRouteOf(uri),
+              initialUri: uri),
           settings: RouteSettings(name: normalized),
         ),
       ];
@@ -1479,9 +1558,6 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       _buildAppRoute(
           RouteSettings(
             name: normalized,
-            arguments: kIsWeb && _webInitialRoute.desktopShell
-                ? {'restoreDesktopShell': true}
-                : null,
           ),
           resolved: destination),
     ];
@@ -1506,6 +1582,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
   }
 
   Future<void>? _entryAttributionBootstrap;
+  Uri? _bareInitialEntryUri;
 
   void _startEntryAttributionBootstrap() {
     // A bare launch still represents an app entry. The post-frame fallback in
@@ -1527,17 +1604,20 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
   /// `/register` resolves straight to its screen and never builds
   /// `AppInitializer` at all — so its attribution was previously never written
   /// to storage and was lost on the first reload. `snapshotLaunchUrl` has
-  /// already frozen the launch URL in `main()`, so the values are the landing
-  /// ones no matter how much navigation has happened by now.
+  /// already frozen the launch URL (or the native initial route after link
+  /// resolution), so the values are the landing ones after later navigation.
   Future<void> _bootstrapEntryAttribution() async {
-    await _refreshEntryAttribution();
-    unawaited(TelemetryService().trackAppEntry());
+    await GuestSessionService.runEntryBootstrap(
+      refresh: _refreshEntryAttribution,
+      countEntry: () => TelemetryService().trackAppEntry(),
+    );
   }
 
   Future<void> _refreshEntryAttribution() async {
-    await GuestSessionService.waitForPlatformInitialLinkResolution();
     try {
-      await GuestSessionService.captureFromLaunchUrl();
+      await GuestSessionService.captureLaunchAttribution(
+        bareEntryUri: _bareInitialEntryUri,
+      );
     } catch (_) {
       // Attribution must never block startup.
     }
@@ -1564,7 +1644,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
 
   /// The shell was pushed a moment ago and has not built yet: on a desktop
   /// width, wait for it so the destination opens inside the shell.
-  void _dispatchColdNotificationRoute(ResolvedDestination destination) {
+  void _dispatchColdShellRoute(ResolvedDestination destination) {
     DesktopShellRegistry.instance.runWhenRegistered(
       () => _dispatchNotificationRoute(destination),
       expectsShell: () {
@@ -1628,6 +1708,11 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       sourceScreen: 'notification_direct_message',
     );
     if (!allowed || !context.mounted || !navigator.mounted) return;
+    final shellContext = DesktopShellRegistry.instance.context;
+    if (shellContext != null) {
+      await ActivityNavigation.openDestination(shellContext, destination);
+      return;
+    }
     await navigator.push(_buildAppRoute(
         RouteSettings(name: '/messages', arguments: arguments),
         resolved: destination));
@@ -1675,6 +1760,8 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       // Refresh core surfaces after returning to foreground (no manual reload needed).
       refreshProvider.triggerForegroundRefresh();
       unawaited(presenceProvider.onAppResumed());
+      unawaited(Provider.of<AccountSecurityProvider?>(ctx, listen: false)
+          ?.refreshOnResume());
       unawaited(() async {
         try {
           await BackendApiService().restoreExistingSession(allowRefresh: false);
@@ -1694,6 +1781,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
           appRouteObserver,
           _urlCoherenceObserver,
           _documentTitleObserver,
+          _dialogCover,
         ];
         Widget buildApp(BuildContext context, Widget? child) {
           // Report the resolved UI locale so the funnel can compare the
@@ -1714,12 +1802,18 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
                 // The optional analytics choice, asked once on every route and
                 // platform until it is recorded; below the security gate.
                 child: AnalyticsConsentHost(
+                  cover: _dialogCover.covered,
+                  entryPage: _dialogCover.entryPage,
                   // Mounted above the navigator so a restored pending action
                   // can be confirmed on whichever entity the visitor was
                   // returned to, on mobile and desktop alike.
                   child: PendingActionContinuationHost(
                     navigatorKey: appNavigatorKey,
-                    child: child ?? const SizedBox.shrink(),
+                    child: InterruptedIntroductionHost(
+                      navigatorKey: appNavigatorKey,
+                      routeObserver: _dialogCover,
+                      child: child ?? const SizedBox.shrink(),
+                    ),
                   ),
                 ),
               ),

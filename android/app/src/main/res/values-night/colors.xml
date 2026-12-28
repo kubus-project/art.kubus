@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn by scripts/brand/draw_start_art.py; change it there. -->
+<resources>
+    <color name="kubus_ground">#11181b</color>
+    <color name="kubus_mark_ink">#eaece7</color>
+    <color name="kubus_mark_art">#ff6b6b</color>
+    <color name="kubus_mark_kubus">#4ecdc4</color>
+</resources>

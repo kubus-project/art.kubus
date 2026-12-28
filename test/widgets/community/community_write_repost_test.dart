@@ -1,0 +1,171 @@
+import 'dart:async';
+
+import 'package:art_kubus/community/community_interactions.dart';
+import 'package:art_kubus/community/community_post_text_limits.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/community_interactions_provider.dart';
+import 'package:art_kubus/widgets/community/community_repost_flow.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+
+CommunityPost _post() => CommunityPost(
+      id: 'original-post',
+      authorName: 'Ada Kralj',
+      content: 'A work worth a closer look.',
+      timestamp: DateTime.utc(2026, 12, 20),
+    );
+
+CommunityPost _repost(CommunityPost original) => CommunityPost(
+      id: 'created-repost',
+      authorIdentityData: original.authorIdentityData,
+      content: '',
+      timestamp: DateTime.utc(2026, 12, 26),
+      postType: 'repost',
+      originalPostId: original.id,
+      originalPost: original,
+    );
+
+class _ScriptedInteractions extends CommunityInteractionsProvider {
+  int sends = 0;
+  Future<CommunityPost> Function(CommunityPost original, String? content)? run;
+
+  @override
+  Future<CommunityPost> createRepost({
+    required CommunityPost originalPost,
+    String? content,
+  }) {
+    sends++;
+    return run!(originalPost, content);
+  }
+}
+
+Future<void> _open(
+  WidgetTester tester,
+  _ScriptedInteractions interactions, {
+  void Function(CommunityPost repost, String? content)? onSent,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: ChangeNotifierProvider<CommunityInteractionsProvider>.value(
+        value: interactions,
+        child: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showCommunityWriteRepost(
+                context,
+                post: _post(),
+                onSent: onSent ?? (_, __) {},
+              ),
+              child: const Text('Write repost'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Write repost'));
+  await tester.pumpAndSettle();
+}
+
+Finder _repostField() => find.byType(TextFormField).last;
+
+/// The title of the form says the same word.
+Finder _repostButton() =>
+    find.byKey(const ValueKey<String>('community_composer_submit'));
+
+void main() {
+  testWidgets('a failed send keeps the text and offers an inline retry',
+      (tester) async {
+    final interactions = _ScriptedInteractions();
+    interactions.run = (post, content) async {
+      if (interactions.sends == 1) throw StateError('send failed');
+      return _repost(post);
+    };
+    await _open(tester, interactions);
+
+    final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
+    await tester.enterText(_repostField(), 'Keep these words.');
+    await tester.pump();
+    await tester.tap(_repostButton());
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.communityComposerSendFailedInline), findsOneWidget);
+    expect(tester.widget<TextFormField>(_repostField()).controller!.text,
+        'Keep these words.');
+    expect(find.text(l10n.commonRetry), findsOneWidget);
+
+    await tester.tap(find.text(l10n.commonRetry));
+    await tester.pumpAndSettle();
+    expect(interactions.sends, 2);
+  });
+
+  testWidgets('Back with words asks before closing the repost form',
+      (tester) async {
+    final interactions = _ScriptedInteractions()
+      ..run = (post, _) async => _repost(post);
+    await _open(tester, interactions);
+    final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
+    await tester.enterText(_repostField(), 'Keep these words.');
+    await tester.pump();
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.communityComposerDiscardDraft), findsOneWidget);
+    expect(tester.widget<TextFormField>(_repostField()).controller!.text,
+        'Keep these words.');
+  });
+
+  testWidgets('words over the limit are not sent and stay', (tester) async {
+    final interactions = _ScriptedInteractions();
+    interactions.run = (post, _) async => _repost(post);
+    await _open(tester, interactions);
+    final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
+    final long = 'a' * (kCommunityPostMaxCharacters + 1);
+    final sentence = l10n
+        .communityComposerCharacterLimitExceeded(kCommunityPostMaxCharacters);
+
+    await tester.enterText(_repostField(), long);
+    await tester.pump();
+    await tester.ensureVisible(_repostButton());
+    await tester.tap(_repostButton());
+    await tester.pumpAndSettle();
+
+    expect(interactions.sends, 0);
+    expect(find.text(sentence), findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsNothing);
+    expect(tester.widget<TextFormField>(_repostField()).controller!.text, long);
+
+    await tester.enterText(_repostField(), 'Shorter.');
+    await tester.pump();
+    expect(find.text(sentence), findsNothing);
+    await tester.ensureVisible(_repostButton());
+    await tester.tap(_repostButton());
+    await tester.pumpAndSettle();
+    expect(interactions.sends, 1);
+  });
+
+  testWidgets('a second tap while sending creates only one repost',
+      (tester) async {
+    final interactions = _ScriptedInteractions();
+    final pending = Completer<CommunityPost>();
+    interactions.run = (_, __) => pending.future;
+    await _open(tester, interactions);
+
+    await tester.tap(_repostButton());
+    await tester.pump();
+    await tester.tap(
+      _repostButton(),
+      warnIfMissed: false,
+    );
+    expect(interactions.sends, 1);
+
+    pending.complete(_repost(_post()));
+    await tester.pumpAndSettle();
+    expect(interactions.sends, 1);
+  });
+}

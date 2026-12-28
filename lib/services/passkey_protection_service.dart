@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../config/config.dart';
 import '../providers/wallet_provider.dart';
+import 'auth/two_factor_required.dart';
 import 'backend_api_service.dart';
 import 'passkey_error_mapper.dart';
 import 'wallet_backup_passkey_service.dart';
@@ -118,8 +119,25 @@ class PasskeyProtectionService {
 
   Future<AccountPasskeyStatus> getAccountStatus(BackendApiService api) async {
     final data = await api.getAccountPasskeyStatus();
+    final rawPasskeys = data['passkeys'];
+    if (rawPasskeys is! List) {
+      throw const FormatException('Account passkey status is incomplete.');
+    }
+    for (final raw in rawPasskeys) {
+      if (raw is! Map || (raw['id'] ?? '').toString().trim().isEmpty) {
+        throw const FormatException('Account passkey status is incomplete.');
+      }
+    }
     return AccountPasskeyStatus.fromJson(data);
   }
+
+  @protected
+  Future<bool> supported() async =>
+      kIsWeb && await isWalletBackupPasskeySupported();
+
+  @protected
+  Future<Map<String, dynamic>> create(Map<String, dynamic> options) =>
+      createWalletBackupPasskeyCredential(options);
 
   /// Registers an account sign-in passkey for the authenticated user.
   ///
@@ -130,37 +148,38 @@ class PasskeyProtectionService {
     String? deviceLabel,
     String purpose = 'account_sign_in',
   }) async {
-    if (!kIsWeb) {
-      throw const PasskeyAppException(
-        PasskeyErrorCode.unavailable,
-        'Passkeys are only available in the web app.',
-      );
-    }
-    final supported = await isWalletBackupPasskeySupported();
-    if (!supported) {
+    final attempt = AuthAttempt.active ?? AuthAttempt();
+    attempt.check();
+    final available = await supported();
+    attempt.check();
+    if (!available) {
       throw const PasskeyAppException(
         PasskeyErrorCode.unavailable,
         'Passkeys are not available in this browser.',
       );
     }
     try {
-      final options = await api.getAccountPasskeyRegisterOptions(
-        deviceLabel: deviceLabel,
-        purpose: purpose,
-      );
-      final credential = await createWalletBackupPasskeyCredential(options);
+      final options = await attempt.run(() =>
+          api.getAccountPasskeyRegisterOptions(
+              deviceLabel: deviceLabel, purpose: purpose));
+      attempt.check();
+      final credential = await create(options);
+      attempt.check();
       final prfSupported = prfOutputFromResponse(credential) != null;
-      final verify = await api.verifyAccountPasskeyRegister(
-        responsePayload: withoutPrfOutput(credential),
-        deviceLabel: deviceLabel,
-        purpose: purpose,
-        prfSupported: prfSupported,
-      );
+      final verify = await attempt.run(() => api.verifyAccountPasskeyRegister(
+            responsePayload: withoutPrfOutput(credential),
+            deviceLabel: deviceLabel,
+            purpose: purpose,
+            prfSupported: prfSupported,
+          ));
+      attempt.check();
       final passkeyPayload = verify['passkey'] is Map
           ? Map<String, dynamic>.from(verify['passkey'] as Map)
           : verify;
       return AccountPasskey.fromJson(passkeyPayload);
     } catch (error) {
+      // The caller asks for a new sign-in and tries again.
+      if (isRecentSignInRequired(error)) rethrow;
       throw mapBackendPasskeyException(error);
     }
   }

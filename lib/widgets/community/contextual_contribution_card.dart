@@ -16,10 +16,10 @@ import '../../utils/creator_shell_navigation.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
-import '../common/kubus_action_tile.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_flat_tap.dart';
 import '../inline_loading.dart';
+import '../common/kubus_stock_icon.dart';
 
 enum ContributionCardAction { join, document, artwork, exhibition, application }
 
@@ -53,7 +53,10 @@ ContributionCardAction? resolveContributionCardAction({
   }
   // A persona is a preference, never publishing authority. Documenting street
   // art is the one action here that still needs a linked wallet.
-  if (persona == UserPersona.lover && streetArtEnabled && hasWallet) {
+  if (persona == UserPersona.lover &&
+      streetArtEnabled &&
+      hasWallet &&
+      AppConfig.markerWritesEnabled) {
     return ContributionCardAction.document;
   }
   return null;
@@ -208,7 +211,11 @@ class _ContextualContributionCardState
     final roles = KubusColorRoles.of(context);
     final desktopType = widget.desktopFeed ? KubusFamilyType.of(context) : null;
     return Padding(
-      padding: const EdgeInsets.only(bottom: KubusSpacing.md),
+      padding: EdgeInsets.only(
+        bottom: widget.flat && !widget.desktopFeed
+            ? KubusSpace.s21
+            : KubusSpacing.md,
+      ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         // The flat entry is the Feed's first row, so it reads at the Feed's
         // sizes (contract 4.2: no text below 15 px) in the colour roles.
@@ -243,21 +250,13 @@ class _ContextualContributionCardState
           ),
         ),
         SizedBox(height: widget.desktopFeed ? KubusSpace.s8 : KubusSpacing.sm),
-        if (widget.flat)
-          _FlatContributionLink(
-            desktop: widget.desktopFeed,
-            label: _label(l10n, action),
-            loading: _busy,
-            onTap: _activate,
-          )
-        else
-          KubusActionTile(
-              title: _label(l10n, action),
-              icon: Icons.add,
-              accent: roles.active,
-              layout: KubusActionTileLayout.compact,
-              loading: _busy,
-              onTap: _activate),
+        // One link everywhere: the desktop feed had a tinted icon tile.
+        _FlatContributionLink(
+          desktop: widget.desktopFeed,
+          label: _label(l10n, action),
+          loading: _busy,
+          onTap: _activate,
+        ),
       ]),
     );
   }
@@ -297,7 +296,7 @@ class _FlatContributionLink extends StatelessWidget {
                 color: roles.active,
               )
             else if (!desktop)
-              Icon(Icons.add, size: 20, color: roles.active),
+              KubusStockIcon(Icons.add, size: 20, color: roles.active),
             if (!desktop || loading) const SizedBox(width: KubusSpacing.sm),
             Flexible(
               // "Join art.kubus": kubus bold italic, "art." regular, as

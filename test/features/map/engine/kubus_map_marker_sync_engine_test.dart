@@ -6,14 +6,19 @@ import 'package:art_kubus/features/map/controller/kubus_map_controller.dart';
 import 'package:art_kubus/features/map/engine/kubus_map_marker_sync_engine.dart';
 import 'package:art_kubus/features/map/engine/kubus_marker_cover_loader.dart';
 import 'package:art_kubus/features/map/map_layers_manager.dart';
+import 'package:art_kubus/features/map/shared/gang_presence.dart';
 import 'package:art_kubus/features/map/nearby/public_programme_flags.dart';
+import 'package:art_kubus/features/map/shared/map_marker_lod.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/map_marker_overview.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
+import 'package:art_kubus/services/settings_service.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/map_marker_icon_ids.dart';
 import 'package:art_kubus/widgets/map/marker_model.dart';
+import 'package:art_kubus/widgets/art_marker_cube.dart';
+import 'package:art_kubus/widgets/map_marker_style_config.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -39,16 +44,21 @@ ArtMarker _marker({
   Map<String, dynamic>? metadata,
   String id = 'marker-1',
   String? category,
+  ArtMarkerType type = ArtMarkerType.artwork,
+  LatLng position = const LatLng(46.056946, 14.505751),
+  bool flagged = false,
 }) =>
     ArtMarker(
       id: id,
       name: id,
       description: 'Test marker',
-      position: const LatLng(46.056946, 14.505751),
-      type: ArtMarkerType.artwork,
+      position: position,
+      type: type,
       category: category ?? '',
       artworkId: 'artwork-$id',
       metadata: metadata,
+      programmeFlags:
+          flagged ? const ProgrammeFlags(events: 1) : ProgrammeFlags.none,
       createdAt: DateTime.utc(2026, 10, 13),
       createdBy: 'wallet-1',
     );
@@ -57,8 +67,18 @@ List<KubusRenderedMarker> _rendered({
   Map<String, dynamic>? metadata,
   String id = 'marker-1',
   String? category,
+  ArtMarkerType type = ArtMarkerType.artwork,
+  LatLng position = const LatLng(46.056946, 14.505751),
+  bool flagged = false,
 }) {
-  final marker = _marker(metadata: metadata, id: id, category: category);
+  final marker = _marker(
+    metadata: metadata,
+    id: id,
+    category: category,
+    type: type,
+    position: position,
+    flagged: flagged,
+  );
   return <KubusRenderedMarker>[
     KubusRenderedMarker(
       marker: marker,
@@ -70,6 +90,28 @@ List<KubusRenderedMarker> _rendered({
       isSpiderfied: false,
     ),
   ];
+}
+
+Set<String> _streetImageIds(ArtMarker marker) {
+  final typeName = MarkerModel.forMarker(marker).key;
+  return <String>{
+    MapMarkerIconIds.markerBase(
+      typeName: typeName,
+      tierName: marker.signalTier.name,
+      isDark: false,
+      promoted: marker.isPromoted,
+      flagKey: marker.programmeFlags.key,
+      streetSize: true,
+    ),
+    MapMarkerIconIds.markerSelected(
+      typeName: typeName,
+      tierName: marker.signalTier.name,
+      isDark: false,
+      promoted: marker.isPromoted,
+      flagKey: marker.programmeFlags.key,
+      streetSize: true,
+    ),
+  };
 }
 
 class _FakeMapController implements ml.MapLibreMapController {
@@ -99,6 +141,19 @@ class _FakeMapController implements ml.MapLibreMapController {
 class _FakeLayersManager implements MapLayersManager {
   final List<Map<String, dynamic>> markerCollections = <Map<String, dynamic>>[];
 
+  final List<Map<String, dynamic>> gangCollections = <Map<String, dynamic>>[];
+
+  @override
+  Future<bool> syncGangPresence({
+    required int styleEpoch,
+    required Map<String, dynamic> featureCollection,
+    required Map<String, Uint8List> images,
+    required ml.SymbolLayerProperties properties,
+  }) async {
+    gangCollections.add(featureCollection);
+    return true;
+  }
+
   @override
   Future<bool> upsertMarkerData(Map<String, dynamic> collection) async {
     markerCollections.add(collection);
@@ -120,13 +175,27 @@ class _FakeMapState implements KubusMapController {
   final _FakeLayersManager manager;
   final List<KubusRenderedMarker> rendered;
   MapMarkerOverview? overview;
+  Set<String>? measuredViewportMarkerIds;
+  Map<String, List<String>> renderedCrowdStackMemberIds =
+      <String, List<String>>{};
   int epoch = 7;
   bool moving = false;
 
   @override
   KubusMapControllerIds get ids => _controllerIds;
   @override
+  KubusMapCameraState get camera => const KubusMapCameraState(
+        center: LatLng(46.056946, 14.505751),
+        zoom: 13,
+        bearing: 0,
+        pitch: 0,
+      );
+  @override
+  KubusMapTapConfig get tapConfig => const KubusMapTapConfig();
+  @override
   MapLayersManager? get layersManager => manager;
+  @override
+  double Function()? get viewPixelRatio => null;
   @override
   int get styleEpoch => epoch;
   @override
@@ -139,6 +208,16 @@ class _FakeMapState implements KubusMapController {
   @override
   Set<String> get visibleMarkerIds =>
       rendered.map((item) => item.marker.id).toSet();
+  @override
+  Set<String>? get streetImageVisibleMarkerIds => measuredViewportMarkerIds;
+  @override
+  void setRenderedCrowdStackMemberIds(Map<String, List<String>> memberIds) {
+    renderedCrowdStackMemberIds = <String, List<String>>{
+      for (final entry in memberIds.entries)
+        entry.key: List<String>.of(entry.value),
+    };
+  }
+
   @override
   List<KubusRenderedMarker> buildRenderedMarkers() => rendered;
   @override
@@ -168,6 +247,8 @@ class _FakeHost implements KubusMapMarkerSyncHost {
   double zoom = 13;
 
   @override
+  MapLayersManager? get layersManager => mapState.manager;
+  @override
   ml.MapLibreMapController? get mapController => _mapController;
   @override
   bool get styleInitialized => mounted;
@@ -184,7 +265,10 @@ class _FakeHost implements KubusMapMarkerSyncHost {
   @override
   double get syncZoom => zoom;
   @override
-  double get clusterTopologyZoom => zoom;
+  double get clusterTopologyZoom => groupingZoom ?? zoom;
+
+  /// The grouping zoom while it lags the camera.
+  double? groupingZoom;
   @override
   MapMarkerOverview? get markerOverview => overview;
   @override
@@ -229,7 +313,10 @@ class _BlockingFeatureEngine extends KubusMapMarkerSyncEngine {
     required KubusColorRoles roles,
     required bool isDark,
     required bool useClustering,
+    bool useCrowding = false,
     required double zoom,
+    double? drawnZoom,
+    Set<String> streetImageMarkerIds = const <String>{},
     Set<String> pinnedMarkerIds = const <String>{},
     ml.MapLibreMapController? controller,
     bool Function()? shouldAbort,
@@ -243,6 +330,7 @@ class _BlockingFeatureEngine extends KubusMapMarkerSyncEngine {
     required ColorScheme scheme,
     required KubusColorRoles roles,
     required bool isDark,
+    required double zoom,
     KubusMarkerCoverIcons? cover,
     ml.MapLibreMapController? controller,
     bool Function()? shouldAbort,
@@ -332,6 +420,167 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
+      'the gang is reported only on the venue it is drawn on, and not at all '
+      'when switched off', (tester) async {
+    addTearDown(() => SettingsService.showAnimals.value = true);
+    final today = DateTime.now();
+    // A venue whose share of today is Billy alone.
+    final venueId = <String>[for (var i = 0; i < 400; i++) 'venue-$i']
+        .firstWhere((id) => gangShareSlotForVenue(id, today) < 7);
+    final manager = _FakeLayersManager();
+    final state = _FakeMapState(
+      registeredMapImages: <String>{},
+      manager: manager,
+    );
+    state.rendered
+      ..clear()
+      ..addAll(_rendered(
+        id: 'venue-marker',
+        type: ArtMarkerType.institution,
+        metadata: <String, dynamic>{
+          'subjectId': venueId,
+          'subjectType': 'institution',
+          'subjectCategory': 'museum',
+        },
+      ));
+    final host = _FakeHost(
+      mapController: _FakeMapController(),
+      mapState: state,
+    )..zoom = 18;
+    final theme = ThemeProvider();
+    addTearDown(theme.dispose);
+    await tester.pumpWidget(_testApp(theme, (value) => host.context = value));
+    // Built inside runAsync: the engine's completers belong to the real zone,
+    // where the image decoding of the animal runs.
+    late final _BlockingFeatureEngine engine;
+    await tester.runAsync(() async {
+      engine = _BlockingFeatureEngine(host)..releaseFeature.complete();
+      await engine.syncMarkers(themeProvider: theme);
+    });
+    addTearDown(engine.dispose);
+    final shown = engine.gangPresence.value;
+    expect(shown?.markerId, 'venue-marker');
+    expect(shown?.venueId, venueId);
+    expect(shown?.animals, const <GangAnimal>[GangAnimal.billy]);
+    expect(manager.gangCollections.last['features'], hasLength(1));
+
+    SettingsService.showAnimals.value = false;
+    await tester.runAsync(() => engine.syncMarkers(themeProvider: theme));
+    expect(engine.gangPresence.value, isNull);
+    expect(manager.gangCollections.last['features'], isEmpty);
+  });
+
+  testWidgets(
+      'street image slots wait for measured viewport and include selection',
+      (tester) async {
+    final visible = _rendered(
+      id: 'mural-a',
+      position: const LatLng(46.056946, 14.505751),
+    ).single;
+    final nearby = _rendered(
+      id: 'mural-b',
+      position: const LatLng(46.057000, 14.505751),
+    ).single;
+    final selected = _rendered(
+      id: 'building',
+      type: ArtMarkerType.institution,
+      position: const LatLng(46.057100, 14.505751),
+      flagged: true,
+    ).single;
+    final offscreen = _rendered(
+      id: 'offscreen',
+      type: ArtMarkerType.event,
+      position: const LatLng(46.060000, 14.505751),
+    ).single;
+    final registeredImages = <String>{};
+    final state = _FakeMapState(
+      registeredMapImages: registeredImages,
+      manager: _FakeLayersManager(),
+    );
+    state.rendered
+      ..clear()
+      ..addAll(<KubusRenderedMarker>[visible, nearby, selected, offscreen]);
+    final host = _FakeHost(mapController: _FakeMapController(), mapState: state)
+      ..zoom = 18;
+    final theme = ThemeProvider();
+    await tester
+        .pumpWidget(_testApp(theme, (context) => host.context = context));
+    final engine = KubusMapMarkerSyncEngine(host);
+    addTearDown(engine.dispose);
+
+    await tester.runAsync(() => engine.syncMarkers(themeProvider: theme));
+    expect(registeredImages.where((id) => id.contains('_street')), isEmpty,
+        reason: 'initial animation visibility is not a measured viewport');
+
+    state
+      ..measuredViewportMarkerIds = <String>{'mural-a'}
+      ..selected = 'building';
+    // Zooming out, grouping still holds 17 while the small pictures are back.
+    host
+      ..zoom = 16.9
+      ..groupingZoom = 17;
+    await tester.runAsync(() => engine.syncMarkers(themeProvider: theme));
+    expect(engine.streetImagesRegistered, 0,
+        reason: 'no large drawing is registered while small ones are shown');
+    host
+      ..zoom = 18
+      ..groupingZoom = null;
+    await tester.runAsync(() => engine.syncMarkers(themeProvider: theme));
+
+    expect(
+      registeredImages.where((id) => id.contains('_street')).toSet(),
+      <String>{
+        ..._streetImageIds(visible.marker),
+        ..._streetImageIds(selected.marker),
+      },
+      reason: 'only visible and selected model pairs take street-image slots',
+    );
+    expect(
+      state.renderedCrowdStackMemberIds,
+      <String, List<String>>{
+        'cluster:crowd:mural-a|mural-b': <String>['mural-a', 'mural-b'],
+      },
+      reason:
+          'the tap controller receives the current crowd stack by feature id',
+    );
+
+    int pairPixelBytes(ArtMarker marker) =>
+        ArtMarkerCubeIconRenderer.modelPngPixelBytes(
+          modelKey: MarkerModel.forMarker(marker).image(
+            selected: false,
+            zoom: MapMarkerStyleConfig.streetImageMinZoom,
+          ),
+          marker: marker,
+          pixelRatio: 1,
+        ) +
+        ArtMarkerCubeIconRenderer.modelPngPixelBytes(
+          modelKey: MarkerModel.forMarker(marker).image(
+            selected: true,
+            zoom: MapMarkerStyleConfig.streetImageMinZoom,
+          ),
+          marker: marker,
+          pixelRatio: 1,
+        );
+    final registeredPixelBytes =
+        pairPixelBytes(visible.marker) + pairPixelBytes(selected.marker);
+    expect(engine.streetImagesRegistered, 4);
+    expect(engine.streetImagePixelBytesRegistered, registeredPixelBytes);
+    expect(
+      engine.registeredImagePixelBytes,
+      lessThanOrEqualTo(KubusMarkerLod.maxRegisteredStreetAndCoverPixelBytes),
+    );
+
+    state.epoch += 1;
+    registeredImages.clear();
+    await tester.runAsync(() => engine.syncMarkers(themeProvider: theme));
+    expect(
+      engine.streetImagePixelBytesRegistered,
+      registeredPixelBytes,
+      reason: 'a style reload starts the append-only budget at zero again',
+    );
+  });
+
+  testWidgets(
       'continuous zoom warms covers before display without registering them',
       (tester) async {
     final images = <String>{};
@@ -400,6 +649,7 @@ void main() {
           scheme: Theme.of(host.hostContext).colorScheme,
           roles: KubusColorRoles.of(host.hostContext),
           isDark: false,
+          zoom: 16,
           cover: covered
               ? const KubusMarkerCoverIcons(
                   base: 'cover', selected: 'cover-selected')
@@ -636,6 +886,9 @@ void main() {
     expect(coverId, startsWith('mc_'));
     expect(images, isEmpty);
     expect(engine.coverImagesRegistered, 0);
+    expect(engine.coverImagePixelBytesRegistered, 0);
+    expect(engine.streetImagePixelBytesRegistered, 0);
+    expect(engine.registeredImagePixelBytes, 0);
     engine.dispose();
   });
 

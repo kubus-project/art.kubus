@@ -1,14 +1,17 @@
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/promotion.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
 import 'package:art_kubus/providers/promotion_provider.dart';
 import 'package:art_kubus/l10n/app_localizations_en.dart';
+import 'package:art_kubus/l10n/app_localizations_sl.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/home_following_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_home_screen.dart';
 import 'package:art_kubus/screens/home_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/home/desktop_home_opening.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
 import 'package:art_kubus/widgets/home/home_flow.dart';
 import 'package:art_kubus/widgets/home/home_stories.dart';
@@ -22,6 +25,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import '../../support/forced_sign_out_fixture.dart';
+import '../../support/account_session_fixture.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/product_v5_qa_fixtures.dart';
 import 'identity_test_wallets.dart';
@@ -65,6 +69,13 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final l10n = AppLocalizationsEn();
 
+  test('guest search copy says no account and no count in both locales', () {
+    expect(AppLocalizationsEn().homeGuestNotCounted,
+        'Without an account there is nothing to count here yet.');
+    expect(AppLocalizationsSl().homeGuestNotCounted,
+        'Brez računa tu še ni česa šteti.');
+  });
+
   // The chip prints a shortened copy of the address, so the copy button is the
   // stable marker for "the wallet address is shown as identity".
   final copyChip = find.byType(HomeWallet);
@@ -74,26 +85,33 @@ void main() {
     required bool desktop,
     required bool signedIn,
     bool institution = false,
+    bool walletless = false,
     RecordingStatsProvider? stats,
     HomeFollowingProvider? followingProvider,
+    double desktopWidth = 1440,
   }) async {
     // pumpProductSurface collects render errors through FlutterError.onError; a
     // failing expect while it is installed hangs the test, so it is handed
     // back before the caller expects anything.
     final prior = FlutterError.onError;
     addTearDown(() => FlutterError.onError = prior);
-    final size = desktop ? const Size(1440, 4000) : const Size(390, 2400);
+    final size = desktop ? Size(desktopWidth, 4000) : const Size(390, 2400);
     final child =
         desktop ? qaShellHost(const DesktopHomeScreen()) : const HomeScreen();
     if (signedIn) {
+      final owner = qaOwner(isArtist: !institution, isInstitution: institution);
+      // The fixture's account id is its wallet; without one it needs its own.
+      const accountId = '11111111-1111-4111-8111-111111111111';
+      final profile = walletless
+          ? owner.copyWith(id: accountId, userId: accountId, walletAddress: '')
+          : owner;
       await pumpProductSurface(
         tester,
         child: child,
         size: size,
-        signedInProfile:
-            qaOwner(isArtist: !institution, isInstitution: institution),
+        signedInProfile: profile,
         extraProviders: [
-          ...heldWalletProviders(qaOwner().walletAddress),
+          ...heldWalletProviders(profile.walletAddress),
           if (stats != null)
             ChangeNotifierProvider<StatsProvider>.value(value: stats),
           if (followingProvider != null)
@@ -144,13 +162,14 @@ void main() {
     p.error = 'test unavailable';
     p.update();
     await tester.pump();
-    expect(status().text, l10n.homeRailsUnavailableDescription);
+    // R61.7: the common failure line.
+    expect(status().text, l10n.commonDidNotLoad);
     status().retry!();
     expect(p.loads, 1);
     p.error = null;
     p.update();
     await tester.pump();
-    expect(status().text, l10n.homeRailsWarmingDescription);
+    expect(find.byKey(const ValueKey('status')), findsNothing);
     p.homeRails = [
       for (final kind in PromotionEntityType.values)
         HomeRail(entityType: kind, rail: kind.name, label: kind.name, items: [
@@ -217,6 +236,21 @@ void main() {
       });
     }
   }
+  for (final (width, opening) in const [(960.0, false), (1440.0, true)]) {
+    testWidgets('desktop Home at $width keeps each way in exactly once',
+        (tester) async {
+      await pumpHome(tester,
+          desktop: true, signedIn: true, desktopWidth: width);
+      expect(find.byType(DesktopHomeOpening),
+          opening ? findsOneWidget : findsNothing);
+      expect(
+          tester
+              .widget<HomeProgrammeChapter>(find.byType(HomeProgrammeChapter))
+              .stair,
+          opening ? isEmpty : isNotEmpty,
+          reason: 'Studio and Node stand in the opening or in the programme');
+    });
+  }
   for (final desktop in const [false, true]) {
     final name = desktop ? 'desktop home' : 'mobile home';
     final leak = desktop ? 'L7/L8/L10/L11b' : 'L5/L6/L9/L11a';
@@ -231,9 +265,23 @@ void main() {
             signedIn: true,
             stats: stats,
             followingProvider: following);
-        expect(find.byWidgetPredicate((w) => w is HomeHeader && w.role != null),
-            findsWidgets,
-            reason: 'artist badge');
+        if (desktop) {
+          expect(find.byKey(const Key('desktop-home-greeting-fact')),
+              findsOneWidget,
+              reason: 'the desktop greeting keeps the artist fact');
+          expect(
+              tester
+                  .widget<HomeProgrammeChapter>(
+                      find.byType(HomeProgrammeChapter))
+                  .stair,
+              isEmpty,
+              reason: 'the opening already carries Studio and Node');
+        } else {
+          expect(
+              find.byWidgetPredicate((w) => w is HomeHeader && w.role != null),
+              findsWidgets,
+              reason: 'artist badge');
+        }
         expect(copyChip, AppConfig.enableWeb3 ? findsWidgets : findsNothing,
             reason: 'wallet chip');
         expect(find.text(l10n.homeNoStatsAvailableDescription), findsNothing);
@@ -314,10 +362,62 @@ void main() {
         final stats = RecordingStatsProvider();
         await pumpHome(tester, desktop: desktop, signedIn: false, stats: stats);
         expect(stats.requestedEntityIds, isNot(contains(forcedSignOutWallet)));
-        if (!desktop) {
-          expect(
-              find.text(l10n.homeNoStatsAvailableDescription), findsOneWidget);
+        // A guest has no account-specific statistics to display.
+        expect(find.text(l10n.homeNothingCounted), findsNothing);
+      });
+
+      testWidgets('a guest\'s You claims no count and has no tabs',
+          (tester) async {
+        await pumpHome(tester, desktop: desktop, signedIn: false);
+        expect(
+            find.text('Without an account there is nothing to count here yet.'),
+            findsOneWidget);
+        expect(find.byType(HomeTabs), findsNothing);
+        expect(find.byType(HomeFeed, skipOffstage: false), findsOneWidget);
+        expect(find.text(l10n.homeNothingCounted), findsNothing);
+        // Follow above has the one Sign in button of the page.
+        expect(find.text(l10n.commonSignIn), findsOneWidget);
+      });
+
+      testWidgets('a signed-in walletless account gets account-specific copy',
+          (tester) async {
+        await pumpHome(
+          tester,
+          desktop: desktop,
+          signedIn: true,
+          walletless: true,
+        );
+        expect(find.text(l10n.homeGuestNotCounted), findsNothing);
+        expect(find.text(l10n.homeNumbersNotCounted), findsOneWidget);
+      });
+
+      testWidgets('with Search open, Home under it is out of reach',
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        await pumpHome(tester, desktop: desktop, signedIn: false);
+        List<FocusNode> reachable() => [
+              for (final node in FocusManager.instance.rootScope.descendants)
+                if (node.canRequestFocus &&
+                    !node.skipTraversal &&
+                    node.context?.findAncestorWidgetOfExactType<HomeFlow>() !=
+                        null)
+                  node,
+            ];
+        SemanticsFinder spoken() => find.semantics
+            .byLabel(RegExp(RegExp.escape(l10n.homeBoardArrange)));
+        expect(reachable(), isNotEmpty);
+        expect(spoken(), findsOne);
+        if (desktop) {
+          await tester.tap(find.byKey(const Key('desktop-home-search-field')));
+        } else {
+          tester.widget<HomeHeader>(find.byType(HomeHeader)).search();
         }
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.byType(HomeSearch), findsOneWidget);
+        expect(reachable(), isEmpty);
+        expect(spoken(), findsNothing);
+        semantics.dispose();
       });
 
       testWidgets('after a forced sign-out keeps the guest layout order',
@@ -326,8 +426,54 @@ void main() {
         final sections =
             tester.widget<HomeFlow>(find.byType(HomeFlow)).sections;
         expect(sections.map((e) => e.id).take(4),
-            containsAllInOrder(['programme', 'near', 'follow']));
+            containsAllInOrder(['near', 'programme', 'follow']));
       });
     });
   }
+
+  testWidgets('desktop greeting clears the previous name during account switch',
+      (tester) async {
+    const firstId = '11111111-1111-4111-8111-111111111111';
+    const secondId = '22222222-2222-4222-8222-222222222222';
+    final profile = ProfileProvider();
+    addTearDown(profile.dispose);
+    AccountSessionFixture.start(accountId: firstId);
+    addTearDown(AccountSessionFixture.end);
+    profile.setCurrentUser(qaOwner().copyWith(
+      id: firstId,
+      userId: firstId,
+      walletAddress: '',
+      displayName: 'First Account Name',
+    ));
+
+    final previousOnError = FlutterError.onError;
+    final errors = await pumpProductSurface(
+      tester,
+      child: qaShellHost(const DesktopHomeScreen()),
+      profileProvider: profile,
+      size: const Size(1440, 1800),
+    );
+    FlutterError.onError = previousOnError;
+
+    expect(errors, isEmpty, reason: errors.join(' | '));
+    expect(find.textContaining('First Account Name'), findsOneWidget);
+
+    AccountSessionFixture.start(accountId: secondId);
+    expect(profile.currentUser, isNull,
+        reason: 'the old profile is cleared synchronously with the session');
+    // The app announces a switch of accounts (BackendApiService does).
+    AccountIdentity.notifyListenersChanged();
+    await tester.pump();
+    expect(find.textContaining('First Account Name'), findsNothing);
+
+    profile.setCurrentUser(qaOwner().copyWith(
+      id: secondId,
+      userId: secondId,
+      walletAddress: '',
+      displayName: 'Second Account Name',
+    ));
+    await tester.pump();
+    expect(find.textContaining('Second Account Name'), findsOneWidget);
+    expect(find.textContaining('First Account Name'), findsNothing);
+  });
 }

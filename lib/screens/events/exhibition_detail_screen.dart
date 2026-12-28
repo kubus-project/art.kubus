@@ -1,9 +1,12 @@
 import 'package:art_kubus/models/gallery_presentation.dart';
+import 'package:art_kubus/providers/gallery_controller.dart';
 import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:intl/intl.dart';
 
 import 'exhibition_workspace_role.dart';
@@ -11,8 +14,6 @@ import 'exhibition_link_picker.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/unavailable_entity_scaffold.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:timezone/timezone.dart' as tz;
-import 'package:url_launcher/url_launcher.dart';
 import 'package:provider/provider.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 
@@ -26,6 +27,7 @@ import '../../providers/attestation_provider.dart';
 import '../../providers/events_provider.dart';
 import '../../providers/exhibitions_provider.dart';
 import '../../providers/profile_provider.dart';
+import '../../providers/promotion_provider.dart';
 import '../../providers/saved_items_provider.dart';
 import '../../providers/public_entity_takeover_provider.dart';
 import '../../screens/collab/invites_inbox_screen.dart';
@@ -40,21 +42,34 @@ import '../../l10n/app_localizations.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_entity_semantics.dart';
+import '../../utils/map_coordinate_rules.dart';
+import '../../utils/programme_schedule.dart';
+import '../../utils/programme_clock.dart';
+import '../../utils/poap_eligibility.dart';
+import '../../widgets/creator/creator_poap_section.dart'
+    show localizedPoapRarityLabel;
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_kind_square.dart';
 import '../../widgets/common/kubus_square_title.dart';
 import '../../utils/media_url_resolver.dart';
-import '../../widgets/common/kubus_cached_image.dart';
-import '../../widgets/common/programme_cover_fallback.dart';
-import '../../widgets/common/kubus_family_brand.dart';
+import '../../widgets/common/programme_load_failure.dart';
+import '../../widgets/common/programme_host_line.dart';
+import '../../widgets/common/programme_source_credit.dart';
+import '../../widgets/kubus_button.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/collaboration_panel.dart';
+import '../../widgets/detail/account_reload.dart';
 import '../../widgets/detail/detail_shell_components.dart';
 import '../../widgets/detail/public_venue_map_action.dart';
 import '../../widgets/detail/poap_detail_card.dart';
+import '../../widgets/detail/record_date_square.dart';
+import '../../widgets/detail/record_columns.dart';
+import '../../widgets/detail/record_opening.dart';
+import '../../widgets/detail/record_when.dart';
 import '../../utils/artwork_navigation.dart';
+import '../../utils/app_color_utils.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../../utils/map_navigation.dart';
 import '../../utils/institution_navigation.dart';
@@ -63,16 +78,22 @@ import '../../config/config.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/promotion/promotion_builder_sheet.dart';
 import '../../widgets/common/subject_options_sheet.dart';
+import '../../widgets/profile/family_page_measure.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
-import 'event_detail_screen.dart';
 import '../../services/telemetry/telemetry_service.dart';
 import '../../providers/activation_prompt_provider.dart';
+import '../../widgets/common/artwork_wall.dart';
+import '../../widgets/common/kubus_family_brand.dart';
+import '../../models/artwork.dart';
 
 class ExhibitionDetailScreen extends StatefulWidget
     with DesktopPageHead
     implements KubusIslandAware {
   @override
-  bool get desktopBackOverCover => true;
+  bool get ownsDesktopBack => true;
+
+  @override
+  KubusPlace get desktopPlace => KubusPlace.map;
 
   final String exhibitionId;
   final Exhibition? initialExhibition;
@@ -99,13 +120,17 @@ class ExhibitionDetailScreen extends StatefulWidget
   State<ExhibitionDetailScreen> createState() => _ExhibitionDetailScreenState();
 }
 
-class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
+class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
+    with AccountReload<ExhibitionDetailScreen> {
   final Map<String, Future<PublicVenueProjection?>> _venueProjectionFutures =
       {};
   String? _prefetchedAttendanceMarkerId;
   bool _isClaimingPoap = false;
   bool _scanProofExchangeAttempted = false;
   String? _claimProofToken;
+
+  /// The account the scan proof and the attendance prefetch above belong to.
+  String? _scanAccountId;
   final Set<String> _deleteDialogOpenExhibitionIds = <String>{};
   final Set<String> _deleteInFlightExhibitionIds = <String>{};
 
@@ -117,12 +142,19 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
   /// Set once the exhibition fetch has settled without an exhibition (see the
   /// matching field on the event screen).
   UnavailableEntityReason? _unavailableReason;
+  bool _programLoadFailed = false;
+  bool _poapLoadFailed = false;
 
   @override
   void initState() {
     super.initState();
+    _scanAccountId = context.read<ProfileProvider>().currentUser?.accountId;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      final promotions = context.read<PromotionProvider?>();
+      if (AppConfig.web3Enabled && promotions != null) {
+        unawaited(promotions.loadConfig(force: true));
+      }
       final provider = context.read<ExhibitionsProvider>();
       unawaited(
         provider.recordExhibitionView(
@@ -149,12 +181,60 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
     );
   }
 
-  Future<void> _load() async {
+  /// The route's preview belongs to the account that opened the page.
+  bool _previewStale = false;
+
+  @override
+  void reloadForAccount() {
+    final account = context.read<ProfileProvider>().currentUser?.accountId;
+    setState(() {
+      _previewStale = true;
+      _unavailableReason = null;
+      _isClaimingPoap = false;
+      // Another account asks for its own proof. A sign-out is not another
+      // account: the same one may come back.
+      if (account != null && account != _scanAccountId) {
+        // With no account before, the route's proof has not been anyone's yet.
+        if (_scanAccountId != null) _routeProofStale = true;
+        _scanAccountId = account;
+        _claimProofToken = null;
+        _scanProofExchangeAttempted = false;
+        _prefetchedAttendanceMarkerId = null;
+      }
+    });
+    unawaited(_load(keepPlace: true));
+  }
+
+  /// The route's proof token was issued to the account that opened the page.
+  bool _routeProofStale = false;
+
+  /// Counts the loads; only the newest one, for the account that started it,
+  /// may still report anything.
+  int _loadGeneration = 0;
+
+  /// [keepPlace] is the reload for another account; every other load is the
+  /// first one or the reader's own, and returns to no earlier place.
+  Future<void> _load({bool keepPlace = false}) async {
+    if (!keepPlace) dropPlace();
     final provider = context.read<ExhibitionsProvider>();
+    final profile = context.read<ProfileProvider>();
+    final account = profile.currentUser?.accountId;
+    final generation = ++_loadGeneration;
+    bool superseded() => !mounted || generation != _loadGeneration;
+    bool current() =>
+        !superseded() && profile.currentUser?.accountId == account;
+    if (mounted) {
+      setState(() {
+        _programLoadFailed = false;
+        _poapLoadFailed = false;
+      });
+    }
     UnavailableEntityReason? reason;
     try {
-      final exhibition =
-          await provider.fetchExhibition(widget.exhibitionId, force: true);
+      final exhibition = await provider.fetchExhibition(
+        widget.exhibitionId,
+        force: true,
+      );
       if (exhibition == null) reason = UnavailableEntityReason.loadFailed;
     } catch (error) {
       // Provider handles errors. Only the API's own 404/410 says the entity is
@@ -164,25 +244,32 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
           ? UnavailableEntityReason.notFound
           : UnavailableEntityReason.loadFailed;
     }
-    if (mounted && _unavailableReason != reason) {
+    if (superseded()) return;
+    if (current() && _unavailableReason != reason) {
       setState(() => _unavailableReason = reason);
     }
+    if (current()) reason == null ? restorePlace() : dropPlace();
     // Program events and POAP are optional sections; their failures stay
     // local to their cards and never block the page.
     try {
       await provider.listExhibitionEvents(widget.exhibitionId, refresh: true);
     } catch (e) {
       debugPrint('ExhibitionDetailScreen: program load failed: $e');
+      if (current()) setState(() => _programLoadFailed = true);
     }
+    if (superseded()) return;
     try {
       await provider.fetchExhibitionPoap(widget.exhibitionId, force: true);
     } catch (e) {
       debugPrint('ExhibitionDetailScreen: POAP load failed: $e');
+      if (current()) setState(() => _poapLoadFailed = true);
     }
+    if (current() && reason == null) restorePlace(last: true);
   }
 
   Future<String?> _ensureClaimProofToken() async {
-    final current = (_claimProofToken ?? widget.claimProofToken ?? '').trim();
+    final routeProof = _routeProofStale ? null : widget.claimProofToken;
+    final current = (_claimProofToken ?? routeProof ?? '').trim();
     if (current.isNotEmpty) {
       _claimProofToken = current;
       return current;
@@ -195,6 +282,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
     }
 
     _scanProofExchangeAttempted = true;
+    final account = _scanAccountId;
     final provider = context.read<ExhibitionsProvider>();
     final payload = await provider.createScanClaimProof(
       exhibitionId: widget.exhibitionId,
@@ -208,6 +296,8 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
             payload?['scan_proof_token'])
         ?.toString()
         .trim();
+    // An answer for an account that has since been left is not kept.
+    if (account != _scanAccountId) return null;
     if (token != null && token.isNotEmpty) {
       _claimProofToken = token;
       return token;
@@ -216,14 +306,19 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
   }
 
   bool _canPromoteExhibition(Exhibition exhibition) {
-    return exhibition.canPublish &&
+    // Paid promotion is bought outside the store's billing: web only.
+    return AppConfig.web3Enabled &&
+        context.read<PromotionProvider?>()?.isOpen == true &&
+        exhibition.canPublish &&
         exhibition.isPublished &&
         exhibition.id.trim().isNotEmpty;
   }
 
   Future<void> _openPromotionFlow(Exhibition exhibition) async {
-    if (!_canPromoteExhibition(exhibition)) return;
+    if (!mounted || !_canPromoteExhibition(exhibition)) return;
+    final asked = accountChanges;
     await showPromotionBuilderSheet(
+      onRouteOpened: (route) => closeWithAccount(route, since: asked),
       context: context,
       entityType: PromotionEntityType.exhibition,
       entityId: exhibition.id,
@@ -256,16 +351,15 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
   }
 
   void _openInvites() {
-    final shellScope = DesktopShellScope.of(context);
-    if (shellScope != null) {
-      shellScope.pushScreen(DesktopSubScreen(
-        title: AppLocalizations.of(context)!.exhibitionDetailInvitesTooltip,
-        child: const InvitesInboxScreen(embedded: true),
-      ));
-      return;
-    }
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const InvitesInboxScreen()));
+    final l10n = AppLocalizations.of(context)!;
+    unawaited(
+      openInShell(
+        context,
+        page: const InvitesInboxScreen(embedded: true),
+        phonePage: const InvitesInboxScreen(),
+        title: l10n.exhibitionDetailInvitesTooltip,
+      ),
+    );
   }
 
   Future<void> _togglePublish(Exhibition exhibition, bool publish) async {
@@ -277,11 +371,14 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
     final nextStatus = publish ? 'published' : 'draft';
     if ((exhibition.status ?? '').trim().toLowerCase() == nextStatus) return;
 
+    final asked = accountChanges;
+    bool left() => !mounted || asked != accountChanges;
+
     try {
       await provider.updateExhibition(exhibition.id, <String, dynamic>{
         'status': nextStatus,
       });
-      if (!mounted) return;
+      if (!mounted || left()) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(l10n.commonSavedToast, style: KubusTypography.inter()),
@@ -289,7 +386,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
         ),
       );
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || left()) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
@@ -310,46 +407,50 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
     }
 
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final provider = context.read<ExhibitionsProvider>();
 
     _deleteDialogOpenExhibitionIds.add(exhibition.id);
+    final asked = accountChanges;
+    bool left() => !mounted || asked != accountChanges;
     final confirmed = await showKubusDialog<bool>(
       context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        title: Text(l10n.exhibitionDetailDeleteDialogTitle),
-        content: Text(
-          l10n.exhibitionDetailDeleteDialogContent(exhibition.title),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.commonCancel),
+      builder: (dialogContext) {
+        closeWithAccount(ModalRoute.of(dialogContext), since: asked);
+        return KubusAlertDialog(
+          size: KubusDialogSize.compact,
+          title: Text(l10n.exhibitionDetailDeleteDialogTitle),
+          content: Text(
+            l10n.exhibitionDetailDeleteDialogContent(exhibition.title),
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: FilledButton.styleFrom(backgroundColor: scheme.error),
-            child: Text(l10n.commonDelete),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(l10n.commonCancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: kubusDestructiveStyle(dialogContext),
+              child: Text(l10n.commonDelete),
+            ),
+          ],
+        );
+      },
     ).whenComplete(() {
       _deleteDialogOpenExhibitionIds.remove(exhibition.id);
     });
-    if (confirmed != true) return;
+    if (confirmed != true || left()) return;
     if (_deleteInFlightExhibitionIds.contains(exhibition.id)) return;
 
     _deleteInFlightExhibitionIds.add(exhibition.id);
     try {
       await provider.deleteExhibition(exhibition.id);
-      if (!mounted) return;
+      if (!mounted || left()) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.exhibitionDetailDeletedToast)),
       );
       Navigator.of(context).maybePop();
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || left()) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.commonActionFailedToast)),
       );
@@ -366,17 +467,33 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
     );
   }
 
-  List<SubjectOptionsAction> _exhibitionActions(Exhibition ex) {
+  List<SubjectOptionsAction> _exhibitionActions(
+    Exhibition ex, {
+    required bool allowManagerActions,
+    bool placeholder = false,
+    GalleryController? gallery,
+  }) {
     final l10n = AppLocalizations.of(context)!;
-    final canManage = ex.canManage;
-    final canPublish = ex.canPublish;
-    final canPromote = _canPromoteExhibition(ex);
+    final canManage = allowManagerActions && ex.canManage;
+    final canPublish = canManage && ex.canPublish;
+    final canPromote = canManage && _canPromoteExhibition(ex);
     return [
+      if (!placeholder)
+        SubjectOptionsAction(
+          id: 'share',
+          icon: Icons.share_outlined,
+          label: l10n.commonShare,
+          onSelected: () => _share(ex),
+        ),
       SubjectOptionsAction(
-        id: 'share',
-        icon: Icons.share_outlined,
-        label: l10n.commonShare,
-        onSelected: () => _share(ex),
+        id: 'refresh',
+        icon: Icons.refresh,
+        label: l10n.exhibitionDetailRefreshTooltip,
+        onSelected: () {
+          unawaited(_load());
+          // Reading the gallery again would drop an unsaved curator draft.
+          if (gallery != null && !gallery.dirty) unawaited(gallery.reload());
+        },
       ),
       if (canManage)
         SubjectOptionsAction(
@@ -431,7 +548,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
   }
 
   Future<void> _claimExhibitionPoap() async {
-    if (_isClaimingPoap) return;
+    if (!AppConfig.web3Enabled || _isClaimingPoap) return;
 
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
@@ -444,10 +561,13 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
     setState(() {
       _isClaimingPoap = true;
     });
+    // What comes back belongs to the account that asked.
+    final asked = accountChanges;
+    bool left() => !mounted || asked != accountChanges;
 
     try {
       final proofToken = await _ensureClaimProofToken();
-      if (!mounted) return;
+      if (left()) return;
 
       final status = await provider.claimExhibitionPoap(
         widget.exhibitionId,
@@ -455,7 +575,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
         claimProofToken: proofToken,
         proofSource: proofToken == null ? null : _effectiveProofSource,
       );
-      if (!mounted) return;
+      if (left()) return;
 
       if (status == null) {
         messenger.showKubusSnackBar(
@@ -486,7 +606,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
         tone: KubusSnackBarTone.success,
       );
     } on BackendApiRequestException catch (e) {
-      if (!mounted) return;
+      if (left()) return;
       String? backendMessage;
       try {
         final raw = (e.body ?? '').trim();
@@ -530,7 +650,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
         tone: KubusSnackBarTone.error,
       );
     } catch (_) {
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
@@ -543,7 +663,8 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
         tone: KubusSnackBarTone.error,
       );
     } finally {
-      if (mounted) {
+      // A newer account's claim has its own flag.
+      if (!left()) {
         setState(() {
           _isClaimingPoap = false;
         });
@@ -556,6 +677,9 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
     final scheme = Theme.of(context).colorScheme;
     final messenger = ScaffoldMessenger.of(context);
     final provider = context.read<ExhibitionsProvider>();
+    // The picked picture is saved by the account that picked it, or not at all.
+    final asked = accountChanges;
+    bool left() => !mounted || asked != accountChanges;
 
     try {
       final picked = await FilePicker.platform.pickFiles(
@@ -566,7 +690,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
       final bytes = file?.bytes;
       final fileName = (file?.name ?? '').trim();
 
-      if (!mounted) return;
+      if (left()) return;
 
       if (bytes == null || bytes.isEmpty) {
         messenger.showKubusSnackBar(
@@ -586,7 +710,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
         fileName: fileName.isEmpty ? 'cover.jpg' : fileName,
       );
 
-      if (!mounted) return;
+      if (left()) return;
 
       if (url == null || url.isEmpty) {
         messenger.showKubusSnackBar(
@@ -606,7 +730,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
         'coverUrl': url,
       });
 
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(l10n.commonSavedToast, style: KubusTypography.inter()),
@@ -614,7 +738,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
         ),
       );
     } catch (_) {
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
@@ -634,9 +758,15 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
     final messenger = ScaffoldMessenger.of(context);
 
     final exhibitionsProvider = context.read<ExhibitionsProvider>();
-    final artworks = await pickExhibitionArtworks(context,
-        exhibitionId: exhibition.id, excluded: exhibition.artworkIds.toSet());
-    if (!mounted || artworks.isEmpty) return;
+    final asked = accountChanges;
+    bool left() => !mounted || asked != accountChanges;
+    final artworks = await pickExhibitionArtworks(
+      context,
+      exhibitionId: exhibition.id,
+      excluded: exhibition.artworkIds.toSet(),
+      onRouteOpened: (route) => closeWithAccount(route, since: asked),
+    );
+    if (left() || artworks.isEmpty) return;
     final selectedIds = artworks.map((art) => art.id);
 
     try {
@@ -644,6 +774,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
         exhibition.id,
         selectedIds.toList(),
       );
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
@@ -654,6 +785,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
         ),
       );
     } catch (_) {
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
@@ -668,20 +800,11 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
   }
 
   void _openEvent(KubusEvent event) {
-    final shellScope = DesktopShellScope.of(context);
-    if (shellScope != null) {
-      shellScope.pushScreen(
-        DesktopSubScreen(
-          title: event.title,
-          child: EventDetailScreen(eventId: event.id, initialEvent: event),
-        ),
-      );
-      return;
-    }
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) =>
-            EventDetailScreen(eventId: event.id, initialEvent: event),
+    unawaited(
+      CreatorShellNavigation.openEventDetailWorkspace(
+        context,
+        eventId: event.id,
+        initialEvent: event,
       ),
     );
   }
@@ -690,12 +813,17 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final exhibitionsProvider = context.read<ExhibitionsProvider>();
-    final events = await pickExhibitionEvents(context,
-        excluded: exhibitionsProvider
-            .programEventsFor(exhibition.id)
-            .map((e) => e.id)
-            .toSet());
-    if (!mounted || events.isEmpty) return;
+    final asked = accountChanges;
+    bool left() => !mounted || asked != accountChanges;
+    final events = await pickExhibitionEvents(
+      context,
+      onRouteOpened: (route) => closeWithAccount(route, since: asked),
+      excluded: exhibitionsProvider
+          .programEventsFor(exhibition.id)
+          .map((e) => e.id)
+          .toSet(),
+    );
+    if (left() || events.isEmpty) return;
     final selectedIds = events.map((e) => e.id);
 
     try {
@@ -703,20 +831,20 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
         exhibition.id,
         selectedIds.toList(),
       );
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonSavedToast)),
         tone: KubusSnackBarTone.success,
       );
     } on BackendApiRequestException catch (e) {
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(e.userMessage)),
         tone: KubusSnackBarTone.error,
       );
     } catch (e) {
       debugPrint('ExhibitionDetailScreen: link events failed: $e');
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonActionFailedToast)),
         tone: KubusSnackBarTone.error,
@@ -731,16 +859,19 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final provider = context.read<ExhibitionsProvider>();
+    // What comes back belongs to the account that asked.
+    final asked = accountChanges;
+    bool left() => !mounted || asked != accountChanges;
     try {
       await provider.unlinkExhibitionEvent(exhibition.id, event.id);
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonSavedToast)),
         tone: KubusSnackBarTone.success,
       );
     } catch (e) {
       debugPrint('ExhibitionDetailScreen: unlink event failed: $e');
-      if (!mounted) return;
+      if (left()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonActionFailedToast)),
         tone: KubusSnackBarTone.error,
@@ -779,8 +910,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
     return Consumer<AttendanceProvider>(
       builder: (context, attendanceProvider, _) {
         final state = attendanceProvider.stateFor(markerIdCandidate);
-        final proximity = state.proximity;
-        if (proximity == null || !state.canAttemptConfirm) {
+        if (!state.canOfferConfirm) {
           return const SizedBox.shrink();
         }
 
@@ -822,8 +952,9 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
                   textStyle: KubusFamilyType.of(context).control,
                 ),
                 icon: KubusIcon(
-                    isConfirming ? KubusGlyph.time : KubusGlyph.check,
-                    size: 20),
+                  isConfirming ? KubusGlyph.time : KubusGlyph.check,
+                  size: 20,
+                ),
                 label: Text(label),
                 onPressed: (alreadyAttended || isConfirming)
                     ? null
@@ -843,9 +974,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
     final state = attendanceProvider.stateFor(markerId);
     final proximity = state.proximity;
 
-    if (proximity == null ||
-        !state.hasFreshProximity ||
-        !proximity.withinRadius) {
+    if (proximity == null || !proximity.withinRadius) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.exhibitionDetailAttendanceMoveCloserHint)),
         tone: KubusSnackBarTone.warning,
@@ -853,14 +982,21 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
       return;
     }
 
+    // What comes back belongs to the account that asked.
+    final asked = accountChanges;
+    bool left() => !mounted || asked != accountChanges;
+
     try {
       final result = await attendanceProvider.confirmAttendance(markerId);
-      if (!mounted) return;
+      if (!mounted || left()) return;
 
       if (result == null) {
         messenger.showKubusSnackBar(
           SnackBar(
-            content: Text(l10n.exhibitionDetailAttendanceUnableToConfirmToast),
+            content: Text(
+                attendanceProvider.proximityFor(markerId)?.withinRadius == false
+                    ? l10n.exhibitionDetailAttendanceMoveCloserHint
+                    : l10n.exhibitionDetailAttendanceUnableToConfirmToast),
           ),
           tone: KubusSnackBarTone.warning,
         );
@@ -880,7 +1016,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
             ? l10n.exhibitionDetailAttendanceAlreadyCheckedInToast
             : l10n.exhibitionDetailAttendanceConfirmedToast,
       ];
-      if (awarded != null && awarded > 0) {
+      if (AppConfig.web3Enabled && awarded != null && awarded > 0) {
         parts.add(
           l10n.exhibitionDetailAttendanceRewardPending(
             awarded.toStringAsFixed(awarded % 1 == 0 ? 0 : 1),
@@ -901,12 +1037,14 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
         widget.exhibitionId,
         force: true,
       );
-      if (!mounted) return;
-      if (refreshedPoap?.claimed != true && refreshedPoap?.canClaim == true) {
+      if (!mounted || left()) return;
+      if (AppConfig.web3Enabled &&
+          refreshedPoap?.claimed != true &&
+          refreshedPoap?.canClaim == true) {
         unawaited(_claimExhibitionPoap());
       }
     } on BackendApiRequestException catch (e) {
-      if (!mounted) return;
+      if (!mounted || left()) return;
       final message = e.statusCode == 403
           ? l10n.exhibitionDetailAttendanceMoveCloserHint
           : l10n.exhibitionDetailAttendanceUnableToConfirmToast;
@@ -916,7 +1054,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
         tone: KubusSnackBarTone.error,
       );
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || left()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonSomethingWentWrong)),
         tone: KubusSnackBarTone.error,
@@ -928,20 +1066,22 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
   Widget build(BuildContext context) => GalleryHostScope(
         type: GalleryHostType.exhibition,
         hostId: widget.exhibitionId,
-        builder: _buildWithGallery,
+        builder: (context) {
+          context.watch<PromotionProvider?>();
+          return _buildWithGallery(context);
+        },
       );
 
   Widget _buildWithGallery(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final colors = KubusFamilyColors.of(context);
-    final isCanonicalPublicEntry = isCanonicalPublicEntityEntry(
+    final isPublicEntityView = isCanonicalPublicEntityView(
       context,
       type: 'exhibition',
       id: widget.exhibitionId,
     );
-    final isDesktopCanonicalPublicEntry =
-        DesktopShellScope.of(context)?.isCanonicalPublicEntry ?? false;
     final hosted = DesktopPagePresentation.maybeOf(context) != null;
+    final standalone = !widget.embedded && !hosted;
     final provider = context.watch<ExhibitionsProvider>();
     final savedItems = context.watch<SavedItemsProvider>();
     final isSignedIn = context.watch<ProfileProvider>().isSignedIn;
@@ -954,29 +1094,39 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
       }
     }
     final initialExhibition =
-        widget.initialExhibition?.id == widget.exhibitionId
+        !_previewStale && widget.initialExhibition?.id == widget.exhibitionId
             ? widget.initialExhibition
             : null;
     final exactExhibition = loadedExhibition ?? initialExhibition;
-    if (_unavailableReason != null &&
-        exactExhibition == null &&
-        !widget.embedded) {
+    // A confirmed 404 also removes a stale preview or cached copy.
+    if (_unavailableReason == UnavailableEntityReason.notFound ||
+        _unavailableReason != null && exactExhibition == null) {
+      final unavailable = UnavailableEntityScaffold(
+        entityLabel: l10n.commonExhibition,
+        reason: _unavailableReason!,
+        publicEntityView: isPublicEntityView,
+        showAppBar: false,
+        onRetry: () {
+          setState(() => _unavailableReason = null);
+          unawaited(_load());
+        },
+      );
+      final unavailablePage = KubusPage(
+        title: l10n.commonExhibition,
+        place: KubusPlace.map,
+        embedded: hosted,
+        onBack: DesktopPagePresentation.maybeOf(context)?.onBack,
+        slivers: [
+          SliverFillRemaining(hasScrollBody: false, child: unavailable),
+        ],
+      );
       return PublicEntityTakeoverOutcome(
         type: ShareEntityType.exhibition,
         entityId: widget.exhibitionId,
         outcome: _unavailableReason == UnavailableEntityReason.notFound
             ? PublicEntityOutcome.notFound
             : PublicEntityOutcome.failed,
-        child: UnavailableEntityScaffold(
-          entityLabel: l10n.commonExhibition,
-          reason: _unavailableReason!,
-          canonicalPublicEntry: isCanonicalPublicEntry,
-          showAppBar: !hosted && !isDesktopCanonicalPublicEntry,
-          onRetry: () {
-            setState(() => _unavailableReason = null);
-            unawaited(_load());
-          },
-        ),
+        child: FamilyPageMeasure(child: unavailablePage),
       );
     }
     final ex = exactExhibition ??
@@ -984,204 +1134,285 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
 
     final poap = provider.poapStatusFor(widget.exhibitionId);
 
-    final canManage = ex.canManage;
-    final actions = _exhibitionActions(ex);
-    final standalone =
-        !widget.embedded && !hosted && !isDesktopCanonicalPublicEntry;
-    final appBar = standalone && isCanonicalPublicEntry
-        ? AppBar(
-            backgroundColor: colors.ground,
-            title: KubusFamilyBrandText('art.kubus',
-                style: KubusTextStyles.screenTitle),
-          )
-        : null;
+    // Only a record the provider holds for this account supplies permissions.
+    // A draft opened from "mine" is one, before and without the exact read.
+    final ownRecord = loadedExhibition ??
+        provider.myExhibitions
+            .where((candidate) => candidate.id == widget.exhibitionId)
+            .firstOrNull;
+    final canManage = ownRecord != null && ownRecord.canManage;
+    final actions = _exhibitionActions(
+      loadedExhibition ?? ownRecord ?? ex,
+      allowManagerActions: ownRecord != null,
+      placeholder: exactExhibition == null && ownRecord == null,
+      gallery: GalleryHostScope.maybeOf(context),
+    );
     final content = IconButtonTheme(
       data: IconButtonThemeData(
-          style: IconButton.styleFrom(
-        minimumSize: const Size.square(48),
-        foregroundColor: colors.ink,
-        shape: const RoundedRectangleBorder(),
-        visualDensity: VisualDensity.standard,
-      )),
-      child: LayoutBuilder(builder: (context, constraints) {
-        final inset = KubusIslandScope.maybeOf(context)?.uprightInset ?? 0;
-        final isWide =
-            constraints.maxWidth - inset >= KubusIslandMetrics.uprightFrom;
-        final hasValidCoordinates = ex.lat != null &&
-            ex.lng != null &&
-            ex.lat!.isFinite &&
-            ex.lng!.isFinite &&
-            ex.lat! >= -90 &&
-            ex.lat! <= 90 &&
-            ex.lng! >= -180 &&
-            ex.lng! <= 180;
-        final saved = savedItems.isExhibitionSaved(ex.id);
-        final toolbar = Semantics(
-          container: true,
-          explicitChildNodes: true,
-          label: l10n.subjectActionsSocialHeading,
-          child: Wrap(children: [
-            Semantics(
-                toggled: saved,
-                child: IconButton(
-                  tooltip: saved ? l10n.commonSavedToast : l10n.commonSave,
-                  onPressed: () => unawaited(_toggleExhibitionSaved(ex)),
-                  icon: KubusIcon(KubusGlyph.save,
-                      color: saved ? colors.active : colors.ink),
-                )),
-            IconButton(
-                tooltip: l10n.commonShare,
-                onPressed: () => _share(ex),
-                icon: const KubusIcon(KubusGlyph.share)),
-            if (isCanonicalPublicEntry && hasValidCoordinates)
-              IconButton(
-                tooltip: l10n.commonOpenOnMap,
-                icon: const KubusIcon(KubusGlyph.map),
-                onPressed: () => MapNavigation.open(context,
-                    center: LatLng(ex.lat!, ex.lng!),
-                    zoom: 16,
-                    autoFollow: false),
+        style: IconButton.styleFrom(
+          minimumSize: const Size.square(48),
+          foregroundColor: colors.ink,
+          shape: const RoundedRectangleBorder(),
+          visualDensity: VisualDensity.standard,
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final hasValidCoordinates = isUsableMapCoordinate(ex.lat, ex.lng);
+          final saved = savedItems.isExhibitionSaved(ex.id);
+          final share = IconButton(
+            key: const ValueKey<String>('exhibition-share'),
+            tooltip: l10n.commonShare,
+            onPressed: exactExhibition == null ? null : () => _share(ex),
+            icon: const KubusIcon(KubusGlyph.share, size: 24),
+          );
+          final saveAction = KubusButton(
+            key: const ValueKey<String>('exhibition-save-action'),
+            onPressed: exactExhibition == null
+                ? null
+                : () => unawaited(_toggleExhibitionSaved(ex)),
+            label: saved ? l10n.commonSavedToast : l10n.commonSave,
+            glyph: KubusGlyph.bookmark(saved),
+            backgroundColor: saved ? colors.active : null,
+            foregroundColor:
+                saved ? AppColorUtils.onColor(colors.active) : null,
+            isFullWidth: true,
+            form: true,
+            horizontalPadding: KubusSpace.s8,
+          );
+          final inviteAction = KubusButton(
+            key: const ValueKey<String>('exhibition-invite-action'),
+            onPressed: _openInvites,
+            label: l10n.recordOpeningInvite,
+            glyph: KubusGlyph.mail,
+            variant: KubusButtonVariant.secondary,
+            isFullWidth: true,
+            form: true,
+            horizontalPadding: KubusSpace.s8,
+          );
+          final actionPair = RecordOpeningActionPair(
+            key: const ValueKey<String>('programme-actions'),
+            first: Semantics(toggled: saved, child: saveAction),
+            firstLabel: saved ? l10n.commonSavedToast : l10n.commonSave,
+            second: inviteAction,
+            secondLabel: l10n.recordOpeningInvite,
+          );
+          // On the phone only Back and More stand on the picture, so Share is
+          // the first entry of More.
+          Widget moreButton({required bool withShare}) => IconButton(
+                key: const ValueKey<String>('exhibition-more'),
+                tooltip: l10n.commonActions,
+                icon: const KubusIcon(KubusGlyph.more),
+                onPressed: () => showSubjectOptionsSheet(
+                  context: context,
+                  onRouteOpened: closeWithAccount,
+                  title: ex.title,
+                  actions: [
+                    for (final action in actions)
+                      if (withShare || action.id != 'share') action,
+                  ],
+                ),
+              );
+          final details = _ExhibitionDetails(
+            exhibition: ex,
+            venueProjection: _venueProjectionForExhibition(ex),
+            openMap: hasValidCoordinates
+                ? () => MapNavigation.open(
+                      context,
+                      center: LatLng(ex.lat!, ex.lng!),
+                      zoom: 16,
+                      autoFollow: false,
+                    )
+                : null,
+            poap: poap,
+            isSignedIn: isSignedIn,
+            isClaimingPoap: _isClaimingPoap,
+            isPoapLoading: provider.isPoapLoading,
+            isPoapFailed: _poapLoadFailed,
+            canManage: canManage,
+            onClaimPoap: poap?.claimed == true ? null : _claimExhibitionPoap,
+            onRetryPoap: () => unawaited(_load()),
+            showAttendanceHint:
+                (widget.attendanceMarkerId ?? '').trim().isNotEmpty,
+            actionPair: actionPair,
+            share: share,
+            more: moreButton(withShare: false),
+            phoneMore: moreButton(withShare: true),
+            attendance: _buildAttendanceConfirmSection(),
+          );
+          final artworksCard = GalleryPanel(
+            exhibitionDetail: true,
+            fallback: RecordChapter(
+              head: HomeHeading.panel(
+                l10n.exhibitionCreatorWorksStep,
+                trailing: Text(
+                  ex.artworkIds.length.toString(),
+                  style: KubusFamilyType.of(context).smallStrong,
+                ),
               ),
-            IconButton(
-                tooltip: l10n.exhibitionDetailInvitesTooltip,
-                onPressed: _openInvites,
-                icon: const KubusIcon(KubusGlyph.mail)),
-            IconButton(
-                tooltip: l10n.exhibitionDetailRefreshTooltip,
-                onPressed: _load,
-                icon: const KubusIcon(KubusGlyph.refresh)),
-          ]),
-        );
-        final more = IconButton(
-          tooltip: l10n.commonActions,
-          icon: const KubusIcon(KubusGlyph.more),
-          onPressed: () => showSubjectOptionsSheet(
-              context: context,
-              title: ex.title,
-              subtitle: l10n.commonActions,
-              actions: actions),
-        );
-        final details = _ExhibitionDetails(
-          exhibition: ex,
-          venueProjection: _venueProjectionForExhibition(ex),
-          poap: poap,
-          isSignedIn: isSignedIn,
-          isClaimingPoap: _isClaimingPoap,
-          isPoapLoading: provider.isPoapLoading,
-          canManage: canManage,
-          onClaimPoap: poap?.claimed == true ? null : _claimExhibitionPoap,
-          showAttendanceHint:
-              (widget.attendanceMarkerId ?? '').trim().isNotEmpty,
-          toolbar: toolbar,
-          more: isWide ? more : null,
-          attendance: _buildAttendanceConfirmSection(),
-        );
-        final artworksCard = GalleryPanel(
-          exhibitionDetail: true,
-          fallback: Column(
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _LinkedArtworksList(exhibition: ex),
+                  if (canManage)
+                    Padding(
+                      padding: const EdgeInsets.only(top: KubusSpace.s13),
+                      child: Text(
+                        l10n.exhibitionDetailArtworksManageHint,
+                        style: KubusFamilyType.of(context).small,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+
+          final programCard = _ProgramSection(
+            exhibition: ex,
+            canManage: canManage,
+            hasFailed: _programLoadFailed,
+            onRetry: () => unawaited(_load()),
+            onOpenEvent: _openEvent,
+            onLinkEvent: () => _showLinkEventsDialog(ex),
+            onCreateEvent: () => _createProgramEvent(ex),
+            onUnlinkEvent: (event) => _unlinkProgramEvent(ex, event),
+          );
+
+          final galleryPanels = orderedGallerySections(context, {
+            if (provider.programEventsFor(ex.id).isNotEmpty ||
+                canManage ||
+                _programLoadFailed)
+              'program': programCard,
+            if (ex.artworkIds.isNotEmpty || canManage) 'artworks': artworksCard,
+          });
+
+          // The panel applies its own gates; a visitor has no session.
+          final collab = loadedExhibition != null && isSignedIn
+              ? CollaborationPanel(
+                  entityType: 'exhibitions',
+                  entityId: widget.exhibitionId,
+                  myRole: loadedExhibition.myRole,
+                  onOwnedRouteOpened: closeWithAccount,
+                )
+              : null;
+
+          final body = Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              KubusSquareTitle(
-                title: l10n.exhibitionCreatorWorksStep,
-                headingLevel: 2,
-                slant: isWide ? KubusSlant.falling : KubusSlant.rising,
-                beside: Text(ex.artworkIds.length.toString(),
-                    style: KubusFamilyType.of(context).smallStrong),
+              for (final panel in galleryPanels) ...[
+                const SizedBox(height: KubusSpace.s55),
+                panel,
+              ],
+              RecordContent(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (canManage ||
+                        actions.any((action) => action.id == 'promote')) ...[
+                      const SizedBox(height: KubusSpace.s55),
+                      if (canManage)
+                        Text(
+                          l10n.exhibitionDetailStatusRowLabel(
+                            _labelForStatus(l10n, ex.status),
+                          ),
+                          style: KubusFamilyType.of(
+                            context,
+                          ).small.copyWith(fontSize: 15, height: 21 / 15),
+                        ),
+                      if (canManage) const SizedBox(height: KubusSpace.s21),
+                      Wrap(
+                        key: const ValueKey<String>('programme-manage-actions'),
+                        spacing: KubusSpace.s13,
+                        runSpacing: KubusSpace.s13,
+                        children: [
+                          for (final action in actions)
+                            if (action.id != 'share' &&
+                                action.id != 'refresh' &&
+                                !action.isDestructive)
+                              _ManageAction(
+                                label: action.id == 'link_artworks'
+                                    ? l10n.exhibitionCreatorWorksHint
+                                    : action.label,
+                                onPressed: action.onSelected,
+                                glyph: switch (action.id) {
+                                  'edit' => KubusGlyph.edit,
+                                  'change_cover' => KubusGlyph.camera,
+                                  'link_artworks' => KubusGlyph.artwork,
+                                  'unpublish' => KubusGlyph.eyeoff,
+                                  'publish' => KubusGlyph.check,
+                                  'promote' => KubusGlyph.chart,
+                                  _ => null,
+                                },
+                              ),
+                        ],
+                      ),
+                    ],
+                    if (collab != null) ...[
+                      const SizedBox(height: KubusSpace.s34),
+                      collab,
+                    ],
+                    if (MediaUrlResolver.resolveDisplayUrl(ex.coverUrl) ==
+                            null &&
+                        ProgrammeSourceCredit.hasContent(
+                            ex.sourceAttribution)) ...[
+                      const SizedBox(height: KubusSpace.s34),
+                      ProgrammeSourceCredit(
+                        key: const ValueKey<String>(
+                            'programme-exhibition-sources'),
+                        credit: ex.sourceAttribution,
+                        officialSourceKey: const ValueKey<String>(
+                          'exhibition-official-source',
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
-              _LinkedArtworksList(exhibition: ex),
-              if (canManage)
-                Padding(
-                  padding: const EdgeInsets.only(top: KubusSpace.s13),
-                  child: Text(l10n.exhibitionDetailArtworksManageHint,
-                      style: KubusFamilyType.of(context).small),
+            ],
+          );
+          return Stack(
+            children: [
+              RecordColumns(
+                  child: KubusPage(
+                title: ex.title,
+                place: KubusPlace.map,
+                embedded: !standalone,
+                // Pushed over a desktop window without a shell, an embedded page
+                // still needs its own way back.
+                onBack: DesktopPagePresentation.maybeOf(context)?.onBack ??
+                    (widget.embedded &&
+                            DesktopShellScope.of(context) == null &&
+                            (ModalRoute.of(context)?.canPop ?? false)
+                        ? () => unawaited(Navigator.of(context).maybePop())
+                        : null),
+                coverFullWidth: true,
+                cover: details,
+                coverHasPhoto:
+                    MediaUrlResolver.resolveDisplayUrl(ex.coverUrl) != null,
+                slivers: [
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: KubusSpace.s21),
+                  ),
+                  SliverToBoxAdapter(child: body),
+                ],
+              )),
+              if (provider.isDetailLoading)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: InlineLoading(height: 4, color: colors.active),
                 ),
             ],
-          ),
-        );
-
-        final programCard = _ProgramSection(
-          exhibition: ex,
-          canManage: canManage,
-          onOpenEvent: _openEvent,
-          onLinkEvent: () => _showLinkEventsDialog(ex),
-          onCreateEvent: () => _createProgramEvent(ex),
-          onUnlinkEvent: (event) => _unlinkProgramEvent(ex, event),
-        );
-
-        final galleryPanels = orderedGallerySections(context, {
-          'program': programCard,
-          'artworks': artworksCard,
-        });
-
-        final collab = CollaborationPanel(
-          entityType: 'exhibitions',
-          entityId: widget.exhibitionId,
-          myRole: ex.myRole,
-        );
-
-        final body =
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          details,
-          for (final panel in galleryPanels) ...[
-            const SizedBox(height: KubusSpace.s55),
-            panel,
-          ],
-          if (canManage || actions.any((action) => action.id == 'promote')) ...[
-            const SizedBox(height: KubusSpace.s55),
-            Wrap(
-                spacing: KubusSpace.s13,
-                runSpacing: KubusSpace.s13,
-                children: [
-                  for (final action in actions)
-                    if (action.id != 'share' && !action.isDestructive)
-                      _ManageAction(
-                          label: action.id == 'link_artworks'
-                              ? l10n.exhibitionCreatorWorksHint
-                              : action.label,
-                          onPressed: action.onSelected,
-                          glyph: switch (action.id) {
-                            'edit' => KubusGlyph.edit,
-                            'change_cover' => KubusGlyph.camera,
-                            'link_artworks' => KubusGlyph.artwork,
-                            'unpublish' => KubusGlyph.eyeoff,
-                            'publish' => KubusGlyph.check,
-                            'promote' => KubusGlyph.chart,
-                            _ => null,
-                          }),
-                ]),
-          ],
-          const SizedBox(height: KubusSpace.s34),
-          collab,
-        ]);
-        return Stack(children: [
-          KubusPage(
-            title: ex.title,
-            place: KubusPlace.map,
-            embedded: !standalone,
-            appBar: appBar,
-            actions: isWide ? null : more,
-            cover: _ExhibitionCoverFrame(
-              exhibition: ex,
-              availableHeight: constraints.maxHeight -
-                  (appBar?.preferredSize.height ?? 0) -
-                  MediaQuery.paddingOf(context).vertical,
-            ),
-            slivers: [SliverToBoxAdapter(child: body)],
-          ),
-          if (provider.isDetailLoading)
-            Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: InlineLoading(height: 4, color: colors.active)),
-        ]);
-      }),
+          );
+        },
+      ),
     );
     return PublicEntityTakeoverReady(
       type: ShareEntityType.exhibition,
       entityId: exactExhibition?.id ?? widget.exhibitionId,
       signalReady: exactExhibition != null,
-      child: content,
+      child: FamilyPageMeasure(child: keepPlace(content)),
     );
   }
 }
@@ -1235,7 +1466,6 @@ class _LinkedArtworksListState extends State<_LinkedArtworksList> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
-    final colors = KubusFamilyColors.of(context);
     final artworkProvider = context.watch<ArtworkProvider>();
     final ids = widget.exhibition.artworkIds
         .map((id) => id.trim())
@@ -1244,88 +1474,63 @@ class _LinkedArtworksListState extends State<_LinkedArtworksList> {
     if (ids.isEmpty) {
       return Text(l10n.exhibitionDetailNoArtworksLinkedYet, style: type.small);
     }
-    return LayoutBuilder(builder: (context, constraints) {
-      final wide = constraints.maxWidth >= 640;
-      final count = wide ? 4 : 2;
-      final gap = wide ? KubusSpace.s21 : KubusSpace.s13;
-      final width = (constraints.maxWidth - gap * (count - 1)) / count;
-      Widget tile(String id) {
-        final art = artworkProvider.getArtworkById(id);
-        final title = (art?.title ?? '').trim().isNotEmpty
-            ? art!.title
-            : l10n.commonUntitled;
-        final url = ArtworkMediaResolver.resolveCover(artwork: art);
-        final missing = AspectRatio(
-            aspectRatio: 1,
-            child: ColoredBox(
-                color: colors.photo,
-                child: const Center(child: KubusIcon(KubusGlyph.nopicture))));
-        return Semantics(
-            button: true,
-            child: InkWell(
-              onTap: () =>
-                  openArtwork(context, id, source: 'exhibition_detail'),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (url == null)
-                      missing
-                    else
-                      KubusCachedImage(
-                          imageUrl: url,
-                          fit: BoxFit.contain,
-                          placeholderBuilder: (_) => missing,
-                          errorBuilder: (_, __, ___) => missing),
-                    const SizedBox(height: KubusSpace.s8),
-                    Text(title, style: type.rowTitle),
-                    if (art != null && art.artist.trim().isNotEmpty)
-                      Text(art.artist, style: type.small),
-                  ]),
-            ));
-      }
-
-      return Wrap(spacing: gap, runSpacing: KubusSpace.s21, children: [
-        for (var i = 0; i < ids.length; i++)
-          SizedBox(
-              width: width,
-              child: Padding(
-                  padding: EdgeInsets.only(
-                      top: wide
-                          ? (i % count) * gap
-                          : (i.isEven ? KubusSpace.s55 : 0)),
-                  child: tile(ids[i]))),
-      ]);
-    });
+    return ArtworkWall(
+      maxColumns: 3,
+      tileRatio: 4 / 5,
+      step: KubusSpace.s34,
+      phoneFalls: true,
+      items: [
+        for (final id in ids) _item(id, artworkProvider.getArtworkById(id)),
+      ],
+    );
   }
+
+  ArtworkWallItem _item(String id, Artwork? artwork) => ArtworkWallItem(
+        id: id,
+        title: artwork?.title ?? '',
+        credit: artwork?.artist,
+        imageUrl: ArtworkMediaResolver.resolveCover(artwork: artwork),
+        onOpen: () => openArtwork(context, id, source: 'exhibition_detail'),
+      );
 }
 
 class _ExhibitionDetails extends StatelessWidget {
   const _ExhibitionDetails({
     required this.exhibition,
     this.venueProjection,
+    this.openMap,
     required this.poap,
     required this.isSignedIn,
     required this.isClaimingPoap,
     required this.onClaimPoap,
     required this.showAttendanceHint,
     this.isPoapLoading = false,
+    this.isPoapFailed = false,
     this.canManage = false,
-    required this.toolbar,
+    this.onRetryPoap,
+    required this.actionPair,
+    required this.share,
+    required this.phoneMore,
     required this.more,
     required this.attendance,
   });
 
   final Exhibition exhibition;
   final Future<PublicVenueProjection?>? venueProjection;
+  final VoidCallback? openMap;
   final ExhibitionPoapStatus? poap;
   final bool isSignedIn;
   final bool isClaimingPoap;
   final VoidCallback? onClaimPoap;
   final bool showAttendanceHint;
   final bool isPoapLoading;
+  final bool isPoapFailed;
   final bool canManage;
-  final Widget toolbar;
+  final VoidCallback? onRetryPoap;
+  final Widget actionPair;
+  final Widget share;
   final Widget? more;
+  final Widget phoneMore;
   final Widget attendance;
 
   @override
@@ -1334,41 +1539,28 @@ class _ExhibitionDetails extends StatelessWidget {
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
     final material = MaterialLocalizations.of(context);
-    final use24Hours = MediaQuery.alwaysUse24HourFormatOf(context);
-    final startSchedule = exhibition.startSchedule;
-    final endSchedule = exhibition.endSchedule;
-    final dateValues = [
-      if (startSchedule != null)
-        _formatScheduleDate(
-          startSchedule,
-          exhibition.startScheduleLocation,
-          material,
-          use24Hours,
-        ),
-      if (endSchedule != null)
-        _formatScheduleDate(
-          endSchedule,
-          exhibition.endScheduleLocation,
-          material,
-          use24Hours,
-        ),
-    ];
-    final dateRange = dateValues.isEmpty ? null : dateValues.join(' \u2192 ');
-    final sourceUrl = exhibition.sourceAttribution?.sourceUrl;
-    final sourceLabel = exhibition.sourceAttribution?.label ?? sourceUrl?.host;
+    final use24Hours = programmeUses24HourClock(
+      isBrowser: kIsWeb,
+      devicePreference: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+    final schedule = ProgrammeScheduleProjection.forExhibition(
+      exhibition,
+      locale: l10n.localeName,
+      now: DateTime.now(),
+      use24HourFormat: use24Hours,
+      formatTime: (value, {required use24HourFormat}) =>
+          material.formatTimeOfDay(
+        TimeOfDay.fromDateTime(value),
+        alwaysUse24HourFormat: use24HourFormat,
+      ),
+      words: ProgrammeRangeWords.of(l10n),
+      formatZone: l10n.eventDetailScheduleTimeZone,
+    );
     final mapProjection = venueProjection;
     final mapInstitutionId = exhibition.venueInstitutionId;
     final location = (exhibition.locationName ?? '').trim().isNotEmpty
         ? exhibition.locationName!.trim()
         : null;
-
-    final hostName = exhibition.host == null
-        ? null
-        : (exhibition.host!.displayName ??
-            exhibition.host!.username ??
-            l10n.commonUnknown);
-    final hostLabel =
-        hostName == null ? null : l10n.exhibitionDetailHostedBy(hostName);
 
     List<DetailContextItem> buildPoapContextItems() {
       final items = <DetailContextItem>[];
@@ -1404,240 +1596,288 @@ class _ExhibitionDetails extends StatelessWidget {
       return items;
     }
 
-    String? poapEligibilityLabel() {
-      if (poap == null) return null;
-      if (poap!.claimed) {
-        return l10n.exhibitionDetailPoapEligibilityClaimed;
-      }
-      if (poap!.canClaim) {
-        return l10n.exhibitionDetailPoapEligibilityVerified;
-      }
-      switch ((poap!.eligibilityReason ?? '').trim().toLowerCase()) {
-        case 'sign_in_required':
-          return l10n.exhibitionDetailPoapEligibilitySignedOut;
-        case 'exhibition_not_published':
-          return l10n.exhibitionDetailPoapEligibilityNotPublished;
-        case 'marker_link_required':
-          return l10n.exhibitionDetailPoapEligibilityMarkerLinkRequired;
-        case 'marker_attendance_required':
-          return l10n.exhibitionDetailPoapEligibilityAttendanceRequired;
-        default:
-          return l10n.exhibitionDetailPoapEligibilityVisitRequired;
-      }
-    }
-
-    String? poapEligibilityHint() {
-      if (poap == null || poap!.claimed) return null;
-      if (poap!.canClaim) {
-        return l10n.exhibitionDetailPoapEligibilityClaimReadyHint;
-      }
-      switch ((poap!.eligibilityReason ?? '').trim().toLowerCase()) {
-        case 'sign_in_required':
-          return l10n.exhibitionDetailPoapSignedOutHint;
-        case 'exhibition_not_published':
-          return l10n.exhibitionDetailPoapEligibilityNotPublishedHint;
-        case 'marker_link_required':
-          return l10n.exhibitionDetailPoapEligibilityMarkerLinkHint;
-        case 'marker_attendance_required':
-          return l10n.exhibitionDetailPoapEligibilityAttendanceHint;
-        default:
-          return showAttendanceHint
-              ? l10n.exhibitionDetailPoapAttendanceHint
-              : null;
-      }
-    }
-
     final venue = exhibition.venueInstitutionName ?? location;
+    final placeName = venue ?? '';
+    final placeCity = location != null &&
+            !placeName.toLowerCase().contains(location.toLowerCase())
+        ? location
+        : '';
+    var placeLabel = [
+      placeName,
+      placeCity,
+    ].where((part) => part.trim().isNotEmpty).join(', ');
+    if (placeLabel.isEmpty && mapInstitutionId != null) {
+      placeLabel = l10n.commonInstitution;
+    }
     final description = exhibition.description?.trim() ?? '';
+    final coverUrl = MediaUrlResolver.resolveDisplayUrl(exhibition.coverUrl);
+    final hasPlace =
+        placeLabel.isNotEmpty || openMap != null || mapInstitutionId != null;
+    final coordinatesAction = openMap == null
+        ? null
+        : TextButton(
+            key: const ValueKey<String>('exhibition-open-map'),
+            onPressed: openMap,
+            style: TextButton.styleFrom(
+              alignment: AlignmentDirectional.topStart,
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(44, 48),
+              textStyle: type.small.copyWith(
+                fontSize: 15,
+                height: 21 / 15,
+                letterSpacing: 0,
+                decoration: TextDecoration.underline,
+              ),
+              foregroundColor: colors.active,
+            ),
+            child: Text(l10n.commonOpenOnMap),
+          );
     Widget? poapCard;
-    if (poap?.poap == null && isPoapLoading) {
+    if (poap?.poap == null && isPoapFailed) {
+      // A visitor is not told about a badge that may never have existed.
+      if (isSignedIn) {
+        poapCard = ProgrammeLoadFailure(
+          message: l10n.programmeBadgeLoadFailed,
+          onRetry: onRetryPoap,
+        );
+      }
+    } else if (poap?.poap == null && isPoapLoading) {
       poapCard = const Center(child: InlineLoading(tileSize: 4));
-    } else if (poap?.poap == null && canManage) {
-      poapCard = Text(l10n.exhibitionDetailPoapNoneConfiguredOwnerHint,
-          style: type.small);
-    } else if (poap?.poap != null) {
-      poapCard = Padding(
-        padding: const EdgeInsets.only(top: KubusSpace.s8),
-        child: PoapDetailCard(
-          title: l10n.exhibitionDetailPoapTitle,
-          description: poap!.poap.description?.trim().isNotEmpty == true
-              ? poap!.poap.description!.trim()
-              : l10n.exhibitionDetailPoapDescription,
-          code: poap!.poap.code,
-          iconUrl: poap!.poap.iconUrl,
-          rarityLabel: poap!.poap.rarity,
-          rewardLabel: poap!.poap.rewardKub8 > 0
-              ? '+${poap!.poap.rewardKub8} KUB8'
-              : null,
-          stateLabel: poap!.claimed
-              ? l10n.exhibitionDetailPoapClaimedStatus
-              : l10n.exhibitionDetailPoapNotClaimedStatus,
-          eligibilityLabel: poapEligibilityLabel(),
-          eligibilityHint: poapEligibilityHint(),
-          signedOutHint:
-              isSignedIn ? null : l10n.exhibitionDetailPoapSignedOutHint,
-          contextItems: buildPoapContextItems(),
-          isClaimed: poap!.claimed,
-          canClaim: !poap!.claimed && poap!.canClaim && isSignedIn,
-          isClaiming: isClaimingPoap,
-          onClaim: onClaimPoap,
-          claimActionLabel: l10n.exhibitionDetailPoapClaimAction,
-          claimingActionLabel: l10n.exhibitionDetailPoapClaimingAction,
-        ),
+    } else if (poap?.hasConfiguredBadge != true && canManage) {
+      poapCard = Text(
+        l10n.exhibitionDetailPoapNoneConfiguredOwnerHint,
+        style: type.small,
+      );
+    } else if (poap?.hasConfiguredBadge == true) {
+      final eligibility = PoapEligibility.decide(
+        context: PoapEligibilityContext.exhibitionPage,
+        claimed: poap!.claimed,
+        canClaim: poap!.canClaim,
+        reason: poap!.eligibilityReason,
+        isSignedIn: isSignedIn,
+        showAttendanceHint: showAttendanceHint,
+      );
+      poapCard = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              l10n.exhibitionDetailPoapTitle,
+              style: KubusFamilyType.of(context).subheading,
+            ),
+          ),
+          const SizedBox(height: KubusSpace.s13),
+          PoapDetailCard(
+            title: poap!.poap.title.trim().isNotEmpty
+                ? poap!.poap.title.trim()
+                : exhibition.title,
+            description: poap!.poap.description?.trim().isNotEmpty == true
+                ? poap!.poap.description!.trim()
+                : l10n.exhibitionDetailPoapDescription,
+            code: poap!.poap.code,
+            iconUrl: poap!.poap.iconUrl,
+            rarityLabel: localizedPoapRarityLabel(l10n, poap!.poap.rarity),
+            rewardLabel: AppConfig.web3Enabled && poap!.poap.rewardKub8 > 0
+                ? '+${poap!.poap.rewardKub8} KUB8'
+                : null,
+            stateLabel: poap!.claimed
+                ? l10n.exhibitionDetailPoapClaimedStatus
+                : l10n.exhibitionDetailPoapNotClaimedStatus,
+            eligibilityLabel: eligibility.label.localized(l10n),
+            eligibilityHint: eligibility.hint?.localized(l10n),
+            signedOutHint: null,
+            contextItems: buildPoapContextItems(),
+            isClaimed: poap!.claimed,
+            canClaim: eligibility.canClaim,
+            isClaiming: isClaimingPoap,
+            onClaim: onClaimPoap,
+            claimActionLabel: l10n.exhibitionDetailPoapClaimAction,
+            claimingActionLabel: l10n.exhibitionDetailPoapClaimingAction,
+          ),
+        ],
       );
     }
 
-    return Column(
+    final phonePlace = hasPlace
+        ? RecordOpeningPhonePlace(
+            key: const ValueKey<String>('exhibition-place'),
+            label: placeLabel,
+            mapAction: mapProjection != null && mapInstitutionId != null
+                ? PublicVenueMapAction(
+                    institutionId: mapInstitutionId,
+                    itemId: exhibition.id,
+                    itemType: 'exhibition',
+                    label: l10n.commonOpenOnMap,
+                    projection: mapProjection,
+                    fallback: coordinatesAction,
+                  )
+                : coordinatesAction,
+          )
+        : null;
+    final workCount = exhibition.artworkIds
+        .map((id) => id.trim())
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .length;
+    final exhibitionHost = exhibition.host;
+    final hasExhibitionHostName = exhibitionHost != null &&
+        ((exhibitionHost.displayName?.trim().isNotEmpty ?? false) ||
+            (exhibitionHost.username?.trim().isNotEmpty ?? false));
+    final when = RecordWhen(schedule, l10n, exhibition: true);
+    final recordFacts = <RecordFact>[
+      if (workCount > 0)
+        RecordFact(
+          label: l10n.recordFactWorks,
+          value: Text('$workCount'),
+        ),
+      if (hasExhibitionHostName)
+        RecordFact(
+          label: l10n.recordFactHostedBy,
+          value: ProgrammeHostLine(
+            host: exhibitionHost,
+            includeLabel: false,
+          ),
+        ),
+    ];
+    final openingFacts = <RecordFact>[...when.facts, ...recordFacts];
+    final openingFactTable =
+        openingFacts.isEmpty ? null : RecordFactTable(facts: openingFacts);
+    final phoneFactTable =
+        recordFacts.isEmpty ? null : RecordFactTable(facts: recordFacts);
+    final whenNotes = when.desktopNoteLines(context);
+    final phoneWhen = when.phoneLines(context);
+    final afterOpening = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(children: [
-          const KubusKindSquare(kind: KubusEntityKind.exhibition),
-          const SizedBox(width: KubusSpace.s8),
-          Text(l10n.commonExhibition, style: type.smallStrong),
-          if (venue != null || mapInstitutionId != null) ...[
-            Text(' · ', style: type.small),
-            Expanded(
-                child: mapInstitutionId == null
-                    ? Text(venue!, style: type.small)
-                    : Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: TextButton(
-                          key: const ValueKey<String>(
-                              'exhibition-open-institution'),
-                          onPressed: () => InstitutionNavigation.open(context,
-                              institutionId: mapInstitutionId,
-                              title: venue ?? '',
-                              recordOnly: true),
-                          style: TextButton.styleFrom(
-                              minimumSize: const Size(0, 48),
-                              padding: EdgeInsets.zero),
-                          child: Text(venue ?? l10n.commonInstitution,
-                              style: type.link),
-                        ))),
-          ] else
-            const Spacer(),
-          if (more != null) more!,
-        ]),
-        const SizedBox(height: KubusSpace.s8),
-        Semantics(
-            header: true,
-            child: Text(exhibition.title, style: type.objectTitle)),
-        const SizedBox(height: KubusSpace.s13),
-        if (dateRange != null) Text(dateRange, style: type.lede),
-        if (location != null && location != venue)
-          Text(location, style: type.body),
-        if (hostLabel != null) Text(hostLabel, style: type.body),
-        Text(
-            l10n.exhibitionDetailStatusRowLabel(
-                _labelForStatus(l10n, exhibition.status)),
-            style: type.small),
-        if (sourceUrl != null && sourceLabel != null)
-          Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Semantics(
-                link: true,
-                label: l10n.institutionDetailDataSourceLinkSemantics(
-                    l10n.eventDetailOfficialSource(sourceLabel)),
-                child: TextButton.icon(
-                  key: const ValueKey<String>('exhibition-official-source'),
-                  style: TextButton.styleFrom(
-                      minimumSize: const Size(0, 48),
-                      padding: EdgeInsets.zero,
-                      foregroundColor: colors.active),
-                  icon: const KubusIcon(KubusGlyph.external, size: 16),
-                  label: Text(l10n.eventDetailOfficialSource(sourceLabel),
-                      style: type.link),
-                  onPressed: () => unawaited(launchUrl(sourceUrl,
-                      mode: LaunchMode.externalApplication)),
-                ),
-              )),
-        if (mapProjection != null && mapInstitutionId != null)
-          PublicVenueMapAction(
-              institutionId: mapInstitutionId,
-              itemId: exhibition.id,
-              itemType: 'exhibition',
-              label: l10n.commonOpenOnMap,
-              projection: mapProjection),
-        toolbar,
         attendance,
-        if (description.isNotEmpty) ...[
-          const SizedBox(height: KubusSpace.s21),
-          ExpandableDetailText(text: description, style: type.body),
-        ],
         if (poapCard != null) ...[
-          const SizedBox(height: KubusSpace.s21),
+          const SizedBox(height: KubusSpace.s34),
           poapCard,
+        ],
+        if (poap?.poap != null && isPoapFailed) ...[
+          const SizedBox(height: KubusSpace.s8),
+          ProgrammeLoadFailure(
+            message: l10n.programmeBadgeLoadFailed,
+            onRetry: onRetryPoap,
+          ),
         ],
       ],
     );
-  }
-
-  static String _formatScheduleDate(
-    EventScheduleTime schedule,
-    tz.Location? location,
-    MaterialLocalizations localizations,
-    bool use24Hours,
-  ) {
-    final display = schedule.forDisplay(location);
-    final date = localizations.formatMediumDate(display);
-    if (!schedule.hasTime) return date;
-    final time = localizations.formatTimeOfDay(
-      TimeOfDay.fromDateTime(display),
-      alwaysUse24HourFormat: use24Hours,
+    return RecordOpening(
+      picture: coverUrl == null
+          ? null
+          : RecordOpeningPicture(
+              url: coverUrl,
+              semanticLabel: '${l10n.commonExhibition}: ${exhibition.title}',
+            ),
+      square: schedule.shape == ProgrammeScheduleShape.none
+          ? const SizedBox.shrink()
+          : KeyedSubtree(
+              key: const ValueKey<String>('public-exhibition-schedule'),
+              child: RecordDateSquare(
+                key: const ValueKey<String>('programme-schedule-head'),
+                projection: schedule,
+                exhibition: true,
+              ),
+            ),
+      kindLine: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: KubusSpace.s8,
+        children: [
+          const KubusKindSquare(kind: KubusEntityKind.exhibition),
+          Text(
+            schedule.isEnded
+                ? '${l10n.commonExhibition} · ${l10n.programmeEnded}'
+                : l10n.commonExhibition,
+            style: type.smallStrong,
+          ),
+        ],
+      ),
+      name: exhibition.title,
+      nameTextKey: const ValueKey<String>('public-exhibition-title'),
+      nameSemanticsKey:
+          const ValueKey<String>('public-exhibition-title-heading'),
+      actions: [actionPair],
+      description: description.isEmpty
+          ? null
+          : ExpandableDetailText(text: description, style: type.lede),
+      facts: [
+        if (openingFactTable != null) openingFactTable,
+        if (whenNotes != null) whenNotes,
+      ],
+      phoneFacts: [if (phoneFactTable != null) phoneFactTable],
+      phoneTextBesideSquare: phonePlace == null && phoneWhen.isEmpty
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ...phoneWhen,
+                if (phonePlace != null) phonePlace,
+              ],
+            ),
+      headTools: [share, if (more != null) more!],
+      phoneHeadTools: [phoneMore],
+      lineUnderName: placeLabel.isEmpty
+          ? null
+          : KeyedSubtree(
+              key: const ValueKey<String>('exhibition-under-name-place'),
+              child: mapInstitutionId == null
+                  ? Text(placeLabel, style: type.body)
+                  : TextButton(
+                      key: const ValueKey<String>('exhibition-open-venue'),
+                      onPressed: () => InstitutionNavigation.open(
+                        context,
+                        institutionId: mapInstitutionId,
+                        title: placeName.isEmpty ? placeLabel : placeName,
+                        recordOnly: true,
+                      ),
+                      style: TextButton.styleFrom(
+                        alignment: AlignmentDirectional.centerStart,
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(48, 48),
+                        textStyle: type.body.copyWith(
+                          decoration: TextDecoration.underline,
+                        ),
+                        foregroundColor: colors.active,
+                      ),
+                      child: Text(placeLabel),
+                    ),
+            ),
+      captionCreditsRecord: true,
+      pictureCaption: coverUrl != null &&
+              ProgrammeSourceCredit.hasContent(exhibition.sourceAttribution)
+          ? KeyedSubtree(
+              key: const ValueKey<String>('exhibition-photo-credits'),
+              child: ProgrammeSourceCredit(
+                key: const ValueKey<String>('programme-exhibition-sources'),
+                credit: exhibition.sourceAttribution,
+                officialSourceKey: const ValueKey<String>(
+                  'exhibition-official-source',
+                ),
+              ),
+            )
+          : null,
+      below: afterOpening,
     );
-    return '$date \u00b7 $time';
-  }
-
-  static String _labelForStatus(AppLocalizations l10n, String? raw) {
-    final v = (raw ?? '').trim().toLowerCase();
-    if (v.isEmpty) return l10n.commonUnknown;
-    if (v == 'published') return l10n.commonPublished;
-    if (v == 'draft') return l10n.commonDraft;
-    return v;
   }
 }
 
-class _ExhibitionCoverFrame extends StatelessWidget {
-  const _ExhibitionCoverFrame({
-    required this.exhibition,
-    required this.availableHeight,
-  });
-  final Exhibition exhibition;
-  final double availableHeight;
-
-  @override
-  Widget build(BuildContext context) {
-    final url = MediaUrlResolver.resolveDisplayUrl(exhibition.coverUrl);
-    final fallback = LayoutBuilder(builder: (context, constraints) {
-      // Use the drawing's native gallery cut, switching to the landscape
-      // asset when a portrait would fill most of a short viewport.
-      final portrait = constraints.maxWidth * 5 / 4 <= availableHeight * .75;
-      return AspectRatio(
-        aspectRatio: portrait ? 4 / 5 : 2,
-        child: ProgrammeCoverFallback(
-            kind: ProgrammeCoverKind.exhibition, recordId: exhibition.id),
-      );
-    });
-    return KeyedSubtree(
-      key: const ValueKey<String>('public-exhibition-cover'),
-      child: url == null
-          ? fallback
-          : ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: availableHeight * .9),
-              child: KubusCachedImage(
-                  imageUrl: url,
-                  width: double.infinity,
-                  fit: BoxFit.contain,
-                  placeholderBuilder: (_) => fallback,
-                  errorBuilder: (_, __, ___) => fallback),
-            ),
-    );
-  }
+String _labelForStatus(AppLocalizations l10n, String? raw) {
+  final v = (raw ?? '').trim().toLowerCase();
+  if (v.isEmpty) return l10n.commonUnknown;
+  if (v == 'published') return l10n.commonPublished;
+  if (v == 'draft') return l10n.commonDraft;
+  return v;
 }
 
 class _ManageAction extends StatelessWidget {
-  const _ManageAction(
-      {required this.label, required this.glyph, required this.onPressed});
+  const _ManageAction({
+    required this.label,
+    required this.glyph,
+    required this.onPressed,
+  });
   final String label;
   final KubusGlyph? glyph;
   final VoidCallback onPressed;
@@ -1688,6 +1928,8 @@ class _ProgramSection extends StatelessWidget {
   const _ProgramSection({
     required this.exhibition,
     required this.canManage,
+    required this.hasFailed,
+    required this.onRetry,
     required this.onOpenEvent,
     required this.onLinkEvent,
     required this.onCreateEvent,
@@ -1696,6 +1938,8 @@ class _ProgramSection extends StatelessWidget {
 
   final Exhibition exhibition;
   final bool canManage;
+  final bool hasFailed;
+  final VoidCallback onRetry;
   final ValueChanged<KubusEvent> onOpenEvent;
   final VoidCallback onLinkEvent;
   final VoidCallback onCreateEvent;
@@ -1708,65 +1952,91 @@ class _ProgramSection extends StatelessWidget {
     final provider = context.watch<ExhibitionsProvider>();
     final events = provider.programEventsFor(exhibition.id);
     final eventsProvider = context.watch<EventsProvider>();
-    return Column(
+    final head = KubusSquareTitle(
+      title: l10n.exhibitionDetailProgramTitle,
+      headingLevel: 2,
+      slant: KubusSlant.falling,
+      overLowEnd: provider.isRelationSyncing
+          ? const InlineLoading(tileSize: 4)
+          : events.isEmpty
+              ? null
+              : Text(
+                  l10n.venueProgrammeEventsCount(events.length),
+                  style: type.smallStrong.copyWith(fontSize: 15),
+                ),
+    );
+    final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        KubusSquareTitle(
-          title: l10n.exhibitionDetailProgramTitle,
-          headingLevel: 2,
-          slant: KubusSlant.falling,
-          overLowEnd: provider.isRelationSyncing
-              ? const InlineLoading(tileSize: 4)
-              : events.isEmpty
-                  ? null
-                  : Text(l10n.venueProgrammeEventsCount(events.length),
-                      style: type.smallStrong),
-        ),
-        if (events.isEmpty)
+        if (events.isEmpty && hasFailed)
+          ProgrammeLoadFailure(
+            message: l10n.programmeProgramLoadFailed,
+            onRetry: onRetry,
+          )
+        else if (events.isEmpty && canManage)
           Text(l10n.exhibitionDetailProgramEmpty, style: type.body)
-        else
-          LayoutBuilder(builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final twoColumns = width >=
-                2 * MediaQuery.textScalerOf(context).scale(300) +
-                    KubusSpace.s21;
-            return Wrap(
+        else if (events.isNotEmpty)
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final twoColumns = width >=
+                  2 * MediaQuery.textScalerOf(context).scale(360) +
+                      KubusSpace.s21;
+              return Wrap(
                 spacing: KubusSpace.s21,
                 runSpacing: KubusSpace.s34,
                 children: [
                   for (final event in events)
                     SizedBox(
-                        width:
-                            twoColumns ? (width - KubusSpace.s21) / 2 : width,
-                        child: _ProgramEventCard(
-                          event: event,
-                          hasPoap:
-                              eventsProvider.poapStatusFor(event.id) != null,
-                          canManage: canManage,
-                          onOpen: () => onOpenEvent(event),
-                          onUnlink: () => onUnlinkEvent(event),
-                        )),
-                ]);
-          }),
+                      width: twoColumns ? (width - KubusSpace.s21) / 2 : width,
+                      child: _ProgramEventCard(
+                        event: event,
+                        hasPoap: eventsProvider.poapStatusFor(event.id) != null,
+                        canManage: canManage,
+                        onOpen: () => onOpenEvent(event),
+                        onUnlink: () => onUnlinkEvent(event),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        if (events.isNotEmpty && hasFailed) ...[
+          const SizedBox(height: KubusSpace.s8),
+          ProgrammeLoadFailure(
+            message: l10n.programmeProgramLoadFailed,
+            onRetry: onRetry,
+          ),
+        ],
         if (canManage) ...[
           const SizedBox(height: KubusSpace.s21),
-          Wrap(spacing: KubusSpace.s13, runSpacing: KubusSpace.s13, children: [
-            _ManageAction(
+          Wrap(
+            spacing: KubusSpace.s13,
+            runSpacing: KubusSpace.s13,
+            children: [
+              _ManageAction(
                 label: l10n.exhibitionDetailProgramLinkEvent,
                 glyph: KubusGlyph.link,
-                onPressed: onLinkEvent),
-            _ManageAction(
+                onPressed: onLinkEvent,
+              ),
+              _ManageAction(
                 label: l10n.exhibitionDetailProgramCreateEvent,
                 glyph: KubusGlyph.add,
-                onPressed: onCreateEvent),
-          ]),
+                onPressed: onCreateEvent,
+              ),
+            ],
+          ),
           if (events.isNotEmpty) ...[
             const SizedBox(height: KubusSpace.s8),
-            Text(l10n.exhibitionDetailProgramManage, style: type.small),
+            Text(
+              l10n.exhibitionDetailProgramManage,
+              style: type.small.copyWith(fontSize: 15, height: 21 / 15),
+            ),
           ],
         ],
       ],
     );
+    return RecordChapter(head: head, body: body);
   }
 }
 
@@ -1791,83 +2061,114 @@ class _ProgramEventCard extends StatelessWidget {
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
     final schedule = event.startSchedule;
-    final date = schedule?.forDisplay(event.scheduleLocation);
+    final date = event.startWall;
     final location = (event.locationName ?? '').trim();
     final statusLabel = switch (event.status?.trim().toLowerCase()) {
       'published' => l10n.commonPublished,
       'draft' => l10n.commonDraft,
       _ => null,
     };
+    final use24Hours = programmeUses24HourClock(
+      isBrowser: kIsWeb,
+      devicePreference: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+    final detailStyle = type.small.copyWith(
+      fontSize: 15,
+      height: 21 / 15,
+      letterSpacing: 0,
+    );
+    // Inside the Program list a row does not say "Program" again; other kinds
+    // keep their name.
+    final kind = localizedEventRelationTypeLabel(l10n, event.relationType);
     final details = [
-      localizedEventRelationTypeLabel(l10n, event.relationType),
+      if (kind != l10n.eventRelationTypeProgram) kind,
       if (date != null) DateFormat.yMMM(l10n.localeName).format(date),
       if (date != null && schedule!.hasTime)
         MaterialLocalizations.of(context).formatTimeOfDay(
-            TimeOfDay.fromDateTime(date),
-            alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context)),
+          TimeOfDay.fromDateTime(date),
+          alwaysUse24HourFormat: use24Hours,
+        ),
       if (location.isNotEmpty) location,
-      if (statusLabel != null) statusLabel,
+      if (canManage && statusLabel != null) statusLabel,
     ];
-    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Expanded(
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
           child: Semantics(
-              button: true,
-              hint: l10n.exhibitionDetailProgramOpenEvent,
-              child: InkWell(
-                onTap: onOpen,
-                child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    child: Row(
+            button: true,
+            hint: l10n.exhibitionDetailProgramOpenEvent,
+            child: InkWell(
+              onTap: onOpen,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (date != null) ...[
+                      Semantics(
+                        container: true,
+                        excludeSemantics: true,
+                        label: MaterialLocalizations.of(
+                          context,
+                        ).formatMediumDate(date),
+                        child: SizedBox(
+                          width: MediaQuery.textScalerOf(
+                            context,
+                          ).scale(55).clamp(55, 89).toDouble(),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                DateFormat.E(l10n.localeName).format(date),
+                                style: detailStyle,
+                              ),
+                              Text(
+                                DateFormat.d(l10n.localeName).format(date),
+                                style: type.numeral.copyWith(
+                                  fontSize: 34,
+                                  fontWeight: FontWeight.w300,
+                                  height: 1,
+                                  letterSpacing: 0,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: KubusSpace.s13),
+                    ],
+                    Expanded(
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (date != null) ...[
-                            Semantics(
-                              container: true,
-                              excludeSemantics: true,
-                              label: MaterialLocalizations.of(context)
-                                  .formatMediumDate(date),
-                              child: SizedBox(
-                                width: MediaQuery.textScalerOf(context)
-                                    .scale(55)
-                                    .clamp(55, 89),
-                                child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                          DateFormat.E(l10n.localeName)
-                                              .format(date),
-                                          style: type.small),
-                                      Text(
-                                          DateFormat.d(l10n.localeName)
-                                              .format(date),
-                                          style: type.numeral),
-                                    ]),
-                              ),
+                          KubusFamilyBrandText(event.title,
+                              style: type.rowTitle),
+                          const SizedBox(height: KubusSpace.s8),
+                          Text(details.join(' · '), style: detailStyle),
+                          if (hasPoap)
+                            KubusIcon(
+                              KubusGlyph.award,
+                              size: 16,
+                              color: colors.secondary,
+                              semanticLabel: l10n.exhibitionDetailPoapTitle,
                             ),
-                            const SizedBox(width: KubusSpace.s13),
-                          ],
-                          Expanded(
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                Text(event.title, style: type.rowTitle),
-                                const SizedBox(height: KubusSpace.s8),
-                                Text(details.join(' · '), style: type.small),
-                                if (hasPoap)
-                                  KubusIcon(KubusGlyph.award,
-                                      size: 16,
-                                      color: colors.secondary,
-                                      semanticLabel:
-                                          l10n.exhibitionDetailPoapTitle),
-                              ])),
-                        ])),
-              ))),
-      if (canManage)
-        IconButton(
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (canManage)
+          IconButton(
             tooltip: l10n.exhibitionDetailProgramRemoveEvent,
             onPressed: onUnlink,
-            icon: const KubusIcon(KubusGlyph.minus)),
-    ]);
+            icon: const KubusIcon(KubusGlyph.minus),
+          ),
+      ],
+    );
   }
 }

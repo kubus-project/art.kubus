@@ -253,12 +253,16 @@ void main() {
     AccountIdentity.setAccountKey('account-b');
     AccountIdentity.notifyListenersChanged();
     api.pending.complete(ArtworkCurrentMediaDetail(
-      artwork: _artwork('a1').copyWith(title: 'Account A response'),
+      artwork: _artwork('a1').copyWith(
+        title: 'Account A response',
+        viewerIsOwner: true,
+      ),
       publicMediaAllowed: true,
     ));
 
     expect(await pending, isNull);
     expect(provider.getArtworkById('a1')?.title, 'Work a1');
+    expect(provider.getArtworkById('a1')?.viewerIsOwner, isNull);
   });
 
   test(
@@ -269,6 +273,7 @@ void main() {
       isActive: true,
       editorialState: 'approved',
       currentPublicMediaAllowed: false,
+      viewerIsOwner: true,
       imageUrl: 'https://images.example.test/current-held.jpg',
       galleryUrls: const <String>[
         'https://images.example.test/current-held-gallery.jpg',
@@ -281,6 +286,7 @@ void main() {
 
     final verified = await provider.refreshArtworkDetailMetadata('a1');
     expect(verified?.canUsePublicMedia, isFalse);
+    expect(verified?.viewerIsOwner, isTrue);
 
     final listCopy = Artwork.fromMap(<String, dynamic>{
       ...held.toMap(),
@@ -295,6 +301,7 @@ void main() {
     expect(current.imageUrl, held.imageUrl);
     expect(current.galleryUrls, held.galleryUrls);
     expect(current.canUsePublicMedia, isFalse);
+    expect(current.viewerIsOwner, isTrue);
 
     await provider.loadArtworksForWallet(
       '0xabc',
@@ -305,6 +312,7 @@ void main() {
     expect(current.imageUrl, held.imageUrl);
     expect(current.galleryUrls, held.galleryUrls);
     expect(current.canUsePublicMedia, isFalse);
+    expect(current.viewerIsOwner, isTrue);
   });
 
   test('untrusted replacement cannot reuse allow; fresh current detail can',
@@ -352,6 +360,7 @@ void main() {
       isPublic: true,
       isActive: true,
       editorialState: 'approved',
+      viewerIsOwner: true,
       imageUrl: 'https://images.example.test/account-a-held.jpg',
     );
     final api = _FailingPreviewApi(StateError('unused'))
@@ -382,6 +391,7 @@ void main() {
     );
     var current = provider.getArtworkById('a1')!;
     expect(current.canUsePublicMedia, isFalse);
+    expect(current.viewerIsOwner, isNull);
     expect(current.imageUrl, bListRow.imageUrl);
 
     final privatePreviewClient = ArtworkPrivatePreviewClient(

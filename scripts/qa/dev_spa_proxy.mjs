@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
@@ -50,13 +51,22 @@ function resolveStaticPath(requestPath) {
     pathname = requestPath || '/';
   }
   const sanitized = decodeURIComponent(pathname);
+  const locale = /^\/(en|sl)\/?$/.exec(sanitized);
+  if (locale) return path.join(webRoot, 'index.' + locale[1] + '.html');
   const relative = sanitized === '/' ? 'index.html' : sanitized.replace(/^\/+/, '');
   const absolute = path.resolve(webRoot, relative);
   if (!absolute.startsWith(webRoot)) return null;
   return absolute;
 }
 
-async function serveStatic(req, res) {
+let bootstrapRevalidations = 0;
+
+export async function serveStatic(req, res) {
+  if (req.url === '/__qa/bootstrap-revalidations') {
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    res.end(String(bootstrapRevalidations));
+    return;
+  }
   let filePath = resolveStaticPath(req.url || '/');
   if (filePath == null) {
     sendError(res, 400, 'Invalid path');
@@ -76,6 +86,20 @@ async function serveStatic(req, res) {
 
   const ext = path.extname(filePath);
   const contentType = mimeTypes.get(ext) || 'application/octet-stream';
+  if (/\.(?:m?js|wasm|woff2?|ttf|otf)$/i.test(ext)) {
+    const bytes = await fs.readFile(filePath);
+    const etag = '"' + createHash('sha256').update(bytes).digest('hex') + '"';
+    const headers = { etag, 'cache-control': 'no-cache, max-age=0, must-revalidate' };
+    if (req.headers['if-none-match'] === etag) {
+      if (filePath === path.join(webRoot, 'flutter_bootstrap.js')) bootstrapRevalidations++;
+      res.writeHead(304, headers);
+      res.end();
+    } else {
+      res.writeHead(200, { ...headers, 'content-type': contentType });
+      res.end(bytes);
+    }
+    return;
+  }
   res.writeHead(200, { 'content-type': contentType });
   createReadStream(filePath).pipe(res);
 }
@@ -141,8 +165,10 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(port, '127.0.0.1', () => {
-  console.log(`QA proxy listening at http://127.0.0.1:${port}`);
-  console.log(`Static root: ${webRoot}`);
-  console.log(`API proxy: ${upstreamOrigin.href}`);
-});
+if (process.argv[1] === __filename) {
+  server.listen(port, '127.0.0.1', () => {
+    console.log(`QA proxy listening at http://127.0.0.1:${port}`);
+    console.log(`Static root: ${webRoot}`);
+    console.log(`API proxy: ${upstreamOrigin.href}`);
+  });
+}

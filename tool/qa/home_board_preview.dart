@@ -243,8 +243,7 @@ class Preview extends StatelessWidget {
       const SizedBox(height: 45),
       follow,
       const SizedBox(height: 45),
-      HomeChapter(
-          l.commonYou, HomeTabs(stats: wallet, feed: lately, community: noop),
+      HomeChapter(l.commonYou, HomeTabs(stats: wallet, feed: lately),
           falls: true)
     ]);
     final panels = HomePanels(
@@ -284,8 +283,7 @@ class Preview extends StatelessWidget {
                 HomeNumber('6', l.homeBoardArFound)
               ])
             ]),
-            feed: lately,
-            community: noop),
+            feed: lately),
         falls: true,
         centered: true);
     final desktop = HomeFlow(
@@ -368,6 +366,7 @@ class Preview extends StatelessWidget {
             close: noop,
             query: (_) {},
             clear: noop,
+            openMap: noop,
             select: (_) {},
             loading: id == 'search-loading',
             failed: id == 'search-error',
@@ -403,8 +402,7 @@ class Preview extends StatelessWidget {
                   l.homeRailEventsTitle, HomeMessage(l.homeBoardNoEvents),
                   falls: true),
               const SizedBox(height: 45),
-              HomeReading(
-                  HomeMessage(l.homeRailsUnavailableDescription, retry: noop))
+              HomeReading(HomeMessage(l.commonDidNotLoad, retry: noop))
             ]);
       }
       if (id == '11') return upper;

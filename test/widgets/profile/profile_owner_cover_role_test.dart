@@ -1,13 +1,19 @@
+import 'dart:convert';
+
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
-import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/profile/profile_cover_field.dart';
-import 'package:art_kubus/widgets/profile/profile_identity_hero.dart';
+import 'package:art_kubus/widgets/profile/profile_opening.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 
 import '../../support/profile_fixtures.dart';
+import '../../support/profile_image_http_fixture.dart';
 import '../../support/profile_screen_harness.dart';
 import '../../support/verification_fixtures.dart';
 
@@ -18,6 +24,24 @@ Future<void> _pumpOwnerProfile(
   String? approvedRole,
   String? coverImageUrl,
 }) async {
+  // Packet 3.3 point 5 draws the role only for an account known to have no
+  // work, so every read answers with an empty list.
+  final api = BackendApiService();
+  api.setHttpClient(legacyProfileClient((request) async {
+    final relationship = request.url.queryParameters['relationship'];
+    final author = request.url.queryParameters['authorProfileId'];
+    return http.Response(
+      jsonEncode({
+        'data': const <Object>[],
+        if (relationship != null) 'relationship': relationship,
+        if (author != null) 'appliedFilters': {'authorProfileId': author},
+        'pagination': {'total': 0},
+      }),
+      200,
+      headers: const {'content-type': 'application/json; charset=utf-8'},
+    );
+  }));
+  addTearDown(() => api.setHttpClient(createPlatformHttpClient()));
   await pumpProfileSurface(
     tester,
     surface: ProfileSurface.mobileOwner,
@@ -112,14 +136,13 @@ void main() {
     (ProfileSurface.desktopOwner, 1440.0, false, false, false),
     (ProfileSurface.desktopOwnerInShell, 1024.0, false, true, true),
   ]) {
-    testWidgets('one role cover on $surface canonical=$canonical',
+    testWidgets(
+        'role drawing is not a profile cover on $surface canonical=$canonical',
         (tester) async {
-      final role = institution ? 'institution' : 'artist';
-      final palette = dark ? 'dark' : 'light';
       await pumpProfileSurface(
         tester,
         surface: surface,
-        canonicalPublicEntry: canonical,
+        publicEntityView: canonical,
         brightness: dark ? Brightness.dark : Brightness.light,
         size: Size(width, 900),
         contentWidth:
@@ -127,17 +150,16 @@ void main() {
         user: ProfileFixtures.user(isArtist: true, isInstitution: institution),
       );
       await tester.pump(const Duration(milliseconds: 600));
-      final drawing =
-          find.byKey(ValueKey('assets/profile_covers/$role-3-$palette.svg'));
-      expect(drawing, findsOneWidget);
-      final size = tester.getSize(drawing);
-      expect(size.width, greaterThan(0));
-      expect(size.aspectRatio, closeTo(2, 0.01));
+      expect(
+        find.byKey(const ValueKey<String>('profile-opening-cover')),
+        findsNothing,
+      );
+      expect(find.byType(ProfileLargePortrait), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
 
-  group('mobile owner uses the resolved role for a missing cover', () {
+  group('a role never fills a missing profile cover', () {
     for (final (label, userIsArtist, userIsInstitution, approvedRole) in const [
       ('ordinary account', false, false, null),
       ('artist flag on currentUser', true, false, null),
@@ -162,35 +184,51 @@ void main() {
           userIsInstitution: userIsInstitution,
           approvedRole: approvedRole,
         );
-        final identity = tester.widget<ProfileIdentityBlock>(
-          find.byType(ProfileIdentityBlock),
+        // R76: role drawings remain available to the edit preview, but the
+        // profile opening uses its large portrait until a cover is uploaded.
+        final l10n = AppLocalizations.of(
+          tester.element(
+            find.byKey(const ValueKey<String>('profile-opening-meta')),
+          ),
+        )!;
+        final artist = userIsArtist || approvedRole == 'artist';
+        final institution = userIsInstitution || approvedRole == 'institution';
+        expect(find.byType(ProfileLargePortrait), findsOneWidget);
+        expect(
+            find.byType(ProfileCoverField, skipOffstage: false), findsNothing);
+        expect(
+          find.byKey(const ValueKey<String>('profile-opening-cover')),
+          findsNothing,
         );
-        expect(identity.isArtist, userIsArtist || approvedRole == 'artist');
-        expect(identity.isInstitution,
-            userIsInstitution || approvedRole == 'institution');
-        final role = identity.isArtist || identity.isInstitution;
-        expect(find.byType(ProfileCoverField),
-            role ? findsOneWidget : findsNothing);
-        expect(tester.getSize(find.byType(ProfileCoverMedia)).height,
-            role ? greaterThan(0) : isZero);
+        // R76: the role stands on one line with the handle.
+        expect(
+          find.textContaining(
+              institution ? l10n.peopleRoleInstitution : l10n.peopleRoleArtist),
+          artist || institution ? findsOneWidget : findsNothing,
+        );
       });
     }
   });
 
-  testWidgets('the authored cover is shown below the separate identity',
+  testWidgets('an uploaded cover occupies the shared opening plate',
       (tester) async {
-    const coverUrl = 'https://example.invalid/owner-cover.png';
-    await _pumpOwnerProfile(tester, coverImageUrl: coverUrl);
-    final hero = find.byType(ProfileIdentityHero);
-    final cover = find.byType(ProfileCoverMedia);
-    final image = tester.widget<KubusCachedImage>(find.descendant(
-      of: cover,
-      matching: find.byType(KubusCachedImage),
-    ));
-    expect(image.imageUrl, coverUrl);
-    expect(tester.getTopLeft(cover).dy,
-        greaterThanOrEqualTo(tester.getBottomLeft(hero).dy));
-    expect(tester.getSize(cover).height, greaterThan(0));
-    expect(find.byType(ProfileCoverField), findsNothing);
+    final fixture = ProfileImageHttpFixture();
+    await tester.runAsync(fixture.prepare);
+    final previous = debugNetworkImageHttpClientProvider;
+    debugNetworkImageHttpClientProvider = () => fixture.createHttpClient(null);
+    try {
+      const coverUrl = 'https://media.example.test/wide.png';
+      await _pumpOwnerProfile(tester, coverImageUrl: coverUrl);
+      final image = tester.widget<KubusCachedImage>(
+        find.byKey(ValueKey<String>('profile-opening-cover-image:$coverUrl')),
+      );
+      expect(image.imageUrl, coverUrl);
+      expect(find.byType(ProfilePortraitPlate), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('profile-edit-button')),
+          findsOneWidget);
+      expect(find.byType(ProfileCoverField, skipOffstage: false), findsNothing);
+    } finally {
+      debugNetworkImageHttpClientProvider = previous;
+    }
   });
 }

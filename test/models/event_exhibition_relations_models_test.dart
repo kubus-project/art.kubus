@@ -147,4 +147,39 @@ void main() {
       expect(status.totalKub8Earned, isNull);
     });
   });
+
+  group('ExhibitionPoapStatus badge configuration', () {
+    test('an absent or empty poap payload is not a configured badge', () {
+      final absent = ExhibitionPoapStatus.fromJson(const {
+        'exhibitionId': 'absent',
+        'claimed': false,
+      });
+      final empty = ExhibitionPoapStatus.fromJson(const {
+        'exhibitionId': 'empty',
+        'claimed': false,
+        'poap': <String, Object?>{},
+      });
+
+      expect(absent.hasConfiguredBadge, isFalse);
+      expect(empty.hasConfiguredBadge, isFalse);
+      expect(absent.poap.id, isEmpty);
+      expect(empty.poap.code, isEmpty);
+    });
+
+    test('a real id or code marks the badge as configured', () {
+      final byId = ExhibitionPoapStatus.fromJson(const {
+        'exhibitionId': 'by-id',
+        'claimed': false,
+        'poap': {'id': 'badge-id'},
+      });
+      final byCode = ExhibitionPoapStatus.fromJson(const {
+        'exhibitionId': 'by-code',
+        'claimed': false,
+        'poap': {'code': 'badge-code'},
+      });
+
+      expect(byId.hasConfiguredBadge, isTrue);
+      expect(byCode.hasConfiguredBadge, isTrue);
+    });
+  });
 }

@@ -299,14 +299,13 @@ void main() {
     }
 
     await tester.scrollUntilVisible(
-      find.text(l10n.exhibitionDetailAttendanceConfirmAction),
+      find.text(l10n.workVisit),
       800,
       scrollable: find.byType(Scrollable),
     );
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text(l10n.exhibitionDetailAttendanceConfirmAction),
-        findsOneWidget);
+    expect(find.text(l10n.workVisit), findsOneWidget);
 
     attendanceProvider.updateProximity(
       markerId: markerId,
@@ -319,7 +318,6 @@ void main() {
     );
     await tester.pump();
 
-    expect(
-        find.text(l10n.exhibitionDetailAttendanceConfirmAction), findsNothing);
+    expect(find.text(l10n.workVisit), findsNothing);
   });
 }

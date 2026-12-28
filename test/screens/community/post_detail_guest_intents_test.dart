@@ -14,6 +14,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
 
+Finder _likeAction() => find.bySemanticsLabel(RegExp(r'^Like,'));
+Finder _sendAction() => find.bySemanticsLabel('Send');
+
 CommunityPost _post() => CommunityPost(
       id: 'post-1',
       authorName: 'Ana Umetnica',
@@ -51,7 +54,10 @@ void main() {
         (tester) async {
       await _pumpGuestPost(tester);
 
-      await tester.tap(find.byIcon(Icons.favorite_border).first);
+      final like = _likeAction();
+      expect(like, findsOneWidget);
+      expect(tester.widget<Semantics>(like).properties.toggled, isFalse);
+      await tester.tap(like);
       await tester.pumpAndSettle();
 
       expect(find.text('Like this post'), findsOneWidget);
@@ -70,13 +76,16 @@ void main() {
         (tester) async {
       await _pumpGuestPost(tester);
 
-      await tester.tap(find.byIcon(Icons.favorite_border).first);
+      final like = _likeAction();
+      expect(like, findsOneWidget);
+      expect(tester.widget<Semantics>(like).properties.toggled, isFalse);
+      await tester.tap(like);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Not now'));
       await tester.pumpAndSettle();
 
       expect(await const PendingActionService().read(), isNull);
-      expect(find.byIcon(Icons.favorite_border), findsWidgets);
+      expect(_likeAction(), findsOneWidget);
     });
 
     testWidgets('a typed comment survives the gate and is not sent',
@@ -86,7 +95,8 @@ void main() {
       final field = find.byType(TextField).last;
       await tester.enterText(field, 'Lovely wall');
       await tester.pump();
-      await tester.tap(find.byIcon(Icons.send_rounded));
+      expect(_sendAction(), findsOneWidget);
+      await tester.tap(_sendAction());
       await tester.pumpAndSettle();
 
       expect(find.text('Write your comment?'), findsNothing);

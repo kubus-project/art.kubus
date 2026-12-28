@@ -6,12 +6,14 @@ import 'package:flutter/foundation.dart'
 import 'notification_direct_target.dart';
 import 'notification_helper.dart';
 import 'notification_show_helper.dart' as webshow;
+import 'device_notification_preference.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/app_localizations_en.dart';
 import '../l10n/app_localizations_sl.dart';
+import '../features/web3/web3_entry_gate.dart';
 import '../models/art_marker.dart';
 import '../utils/reward_semantics.dart';
 import 'account_cache_store.dart';
@@ -35,6 +37,39 @@ class PushNotificationService {
 
   AppLocalizations get _l10n =>
       _languageCode == 'sl' ? AppLocalizationsSl() : AppLocalizationsEn();
+
+  Future<void> _showLocalNotification({
+    required int id,
+    String? title,
+    String? body,
+    NotificationDetails? notificationDetails,
+    String? payload,
+  }) async {
+    if (payload != null) {
+      try {
+        final decoded = jsonDecode(payload);
+        if (decoded is Map) {
+          final data = decoded.map(
+            (key, dynamic value) => MapEntry(key.toString(), value),
+          );
+          final type = data['type']?.toString() ?? '';
+          if (!Web3EntryGate.canHandleNotificationType(type, payload: data)) {
+            return;
+          }
+        }
+      } catch (_) {
+        // Keep existing behavior for non-JSON local payloads.
+      }
+    }
+    if (!await isDeviceNotificationEnabled()) return;
+    await _flutterLocalNotificationsPlugin.show(
+      id: id,
+      title: title,
+      body: body,
+      notificationDetails: notificationDetails,
+      payload: payload,
+    );
+  }
 
   /// Push copy follows the selected app language, which is bound centrally by
   /// RecentActivityProvider from LocaleProvider.
@@ -258,7 +293,13 @@ class PushNotificationService {
     if (payload != null) {
       try {
         final data = jsonDecode(payload) as Map<String, dynamic>;
-        final type = data['type'] as String?;
+        final type = Web3EntryGate.enabled
+            ? data['type'] as String?
+            : data['type']?.toString();
+        if (!Web3EntryGate.canHandleNotificationType(type ?? '',
+            payload: data)) {
+          return;
+        }
         _dispatchNotificationTap(payload);
 
         if (type != null) {
@@ -303,6 +344,22 @@ class PushNotificationService {
   }
 
   void _dispatchNotificationTap(String payload) {
+    try {
+      final decoded = jsonDecode(payload);
+      if (decoded is Map) {
+        final data = decoded.map(
+          (key, dynamic value) => MapEntry(key.toString(), value),
+        );
+        if (!Web3EntryGate.canHandleNotificationType(
+          data['type']?.toString() ?? '',
+          payload: data,
+        )) {
+          return;
+        }
+      }
+    } catch (_) {
+      // Preserve the existing tap delivery contract for non-JSON payloads.
+    }
     for (final listener in List<Function(String)>.from(
       _notificationTapListeners,
     )) {
@@ -347,11 +404,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'ar_proximity',
-      'AR Proximity',
-      channelDescription: 'Notifications for nearby AR artworks',
+      _l10n.pushChannelArNearbyName,
+      channelDescription: _l10n.pushChannelArNearbyDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.high,
       priority: Priority.high,
       showWhen: true,
@@ -379,7 +437,7 @@ class PushNotificationService {
       'actionUrl': 'app://artwork/${marker.artworkId}',
     });
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: marker.id.hashCode,
       title: copy.title,
       body: copy.body,
@@ -402,11 +460,12 @@ class PushNotificationService {
       content: content,
     );
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'community',
-      'Community',
-      channelDescription: 'Notifications for community posts and interactions',
+      _l10n.pushChannelCommunityName,
+      channelDescription: _l10n.pushChannelCommunityDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
       showWhen: true,
@@ -453,7 +512,7 @@ class PushNotificationService {
       }
     }
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: postId.hashCode,
       title: copy.title,
       body: copy.body,
@@ -465,6 +524,13 @@ class PushNotificationService {
   /// Show one localized direct-message alert. The stable message event ID is
   /// used as the platform notification ID so duplicate socket aliases replace
   /// the same alert instead of creating duplicates.
+  /// "New message" alone when no name of the sender is known.
+  @visibleForTesting
+  static String directMessageTitle(AppLocalizations l10n, String senderName) =>
+      senderName.trim().isEmpty
+          ? l10n.messagesNewTitle
+          : l10n.notificationDirectMessageTitle(senderName.trim());
+
   Future<void> showDirectMessageNotification({
     required String eventId,
     required String conversationId,
@@ -476,9 +542,6 @@ class PushNotificationService {
   }) async {
     if (!_permissionGranted) return;
     final l10n = _l10n;
-    final safeSender = senderName.trim().isEmpty
-        ? l10n.notificationDirectMessageFallbackSender
-        : senderName.trim();
     final preview = content.trim().isEmpty
         ? l10n.notificationDirectMessageEmptyBody
         : content.trim().length > 160
@@ -492,7 +555,7 @@ class PushNotificationService {
       'actionUrl': actionUrl,
       if (localOnly) notificationDirectTargetKey: true,
     });
-    final title = l10n.notificationDirectMessageTitle(safeSender);
+    final title = directMessageTitle(l10n, senderName);
 
     if (kIsWeb) {
       try {
@@ -516,6 +579,7 @@ class PushNotificationService {
         'messages',
         l10n.notificationMessagesChannelName,
         channelDescription: l10n.notificationMessagesChannelName,
+        channelAction: AndroidNotificationChannelAction.update,
         importance: Importance.defaultImportance,
         priority: Priority.defaultPriority,
         showWhen: true,
@@ -527,7 +591,7 @@ class PushNotificationService {
         presentSound: true,
       ),
     );
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: eventId.hashCode,
       title: title,
       body: preview,
@@ -573,11 +637,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'artwork_discovery',
-      'Artwork Discovery',
-      channelDescription: 'Notifications for discovered artworks',
+      _l10n.pushChannelFindsName,
+      channelDescription: _l10n.pushChannelFindsDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.high,
       priority: Priority.high,
       showWhen: true,
@@ -603,7 +668,7 @@ class PushNotificationService {
       'actionUrl': 'app://artwork/$artworkId',
     });
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: artworkId.hashCode,
       title: copy.title,
       body: copy.body,
@@ -619,6 +684,7 @@ class PushNotificationService {
     required String? reasonCode,
     String? currency,
   }) async {
+    if (!Web3EntryGate.canHandleNotificationType('reward')) return;
     if (!_permissionGranted) return;
     final l10n = _l10n;
     final hasKub8Unit = isExplicitKub8Currency(currency);
@@ -650,6 +716,7 @@ class PushNotificationService {
       'rewards',
       l10n.pushRecognitionChannelName,
       channelDescription: l10n.pushRecognitionChannelDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.high,
       priority: Priority.high,
       showWhen: true,
@@ -676,8 +743,8 @@ class PushNotificationService {
       'actionUrl': 'app://rewards',
     });
 
-    await _flutterLocalNotificationsPlugin.show(
-      id: DateTime.now().millisecondsSinceEpoch,
+    await _showLocalNotification(
+      id: DateTime.now().millisecondsSinceEpoch.remainder(1 << 31),
       title: title,
       body: copy.body,
       notificationDetails: details,
@@ -709,6 +776,7 @@ class PushNotificationService {
     // True when this device made the alert and no row in Updates matches it.
     bool localOnly = false,
   }) async {
+    if (!Web3EntryGate.canHandleNotificationType('nft_minting')) return;
     if (!_permissionGranted) return;
     final l10n = _l10n;
     final safeTitle = _notificationArtworkTitle(l10n, artworkTitle);
@@ -743,6 +811,7 @@ class PushNotificationService {
       'nft_minting',
       l10n.pushArchiveObjectCreationChannelName,
       channelDescription: l10n.pushArchiveObjectCreationChannelDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.high,
       priority: Priority.high,
       showWhen: true,
@@ -771,7 +840,7 @@ class PushNotificationService {
       if (localOnly) notificationDirectTargetKey: true,
     });
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: artworkId.hashCode + status.hashCode,
       title: copy.title,
       body: copy.body,
@@ -791,6 +860,7 @@ class PushNotificationService {
     // True when this device made the alert and no row in Updates matches it.
     bool localOnly = false,
   }) async {
+    if (!Web3EntryGate.canHandleNotificationType('trading')) return;
     final l10n = _l10n;
     final safeArtworkTitle = _notificationArtworkTitle(l10n, artworkTitle);
     final copy = tradingNotificationCopy(
@@ -833,11 +903,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'trading',
-      'Trading',
-      channelDescription: 'Notifications for artwork trading activities',
+      _l10n.pushChannelTradingName,
+      channelDescription: _l10n.pushChannelTradingDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.high,
       priority: Priority.high,
       showWhen: true,
@@ -852,7 +923,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -866,7 +937,7 @@ class PushNotificationService {
       if (localOnly) notificationDirectTargetKey: true,
     });
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: tradeId.hashCode,
       title: copy.title,
       body: copy.body,
@@ -882,17 +953,19 @@ class PushNotificationService {
     String? badgeIcon,
   }) async {
     if (!_permissionGranted) return;
+    if (!Web3EntryGate.canShowAchievement(achievementId)) return;
+    final visibleRewardTokens = Web3EntryGate.enabled ? rewardTokens : null;
     final copy = achievementCopy(
       _l10n,
       achievementId: achievementId,
-      rewardTokens: rewardTokens,
+      rewardTokens: visibleRewardTokens,
     );
     if (kIsWeb) {
       try {
         final mapData = {
           'type': 'achievement',
           'achievementId': achievementId,
-          if (rewardTokens != null) 'rewardTokens': rewardTokens,
+          if (visibleRewardTokens != null) 'rewardTokens': visibleRewardTokens,
           'actionUrl': 'app://achievement/$achievementId',
         };
         await webshow.showNotification(copy.title, copy.body, mapData);
@@ -904,11 +977,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'achievements',
-      'Achievements',
-      channelDescription: 'Notifications for unlocked achievements',
+      _l10n.pushChannelAchievementsName,
+      channelDescription: _l10n.pushChannelAchievementsDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.high,
       priority: Priority.high,
       showWhen: true,
@@ -923,7 +997,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -934,7 +1008,7 @@ class PushNotificationService {
       'actionUrl': 'app://achievement/$achievementId',
     });
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: achievementId.hashCode,
       title: copy.title,
       body: copy.body,
@@ -952,11 +1026,12 @@ class PushNotificationService {
   }) async {
     if (!_permissionGranted) return;
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'community_interactions',
-      'Community Interactions',
-      channelDescription: 'Notifications for likes, comments, and shares',
+      _l10n.pushChannelReactionsName,
+      channelDescription: _l10n.pushChannelReactionsDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
       showWhen: true,
@@ -969,7 +1044,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -1010,7 +1085,7 @@ class PushNotificationService {
       }
     }
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: '$postId-$type-${DateTime.now().millisecondsSinceEpoch}'.hashCode,
       title: title,
       body: body,
@@ -1187,6 +1262,8 @@ class PushNotificationService {
     required int? rewardTokens,
   }) {
     final achievementTitle = localizedAchievementTitle(l10n, achievementId);
+    // Never "+0 KUB8".
+    if (rewardTokens != null && rewardTokens <= 0) rewardTokens = null;
     final body = achievementTitle == null
         ? rewardTokens == null
             ? l10n.pushAchievementUnlockedUnknownWithoutRewardBody
@@ -1267,12 +1344,15 @@ class PushNotificationService {
         );
       case 'offer_accepted':
         return (
-          title: 'Offer Accepted! ✅',
-          body: 'Your offer for "$artworkTitle" was accepted',
+          title: l10n.pushOfferAcceptedTitle,
+          body: l10n.pushOfferAcceptedBody(_notificationArtworkTitle(
+            l10n,
+            artworkTitle,
+          )),
         );
       case 'sale_completed':
         return (
-          title: 'Sale Complete! 🎊',
+          title: l10n.pushSaleTitle,
           body: tradingSaleCompletedBody(
             l10n,
             artworkTitle: artworkTitle,
@@ -1294,7 +1374,10 @@ class PushNotificationService {
         amount != null && amount.isFinite && amount >= 0 ? amount : null;
     return validAmount == null
         ? l10n.pushTradeSaleCompletedWithoutAmountBody
-        : 'You sold "$artworkTitle" for $validAmount SOL';
+        : l10n.pushSaleBody(
+            _notificationArtworkTitle(l10n, artworkTitle),
+            '$validAmount',
+          );
   }
 
   /// Maps the app's stable achievement identifiers to app-language labels.
@@ -1312,9 +1395,12 @@ class PushNotificationService {
       'art_explorer' => l10n.pushAchievementArtExplorerTitle,
       'art_master' => l10n.pushAchievementArtMasterTitle,
       'art_legend' => l10n.pushAchievementArtLegendTitle,
+      'good_eye' => l10n.pushAchievementGoodEyeTitle,
+      'art_museum' => l10n.pushAchievementArtMuseumTitle,
       'first_ar_view' => l10n.pushAchievementFirstArViewTitle,
       'ar_enthusiast' => l10n.pushAchievementArEnthusiastTitle,
       'ar_pro' => l10n.pushAchievementArProTitle,
+      'first_artwork' => l10n.pushAchievementFirstArtworkTitle,
       'first_nft_mint' => l10n.pushAchievementFirstNftMintTitle,
       'nft_collector' => l10n.pushAchievementNftCollectorTitle,
       'nft_trader' => l10n.pushAchievementNftTraderTitle,
@@ -1737,11 +1823,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'followers',
-      'Followers',
-      channelDescription: 'Notifications for new followers',
+      _l10n.pushChannelFollowersName,
+      channelDescription: _l10n.pushChannelFollowersDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
       showWhen: true,
@@ -1754,7 +1841,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -1765,7 +1852,7 @@ class PushNotificationService {
       'actionUrl': 'app://user/$userId',
     });
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: userId.hashCode,
       title: copy.title,
       body: copy.body,
@@ -1812,11 +1899,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'collections',
-      'Collections',
-      channelDescription: 'Notifications for collection activities',
+      _l10n.pushChannelCollectionsName,
+      channelDescription: _l10n.pushChannelCollectionsDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
       showWhen: true,
@@ -1829,7 +1917,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -1840,8 +1928,8 @@ class PushNotificationService {
       'actionUrl': 'app://collections',
     });
 
-    await _flutterLocalNotificationsPlugin.show(
-      id: DateTime.now().millisecondsSinceEpoch,
+    await _showLocalNotification(
+      id: DateTime.now().millisecondsSinceEpoch.remainder(1 << 31),
       title: copy.title,
       body: copy.body,
       notificationDetails: details,
@@ -1855,6 +1943,12 @@ class PushNotificationService {
     required String message,
     String? actionUrl,
   }) async {
+    if (!Web3EntryGate.canHandleNotificationType(
+      'system',
+      payload: <String, dynamic>{if (actionUrl != null) 'actionUrl': actionUrl},
+    )) {
+      return;
+    }
     if (!_permissionGranted) return;
     if (kIsWeb) {
       try {
@@ -1868,11 +1962,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'system',
-      'System',
-      channelDescription: 'Important system notifications',
+      _l10n.pushChannelSystemName,
+      channelDescription: _l10n.pushChannelSystemDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.max,
       priority: Priority.max,
       showWhen: true,
@@ -1887,7 +1982,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -1897,8 +1992,8 @@ class PushNotificationService {
       if (actionUrl != null) 'actionUrl': actionUrl,
     });
 
-    await _flutterLocalNotificationsPlugin.show(
-      id: DateTime.now().millisecondsSinceEpoch,
+    await _showLocalNotification(
+      id: DateTime.now().millisecondsSinceEpoch.remainder(1 << 31),
       title: title,
       body: message,
       notificationDetails: details,
@@ -1917,6 +2012,7 @@ class PushNotificationService {
     double? currentBid,
     String? bidderName,
   }) async {
+    if (!Web3EntryGate.canHandleNotificationType('auction')) return;
     final cacheAccount = AccountCacheStore.owner;
     final cacheGeneration = AccountCacheStore.generation;
     if (!_permissionGranted) return;
@@ -1959,11 +2055,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'auction',
-      'Auctions',
-      channelDescription: 'Notifications for auction activity',
+      _l10n.pushChannelAuctionsName,
+      channelDescription: _l10n.pushChannelAuctionsDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.high,
       priority: Priority.high,
       showWhen: true,
@@ -1978,7 +2075,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -1993,7 +2090,7 @@ class PushNotificationService {
       'actionUrl': 'app://auction/$auctionId',
     };
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: auctionId.hashCode,
       title: copy.title,
       body: copy.body,
@@ -2052,11 +2149,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'collaboration',
-      'Collaborations',
-      channelDescription: 'Notifications for collaborative projects',
+      _l10n.pushChannelSharedWorkName,
+      channelDescription: _l10n.pushChannelSharedWorkDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
       showWhen: true,
@@ -2069,7 +2167,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -2083,7 +2181,7 @@ class PushNotificationService {
       'actionUrl': 'app://project/$projectId',
     };
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: projectId.hashCode,
       title: copy.title,
       body: copy.body,
@@ -2147,11 +2245,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'collab_invites',
-      'Collaboration Invites',
-      channelDescription: 'Invites to collaborate on events and exhibitions',
+      _l10n.pushChannelInvitesName,
+      channelDescription: _l10n.pushChannelInvitesDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
       showWhen: true,
@@ -2164,12 +2263,12 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: inviteId.hashCode,
       title: copy.title,
       body: copy.body,
@@ -2227,11 +2326,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'ar_events',
-      'AR Events',
-      channelDescription: 'Notifications for AR events',
+      _l10n.pushChannelArEventsName,
+      channelDescription: _l10n.pushChannelArEventsDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.high,
       priority: Priority.high,
       showWhen: true,
@@ -2244,7 +2344,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -2258,7 +2358,7 @@ class PushNotificationService {
       'actionUrl': 'app://ar_event/$eventId',
     };
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: eventId.hashCode,
       title: copy.title,
       body: copy.body,
@@ -2320,11 +2420,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'challenges',
-      'Challenges',
-      channelDescription: 'Notifications for challenges',
+      _l10n.pushChannelChallengesName,
+      channelDescription: _l10n.pushChannelChallengesDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
       showWhen: true,
@@ -2337,7 +2438,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -2352,7 +2453,7 @@ class PushNotificationService {
       'actionUrl': 'app://challenge/$challengeId',
     };
 
-    await _flutterLocalNotificationsPlugin.show(
+    await _showLocalNotification(
       id: challengeId.hashCode,
       title: copy.title,
       body: copy.body,
@@ -2375,6 +2476,7 @@ class PushNotificationService {
     double? rewardAmount,
     String? poolName,
   }) async {
+    if (!Web3EntryGate.canHandleNotificationType('staking')) return;
     final cacheAccount = AccountCacheStore.owner;
     final cacheGeneration = AccountCacheStore.generation;
     if (!_permissionGranted) return;
@@ -2413,11 +2515,12 @@ class PushNotificationService {
       }
     }
 
-    const AndroidNotificationDetails androidDetails =
+    final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'staking',
-      'Staking',
-      channelDescription: 'Notifications for staking activity',
+      _l10n.pushChannelStakingName,
+      channelDescription: _l10n.pushChannelStakingDescription,
+      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
       showWhen: true,
@@ -2430,7 +2533,7 @@ class PushNotificationService {
       presentSound: true,
     );
 
-    const NotificationDetails details = NotificationDetails(
+    NotificationDetails details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -2443,8 +2546,8 @@ class PushNotificationService {
       'actionUrl': 'app://staking',
     };
 
-    await _flutterLocalNotificationsPlugin.show(
-      id: DateTime.now().millisecondsSinceEpoch,
+    await _showLocalNotification(
+      id: DateTime.now().millisecondsSinceEpoch.remainder(1 << 31),
       title: copy.title,
       body: copy.body,
       notificationDetails: details,
@@ -2480,6 +2583,9 @@ class PushNotificationService {
     String type,
     Map<String, dynamic> payload,
   ) async {
+    if (!Web3EntryGate.canHandleNotificationType(type, payload: payload)) {
+      return;
+    }
     if (account.isEmpty) {
       return;
     }
@@ -2520,6 +2626,10 @@ class PushNotificationService {
     return raw
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
+        .where((item) => Web3EntryGate.canHandleNotificationType(
+              item['type']?.toString() ?? '',
+              payload: item,
+            ))
         .where((item) {
       final timestamp = DateTime.tryParse(item['timestamp']?.toString() ?? '');
       return timestamp != null &&

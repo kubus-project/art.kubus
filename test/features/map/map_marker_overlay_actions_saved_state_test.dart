@@ -224,7 +224,6 @@ class _InstitutionCardHost extends StatelessWidget {
         canPresentExhibition: false,
         onClose: () {},
         onPrimaryAction: () {},
-        primaryActionIcon: Icons.open_in_new,
         primaryActionLabel: 'Open institution',
         actions: actions,
         maxWidth: width,
@@ -416,7 +415,7 @@ void main() {
         expect(savedAction, findsOneWidget, reason: '${width.toInt()}px');
         expect(
             find.byWidgetPredicate(
-                (w) => w is KubusIcon && w.glyph == KubusGlyph.save),
+                (w) => w is KubusIcon && w.glyph == KubusGlyph.saved),
             findsOneWidget);
         expect(
           find.bySemanticsLabel('Remove institution from saved items'),

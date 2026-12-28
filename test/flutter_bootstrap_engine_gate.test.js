@@ -1,8 +1,8 @@
 'use strict';
 
-// The bootstrap template must let a public entity page paint its server-rendered document before the Flutter
-// engine competes for the main thread, without delaying app routes and without changing what the takeover
-// controller sees (the script itself still runs at once and still calls bootstrapStarted).
+// A public entity page stays the server's page until the visitor asks for the app; the files are only fetched
+// quietly. Someone who already had the app open in this tab gets it back by itself. App routes start at once, and
+// the takeover controller sees the script run at once and call bootstrapStarted.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -11,16 +11,34 @@ const vm = require('node:vm');
 
 const SOURCE = fs.readFileSync(path.join(__dirname, '..', 'web', 'flutter_bootstrap.js'), 'utf8');
 
+// The parts of a document and address the template reads.
+function page({ entityPage, readyState = 'loading', autoStart = false }) {
+  return {
+    location: { href: 'https://example.test/en/artworks/1', origin: 'https://example.test' },
+    URL,
+    document: {
+      readyState,
+      hidden: false,
+      documentElement: { classList: { contains: (name) => autoStart && name === 'kubus-takeover-auto-start' } },
+      addEventListener() {},
+      removeEventListener() {},
+      getElementById: (id) => (entityPage && id === 'kubus-public-entity-bootstrap' ? {} : null),
+    },
+  };
+}
+
 // Runs the template with the Flutter placeholders stubbed and returns what happened.
-function run({ entityPage, readyState = 'loading' }) {
-  const calls = { loads: 0, started: 0, timers: [], idle: [], listeners: {} };
+function run({ entityPage, readyState = 'loading', autoStart = false, connection }) {
+  const calls = { loads: 0, started: 0, timers: [], idle: [], listeners: {}, fetched: [] };
   const source = SOURCE
     .replace('{{flutter_js}}', '')
     .replace('{{flutter_build_config}}', '')
     .replace('{{flutter_service_worker_version}}', '"sw-1"');
   const sandbox = {
     _flutter: { buildConfig: { engineRevision: 'rev' }, loader: { load: () => { calls.loads += 1; return Promise.resolve(); } } },
-    document: { readyState, getElementById: (id) => (entityPage && id === 'kubus-public-entity-bootstrap' ? {} : null) },
+    ...page({ entityPage, readyState, autoStart }),
+    navigator: { connection },
+    fetch: (url) => { calls.fetched.push(url); return Promise.resolve({ ok: true }); },
     setTimeout: (fn, ms) => { calls.timers.push({ fn, ms }); return calls.timers.length; },
     requestIdleCallback: (fn, opts) => { calls.idle.push({ fn, opts }); },
     addEventListener: (name, fn, opts) => { calls.listeners[name] = { fn, opts }; },
@@ -37,31 +55,51 @@ test('an app route starts the engine immediately', () => {
   assert.equal(calls.started, 1);
 });
 
-test('a public entity page tells the controller at once but holds the engine until the document has loaded and is idle', () => {
+test('a public entity page tells the controller at once and never starts the engine by itself', async () => {
   const calls = run({ entityPage: true });
   assert.equal(calls.started, 1, 'bootstrapStarted is still called immediately');
-  assert.equal(calls.loads, 0, 'the engine has not started');
-  assert.ok(calls.listeners.load, 'waits for the load event');
+  assert.equal(calls.timers.length, 0, 'no timer stands ready to switch the page');
+  assert.ok(calls.listeners.load, 'the quiet download waits for the load event');
   calls.listeners.load.fn();
-  assert.equal(calls.idle.length, 1, 'then for an idle period');
-  assert.equal(calls.loads, 0);
+  assert.equal(calls.fetched.length, 0, 'and then for an idle period');
   calls.idle[0].fn();
-  const go = calls.timers.find((t) => t.ms === 150);
-  assert.ok(go, 'then a short settle delay');
-  go.fn();
-  assert.equal(calls.loads, 1);
+  calls.timers.find((t) => t.ms === 150).fn();
+  await new Promise(setImmediate);
+  assert.equal(calls.fetched[0], '/main.dart.js', 'the files are fetched');
+  assert.equal(calls.loads, 0, 'and the page stays as it is');
 });
 
-test('the engine start is capped so a slow load event cannot hold the app back', () => {
-  const calls = run({ entityPage: true });
-  const cap = calls.timers.find((t) => t.ms === 6000);
-  assert.ok(cap, 'a 6 s cap exists');
-  cap.fn();
-  assert.equal(calls.loads, 1);
+test('a slow connection or data saving downloads nothing', () => {
+  for (const connection of [{ saveData: true }, { effectiveType: '3g' }]) {
+    const calls = run({ entityPage: true, connection });
+    calls.listeners.load.fn();
+    assert.equal(calls.idle.length, 0);
+    assert.equal(calls.loads, 0);
+  }
+});
+
+test('someone already in the app gets the app back after load and idle, once', () => {
+  const calls = run({ entityPage: true, autoStart: true });
+  assert.equal(calls.loads, 0, 'the page is painted first');
   calls.listeners.load.fn();
   calls.idle[0].fn();
   calls.timers.find((t) => t.ms === 150).fn();
+  assert.equal(calls.loads, 1);
+  calls.timers.find((t) => t.ms === 6000).fn();
+  assert.equal(calls.idle.length, 1, 'the ceiling asks for nothing more');
   assert.equal(calls.loads, 1, 'the engine is started exactly once');
+});
+
+test('for someone already in the app a picture that never loads holds the app back 6 s at most', () => {
+  const calls = run({ entityPage: true, autoStart: true });
+  const ceiling = calls.timers.find((t) => t.ms === 6000);
+  assert.ok(ceiling, 'a 6 s ceiling exists');
+  ceiling.fn();
+  calls.idle[0].fn();
+  calls.timers.find((t) => t.ms === 150).fn();
+  assert.equal(calls.loads, 1);
+  calls.listeners.load.fn();
+  assert.equal(calls.loads, 1, 'the late load event starts nothing more');
 });
 
 test('a page that has already finished loading goes straight to the idle wait', () => {
@@ -72,7 +110,7 @@ test('a page that has already finished loading goes straight to the idle wait', 
 
 // Ruling 60 and the 0.8.8.2 wish: the takeover script exposes registerStartNow, and the entity page's start is
 // registered with it, so a visitor's wish starts the engine at once. The start stays idempotent.
-function runWithTakeover({ entityPage, withHook = true, withTakeover = true }) {
+function runWithTakeover({ entityPage, withHook = true, withTakeover = true, autoStart = false }) {
   const calls = { loads: 0, timers: [], idle: [], listeners: {}, startNow: null };
   const source = SOURCE
     .replace('{{flutter_js}}', '')
@@ -87,7 +125,7 @@ function runWithTakeover({ entityPage, withHook = true, withTakeover = true }) {
   };
   const sandbox = {
     _flutter: { buildConfig: { engineRevision: 'rev' }, loader: { load: () => { calls.loads += 1; return Promise.resolve(); } } },
-    document: { readyState: 'loading', getElementById: (id) => (entityPage && id === 'kubus-public-entity-bootstrap' ? {} : null) },
+    ...page({ entityPage, autoStart }),
     setTimeout: (fn, ms) => { calls.timers.push({ fn, ms }); return calls.timers.length; },
     requestIdleCallback: (fn) => { calls.idle.push({ fn }); },
     addEventListener: (name, fn) => { calls.listeners[name] = { fn }; },
@@ -106,19 +144,20 @@ test('a wish starts the engine at once: the entity page registers its start with
   assert.equal(calls.loads, 1, 'the wish starts the engine now, without the load and idle wait');
 });
 
-test('the wish start stays idempotent: a wish after the 6 s cap starts the engine once', () => {
-  const calls = runWithTakeover({ entityPage: true });
-  calls.timers.find((t) => t.ms === 6000).fn();
+test('the wish start stays idempotent: a wish after the app came back by itself starts nothing more', () => {
+  const calls = runWithTakeover({ entityPage: true, autoStart: true });
+  calls.listeners.load.fn();
+  calls.idle[0].fn();
+  calls.timers.find((t) => t.ms === 150).fn();
   assert.equal(calls.loads, 1);
   calls.startNow();
   assert.equal(calls.loads, 1, 'the engine is started exactly once');
 });
 
-test('a takeover script without the hook (older script) keeps the engine waiting for the settle, as before', () => {
+test('a takeover script without the hook (older script) leaves the page as it is', () => {
   const calls = runWithTakeover({ entityPage: true, withHook: false });
+  calls.listeners.load.fn();
   assert.equal(calls.loads, 0);
-  calls.timers.find((t) => t.ms === 6000).fn();
-  assert.equal(calls.loads, 1, 'the cap still starts the engine');
 });
 
 test('the plain app shell (no takeover script) starts the engine as before, with no registration', () => {
@@ -144,7 +183,7 @@ test('a wish recorded before the engine registers starts it at once, and the lat
     .replace('{{flutter_service_worker_version}}', '"sw-1"');
   const sandbox = {
     _flutter: { buildConfig: { engineRevision: 'rev' }, loader: { load: () => { calls.loads += 1; return Promise.resolve(); } } },
-    document: { readyState: 'loading', getElementById: (id) => (id === 'kubus-public-entity-bootstrap' ? {} : null) },
+    ...page({ entityPage: true, autoStart: true }),
     setTimeout: (fn, ms) => { calls.timers.push({ fn, ms }); return calls.timers.length; },
     requestIdleCallback: (fn) => { calls.idle.push({ fn }); },
     addEventListener: (name, fn) => { calls.listeners[name] = { fn }; },
@@ -163,7 +202,6 @@ test('a wish recorded before the engine registers starts it at once, and the lat
 
   calls.timers.find((t) => t.ms === 6000).fn();
   calls.listeners.load.fn();
-  calls.idle[0].fn();
-  calls.timers.find((t) => t.ms === 150).fn();
-  assert.equal(calls.loads, 1, 'the cap, the load event and the idle wait never start the engine a second time');
+  assert.equal(calls.idle.length, 0, 'nothing more is waited for');
+  assert.equal(calls.loads, 1, 'the ceiling and the load event never start the engine a second time');
 });

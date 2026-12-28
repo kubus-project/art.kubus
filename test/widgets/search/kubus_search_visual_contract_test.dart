@@ -1,3 +1,4 @@
+import 'package:art_kubus/widgets/search/kubus_search_result_row.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/services/search_service.dart';
@@ -34,7 +35,6 @@ Widget _harness({
   required KubusSearchController controller,
   required ThemeProvider themeProvider,
   required ValueChanged<KubusSearchResult> onResultTap,
-  bool mapGlass = true,
   Widget Function(BuildContext, String)? trailingBuilder,
   Brightness brightness = Brightness.light,
 }) {
@@ -59,16 +59,12 @@ Widget _harness({
                     controller: controller,
                     hintText: 'Search',
                     semanticsLabel: 'search_input',
-                    enableBlur: false,
-                    useMapGlassSurface: mapGlass,
                     trailingBuilder: trailingBuilder,
                   ),
                 )),
             KubusSearchResultsOverlay(
               controller: controller,
               minCharsHint: 'Type at least 2 characters',
-              noResultsText: 'No results',
-              useMapGlassSurface: mapGlass,
               onResultTap: onResultTap,
             ),
           ],
@@ -259,7 +255,8 @@ void main() {
       await _type(tester, 'Oc');
 
       final overlay = find.byType(KubusSearchResultsOverlay);
-      expect(find.widgetWithText(ListTile, 'Ocean Light'), findsOneWidget);
+      expect(find.widgetWithText(KubusSearchResultRow, 'Ocean Light'),
+          findsOneWidget);
       expect(
         find.descendant(of: overlay, matching: find.byType(BackdropFilter)),
         findsNothing,
@@ -300,7 +297,8 @@ void main() {
 
       final overlay = find.byType(KubusSearchResultsOverlay);
       expect(
-        find.descendant(of: overlay, matching: find.text('No results')),
+        find.descendant(
+            of: overlay, matching: find.text('Nothing found for “zzzz”.')),
         findsOneWidget,
       );
       expect(
@@ -355,7 +353,7 @@ void main() {
             id: 'a2',
           ),
         ],
-        <String>['ARTWORKS', 'Francesco Robba', 'Unknown artist'],
+        <String>['Artworks', 'Francesco Robba', 'Unknown artist'],
       );
     });
 
@@ -371,7 +369,7 @@ void main() {
             data: <String, dynamic>{'artworkCount': 4},
           ),
         ],
-        <String>['COLLECTIONS', 'City curator · 4 artworks'],
+        <String>['Collections', 'City curator · 4 artworks'],
       );
     });
 
@@ -392,7 +390,7 @@ void main() {
             detail: 'Museum',
           ),
         ],
-        <String>['PROFILES', 'INSTITUTIONS', 'Museum'],
+        <String>['People', 'Places', 'Museum'],
       );
     });
 
@@ -418,10 +416,10 @@ void main() {
       await _type(tester, 'lj');
 
       tester
-          .widget<ListTile>(
-              find.widgetWithText(ListTile, 'Ljubljana fountains'))
+          .widget<KubusSearchResultRow>(
+              find.widgetWithText(KubusSearchResultRow, 'Ljubljana fountains'))
           .onTap
-          ?.call();
+          .call();
       await tester.pumpAndSettle();
 
       expect(tapped?.kind, KubusSearchResultKind.collection);

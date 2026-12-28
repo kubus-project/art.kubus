@@ -9,6 +9,8 @@
 /// testable without building a widget.
 library;
 
+import 'package:intl/intl.dart' show NumberFormat;
+
 import '../l10n/app_localizations.dart';
 import '../models/kubus_node_models.dart';
 
@@ -116,7 +118,9 @@ class NodeStatePresentation {
       NodeStateDescription(
         title: l10n.kubusNodeStateOffline,
         body: l10n.kubusNodeStateOfflineBody,
-        severity: NodeSeverity.attention,
+        // Grey, not a warning: nothing is known to be wrong with it.
+        severity: NodeSeverity.neutral,
+        actionLabel: l10n.kubusNodeTryAgain,
       );
 
   /// Answers one question: can a capture be processed on this node right now?
@@ -155,13 +159,13 @@ class NodeStatePresentation {
   }
 
   /// "RTX 3080 Ti · 12.0 GiB", or null when there is nothing worth showing.
-  static String? gpuLabel(Map<String, dynamic> worker) {
+  static String? gpuLabel(Map<String, dynamic> worker, {String? locale}) {
     final gpu = worker['gpu'];
     if (gpu is! Map || gpu['available'] != true) return null;
     final name =
         (gpu['model'] ?? gpu['name'] ?? gpu['vendor'] ?? '').toString().trim();
     final vram = int.tryParse((gpu['totalVramBytes'] ?? 0).toString()) ?? 0;
-    final vramLabel = vram > 0 ? formatBytes(vram) : null;
+    final vramLabel = vram > 0 ? formatBytes(vram, locale: locale) : null;
     if (name.isNotEmpty && vramLabel != null) return '$name · $vramLabel';
     if (name.isNotEmpty) return name;
     return vramLabel;
@@ -190,11 +194,11 @@ class NodeStatePresentation {
         l10n.spatialStageComplete,
       ];
 
-  /// The local worker reports a real fraction, so a determinate bar is honest.
+  /// A determinate bar only where the local worker reports a fraction.
   static NodeJobProgress localJob(
     AppLocalizations l10n,
     String state,
-    double progress,
+    double? progress,
   ) {
     switch (state) {
       case 'queued':
@@ -205,13 +209,13 @@ class NodeStatePresentation {
         );
       case 'running':
         return NodeJobProgress(
-          stageIndex: progress >= 0.9
+          stageIndex: (progress ?? 0) >= 0.9
               ? 3
-              : progress >= 0.6
+              : (progress ?? 0) >= 0.6
                   ? 2
                   : 1,
-          determinate: true,
-          fraction: progress.clamp(0.0, 1.0),
+          determinate: progress != null,
+          fraction: progress?.clamp(0.0, 1.0),
           body: l10n.spatialProgressLocalBody,
         );
       case 'completed':
@@ -301,7 +305,7 @@ class NodeStatePresentation {
   /// Storage is shown in whole human units. Operators read "12.4 GiB", never a
   /// byte count. The divisor is 1024, so the units are binary and labelled as
   /// such (KiB/MiB/GiB), matching the "50 MiB" and "512 MiB" copy elsewhere.
-  static String formatBytes(num? bytes) {
+  static String formatBytes(num? bytes, {String? locale}) {
     final value = (bytes ?? 0).toDouble();
     if (!value.isFinite || value <= 0) return '0 B';
     var exponent = 0;
@@ -311,19 +315,26 @@ class NodeStatePresentation {
       exponent += 1;
     }
     final digits = exponent == 0 || scaled >= 100 ? 0 : 1;
-    return '${scaled.toStringAsFixed(digits)} ${_byteUnits[exponent]}';
+    return '${_decimal(scaled, digits, locale)} ${_byteUnits[exponent]}';
   }
 
   /// Ratios arrive as 0..1 fractions from the runtime.
-  static String formatPercent(num? fraction) {
+  static String formatPercent(num? fraction, {String? locale}) {
     final value = ((fraction ?? 0).toDouble()).clamp(0.0, 1.0) * 100;
     final digits = value >= 99.95 || value == value.roundToDouble() ? 0 : 1;
-    return '${value.toStringAsFixed(digits)}%';
+    return '${_decimal(value, digits, locale)}%';
   }
 
+  /// A fixed number of places with the locale's decimal mark, no grouping.
+  static String _decimal(double value, int digits, String? locale) =>
+      (NumberFormat.decimalPatternDigits(
+              locale: locale ?? 'en', decimalDigits: digits)
+            ..turnOffGrouping())
+          .format(value);
+
   /// KUB8 is a contribution record, not a price: fixed precision, no currency.
-  static String formatKub8(num? value) =>
-      ((value ?? 0).toDouble()).toStringAsFixed(2);
+  static String formatKub8(num? value, {String? locale}) =>
+      _decimal((value ?? 0).toDouble(), 2, locale);
 
   /// Technical identifiers are truncated in the middle so both ends stay
   /// recognisable, and are always paired with a copy control in the UI.

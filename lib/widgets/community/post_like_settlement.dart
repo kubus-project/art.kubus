@@ -44,6 +44,7 @@ class PostLikeSettlementWatcher {
     this.onLikeSettled, {
     this.onLikeStarted,
     this.onLikeAttemptEnded,
+    this.onFollowSettled,
   });
 
   final void Function(String postId, PostLikeSnapshot snapshot) onLikeSettled;
@@ -53,6 +54,9 @@ class PostLikeSettlementWatcher {
 
   /// A like attempt ended without a confirmed like (it failed).
   final void Function(String postId)? onLikeAttemptEnded;
+
+  /// A follow kept through a sign-in went through for this target.
+  final void Function(String targetId)? onFollowSettled;
 
   PendingActionProvider? _provider;
   int _seenRevision = 0;
@@ -99,6 +103,13 @@ class PostLikeSettlementWatcher {
           intent.targetType == PendingActionTargetType.post) {
         _inFlightPostId = null;
         onLikeSettled(intent.targetId, snapshot);
+      }
+      if (intent != null &&
+          intent.actionType == PendingActionType.follow &&
+          intent.targetType == PendingActionTargetType.user &&
+          provider.lastSettledResult?.outcome ==
+              PendingActionOutcome.completed) {
+        onFollowSettled?.call(intent.targetId);
       }
     }
 

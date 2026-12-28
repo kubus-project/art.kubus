@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/cache_provider.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
@@ -130,7 +131,10 @@ void main() {
     await tester.pump();
 
     expect(find.byType(PostAuthLoadingScreen), findsOneWidget);
-    expect(find.byIcon(Icons.account_balance_wallet_outlined), findsNothing);
+    expect(
+        find.byWidgetPredicate(
+            (w) => w is KubusIcon && w.glyph == KubusGlyph.wallet),
+        findsNothing);
     final loading = tester
         .widget<PostAuthLoadingScreen>(find.byType(PostAuthLoadingScreen));
     expect(loading.origin, AuthOrigin.wallet);

@@ -47,6 +47,13 @@ class _RecordingLayersController implements MapLayersController {
   ) async {}
 
   @override
+  Future<void> addDecorativeSymbolLayer(
+    String sourceId,
+    String layerId,
+    ml.SymbolLayerProperties properties,
+  ) async {}
+
+  @override
   Future<void> addCircleLayer(
     String sourceId,
     String layerId,

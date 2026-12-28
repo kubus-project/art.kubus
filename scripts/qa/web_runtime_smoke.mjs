@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 
 import { chromium, devices, firefox, webkit } from 'playwright';
 
-import { buildStableApiStub } from './web_runtime_contract.mjs';
+import { installStableNetworkStubs } from './lib/stable_network.mjs';
+import { observeFirstFrame, waitForUsableFrame } from './lib/first_frame.mjs';
+import { checkSlowStart } from './lib/slow_start.mjs';
 import {
   MAP_CONTENT_PROBE_INIT,
   assessMapContentSnapshot,
@@ -192,72 +194,6 @@ async function stopProxy(child) {
   await sleep(500);
 }
 
-async function installStableNetworkStubs(page) {
-  await page.routeWebSocket(
-    /^wss:\/\/api\.kubus\.site\/socket\.io\//,
-    (webSocket) => {
-      webSocket.onMessage((message) => {
-        const text = message.toString();
-        if (text === '2') {
-          webSocket.send('3');
-        } else if (text.startsWith('40')) {
-          webSocket.send('40{"sid":"qa-socket"}');
-        }
-      });
-      webSocket.send(
-        '0{"sid":"qa-engine","upgrades":[],"pingInterval":25000,"pingTimeout":20000,"maxPayload":1000000}',
-      );
-    },
-  );
-
-  await page.route(/^https:\/\/api\.kubus\.site\//, async (route) => {
-    const request = route.request();
-    await route.fulfill(buildStableApiStub(request.url(), request.method()));
-  });
-
-  await page.route('https://accounts.google.com/gsi/client**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/javascript; charset=utf-8',
-      body: `
-        (() => {
-          const noop = () => {};
-          const promptMoment = {
-            isDisplayed: () => false,
-            isNotDisplayed: () => true,
-            isSkippedMoment: () => true,
-            isDismissedMoment: () => false,
-            getNotDisplayedReason: () => 'qa-stub',
-            getSkippedReason: () => 'qa-stub',
-            getDismissedReason: () => 'qa-stub'
-          };
-          window.google = window.google || {};
-          window.google.accounts = window.google.accounts || {};
-          window.google.accounts.id = Object.assign({
-            initialize: noop,
-            prompt: (callback) => {
-              if (typeof callback === 'function') callback(promptMoment);
-            },
-            renderButton: noop,
-            cancel: noop,
-            disableAutoSelect: noop,
-            revoke: (_hint, callback) => {
-              if (typeof callback === 'function') callback({ successful: true });
-            }
-          }, window.google.accounts.id || {});
-          window.google.accounts.oauth2 = Object.assign({
-            initTokenClient: () => ({ requestAccessToken: noop }),
-            initCodeClient: () => ({ requestCode: noop }),
-            hasGrantedAllScopes: () => false,
-            hasGrantedAnyScope: () => false,
-            revoke: noop
-          }, window.google.accounts.oauth2 || {});
-        })();
-      `,
-    });
-  });
-}
-
 /** Upper bound for the map to show content again after a tile was cancelled. */
 const MAP_CONTENT_SETTLE_MS = 10000;
 
@@ -312,6 +248,7 @@ async function captureRuntime(contextOptions, name, { appLanguage } = {}) {
       errorText: request.failure()?.errorText || '',
     });
   });
+  await observeFirstFrame(page);
   await installStableNetworkStubs(page);
 
   // The app's locale is app-controlled (LocaleProvider, default 'sl',
@@ -345,15 +282,7 @@ async function captureRuntime(contextOptions, name, { appLanguage } = {}) {
     throw new Error(`${name}: initial navigation failed with ${response?.status() || 'no response'}`);
   }
 
-  await page.waitForFunction(
-    () =>
-      Boolean(
-        document.querySelector('flutter-view') ||
-          document.querySelector('flt-glass-pane') ||
-          document.querySelector('canvas'),
-      ),
-    { timeout: 45000 },
-  );
+  await waitForUsableFrame(page);
   await page.waitForTimeout(5000);
 
   const screenshotPath = path.join(artifactDir, `${name}.png`);
@@ -519,6 +448,15 @@ try {
   for (const browserName of requestedBrowsers) {
     browser = await browserTypes[browserName].launch({ headless: true });
     const suffix = requestedBrowsers.length > 1 ? `-${browserName}` : '';
+    const slow = await browser.newPage({ reducedMotion: 'reduce', locale: 'en-US' });
+    try {
+      await observeFirstFrame(slow);
+      await installStableNetworkStubs(slow);
+      await checkSlowStart(slow, `${appUrl}/`, path.join(artifactDir, `slow-start${suffix}`));
+      await waitForUsableFrame(slow);
+    } finally {
+      await slow.close();
+    }
     const mobileOptions = { ...devices['iPhone 13'] };
     if (browserName === 'firefox') {
       delete mobileOptions.isMobile;

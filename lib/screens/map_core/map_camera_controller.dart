@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:latlong2/latlong.dart';
 
 import '../../features/map/map_view_mode_prefs.dart';
@@ -81,14 +79,12 @@ class MapCameraController {
 
   /// Animates the camera into/out of isometric mode.
   ///
-  /// Returns the zoom value that should be treated as the next logical zoom in
-  /// the calling screen when [adjustZoomForScale] is enabled.
-  Future<double> applyIsometricCamera({
+  /// The zoom stays as it is: only the pitch and the bearing change.
+  Future<void> applyIsometricCamera({
     required bool enabled,
     required LatLng center,
     required double zoom,
     required double bearing,
-    bool adjustZoomForScale = false,
     Duration duration = const Duration(milliseconds: 320),
     bool queueIfNotReady = true,
   }) async {
@@ -98,24 +94,14 @@ class MapCameraController {
         ? (bearing.abs() < 1.0 ? MapViewModePrefs.initialBearing : bearing)
         : 0.0;
 
-    double targetZoom = zoom;
-    if (adjustZoomForScale) {
-      const scale = 1.2;
-      final delta = math.log(scale) / math.ln2;
-      targetZoom = shouldEnable ? (zoom + delta) : (zoom - delta);
-      targetZoom = targetZoom.clamp(3.0, 24.0).toDouble();
-    }
-
     await animateTo(
       center,
-      zoom: targetZoom,
+      zoom: zoom,
       rotation: targetBearing,
       tilt: targetPitch,
       duration: duration,
       queueIfNotReady: queueIfNotReady,
     );
-
-    return targetZoom;
   }
 }
 

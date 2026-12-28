@@ -12,6 +12,7 @@ import '../common/kubus_offset_block.dart';
 import '../common/kubus_pressable.dart';
 import '../map_overlay_blocker.dart';
 import 'kubus_island_panel.dart';
+import 'kubus_island.dart';
 
 /// Pulls the family header down over the current screen. Escape, Back, a press
 /// under it, its handle and a push upwards close it.
@@ -339,29 +340,34 @@ class KubusBackSquare extends StatelessWidget {
     required this.onPressed,
     this.size = KubusFamilySquare.size,
     this.depth,
+    this.block = true,
   });
 
   final VoidCallback onPressed;
   final Size size;
   final double? depth;
 
+  /// False over a drawing, where the plate is the ground it stands on and only
+  /// the offset would show.
+  final bool block;
+
   @override
   Widget build(BuildContext context) {
+    // Inside the desktop shell the rail has the one Back (R65).
+    if (KubusIslandScope.railHasBackOf(context)) return const SizedBox.shrink();
     final label = AppLocalizations.of(context)?.commonBack ??
         MaterialLocalizations.of(context).backButtonTooltip;
+    final face = SizedBox.fromSize(
+      size: size,
+      child: const Center(child: KubusIcon(KubusGlyph.back)),
+    );
     return MapOverlayBlocker(
       child: KubusPressable(
         key: const Key('page_back'),
         label: label,
         tooltip: label,
         onPressed: onPressed,
-        child: KubusOffsetBlock(
-          depth: depth,
-          child: SizedBox.fromSize(
-            size: size,
-            child: const Center(child: KubusIcon(KubusGlyph.back)),
-          ),
-        ),
+        child: block ? KubusOffsetBlock(depth: depth, child: face) : face,
       ),
     );
   }
@@ -370,10 +376,11 @@ class KubusBackSquare extends StatelessWidget {
 /// The family square, top left on desktop: four small squares in the family's
 /// colours that open the family header.
 class KubusFamilySquare extends StatelessWidget {
-  const KubusFamilySquare({super.key});
+  const KubusFamilySquare({super.key, this.squareSize});
 
   static const Size size = Size(56, 48);
   static const double top = 40;
+  final Size? squareSize;
 
   @override
   Widget build(BuildContext context) {
@@ -389,7 +396,7 @@ class KubusFamilySquare extends StatelessWidget {
         onPressed: () => unawaited(showKubusFamilyHeader(context)),
         child: KubusOffsetBlock(
           child: SizedBox.fromSize(
-            size: size,
+            size: squareSize ?? size,
             child: Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,

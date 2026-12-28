@@ -1,11 +1,15 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
+import '../../config/config.dart';
 import '../../utils/design_tokens.dart';
-import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../../utils/profile_edit_form_utils.dart';
+import '../common/kubus_square_button.dart';
 import '../forms/kubus_form.dart';
 import '../inline_loading.dart';
+import '../../utils/kubus_color_roles.dart';
+import '../common/kubus_stock_icon.dart';
 
 /// Privacy switches edited on the profile form.
 enum ProfilePrivacyField {
@@ -65,6 +69,22 @@ class ProfileEditControllers {
 /// practice (specialties and years active, artists only), privacy switches
 /// and a read-only role line. Institutions get an explanatory note instead
 /// of repurposed artist fields: there is no institution schema to edit here.
+/// Hands the form the control that shares its first heading's line.
+class ProfileEditTopAction extends InheritedWidget {
+  const ProfileEditTopAction(
+      {super.key, required this.action, required super.child});
+
+  final Widget? action;
+
+  static Widget? of(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<ProfileEditTopAction>()
+      ?.action;
+
+  @override
+  bool updateShouldNotify(ProfileEditTopAction oldWidget) =>
+      action != oldWidget.action;
+}
+
 class ProfileEditFormBody extends StatelessWidget {
   const ProfileEditFormBody({
     super.key,
@@ -77,13 +97,13 @@ class ProfileEditFormBody extends StatelessWidget {
     required this.hasCover,
     required this.onPickCover,
     required this.isUploadingCover,
-    required this.avatarPreview,
+    this.showCoverFieldWhenEmpty = false,
+    required this.avatarBuilder,
     required this.hasAvatar,
     required this.onPickAvatar,
     required this.isUploadingAvatar,
     this.switchKeyPrefix = 'profile_edit_privacy_',
     this.formNotice,
-    this.wide = false,
   });
 
   final ProfileEditControllers controllers;
@@ -96,7 +116,11 @@ class ProfileEditFormBody extends StatelessWidget {
   final bool hasCover;
   final VoidCallback onPickCover;
   final bool isUploadingCover;
-  final Widget avatarPreview;
+  final bool showCoverFieldWhenEmpty;
+
+  /// The avatar at the given diameter (the draft's picture, or the drawing
+  /// the profile shows without one).
+  final Widget Function(double diameter) avatarBuilder;
   final bool hasAvatar;
   final VoidCallback onPickAvatar;
   final bool isUploadingAvatar;
@@ -110,42 +134,50 @@ class ProfileEditFormBody extends StatelessWidget {
   /// the first section and announced.
   final String? formNotice;
 
-  /// Desktop: section title column beside the fields.
-  final bool wide;
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final c = controllers;
 
+    Key fieldKey(String name) => Key('profile_edit_field_$name');
     final identity = <Widget>[
-      KubusFormMediaField(
+      _MediaRow(
         label: l10n.commonCoverImage,
-        preview: coverPreview,
+        help: l10n.profileEditCoverImageRecommendedSize('1920x1080px'),
         hasValue: hasCover,
+        preview: coverPreview,
+        showPreview: showCoverFieldWhenEmpty,
+        buttonKey: const Key('profile_edit_upload_cover'),
         onPick: onPickCover,
         isBusy: isUploadingCover,
-        helperText: l10n.profileEditCoverImageRecommendedSize('1920x1080px'),
       ),
-      KubusFormMediaField(
+      _MediaRow(
         label: l10n.profileEditProfilePictureTitle,
-        preview: avatarPreview,
+        help: l10n.profileEditCoverImageRecommendedSize('512x512px'),
         hasValue: hasAvatar,
+        preview: _avatarFrame(context, 89),
+        // Without a picture of their own the person still sees the drawing
+        // the profile shows.
+        leading: _avatarFrame(context, 55),
+        buttonKey: const Key('profile_edit_upload_avatar'),
         onPick: onPickAvatar,
         isBusy: isUploadingAvatar,
-        helperText: l10n.profileEditCoverImageRecommendedSize('512x512px'),
       ),
       KubusFormTextField(
+        flat: true,
+        fieldKey: fieldKey('username'),
         label: l10n.profileEditUsernameLabel,
         controller: c.username,
         hintText: l10n.profileEditUsernameHint,
         required: true,
         autofillHints: const [AutofillHints.username],
-        prefixIcon: const Icon(Icons.alternate_email, size: 20),
+        prefixIcon: const KubusStockIcon(Icons.alternate_email, size: 20),
         validator: (value) =>
             ProfileEditFormUtils.validateUsername(l10n, value),
       ),
       KubusFormTextField(
+        flat: true,
+        fieldKey: fieldKey('display_name'),
         label: l10n.profileEditDisplayNameLabel,
         controller: c.displayName,
         hintText: l10n.profileEditDisplayNameHint,
@@ -155,6 +187,8 @@ class ProfileEditFormBody extends StatelessWidget {
             ProfileEditFormUtils.validateDisplayName(l10n, value),
       ),
       KubusFormTextField(
+        flat: true,
+        fieldKey: fieldKey('bio'),
         label: l10n.profileEditBioLabel,
         controller: c.bio,
         kind: KubusFieldKind.multiline,
@@ -166,35 +200,45 @@ class ProfileEditFormBody extends StatelessWidget {
 
     final links = <Widget>[
       KubusFormTextField(
+        flat: true,
+        fieldKey: fieldKey('twitter'),
         label: l10n.profileEditSocialTwitterLabel,
         controller: c.twitter,
         hintText: l10n.profileEditSocialHandleHint,
-        prefixIcon: const Icon(Icons.alternate_email, size: 20),
+        prefixIcon: const KubusStockIcon(Icons.alternate_email, size: 20),
       ),
       KubusFormTextField(
+        flat: true,
+        fieldKey: fieldKey('instagram'),
         label: l10n.profileEditSocialInstagramLabel,
         controller: c.instagram,
         hintText: l10n.profileEditSocialHandleHint,
-        prefixIcon: const Icon(Icons.alternate_email, size: 20),
+        prefixIcon: const KubusStockIcon(Icons.alternate_email, size: 20),
       ),
       KubusFormTextField(
+        flat: true,
+        fieldKey: fieldKey('website'),
         label: l10n.profileEditSocialWebsiteLabel,
         controller: c.website,
         kind: KubusFieldKind.url,
         hintText: l10n.profileEditSocialWebsiteHint,
-        prefixIcon: const Icon(Icons.language, size: 20),
+        prefixIcon: const KubusStockIcon(Icons.language, size: 20),
         validator: (value) => ProfileEditFormUtils.validateWebsite(l10n, value),
       ),
     ];
 
     final practice = <Widget>[
       KubusFormTextField(
+        flat: true,
+        fieldKey: fieldKey('specialty'),
         label: l10n.profileEditArtistSpecialtiesLabel,
         controller: c.specialty,
         hintText: l10n.profileEditArtistSpecialtiesHint,
         helperText: l10n.profileEditArtistSpecialtiesHelper,
       ),
       KubusFormTextField(
+        flat: true,
+        fieldKey: fieldKey('years_active'),
         label: l10n.profileEditArtistYearsActiveLabel,
         controller: c.yearsActive,
         kind: KubusFieldKind.number,
@@ -207,6 +251,7 @@ class ProfileEditFormBody extends StatelessWidget {
     Key switchKey(String name) => Key('$switchKeyPrefix$name');
     final privacyRows = <Widget>[
       KubusFormSwitchRow(
+        flat: true,
         switchKey: switchKey('private_profile'),
         title: l10n.settingsPrivateProfileTitle,
         description: l10n.settingsPrivateProfileSubtitle,
@@ -215,6 +260,7 @@ class ProfileEditFormBody extends StatelessWidget {
             onPrivacyChanged(ProfilePrivacyField.privateProfile, v),
       ),
       KubusFormSwitchRow(
+        flat: true,
         switchKey: switchKey('show_activity_status'),
         title: l10n.settingsShowActivityStatusTitle,
         description: l10n.settingsShowActivityStatusSubtitle,
@@ -223,6 +269,7 @@ class ProfileEditFormBody extends StatelessWidget {
             onPrivacyChanged(ProfilePrivacyField.showActivityStatus, v),
       ),
       KubusFormSwitchRow(
+        flat: true,
         switchKey: switchKey('share_last_visited_location'),
         title: l10n.settingsShareLastVisitedLocationTitle,
         description: l10n.settingsShareLastVisitedLocationSubtitle,
@@ -232,15 +279,19 @@ class ProfileEditFormBody extends StatelessWidget {
                 ProfilePrivacyField.shareLastVisitedLocation, v)
             : null,
       ),
+      // Digital editions are web3: store builds have none.
+      if (AppConfig.enableWeb3)
+        KubusFormSwitchRow(
+          flat: true,
+          switchKey: switchKey('show_collection'),
+          title: l10n.settingsShowCollectionTitle,
+          description: l10n.settingsShowCollectionSubtitle,
+          value: privacy.showCollection,
+          onChanged: (v) =>
+              onPrivacyChanged(ProfilePrivacyField.showCollection, v),
+        ),
       KubusFormSwitchRow(
-        switchKey: switchKey('show_collection'),
-        title: l10n.settingsShowCollectionTitle,
-        description: l10n.settingsShowCollectionSubtitle,
-        value: privacy.showCollection,
-        onChanged: (v) =>
-            onPrivacyChanged(ProfilePrivacyField.showCollection, v),
-      ),
-      KubusFormSwitchRow(
+        flat: true,
         switchKey: switchKey('allow_messages'),
         title: l10n.settingsAllowMessagesTitle,
         description: l10n.settingsAllowMessagesSubtitle,
@@ -256,8 +307,8 @@ class ProfileEditFormBody extends StatelessWidget {
         context,
         title: l10n.profileEditBasicInformationTitle,
         description: l10n.profileEditPublicProfileDetailsSubtitle,
+        trailing: ProfileEditTopAction.of(context),
         children: identity,
-        first: true,
       ),
       _section(
         context,
@@ -295,8 +346,12 @@ class ProfileEditFormBody extends StatelessWidget {
                   ? l10n.profileEditVerifiedInstitutionTitle
                   : l10n.profileEditVerifiedArtistTitle,
               subtitle: isInstitution
-                  ? l10n.profileEditVerifiedInstitutionSubtitle
-                  : l10n.profileEditVerifiedArtistSubtitle,
+                  ? (AppConfig.enableWeb3
+                      ? l10n.profileEditVerifiedInstitutionSubtitle
+                      : l10n.profileEditVerifiedInstitutionReview)
+                  : (AppConfig.enableWeb3
+                      ? l10n.profileEditVerifiedArtistSubtitle
+                      : l10n.profileEditVerifiedArtistReview),
             ),
           ],
         ),
@@ -306,10 +361,41 @@ class ProfileEditFormBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var i = 0; i < sections.length; i++) ...[
-          if (i > 0) const SizedBox(height: KubusSpacing.xl),
+          if (i > 0)
+            SizedBox(
+              height: formNotice != null && i == 1
+                  ? KubusSpace.s21
+                  : KubusSpace.s55,
+            ),
           sections[i],
         ],
       ],
+    );
+  }
+
+  Widget _avatarFrame(BuildContext context, double diameter) {
+    final colors = KubusFamilyColors.of(context);
+    return ExcludeSemantics(
+      child: SizedBox.square(
+        dimension: diameter,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            avatarBuilder(diameter),
+            if (isUploadingAvatar)
+              ColoredBox(
+                color: colors.ground.withValues(alpha: 0.6),
+                child: const Center(
+                  child: SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: InlineLoading(tileSize: 4),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -318,69 +404,131 @@ class ProfileEditFormBody extends StatelessWidget {
     required String title,
     String? description,
     required List<Widget> children,
-    double spacing = KubusSpacing.md + KubusSpacing.xs,
-    bool first = false,
+    double spacing = KubusSpace.s21,
+    Widget? trailing,
   }) {
-    if (!wide) {
-      return KubusFormSection(
-        title: title,
-        description: description,
-        spacing: spacing,
-        showRule: !first,
-        children: children,
-      );
-    }
-    // Desktop: section title and description in a 240 px column, fields
-    // in a measure-limited column. Same order and fields as mobile.
-    final roles = KubusColorRoles.of(context);
-    return Container(
-      padding: EdgeInsets.only(top: first ? 0 : KubusSpacing.lg),
-      decoration: first
-          ? null
-          : BoxDecoration(border: Border(top: BorderSide(color: roles.rule))),
-      child: Row(
+    final type = KubusFamilyType.of(context);
+    final heading = Semantics(
+      header: true,
+      headingLevel: 2,
+      child: Text(
+        title,
+        style: type.subheading.copyWith(fontSize: 21, height: 26 / 21),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (trailing == null)
+          heading
+        else
+          Row(children: [
+            Expanded(child: heading),
+            const SizedBox(width: KubusSpace.s13),
+            trailing,
+          ]),
+        if (description != null) ...[
+          const SizedBox(height: KubusSpace.s8),
+          Text(description, style: type.body),
+        ],
+        const SizedBox(height: KubusSpace.s21),
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0) SizedBox(height: spacing),
+          children[i],
+        ],
+      ],
+    );
+  }
+}
+
+/// A picture slot: its preview when it has one, then the name, the advised size
+/// and a square action.
+class _MediaRow extends StatelessWidget {
+  const _MediaRow({
+    required this.label,
+    required this.help,
+    required this.hasValue,
+    required this.preview,
+    required this.buttonKey,
+    required this.onPick,
+    required this.isBusy,
+    this.showPreview = false,
+    this.leading,
+  });
+
+  final String label;
+  final String help;
+  final bool hasValue;
+  final Widget preview;
+  final Widget? leading;
+  final Key buttonKey;
+  final VoidCallback onPick;
+  final bool isBusy;
+  final bool showPreview;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
+    // Large text puts the action under the words.
+    final stacked = MediaQuery.textScalerOf(context).scale(10) >= 15;
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(label, style: type.rowTitle),
+        const SizedBox(height: KubusSpace.s8),
+        Text(help, style: type.small),
+      ],
+    );
+    final action = ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 89),
+      child: KubusSquareButton(
+        key: buttonKey,
+        label: hasValue ? l10n.commonChange : l10n.commonUpload,
+        outlined: true,
+        isLoading: isBusy,
+        onPressed: onPick,
+      ),
+    );
+    final head = leading != null && !hasValue
+        ? Row(
+            children: [
+              leading!,
+              const SizedBox(width: KubusSpace.s13),
+              Expanded(child: words),
+            ],
+          )
+        : words;
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: label,
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 240,
-            child: Padding(
-              padding: const EdgeInsets.only(right: KubusSpacing.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      title.toUpperCase(),
-                      style: KubusTextStyles.structuralLabel.copyWith(
-                        color: roles.foregroundMuted,
-                        letterSpacing: 0.6,
-                      ),
-                    ),
+          if (hasValue || showPreview) ...[
+            preview,
+            const SizedBox(height: KubusSpace.s13),
+          ],
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 76),
+            child: stacked
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      head,
+                      const SizedBox(height: KubusSpace.s8),
+                      action,
+                    ],
+                  )
+                : Row(
+                    children: [
+                      Expanded(child: head),
+                      const SizedBox(width: KubusSpace.s13),
+                      action,
+                    ],
                   ),
-                  if (description != null) ...[
-                    const SizedBox(height: KubusSpacing.xs),
-                    Text(
-                      description,
-                      style: KubusTextStyles.detailCaption.copyWith(
-                        color: roles.foregroundMuted,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < children.length; i++) ...[
-                  if (i > 0) SizedBox(height: spacing),
-                  children[i],
-                ],
-              ],
-            ),
           ),
         ],
       ),
@@ -395,34 +543,26 @@ class _FormNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
     return Semantics(
       liveRegion: true,
       container: true,
-      child: Container(
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        decoration: BoxDecoration(
-          color: roles.surface,
-          borderRadius: BorderRadius.circular(KubusRadius.surface),
-          border: Border(left: BorderSide(color: roles.error, width: 3)),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ExcludeSemantics(
-              child: Icon(Icons.error_outline, size: 20, color: roles.error),
-            ),
-            const SizedBox(width: KubusSpacing.sm),
-            Expanded(
-              child: Text(
-                message,
-                style: KubusTextStyles.detailBody.copyWith(
-                  color: roles.foreground,
-                ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: KubusSpace.s8),
+            child: ExcludeSemantics(
+              child: ColoredBox(
+                color: KubusColorRoles.of(context).destructive,
+                child: const SizedBox.square(dimension: KubusSpace.s13),
               ),
             ),
-          ],
-        ),
+          ),
+          const SizedBox(width: KubusSpace.s13),
+          Expanded(
+            child: Text(message, style: KubusFamilyType.of(context).body),
+          ),
+        ],
       ),
     );
   }
@@ -434,13 +574,8 @@ class _InfoLine extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    return Text(
-      text,
-      style: KubusTextStyles.detailBody.copyWith(color: roles.foregroundMuted),
-    );
-  }
+  Widget build(BuildContext context) =>
+      Text(text, style: KubusFamilyType.of(context).body);
 }
 
 class _RoleLine extends StatelessWidget {
@@ -451,104 +586,134 @@ class _RoleLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
+    final type = KubusFamilyType.of(context);
     return MergeSemantics(
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ExcludeSemantics(
-            child:
-                Icon(Icons.verified_outlined, size: 20, color: roles.success),
-          ),
-          const SizedBox(width: KubusSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: KubusTextStyles.detailBody.copyWith(
-                    color: roles.foreground,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: KubusSpacing.xxs),
-                Text(
-                  subtitle,
-                  style: KubusTextStyles.detailCaption.copyWith(
-                    color: roles.foregroundMuted,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          Text(title, style: type.rowTitle),
+          const SizedBox(height: KubusSpace.s8),
+          Text(subtitle, style: type.small),
         ],
       ),
     );
   }
 }
 
-/// Flat cover preview: the image or an empty ground with an icon. Tapping is
-/// handled by the media field's explicit action.
-class ProfileEditCoverPreview extends StatelessWidget {
+/// Flat cover preview in its real landscape ratio. Choosing is the row's
+/// explicit action.
+class ProfileEditCoverPreview extends StatefulWidget {
   const ProfileEditCoverPreview({
     super.key,
     required this.image,
     required this.isBusy,
-    this.height = 150,
+    this.emptyField,
   });
 
   final ImageProvider? image;
   final bool isBusy;
-  final double height;
+  final Widget? emptyField;
+
+  @override
+  State<ProfileEditCoverPreview> createState() =>
+      _ProfileEditCoverPreviewState();
+}
+
+class _ProfileEditCoverPreviewState extends State<ProfileEditCoverPreview> {
+  ImageStream? _stream;
+  ImageStreamListener? _listener;
+  double _aspectRatio = 16 / 9;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _watchImage();
+  }
+
+  @override
+  void didUpdateWidget(covariant ProfileEditCoverPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.image != widget.image) _watchImage();
+  }
+
+  void _watchImage() {
+    final provider = widget.image;
+    if (provider == null) {
+      if (_listener != null) _stream?.removeListener(_listener!);
+      _stream = null;
+      _listener = null;
+      _aspectRatio = 16 / 9;
+      return;
+    }
+    final stream = provider.resolve(createLocalImageConfiguration(context));
+    if (_stream?.key == stream.key && _listener != null) return;
+    if (_listener != null) _stream?.removeListener(_listener!);
+    _stream = stream;
+    _listener = ImageStreamListener((image, synchronousCall) {
+      if (!mounted || !identical(_stream, stream) || image.image.height == 0) {
+        return;
+      }
+      final next = (image.image.width / image.image.height)
+          .clamp(4 / 3, 16 / 9)
+          .toDouble();
+      if ((next - _aspectRatio).abs() > 0.001) {
+        setState(() => _aspectRatio = next);
+      }
+    }, onError: (_, __) {});
+    stream.addListener(_listener!);
+  }
+
+  @override
+  void dispose() {
+    if (_listener != null) _stream?.removeListener(_listener!);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
+    final colors = KubusFamilyColors.of(context);
     return ExcludeSemantics(
-      child: Container(
-        height: height,
-        width: double.infinity,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: roles.surfaceRaised,
-          borderRadius: BorderRadius.circular(KubusRadius.surface),
-          border: Border.all(color: roles.rule),
-          image: image == null
-              ? null
-              : DecorationImage(
-                  image: image!,
-                  fit: BoxFit.cover,
-                  onError: (error, stackTrace) {
-                    // Missing covers (404) must not surface as zone errors.
-                  },
-                ),
-        ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (image == null)
-              Icon(
-                Icons.panorama_outlined,
-                size: 32,
-                color: roles.foregroundSubtle,
-              ),
-            if (isBusy)
-              ColoredBox(
-                color: roles.ground.withValues(alpha: 0.6),
-                child: const Center(
-                  child: SizedBox(
-                    width: 28,
-                    height: 28,
-                    child: InlineLoading(
-                      expand: true,
-                      shape: BoxShape.circle,
-                      tileSize: 4,
+      child: AspectRatio(
+        aspectRatio: _aspectRatio,
+        child: ClipRect(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.ground,
+              border: widget.image == null && widget.emptyField == null
+                  ? KubusBorders.outline(colors.ink)
+                  : null,
+            ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (widget.image != null)
+                  Image(
+                    image: widget.image!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => ColoredBox(
+                      color: colors.ground,
+                    ),
+                  )
+                else if (widget.emptyField != null)
+                  widget.emptyField!,
+                if (widget.isBusy)
+                  ColoredBox(
+                    color: colors.ground.withValues(alpha: 0.6),
+                    child: const Center(
+                      child: SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: InlineLoading(
+                          expand: true,
+                          shape: BoxShape.circle,
+                          tileSize: 4,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-          ],
+              ],
+            ),
+          ),
         ),
       ),
     );

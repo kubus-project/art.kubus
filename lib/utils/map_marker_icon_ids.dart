@@ -16,8 +16,9 @@ class MapMarkerIconIds {
     required bool isDark,
     bool promoted = false,
     String flagKey = '',
+    bool streetSize = false,
   }) {
-    return 'mk_${typeName}_${tierName}_${isDark ? 'd' : 'l'}_${promoted ? 'pro' : 'std'}${_flagSuffix(flagKey)}';
+    return 'mk_${typeName}_${tierName}_${isDark ? 'd' : 'l'}_${promoted ? 'pro' : 'std'}${streetSize ? '_street' : ''}${_flagSuffix(flagKey)}';
   }
 
   static String markerSelected({
@@ -26,8 +27,9 @@ class MapMarkerIconIds {
     required bool isDark,
     bool promoted = false,
     String flagKey = '',
+    bool streetSize = false,
   }) {
-    return 'mk_${typeName}_${tierName}_sel_${isDark ? 'd' : 'l'}_${promoted ? 'pro' : 'std'}${_flagSuffix(flagKey)}';
+    return 'mk_${typeName}_${tierName}_sel_${isDark ? 'd' : 'l'}_${promoted ? 'pro' : 'std'}${streetSize ? '_street' : ''}${_flagSuffix(flagKey)}';
   }
 
   /// Visual renderer version for combined cluster badges.

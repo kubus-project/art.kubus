@@ -26,6 +26,13 @@ class ProtectedActionRequirements {
   /// usable profile (a display name), no role and no Web3.
   static const participant = ProtectedActionRequirements(requiresProfile: true);
 
+  /// Creating or claiming a public place requires a profile and a wallet
+  /// signer. The backend still decides whether the signed request is allowed.
+  static const markerWriter = ProtectedActionRequirements(
+    requiresProfile: true,
+    requiresWallet: true,
+  );
+
   /// Creator surfaces (artist studio, institution hub, promotion): account,
   /// usable profile and a chosen role. No wallet, no DAO review; those remain
   /// their own explicit requests.

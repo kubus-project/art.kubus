@@ -36,4 +36,26 @@ void main() {
     expect(provider.isInitialized, isTrue);
     expect(provider.themeMode, ThemeMode.system);
   });
+
+  test('a text action is blue and underlined, and quiet when it is off',
+      () async {
+    SharedPreferences.setMockInitialValues(const <String, Object>{});
+    final provider = ThemeProvider();
+    addTearDown(provider.dispose);
+    await pumpEventQueue();
+    for (final (theme, active, secondary) in [
+      (provider.lightTheme, const Color(0xFF1F5FD0), const Color(0xFF465357)),
+      (provider.darkTheme, const Color(0xFF3F83FF), const Color(0xFFA3AFB3)),
+    ]) {
+      final style = theme.textButtonTheme.style!;
+      expect(style.foregroundColor!.resolve({}), active);
+      expect(
+          style.textStyle!.resolve({})!.decoration, TextDecoration.underline);
+      const off = {WidgetState.disabled};
+      expect(style.foregroundColor!.resolve(off), secondary);
+      expect(style.textStyle!.resolve(off)!.decoration, TextDecoration.none);
+      expect(style.textStyle!.resolve({})!.fontSize,
+          theme.textTheme.labelLarge!.fontSize);
+    }
+  });
 }

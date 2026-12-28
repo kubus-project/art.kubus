@@ -5,9 +5,17 @@ void main() {
   group('comment draft kept for the sign-in journey', () {
     test('is returned once for the post it was written on', () {
       final hub = CommunityHubProvider();
-      hub.rememberCommentDraftForAuth('post-1', 'Lovely wall');
+      hub.rememberCommentDraftForAuth(
+        'post-1',
+        'Lovely wall',
+        replyToCommentId: 'comment-7',
+        replyToAuthorName: 'Ana',
+      );
 
-      expect(hub.takeCommentDraftForAuth('post-1'), 'Lovely wall');
+      final restored = hub.takeCommentDraftContextForAuth('post-1');
+      expect(restored?.text, 'Lovely wall');
+      expect(restored?.replyToCommentId, 'comment-7');
+      expect(restored?.replyToAuthorName, 'Ana');
       expect(hub.takeCommentDraftForAuth('post-1'), isNull);
     });
 

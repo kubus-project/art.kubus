@@ -135,7 +135,9 @@ void main() {
 
   test('both degraded paths (init failure and watchdog) share one decision',
       () {
-    final source = File('lib/core/app_initializer.dart').readAsStringSync();
+    final source = File('lib/core/app_initializer.dart')
+        .readAsStringSync()
+        .replaceAll('\r\n', '\n');
 
     expect(source, contains('decideDegradedStartup(prefs)'));
     // Exactly one place decides, and both entry points go through it.

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/attestation_provider.dart';
+import 'package:art_kubus/providers/collectibles_provider.dart';
 import 'package:art_kubus/providers/config_provider.dart';
 import 'package:art_kubus/providers/email_preferences_provider.dart';
 import 'package:art_kubus/providers/glass_capabilities_provider.dart';
@@ -26,11 +27,13 @@ import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../support/settings_navigation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../helpers/secure_storage_absent.dart';
+import '../support/qa_platform_provider.dart';
 
 String _buildWalletToken(String walletAddress) {
   final header = base64Url
@@ -104,7 +107,7 @@ Future<
 
   final web3Provider = Web3Provider(solanaWalletService: solanaWalletService)
     ..bindWalletProvider(walletProvider);
-  final platformProvider = PlatformProvider();
+  final platformProvider = qaPlatformProvider();
   final notificationProvider = NotificationProvider();
   final navigationProvider = NavigationProvider();
   final localeProvider = LocaleProvider();
@@ -160,7 +163,9 @@ Widget _wrapWithApp({
       ChangeNotifierProvider(create: (_) => profileProvider),
       ChangeNotifierProvider(create: (_) => walletProvider),
       ChangeNotifierProvider(create: (_) => web3Provider),
-      ChangeNotifierProvider(create: (_) => platformProvider),
+      ChangeNotifierProvider<PlatformProvider>.value(
+        value: platformProvider,
+      ),
       ChangeNotifierProvider(create: (_) => notificationProvider),
       ChangeNotifierProvider(create: (_) => navigationProvider),
       ChangeNotifierProvider(create: (_) => localeProvider),
@@ -172,6 +177,8 @@ Widget _wrapWithApp({
             EmailPreferencesProvider(backendApi: BackendApiService()),
       ),
       ChangeNotifierProvider(create: (_) => AttestationProvider()),
+      // At the app's root too: the wallet counts editions from it.
+      ChangeNotifierProvider(create: (_) => CollectiblesProvider()),
     ],
     child: MaterialApp(
       locale: const Locale('en'),
@@ -191,52 +198,6 @@ Widget _wrapWithApp({
 Future<void> _pumpFrames(WidgetTester tester, {int count = 8}) async {
   for (var i = 0; i < count; i += 1) {
     await tester.pump(const Duration(milliseconds: 120));
-  }
-}
-
-Future<void> _scrollUntilVisibleNoSettle(
-  WidgetTester tester,
-  Finder target, {
-  Finder? scrollable,
-  double delta = 420,
-  int maxScrolls = 24,
-}) async {
-  if (target.evaluate().isNotEmpty) {
-    return;
-  }
-
-  final scrollableFinder = scrollable ?? find.byType(Scrollable);
-  if (scrollableFinder.evaluate().isEmpty) {
-    expect(target, findsOneWidget);
-    return;
-  }
-
-  final scrollableTarget = scrollableFinder.first;
-  for (var i = 0; i < maxScrolls && target.evaluate().isEmpty; i += 1) {
-    // Drag up to scroll down.
-    await tester.drag(scrollableTarget, Offset(0, -delta));
-    await tester.pump(const Duration(milliseconds: 16));
-  }
-
-  expect(target, findsOneWidget);
-}
-
-Future<void> _scrollToTopNoSettle(
-  WidgetTester tester, {
-  Finder? scrollable,
-  double delta = 900,
-  int maxScrolls = 12,
-}) async {
-  final scrollableFinder = scrollable ?? find.byType(Scrollable);
-  if (scrollableFinder.evaluate().isEmpty) {
-    return;
-  }
-
-  final scrollableTarget = scrollableFinder.first;
-  for (var i = 0; i < maxScrolls; i += 1) {
-    // Drag down to scroll up.
-    await tester.drag(scrollableTarget, Offset(0, delta));
-    await tester.pump(const Duration(milliseconds: 16));
   }
 }
 
@@ -306,19 +267,20 @@ void main() {
     );
     await _pumpFrames(tester);
 
+    await openWalletSettings(tester);
     final disconnectTile =
         find.byKey(const Key('settings_tile_wallet_connection'));
-    await _scrollUntilVisibleNoSettle(tester, disconnectTile);
+    await tester.ensureVisible(disconnectTile);
+    await tester.pump();
     await tester.tap(disconnectTile);
+    await _pumpFrames(tester);
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Disconnect'));
     await _pumpFrames(tester);
     await _pumpUntil(tester, () => providers.walletProvider.isReadOnlySession);
 
     final l10n = AppLocalizations.of(tester.element(disconnectTile))!;
 
-    // The reconnect hint is rendered in the header section near the top of the
-    // settings list. Because the list is lazily built, it may not be in the
-    // widget tree when we're scrolled down to the wallet section.
-    await _scrollToTopNoSettle(tester);
+    await tester.ensureVisible(disconnectTile);
     await _pumpFrames(tester, count: 2);
 
     expect(providers.walletProvider.hasWalletIdentity, isTrue);
@@ -354,9 +316,11 @@ void main() {
     );
     await _pumpFrames(tester, count: 10);
 
+    await openWalletSettings(tester);
     final disconnectTile =
-        find.byKey(const Key('desktop_settings_wallet_disconnect'));
-    await _scrollUntilVisibleNoSettle(tester, disconnectTile);
+        find.byKey(const Key('settings_tile_wallet_connection'));
+    await tester.ensureVisible(disconnectTile);
+    await tester.pump();
     await tester.tap(disconnectTile);
     await tester.pump();
 
@@ -402,17 +366,14 @@ void main() {
 
     expect(find.text(l10n.walletReconnectManualRequiredToast), findsOneWidget);
 
-    final sendButton = find.byKey(const Key('wallet_home_action_send'));
-    final sendInkWell = find.descendant(
-      of: sendButton,
-      matching: find.byType(InkWell),
-    );
+    // This window is a desktop one: the actions are the drawing's cubes.
+    final sendButton = find.byKey(const ValueKey<String>('cube:send'));
     await tester.ensureVisible(sendButton);
-    await tester.tap(sendInkWell, warnIfMissed: false);
+    await tester.tap(sendButton, warnIfMissed: false);
     await _pumpUntil(
         tester, () => find.text('connect-wallet').evaluate().isNotEmpty);
 
-    expect(find.byKey(const Key('wallet_home_action_swap')), findsNothing);
+    expect(find.byKey(const ValueKey<String>('cube:swap')), findsNothing);
   });
 
   testWidgets(
@@ -446,7 +407,8 @@ void main() {
     );
     await _pumpFrames(tester);
 
-    await tester.tap(find.byKey(const Key('wallet_home_action_send')));
+    await tester.tap(find.byKey(const ValueKey<String>('cube:send')),
+        warnIfMissed: false);
     await _pumpFrames(tester, count: 4);
     // Allow loadAuthToken().timeout(...) and other one-shot timers to complete
     // so the widget test framework doesn't report pending timers.

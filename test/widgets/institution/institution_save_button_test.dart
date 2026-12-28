@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:art_kubus/widgets/common/kubus_stock_icon.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/saved_item.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
@@ -120,8 +121,9 @@ void main() {
       );
       expect(
         tester
-            .widget<Icon>(
-              find.descendant(of: button, matching: find.byType(Icon)),
+            .widget<KubusStockIcon>(
+              find.descendant(
+                  of: button, matching: find.byType(KubusStockIcon)),
             )
             .icon,
         Icons.bookmark_border,
@@ -143,8 +145,9 @@ void main() {
       );
       expect(
         tester
-            .widget<Icon>(
-              find.descendant(of: button, matching: find.byType(Icon)),
+            .widget<KubusStockIcon>(
+              find.descendant(
+                  of: button, matching: find.byType(KubusStockIcon)),
             )
             .icon,
         Icons.bookmark,
@@ -233,8 +236,8 @@ void main() {
     );
     expect(
       tester
-          .widget<Icon>(
-            find.descendant(of: button, matching: find.byType(Icon)),
+          .widget<KubusStockIcon>(
+            find.descendant(of: button, matching: find.byType(KubusStockIcon)),
           )
           .icon,
       Icons.bookmark_border,

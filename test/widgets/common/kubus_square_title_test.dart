@@ -12,29 +12,31 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../support/qa_font_loader.dart';
 
 /// Words of the approved boards: the square each is set in, and its width in
-/// columns of squares with the stop and the empty column after it.
+/// columns of squares with the stop and the empty column after it. N, P and l
+/// were redrawn on 22 December 2026 (l is one wide); on 26 December the owner
+/// settled the whole alphabet (N is four wide, f two).
 const _phoneBoards = <(String, double, int)>[
   ('Group', 10, 22),
   ('Shows', 10, 24),
   ('Hub', 10, 14),
   ('Reach', 10, 22),
   ('Event', 10, 20),
-  ('Wallet', 10, 24),
+  ('Wallet', 10, 23),
   ('Node', 10, 19),
-  ('Pair', 10, 14),
+  ('Pair', 10, 15),
   ('Works', 10, 24),
   ('Visit', 10, 17),
   ('Events', 10, 24),
-  ('Follow', 10, 25),
+  ('Follow', 10, 24),
   ('Marker', 8, 27),
   ('Artwork', 8, 31),
   ('Messages', 8, 36),
   ('Updates', 8, 29),
-  ('Collection', 8, 36),
+  ('Collection', 8, 35),
   ('Manage', 8, 28),
   ('Settings', 8, 30),
-  ('Program', 8, 31),
-  ('Replies', 8, 27),
+  ('Program', 8, 32),
+  ('Replies', 8, 26),
 ];
 
 const _desktopBoards = <(String, double, int)>[
@@ -47,7 +49,7 @@ const _desktopBoards = <(String, double, int)>[
   ('Reach', 13, 22),
   ('Visit', 13, 17),
   ('Events', 10, 24),
-  ('Follow', 10, 25),
+  ('Follow', 10, 24),
   ('Works', 10, 24),
   ('Marker', 10, 27),
   ('Artwork', 10, 31),
@@ -55,7 +57,7 @@ const _desktopBoards = <(String, double, int)>[
   ('Updates', 10, 29),
   ('Studio', 10, 23),
   ('Messages', 8, 36),
-  ('Collection', 8, 36),
+  ('Collection', 8, 35),
 ];
 
 const _block = ValueKey<String>('block');
@@ -216,7 +218,22 @@ void main() {
   });
 
   for (final slant in KubusSlant.values) {
-    for (final word in const ['Works', 'Pogovor', 'Živjo', 'Išči']) {
+    for (final word in const [
+      'Works',
+      'Pogovor',
+      'Živjo',
+      'Išči',
+      'Life',
+      'Prof',
+      'Łódź',
+      'Győr',
+      'Årsta',
+      'Ķekava',
+      'Kędzierzyn',
+      'Żary',
+      'Ølgod',
+      'Průhonice',
+    ]) {
       testWidgets('the painted ${slant.name} $word stays where its ramp says',
           (tester) async {
         final key = GlobalKey();
@@ -438,6 +455,28 @@ void main() {
           closeTo(-1.3, 0.05),
         );
       }
+    });
+
+    testWidgets('past a short rising word every cube keeps the same step',
+        (tester) async {
+      await _pump(
+        tester,
+        KubusSquareTitle(
+          title: 'Help',
+          gutter: 21,
+          stair: _places(4),
+          evenStair: true,
+        ),
+      );
+      final tops = [
+        for (var i = 0; i < 4; i++)
+          tester.getRect(find.byType(KubusCube).at(i)).top,
+      ];
+      for (var i = 1; i < 4; i++) {
+        expect(tops[i - 1] - tops[i],
+            closeTo(90.25 * math.tan(math.pi / 6), 0.01));
+      }
+      expect(tops.last, greaterThanOrEqualTo(-0.01));
     });
 
     testWidgets('on desktop the stair climbs from 21 px under the word',

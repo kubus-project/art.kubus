@@ -643,6 +643,7 @@ BackendApiService _promotionApi() {
     }
     if (path == '/api/app/promotion-config') {
       return ok(<String, Object?>{
+        'enabled': true,
         'maxBookingDaysAhead': 90,
         'cancellationWindowHours': 24,
         'quoteTtlSeconds': 900,
