@@ -152,6 +152,10 @@ class KubusMapMarkerCreationCoordinator {
   /// written although its answer never arrived.
   ({Object draft, String nonce})? _unanswered;
 
+  /// Whether the person who sent those two is still the one here: another
+  /// account's try is never taken up.
+  bool Function()? _isSenderCurrent;
+
   Future<KubusMapMarkerCreationOutcome> createMarker({
     required LatLng position,
     required double currentZoom,
@@ -195,6 +199,11 @@ class KubusMapMarkerCreationCoordinator {
         form.imageLicense,
         form.authoredBySelf,
       );
+      if (!(_isSenderCurrent?.call() ?? true)) {
+        _unplaced = null;
+        _unanswered = null;
+      }
+      _isSenderCurrent = isAccountCurrent;
       final unplaced = _unplaced?.draft == draft &&
               KubusMapMarkerCreationHelpers.shouldCreateStreetArtArtwork(
                 markerType: form.markerType,
@@ -357,9 +366,10 @@ class KubusMapMarkerCreationCoordinator {
       }
 
       final persistedStreetArtArtwork = createdStreetArtArtwork;
+      // By now the two may be the next account's.
+      if (left()) return abandoned;
       _unplaced = null;
       _unanswered = null;
-      if (left()) return abandoned;
       // A persisted marker may already reference the artwork. From this point
       // onward, no local/provider failure may roll that artwork back.
       createdStreetArtArtwork = null;

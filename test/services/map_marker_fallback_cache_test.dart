@@ -152,6 +152,76 @@ void main() {
     expect(writes, 0);
   });
 
+  for (final linked in [true, false]) {
+    test(
+        'options changed after a lost answer are saved by the second try, '
+        '${linked ? 'with' : 'without'} a work', () async {
+      Map<String, Object?>? stored;
+      var answers = false;
+      var updatesWork = false;
+      final updates = <Map<String, dynamic>>[];
+      BackendApiService().setAuthTokenForTesting('synthetic-token');
+      BackendApiService().setHttpClient(MockClient((request) async {
+        http.Response json(Object? data) =>
+            http.Response(jsonEncode({'success': true, 'data': data}), 200,
+                headers: const {'content-type': 'application/json'});
+        if (request.method == 'POST' &&
+            request.url.path.endsWith('/art-markers')) {
+          // The server keeps the first one for a repeated nonce.
+          stored ??= <String, Object?>{
+            ...markerJson(),
+            ...jsonDecode(request.body) as Map<String, dynamic>,
+            'id': markerId,
+            'description': 'Tidied by the server',
+          };
+          return answers ? json(stored) : http.Response('{}', 500);
+        }
+        if (request.method == 'PUT') {
+          if (!updatesWork) return http.Response('{}', 500);
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          updates.add(body);
+          stored = {...stored!, ...body, 'id': markerId};
+          return json(stored);
+        }
+        if (!answers) return http.Response('{}', 500);
+        return json([if (stored != null) stored]);
+      }));
+      final service = MapMarkerService.createForTest();
+      final shown = <ArtMarker>[];
+      final listening = service.onMarkerCreated.listen(shown.add);
+      addTearDown(listening.cancel);
+      Future<ArtMarker?> send({required bool near, required double radius}) =>
+          service.createMarker(
+            location: const LatLng(46.0569, 14.5058),
+            title: 'Fox',
+            description: '',
+            type: near ? ArtMarkerType.artwork : ArtMarkerType.experience,
+            artworkId: linked ? artworkId : null,
+            isActive: true,
+            requiresProximity: near,
+            activationRadius: radius,
+            metadata: {'clientNonce': 'nonce-lost'},
+          );
+
+      expect(await send(near: true, radius: 50), isNull);
+      answers = true;
+      await PublicFallbackService().resetForTesting();
+      // Changes that could not be saved are not reported as saved.
+      expect(await send(near: false, radius: 120), isNull);
+      expect(shown, isEmpty);
+      updatesWork = true;
+      await PublicFallbackService().resetForTesting();
+      final saved = await send(near: false, radius: 120);
+      expect(saved?.id, markerId);
+      expect(saved?.requiresProximity, isFalse);
+      expect(saved?.activationRadius, 120);
+      expect(saved?.type, ArtMarkerType.experience);
+      expect(updates, hasLength(1));
+      expect(updates.single['metadata']['clientNonce'], 'nonce-lost');
+      expect(updates.single.keys, isNot(contains('description')));
+    });
+  }
+
   test(
     'radius and bounds caches do not expose markers in IPFS fallback',
     () async {
