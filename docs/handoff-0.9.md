@@ -40,7 +40,7 @@ reads left open under [MED-10]. This section sets scope; it does not authorize a
 
 | Area | Finding |
 |---|---|
-| Governance reads | `backend_api_service_dao_transport.dart` returns an empty list when proposals, votes, delegates or transactions fail to load, so an API failure never sets `DAOProvider.loadError` and the page shows no proposals instead of an error. `listInstitutions`, `getAchievements` and `resolveCommunitySubjects` have the same shape; their effect on screens is not checked. |
+| Governance reads | `backend_api_service_dao_transport.dart` returns an empty list when proposals, votes, delegates or transactions fail to load, so an API failure never sets `DAOProvider.loadError` and the page shows no proposals instead of an error. **Moved to 0.8.10** (owner decision, 2026-12-29). `listInstitutions`, `getAchievements` and `resolveCommunitySubjects` have the same shape; their effect on screens is not checked. |
 | Recovery phrase | `WalletProvider.createWallet` reports success when saving the phrase on the device failed. The backup prompt shows the phrase but does not say that the device holds no copy. Not reproduced. |
 | Map screens | 7,993 lines (`map_screen.dart`) and 8,049 lines (`desktop_map_screen.dart`). Of the same-named methods a script could compare, 78 are identical, 43 are at least 80% alike and 46 differ more. |
 | API service | `backend_api_service.dart` has 14,847 lines (11,110 on 2026-10-01) beside 20 part files. |
@@ -48,7 +48,8 @@ reads left open under [MED-10]. This section sets scope; it does not authorize a
 
 **Order (small PRs into `dev`):**
 
-1. Make the governance reads throw, with a test that fails first. Then check the other reads that hide a failure.
+1. Confirm that the governance fix shipped in 0.8.10. Then check the other reads that hide a failure, each fix with
+   a test that fails first.
 2. Tell the person when the recovery phrase was not saved on the device.
 3. Extend `scripts/kubus-lint-ratchet.mjs` with the CI limits above, seeded at the baseline.
 4. Clear the unexplained empty catches: remove, log or explain each one.
