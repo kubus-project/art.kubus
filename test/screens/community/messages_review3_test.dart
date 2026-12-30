@@ -6,6 +6,7 @@ import 'package:art_kubus/models/message.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/screens/community/conversation_screen.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -267,6 +268,67 @@ void main() {
           .maybePop();
       await _settle(tester);
       expect(list().pixels, closeTo(before, 1));
+      await _close(tester);
+    });
+  }
+
+  for (final width in const <double>[1024, 1199]) {
+    testWidgets('$width: the real desktop rail owns the only thread Back',
+        (tester) async {
+      final rows = <Conversation>[
+        for (var index = 0; index < 40; index++)
+          Conversation(id: 'rail-$index', title: 'Rail person $index'),
+      ];
+      final chat = InboxChat(rows: rows);
+      addTearDown(chat.dispose);
+      final errors = await pumpProductSurface(
+        tester,
+        child: const DesktopShell(initialIndex: 2),
+        size: Size(width, 800),
+        signedInProfile: qa.qaOwner(),
+        extraProviders: <SingleChildWidget>[
+          ChangeNotifierProvider<ChatProvider>.value(value: chat),
+        ],
+        settle: const Duration(milliseconds: 400),
+      );
+      expect(errors, isEmpty);
+      tester
+          .widget<DesktopShellScope>(find.byType(DesktopShellScope).first)
+          .pushScreen(const MessagesScreen());
+      await _settle(tester);
+
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(MessagesScreen)),
+      )!;
+      final row = _key('inbox_row_rail-20');
+      ScrollPosition listPosition() =>
+          Scrollable.of(tester.element(row), axis: Axis.vertical).position;
+      await tester.scrollUntilVisible(
+        row,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await _settle(tester);
+      final before = listPosition().pixels;
+      expect(before, greaterThan(200));
+      await tester.tap(row);
+      await _settle(tester);
+      expect(_thread('rail-20'), findsOneWidget);
+
+      final back = find.byTooltip(l10n.commonBack);
+      expect(back, findsOneWidget);
+      expect(
+        tester
+            .getSemantics(back)
+            .getSemanticsData()
+            .hasAction(SemanticsAction.tap),
+        isTrue,
+      );
+      await tester.tap(back);
+      await _settle(tester);
+      expect(_thread('rail-20'), findsNothing);
+      expect(row, findsOneWidget);
+      expect(listPosition().pixels, closeTo(before, 1));
       await _close(tester);
     });
   }

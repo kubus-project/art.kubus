@@ -4,6 +4,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/search_service.dart';
 import 'package:art_kubus/widgets/search/kubus_search_config.dart';
 import 'package:art_kubus/widgets/search/kubus_search_result.dart';
+import 'package:art_kubus/utils/kubus_date_format.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -97,7 +98,7 @@ void main() {
     final l10n = AppLocalizationsEn();
     final next = noon.add(const Duration(days: 2));
     expect(results.first.eventDetailText(l10n),
-        allOf(contains('${next.day}, ${next.year}'), endsWith(' · Villa')));
+        '${KubusDateFormat.dMMMy('en').format(next)} · Villa');
     expect(results.last.eventDetailText(l10n), 'Villa');
   });
 
@@ -141,7 +142,7 @@ void main() {
           results
               .firstWhere((r) => r.id == 'tokyo')
               .eventDetailText(AppLocalizationsEn()),
-          'May 2, 2027 · Villa');
+          '2 May 2027 · Villa');
     }
   });
 

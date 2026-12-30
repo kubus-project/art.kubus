@@ -60,7 +60,7 @@ extension _Visit on _ArtworkDetailState {
 
     final type = KubusFamilyType.of(context);
     String date(DateTime time) =>
-        DateFormat.yMMMd(l10n.localeName).format(time.toLocal());
+        KubusDateFormat.dMMMy(l10n.localeName).format(time.toLocal());
     final uri = Uri.tryParse(claimUrl ?? '');
     return _stack([
       Text(l10n.exhibitionDetailPoapTitle, style: type.rowTitle),

@@ -23,6 +23,7 @@ import '../support/settings_navigation.dart';
 import '../support/account_session_fixture.dart';
 import '../support/qa_font_loader.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/settings_confirmation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -315,9 +316,11 @@ void main() {
         await tester.pumpAndSettle();
       }
       expect(
-          find.text(walletLinked
-              ? strings.settingsLogoutDialogBody
-              : strings.settingsLogoutDialogBodyAccountOnly),
+          find.descendant(
+              of: find.byType(SettingsConfirmation),
+              matching: find.text(walletLinked
+                  ? strings.settingsLogoutDialogBody
+                  : strings.settingsLogoutDialogBodyAccountOnly)),
           findsOneWidget);
       await tester.tap(find.text(strings.commonCancel));
       await tester.pumpAndSettle();

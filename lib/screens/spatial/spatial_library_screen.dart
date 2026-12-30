@@ -219,7 +219,7 @@ class _SpatialLibraryScreenState extends State<SpatialLibraryScreen> {
           if (storage != null) storage,
           if (node != null) node,
           if (filters != null) filters,
-          if (!failedRead && !library.loading)
+          if (!failedRead && !library.loading && library.records.isNotEmpty)
             Align(
               alignment: Alignment.centerLeft,
               child: HomeLink(
@@ -309,7 +309,8 @@ class _SpatialLibraryScreenState extends State<SpatialLibraryScreen> {
     final canRecord =
         context.read<PlatformProvider?>()?.supportsARFeatures ?? false;
     return KubusEmptyState(
-      message: l10n.spatialLibraryEmpty,
+      message:
+          canRecord ? l10n.spatialLibraryEmpty : l10n.spatialLibraryEmptyNoAr,
       actionLabel: canRecord ? l10n.spatialArtworkCaptureCta : null,
       onAction: canRecord
           ? () => unawaited(

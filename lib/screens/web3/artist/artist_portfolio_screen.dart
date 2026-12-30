@@ -36,7 +36,6 @@ import '../../../widgets/common/kubus_pressable.dart';
 import '../../../widgets/common/artwork_wall.dart';
 import '../../../widgets/common/programme_cover_fallback.dart';
 import '../../../widgets/artwork_private_preview_image.dart';
-import '../../art/collection_detail_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../../widgets/common/subject_options_sheet.dart';
 import '../../../widgets/promotion/promotion_builder_sheet.dart';
@@ -265,7 +264,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
           style: type.subheading,
         ),
         const SizedBox(height: KubusSpace.s13),
-        if (status.error != null)
+        if (status.error != null && entries.isEmpty)
           _buildStudioReadFailure(provider)
         else if (!status.loaded && status.isLoading)
           const InlineLoading(height: 4, borderRadius: BorderRadius.zero)
@@ -281,6 +280,11 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
             _buildStudioRecordRow(l10n, provider, entry),
             if (entry != entries.last) const SizedBox(height: KubusSpace.s13),
           ],
+        // What was read stays on the page beside what did not load.
+        if (status.error != null && entries.isNotEmpty) ...[
+          const SizedBox(height: KubusSpace.s21),
+          _buildStudioReadFailure(provider),
+        ],
         if (status.hasMore)
           _buildStudioLoadMore(l10n, provider, section, status),
       ],
@@ -300,8 +304,8 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
         entry.publishState == PortfolioPublishState.draft
             ? l10n.commonDraft
             : _workKindLabel(l10n, entry.subtitle),
-      PortfolioEntryType.collection => l10n.userProfileCollectionsTitle,
-      PortfolioEntryType.exhibition => l10n.artistStudioTabExhibitions,
+      PortfolioEntryType.collection => l10n.commonCollection,
+      PortfolioEntryType.exhibition => l10n.commonExhibition,
     };
     final title =
         entry.title.trim().isEmpty ? l10n.commonUntitled : entry.title;
@@ -710,10 +714,9 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
         );
         return;
       case PortfolioEntryType.collection:
-        await Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => CollectionDetailScreen(collectionId: entry.id),
-          ),
+        await CreatorShellNavigation.openCollectionDetailWorkspace(
+          context,
+          collectionId: entry.id,
         );
         return;
       case PortfolioEntryType.exhibition:
@@ -912,10 +915,10 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
       context: context,
       title: entry.title,
       subtitle: entry.type == PortfolioEntryType.artwork
-          ? l10n.userProfileArtworksTitle
+          ? l10n.commonArtwork
           : (entry.type == PortfolioEntryType.collection
-              ? l10n.userProfileCollectionsTitle
-              : l10n.artistStudioTabExhibitions),
+              ? l10n.commonCollection
+              : l10n.commonExhibition),
       actions: actions,
       presentation: presentation,
     );
@@ -964,6 +967,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
     final savedToastMessage = l10n.commonSavedToast;
+    final mutationEpoch = provider.accountEpoch;
     final profileProvider = context.read<ProfileProvider>();
     final walletProvider = context.read<WalletProvider>();
     final canProceed = await WalletActionGuard.ensureSignerAccess(
@@ -971,21 +975,26 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
       profileProvider: profileProvider,
       walletProvider: walletProvider,
     );
-    if (!mounted || !canProceed) {
+    if (!mounted || !canProceed || mutationEpoch != provider.accountEpoch) {
       return;
     }
 
     try {
-      if (publish) {
-        await provider.publishArtwork(artworkId);
-      } else {
-        await provider.unpublishArtwork(artworkId);
-      }
+      final updated = publish
+          ? await provider.publishArtwork(artworkId)
+          : await provider.unpublishArtwork(artworkId);
+      if (updated == null || mutationEpoch != provider.accountEpoch) return;
     } on ArtworkEditorialHoldException catch (hold) {
       // An editor's hold is a decision to explain, not a failure to retry.
       if (!mounted) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(artworkEditorialHoldMessage(l10n, hold))),
+      );
+      return;
+    } catch (_) {
+      if (!mounted) return;
+      messenger.showKubusSnackBar(
+        SnackBar(content: Text(l10n.commonActionFailedToast)),
       );
       return;
     }

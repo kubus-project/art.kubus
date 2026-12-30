@@ -85,6 +85,7 @@ class ProgrammeScheduleProjection {
     required this.endTimeUsesUntil,
     required this.hasContradictoryEndpoints,
     required this.hasReliableEnd,
+    required this.hasStarted,
     required this.isEnded,
     required this.isCancelled,
     required this.spokenRange,
@@ -156,6 +157,9 @@ class ProgrammeScheduleProjection {
   final bool endTimeUsesUntil;
   final bool hasContradictoryEndpoints;
   final bool hasReliableEnd;
+
+  /// The first day, or the hour where one is known, has come.
+  final bool hasStarted;
   final bool isEnded;
   final bool isCancelled;
   final String? spokenRange;
@@ -209,6 +213,23 @@ class ProgrammeScheduleProjection {
       formatZone: _same,
     ).isEnded;
   }
+
+  /// The same question for an exhibition; one without an end is never over.
+  static bool exhibitionHasEnded(Exhibition exhibition, {DateTime? now}) =>
+      exhibition.endSchedule != null &&
+      ProgrammeScheduleProjection.forExhibition(
+        exhibition,
+        locale: 'en',
+        now: now ?? DateTime.now(),
+        use24HourFormat: true,
+        formatTime: (value, {required use24HourFormat}) => '',
+        words: const ProgrammeRangeWords(
+          fromDay: _same,
+          untilDay: _same,
+          untilTime: _same,
+        ),
+        formatZone: _same,
+      ).isEnded;
 
   static String _same(String value) => value;
 
@@ -328,6 +349,9 @@ class ProgrammeScheduleProjection {
           endPoint?.hasTime == true,
       hasContradictoryEndpoints: contradictory,
       hasReliableEnd: reliableEnd,
+      hasStarted: start != null &&
+          !contradictory &&
+          _hasStarted(start, startZone, startValue!, now),
       isEnded: ended,
       isCancelled: isCancelled,
       spokenRange: _spokenRange(
@@ -359,8 +383,8 @@ class ProgrammeScheduleProjection {
         otherValue != null && otherValue.year != displayValue.year;
     final yearShown = displayValue.year != yearInZone || crossingYears;
     final dateLabel = yearShown
-        ? DateFormat.yMMMd(locale).format(displayValue)
-        : DateFormat.MMMd(locale).format(displayValue);
+        ? KubusDateFormat.dMMMy(locale).format(displayValue)
+        : KubusDateFormat.dMMM(locale).format(displayValue);
     final numericDay = DateFormat.d(locale).format(displayValue);
     final numericDayLabel = locale.toLowerCase().startsWith('sl')
         ? (numericDay.endsWith('.') ? numericDay : '$numericDay.')
@@ -536,6 +560,25 @@ class ProgrammeScheduleProjection {
 
   /// Whether the end has passed. An end whose place on earth is unknown counts
   /// as past only once it is past in every time zone, whatever the device says.
+  static bool _hasStarted(
+    EventScheduleTime start,
+    tz.Location? zone,
+    DateTime displayValue,
+    DateTime now,
+  ) {
+    if (start.hasTime) {
+      final instant = _comparableInstant(start, zone);
+      if (instant != null) return !now.toUtc().isBefore(instant);
+    }
+    // Without a zone the reader's own clock and day decide.
+    return _compareCivil(
+          displayValue,
+          zone == null ? now.toLocal() : tz.TZDateTime.from(now, zone),
+          includeTime: start.hasTime,
+        ) <=
+        0;
+  }
+
   static bool _hasEnded(
     EventScheduleTime end,
     tz.Location? zone,

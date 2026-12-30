@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../config/config.dart';
+import '../services/account_identity.dart';
 import '../features/web3/web3_entry_gate.dart';
 import '../utils/home/home_quick_action_executor.dart';
 import '../utils/home/home_quick_action_models.dart';
@@ -102,6 +103,38 @@ class NavigationProvider with ChangeNotifier {
     'marketplace',
     'dao_hub',
   };
+
+  NavigationProvider() {
+    AccountIdentity.addListener(_handleAccountIdentityChanged);
+    AccountIdentity.addSessionStartListener(_handleAccountIdentityChanged);
+  }
+
+  String _heldAccountKey = AccountIdentity.accountKey;
+  int _accountEpoch = 0;
+
+  void _handleAccountIdentityChanged() {
+    final previous = _heldAccountKey;
+    _heldAccountKey = AccountIdentity.accountKey;
+    // A session starting or a wallet linked to the same account keeps the
+    // counts. The stored copy goes with the other per-account keys.
+    if (previous.isEmpty || previous == _heldAccountKey) return;
+    _accountEpoch += 1;
+    _visitCounts.clear();
+    _lastVisitTimes.clear();
+    _pendingVisitCountDeltas.clear();
+    _pendingLastVisitTimes.clear();
+    _frequentScreens.clear();
+    _storedVisitCountsLoaded = true;
+    _storedVisitCountsReadFailed = false;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    AccountIdentity.removeListener(_handleAccountIdentityChanged);
+    AccountIdentity.removeSessionStartListener(_handleAccountIdentityChanged);
+    super.dispose();
+  }
 
   Map<String, int> _visitCounts = {};
   Map<String, DateTime> _lastVisitTimes = {};
@@ -226,8 +259,10 @@ class NavigationProvider with ChangeNotifier {
   }
 
   Future<void> _loadVisitCounts() async {
+    final epoch = _accountEpoch;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (epoch != _accountEpoch) return;
 
       // Load visit counts
       final loadedVisitCounts = <String, int>{};
@@ -267,7 +302,7 @@ class NavigationProvider with ChangeNotifier {
       _dropStoreWeb3VisitData();
       _storedVisitCountsLoaded = true;
     } catch (_) {
-      _storedVisitCountsReadFailed = true;
+      if (epoch == _accountEpoch) _storedVisitCountsReadFailed = true;
     }
   }
 
@@ -289,17 +324,21 @@ class NavigationProvider with ChangeNotifier {
       final visitCountsString = _visitCounts.entries
           .map((entry) => '${entry.key}:${entry.value}')
           .join(',');
-      await prefs.setString(_visitCountKey, visitCountsString);
+      await _storeOrRemove(prefs, _visitCountKey, visitCountsString);
 
       // Save last visit times
       final lastVisitString = _lastVisitTimes.entries
           .map((entry) => '${entry.key}:${entry.value.millisecondsSinceEpoch}')
           .join(',');
-      await prefs.setString(_lastVisitKey, lastVisitString);
+      await _storeOrRemove(prefs, _lastVisitKey, lastVisitString);
     } catch (e) {
       // Handle error silently
     }
   }
+
+  static Future<bool> _storeOrRemove(
+          SharedPreferences prefs, String key, String value) =>
+      value.isEmpty ? prefs.remove(key) : prefs.setString(key, value);
 
   /// Clear all visit data - useful for resetting quick actions
   Future<void> clearVisitData() async {

@@ -252,6 +252,26 @@ void main() {
       expect(source, isNot(contains('bool _isCreateMarkerFlowActive')));
     });
 
+    test('nearby-record handoff closes the form before opening its card', () {
+      final handoffStart =
+          source.indexOf('if (openNearbyRecord && nearbyRecord != null)');
+      final handoffEnd = source.indexOf('if (result == null)', handoffStart);
+      final handoff = source.substring(handoffStart, handoffEnd);
+      final close = handoff.indexOf(
+        '_mapUiStateCoordinator.closeSurface(MapContextSurface.createMarker)',
+      );
+      final open = handoff.indexOf('_showArtMarkerDialog(nearbyRecord)');
+
+      expect(close, greaterThanOrEqualTo(0));
+      expect(open, greaterThan(close));
+      expect(
+        source,
+        contains('MapContextSurface.createMarker &&\n'
+            '            state.selectedMarker != null'),
+        reason: 'the already selected record must survive the handoff',
+      );
+    });
+
     test('red plus always enters marker creation from location or map centre',
         () {
       final start = source.indexOf('Future<void> _handleCurrentLocationTap()');

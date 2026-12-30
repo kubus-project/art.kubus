@@ -29,6 +29,7 @@ import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.
     as desktop_public;
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
+import 'package:art_kubus/widgets/common/kubus_sheet.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 
 import '../support/profile_fixtures.dart';
@@ -475,7 +476,7 @@ void main() {
     expectNoUnexpectedRenderErrors();
   });
 
-  testWidgets('without works, two latest desktop posts share the two columns',
+  testWidgets('without works, the latest desktop posts keep the works column',
       (tester) async {
     final user = ProfileFixtures.user(postsCount: 2);
     await pumpProfileSurface(
@@ -499,11 +500,11 @@ void main() {
       closeTo(419, 1),
     );
     // Each card is set back by its action's reach, so words start on the edge.
-    expect(
-      second.left + CommunityPostCard.flatActionReach,
-      closeTo(920, 1),
-    );
-    expect(second.top, closeTo(first.top, 1));
+    expect(second.left, closeTo(first.left, 1));
+    expect(second.right, closeTo(first.right, 1));
+    expect(second.top, greaterThanOrEqualTo(first.bottom));
+    // The second column stays free for lists and badges.
+    expect(first.right, lessThan(920));
     expect(find.text('View all posts'), findsNothing);
     expectNoUnexpectedRenderErrors();
   });
@@ -596,6 +597,51 @@ void main() {
       expectNoUnexpectedRenderErrors();
     }
   });
+
+  for (final (surface, size) in const <(ProfileSurface, Size)>[
+    (ProfileSurface.mobilePublic, Size(390, 3200)),
+    (ProfileSurface.desktopPublic, Size(1440, 3200)),
+  ]) {
+    testWidgets(
+        'a guest who reports a profile comes back to it (${surface.name})',
+        (tester) async {
+      Object? asked;
+      final user = ProfileFixtures.user(isArtist: true);
+      await pumpProfileSurface(
+        tester,
+        surface: surface,
+        user: user,
+        size: size,
+        onGenerateRoute: (settings) {
+          if (settings.name != '/sign-in') return null;
+          asked = settings.arguments;
+          return MaterialPageRoute<void>(builder: (_) => const Scaffold());
+        },
+      );
+      await pumpProfileFrames(tester);
+      final l10n = AppLocalizations.of(
+          tester.element(find.byType(ProfileOpening).first))!;
+      await tester.tap(find
+          .byTooltip(surface == ProfileSurface.mobilePublic
+              ? l10n.commonMore
+              : l10n.userProfileMoreTooltip)
+          .first);
+      await pumpProfileFrames(tester, count: 12);
+      // Blocking takes somebody away; reporting takes nothing away.
+      bool red(String label) => tester
+          .widget<KubusOptionRow>(find.widgetWithText(KubusOptionRow, label))
+          .destructive;
+      expect(red(l10n.userProfileMoreOptionsReportUser), isFalse);
+      expect(red(l10n.userProfileMoreOptionsBlockUser), isTrue);
+      await tester.tap(find.text(l10n.userProfileMoreOptionsReportUser));
+      await pumpProfileFrames(tester, count: 12);
+      await tester.tap(find.text('Already have an account? Sign in'));
+      await pumpProfileFrames(tester, count: 12);
+      final arguments = asked! as Map;
+      expect(arguments['redirectRoute'], '/u/${Uri.encodeComponent(user.id)}');
+      expect(arguments['returnToOrigin'], isTrue);
+    });
+  }
 
   test('on the desktop the cover runs under the menu to the window edge', () {
     // The shell gives only such pages the room beneath the menu.

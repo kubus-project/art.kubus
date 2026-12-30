@@ -5,6 +5,7 @@ import '../../../config/config.dart';
 import '../../../services/onboarding_state_service.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/common/kubus_context_icon.dart';
+import '../../../widgets/common/kubus_family_brand.dart';
 import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/common/kubus_flat_link.dart';
 import '../../../widgets/kubus_button.dart';
@@ -303,7 +304,7 @@ class Web3OnboardingPageBody extends StatelessWidget {
           ),
         ),
         const SizedBox(height: KubusSpace.s13),
-        Text(
+        KubusFamilyBrandText(
           description,
           style: type.lede,
         ),

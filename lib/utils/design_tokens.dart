@@ -241,32 +241,17 @@ class KubusSpacing {
 class KubusRadius {
   KubusRadius._();
 
-  /// 4.0 - Small inner elements
-  static const double xs = 4.0;
-
-  /// 8.0 - Buttons, Inputs
-  static const double sm = 8.0;
-
-  /// 12.0 - Cards, Dialogs standard
-  static const double md = 12.0;
-
-  /// 16.0 - Large Containers, bottom sheets
-  static const double lg = 16.0;
-
-  /// 24.0 - Pills, large rounded edges
-  static const double xl = 24.0;
-
-  /// PRODUCT control geometry: restrained corners for buttons and inputs.
-  static const double control = 4.0;
-
-  /// PRODUCT content surface geometry.
-  static const double surface = 8.0;
-
-  /// PRODUCT dialog and sheet geometry.
-  static const double sheet = 12.0;
-
-  /// Use only for controls whose shape is semantically pill-like.
-  static const double pill = 999.0;
+  // The family draws in squares: controls, pictures, cards and sheets have
+  // square corners (family contract, tokens). The names stay for their callers.
+  static const double xs = 0;
+  static const double sm = 0;
+  static const double md = 0;
+  static const double lg = 0;
+  static const double xl = 0;
+  static const double control = 0;
+  static const double surface = 0;
+  static const double sheet = 0;
+  static const double pill = 0;
 
   /// Returns a circular border radius for a given value
   static BorderRadius circular(double radius) => BorderRadius.circular(radius);
@@ -600,56 +585,61 @@ class KubusTypography {
     // Important: build a color-agnostic text theme so it can inherit the active
     // ThemeData text colors (fixes dark-mode regressions where GoogleFonts
     // defaults to light theme colors).
+    // Sofia Sans is set without tracking. Left out, Flutter fills in its own
+    // theme's letter spacing, and fields and menus read wider than the page.
+    TextStyle untracked(
+            {required double fontSize, required FontWeight fontWeight}) =>
+        content(fontSize: fontSize, fontWeight: fontWeight, letterSpacing: 0);
     return TextTheme(
-      displayLarge: content(
+      displayLarge: untracked(
         fontWeight: FontWeight.bold,
         fontSize: 32,
       ),
-      displayMedium: content(
+      displayMedium: untracked(
         fontWeight: FontWeight.bold,
         fontSize: 28,
       ),
-      displaySmall: content(
+      displaySmall: untracked(
         fontWeight: FontWeight.bold,
         fontSize: 24,
       ),
-      headlineMedium: content(
+      headlineMedium: untracked(
         fontWeight: FontWeight.w700,
         fontSize: 20,
       ),
-      headlineSmall: content(
+      headlineSmall: untracked(
         fontWeight: FontWeight.w600,
         fontSize: 18,
       ),
-      titleLarge: content(
+      titleLarge: untracked(
         fontWeight: FontWeight.w600,
         fontSize: 18,
       ),
-      titleMedium: content(
+      titleMedium: untracked(
         fontWeight: FontWeight.w600,
         fontSize: 16,
       ),
-      bodyLarge: content(
+      bodyLarge: untracked(
         fontWeight: FontWeight.w400,
         fontSize: 16,
       ),
-      bodyMedium: content(
+      bodyMedium: untracked(
         fontWeight: FontWeight.w400,
         fontSize: 14,
       ),
-      bodySmall: content(
+      bodySmall: untracked(
         fontWeight: FontWeight.w400,
         fontSize: 12,
       ),
-      labelLarge: content(
+      labelLarge: untracked(
         fontWeight: FontWeight.w600,
         fontSize: 14,
       ),
-      labelMedium: content(
+      labelMedium: untracked(
         fontWeight: FontWeight.w500,
         fontSize: 12,
       ),
-      labelSmall: content(
+      labelSmall: untracked(
         fontWeight: FontWeight.w500,
         fontSize: 10,
       ),

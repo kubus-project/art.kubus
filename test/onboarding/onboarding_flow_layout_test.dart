@@ -1,25 +1,30 @@
 import 'package:art_kubus/screens/introduction/approval_page.dart';
 import '../auth/browser_session_backend_test.dart' show HeldSignInPreference;
+import '../support/qa_font_loader.dart';
 import '../support/two_factor_answers.dart';
 import 'package:art_kubus/screens/auth/two_factor_challenge_screen.dart';
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/preferred_auth_method.dart';
+import 'package:art_kubus/models/onboarding_completion_navigation.dart';
+import 'package:art_kubus/models/protected_action_requirements.dart';
 import 'package:art_kubus/models/user_persona.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/models/pending_action_intent.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/services/account_wallet_link_service.dart';
+import 'package:art_kubus/services/encrypted_wallet_backup_service.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/browser_session/browser_session_api.dart';
 import 'package:art_kubus/services/browser_session/browser_session_controller.dart';
 import 'package:art_kubus/services/browser_session/browser_session_lock.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter/foundation.dart';
 import 'package:art_kubus/providers/account_verification_provider.dart';
 import 'package:art_kubus/providers/locale_provider.dart';
 import 'package:art_kubus/providers/pending_action_provider.dart';
@@ -28,6 +33,8 @@ import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/auth/sign_in_screen.dart';
+import 'package:art_kubus/screens/auth/verify_email_screen.dart';
+import 'package:art_kubus/screens/auth/email_verification_success_screen.dart';
 import 'package:art_kubus/screens/onboarding/onboarding_flow_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
@@ -39,6 +46,7 @@ import 'package:art_kubus/widgets/auth_entry_controls.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/utils/wallet_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,6 +54,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// Exercise the pending-intent write order at the real preferences boundary.
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import '../helpers/secure_storage_absent.dart';
 
 import '../support/account_session_fixture.dart';
@@ -62,6 +73,7 @@ Widget _buildTestApp({
   ProfileProvider? profileProvider,
   PendingActionProvider? pendingActionProvider,
   SavedItemsProvider? savedItemsProvider,
+  WalletProvider? walletProvider,
 }) {
   final resolvedProfileProvider = profileProvider ?? ProfileProvider();
   return MultiProvider(
@@ -84,9 +96,12 @@ Widget _buildTestApp({
         ChangeNotifierProvider<SavedItemsProvider>(
           create: (_) => savedItemsProvider ?? SavedItemsProvider(),
         ),
-      ChangeNotifierProvider<WalletProvider>(
-        create: (_) => WalletProvider(deferInit: true),
-      ),
+      if (walletProvider == null)
+        ChangeNotifierProvider<WalletProvider>(
+          create: (_) => WalletProvider(deferInit: true),
+        )
+      else
+        ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
     ],
     child: MaterialApp(
       theme: theme ?? ThemeData.light(useMaterial3: true),
@@ -115,6 +130,72 @@ Widget _buildTestApp({
   );
 }
 
+class _PasskeyMismatchWalletProvider extends WalletProvider {
+  _PasskeyMismatchWalletProvider() : super(deferInit: true);
+
+  static const String ownWallet =
+      '4Nd1m5sP3v1bE7c9Q2w6z8YkLmNoPrStUvWxYzABcDeF';
+  static const String otherWallet =
+      '7s4LQzMpY3cD2uV8kN6aR5bT1xWq9hGfEoJ2mKpA3sZ';
+  int enrollmentCalls = 0;
+  int backupCreationCalls = 0;
+
+  @override
+  String? get currentWalletAddress => ownWallet;
+
+  @override
+  bool get hasWalletIdentity => true;
+
+  @override
+  bool get hasSigner => true;
+
+  @override
+  bool get isReadOnlySession => false;
+
+  @override
+  Future<bool> isMnemonicBackupRequired({String? walletAddress}) async => true;
+
+  @override
+  Future<bool> isMnemonicBackupConfirmed({String? walletAddress}) async =>
+      false;
+
+  @override
+  Future<EncryptedWalletBackupDefinition?> getEncryptedWalletBackup({
+    String? walletAddress,
+    bool refresh = false,
+  }) async =>
+      EncryptedWalletBackupDefinition(
+        walletAddress: ownWallet,
+        version: 1,
+        kdfName: 'argon2id',
+        kdfParams: const <String, dynamic>{},
+        salt: 'salt',
+        wrappedDekNonce: 'nonce',
+        wrappedDekCiphertext: 'ciphertext',
+        mnemonicNonce: 'mnemonic-nonce',
+        mnemonicCiphertext: 'mnemonic-ciphertext',
+      );
+
+  @override
+  Future<WalletBackupPasskeyDefinition?> enrollEncryptedWalletBackupPasskey({
+    required String nickname,
+    String? walletAddress,
+  }) async {
+    enrollmentCalls++;
+    throw const WalletRecoveryPhraseWalletMismatchException(otherWallet);
+  }
+
+  @override
+  Future<EncryptedWalletBackupDefinition?> createEncryptedWalletBackup({
+    required String recoveryPassword,
+    String? walletAddress,
+    String? mnemonic,
+  }) async {
+    backupCreationCalls++;
+    throw const WalletRecoveryPhraseWalletMismatchException(otherWallet);
+  }
+}
+
 AppLocalizations _flowL10n(WidgetTester tester) =>
     AppLocalizations.of(tester.element(find.byType(OnboardingFlowScreen)))!;
 
@@ -122,15 +203,49 @@ Future<void> _pumpOnboardingReady(
   WidgetTester tester, {
   Duration timeout = const Duration(seconds: 4),
 }) async {
-  final deadline = DateTime.now().add(timeout);
-  while (DateTime.now().isBefore(deadline)) {
+  final frameCount =
+      timeout.inMilliseconds <= 0 ? 1 : (timeout.inMilliseconds + 119) ~/ 120;
+  for (var frame = 0; frame < frameCount; frame++) {
     await tester.pump(const Duration(milliseconds: 120));
     final hasLoading = find.byType(InlineLoading).evaluate().isNotEmpty;
     if (!hasLoading) {
       return;
     }
   }
-  await tester.pump(const Duration(milliseconds: 120));
+}
+
+class _RecordingVerificationEmailWriteStore
+    extends InMemorySharedPreferencesStore {
+  _RecordingVerificationEmailWriteStore({this.rejectedKey, this.thrownKey})
+      : super.empty();
+
+  final String? rejectedKey;
+  final String? thrownKey;
+  final List<String> writes = <String>[];
+  int rejectedWrites = 0;
+  int failedReloads = 0;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) {
+    writes.add(key);
+    if (key == thrownKey) {
+      throw StateError('synthetic preference write failure');
+    }
+    if (key == rejectedKey) {
+      rejectedWrites += 1;
+      return Future<bool>.value(false);
+    }
+    return super.setValue(valueType, key, value);
+  }
+
+  @override
+  Future<Map<String, Object>> getAll() async {
+    if (failedReloads > 0) {
+      failedReloads -= 1;
+      throw StateError('synthetic preference reload failure');
+    }
+    return super.getAll();
+  }
 }
 
 void _installBackendMock(
@@ -188,6 +303,24 @@ class _RejectWalletProgressOnce extends HeldSignInPreference {
         key.startsWith('flutter.onboarding_completed_steps_v2') &&
         value is List &&
         value.contains('walletConnect')) {
+      refused = true;
+      return false;
+    }
+    return super.setValue(valueType, key, value);
+  }
+}
+
+class _RejectVerifyProgressOnce extends HeldSignInPreference {
+  _RejectVerifyProgressOnce() : super('unused');
+
+  bool refused = false;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (!refused &&
+        key.startsWith('flutter.onboarding_completed_steps_v2') &&
+        value is List &&
+        value.contains('verifyEmail')) {
       refused = true;
       return false;
     }
@@ -443,6 +576,15 @@ Future<void> _pumpUntilFound(
   }
 }
 
+/// These flows run faster than any hand. A notice stands three to four seconds
+/// at the lower edge, so the next tap waits until it has gone, like a person.
+Future<void> _pumpUntilNoticesAreGone(WidgetTester tester) async {
+  for (var i = 0; i < 40 && find.byType(SnackBar).evaluate().isNotEmpty; i++) {
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+  expect(find.byType(SnackBar), findsNothing);
+}
+
 Future<void> _pumpUntilCondition(
   WidgetTester tester,
   bool Function() condition, {
@@ -458,9 +600,11 @@ Future<void> _pumpUntilCondition(
 void main() {
   installEmptySecureStorage();
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(QaFontLoader.ensureLoaded);
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
     BackendApiService().setAuthTokenForTesting(null);
     BackendApiService().setPreferredWalletAddress(null);
     BackendApiService().resetCredentialStoreForTesting();
@@ -531,7 +675,7 @@ void main() {
     expect(find.byType(PageView), findsNothing);
     final l10n =
         AppLocalizations.of(tester.element(find.byType(OnboardingFlowScreen)))!;
-    expect(find.text(l10n.introHelloHeadline), findsOneWidget);
+    expect(findHelloHeadline(l10n.introHelloHeadline), findsOneWidget);
     expect(find.text(l10n.introHelloMakeAccount), findsWidgets);
     expect(find.text(l10n.introHelloLookAround), findsWidgets);
     expect(find.text(l10n.introHelloExistingAccount), findsOneWidget);
@@ -1379,7 +1523,7 @@ void main() {
     final discoverArtButton = find.text(l10n.introHelloLookAround);
     expect(createAccountButton, findsWidgets);
     expect(discoverArtButton, findsWidgets);
-    expect(find.text(l10n.introHelloHeadline), findsOneWidget);
+    expect(findHelloHeadline(l10n.introHelloHeadline), findsOneWidget);
   });
 
   testWidgets('guest branch opens Allow with optional permissions',
@@ -1413,6 +1557,43 @@ void main() {
     expect(find.text(l10n.introAllowLocation), findsOneWidget);
     expect(find.text(l10n.introAllowNotifications), findsOneWidget);
   });
+
+  for (final width in <double>[390, 1440]) {
+    testWidgets('guest Allow Back returns to Welcome at $width px',
+        (tester) async {
+      await tester.binding.setSurfaceSize(Size(width, 1200));
+      addTearDown(() async => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        _buildTestApp(
+          child: const OnboardingFlowScreen(),
+          locale: const Locale('en'),
+          size: Size(width, 1200),
+        ),
+      );
+      await _pumpOnboardingReady(tester);
+
+      final l10n = _flowL10n(tester);
+      await tester.tap(find.text(l10n.introHelloLookAround));
+      await _pumpUntilFound(
+        tester,
+        findIntroductionTitle(l10n.introAllowTitle),
+      );
+      final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+      expect(state.debugCurrentStepId, 'guestPermissions');
+
+      await tester.tap(find.byTooltip(l10n.commonBack).first);
+      await _pumpUntilFound(
+        tester,
+        findIntroductionTitle(l10n.introHelloHeadline),
+      );
+
+      expect(state.debugCurrentStepId, 'welcome');
+      expect(find.text(l10n.introHelloLookAround), findsOneWidget);
+      expect(find.text(l10n.introHelloMakeAccount), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('account branch opens New account with the auth panel',
       (tester) async {
@@ -1490,7 +1671,7 @@ void main() {
     await tester.tap(find.byTooltip(l10n.commonBack));
     await tester.pumpAndSettle();
 
-    expect(find.text(l10n.introHelloHeadline), findsOneWidget);
+    expect(findHelloHeadline(l10n.introHelloHeadline), findsOneWidget);
     expect(find.text(l10n.introHelloMakeAccount), findsWidgets);
   });
 
@@ -1543,6 +1724,203 @@ void main() {
     await state.debugGoBackStep();
     await tester.pump();
     expect(findIntroductionTitle(l10n.introNewAccountTitle), findsNothing);
+  });
+
+  for (final method in [
+    PreferredAuthMethod.email,
+    PreferredAuthMethod.google
+  ]) {
+    testWidgets(
+        'an action that asks for an account makes one by ${method.name}',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 1200));
+      addTearDown(() async => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(_buildTestApp(
+        child: OnboardingFlowScreen(
+          initialStepId: 'account',
+          requirements: ProtectedActionRequirements.accountOnly,
+          preferredAuthMethod: method,
+          completionNavigation: OnboardingCompletionNavigation.returnToOrigin,
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+      ));
+      await _pumpOnboardingReady(tester);
+      await tester.pump();
+      final l10n = _flowL10n(tester);
+
+      expect(findIntroductionTitle(l10n.introNewAccountTitle), findsOneWidget);
+      expect(find.byType(AuthMethodsPanel), findsOneWidget);
+      expect(find.byType(SignInScreen), findsNothing);
+      if (method == PreferredAuthMethod.email) {
+        // The way was chosen in the question: its form stands there at once.
+        expect(find.byType(TextField), findsNWidgets(4));
+      }
+
+      // Whoever has an account goes over to signing in, and back again.
+      Future<void> change(String link) async {
+        await tester.ensureVisible(find.text(link));
+        await tester.tap(find.text(link));
+        await tester.pump();
+        await tester.pump();
+      }
+
+      await change(l10n.authHaveAccountSignIn);
+      expect(findIntroductionTitle(l10n.commonSignIn), findsOneWidget);
+      expect(find.byType(SignInScreen), findsOneWidget);
+      expect(find.byType(AuthMethodsPanel), findsNothing);
+      await change(l10n.authNeedAccountRegister);
+      expect(findIntroductionTitle(l10n.introNewAccountTitle), findsOneWidget);
+      expect(find.byType(AuthMethodsPanel), findsOneWidget);
+    });
+  }
+
+  testWidgets('a button that promises an account opens the form that makes one',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_buildTestApp(
+      child: const OnboardingFlowScreen(
+        initialStepId: 'account',
+        requirements: ProtectedActionRequirements.accountOnly,
+        makesAccount: true,
+        completionNavigation: OnboardingCompletionNavigation.returnToOrigin,
+      ),
+      locale: const Locale('en'),
+      size: const Size(390, 1200),
+    ));
+    await _pumpOnboardingReady(tester);
+    final l10n = _flowL10n(tester);
+    expect(findIntroductionTitle(l10n.introNewAccountTitle), findsOneWidget);
+    expect(find.byType(AuthMethodsPanel), findsOneWidget);
+    expect(find.byType(SignInScreen), findsNothing);
+    // No way was named, so all of them stand there.
+    expect(find.text(l10n.authHaveAccountSignIn), findsOneWidget);
+  });
+
+  testWidgets('embedded account links start at the email form edge',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_buildTestApp(
+      child: const OnboardingFlowScreen(
+        initialStepId: 'account',
+        requirements: ProtectedActionRequirements.accountOnly,
+        preferredAuthMethod: PreferredAuthMethod.email,
+        completionNavigation: OnboardingCompletionNavigation.returnToOrigin,
+      ),
+      locale: const Locale('en'),
+      size: const Size(390, 1200),
+    ));
+    await _pumpOnboardingReady(tester);
+    final l10n = _flowL10n(tester);
+    final panel = find.byType(AuthMethodsPanel);
+    final emailField = find.byType(TextField).first;
+    final showOtherOptions = find.text(l10n.authShowOtherOptions);
+    final haveAccount = find.text(l10n.authHaveAccountSignIn);
+
+    expect(panel, findsOneWidget);
+    expect(showOtherOptions, findsOneWidget);
+    expect(haveAccount, findsOneWidget);
+    expect(
+      find.descendant(of: panel, matching: find.text(l10n.commonBack)),
+      findsNothing,
+    );
+    final formLeft = tester.getTopLeft(emailField).dx;
+    expect(tester.getTopLeft(showOtherOptions).dx, closeTo(formLeft, 0.5));
+    expect(tester.getTopLeft(haveAccount).dx, closeTo(formLeft, 0.5));
+  });
+
+  testWidgets('the typed address goes along to the other form and back',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_buildTestApp(
+      child: const OnboardingFlowScreen(
+        initialStepId: 'account',
+        requirements: ProtectedActionRequirements.accountOnly,
+        preferredAuthMethod: PreferredAuthMethod.email,
+        completionNavigation: OnboardingCompletionNavigation.returnToOrigin,
+      ),
+      locale: const Locale('en'),
+      size: const Size(390, 1200),
+    ));
+    await _pumpOnboardingReady(tester);
+    await tester.pump();
+    final l10n = _flowL10n(tester);
+
+    Future<void> change(String link) async {
+      await tester.ensureVisible(find.text(link));
+      await tester.tap(find.text(link));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    Finder address(String typed) => find.byWidgetPredicate(
+        (widget) => widget is EditableText && widget.controller.text == typed);
+
+    await tester.enterText(
+        find.byType(EditableText).first, 'neza@example.invalid');
+    await change(l10n.authHaveAccountSignIn);
+    expect(find.byType(SignInScreen), findsOneWidget);
+    expect(address('neza@example.invalid'), findsOneWidget);
+
+    await tester.enterText(
+        address('neza@example.invalid'), 'lan@example.invalid');
+    await change(l10n.authNeedAccountRegister);
+    expect(find.byType(AuthMethodsPanel), findsOneWidget);
+    expect(address('lan@example.invalid'), findsOneWidget);
+  });
+
+  testWidgets('an interrupted sign-in signs in and says so', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_buildTestApp(
+      child: const OnboardingFlowScreen(initialStepId: 'account'),
+      locale: const Locale('en'),
+      size: const Size(390, 1200),
+    ));
+    await _pumpOnboardingReady(tester);
+    final l10n = _flowL10n(tester);
+    expect(findIntroductionTitle(l10n.commonSignIn), findsOneWidget);
+    expect(findIntroductionTitle(l10n.introNewAccountTitle), findsNothing);
+    expect(find.byType(SignInScreen), findsOneWidget);
+    expect(find.text(l10n.authNeedAccountRegister), findsOneWidget);
+  });
+
+  testWidgets('Back on the first page returns to the page that asked',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_buildTestApp(
+      child: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => const OnboardingFlowScreen(
+              initialStepId: 'account',
+              requirements: ProtectedActionRequirements.accountOnly,
+              preferredAuthMethod: PreferredAuthMethod.email,
+              completionNavigation:
+                  OnboardingCompletionNavigation.returnToOrigin,
+            ),
+          )),
+          child: const Text('Ask me'),
+        ),
+      ),
+      locale: const Locale('en'),
+      size: const Size(390, 1200),
+    ));
+    await tester.tap(find.text('Ask me'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await _pumpOnboardingReady(tester);
+    expect(find.byType(AuthMethodsPanel), findsOneWidget);
+    await (tester.state(find.byType(OnboardingFlowScreen)) as dynamic)
+        .debugGoBackStep();
+    await tester.pumpAndSettle();
+    expect(find.byType(OnboardingFlowScreen), findsNothing);
+    expect(find.text('Ask me'), findsOneWidget);
+    expect(find.text('Main shell'), findsNothing);
   });
 
   testWidgets('leaving after the first step resumes at New account',
@@ -1644,7 +2022,7 @@ void main() {
     // The form itself goes there when the address already has an account.
     tester
         .widget<AuthMethodsPanel>(find.byType(AuthMethodsPanel))
-        .onSwitchToSignIn!();
+        .onSwitchToSignIn!('');
     await tester.pump();
     expect(find.byType(SignInScreen), findsOneWidget);
 
@@ -1791,7 +2169,7 @@ void main() {
     final l10n = _flowL10n(tester);
     tester
         .widget<AuthMethodsPanel>(find.byType(AuthMethodsPanel))
-        .onSwitchToSignIn!();
+        .onSwitchToSignIn!('');
     await tester.pump();
 
     final prefs = await SharedPreferences.getInstance();
@@ -1844,7 +2222,7 @@ void main() {
     await _pumpOnboardingReady(tester);
     expect(
       find.text(
-          'What you started is kept. It goes on once you have an account.'),
+          'What you started is kept. Create an account or sign in to go on.'),
       findsOneWidget,
     );
     expect(find.textContaining('confirm your e‑mail'), findsNothing);
@@ -1924,6 +2302,8 @@ void main() {
     expect(backend.loginRequests, 1);
     expect(pendingActions.status, PendingActionStatus.done);
     expect(executor.calls, 1);
+    // The page says it itself; a notice would lie over its button.
+    expect(find.text(l10n.onboardingFlowVerifySignedInSuccess), findsNothing);
 
     await tester.tap(find.text(l10n.introContinue));
     await _pumpUntilFound(tester, findIntroductionTitle(l10n.introYouTitle));
@@ -1936,6 +2316,7 @@ void main() {
     await _pumpUntilFound(tester, findIntroductionTitle(l10n.introAllowTitle));
 
     expect(find.text(l10n.introAllowBackToWork('Blue Door')), findsOneWidget);
+    await _pumpUntilNoticesAreGone(tester);
     await tester.tap(find.byKey(const Key('introduction-allow-finish')));
     await tester.pumpAndSettle();
     expect(find.text('Work shell'), findsOneWidget);
@@ -2037,7 +2418,7 @@ void main() {
 
     final l10n = _flowL10n(tester);
     final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
-    expect(find.text(l10n.introHelloHeadline), findsOneWidget);
+    expect(findHelloHeadline(l10n.introHelloHeadline), findsOneWidget);
     await tester.tap(find.text(l10n.introHelloMakeAccount).first);
     await _pumpUntilFound(
         tester, findIntroductionTitle(l10n.introNewAccountTitle));
@@ -2070,6 +2451,7 @@ void main() {
     expect(find.text(l10n.introAllowOpenMap), findsOneWidget);
     expect(state.debugStepIds, isNot(contains('walletConnect')));
     expect(state.debugStepIds, isNot(contains('walletBackupIntro')));
+    await _pumpUntilNoticesAreGone(tester);
     await tester.tap(find.byKey(const Key('introduction-allow-finish')));
     await tester.pumpAndSettle();
 
@@ -2168,6 +2550,108 @@ void main() {
     expect(state.debugCurrentStepId, 'profile');
   });
 
+  testWidgets('passkey mismatch names the wallet in onboarding',
+      (tester) async {
+    final wallet = _PasskeyMismatchWalletProvider();
+    addTearDown(wallet.dispose);
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'walletBackupIntro'),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        walletProvider: wallet,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final l10n = _flowL10n(tester);
+    expect(
+      (tester.state(find.byType(OnboardingFlowScreen)) as dynamic)
+          .debugCurrentStepId,
+      'walletBackupIntro',
+    );
+    final addPasskey = find.text(l10n.introWalletConnect).last;
+    await tester.ensureVisible(addPasskey);
+    await tester.tap(addPasskey);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byType(TextFormField),
+      l10n.onboardingFlowWalletBackupPasskeyDialogDefaultName,
+    );
+    await tester.tap(
+      find.text(l10n.onboardingFlowWalletBackupPasskeyDialogAction),
+    );
+    await tester.pumpAndSettle();
+
+    expect(wallet.enrollmentCalls, 1);
+    expect(
+      find.text(l10n.walletRecoveryPhraseBelongsToWallet(
+        WalletUtils.shortAddress(_PasskeyMismatchWalletProvider.otherWallet),
+      )),
+      findsOneWidget,
+    );
+    expect(find.text(l10n.commonActionFailedToast), findsNothing);
+    expect(
+      find.text(l10n.onboardingFlowWalletBackupPasskeyAdded('')),
+      findsNothing,
+    );
+  },
+      skip: !kIsWeb ||
+          !AppConfig.enableWeb3 ||
+          !AppConfig.isFeatureEnabled('walletBackupOnboarding') ||
+          !AppConfig.isFeatureEnabled('walletBackupPasskeyWeb'));
+
+  for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+    testWidgets(
+        'encrypted backup mismatch names the wallet in onboarding '
+        '(${locale.languageCode})', (tester) async {
+      tester.view.physicalSize = const Size(390, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final wallet = _PasskeyMismatchWalletProvider();
+      addTearDown(wallet.dispose);
+      await tester.pumpWidget(
+        _buildTestApp(
+          child: const OnboardingFlowScreen(initialStepId: 'walletBackupIntro'),
+          locale: locale,
+          size: const Size(390, 1200),
+          walletProvider: wallet,
+        ),
+      );
+      await _pumpOnboardingReady(tester);
+      final l10n = _flowL10n(tester);
+
+      final create = find.text(l10n.introWalletCreate).last;
+      await tester.ensureVisible(create);
+      await tester.pump();
+      await tester.tap(create);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'recovery-password-123');
+      await tester.enterText(fields.at(1), 'recovery-password-123');
+      await tester.tap(
+        find.text(l10n.onboardingFlowWalletBackupCreateEncryptedAction),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(wallet.backupCreationCalls, 1);
+      expect(
+        find.text(l10n.walletRecoveryPhraseBelongsToWallet(
+          WalletUtils.shortAddress(_PasskeyMismatchWalletProvider.otherWallet),
+        )),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.commonActionFailedToast), findsNothing);
+    },
+        skip: !AppConfig.enableWeb3 ||
+            !AppConfig.isFeatureEnabled('walletBackupOnboarding') ||
+            !AppConfig.isFeatureEnabled('encryptedWalletBackup'));
+  }
+
   testWidgets('Later skips optional walletBackupIntro without any backup',
       (tester) async {
     // The recovery phrase is still flagged as not backed up, yet the primary
@@ -2211,6 +2695,58 @@ void main() {
     expect(state.debugDeferredStepIds, contains('walletBackupIntro'));
   });
 
+  for (final (language, expectedTitle) in const <(String, String)>[
+    ('en', 'Backup'),
+    ('sl', 'Kopija'),
+  ]) {
+    for (final width in const <double>[320, 390]) {
+      testWidgets('$language Backup copy names both recovery paths at $width',
+          (tester) async {
+        if (!AppConfig.enableWeb3) return;
+        tester.view.physicalSize = Size(width, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        const walletAddress = '4Nd1m5sP3v1bE7c9Q2w6z8YkLmNoPrStUvWxYzABcDeF';
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          'wallet_address': walletAddress,
+          '${PreferenceKeys.walletMnemonicBackupRequiredV1Prefix}:$walletAddress':
+              true,
+        });
+        await tester.pumpWidget(
+          _buildTestApp(
+            child: const OnboardingFlowScreen(
+              initialStepId: 'walletBackupIntro',
+            ),
+            locale: Locale(language),
+            size: Size(width, 900),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final l10n = _flowL10n(tester);
+        final title = findIntroductionTitle(l10n.introWalletBackupTitle);
+        expect(l10n.introWalletBackupTitle, expectedTitle);
+        expect(title, findsOneWidget);
+        expect(
+          l10n.onboardingFlowWalletBackupIntroRecoveryPhraseBody,
+          language == 'en'
+              ? 'Back up your wallet by copying its recovery phrase and storing it safely offline.'
+              : 'Varnostno kopijo denarnice ustvari tako, da obnovitveno frazo kopiraš in varno shraniš brez povezave.',
+        );
+        expect(
+          find.text(l10n.onboardingFlowWalletBackupIntroRecoveryPhraseBody),
+          findsOneWidget,
+        );
+        expect(
+          find.text(l10n.onboardingFlowWalletBackupIntroEncryptedBackupBody),
+          findsOneWidget,
+        );
+        expect(find.text(l10n.introWalletBackupLater), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }, skip: !AppConfig.enableWeb3);
+    }
+  }
+
   for (final lateReply in [true, false]) {
     testWidgets(
         'wallet Retry completes despite stale reload, late POST $lateReply',
@@ -2219,6 +2755,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(390, 1600));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       FlutterSecureStorage.setMockInitialValues({});
+      WalletProvider.resetMnemonicCacheIntentForTesting();
       final progress = _RejectWalletProgressOnce();
       if (!lateReply) progress.install();
       const id = 'wallet-retry';
@@ -2837,6 +3374,7 @@ void main() {
 
     final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
     expect(state.debugCurrentStepId, 'accountPermissions');
+    await _pumpUntilNoticesAreGone(tester);
     await tester.tap(find.byKey(const Key('introduction-allow-finish')));
     await tester.pumpAndSettle();
 
@@ -2883,6 +3421,7 @@ void main() {
 
     final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
     final l10n = _flowL10n(tester);
+    await _pumpUntilNoticesAreGone(tester);
     await tester.tap(find.byKey(const Key('introduction-allow-finish')));
     await tester.pumpAndSettle();
     expect(find.byType(OnboardingFlowScreen), findsOneWidget);
@@ -2930,6 +3469,380 @@ void main() {
     expect(state.debugCompletedStepIds, isNot(contains('profile')));
     expect(find.text(l10n.introProfileSaveFailed), findsOneWidget);
     expect(find.textContaining('private profile write detail'), findsNothing);
+  });
+
+  testWidgets(
+      'Back keeps every artist profile field and staged photo when the role returns',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    final provider = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_intro_back',
+        userId: 'account_intro_back',
+        walletAddress: '',
+        username: 'before',
+        displayName: 'Before',
+        bio: 'Stored bio',
+        avatar: '',
+        preferences: ProfilePreferences(persona: 'creator'),
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+    addTearDown(AccountSessionFixture.end);
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'role',
+          isNewAccountJourney: true,
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: provider,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final l10n = _flowL10n(tester);
+    await tester.tap(find.text(l10n.introYouMakeSubtitle));
+    await tester.tap(find.byKey(const Key('introduction-you-continue')));
+    await _pumpUntilFound(
+      tester,
+      findIntroductionTitle(l10n.introProfileTitle),
+    );
+    final fields = find.byType(TextFormField);
+    const expected = <int, String>{
+      0: 'A new display name',
+      1: 'new_artist_name',
+      2: 'First line of the unsaved bio.\nSecond line stays here.',
+      3: 'Painting, printmaking',
+      4: '12',
+    };
+    for (final entry in expected.entries) {
+      final field = fields.at(entry.key);
+      await tester.ensureVisible(field);
+      await tester.pump();
+      await tester.enterText(field, entry.value);
+    }
+    final dynamic flow = tester.state(find.byType(OnboardingFlowScreen));
+    // A picture the engine can read, one transparent square.
+    await flow.debugStageAvatar(
+      bytes: base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      ),
+      fileName: 'unfinished-introduction.png',
+      mimeType: 'image/png',
+    );
+    await tester.pump();
+
+    await tester.tap(find.byTooltip(l10n.commonBack).first);
+    await _pumpUntilFound(tester, findIntroductionTitle(l10n.introYouTitle));
+    expect(find.text(l10n.introYouMakeSubtitle), findsOneWidget);
+    await tester.tap(find.text(l10n.introYouMakeSubtitle));
+    await tester.tap(find.byKey(const Key('introduction-you-continue')));
+    await _pumpUntilFound(
+      tester,
+      findIntroductionTitle(l10n.introProfileTitle),
+    );
+
+    final returnedFields = find.byType(TextFormField);
+    for (final entry in expected.entries) {
+      expect(
+        tester
+            .widget<TextFormField>(returnedFields.at(entry.key))
+            .controller!
+            .text,
+        entry.value,
+        reason: 'profile field ${entry.key} survives Back and role selection',
+      );
+    }
+    expect(flow.debugHasStagedAvatar, isTrue);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Image && widget.image is MemoryImage,
+      ),
+      findsOneWidget,
+      reason: 'the chosen photo is still shown after the real Back round trip',
+    );
+    expect(
+      provider.savedProfiles.where((saved) =>
+          saved['displayName'] == 'A new display name' ||
+          saved['bio'] ==
+              'First line of the unsaved bio.\nSecond line stays here.'),
+      isEmpty,
+      reason: 'typing and Back do not save profile fields',
+    );
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getKeys().any((key) =>
+          prefs.get(key)?.toString().contains('A new display name') ?? false),
+      isFalse,
+      reason: 'unsaved profile values are not stored on the device',
+    );
+    await flow.debugDeferCurrentStep();
+    await flow.debugFinishOnboarding();
+    expect(
+      provider.savedProfiles.where((saved) =>
+          saved['displayName'] == 'A new display name' ||
+          saved['bio'] ==
+              'First line of the unsaved bio.\nSecond line stays here.'),
+      isEmpty,
+      reason: 'Finish does not send the unsaved profile form',
+    );
+  });
+
+  testWidgets('Back keeps the institution website field when its role returns',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    final provider = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_intro_institution_back',
+        userId: 'account_intro_institution_back',
+        walletAddress: '',
+        username: 'before_institution',
+        displayName: 'Before institution',
+        bio: 'Stored institution text',
+        avatar: '',
+        preferences: ProfilePreferences(persona: 'institution'),
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+    addTearDown(AccountSessionFixture.end);
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'role',
+          isNewAccountJourney: true,
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: provider,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final l10n = _flowL10n(tester);
+    await tester.tap(find.text(l10n.introYouShowSubtitle));
+    await tester.tap(find.byKey(const Key('introduction-you-continue')));
+    await _pumpUntilFound(
+      tester,
+      findIntroductionTitle(l10n.introProfileTitle),
+    );
+    final fields = find.byType(TextFormField);
+    const website = 'https://institution.example.test/collection';
+    final websiteField = fields.last;
+    await tester.ensureVisible(websiteField);
+    await tester.pump();
+    await tester.enterText(websiteField, website);
+
+    await tester.tap(find.byTooltip(l10n.commonBack).first);
+    await _pumpUntilFound(tester, findIntroductionTitle(l10n.introYouTitle));
+    await tester.tap(find.text(l10n.introYouShowSubtitle));
+    await tester.tap(find.byKey(const Key('introduction-you-continue')));
+    await _pumpUntilFound(
+      tester,
+      findIntroductionTitle(l10n.introProfileTitle),
+    );
+
+    expect(
+      tester
+          .widget<TextFormField>(find.byType(TextFormField).last)
+          .controller!
+          .text,
+      website,
+    );
+    expect(provider.savedProfiles.where((saved) => '$saved'.contains(website)),
+        isEmpty,
+        reason: 'the institution website is still only an unsaved form value');
+  });
+
+  testWidgets('unsaved introduction fields are cleared when account changes',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final provider = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_intro_account_a',
+        userId: 'account_intro_a',
+        walletAddress: '',
+        username: 'intro_account_a',
+        displayName: 'Account A',
+        bio: '',
+        avatar: '',
+        preferences: ProfilePreferences(persona: 'creator'),
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+    addTearDown(AccountSessionFixture.end);
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'profile'),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: provider,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final l10n = _flowL10n(tester);
+    final about = find.byType(TextFormField).at(2);
+    await tester.ensureVisible(about);
+    await tester.pump();
+    await tester.enterText(about, 'Account A private multiline bio.\nOnly A');
+    final dynamic flow = tester.state(find.byType(OnboardingFlowScreen));
+    await flow.debugStageAvatar(
+      bytes: Uint8List.fromList(<int>[9, 10, 11]),
+      fileName: 'account-a.png',
+      mimeType: 'image/png',
+    );
+
+    AccountSessionFixture.end();
+    AccountSessionFixture.start(accountId: 'account_intro_b');
+    await AccountIdentity.notifyChanged();
+    provider.setCurrentUser(
+      UserProfile(
+        id: 'profile_intro_account_b',
+        userId: 'account_intro_b',
+        walletAddress: '',
+        username: 'intro_account_b',
+        displayName: 'Account B',
+        bio: 'Account B saved bio',
+        avatar: '',
+        preferences: ProfilePreferences(persona: 'creator'),
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    expect(flow.debugLocalProfileDraftDisplayName, isNull);
+    expect(flow.debugHasStagedAvatar, isFalse);
+    expect(find.text('Account A private multiline bio.\nOnly A'), findsNothing);
+    expect(find.text(l10n.introProfileTitle), findsNothing,
+        reason: 'the unrelated account does not inherit the open form');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Back to Profile keeps an unsent artist statement in memory',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    final provider = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_intro_approval_back',
+        userId: 'account_intro_approval_back',
+        walletAddress: '',
+        username: 'approval_artist',
+        displayName: 'Approval Artist',
+        bio: 'Saved profile text',
+        avatar: '',
+        preferences: ProfilePreferences(persona: 'creator'),
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+    final applicationBodies = <Map<String, dynamic>>[];
+    BackendApiService().setHttpClient(
+      MockClient((request) async {
+        if (request.url.path == '/api/dao/artist-applications') {
+          applicationBodies.add(
+            jsonDecode(request.body) as Map<String, dynamic>,
+          );
+        }
+        return http.Response('{}', 404);
+      }),
+    );
+    addTearDown(AccountSessionFixture.end);
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'verification',
+          isNewAccountJourney: true,
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: provider,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final l10n = _flowL10n(tester);
+    await _pumpUntilFound(
+      tester,
+      findIntroductionTitle(l10n.introApprovalTitle),
+    );
+    final dynamic flow = tester.state(find.byType(OnboardingFlowScreen));
+    final fields = find.byType(TextFormField);
+    const expected = <int, String>{
+      0: 'https://portfolio.example.test/artist',
+      1: 'Ink and wood',
+      2: 'A statement with several lines.\nThe last line is still unsent.',
+    };
+    for (final entry in expected.entries) {
+      final field = fields.at(entry.key);
+      await tester.ensureVisible(field);
+      await tester.pump();
+      await tester.enterText(field, entry.value);
+    }
+    await tester.pump();
+    await tester.tap(find.byTooltip(l10n.commonBack).first);
+    await _pumpUntilFound(
+      tester,
+      findIntroductionTitle(l10n.introProfileTitle),
+    );
+
+    final save = find.byKey(const Key('introduction-profile-save'));
+    await tester.ensureVisible(save);
+    await tester.pump();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    await _pumpUntilFound(
+      tester,
+      findIntroductionTitle(l10n.introApprovalTitle),
+    );
+
+    final returnedFields = find.byType(TextFormField);
+    for (final entry in expected.entries) {
+      expect(
+        tester
+            .widget<TextFormField>(returnedFields.at(entry.key))
+            .controller!
+            .text,
+        entry.value,
+        reason:
+            'approval field ${entry.key} survives the profile save round trip',
+      );
+    }
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getKeys().any((key) =>
+          prefs.get(key)?.toString().contains('last line is still unsent') ??
+          false),
+      isFalse,
+      reason: 'unsent approval text is not persisted with onboarding drafts',
+    );
+    expect(provider.savedProfiles, hasLength(1));
+
+    await flow.debugDeferCurrentStep();
+    await flow.debugFinishOnboarding();
+    expect(applicationBodies, isEmpty,
+        reason: 'Finish does not submit the unsent approval form');
+    final finishedPrefs = await SharedPreferences.getInstance();
+    expect(
+      finishedPrefs.getKeys().any((key) =>
+          finishedPrefs
+              .get(key)
+              ?.toString()
+              .contains('last line is still unsent') ??
+          false),
+      isFalse,
+      reason: 'Finish does not persist the unsent approval form',
+    );
   });
 
   for (final persona in <UserPersona>[
@@ -3057,6 +3970,8 @@ void main() {
         size: const Size(390, 1024),
       ),
     );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
     await _pumpOnboardingReady(tester);
     expect(find.text('I opened the link'), findsWidgets);
 
@@ -3093,6 +4008,288 @@ void main() {
     expect(find.text(l10n.authVerifyEmailSignInHint), findsNothing);
     expect(findIntroductionTitle(l10n.introAllowTitle), findsNothing);
   });
+
+  testWidgets(
+      'the embedded 403 handler writes sign-in intent before its address',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final store = _RecordingVerificationEmailWriteStore();
+    SharedPreferencesStorePlatform.instance = store;
+    _installBackendMock(
+        (request) async => request.url.path.endsWith('/api/auth/login/email')
+            ? http.Response(
+                '{"success":false,"requiresEmailVerification":true}',
+                403,
+                headers: const {'content-type': 'application/json'},
+              )
+            : http.Response('{}', 404));
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'account',
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+    final l10n = _flowL10n(tester);
+    await _pumpUntilFound(tester, find.text(l10n.authContinueWithEmail));
+    await tester.tap(find.text(l10n.authContinueWithEmail));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(SignInScreen), findsOneWidget);
+    await tester.enterText(
+      find.byType(TextField).first,
+      'sign-in@example.test',
+    );
+    await tester.enterText(find.byType(TextField).last, 'Pass1234A');
+    await tester.tap(
+      find.widgetWithText(KubusButton, l10n.authSignInWithEmail),
+    );
+    await _pumpOnboardingReady(tester);
+    for (var i = 0; i < 32; i++) {
+      await Future<void>.value();
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final intentKey = AccountIdentity.scopedKey(
+      OnboardingStateService.pendingAccountCreationForVerificationKey,
+      accountKey: OnboardingStateService.guestDraftScopeKey,
+    )!;
+    final emailKey = AccountIdentity.scopedKey(
+      OnboardingStateService.verificationEmailDraftKey,
+      accountKey: OnboardingStateService.guestDraftScopeKey,
+    )!;
+    final storedIntentKey = 'flutter.$intentKey';
+    final storedEmailKey = 'flutter.$emailKey';
+    expect(store.writes, contains(storedIntentKey));
+    expect(store.writes, contains(storedEmailKey));
+    expect(
+      store.writes.indexOf(storedIntentKey),
+      lessThan(store.writes.indexOf(storedEmailKey)),
+    );
+    expect(prefs.getBool(intentKey), isFalse);
+    expect(prefs.getString(emailKey), 'sign-in@example.test');
+    expect(
+      OnboardingStateService.pendingVerificationEmailSync(
+        prefs,
+        accountKey: OnboardingStateService.guestDraftScopeKey,
+        signedInEmail: 'sign-in@example.test',
+      ),
+      isNull,
+    );
+  });
+
+  testWidgets('a rejected sign-in intent keeps Resend available in memory',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final intentKey = AccountIdentity.scopedKey(
+      OnboardingStateService.pendingAccountCreationForVerificationKey,
+      accountKey: OnboardingStateService.guestDraftScopeKey,
+    )!;
+    final emailKey = AccountIdentity.scopedKey(
+      OnboardingStateService.verificationEmailDraftKey,
+      accountKey: OnboardingStateService.guestDraftScopeKey,
+    )!;
+    final store = _RecordingVerificationEmailWriteStore(
+      rejectedKey: 'flutter.$intentKey',
+    );
+    SharedPreferencesStorePlatform.instance = store;
+    String? resentAddress;
+    _installBackendMock((request) async {
+      if (request.url.path.endsWith('/api/auth/login/email')) {
+        return http.Response(
+          '{"success":false,"requiresEmailVerification":true}',
+          403,
+          headers: const {'content-type': 'application/json'},
+        );
+      }
+      if (request.url.path.endsWith('/api/auth/resend-verification')) {
+        resentAddress = (jsonDecode(request.body)
+            as Map<String, dynamic>)['email'] as String?;
+        return http.Response(
+          '{"success":true,"data":{"emailVerificationSent":true}}',
+          200,
+          headers: const {'content-type': 'application/json'},
+        );
+      }
+      return http.Response('{}', 404);
+    });
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'account'),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+    final l10n = _flowL10n(tester);
+    await _pumpUntilFound(tester, find.text(l10n.authContinueWithEmail));
+    await tester.tap(find.text(l10n.authContinueWithEmail));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.enterText(
+      find.byType(TextField).first,
+      'sign-in@example.test',
+    );
+    await tester.enterText(find.byType(TextField).last, 'Pass1234A');
+    await tester.tap(
+      find.widgetWithText(KubusButton, l10n.authSignInWithEmail),
+    );
+    await _pumpOnboardingReady(tester);
+    await tester.pump(const Duration(milliseconds: 600));
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    expect(store.rejectedWrites, 1);
+    expect(store.writes, contains('flutter.$intentKey'));
+    expect(store.writes, isNot(contains('flutter.$emailKey')));
+    expect(prefs.getBool(intentKey), isNull);
+    expect(prefs.getString(emailKey), isNull);
+    expect(find.byType(SignInScreen), findsNothing);
+    expect(find.text(l10n.authVerifyEmailResendButton), findsOneWidget);
+    await tester.tap(find.text(l10n.authVerifyEmailResendButton));
+    await _pumpOnboardingReady(tester);
+    expect(resentAddress, 'sign-in@example.test');
+    expect(find.text(l10n.authVerifyEmailResendToast), findsOneWidget);
+  });
+
+  for (final failure in const [
+    'throwing intent write',
+    'throwing email write',
+    'failed reload after refused intent write',
+  ]) {
+    testWidgets('$failure keeps Resend in memory and the later link asks',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 1200));
+      addTearDown(() async => tester.binding.setSurfaceSize(null));
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final intentKey = AccountIdentity.scopedKey(
+        OnboardingStateService.pendingAccountCreationForVerificationKey,
+        accountKey: OnboardingStateService.guestDraftScopeKey,
+      )!;
+      final emailKey = AccountIdentity.scopedKey(
+        OnboardingStateService.verificationEmailDraftKey,
+        accountKey: OnboardingStateService.guestDraftScopeKey,
+      )!;
+      final store = _RecordingVerificationEmailWriteStore(
+        rejectedKey: failure == 'failed reload after refused intent write'
+            ? 'flutter.$intentKey'
+            : null,
+        thrownKey: failure == 'throwing intent write'
+            ? 'flutter.$intentKey'
+            : failure == 'throwing email write'
+                ? 'flutter.$emailKey'
+                : null,
+      );
+      SharedPreferencesStorePlatform.instance = store;
+      String? resentAddress;
+      _installBackendMock((request) async {
+        if (request.url.path.endsWith('/api/auth/login/email')) {
+          return http.Response(
+            '{"success":false,"requiresEmailVerification":true}',
+            403,
+            headers: const {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path.endsWith('/api/auth/resend-verification')) {
+          resentAddress = (jsonDecode(request.body)
+              as Map<String, dynamic>)['email'] as String?;
+          return http.Response(
+            '{"success":true,"data":{"emailVerificationSent":true}}',
+            200,
+            headers: const {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('{}', 404);
+      });
+      await tester.pumpWidget(
+        _buildTestApp(
+          child: const OnboardingFlowScreen(initialStepId: 'account'),
+          locale: const Locale('en'),
+          size: const Size(390, 1200),
+        ),
+      );
+      await _pumpOnboardingReady(tester);
+      final l10n = _flowL10n(tester);
+      if (failure == 'failed reload after refused intent write') {
+        store.failedReloads = 1;
+      }
+      await _pumpUntilFound(tester, find.text(l10n.authContinueWithEmail));
+      await tester.tap(find.text(l10n.authContinueWithEmail));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.enterText(
+        find.byType(TextField).first,
+        'sign-in@example.test',
+      );
+      await tester.enterText(find.byType(TextField).last, 'Pass1234A');
+      store.writes.clear();
+      await tester.tap(
+        find.widgetWithText(KubusButton, l10n.authSignInWithEmail),
+      );
+      await _pumpOnboardingReady(tester);
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(tester.takeException(), isNull);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      expect(prefs.getString(emailKey), isNull);
+      if (failure == 'throwing email write') {
+        expect(
+            store.writes.where((key) => key == 'flutter.$emailKey').length, 1);
+      } else {
+        expect(store.writes, isNot(contains('flutter.$emailKey')));
+      }
+      expect(find.byType(SignInScreen), findsNothing);
+      expect(find.text(l10n.authVerifyEmailResendButton), findsOneWidget);
+      await tester.tap(find.text(l10n.authVerifyEmailResendButton));
+      await _pumpOnboardingReady(tester);
+      expect(resentAddress, 'sign-in@example.test');
+
+      _installBackendMock((request) async {
+        if (request.url.path.endsWith('/api/auth/verify-email')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'token': _buildJwt(email: 'sign-in@example.test'),
+                'user': {
+                  'userId': 'test',
+                  'email': 'sign-in@example.test',
+                },
+              },
+            }),
+            200,
+            headers: const {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('{}', 404);
+      });
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      unawaited(navigator.push<void>(MaterialPageRoute<void>(
+        builder: (_) => const VerifyEmailScreen(
+          token: 'later-link',
+          isWebForTesting: false,
+        ),
+      )));
+      await _pumpUntilFound(
+        tester,
+        find.text(l10n.authVerifyEmailContinueAs('sign-in@example.test')),
+      );
+      expect(find.byType(EmailVerificationSuccessScreen), findsOneWidget);
+      expect(find.text(l10n.authVerifyEmailContinueAs('sign-in@example.test')),
+          findsOneWidget);
+      expect(find.text(l10n.authVerifyEmailNotMe), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   // Review 13: a first mail that did not leave is not a failed resend.
   for (final language in ['en', 'sl']) {
@@ -3201,16 +4398,32 @@ void main() {
     expect(find.text(l10n.authSendAgainInMinutes(2)), findsOneWidget);
   });
 
-  testWidgets('verified email completes only verifyEmail and advances to role',
+  testWidgets('verified email advances after a declined progress write',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 1024));
     addTearDown(() async => tester.binding.setSurfaceSize(null));
 
     const email = 'verified-role@example.com';
+    const accountId = 'test';
+    final emailKey = AccountIdentity.scopedKey(
+      OnboardingStateService.verificationEmailDraftKey,
+      accountKey: accountId,
+    )!;
+    final pendingKey = AccountIdentity.scopedKey(
+      OnboardingStateService.pendingEmailVerificationKey,
+      accountKey: accountId,
+    )!;
     SharedPreferences.setMockInitialValues(<String, Object>{
-      'onboarding_verification_email_v3': email,
+      emailKey: email,
+      pendingKey: true,
     });
+    // The held store starts empty: it gets the waiting address too.
+    final progress = _RejectVerifyProgressOnce()..install();
+    await progress.setValue('String', 'flutter.$emailKey', email);
+    await progress.setValue('Bool', 'flutter.$pendingKey', true);
+    AccountIdentity.resetForTesting();
     BackendApiService().setAuthTokenForTesting(_buildJwt(email: email));
+    expect(AccountIdentity.accountKey, accountId);
 
     var statusChecks = 0;
     _installBackendMock((request) async {
@@ -3240,12 +4453,19 @@ void main() {
       ),
     );
     await _pumpOnboardingReady(tester);
-    await _pumpUntilFound(tester, find.text('I opened the link'));
-
-    await tester.tap(find.text('I opened the link').last);
-    await _pumpUntilFound(
-        tester, findIntroductionTitle(_flowL10n(tester).introYouTitle));
+    // The page can paint the next title before its status request reaches the
+    // mock. It asks only after its permission reads, and those plugin channels
+    // answer in real time: each frame yields to it once.
+    final youTitle = findIntroductionTitle(_flowL10n(tester).introYouTitle);
+    for (var frame = 0;
+        frame < 80 && (statusChecks == 0 || youTitle.evaluate().isEmpty);
+        frame++) {
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)));
+    }
     expect(statusChecks, greaterThanOrEqualTo(1));
+    expect(progress.refused, isTrue);
 
     final l10n =
         AppLocalizations.of(tester.element(find.byType(OnboardingFlowScreen)))!;
@@ -3260,11 +4480,67 @@ void main() {
     );
 
     final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
     // The steps belong to the account whose address was confirmed.
     expect(prefs.containsKey('onboarding_completed_steps_v2'), isFalse);
     final completed =
         prefs.getStringList('onboarding_completed_steps_v2:user:test') ??
             const [];
+    expect(completed, contains('account'));
+    expect(completed, isNot(contains('verifyEmail')));
+    expect(completed, isNot(contains('role')));
+    expect(completed, isNot(contains('profile')));
+    expect(completed, isNot(contains('done')));
+  });
+
+  testWidgets('verified email progress survives an accepting store reload',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1024));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+
+    const email = 'verified-role-saved@example.com';
+    final emailDraftKey = AccountIdentity.scopedKey(
+      OnboardingStateService.verificationEmailDraftKey,
+      accountKey: 'test',
+    )!;
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      emailDraftKey: email,
+    });
+    final progress = HeldSignInPreference('unused')..install();
+    await progress.setValue('String', 'flutter.$emailDraftKey', email);
+    BackendApiService().setAuthTokenForTesting(_buildJwt(email: email));
+    _installBackendMock((request) async => request.url.path ==
+            '/api/auth/email-status'
+        ? http.Response(
+            jsonEncode(<String, dynamic>{'success': true, 'verified': true}),
+            200,
+            headers: const {'content-type': 'application/json'},
+          )
+        : http.Response(
+            jsonEncode(<String, dynamic>{'success': true}),
+            200,
+            headers: const {'content-type': 'application/json'},
+          ));
+
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'verifyEmail'),
+        locale: const Locale('en'),
+        size: const Size(390, 1024),
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+    await _pumpUntilFound(tester, find.text('I opened the link'));
+    await tester.tap(find.text('I opened the link').last);
+    await _pumpUntilFound(
+        tester, findIntroductionTitle(_flowL10n(tester).introYouTitle));
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    expect(prefs.containsKey('onboarding_completed_steps_v2'), isFalse);
+    final completed =
+        prefs.getStringList('onboarding_completed_steps_v2:user:test') ??
+            const <String>[];
     expect(completed, contains('account'));
     expect(completed, contains('verifyEmail'));
     expect(completed, isNot(contains('role')));
@@ -3664,6 +4940,7 @@ void main() {
     expect(reset, findsOneWidget);
     await tester.ensureVisible(reset);
     await tester.pump();
+    await _pumpUntilNoticesAreGone(tester);
     await tester.tap(reset);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
@@ -4053,9 +5330,9 @@ void main() {
     await settle();
 
     expect(find.text(l10n.commonSkip), findsNothing);
-    // Inside the introduction the form's own Back is the way out of it.
-    TextButton formBack() => tester
-        .widget<TextButton>(find.widgetWithText(TextButton, l10n.commonBack));
+    // Inside the introduction this line under the form is the way out of it.
+    TextButton formBack() => tester.widget<TextButton>(
+        find.widgetWithText(TextButton, l10n.authShowOtherOptions));
     expect(formBack().onPressed, isNull);
     await tester.binding.handlePopRoute();
     await settle();

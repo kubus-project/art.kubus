@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/models/institution.dart';
 import 'package:art_kubus/models/user_profile.dart';
@@ -12,9 +12,14 @@ import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/map/map_record_drawing.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/detail/record_opening.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,6 +33,7 @@ import 'package:url_launcher_platform_interface/url_launcher_platform_interface.
 
 import '../../support/product_surface_harness.dart';
 import '../../support/product_v5_qa_fixtures.dart';
+import '../../support/profile_image_http_fixture.dart';
 import '../../support/venue_photo.dart';
 
 const _validAuthToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
@@ -144,6 +150,7 @@ Future<List<String>> _pump(
   // Tall: what follows the record opening on a phone (R77) starts under the fold.
   Size size = const Size(390, 2400),
   Locale locale = const Locale('en'),
+  double textScale = 1,
   List<Uri>? requestedUrls,
   SavedItemsProvider? savedItems,
   MapDeepLinkProvider? mapDeepLinks,
@@ -157,6 +164,7 @@ Future<List<String>> _pump(
     tester,
     size: size,
     locale: locale,
+    textScale: textScale,
     signedInProfile: signedInProfile,
     extraProviders: [
       if (savedItems != null)
@@ -174,26 +182,259 @@ Future<List<String>> _pump(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  late ProfileImageHttpFixture images;
 
-  setUp(() {
+  setUpAll(() async {
+    images = ProfileImageHttpFixture();
+    await images.prepare();
+    images.registerImage(
+      'cover.jpg',
+      await images.imageBytes(width: 960, height: 720),
+    );
+  });
+
+  setUp(() async {
+    await PublicFallbackService().resetForTesting();
     AccountCacheStore.discardQueueForTesting();
     FlutterSecureStorage.setMockInitialValues(<String, String>{});
     SharedPreferences.setMockInitialValues(<String, Object>{});
     BackendApiService().setAuthTokenForTesting(_validAuthToken);
+    // Signing in starts reading the preferences in real time; the test's own
+    // clock is a pretended one and would wait for that read for ever.
+    await SharedPreferences.getInstance();
   });
 
-  tearDown(() {
+  tearDown(() async {
+    debugNetworkImageHttpClientProvider = null;
     BackendApiService().setAuthTokenForTesting(null);
     BackendApiService().setHttpClient(createPlatformHttpClient());
+    await PublicFallbackService().resetForTesting();
   });
 
   testWidgets('kind chip shows a localized English label, not the raw code', (
     tester,
   ) async {
     final errors = await _pump(tester, institution: _payload());
+    // The first page of the file reads the public snapshot in real time.
+    for (var i = 0; i < 40 && find.text('Museum').evaluate().isEmpty; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(errors, isEmpty);
     expect(find.text('Museum'), findsOneWidget);
     expect(find.text('museum'), findsNothing);
+  });
+
+  for (final (width, state, coverUrl) in const <(double, String, String?)>[
+    (320, 'shown', 'https://example.test/cover.jpg'),
+    (390, 'shown', 'https://example.test/cover.jpg'),
+    (320, 'failed', 'https://example.test/failure.png'),
+    (390, 'failed', 'https://example.test/failure.png'),
+    (320, 'absent', null),
+    (390, 'absent', null),
+    (1440, 'shown', 'https://example.test/cover.jpg'),
+  ]) {
+    testWidgets('$state institution cover keeps one address at $width',
+        (tester) async {
+      final previousImageClient = debugNetworkImageHttpClientProvider;
+      debugNetworkImageHttpClientProvider = () => images.createHttpClient(null);
+      try {
+        final errors = await _pump(
+          tester,
+          size: Size(width, width >= 760 ? 1200 : 2400),
+          institution: _payload(coverImageUrl: coverUrl),
+        );
+        for (var frame = 0; frame < 8; frame++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+
+        expect(errors, isEmpty);
+        expect(find.text('Main Street 1, 1000 Ljubljana'), findsOneWidget);
+        if (width < 760) expect(find.byKey(_mapKey), findsOneWidget);
+        if (state == 'shown') {
+          expect(
+            find.byType(Image).evaluate().where((element) {
+              final image = element.widget as Image;
+              return image.image is NetworkImage;
+            }),
+            isNotEmpty,
+          );
+        } else if (state == 'failed') {
+          expect(
+              find.textContaining(AppLocalizations.of(
+                tester.element(find.byType(InstitutionDetailScreen)),
+              )!
+                  .stateReadFailedTitle),
+              findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      } finally {
+        debugNetworkImageHttpClientProvider = previousImageClient;
+      }
+    });
+  }
+
+  testWidgets('a failed institution read uses one record-edge scroll owner',
+      (tester) async {
+    final errors = await _pump(
+      tester,
+      size: const Size(390, 900),
+      institution: _payload(),
+      client: MockClient((_) async => http.Response('{}', 503)),
+    );
+    for (var frame = 0; frame < 8; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(errors, isEmpty);
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(InstitutionDetailScreen)),
+    )!;
+    final sentence = find.text(l10n.stateReadFailedSentence);
+    expect(find.text(l10n.stateReadFailedTitle), findsOneWidget);
+    expect(sentence, findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsOneWidget);
+    expect(tester.getRect(sentence).left, closeTo(21, 1));
+    expect(find.byType(CustomScrollView), findsOneWidget);
+    expect(find.byType(SingleChildScrollView), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (label, size) in const <(String, Size)>[
+    ('320 square', Size(320, 320)),
+    ('390 phone', Size(390, 320)),
+    ('1440 short desktop', Size(1440, 400)),
+  ]) {
+    for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+      for (final status in const <int>[404, 503]) {
+        testWidgets(
+            'institution $status action survives drag at $label in ${locale.languageCode} with large text',
+            (tester) async {
+          var reads = 0;
+          final places = <KubusPlace>[];
+          final errors = await _pump(
+            tester,
+            size: size,
+            locale: locale,
+            textScale: 2,
+            institution: _payload(),
+            client: MockClient((_) async {
+              reads++;
+              return http.Response('{}', status);
+            }),
+            around: (screen) => DesktopShellScope(
+              pushScreen: (_) {},
+              popScreen: () {},
+              navigateToRoute: (_) {},
+              openPlace: places.add,
+              openNotifications: () {},
+              openFunctionsPanel: (_, {Widget? content}) {},
+              setFunctionsPanelContent: (_) {},
+              closeFunctionsPanel: () {},
+              canPop: true,
+              child: screen,
+            ),
+          );
+          for (var frame = 0; frame < 8; frame++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          expect(errors, isEmpty);
+          final l10n = AppLocalizations.of(
+            tester.element(find.byType(InstitutionDetailScreen)),
+          )!;
+          final action = find.text(
+            status == 404 ? l10n.commonOpenMap : l10n.commonRetry,
+            // Under the title of a low window: reached by scrolling.
+            skipOffstage: false,
+          );
+          expect(action, findsOneWidget);
+          final scrollable = find
+              .ancestor(of: action, matching: find.byType(Scrollable))
+              .first;
+          await tester.dragUntilVisible(
+            action,
+            scrollable,
+            const Offset(0, -80),
+          );
+          await tester.pumpAndSettle();
+          expect(action.hitTestable(), findsOneWidget);
+          await tester.tap(action.hitTestable());
+          for (var frame = 0; frame < 12; frame++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          if (status == 404) {
+            expect(places, contains(KubusPlace.map));
+          } else {
+            expect(reads, greaterThan(1));
+          }
+          expect(tester.takeException(), isNull);
+          expect(errors, isEmpty);
+          // An answered 503 starts the health timer of the public snapshot.
+          await PublicFallbackService().resetForTesting();
+        });
+      }
+    }
+  }
+
+  testWidgets('loaded, missing and failed institution states share one edge',
+      (tester) async {
+    Future<double> readLeft(Size size, {int? failureStatus}) async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      // A place read before stays readable; each reading starts without one.
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final errors = await _pump(
+        tester,
+        size: size,
+        institution: _payload(dataSources: [_osmDataSource]),
+        client: failureStatus == null
+            ? null
+            : MockClient((_) async => http.Response('{}', failureStatus)),
+      );
+      for (var frame = 0; frame < 8; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(errors, isEmpty);
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(InstitutionDetailScreen)),
+      )!;
+      final target = failureStatus == 404
+          ? find.text(l10n.publicEntityGoneReason)
+          : failureStatus == null
+              // The first line under the opening: the page's reading edge.
+              ? find.textContaining('OpenStreetMap contributors')
+              : find.text(l10n.stateReadFailedSentence);
+      expect(target, findsOneWidget);
+      return tester.getRect(target).left;
+    }
+
+    for (final width in const <double>[390, 768, 1440, 2000]) {
+      final size = Size(width, width > 1000 ? 900 : 1200);
+      final loaded = await readLeft(size);
+      final missing = await readLeft(size, failureStatus: 404);
+      final failed = await readLeft(size, failureStatus: 503);
+      // What did not come stands on the edge of every family page. A loaded
+      // record has the edge of its own drawing from the tablet up.
+      final reading =
+          KubusGrid.outside(width) + KubusGrid.forWidth(width).readingX;
+      expect(missing, closeTo(reading, 1), reason: 'missing at $width');
+      expect(failed, closeTo(reading, 1), reason: 'failed at $width');
+      final drawn = switch (KubusGrid.forWidth(width)) {
+        KubusGrid(isPhone: true) => reading,
+        KubusGrid(isDesktop: true) => KubusGrid.outside(width) +
+            RecordOpeningGeometry.desktop(
+              width: width.clamp(0, KubusGrid.widest),
+              aspectRatio: 16 / 9,
+              artwork: false,
+            ).contentLeft,
+        _ => loaded,
+      };
+      expect(loaded, closeTo(drawn, 1), reason: 'loaded at $width');
+      await PublicFallbackService().resetForTesting();
+    }
   });
 
   testWidgets('kind chip shows the Slovene label in sl', (tester) async {
@@ -483,9 +724,20 @@ void main() {
     expect(launcher.launches, hasLength(1));
     expect(launcher.launches.single.$1, 'https://example.test');
 
+    // Directions are offered here; the map has a link of its own.
     await tester.tap(
       find.byKey(const ValueKey<String>('institution-directions-action')),
     );
+    await tester.pumpAndSettle();
+    expect(mapDeepLinks.calls, 0);
+    final googleMaps =
+        find.byKey(const ValueKey('navigation-option-googleMaps'));
+    expect(googleMaps, findsOneWidget);
+    Navigator.of(tester.element(googleMaps)).pop();
+    await tester.pumpAndSettle();
+    expect(googleMaps, findsNothing);
+
+    await tester.tap(find.byKey(_mapKey));
     await tester.pump();
     expect(mapDeepLinks.calls, 1);
     expect(routes, ['/explore']);
@@ -743,7 +995,7 @@ void main() {
     expect(errors, isEmpty);
     expect(find.text('Viri podatkov'), findsOneWidget);
     expect(
-      find.text('Podatki © OpenStreetMap contributors (ODbL)'),
+      find.text('Podatki © sodelavci OpenStreetMap (ODbL)'),
       findsOneWidget,
     );
     expect(find.text('Licenca ODbL 1.0'), findsOneWidget);

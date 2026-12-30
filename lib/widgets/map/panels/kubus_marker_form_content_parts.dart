@@ -8,7 +8,9 @@ import '../../../providers/tile_providers.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../art_map_view.dart';
 import '../../authored_by_self_toggle.dart';
+import '../../common/kubus_dropdown.dart';
 import '../../common/kubus_icon.dart';
+import '../../forms/kubus_form.dart';
 import '../../map_overlay_blocker.dart';
 import '../map_family_chrome.dart';
 import 'marker_composer.dart';
@@ -42,14 +44,12 @@ class MarkerSelect<T> extends StatelessWidget {
   final ValueChanged<T> change;
   @override
   Widget build(BuildContext context) {
-    final c = KubusFamilyColors.of(context), t = KubusFamilyType.of(context);
+    final t = KubusFamilyType.of(context);
     return MarkerFieldFrame(
         label: label,
-        child: DropdownButton<T>(
-            icon: const KubusIcon(KubusGlyph.chevron),
-            dropdownColor: c.ground,
-            isExpanded: true,
-            itemHeight: null,
+        child: KubusDropdown<T>(
+            wraps: true,
+            decoration: kubusFieldDecoration(context),
             value: values.contains(selected) ? selected : null,
             selectedItemBuilder: (context) => [
                   for (final v in values)

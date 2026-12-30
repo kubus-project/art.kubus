@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'creator_layout_hold.dart';
 import '../main_app.dart';
 import '../features/map/shared/map_entry_camera.dart';
 import '../providers/main_tab_provider.dart';
@@ -50,13 +51,12 @@ class _ShellEntryScreenState extends State<ShellEntryScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (DesktopBreakpoints.isDesktop(context)) {
-      return DesktopShell(
-        initialIndex: widget.desktopInitialIndex,
-        initialMapCamera: widget.initialMapCamera,
+  Widget build(BuildContext context) => CreatorLayoutHold(
+        builder: (context, wide) => wide
+            ? DesktopShell(
+                initialIndex: widget.desktopInitialIndex,
+                initialMapCamera: widget.initialMapCamera,
+              )
+            : MainApp(initialMapCamera: widget.initialMapCamera),
       );
-    }
-    return MainApp(initialMapCamera: widget.initialMapCamera);
-  }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_cached_image.dart';
 
 /// An institution's logo as a mark, never as a photograph.
@@ -20,10 +21,15 @@ class InstitutionLogoMark extends StatelessWidget {
     required this.semanticLabel,
     this.fallback,
     this.plain = false,
+    this.fill = false,
   });
 
   /// Square corners, no frame and no inset: the mark starts on the page's line.
   final bool plain;
+
+  /// In a list of pictures the mark stands on a square of its own ground, as
+  /// large as every thumbnail beside it. It is never cropped.
+  final bool fill;
 
   final String imageUrl;
   final double size;
@@ -38,7 +44,7 @@ class InstitutionLogoMark extends StatelessWidget {
     final image = KubusCachedImage(
       imageUrl: imageUrl,
       fit: BoxFit.contain,
-      alignment: plain ? Alignment.centerLeft : Alignment.center,
+      alignment: plain && !fill ? Alignment.centerLeft : Alignment.center,
       filterQuality: FilterQuality.medium,
       skipRecentlyFailed: true,
       semanticLabel: semanticLabel,
@@ -50,7 +56,15 @@ class InstitutionLogoMark extends StatelessWidget {
         key: const ValueKey<String>('institution-logo-mark'),
         width: size,
         height: size,
-        child: image,
+        child: fill
+            ? ColoredBox(
+                color: KubusFamilyColors.of(context).panel,
+                child: Padding(
+                  padding: EdgeInsets.all(padding),
+                  child: Center(child: image),
+                ),
+              )
+            : image,
       );
     }
     return SizedBox(

@@ -39,6 +39,9 @@ import '../../../utils/kubus_failure.dart';
 import '../../../widgets/forms/kubus_form.dart';
 import '../../../widgets/glass_components.dart';
 import '../../../widgets/wallet_mnemonic_backup_prompt.dart';
+import '../../../widgets/wallet_backup_prompts.dart';
+import '../../../widgets/security/secure_screen.dart';
+import '../../../services/contextual_auth_gate.dart';
 import '../../../utils/wallet_utils.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../../services/browser_solana_wallet_service.dart';
@@ -179,6 +182,10 @@ class _ConnectWalletState extends State<ConnectWallet>
   }
 
   void _goToStep(int step) => setState(() {
+        if ((step == 0 || step == _firstStep) && _currentStep != step) {
+          _attempt++;
+          _isLoading = false;
+        }
         _dropPendingConnect();
         _currentStep = step;
         _problem = null;
@@ -195,8 +202,8 @@ class _ConnectWalletState extends State<ConnectWallet>
       return true;
     }
     if (_signingIn) return true;
-    if (_currentStep > 0 && !(wallet?.canTransact ?? false)) {
-      _backToOptions();
+    if (_hasStepAbove && !(wallet?.canTransact ?? false)) {
+      _backToFirstStep();
       return true;
     }
     return false;
@@ -236,9 +243,7 @@ class _ConnectWalletState extends State<ConnectWallet>
   void initState() {
     super.initState();
     widget.back?._step = _stepBack;
-    _currentStep = widget.initialStep < 0
-        ? 0
-        : (widget.initialStep > 3 ? 3 : widget.initialStep);
+    _currentStep = _firstStep;
     _animationController = AnimationController(
       duration: const Duration(milliseconds: 800),
       vsync: this,
@@ -269,18 +274,30 @@ class _ConnectWalletState extends State<ConnectWallet>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _releaseBack?.call();
-    _releaseBack = widget.authInline
-        ? null
-        : DesktopPagePresentation.maybeOf(context)?.interceptBack(() {
-            if (_creating) return true;
-            _leaveCreation();
-            if (_currentStep == 0 ||
-                (context.read<WalletProvider?>()?.canTransact ?? false)) {
-              return false;
-            }
-            _backToOptions();
-            return true;
-          });
+    _releaseBack = null;
+    if (widget.authInline) return;
+    final presentation = DesktopPagePresentation.maybeOf(context);
+    if (presentation != null) {
+      _releaseBack = presentation.interceptBack(_handleShellBack);
+      return;
+    }
+    final shell = DesktopShellScope.of(context);
+    final identity = shell?.currentScreenIdentity;
+    if (shell != null && identity != null) {
+      shell.setBackHandlerFor(identity, _handleShellBack);
+      _releaseBack = () => shell.setBackHandlerFor(identity, null);
+    }
+  }
+
+  bool _handleShellBack() {
+    if (_creating) return true;
+    _leaveCreation();
+    if (!_hasStepAbove ||
+        (context.read<WalletProvider?>()?.canTransact ?? false)) {
+      return false;
+    }
+    _backToFirstStep();
+    return true;
   }
 
   @override
@@ -300,7 +317,17 @@ class _ConnectWalletState extends State<ConnectWallet>
       widget.onFlowComplete!(result);
       return;
     }
-    Navigator.of(context).pop(result);
+    // A page of the desktop app is taken off the shell's own stack: the
+    // navigator would take the whole app away.
+    final shell = DesktopShellScope.of(context);
+    final page = shell?.currentScreenIdentity;
+    if (page != null && shell?.removeScreen?.call(page) == true) return;
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop(result);
+    } else {
+      unawaited(KubusPage.leave(navigator));
+    }
   }
 
   Map<String, dynamic> _buildWalletAuthPayload(
@@ -472,18 +499,25 @@ class _ConnectWalletState extends State<ConnectWallet>
   @visibleForTesting
   Future<void> debugConnectExternalWallet() => _connectExternalWallet();
 
+  /// The step the flow was opened at: the options, or import or an external
+  /// wallet where the link named one.
+  int get _firstStep => widget.initialStep.clamp(0, 3);
+
+  bool get _hasStepAbove => _currentStep != 0 && _currentStep != _firstStep;
+
   /// Every sub-step (import, create, external wallet) hangs directly off the
-  /// options screen, so Back goes UP to the options and never sideways to a
-  /// sibling step. `_currentStep--` used to land on the neighbouring index
-  /// (create -> import), which looked like the screens cycling.
-  void _backToOptions() => _goToStep(0);
+  /// first one, so Back goes UP to it and never sideways to a sibling step.
+  /// `_currentStep--` used to land on the neighbouring index (create ->
+  /// import), which looked like the screens cycling. From the first step Back
+  /// leaves: the options are not shown to somebody who never saw them.
+  void _backToFirstStep() => _goToStep(_firstStep);
 
   void _handlePrimaryBackOrClose() {
     if (_creating) return;
     _leaveCreation();
-    if (_currentStep > 0 &&
+    if (_hasStepAbove &&
         !(context.read<WalletProvider?>()?.canTransact ?? false)) {
-      _backToOptions();
+      _backToFirstStep();
       return;
     }
     if (widget.onRequestClose != null) {
@@ -675,6 +709,7 @@ class _ConnectWalletState extends State<ConnectWallet>
         await backendApiService.askingSecondStep(
           () => walletProvider.ensureBackendSessionForActiveSigner(
             walletAddress: address,
+            allowUnauthenticatedSignIn: true,
           ),
         );
       } else {
@@ -734,6 +769,7 @@ class _ConnectWalletState extends State<ConnectWallet>
           await api.askingSecondStep(
             () => walletProvider.ensureBackendSessionForActiveSigner(
               walletAddress: address,
+              allowUnauthenticatedSignIn: true,
             ),
           );
         } catch (e) {
@@ -842,8 +878,11 @@ class _ConnectWalletState extends State<ConnectWallet>
     final connected = context.watch<WalletProvider?>()?.canTransact ?? false;
     final flow =
         connected && !_creating ? _buildConnectedView() : _buildStepContent();
-    // Inside the desktop shell the shell draws Back.
-    final hosted = DesktopPagePresentation.maybeOf(context) != null;
+    _startStepAtTop();
+    // Inside the desktop shell the shell draws Back, elsewhere the host page.
+    final hosted = widget.back != null ||
+        DesktopPagePresentation.maybeOf(context) != null ||
+        DesktopShellScope.of(context) != null;
     if (widget.embedded) {
       return Material(
         color: KubusFamilyColors.of(context).ground,
@@ -853,15 +892,14 @@ class _ConnectWalletState extends State<ConnectWallet>
               Padding(
                 // The mark stands on the flow's own edge, not its target.
                 padding: EdgeInsetsDirectional.only(
-                  start: _sideInset - KubusSpace.s13,
+                  start: _sideInset - 12,
                 ),
                 child: Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: IconButton(
-                    tooltip:
-                        _currentStep > 0 ? l10n.commonBack : l10n.commonClose,
+                    tooltip: _hasStepAbove ? l10n.commonBack : l10n.commonClose,
                     icon: KubusIcon(
-                      _currentStep > 0 ? KubusGlyph.back : KubusGlyph.close,
+                      _hasStepAbove ? KubusGlyph.back : KubusGlyph.close,
                     ),
                     onPressed: _handlePrimaryBackOrClose,
                   ),
@@ -875,13 +913,13 @@ class _ConnectWalletState extends State<ConnectWallet>
 
     return KubusPage(
       title: l10n.connectWalletChooseTitle,
-      place: KubusPlace.home,
-      island: false,
+      place: KubusPlace.wallet,
+      island: true,
       showBack: !hosted,
       onBack: _handlePrimaryBackOrClose,
+      controller: _inlineScroll,
       slivers: <Widget>[
-        SliverFillRemaining(
-          hasScrollBody: true,
+        SliverToBoxAdapter(
           child: Align(
             alignment: AlignmentDirectional.topCenter,
             child: ConstrainedBox(
@@ -908,20 +946,27 @@ class _ConnectWalletState extends State<ConnectWallet>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // A host page serves this step with its own Back. Without one, this
-          // is the only Back; during a signature it calls the request off.
+          // A host page serves this step with its own Back. Without one, the
+          // first step leads to the other ways to sign in and a later one back
+          // to the choices; during a signature this calls the request off.
           if (widget.back == null)
             Align(
-              alignment: Alignment.centerRight,
+              alignment: AlignmentDirectional.centerStart,
               child: TextButton(
                 onPressed: awaitingSignature
                     ? () => _cancelSignIn(walletProvider!)
                     : (_signingIn ? null : _handlePrimaryBackOrClose),
                 style: TextButton.styleFrom(
                   foregroundColor: scheme.onSurface.withValues(alpha: 0.82),
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(48, 48),
+                  alignment: AlignmentDirectional.centerStart,
                 ),
-                child: Text(
-                    awaitingSignature ? l10n.commonCancel : l10n.commonBack),
+                child: Text(awaitingSignature
+                    ? l10n.commonCancel
+                    : _hasStepAbove
+                        ? l10n.commonBack
+                        : l10n.authShowOtherOptions),
               ),
             ),
           Text(
@@ -973,7 +1018,10 @@ class _ConnectWalletState extends State<ConnectWallet>
       case 0:
         return _buildAuthInlineChooseOptionView();
       case 1:
-        return _buildAuthInlineConnectWithMnemonicView();
+        return SecureScreen(
+          active: true,
+          child: _buildAuthInlineConnectWithMnemonicView(),
+        );
       case 2:
         return _buildAuthInlineCreateNewWalletView();
       case 3:
@@ -1368,8 +1416,7 @@ class _ConnectWalletState extends State<ConnectWallet>
                   final walletProvider =
                       Provider.of<WalletProvider?>(context, listen: false);
                   if (walletProvider == null) return;
-                  _leaveCreation();
-                  unawaited(walletProvider.disconnectWallet());
+                  unawaited(_disconnectWalletAfterPhraseCheck(walletProvider));
                 },
           label: l10n.connectWalletConnectedDisconnectButton,
         ),
@@ -1395,6 +1442,18 @@ class _ConnectWalletState extends State<ConnectWallet>
   /// A host without a page gutter needs its own side inset; the family page
   /// already has one, so the text stays at the column edge there.
   double get _sideInset => widget.embedded ? KubusSpace.s21 : 0;
+
+  /// Inside a host of fixed height a step scrolls by itself; on its own page
+  /// it scrolls with the title, so that no line is cut under it.
+  Widget _stepScroll({required Widget child}) {
+    final padding = EdgeInsets.symmetric(
+      horizontal: _sideInset,
+      vertical: KubusSpace.s21,
+    );
+    return widget.embedded
+        ? SingleChildScrollView(padding: padding, child: child)
+        : Padding(padding: padding, child: child);
+  }
 
   Widget _buildStepContent() {
     switch (_currentStep) {
@@ -1424,11 +1483,7 @@ class _ConnectWalletState extends State<ConnectWallet>
         scale: _scaleAnimation,
         child: SafeArea(
           top: false,
-          child: SingleChildScrollView(
-            padding: EdgeInsets.symmetric(
-              horizontal: _sideInset,
-              vertical: KubusSpace.s21,
-            ),
+          child: _stepScroll(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1492,69 +1547,117 @@ class _ConnectWalletState extends State<ConnectWallet>
     final isSmallScreen = screenWidth < 360;
     final type = KubusFamilyType.of(context);
 
-    return FadeTransition(
-      opacity: _fadeAnimation,
-      child: SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.symmetric(
-            horizontal: _sideInset,
-            vertical: KubusSpace.s21,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(l10n.connectWalletImportTitle, style: type.heading),
-              const SizedBox(height: KubusSpace.s13),
-              KubusFamilyBrandText(
-                l10n.connectWalletImportDescription,
-                style: type.body,
-              ),
-              const SizedBox(height: KubusSpace.s21),
-              TextField(
-                controller: _mnemonicController,
-                autocorrect: false,
-                enableSuggestions: false,
-                enableIMEPersonalizedLearning: false,
-                maxLines: isSmallScreen ? 3 : 4,
-                style: kubusFlatFieldTextStyle(context),
-                decoration: kubusFlatFieldDecoration(
-                  context,
-                  hintText: l10n.connectWalletImportHint,
+    // Recovery phrase fields stay protected while the import step is open.
+    return SecureScreen(
+      active: true,
+      child: FadeTransition(
+        opacity: _fadeAnimation,
+        child: SafeArea(
+          child: _stepScroll(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l10n.connectWalletImportTitle, style: type.heading),
+                const SizedBox(height: KubusSpace.s13),
+                KubusFamilyBrandText(
+                  l10n.connectWalletImportDescription,
+                  style: type.body,
                 ),
-              ),
-              const SizedBox(height: KubusSpace.s13),
-              Text(l10n.connectWalletImportWarning, style: type.body),
-              const SizedBox(height: KubusSpace.s21),
-              ..._problemLines(),
-              KubusButton(
-                onPressed: _isLoading ? null : _importWalletFromMnemonic,
-                isLoading: _isLoading,
-                label: l10n.connectWalletImportButton,
-                isFullWidth: true,
-                form: true,
-              ),
-            ],
+                const SizedBox(height: KubusSpace.s21),
+                TextField(
+                  controller: _mnemonicController,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  enableIMEPersonalizedLearning: false,
+                  maxLines: isSmallScreen ? 3 : 4,
+                  style: kubusFlatFieldTextStyle(context),
+                  decoration: kubusFlatFieldDecoration(
+                    context,
+                    hintText: l10n.connectWalletImportHint,
+                  ),
+                ),
+                const SizedBox(height: KubusSpace.s13),
+                Text(l10n.connectWalletImportWarning, style: type.body),
+                const SizedBox(height: KubusSpace.s21),
+                ..._problemLines(),
+                KubusButton(
+                  onPressed: _isLoading ? null : _importWalletFromMnemonic,
+                  isLoading: _isLoading,
+                  label: l10n.connectWalletImportButton,
+                  isFullWidth: true,
+                  form: true,
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
+  Future<void> _disconnectWalletAfterPhraseCheck(
+    WalletProvider walletProvider,
+  ) async {
+    if (!await showRecoveryPhraseDeletionConfirmation(
+      context,
+      walletProvider,
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    _leaveCreation();
+    await walletProvider.disconnectWallet();
+  }
+
+  /// With somebody signed in, this page only brings back that account's own
+  /// wallet: any other would have to sign in as somebody else. An account
+  /// without a wallet gets one in the link step.
+  Future<bool> _mayUseWallet(
+    WalletProvider walletProvider,
+    int attempt,
+    bool Function(String own) isOwn,
+  ) async {
+    if (widget.authenticatedAccountLinkingOnly) {
+      return mounted;
+    }
+    final hasLiveSession = await BackendApiService().hasLiveSession();
+    if (_stale(attempt)) return false;
+    if (!hasLiveSession) return mounted;
+    final own = await walletProvider.readAccountWallet();
+    if (!mounted || _stale(attempt)) return false;
+    if ((own ?? '').isNotEmpty && isOwn(own!)) return true;
+    final l10n = AppLocalizations.of(context)!;
+    if (own == '' && !_isAuthEntryFlow) {
+      unawaited(const ContextualAuthGate().ensureAuthenticated(
+        context,
+        actionLabel: l10n.commonContinue,
+        returnRoute: '/wallet',
+        requirements: ProtectedActionRequirements.wallet,
+      ));
+      return false;
+    }
+    _fail(
+      ScaffoldMessenger.of(context),
+      own == null ? l10n.commonDidNotLoad : l10n.connectWalletSignOutFirst,
+    );
+    return false;
+  }
+
   Future<void> _importWalletFromMnemonic() async {
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
-    final mnemonic = _mnemonicController.text.trim();
+    final mnemonic =
+        WalletUtils.normalizeRecoveryPhrase(_mnemonicController.text);
 
     if (mnemonic.isEmpty) {
       _fail(messenger, l10n.connectWalletImportEmptyMnemonicError);
       return;
     }
 
-    // Validate mnemonic format (12 words)
-    final words = mnemonic.split(' ').where((w) => w.isNotEmpty).toList();
-    if (words.length != 12) {
+    final wordCount = WalletUtils.recoveryPhraseWordCount(mnemonic);
+    if (!WalletUtils.recoveryPhraseWordCounts.contains(wordCount)) {
       _fail(messenger,
-          l10n.connectWalletImportInvalidMnemonicWordCountError(words.length));
+          l10n.connectWalletImportInvalidMnemonicWordCountError(wordCount));
       return;
     }
 
@@ -1580,9 +1683,9 @@ class _ConnectWalletState extends State<ConnectWallet>
       }
 
       final requiredWalletAddress = (widget.requiredWalletAddress ?? '').trim();
+      final derivedAddress =
+          await walletProvider.deriveWalletAddressFromMnemonic(mnemonic);
       if (requiredWalletAddress.isNotEmpty) {
-        final derivedAddress =
-            await walletProvider.deriveWalletAddressFromMnemonic(mnemonic);
         if (!WalletUtils.equals(derivedAddress, requiredWalletAddress)) {
           if (!mounted) return;
           setState(() {
@@ -1592,6 +1695,21 @@ class _ConnectWalletState extends State<ConnectWallet>
           return;
         }
       }
+      if (_stale(attempt)) return;
+      final mayUseWallet = await _mayUseWallet(
+        walletProvider,
+        attempt,
+        (own) => WalletUtils.equals(own, derivedAddress),
+      );
+      if (_stale(attempt)) return;
+      if (!mayUseWallet ||
+          !mounted ||
+          !await showRecoveryPhraseDeletionConfirmation(context, walletProvider,
+              replacedBy: derivedAddress)) {
+        if (!_stale(attempt)) setState(() => _isLoading = false);
+        return;
+      }
+      if (_stale(attempt)) return;
       _setSigningIn(true);
       final address = await walletProvider.importWalletFromMnemonic(mnemonic);
 
@@ -1633,12 +1751,14 @@ class _ConnectWalletState extends State<ConnectWallet>
           if (!ok) return;
         }
         messenger.clearSnackBars();
-        if (!_isAuthEntryFlow) {
+        if (!_isAuthEntryFlow || walletProvider.recoveryPhraseStorageFailed) {
           messenger.showKubusSnackBar(
             SnackBar(
-              content: Text(l10n
-                  .connectWalletImportSuccessToast(address.substring(0, 8))),
-              backgroundColor: Colors.green,
+              content: Text(walletProvider.recoveryPhraseStorageFailed
+                  ? l10n.walletImportRecoveryPhraseStorageFailed
+                  : l10n.connectWalletImportSuccessToast(
+                      address.substring(0, 8),
+                    )),
               behavior: SnackBarBehavior.floating,
             ),
           );
@@ -1666,7 +1786,12 @@ class _ConnectWalletState extends State<ConnectWallet>
           _isLoading = false;
         });
         if (!isCalledOffByPerson(e)) {
-          _fail(messenger, l10n.connectWalletImportFailedToast);
+          _fail(
+            messenger,
+            e is LocalSecurityCleanupPendingException
+                ? l10n.settingsPinRecoveryPhraseRetainedToast
+                : l10n.connectWalletImportFailedToast,
+          );
         }
       }
     } finally {
@@ -1682,11 +1807,7 @@ class _ConnectWalletState extends State<ConnectWallet>
     return FadeTransition(
       opacity: _fadeAnimation,
       child: SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.symmetric(
-            horizontal: _sideInset,
-            vertical: KubusSpace.s21,
-          ),
+        child: _stepScroll(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1731,17 +1852,13 @@ class _ConnectWalletState extends State<ConnectWallet>
     return FadeTransition(
       opacity: _fadeAnimation,
       child: SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.symmetric(
-            horizontal: _sideInset,
-            vertical: KubusSpace.s21,
-          ),
+        child: _stepScroll(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(l10n.connectWalletWalletConnectTitle, style: type.heading),
               const SizedBox(height: KubusSpace.s13),
-              Text(l10n.connectWalletWalletConnectDescription,
+              KubusFamilyBrandText(l10n.connectWalletWalletConnectDescription,
                   style: type.body),
               if (!kIsWeb) ...[
                 const SizedBox(height: KubusSpace.s21),
@@ -1807,6 +1924,23 @@ class _ConnectWalletState extends State<ConnectWallet>
       final profileProvider =
           Provider.of<ProfileProvider?>(context, listen: false);
       final navigator = Navigator.of(context);
+      String? own;
+      final mayUseWallet =
+          await _mayUseWallet(walletProvider, attempt, (wallet) {
+        own = wallet;
+        return true;
+      });
+      if (_stale(attempt)) return;
+      if (!mayUseWallet) {
+        if (!_stale(attempt)) setState(() => _isLoading = false);
+        return;
+      }
+      if (own != null &&
+          (walletProvider.currentWalletAddress ?? '').trim().isEmpty) {
+        // The provider then refuses an outside wallet of anybody else.
+        await walletProvider.setReadOnlyWalletIdentity(own!, loadData: false);
+      }
+      if (_stale(attempt) || !mounted) return;
       _connectPending = true;
       final result = await walletProvider.connectExternalWallet(
         context,
@@ -1943,6 +2077,13 @@ class _ConnectWalletState extends State<ConnectWallet>
         return;
       }
 
+      if (!await _mayUseWallet(walletProvider, attempt, (_) => false) ||
+          !mounted ||
+          !await showRecoveryPhraseDeletionConfirmation(
+              context, walletProvider) ||
+          !login.current) {
+        return;
+      }
       _setSigningIn(true);
       final result = await walletProvider.createWallet(syncBackend: false);
       final mnemonic = (result['mnemonic'] ?? '').trim();
@@ -1960,6 +2101,11 @@ class _ConnectWalletState extends State<ConnectWallet>
           context: context,
           mnemonic: mnemonic,
           address: address,
+          storageFailed: walletProvider.recoveryPhraseStorageFailed,
+          onStorageRetry: () => walletProvider.retryRecoveryPhraseStorage(
+            mnemonic,
+            walletAddress: address,
+          ),
         );
         if (!mounted) return;
         setState(() => _creating = false);
@@ -2018,11 +2164,13 @@ class _ConnectWalletState extends State<ConnectWallet>
               if (!ok) return;
             }
             messenger.clearSnackBars();
-            if (!_isAuthEntryFlow) {
+            if (!_isAuthEntryFlow ||
+                walletProvider.recoveryPhraseStorageFailed) {
               messenger.showKubusSnackBar(
                 SnackBar(
-                  content: Text(l10n.connectWalletCreateSuccessToast),
-                  backgroundColor: Colors.green,
+                  content: Text(walletProvider.recoveryPhraseStorageFailed
+                      ? l10n.walletCreationRecoveryPhraseStorageFailed
+                      : l10n.connectWalletCreateSuccessToast),
                   behavior: SnackBarBehavior.floating,
                 ),
               );
@@ -2052,7 +2200,12 @@ class _ConnectWalletState extends State<ConnectWallet>
           _isLoading = false;
         });
         if (!isCalledOffByPerson(e)) {
-          _fail(messenger, l10n.connectWalletCreateFailedToast);
+          _fail(
+            messenger,
+            e is LocalSecurityCleanupPendingException
+                ? l10n.settingsPinRecoveryPhraseRetainedToast
+                : l10n.connectWalletCreateFailedToast,
+          );
         }
       }
     } finally {
@@ -2102,8 +2255,7 @@ class _ConnectWalletState extends State<ConnectWallet>
                 final walletProvider =
                     Provider.of<WalletProvider?>(context, listen: false);
                 if (walletProvider == null) return;
-                _leaveCreation();
-                unawaited(walletProvider.disconnectWallet());
+                unawaited(_disconnectWalletAfterPhraseCheck(walletProvider));
               },
               label: l10n.connectWalletConnectedDisconnectButton,
             ),

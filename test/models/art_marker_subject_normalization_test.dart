@@ -2,7 +2,6 @@ import 'package:art_kubus/utils/kubus_date_format.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:intl/intl.dart';
 
 /// Regression coverage for hotfix requirement D: linked-subject identity must
 /// normalize identically from top-level, metadata, and nested metadata payload
@@ -219,8 +218,8 @@ void main() {
           marker.subjectEndsAt?.toLocal(),
           locale: 'en',
         ),
-        '${DateFormat.yMMMd('en').format(marker.subjectStartsAt!.toLocal())} '
-        '→ ${DateFormat.yMMMd('en').format(marker.subjectEndsAt!.toLocal())}',
+        '${KubusDateFormat.dMMMy('en').format(marker.subjectStartsAt!.toLocal())} '
+        '→ ${KubusDateFormat.dMMMy('en').format(marker.subjectEndsAt!.toLocal())}',
       );
     });
 

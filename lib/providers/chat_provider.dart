@@ -282,6 +282,8 @@ class ChatProvider extends ChangeNotifier {
           'wallet_address': wallet,
           'wallet': wallet,
           'walletAddress': wallet,
+          if ((profile.username ?? '').trim().isNotEmpty)
+            'username': profile.username!.trim(),
           'displayName': profile.displayName,
           'display_name': profile.displayName,
           'name': profile.displayName,
@@ -303,6 +305,9 @@ class ChatProvider extends ChangeNotifier {
           }
           if ((existingName.isEmpty || existingName == existing.id) &&
               newUser.name.isNotEmpty) {
+            shouldReplace = true;
+          }
+          if (existing.username.isEmpty && newUser.username.isNotEmpty) {
             shouldReplace = true;
           }
         }
@@ -350,16 +355,12 @@ class ChatProvider extends ChangeNotifier {
         (profile.displayName != null && profile.displayName!.trim().isNotEmpty)
             ? profile.displayName!.trim()
             : wallet;
-    final sanitized =
-        displayName.replaceAll(RegExp(r'[^a-zA-Z0-9_\s]'), '').trim();
-    final usernameSeed = sanitized.replaceAll(RegExp(r'\s+'), '').toLowerCase();
-    final fallbackUsername = usernameSeed.isNotEmpty
-        ? usernameSeed
-        : (wallet.length > 8 ? wallet.substring(0, 8) : wallet);
     return User(
       id: wallet,
       name: displayName,
-      username: '@$fallbackUsername',
+      // Only the handle the server gave: one made from the name could be
+      // somebody else's.
+      username: profile.username?.trim() ?? '',
       bio: '',
       profileImageUrl: profile.avatarUrl,
       followersCount: 0,
@@ -843,6 +844,7 @@ class ChatProvider extends ChangeNotifier {
       add(
         profile.wallet,
         displayName: profile.displayName,
+        username: profile.username,
         avatarUrl: profile.avatarUrl,
       );
     }
@@ -851,6 +853,7 @@ class ChatProvider extends ChangeNotifier {
       add(
         counterpart.wallet,
         displayName: counterpart.displayName,
+        username: counterpart.username,
         avatarUrl: counterpart.avatarUrl,
       );
     }
@@ -1270,14 +1273,9 @@ class ChatProvider extends ChangeNotifier {
     Map<String, T> cache,
     Map<String, int> touchMs,
     int maxEntries, {
-    String? preserveKey,
+    bool Function(String key)? keep,
   }) {
-    _chatProviderPruneCacheMap(
-      cache,
-      touchMs,
-      maxEntries,
-      preserveKey: preserveKey,
-    );
+    _chatProviderPruneCacheMap(cache, touchMs, maxEntries, keep: keep);
   }
 
   void _resetSessionState({required String reason, bool notify = true}) {
@@ -1854,6 +1852,36 @@ class ChatProvider extends ChangeNotifier {
       _conversations.removeAt(index);
       _conversations.insert(0, updated);
     }
+  }
+
+  void _clearMatchingConversationPreview(
+    String conversationId,
+    ChatMessage message,
+  ) {
+    final index =
+        _conversations.indexWhere((item) => item.id == conversationId);
+    if (index < 0) return;
+    final existing = _conversations[index];
+    if (existing.lastMessageAt?.isAtSameMomentAs(message.createdAt) != true ||
+        existing.lastMessage != message.message) {
+      return;
+    }
+    _conversations[index] = Conversation(
+      id: existing.id,
+      title: existing.title,
+      rawTitle: existing.rawTitle,
+      isGroup: existing.isGroup,
+      createdBy: existing.createdBy,
+      createdByUserId: existing.createdByUserId,
+      lastMessageAt: null,
+      lastMessage: null,
+      displayAvatar: existing.displayAvatar,
+      memberWallets: existing.memberWallets,
+      memberUserIds: existing.memberUserIds,
+      memberProfiles: existing.memberProfiles,
+      memberCount: existing.memberCount,
+      counterpartProfile: existing.counterpartProfile,
+    );
   }
 
   /// Wallet named by a /profiles/me payload. The profile row `id` is not a
@@ -2465,7 +2493,12 @@ class ChatProvider extends ChangeNotifier {
       if (!inserted) replaced.insert(0, msg);
       replaced.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       _cacheMessages(nid, replaced);
-      _upsertConversationMetadataForMessage(nid, msg, force: true);
+      // The server's time replaces this device's own, never a newer message.
+      _upsertConversationMetadataForMessage(
+        nid,
+        msg,
+        force: _isPreview(nid, tempMessage),
+      );
       _safeNotifyListeners(force: true);
     } catch (e) {
       if (generation != _sessionGeneration || drops != dropCount(nid)) {
@@ -2518,14 +2551,33 @@ class ChatProvider extends ChangeNotifier {
   /// Removes a message that was never delivered, before it is sent again.
   void discardFailedMessage(String conversationId, String messageId) {
     final current = _messages[conversationId] ?? const <ChatMessage>[];
-    _cacheMessages(
-      conversationId,
-      current
-          .where((m) => m.id != messageId || m.data?['sendStatus'] != 'failed')
-          .toList(growable: false),
-    );
+    final index = current.indexWhere(
+        (m) => m.id == messageId && m.data?['sendStatus'] == 'failed');
+    if (index < 0) return;
+    final remaining = List<ChatMessage>.of(current)..removeAt(index);
+    _cacheMessages(conversationId, remaining);
+    if (_isPreview(conversationId, current[index])) {
+      if (remaining.isEmpty) {
+        _clearMatchingConversationPreview(conversationId, current[index]);
+        unawaited(refreshConversations());
+      } else {
+        _upsertConversationMetadataForMessage(
+          conversationId,
+          remaining.first,
+          force: true,
+        );
+      }
+    }
     _safeNotifyListeners(force: true);
   }
+
+  /// Whether the inbox shows [message] as the conversation's last one.
+  bool _isPreview(String conversationId, ChatMessage message) =>
+      _findConversationById(conversationId)
+              ?.lastMessageAt
+              ?.isAtSameMomentAs(message.createdAt) ==
+          true &&
+      _findConversationById(conversationId)?.lastMessage == message.message;
 
   Future<List<Map<String, dynamic>>> listConversations() async {
     // Capture before the fetch: a late response must not be stamped with the
@@ -2548,6 +2600,7 @@ class ChatProvider extends ChangeNotifier {
     // Messages fetched under a previous session/account are never cached.
     final generation = _sessionGeneration;
     final openEpoch = _openConversationEpoch;
+    final heldIds = _messageIds(conversationId);
     final drops = dropCount(conversationId);
     // Ensure the backend auth token is loaded before calling API to prevent 401s
     try {
@@ -2591,7 +2644,7 @@ class ChatProvider extends ChangeNotifier {
       final list = items
           .map((i) => ChatMessage.fromJson(i as Map<String, dynamic>))
           .toList();
-      _cacheNewestPage(conversationId, list, resp);
+      _cacheNewestPage(conversationId, list, resp, heldIds);
       seedMessageParticipants(list);
       debugPrint(
         'ChatProvider.loadMessages: conversationId=$conversationId loaded ${list.length} messages',
@@ -2627,17 +2680,26 @@ class ChatProvider extends ChangeNotifier {
   }
 
   /// Puts a freshly read newest page into the cache, for a reload and a poll.
+  /// [heldIds] are the messages that were here when the read began.
   void _cacheNewestPage(String conversationId, List<ChatMessage> list,
-      Map<String, dynamic> resp) {
+      Map<String, dynamic> resp, Set<String> heldIds) {
     _setThreadFailure(conversationId, null);
+    final current = _messages[conversationId] ?? const <ChatMessage>[];
     // A send on its way or failed is only here: a reload must not take it
     // away.
-    final unsent = (_messages[conversationId] ?? const <ChatMessage>[])
+    final unsent = current
         .where((m) =>
             m.id.startsWith('temp-') &&
             (m.data?['sendStatus'] == 'failed' ||
                 m.data?['sendStatus'] == 'sending') &&
             !list.any((other) => _matchesOptimisticMessage(m, other)))
+        .toList();
+    // A message that came in during the read is not on the page yet.
+    final arrived = current
+        .where((m) =>
+            !m.id.startsWith('temp-') &&
+            !heldIds.contains(m.id) &&
+            !list.any((other) => other.id == m.id))
         .toList();
     final older = _keptOlderMessages(conversationId, list);
     if (older.isEmpty) {
@@ -2645,8 +2707,31 @@ class ChatProvider extends ChangeNotifier {
       _olderFailed.remove(conversationId);
       _setOlderCursor(conversationId, resp);
     }
-    _cacheMessages(conversationId, <ChatMessage>[...unsent, ...list, ...older]);
+    final merged = <ChatMessage>[];
+    final seenIds = <String>{};
+    for (final message in <ChatMessage>[
+      ...unsent,
+      ...arrived,
+      ...list,
+      ...older
+    ]) {
+      if (message.id.isNotEmpty && !seenIds.add(message.id)) continue;
+      merged.add(message);
+    }
+    final originalOrder = <ChatMessage, int>{
+      for (var index = 0; index < merged.length; index++) merged[index]: index,
+    };
+    merged.sort((a, b) {
+      final byTime = b.createdAt.compareTo(a.createdAt);
+      if (byTime != 0) return byTime;
+      return originalOrder[a]!.compareTo(originalOrder[b]!);
+    });
+    _cacheMessages(conversationId, merged);
   }
+
+  Set<String> _messageIds(String conversationId) => <String>{
+        for (final m in _messages[conversationId] ?? const <ChatMessage>[]) m.id
+      };
 
   bool hasOlderMessages(String conversationId) =>
       _olderCursors.containsKey(conversationId);
@@ -3307,29 +3392,96 @@ class ChatProvider extends ChangeNotifier {
     return ordered;
   }
 
-  List<String> _mergeMemberSets(List<String> base, List<String> extras) {
-    final map = <String, String>{};
-    void add(String? wallet) {
-      final normalized = WalletUtils.normalize(wallet);
-      if (normalized.isEmpty) return;
-      final canonical = WalletUtils.canonical(normalized);
-      map.putIfAbsent(canonical, () => normalized);
+  /// A chat of two never gets a member added: a new group is made of everybody
+  /// in it (by account id, the wallet only where no account id is known) and
+  /// the new person.
+  Future<Conversation?> _createGroupFromDirectConversation({
+    required Conversation conversation,
+    required String newMember,
+    required int generation,
+    required String genericGroupTitle,
+  }) async {
+    final accountId = _socketSessionAccountId();
+    final others = <String>{};
+    var alreadyMember = false;
+
+    void add(String? userId, String? wallet) {
+      final account = (userId ?? '').trim();
+      final address = WalletUtils.normalize(wallet);
+      final byAccount = WalletUtils.isAccountUuid(account);
+      if ((byAccount && WalletUtils.sameIdentity(account, accountId)) ||
+          (address.isNotEmpty && WalletUtils.equals(address, _currentWallet))) {
+        return;
+      }
+      final identifier = byAccount ? account : address;
+      if (identifier.isEmpty) return;
+      if (WalletUtils.sameIdentity(account, newMember) ||
+          WalletUtils.equals(address, newMember)) {
+        alreadyMember = true;
+      }
+      others.add(identifier);
     }
 
-    for (final wallet in base) {
-      add(wallet);
+    for (final profile in conversation.memberProfiles) {
+      add(profile.userId, profile.wallet);
     }
-    for (final wallet in extras) {
-      add(wallet);
+    if (others.isEmpty) {
+      final counterpart = conversation.counterpartProfile;
+      add(counterpart?.userId, counterpart?.wallet);
     }
-    return map.values.toList();
+    if (others.isEmpty) {
+      for (final id in conversation.memberUserIds) {
+        add(id, null);
+      }
+    }
+    if (others.isEmpty) {
+      for (final wallet in conversation.memberWallets) {
+        add(null, wallet);
+      }
+    }
+    if (others.isEmpty) {
+      for (final member in await fetchMembers(conversation.id)) {
+        add(
+          _identityText(member, const ['userId', 'user_id', 'accountId']),
+          WalletUtils.resolveFromMap(member),
+        );
+      }
+      if (generation != _sessionGeneration) return null;
+    }
+    if (alreadyMember) return conversation;
+    if (others.isEmpty) {
+      throw StateError('Could not identify everyone in the conversation');
+    }
+
+    final members = <String>[...others, newMember];
+    final title = conversation.title?.trim() ?? '';
+    final creation = await createConversationOutcome(
+      title.isEmpty || WalletUtils.isAddressText(title, members)
+          ? genericGroupTitle
+          : title,
+      true,
+      members,
+    );
+    if (generation != _sessionGeneration) return null;
+    if (creation.recipientUnavailable) {
+      throw ChatMemberFailure('RECIPIENT_UNAVAILABLE');
+    }
+    final group = creation.conversation;
+    if (group == null) {
+      throw StateError('Could not create a group conversation');
+    }
+    await _prefetchUsersForAccountIds(
+      members.where(WalletUtils.isAccountUuid).toList(),
+    );
+    await _prefetchUsersForWallets(
+      members.where((member) => !WalletUtils.isAccountUuid(member)).toList(),
+    );
+    return group;
   }
 
   /// Accepts either a wallet or a username. A walletless member is named by
   /// [memberUserId], the account id from the picker; it is then added by that
   /// id alone. Returns the created conversation when a new group chat is spawned.
-  /// A member that could not be added throws; null means the member was added to
-  /// a conversation this device has not listed yet.
   Future<Conversation?> addMember(
     String conversationId,
     String memberIdentifier, {
@@ -3337,14 +3489,35 @@ class ChatProvider extends ChangeNotifier {
     String genericGroupTitle = 'Group',
   }) async {
     final generation = _sessionGeneration;
-    final accountId = (memberUserId ?? '').trim();
-    if (WalletUtils.isAccountUuid(accountId)) {
-      return _addWalletlessMember(conversationId, accountId, generation);
+    var conversation = _findConversationById(conversationId);
+    if (conversation == null) {
+      // A thread opened before the list was read: chat of two or group?
+      await refreshConversations();
+      if (generation != _sessionGeneration) return null;
+      conversation = _findConversationById(conversationId);
     }
+    final direct =
+        conversation != null && !conversation.isGroup ? conversation : null;
+    final accountId = (memberUserId ?? '').trim();
     final trimmed = memberIdentifier.trim();
+    final pickedAccount = WalletUtils.isAccountUuid(accountId)
+        ? accountId
+        : (WalletUtils.isAccountUuid(trimmed) ? trimmed : '');
+    if (pickedAccount.isNotEmpty) {
+      if (direct != null) {
+        return _createGroupFromDirectConversation(
+          conversation: direct,
+          newMember: pickedAccount,
+          generation: generation,
+          genericGroupTitle: genericGroupTitle,
+        );
+      }
+      return _addWalletlessMember(conversationId, pickedAccount, generation);
+    }
     if (trimmed.isEmpty) return null;
 
     var memberWallet = trimmed;
+    String? resolvedAccountId;
     final usernameCandidate = trimmed.replaceFirst(RegExp(r'^@+'), '');
     debugPrint(
       'ChatProvider.addMember: called with identifier="$memberIdentifier"',
@@ -3353,6 +3526,7 @@ class ChatProvider extends ChangeNotifier {
       final user = await UserService.getUserByUsername(usernameCandidate);
       if (user != null && user.id.isNotEmpty) {
         memberWallet = user.id;
+        resolvedAccountId = user.userId;
       }
     } catch (e) {
       debugPrint('ChatProvider.addMember: username resolution failed: $e');
@@ -3365,7 +3539,18 @@ class ChatProvider extends ChangeNotifier {
       throw StateError('No account found for the new member');
     }
 
-    final conversation = _findConversationById(conversationId);
+    if (direct != null) {
+      final account = (resolvedAccountId ?? '').trim();
+      return _createGroupFromDirectConversation(
+        conversation: direct,
+        newMember: WalletUtils.isAccountUuid(account)
+            ? account
+            : WalletUtils.normalize(memberWallet),
+        generation: generation,
+        genericGroupTitle: genericGroupTitle,
+      );
+    }
+
     final existingMembers = await _collectConversationMemberWallets(
       conversationId,
       conversationHint: conversation,
@@ -3379,37 +3564,6 @@ class ChatProvider extends ChangeNotifier {
         'ChatProvider.addMember: $memberWallet is already a member of $conversationId',
       );
       return conversation;
-    }
-
-    final uniqueMembers = _mergeMemberSets(existingMembers, [memberWallet]);
-    final isGroupConversation = conversation?.isGroup == true;
-    final shouldCreateGroup = !isGroupConversation && uniqueMembers.length >= 3;
-
-    if (shouldCreateGroup) {
-      debugPrint(
-        'ChatProvider.addMember: promoting $conversationId to group (members=${uniqueMembers.length})',
-      );
-      final sanitizedMembers = uniqueMembers
-          .where((wallet) => !WalletUtils.equals(wallet, _currentWallet))
-          .toList();
-      final title = conversation?.title?.trim() ?? '';
-      final groupTitle =
-          title.isEmpty || WalletUtils.isAddressText(title, uniqueMembers)
-              ? genericGroupTitle
-              : title;
-      final newConversation = await createConversation(
-        groupTitle,
-        true,
-        sanitizedMembers,
-      );
-      if (generation != _sessionGeneration) return null;
-      if (newConversation != null) {
-        await _prefetchUsersForWallets(uniqueMembers);
-        return newConversation;
-      }
-      debugPrint(
-        'ChatProvider.addMember: failed to create group conversation; falling back to inline member add',
-      );
     }
 
     try {
@@ -3598,12 +3752,13 @@ class ChatProvider extends ChangeNotifier {
         _openConversationId != conversationId) {
       return;
     }
-    await _api.markConversationRead(conversationId);
+    final response = await _api.markConversationRead(conversationId);
     if (generation != _sessionGeneration ||
         openEpoch != _openConversationEpoch ||
         _openConversationId != conversationId) {
       return;
     }
+    if (response['success'] != true) return;
     _unreadCounts[conversationId] = 0;
     _safeNotifyListeners(force: true);
   }

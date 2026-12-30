@@ -108,6 +108,63 @@ class OnboardingStateService {
     return '$key:$scope';
   }
 
+  static Future<bool> _copyVerificationPair({
+    required SharedPreferences prefs,
+    required String sourceEmailKey,
+    required String sourceCreationKey,
+    required String targetEmailKey,
+    required String targetCreationKey,
+    required String expectedEmail,
+    bool Function()? isCurrent,
+  }) async {
+    await prefs.reload();
+    if (isCurrent?.call() == false) return false;
+    final email = (prefs.getString(sourceEmailKey) ?? '').trim();
+    final normalizedEmail = expectedEmail.trim().toLowerCase();
+    if (email.isEmpty || email.toLowerCase() != normalizedEmail) return false;
+    if (isCurrent?.call() == false) return false;
+    final targetEmail = prefs.get(targetEmailKey);
+    if (prefs.containsKey(targetEmailKey) &&
+        (targetEmail is! String ||
+            targetEmail.trim().toLowerCase() != normalizedEmail)) {
+      return false;
+    }
+
+    if (prefs.containsKey(sourceCreationKey)) {
+      final creation = prefs.get(sourceCreationKey);
+      if (creation is! bool) return false;
+      if (!prefs.containsKey(targetCreationKey) &&
+          !await prefs.setBool(targetCreationKey, creation)) {
+        await prefs.reload();
+        return false;
+      }
+      if (prefs.get(targetCreationKey) != creation) return false;
+    }
+    if (isCurrent?.call() == false) return false;
+    if (!prefs.containsKey(targetEmailKey) &&
+        !await prefs.setString(targetEmailKey, email)) {
+      await prefs.reload();
+      return false;
+    }
+    if ((prefs.getString(targetEmailKey) ?? '').trim().toLowerCase() !=
+        normalizedEmail) {
+      return false;
+    }
+    if (isCurrent?.call() == false) return false;
+
+    if (prefs.containsKey(sourceEmailKey) &&
+        !await prefs.remove(sourceEmailKey)) {
+      await prefs.reload();
+      return false;
+    }
+    if (prefs.containsKey(sourceCreationKey) &&
+        !await prefs.remove(sourceCreationKey)) {
+      await prefs.reload();
+      return false;
+    }
+    return true;
+  }
+
   static String _pendingEmailVerificationStorageKey({String? accountKey}) {
     final suppliedAccountKey = (accountKey ?? '').trim();
     final resolvedAccountKey = suppliedAccountKey.isNotEmpty
@@ -139,8 +196,33 @@ class OnboardingStateService {
       // A recorded account owner always wins over a later guest session.
       if (migrationOwner != null || wasHandled) return;
       final legacyEmail = (p.getString(verificationEmailDraftKey) ?? '').trim();
+      final legacyHasVerificationPair =
+          legacyEmail.isNotEmpty && p.containsKey(verificationEmailDraftKey);
+      if (legacyHasVerificationPair) {
+        final copied = await _copyVerificationPair(
+          prefs: p,
+          sourceEmailKey: verificationEmailDraftKey,
+          sourceCreationKey: pendingAccountCreationForVerificationKey,
+          targetEmailKey: AccountIdentity.scopedKey(
+            verificationEmailDraftKey,
+            accountKey: guestDraftScopeKey,
+          )!,
+          targetCreationKey: AccountIdentity.scopedKey(
+            pendingAccountCreationForVerificationKey,
+            accountKey: guestDraftScopeKey,
+          )!,
+          expectedEmail: legacyEmail,
+          isCurrent: isCurrent,
+        );
+        if (!copied) return;
+      }
       for (final legacyKey in legacyLocalDraftPreferenceKeys) {
         if (isCurrent?.call() == false) return;
+        if (legacyHasVerificationPair &&
+            (legacyKey == verificationEmailDraftKey ||
+                legacyKey == pendingAccountCreationForVerificationKey)) {
+          continue;
+        }
         if (!p.containsKey(legacyKey)) continue;
         final guestKey = AccountIdentity.scopedKey(
           legacyKey,
@@ -224,6 +306,27 @@ class OnboardingStateService {
       return;
     }
 
+    final legacyHasVerificationPair =
+        legacyEmail.isNotEmpty && p.containsKey(verificationEmailDraftKey);
+    if (legacyHasVerificationPair) {
+      final copied = await _copyVerificationPair(
+        prefs: p,
+        sourceEmailKey: verificationEmailDraftKey,
+        sourceCreationKey: pendingAccountCreationForVerificationKey,
+        targetEmailKey: AccountIdentity.scopedKey(
+          verificationEmailDraftKey,
+          accountKey: accountKey,
+        )!,
+        targetCreationKey: AccountIdentity.scopedKey(
+          pendingAccountCreationForVerificationKey,
+          accountKey: accountKey,
+        )!,
+        expectedEmail: legacyEmail,
+        isCurrent: isCurrent,
+      );
+      if (!copied) return;
+    }
+
     if (migrationOwner == null) {
       await p.setString(legacyDraftMigrationOwnerKey, accountKey);
       if (p.getString(legacyDraftMigrationOwnerKey) != accountKey) return;
@@ -232,12 +335,19 @@ class OnboardingStateService {
     final keysToMove = introductionWasUnfinished
         ? legacyLocalDraftPreferenceKeys
         : <String>[
-            verificationEmailDraftKey,
+            if (!legacyHasVerificationPair)
+              pendingAccountCreationForVerificationKey,
+            if (!legacyHasVerificationPair) verificationEmailDraftKey,
             pendingEmailVerificationKey,
             verificationSignupMethodKey,
           ];
     for (final legacyKey in keysToMove) {
       if (isCurrent?.call() == false) return;
+      if (legacyHasVerificationPair &&
+          (legacyKey == verificationEmailDraftKey ||
+              legacyKey == pendingAccountCreationForVerificationKey)) {
+        continue;
+      }
       if (!p.containsKey(legacyKey)) continue;
       final scopedKey = AccountIdentity.scopedKey(
         legacyKey,
@@ -324,7 +434,13 @@ class OnboardingStateService {
       accountKey: scopedOwner,
     )!;
     final scopedEmail = (prefs.getString(scopedEmailKey) ?? '').trim();
-    if (scopedEmail.isNotEmpty) {
+    final scopedCreationKey = AccountIdentity.scopedKey(
+      pendingAccountCreationForVerificationKey,
+      accountKey: scopedOwner,
+    )!;
+    final scopedSignInOnly = prefs.containsKey(scopedCreationKey) &&
+        prefs.getBool(scopedCreationKey) == false;
+    if (scopedEmail.isNotEmpty && !scopedSignInOnly) {
       if (normalizedAccountKey.isNotEmpty &&
           normalizedSessionEmail.isNotEmpty &&
           scopedEmail.toLowerCase() != normalizedSessionEmail) {
@@ -350,7 +466,14 @@ class OnboardingStateService {
               )!) ??
               '')
           .trim();
-      if (guestEmail.isNotEmpty &&
+      final guestCreationKey = AccountIdentity.scopedKey(
+        pendingAccountCreationForVerificationKey,
+        accountKey: guestDraftScopeKey,
+      )!;
+      final guestSignInOnly = prefs.containsKey(guestCreationKey) &&
+          prefs.getBool(guestCreationKey) == false;
+      if (!guestSignInOnly &&
+          guestEmail.isNotEmpty &&
           normalizedSessionEmail.isNotEmpty &&
           guestEmail.toLowerCase() == normalizedSessionEmail) {
         return guestEmail;
@@ -360,6 +483,13 @@ class OnboardingStateService {
     final legacyEmail =
         (prefs.getString(verificationEmailDraftKey) ?? '').trim();
     if (legacyEmail.isEmpty) return null;
+    final legacyCreationKey = prefs.containsKey(
+      pendingAccountCreationForVerificationKey,
+    );
+    if (legacyCreationKey &&
+        prefs.getBool(pendingAccountCreationForVerificationKey) == false) {
+      return null;
+    }
     if (normalizedAccountKey.isEmpty) {
       if (prefs.getString(legacyDraftMigrationOwnerKey) == null &&
           prefs.getBool(legacyDraftMigrationHandledKey) != true) {
@@ -396,16 +526,33 @@ class OnboardingStateService {
       verificationEmailDraftKey,
       accountKey: guestDraftScopeKey,
     )!;
-    final guestEmail = (prefs.getString(guestEmailKey) ?? '').trim();
-    if (guestEmail.isEmpty ||
-        guestEmail.toLowerCase() != normalizedSessionEmail) {
-      return false;
-    }
-    for (final baseKey in <String>[
+    final guestCreationKey = AccountIdentity.scopedKey(
+      pendingAccountCreationForVerificationKey,
+      accountKey: guestDraftScopeKey,
+    )!;
+    final accountEmailKey = AccountIdentity.scopedKey(
       verificationEmailDraftKey,
+      accountKey: normalizedAccountKey,
+    )!;
+    final accountCreationKey = AccountIdentity.scopedKey(
+      pendingAccountCreationForVerificationKey,
+      accountKey: normalizedAccountKey,
+    )!;
+    final copied = await _copyVerificationPair(
+      prefs: prefs,
+      sourceEmailKey: guestEmailKey,
+      sourceCreationKey: guestCreationKey,
+      targetEmailKey: accountEmailKey,
+      targetCreationKey: accountCreationKey,
+      expectedEmail: normalizedSessionEmail,
+      isCurrent: isCurrent,
+    );
+    if (!copied) return false;
+
+    if (isCurrent?.call() == false) return false;
+    for (final baseKey in <String>[
       pendingEmailVerificationKey,
       verificationSignupMethodKey,
-      pendingAccountCreationForVerificationKey,
     ]) {
       if (isCurrent?.call() == false) return false;
       final guestKey = AccountIdentity.scopedKey(
@@ -418,10 +565,12 @@ class OnboardingStateService {
       )!;
       if (prefs.containsKey(guestKey) && !prefs.containsKey(accountScopedKey)) {
         final value = prefs.get(guestKey);
-        if (value is String) {
-          await prefs.setString(accountScopedKey, value);
-        } else if (value is bool) {
-          await prefs.setBool(accountScopedKey, value);
+        if (value is String &&
+            !await prefs.setString(accountScopedKey, value)) {
+          return false;
+        }
+        if (value is bool && !await prefs.setBool(accountScopedKey, value)) {
+          return false;
         }
       }
       if (isCurrent?.call() == false) return false;
@@ -485,6 +634,59 @@ class OnboardingStateService {
         await prefs.remove(key);
       }
     }
+  }
+
+  /// Keeps only the address of a registration made on a page without a form of
+  /// its own, so that this device knows the mailed link as its own.
+  static Future<void> rememberRegistrationAddress(String email) async {
+    final prefs = await SharedPreferences.getInstance();
+    await forgetRegistrationAddress(email);
+    await pruneRegistrationDrafts(prefs);
+    // A form kept for the same address already says it.
+    if (_registrationsOf(prefs, email).isNotEmpty) return;
+    await saveRegistrationDraft(prefs, registrationKey(), <String, Object?>{
+      verificationEmailDraftKey: email.trim().toLowerCase(),
+    });
+  }
+
+  /// Once somebody is signed in with [email], its remembered address has done
+  /// its work. A kept form stays for the introduction that adopts it.
+  static Future<void> forgetRegistrationAddress(String? email) async {
+    final prefs = await SharedPreferences.getInstance();
+    final address = (email ?? '').trim().toLowerCase();
+    final addressOnly = jsonEncode({verificationEmailDraftKey: address});
+    for (final key in _registrationsOf(prefs, address)) {
+      if (prefs.getStringList(key)?.last == addressOnly) {
+        await prefs.remove(key);
+      }
+    }
+  }
+
+  /// Removing an address-only draft is cleanup after a confirmed sign-in. A
+  /// storage failure cannot undo that server confirmation or session commit.
+  static Future<void> forgetRegistrationAddressBestEffort(
+    String? email, {
+    Future<void> Function(String?)? forget,
+  }) async {
+    try {
+      if (forget == null) {
+        await forgetRegistrationAddress(email);
+      } else {
+        await forget(email);
+      }
+    } catch (_) {
+      // The next registration attempt can replace an address-only draft.
+    }
+  }
+
+  static List<String> _registrationsOf(SharedPreferences prefs, String email) {
+    final address = email.trim().toLowerCase();
+    return prefs
+        .getKeys()
+        .where((key) =>
+            key.startsWith(_registrationPrefix) &&
+            prefs.getStringList(key)?.firstOrNull == address)
+        .toList();
   }
 
   static String? _registrationForEmail(
@@ -693,13 +895,21 @@ class OnboardingStateService {
   /// Reset onboarding-related flags so the app starts from a clean first-launch state.
   ///
   /// Does not touch wallet credentials.
-  static Future<void> reset({SharedPreferences? prefs}) async {
+  static Future<void> reset({
+    SharedPreferences? prefs,
+    bool Function()? isCurrent,
+  }) async {
     final p = prefs ?? await SharedPreferences.getInstance();
-
+    bool current() => isCurrent?.call() ?? true;
+    if (!current()) return;
     await p.setBool(PreferenceKeys.hasCompletedOnboarding, false);
+    if (!current()) return;
     await p.setBool(PreferenceKeys.hasSeenWelcome, false);
+    if (!current()) return;
     await p.setBool(PreferenceKeys.isFirstLaunch, true);
+    if (!current()) return;
     await _clearPendingAuthOnboardingKeys(p);
+    if (!current()) return;
     await clearCapabilityScope(prefs: p);
   }
 

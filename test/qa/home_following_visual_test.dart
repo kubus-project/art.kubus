@@ -274,8 +274,7 @@ Widget _home(BuildContext context, _Scene scene, _Stories stories) {
                       stats: PhoneHomeSummary(
                           wallet: null, activity: activity, metrics: numbers),
                       feed: HomeFeed(stories, _noop, _noop)),
-                  falls: true,
-                  centered: true)
+                  falls: true)
             ),
           ]));
 }

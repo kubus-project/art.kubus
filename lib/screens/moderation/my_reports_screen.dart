@@ -17,6 +17,7 @@ import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/states/kubus_product_states.dart';
 import '../../widgets/support/support_parts.dart';
 import '../../widgets/common/kubus_account_watch.dart';
+import '../../widgets/common/kubus_kind_square.dart';
 
 String _statusLabel(AppLocalizations l10n, String status) {
   switch (status) {
@@ -309,7 +310,9 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            margin: const EdgeInsets.only(top: 6),
+            margin: EdgeInsets.only(
+                top: KubusKindSquare.topBeside(
+                    context, KubusFamilyType.of(context).body)),
             width: 13,
             height: 13,
             decoration: BoxDecoration(

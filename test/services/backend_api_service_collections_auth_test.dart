@@ -64,6 +64,7 @@ void main() {
   });
 
   group('collection detail', _collectionDetailReads);
+  _collectionMembershipAccountSwitches();
 
   test('getCollections for another wallet does not auto-issue auth', () async {
     final requests = <http.Request>[];
@@ -189,12 +190,15 @@ void main() {
       );
     }));
 
-    final result = await api.getCollections(
-      walletAddress: 'WalletOther11111111111111111111111111111',
-      limit: 6,
+    // A failed read is a failure, never an account without collections.
+    await expectLater(
+      api.getCollections(
+        walletAddress: 'WalletOther11111111111111111111111111111',
+        limit: 6,
+      ),
+      throwsA(isA<Exception>()
+          .having((error) => '$error', 'message', contains('500'))),
     );
-
-    expect(result, isEmpty);
     expect(fallbackService.mode, AppRuntimeMode.live);
     expect(fallbackService.consecutiveBackendFailures, 0);
     expect(requests, isNotEmpty);
@@ -204,6 +208,14 @@ void main() {
       isTrue,
       reason: 'Generic 500 responses are not outage signals.',
     );
+  });
+
+  test('an account without a wallet: an unread list is a failure, not "none"',
+      () async {
+    final api = BackendApiService();
+    api.setHttpClient(MockClient((_) async => http.Response('down', 503)));
+    await expectLater(api.getCollections(limit: 6),
+        throwsA(isA<BackendApiRequestException>()));
   });
 
   test('queueable mutation failures do not increment primary outage counters',
@@ -478,4 +490,357 @@ class _Late implements BackendApiService {
       String? notes}) async {}
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _MembershipApi implements BackendApiService {
+  Completer<Map<String, dynamic>>? collectionAnswer;
+  Completer<void>? createGate;
+  Completer<void> createStarted = Completer<void>();
+  Map<String, dynamic> createAnswer = <String, dynamic>{
+    'id': 'created-under-a',
+  };
+  Completer<List<Map<String, dynamic>>>? collectionListAnswer;
+  Completer<void> collectionListStarted = Completer<void>();
+  int collectionListCalls = 0;
+  List<Map<String, dynamic>> collectionList = <Map<String, dynamic>>[];
+  Completer<void>? addGate;
+  Completer<void>? deleteGate;
+  final collectionReadStarted = Completer<void>();
+  final addStarted = Completer<void>();
+  final deleteStarted = Completer<void>();
+  int addCalls = 0;
+  int removeCalls = 0;
+
+  @override
+  Future<void> addArtworkToCollection({
+    required String collectionId,
+    required String artworkId,
+    String? notes,
+  }) async {
+    addCalls += 1;
+    if (!addStarted.isCompleted) addStarted.complete();
+    await addGate?.future;
+  }
+
+  @override
+  Future<Map<String, dynamic>> createCollection({
+    required String name,
+    String? description,
+    bool isPublic = true,
+    String? thumbnailUrl,
+  }) async {
+    if (!createStarted.isCompleted) createStarted.complete();
+    final gate = createGate;
+    if (gate != null) await gate.future;
+    return createAnswer;
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> getCollections({
+    String? walletAddress,
+    int page = 1,
+    int limit = 20,
+    String? legacyWalletAddress,
+  }) async {
+    collectionListCalls += 1;
+    if (!collectionListStarted.isCompleted) collectionListStarted.complete();
+    final answer = collectionListAnswer;
+    if (answer != null) return await answer.future;
+    return collectionList;
+  }
+
+  @override
+  Future<void> deleteCollection(String collectionId) async {
+    if (!deleteStarted.isCompleted) deleteStarted.complete();
+    await deleteGate?.future;
+  }
+
+  @override
+  Future<Map<String, dynamic>> getCollection(String collectionId) {
+    if (!collectionReadStarted.isCompleted) collectionReadStarted.complete();
+    return collectionAnswer!.future;
+  }
+
+  @override
+  Future<void> removeArtworkFromCollection({
+    required String collectionId,
+    required String artworkId,
+  }) async {
+    removeCalls += 1;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void _collectionMembershipAccountSwitches() {
+  for (final remove in <bool>[false, true]) {
+    test(
+        '${remove ? 'remove' : 'add'} reload failure after a switch leaves B untouched',
+        () async {
+      final api = _MembershipApi()
+        ..collectionAnswer = Completer<Map<String, dynamic>>();
+      final provider = CollectionsProvider(api: api);
+      addTearDown(provider.dispose);
+      final snapshots = <({List<String> ids, bool loading, String? error})>[];
+      provider.addListener(() => snapshots.add((
+            ids: provider.collections.map((item) => item.id).toList(),
+            loading: provider.isLoading('collection-a'),
+            error: provider.errorFor('collection-a'),
+          )));
+
+      final pending = remove
+          ? provider.removeArtwork(
+              collectionId: 'collection-a', artworkId: 'work-a')
+          : provider.addArtwork(
+              collectionId: 'collection-a', artworkId: 'work-a');
+      await api.collectionReadStarted.future;
+      provider.clearAccountScopedState();
+      final bSnapshotCount = snapshots.length;
+      api.collectionAnswer!.completeError(StateError('A reload failed'));
+
+      expect(await pending, isNull);
+      expect(provider.collections, isEmpty);
+      expect(provider.getCollectionById('collection-a'), isNull);
+      expect(provider.isLoading('collection-a'), isFalse);
+      expect(provider.errorFor('collection-a'), isNull);
+      expect(snapshots.skip(bSnapshotCount), isEmpty);
+    });
+  }
+
+  test('multi-add stops before a second membership write after a switch',
+      () async {
+    final api = _MembershipApi()..addGate = Completer<void>();
+    final provider = CollectionsProvider(api: api);
+    addTearDown(provider.dispose);
+
+    final pending = provider.addArtworks(
+      collectionId: 'collection-a',
+      artworkIds: const <String>['work-one', 'work-two'],
+    );
+    await api.addStarted.future;
+    provider.clearAccountScopedState();
+    api.addGate!.complete();
+
+    expect(await pending, isNull);
+    expect(api.addCalls, 1);
+    expect(provider.collections, isEmpty);
+    expect(provider.isLoading('collection-a'), isFalse);
+    expect(provider.errorFor('collection-a'), isNull);
+  });
+
+  test('a cancelled collection lookup after creation is not success', () async {
+    final api = _MembershipApi()
+      ..collectionAnswer = Completer<Map<String, dynamic>>();
+    final provider = CollectionsProvider(api: api);
+    addTearDown(provider.dispose);
+
+    final pending = provider.createCollection(name: 'A collection');
+    await api.collectionReadStarted.future;
+    provider.clearAccountScopedState();
+    api.collectionAnswer!.complete(<String, dynamic>{
+      'id': 'created-under-a',
+      'name': 'A collection',
+    });
+
+    final result = await pending;
+    expect(result.success, isFalse);
+    expect(result.collectionId, isNull);
+    expect(result.record, isNull);
+    expect(provider.getCollectionById('created-under-a'), isNull);
+  });
+
+  test('a failed collection lookup after a switch is cancelled', () async {
+    final api = _MembershipApi()
+      ..collectionAnswer = Completer<Map<String, dynamic>>();
+    final provider = CollectionsProvider(api: api);
+    addTearDown(provider.dispose);
+
+    final pending = provider.createCollection(name: 'A collection');
+    await api.collectionReadStarted.future;
+    provider.clearAccountScopedState();
+    api.collectionAnswer!.completeError(StateError('A lookup failed'));
+
+    final result = await pending;
+    expect(result.success, isFalse);
+    expect(result.collectionId, isNull);
+    expect(result.refreshRequired, isFalse);
+    expect(provider.getCollectionById('created-under-a'), isNull);
+    expect(provider.listError, isNull);
+  });
+
+  test('a same-account collection lookup failure keeps the created ID',
+      () async {
+    final api = _MembershipApi()
+      ..collectionAnswer = Completer<Map<String, dynamic>>();
+    final provider = CollectionsProvider(api: api);
+    addTearDown(provider.dispose);
+
+    final pending = provider.createCollection(name: 'A collection');
+    await api.collectionReadStarted.future;
+    api.collectionAnswer!.completeError(StateError('lookup unavailable'));
+
+    final result = await pending;
+    expect(result.success, isTrue);
+    expect(result.collectionId, 'created-under-a');
+    expect(result.refreshRequired, isTrue);
+  });
+
+  for (final failPost in <bool>[false, true]) {
+    test(
+        'a switch during collection POST ${failPost ? 'failure' : 'success'} is cancelled',
+        () async {
+      final api = _MembershipApi()..createGate = Completer<void>();
+      final provider = CollectionsProvider(api: api);
+      addTearDown(provider.dispose);
+
+      final pending = provider.createCollection(name: 'A collection');
+      await api.createStarted.future;
+      provider.clearAccountScopedState();
+      if (failPost) {
+        api.createGate!.completeError(StateError('A create failed'));
+      } else {
+        api.createGate!.complete();
+      }
+
+      final result = await pending;
+      expect(result.success, isFalse);
+      expect(result.collectionId, isNull);
+      expect(result.refreshRequired, isFalse);
+      expect(api.collectionReadStarted.isCompleted, isFalse);
+      expect(provider.listError, isNull);
+    });
+  }
+
+  test('a switch during an ID-less collection fallback is cancelled', () async {
+    final api = _MembershipApi()
+      ..createAnswer = <String, dynamic>{'name': 'A collection'}
+      ..collectionListAnswer = Completer<List<Map<String, dynamic>>>();
+    final provider = CollectionsProvider(api: api);
+    addTearDown(provider.dispose);
+
+    final pending = provider.createCollection(name: 'A collection');
+    await api.collectionListStarted.future;
+    provider.clearAccountScopedState();
+    provider.seedPublicPresentation(<String, dynamic>{
+      'id': 'collection-b',
+      'title': 'B collection',
+      'itemCount': 2,
+    });
+    api.collectionListAnswer!.complete(<Map<String, dynamic>>[
+      <String, dynamic>{
+        'id': 'created-under-a',
+        'name': 'A collection',
+        'walletAddress': 'wallet-a',
+        'is_public': false,
+      },
+    ]);
+
+    final result = await pending;
+    expect(result.success, isFalse);
+    expect(result.collectionId, isNull);
+    expect(result.refreshRequired, isFalse);
+    expect(api.collectionListCalls, 1);
+    expect(provider.getCollectionById('collection-b')?.name, 'B collection');
+    expect(provider.getCollectionById('created-under-a'), isNull);
+  });
+
+  for (final remove in <bool>[false, true]) {
+    test(
+        '${remove ? 'remove' : 'plural add'} reload failure after a switch keeps B private state',
+        () async {
+      Map<String, dynamic> record(String id, String name, String wallet) =>
+          <String, dynamic>{
+            'id': id,
+            'name': name,
+            'walletAddress': wallet,
+            'isPublic': false,
+            'artworkCount': 1,
+            'artworks': <dynamic>[],
+          };
+
+      final api = _MembershipApi()
+        ..collectionList = <Map<String, dynamic>>[
+          record('collection-a', 'A private collection', 'wallet-a'),
+        ];
+      final provider = CollectionsProvider(api: api);
+      addTearDown(provider.dispose);
+      await provider.loadCollections(
+        refresh: true,
+        walletAddress: 'account-a',
+      );
+      expect(provider.getCollectionById('collection-a')?.isPublic, isFalse);
+
+      api.collectionAnswer = Completer<Map<String, dynamic>>();
+      final pending = remove
+          ? provider.removeArtwork(
+              collectionId: 'collection-a', artworkId: 'work-a')
+          : provider.addArtworks(
+              collectionId: 'collection-a',
+              artworkIds: const <String>['work-a'],
+            );
+      await api.collectionReadStarted.future;
+      provider.clearAccountScopedState();
+      api.collectionList = <Map<String, dynamic>>[
+        record('collection-b', 'B private collection', 'wallet-b'),
+      ];
+      await provider.loadCollections(
+        refresh: true,
+        walletAddress: 'account-b',
+      );
+      final bNotifications = <List<String>>[];
+      provider.addListener(() => bNotifications.add(
+            provider.collections.map((item) => item.id).toList(),
+          ));
+      final notificationCount = bNotifications.length;
+
+      api.collectionAnswer!.completeError(StateError('A reload failed'));
+      expect(await pending, isNull);
+
+      expect(provider.collections.map((item) => item.id), <String>[
+        'collection-b',
+      ]);
+      expect(provider.getCollectionById('collection-a'), isNull);
+      expect(provider.getCollectionById('collection-b')?.walletAddress,
+          'wallet-b');
+      expect(provider.isLoading('collection-a'), isFalse);
+      expect(provider.errorFor('collection-a'), isNull);
+      expect(bNotifications.skip(notificationCount), isEmpty);
+    });
+  }
+
+  for (final fail in <bool>[false, true]) {
+    test(
+        'collection delete ${fail ? 'failure' : 'success'} after switch writes no B state',
+        () async {
+      final api = _MembershipApi()..deleteGate = Completer<void>();
+      final provider = CollectionsProvider(api: api);
+      addTearDown(provider.dispose);
+      provider.seedPublicPresentation(<String, dynamic>{
+        'id': 'same-id',
+        'title': 'A collection',
+        'itemCount': 1,
+      });
+
+      final pending = provider.deleteCollection('same-id');
+      await api.deleteStarted.future;
+      provider.clearAccountScopedState();
+      provider.seedPublicPresentation(<String, dynamic>{
+        'id': 'same-id',
+        'title': 'B collection',
+        'itemCount': 2,
+      });
+      if (fail) {
+        api.deleteGate!.completeError(StateError('delete failed'));
+        await expectLater(pending, throwsStateError);
+      } else {
+        api.deleteGate!.complete();
+        await pending;
+      }
+
+      expect(provider.getCollectionById('same-id')?.name, 'B collection');
+      expect(provider.isLoading('same-id'), isFalse);
+      expect(provider.errorFor('same-id'), isNull);
+    });
+  }
 }

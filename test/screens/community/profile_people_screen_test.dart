@@ -11,7 +11,9 @@ import 'package:art_kubus/screens/community/profile_screen_methods.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/models/pending_action_intent.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/profile/profile_people_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -273,6 +275,19 @@ void main() {
     expect(find.text('This did not load.'), findsNothing);
     expect(pages, <int>[1, 2, 2]);
   });
+
+  for (final width in const [1100.0, 1440.0, 2000.0]) {
+    // Above 1440 the page keeps its measure and stands in the middle.
+    final centred = width > 1440 ? (width - 1440) / 2 : 0.0;
+    testWidgets('the wide list starts on the page line at $width',
+        (tester) async {
+      await _pumpPeoplePage(tester,
+          size: Size(width, 900),
+          pageLoader: (page, {required force}) async => _rows(0, 1));
+      expect(tester.getTopLeft(find.byType(ProfilePeopleList)).dx,
+          closeTo(centred + KubusGrid.forWidth(width).readingX, .5));
+    });
+  }
 
   testWidgets("another person's list never speaks to its reader as the owner",
       (tester) async {

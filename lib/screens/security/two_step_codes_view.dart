@@ -79,8 +79,8 @@ class TwoStepCodesViewState extends State<TwoStepCodesView> {
             label: l.commonCancel,
             onPressed: () => Navigator.of(context).pop(false),
           ),
-          KubusFlatLink(
-            label: l.twoStepRecoveryCodesLeaveAction,
+          FilledButton(
+            child: Text(l.twoStepRecoveryCodesLeaveAction),
             onPressed: () => Navigator.of(context).pop(true),
           ),
         ],

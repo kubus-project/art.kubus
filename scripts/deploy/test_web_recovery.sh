@@ -192,6 +192,12 @@ run_release stage 71-1
 KUBUS_TEST_LEASE=5 run_release promote 71-1
 if run_release heartbeat 70-1 2>/dev/null; then echo 'stale heartbeat accepted'; exit 1; else test "$?" = 42; fi
 run_release recover 70-1
+pending_before="$(cat "$RELEASE_ROOT/promotion.pending")"
+live_before="$(cat "$LIVE_DIR/index.html")"
+manual_recovery_output="$(INCOMING_DIR="$RELEASE_ROOT/incoming-$SOURCE_SHA" sh "$script" recover 2>&1)"
+test "$manual_recovery_output" = 'No switch matched this manual attempt; a pending record remains.'
+test "$(cat "$RELEASE_ROOT/promotion.pending")" = "$pending_before"
+test "$(cat "$LIVE_DIR/index.html")" = "$live_before"
 test "$(cat "$LIVE_DIR/index.html")" = "$root/new"
 if [[ -v KUBUS_TEST_BUSYBOX ]]; then
   # Discard can race the sleeping watchdog after runner cancellation.
@@ -243,6 +249,10 @@ STUB
 run_release promote
 run_release finalize
 run_release recover
+test "$(cat "$LIVE_DIR/index.html")" = "$root/new"
+if KUBUS_TEST_STOP=manual_rollback_before_pending run_release rollback; then exit 1; else test "$?" = 97; fi
+recovery_output="$(INCOMING_DIR="$RELEASE_ROOT/incoming-$SOURCE_SHA" sh "$script" recover 2>&1)"
+test "$recovery_output" = "No interrupted switch found, nothing was moved. Live revision: $SOURCE_SHA"
 test "$(cat "$LIVE_DIR/index.html")" = "$root/new"
 run_release rollback
 assert_old

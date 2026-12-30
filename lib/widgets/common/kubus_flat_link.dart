@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import 'kubus_family_brand.dart';
 import 'kubus_icon.dart';
 import 'kubus_stock_icon.dart';
 
@@ -56,7 +57,7 @@ class KubusFlatLink extends StatelessWidget {
         decorationColor: color,
       ),
     );
-    final text = Text(label);
+    final text = KubusFamilyBrandText(label);
     return icon == null && glyph == null
         ? TextButton(onPressed: onPressed, style: style, child: text)
         : TextButton.icon(

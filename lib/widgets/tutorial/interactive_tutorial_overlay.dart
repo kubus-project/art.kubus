@@ -107,7 +107,28 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback(_followTarget);
   }
+
+  /// The page under the tour may still be arriving when a step is measured:
+  /// after every frame drawn anyway the ring goes where its target stands.
+  void _followTarget(Duration _) {
+    if (!mounted) return;
+    final steps = widget.steps;
+    final index = widget.currentIndex;
+    final drawn = _lastValidTargetRectGlobal;
+    if (drawn != null && index >= 0 && index < steps.length) {
+      final now = _targetRectGlobal(steps[index], quiet: true);
+      if (now != null && !_sameRect(now, drawn)) setState(() {});
+    }
+    WidgetsBinding.instance.addPostFrameCallback(_followTarget);
+  }
+
+  bool _sameRect(Rect a, Rect b) =>
+      (a.left - b.left).abs() < .5 &&
+      (a.top - b.top).abs() < .5 &&
+      (a.right - b.right).abs() < .5 &&
+      (a.bottom - b.bottom).abs() < .5;
 
   @override
   void didUpdateWidget(covariant InteractiveTutorialOverlay oldWidget) {
@@ -181,7 +202,7 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
     return true;
   }
 
-  Rect? _targetRectGlobal(TutorialStepDefinition step) {
+  Rect? _targetRectGlobal(TutorialStepDefinition step, {bool quiet = false}) {
     final key = step.targetKey;
     if (key == null) {
       _debugLog('targetRect: no targetKey step="${step.title}"');
@@ -236,7 +257,9 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
         _debugLog('targetRect: unusable rect=$rect step="${step.title}"');
         return null;
       }
-      _debugLog('targetRect: valid global=$rect step="${step.title}"');
+      if (!quiet) {
+        _debugLog('targetRect: valid global=$rect step="${step.title}"');
+      }
       return rect;
     } catch (error) {
       // Web can briefly surface detached/invalid transforms during layout.
@@ -509,7 +532,17 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
                       // The card ends on the line where the page content ends, so it
                       // covers the Nearby control whole instead of leaving a sliver.
                       bottomInset: math.max(islandBottomClearance, 14.0),
+                      // On a tablet that control is wider than the card, so the
+                      // card stands clear above it.
+                      footLift: size.width >= 600 &&
+                              size.width < KubusIslandMetrics.uprightFrom
+                          ? KubusSpace.s55 + KubusSpace.s21
+                          : 0,
                       leftInset: islandLeftClearance,
+                      // The discovery path at the wide map's right edge.
+                      rightInset: size.width < KubusIslandMetrics.uprightFrom
+                          ? 0
+                          : 40 + 324 + KubusSpace.s13,
                       offsetDepth: KubusOffsetBlock.depthOf(context),
                       alignRightEdge: step.tooltipAlignToTargetRightEdge,
                     ),
@@ -686,7 +719,9 @@ class _TutorialCardLayout extends SingleChildLayoutDelegate {
     required this.targetRect,
     required this.topInset,
     required this.bottomInset,
+    required this.footLift,
     required this.leftInset,
+    required this.rightInset,
     required this.offsetDepth,
     required this.alignRightEdge,
   });
@@ -696,7 +731,13 @@ class _TutorialCardLayout extends SingleChildLayoutDelegate {
   final Rect? targetRect;
   final double topInset;
   final double bottomInset;
+
+  /// How far a card at the foot of the page stands above its end.
+  final double footLift;
   final double leftInset;
+
+  /// What a card at the foot of the page leaves free at the right.
+  final double rightInset;
   final double offsetDepth;
   final bool alignRightEdge;
 
@@ -720,7 +761,10 @@ class _TutorialCardLayout extends SingleChildLayoutDelegate {
     final below = _below(constraints.maxHeight);
     final hasClearSide = math.max(above, below) > 0;
     final height = targetRect == null || !hasClearSide
-        ? constraints.maxHeight - topInset - bottomInset
+        ? constraints.maxHeight -
+            topInset -
+            bottomInset -
+            (targetRect == null ? 0 : footLift)
         : math.max(above, below);
     return BoxConstraints(
       minWidth: width,
@@ -742,18 +786,33 @@ class _TutorialCardLayout extends SingleChildLayoutDelegate {
     final maxX = math
         .max(minX, size.width - childSize.width - _edge - offsetDepth)
         .toDouble();
-    final x = preferredX.clamp(minX, maxX).toDouble();
-
     final above = _above();
     final below = _below(size.height);
     final hasClearSide = math.max(above, below) > 0;
+    final x = preferredX
+        .clamp(
+          minX,
+          target == null || hasClearSide
+              ? maxX
+              : math.max(minX, maxX + _edge - math.max(_edge, rightInset)),
+        )
+        .toDouble();
     final placeBelow = target != null && below >= above;
     // A target that fills the page, as the map does, leaves no side free. Its
-    // card stands at the foot, clear of the search at the head.
+    // card stands at the foot, clear of the search at the head. On a low phone
+    // it would lie on the middle of the map, where the markers it speaks of
+    // stand, so it goes to the head there.
+    final foot = size.height - bottomInset - footLift - childSize.height;
+    final middle = size.height / 2;
+    final low = size.height < 700 &&
+        foot < middle + KubusSpace.s21 &&
+        topInset + childSize.height + offsetDepth + KubusSpace.s21 <= middle;
     final preferredY = target == null
         ? topInset
         : !hasClearSide
-            ? size.height
+            ? low
+                ? topInset
+                : foot
             : placeBelow
                 ? target.bottom + _gap
                 : target.top - _gap - childSize.height;
@@ -772,7 +831,9 @@ class _TutorialCardLayout extends SingleChildLayoutDelegate {
       oldDelegate.targetRect != targetRect ||
       oldDelegate.topInset != topInset ||
       oldDelegate.bottomInset != bottomInset ||
+      oldDelegate.footLift != footLift ||
       oldDelegate.leftInset != leftInset ||
+      oldDelegate.rightInset != rightInset ||
       oldDelegate.offsetDepth != offsetDepth ||
       oldDelegate.alignRightEdge != alignRightEdge;
 }

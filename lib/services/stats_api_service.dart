@@ -147,6 +147,23 @@ class StatsApiService {
     }
   }
 
+  /// Owner-only view of the same public metric definitions. It bypasses the
+  /// process-wide cache because that cache key has no viewer identity.
+  Future<StatsSnapshot> fetchOwnerSnapshot({
+    required String entityType,
+    required String entityId,
+    List<String> metrics = const [],
+    String? groupBy,
+  }) async {
+    final data = await _api.getOwnerStatsSnapshot(
+      entityType: entityType,
+      entityId: entityId,
+      metrics: metrics,
+      groupBy: groupBy,
+    );
+    return StatsSnapshot.fromJson(data);
+  }
+
   Future<StatsSeries> fetchSeries({
     required String entityType,
     required String entityId,

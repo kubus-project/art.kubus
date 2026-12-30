@@ -6,13 +6,13 @@ import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/providers/exhibitions_provider.dart';
-import 'package:art_kubus/screens/collab/invites_inbox_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
 import 'package:art_kubus/utils/creator_shell_navigation.dart';
 import 'package:art_kubus/widgets/detail/poap_detail_card.dart';
 import 'package:art_kubus/widgets/detail/detail_shell_components.dart';
+import 'package:art_kubus/widgets/share/share_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -283,22 +283,25 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('Invites open in the shell from both pages and return there',
+  testWidgets('Invite sends the event or the exhibition to somebody',
       (tester) async {
     await openFirst(tester);
     await press(
         tester, find.byKey(const ValueKey<String>('event-invite-action')));
-    expect(find.byType(InvitesInboxScreen), findsOneWidget);
-    expect(stackOf(tester), hasLength(2));
-    await press(tester, find.byKey(const Key('page_back')));
+    expect(tester.widget<ShareSheet>(find.byType(ShareSheet)).target.shareId,
+        _first.id);
+    expect(find.text('Send in message'), findsOneWidget);
+    Navigator.of(tester.element(find.byType(ShareSheet))).pop();
+    await settle(tester);
     expectHosted(tester, EventDetailScreen, _first.title, 1);
 
     await press(tester, find.text(_exhibition.title));
     await press(
         tester, find.byKey(const ValueKey<String>('exhibition-invite-action')));
-    expect(find.byType(InvitesInboxScreen), findsOneWidget);
-    expect(stackOf(tester), hasLength(3));
-    await press(tester, find.byKey(const Key('page_back')));
+    expect(tester.widget<ShareSheet>(find.byType(ShareSheet)).target.shareId,
+        _exhibition.id);
+    Navigator.of(tester.element(find.byType(ShareSheet))).pop();
+    await settle(tester);
     expectHosted(tester, ExhibitionDetailScreen, _exhibition.title, 2);
     await finish(tester);
   });

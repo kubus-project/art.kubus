@@ -286,6 +286,28 @@ void main() {
       expect(find.byType(KubusIslandPanel), findsOneWidget);
     });
 
+    testWidgets('every place without a cell of its own lights Profile',
+        (tester) async {
+      for (final place in KubusPlace.values) {
+        await pumpWithIsland(tester, phone(current: place));
+        final lit = [
+          for (final cellPlace in KubusPlace.main)
+            if (tester
+                    .getSemantics(cell(cellPlace))
+                    .flagsCollection
+                    .isSelected ==
+                ui.Tristate.isTrue)
+              cellPlace,
+        ];
+        expect(
+            lit,
+            [
+              if (KubusPlace.main.contains(place)) place else KubusPlace.profile
+            ],
+            reason: place.name);
+      }
+    });
+
     testWidgets('the open panel only pairs names that fit on one line',
         (tester) async {
       for (final width in [320.0, 390.0]) {
@@ -1811,7 +1833,7 @@ void main() {
                 'Skupnost',
                 'Domov',
                 'Profil',
-                'Umetniški studio',
+                'Atelje',
                 'Institucijsko središče',
                 'Node',
                 'Shranjeno',

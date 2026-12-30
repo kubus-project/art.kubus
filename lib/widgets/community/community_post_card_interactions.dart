@@ -20,6 +20,7 @@ class _InteractionButton extends StatefulWidget {
     required this.icon,
     required this.semanticLabel,
     required this.accentColor,
+    this.tooltipLabel,
     this.onTap,
     this.isActive = false,
     this.toggled,
@@ -34,6 +35,7 @@ class _InteractionButton extends StatefulWidget {
 
   final IconData icon;
   final String semanticLabel;
+  final String? tooltipLabel;
   final Color accentColor;
   final VoidCallback? onTap;
   final bool isActive;
@@ -168,7 +170,7 @@ class _InteractionButtonState extends State<_InteractionButton> {
       onFocus: onTap == null ? null : _focusNode.requestFocus,
       child: ExcludeSemantics(
         child: Tooltip(
-          message: semanticLabel,
+          message: widget.tooltipLabel ?? semanticLabel,
           child: KubusFocusRing(
             borderRadius: radius,
             enabled: onTap != null,

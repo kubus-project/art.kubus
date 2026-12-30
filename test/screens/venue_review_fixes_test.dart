@@ -6,7 +6,7 @@ import 'package:art_kubus/screens/community/profile_edit_screen.dart' as mobile;
 import 'package:art_kubus/screens/desktop/community/desktop_profile_edit_screen.dart'
     as desktop;
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
-import 'package:art_kubus/services/account_cache_store.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/artwork_wall.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
@@ -284,14 +284,14 @@ void main() {
     testWidgets('$name: after an account switch Save closes and writes nothing',
         (tester) async {
       final provider = _Provider();
+      AccountIdentity.setAccountKey('account-a');
+      addTearDown(AccountIdentity.resetForTesting);
       await _surface(tester,
           child: _Opener(page), provider: provider, size: size);
       await _open(tester);
       await tester.enterText(find.byKey(_bio), 'A writes this');
       await tester.pump(const Duration(seconds: 1));
-      final owner = AccountCacheStore.owner;
-      AccountCacheStore.bindAccount('account-b');
-      addTearDown(() => AccountCacheStore.bindAccount(owner));
+      AccountIdentity.setAccountKey('account-b');
       await _tap(tester, find.byKey(_bottomSave));
       expect(provider.saves, 0);
       expect(find.text(_question), findsNothing);
@@ -493,7 +493,7 @@ void main() {
     expect(sl.profileEditSocialHandleHint, 'ime');
     expect(sl.settingsShowCollectionTitle, 'Pokaži digitalne izdaje');
     expect(sl.settingsShowCollectionSubtitle,
-        'Tvoje digitalne izdaje so vidne na profilu');
+        'Vidijo jih obiskovalci tvojega profila');
     expect(sl.profileEditPrivacyVisibilitySubtitle,
         'Določi, kdo vidi tvojo vsebino');
     expect(en.profileEditPrivacyVisibilitySubtitle,

@@ -128,6 +128,21 @@ test('the iOS build record must match the tagged source and signing state', () =
   }
 });
 
+test('development-signed iOS packages are not distributable through a GitHub Release', () => {
+  const forbidden = ['development', 'debugging'].map((exportMethod) => makeRelease('signed', {
+    iosRecord: { tag: TAG, source_sha: SHA, version: VERSION, team_id: 'ABCDE12345', export_method: exportMethod },
+  }));
+  const allowed = ['app-store', 'ad-hoc'].map((exportMethod) => makeRelease('signed', {
+    iosRecord: { tag: TAG, source_sha: SHA, version: VERSION, team_id: 'ABCDE12345', export_method: exportMethod },
+  }));
+  try {
+    for (const dir of forbidden) assert.throws(() => build(dir, 'signed'), /development-signed iOS build is not published/);
+    for (const dir of allowed) assert.equal(build(dir, 'signed').platforms.ios.distributable, true);
+  } finally {
+    for (const dir of [...forbidden, ...allowed]) rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('verification accepts a sealed release and rejects tampering or drift', () => {
   const dir = makeRelease('unsigned');
   try {

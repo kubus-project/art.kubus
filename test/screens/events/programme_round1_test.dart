@@ -220,6 +220,7 @@ Future<AppLocalizations> _pump(
   UserProfile? profile,
   Locale locale = const Locale('en'),
   VoidCallback? before,
+  double letters = 1,
 }) async {
   tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
   addTearDown(tester.platformDispatcher.clearAlwaysUse24HourTestValue);
@@ -237,7 +238,11 @@ Future<AppLocalizations> _pump(
         ChangeNotifierProvider<ExhibitionsProvider>.value(value: exhibitions),
     ],
     child: MediaQuery(
-      data: MediaQueryData(size: size, alwaysUse24HourFormat: true),
+      data: MediaQueryData(
+        size: size,
+        alwaysUse24HourFormat: true,
+        textScaler: TextScaler.linear(letters),
+      ),
       child: page,
     ),
   );
@@ -265,7 +270,8 @@ Future<AppLocalizations> _pumpExhibition(WidgetTester tester, Exhibition record,
         {_Exhibitions? exhibitions,
         Size size = const Size(390, 2400),
         UserProfile? profile,
-        VoidCallback? before}) =>
+        VoidCallback? before,
+        double letters = 1}) =>
     _pump(
       tester,
       ExhibitionDetailScreen(
@@ -274,6 +280,7 @@ Future<AppLocalizations> _pumpExhibition(WidgetTester tester, Exhibition record,
       size: size,
       profile: profile,
       before: before,
+      letters: letters,
     );
 
 Finder _key(String value) => find.byKey(ValueKey<String>(value));
@@ -301,7 +308,7 @@ void main() {
         }));
     expect(_key('public-event-day-number'), findsOneWidget);
     expect(find.text('19:00\u201301:00'), findsOneWidget);
-    expect(find.text('ends Mar 11, 2027'), findsOneWidget);
+    expect(find.text('ends 11 Mar 2027'), findsOneWidget);
     expect(_key('programme-schedule-end'), findsNothing);
     expect(find.textContaining(_zone), findsOneWidget);
   });
@@ -312,14 +319,14 @@ void main() {
       '2027-03-10T10:00:00+01:00',
       '2027-03-12T18:00:00+01:00',
       '10:00',
-      'ends Mar 12, 2027, 18:00'
+      'ends 12 Mar 2027, 18:00'
     ),
     (
       'overnight for 14 hours',
       '2027-03-10T19:00:00+01:00',
       '2027-03-11T09:00:00+01:00',
       '19:00',
-      'ends Mar 11, 2027, 09:00'
+      'ends 11 Mar 2027, 09:00'
     ),
   ]) {
     testWidgets('1b an event $name shows two endpoints', (tester) async {
@@ -354,7 +361,7 @@ void main() {
     expect(_key('public-event-day-number'), findsOneWidget);
     expect(_key('programme-schedule-start'), findsNothing);
     expect(_key('programme-schedule-end'), findsNothing);
-    expect(find.text('ends Mar 12, 2027'), findsOneWidget);
+    expect(find.text('ends 12 Mar 2027'), findsOneWidget);
   });
 
   testWidgets('3 a lone start of an exhibition is the word alone',
@@ -424,6 +431,38 @@ void main() {
     await _pumpExhibition(tester, _exhibition(atVenue));
     expect(_key('public-venue-map-exhibition'), findsNothing);
     expect(_key('exhibition-open-map'), findsOneWidget);
+  });
+
+  testWidgets('4 a wide page has the way to the map beside the place',
+      (tester) async {
+    for (final width in [834.0, 1100.0, 1440.0]) {
+      await _pumpExhibition(tester, _exhibition(atVenue),
+          size: Size(width, 1600));
+      final place = _rect(tester, find.text('Bildraum 07'));
+      final map = _rect(tester, find.text('Open on map'));
+      expect(find.text('Open on map'), findsOneWidget, reason: '$width');
+      if (width > 1100) {
+        expect(map.left - place.right, closeTo(21, 1));
+        expect(map.center.dy, closeTo(place.center.dy, 3));
+      } else {
+        expect(map.left, closeTo(place.left, .5));
+        expect(map.top, greaterThanOrEqualTo(place.bottom));
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('4 larger letters put the way to the map under the place',
+      (tester) async {
+    await _pumpExhibition(tester, _exhibition(atVenue),
+        size: const Size(1180, 2400), letters: 2);
+    expect(_rect(tester, find.text('Open on map')).top,
+        greaterThanOrEqualTo(_rect(tester, find.text('Bildraum 07')).bottom));
+  });
+
+  testWidgets('4 a phone says the way to the map once', (tester) async {
+    await _pumpExhibition(tester, _exhibition(atVenue));
+    expect(find.text('Open on map'), findsOneWidget);
   });
 
   testWidgets('5 event host stays under its title and before the actions',
@@ -515,16 +554,24 @@ void main() {
     expect(sources.top - host.bottom, 89);
   });
 
+  // The panel is there and reads the team; with nobody on it a reader is told
+  // nothing.
+  void expectQuietPanel(WidgetTester tester) {
+    final panel = find.byType(CollaborationPanel, skipOffstage: false);
+    expect(panel, findsOneWidget);
+    expect(tester.getSize(panel).height, 0);
+  }
+
   testWidgets('7 a signed-in reader gets the panel on both pages',
       (tester) async {
     await _pumpEvent(tester, _event(), profile: _visitorAccount());
-    expect(find.byType(CollaborationPanel), findsOneWidget);
+    expectQuietPanel(tester);
     await tester.pump(const Duration(seconds: 10));
   });
 
   testWidgets('7 a signed-in reader gets the exhibition panel', (tester) async {
     await _pumpExhibition(tester, _exhibition(), profile: _visitorAccount());
-    expect(find.byType(CollaborationPanel), findsOneWidget);
+    expectQuietPanel(tester);
     await tester.pump(const Duration(seconds: 10));
   });
 
@@ -533,6 +580,25 @@ void main() {
     expect(find.byType(CollaborationPanel), findsNothing);
   });
 
+  for (final manages in [false, true]) {
+    final role = {if (manages) 'myRole': 'owner'};
+    testWidgets('More offers a report to readers only (manages: $manages)',
+        (tester) async {
+      final offered = manages ? findsNothing : findsOneWidget;
+      final l10n = await _pumpEvent(tester, _event(role));
+      await tester.tap(find.byTooltip(l10n.commonMore));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.commonRefresh), findsOneWidget);
+      expect(find.text(l10n.reportContentTitle), offered);
+
+      await _pumpExhibition(tester, _exhibition(role));
+      await tester.tap(_key('exhibition-more'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.commonShare), findsOneWidget);
+      expect(find.text(l10n.reportContentTitle), offered);
+    });
+  }
+
   testWidgets('11 a venue id without a name is an Institution link',
       (tester) async {
     await _pumpExhibition(
@@ -540,8 +606,8 @@ void main() {
         _exhibition({
           'venueInstitution': {'id': _venueId},
         }));
-    // R77: beside the square and, as a link, under the name.
-    expect(find.text('Institution'), findsNWidgets(2));
+    // Without a photograph the place stands once, as a link under the name.
+    expect(find.text('Institution'), findsOneWidget);
     expect(_key('exhibition-open-venue'), findsOneWidget);
     expect(_key('exhibition-open-venue'), findsOneWidget);
   });
@@ -567,7 +633,7 @@ void main() {
         }));
     // The square says its day; the words beside it say the hours and the zone.
     final node = tester.getSemantics(_key('programme-schedule-head'));
-    expect(node.label, 'Mar 10, 2027');
+    expect(node.label, '10 Mar 2027');
     expect(node.childrenCount, 0);
     final spoken = <String>[];
     void read(SemanticsNode part) {
@@ -581,7 +647,7 @@ void main() {
     read(tester.binding.rootPipelineOwner.semanticsOwner?.rootSemanticsNode ??
         tester.getSemantics(find.byType(EventDetailScreen)));
     final page = spoken.join('\n');
-    for (final said in ['Mar 10, 2027', '19:00', '21:00', _zone]) {
+    for (final said in ['10 Mar 2027', '19:00', '21:00', _zone]) {
       expect(said.allMatches(page).length, 1, reason: '$said in\n$page');
     }
     semantics.dispose();
@@ -686,6 +752,57 @@ void main() {
     await tester.tap(find.byKey(const Key('page_back')));
     await _settle(tester);
     expect(find.byType(ExhibitionDetailScreen), findsNothing);
+  });
+
+  testWidgets('what is over is shared, nobody is invited to it',
+      (tester) async {
+    for (final exhibition in [false, true]) {
+      for (final (at, over) in [
+        (
+          {
+            'startsAt': '2020-03-10T19:00:00+01:00',
+            'endsAt': '2020-03-10T21:00:00+01:00'
+          },
+          true
+        ),
+        (
+          {
+            'startsAt': '2099-03-10T19:00:00+01:00',
+            'endsAt': '2099-03-12T21:00:00+01:00'
+          },
+          false
+        ),
+        if (!exhibition)
+          (
+            {
+              'startsAt': '2099-03-10T19:00:00+01:00',
+              'scheduleStatus': 'cancelled'
+            },
+            true
+          ),
+      ]) {
+        if (exhibition) {
+          await _pumpExhibition(tester, _exhibition(at),
+              size: const Size(390, 2400));
+        } else {
+          await _pumpEvent(tester, _event(at), size: const Size(390, 2400));
+        }
+        final action = _key(
+            exhibition ? 'exhibition-invite-action' : 'event-invite-action');
+        Finder on(String text) =>
+            find.descendant(of: action, matching: find.text(text));
+        expect(on('Share'), over ? findsOneWidget : findsNothing);
+        expect(on('Invite'), over ? findsNothing : findsOneWidget);
+        // The window that opens carries the word of the button.
+        await tester.tap(action);
+        await _settle(tester);
+        final head = find.descendant(
+            of: find.byType(BottomSheet),
+            matching: find.text(over ? 'Share' : 'Invite'));
+        expect(head, findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
   });
 
   for (final size in const [Size(390, 2400), Size(1440, 1600)]) {
@@ -1012,7 +1129,8 @@ void main() {
             expect(
                 tester.getSize(control).shortestSide, greaterThanOrEqualTo(44));
           }
-          expect(tester.getTopLeft(back), const Offset(21, 21));
+          expect(tester.getTopLeft(back), const Offset(21, 34));
+          expect(tester.getTopLeft(more).dy, 34);
           // Painting variables are checked before tear-downs run.
           debugNetworkImageHttpClientProvider = previousImageClient;
         });
@@ -1181,14 +1299,14 @@ void main() {
             'startsAt': '2027-03-10T19:00:00+01:00',
             'endsAt': '2027-03-10T21:00:00+01:00',
           },
-          'Mar 10, 2027 \u00b7 Published'
+          '10 Mar 2027 \u00b7 Published'
         ),
         (
           {
             'startsAt': '2027-03-10T19:00:00+01:00',
             'endsAt': '2027-05-30T18:00:00+02:00',
           },
-          'Mar 10, 2027 \u2013 May 30, 2027 \u00b7 Published'
+          '10 Mar 2027 \u2013 30 May 2027 \u00b7 Published'
         ),
       ]) {
         final record = _event({'myRole': 'owner'});
@@ -1223,9 +1341,10 @@ void main() {
               'relationType': 'opening',
             }),
           ]));
-      expect(find.textContaining('Program \u00b7'), findsNothing);
-      expect(find.textContaining('Opening \u00b7'), findsOneWidget);
-      expect(find.textContaining('Mar 2027 \u00b7 19:00'), findsNWidgets(2));
+      expect(find.textContaining('Program\u00a0\u00b7'), findsNothing);
+      expect(find.textContaining('Opening\u00a0\u00b7'), findsOneWidget);
+      expect(
+          find.textContaining('Mar 2027\u00a0\u00b7 19:00'), findsNWidgets(2));
     });
 
     for (final size in const [Size(390, 2400), Size(1440, 1600)]) {

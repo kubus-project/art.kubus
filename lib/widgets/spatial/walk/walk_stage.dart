@@ -21,6 +21,7 @@ import '../../common/kubus_icon.dart';
 import '../../common/kubus_offset_block.dart';
 import '../../common/kubus_pressable.dart';
 import '../../map/map_family_chrome.dart';
+import '../../navigation/kubus_rail_ground.dart';
 import 'walk_around_mount.dart';
 import 'walk_viewport.dart';
 
@@ -596,6 +597,8 @@ class _WalkStageFrameState extends State<WalkStageFrame> {
     }
     final visible = math.min(window, _viewport ?? window);
     final low = window < _lowWindow;
+    // The picture the stage stands in runs under a phone's clock.
+    final controlsTop = KubusStatusGround.clear(context, 8);
     if (_open) {
       _fitWindow(low);
     } else {
@@ -737,7 +740,7 @@ class _WalkStageFrameState extends State<WalkStageFrame> {
                   ),
                 if (widget.closable)
                   Positioned(
-                    top: 8,
+                    top: controlsTop,
                     right: 8 + _offset,
                     child: _Squares(children: <Widget>[
                       MapSquare(
@@ -752,7 +755,7 @@ class _WalkStageFrameState extends State<WalkStageFrame> {
                   Positioned(
                     // Under Close, and above the arc strip of the viewer page
                     // and the hint.
-                    top: 8 + 48 + _offset,
+                    top: controlsTop + 48 + _offset,
                     left: 0,
                     right: 8 + _offset,
                     bottom: 64 + 8 + MediaQuery.textScalerOf(context).scale(40),

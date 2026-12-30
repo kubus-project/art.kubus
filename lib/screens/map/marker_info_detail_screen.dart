@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
@@ -13,7 +14,6 @@ import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
 import '../../utils/app_color_utils.dart';
 import '../../utils/kubus_color_roles.dart';
-import '../../utils/kubus_family_tokens.dart';
 import '../../utils/map_destination_actions.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/kubus_cached_image.dart';
@@ -21,6 +21,9 @@ import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/map/map_record_drawing.dart';
 import '../../features/map/shared/map_marker_overlay_presentation.dart';
 import '../../widgets/map/panels/marker_info_detail_view.dart';
+import '../../widgets/navigation/kubus_page.dart';
+import '../../widgets/navigation/kubus_place.dart';
+import '../../widgets/navigation/kubus_rail_ground.dart';
 
 /// Mobile full-detail page for a map marker whose canonical linked entity is
 /// absent, orphaned, or unreachable.
@@ -72,55 +75,49 @@ class MarkerInfoDetailScreen extends StatelessWidget {
       maxWidth: MediaUrlResolver.cardMaxWidth,
     );
 
-    final colors = KubusFamilyColors.of(context);
-    final cover = AspectRatio(
-      aspectRatio: 16 / 9,
-      child: coverUrl != null && coverUrl.isNotEmpty
-          ? KubusCachedImage(
-              imageUrl: coverUrl,
-              fit: BoxFit.cover,
-              cacheVersion: KubusCachedImage.versionTokenFromDate(
-                detail.coverUpdatedAt,
-              ),
-              errorBuilder: (_, __, ___) => _drawing(detail),
-            )
-          : _drawing(detail),
+    final photographed = coverUrl != null && coverUrl.isNotEmpty;
+    // As wide as the window and never more than half as high as it.
+    final cover = LayoutBuilder(
+      builder: (context, box) => SizedBox(
+        width: box.maxWidth,
+        height: math.min(
+          box.maxWidth * 9 / 16,
+          MediaQuery.sizeOf(context).height / 2,
+        ),
+        child: KubusRailPicture(
+          photograph: photographed,
+          child: photographed
+              ? KubusCachedImage(
+                  imageUrl: coverUrl,
+                  fit: BoxFit.cover,
+                  cacheVersion: KubusCachedImage.versionTokenFromDate(
+                    detail.coverUpdatedAt,
+                  ),
+                  errorBuilder: (_, __, ___) => _drawing(detail),
+                )
+              : _drawing(detail),
+        ),
+      ),
     );
 
-    return Scaffold(
-      backgroundColor: colors.ground,
-      appBar: AppBar(
-        backgroundColor: colors.ground,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        automaticallyImplyLeading: false,
-        leading: Navigator.of(context).canPop()
-            ? IconButton(
-                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                onPressed: () => Navigator.of(context).maybePop(),
-                icon: KubusIcon(KubusGlyph.back, color: colors.ink),
-              )
-            : null,
-      ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: ListView(
-            key: const ValueKey<String>('marker_info_detail_screen_body'),
-            padding: const EdgeInsets.fromLTRB(
-              KubusSpace.s21,
-              0,
-              KubusSpace.s21,
-              KubusSpace.s34,
-            ),
-            children: [
-              cover,
-              MarkerInfoDetailSections(
+    return KubusPage(
+      title: detail.title,
+      place: KubusPlace.map,
+      cover: cover,
+      coverFullWidth: true,
+      coverHasPhoto: photographed,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Align(
+            alignment: AlignmentDirectional.topStart,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: MarkerInfoDetailSections(
+                key: const ValueKey<String>('marker_info_detail_screen_body'),
                 detail: detail,
                 artwork: artwork,
                 kindColor: accent,
-                padding: const EdgeInsets.only(top: KubusSpace.s21),
+                padding: EdgeInsets.zero,
                 actions: <MarkerInfoDetailAction>[
                   if (marker.hasValidPosition)
                     MarkerInfoDetailAction(
@@ -157,10 +154,10 @@ class MarkerInfoDetailScreen extends StatelessWidget {
                   ),
                 ],
               ),
-            ],
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
 

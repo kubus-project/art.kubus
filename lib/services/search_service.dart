@@ -3,6 +3,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../community/community_interactions.dart';
 import '../community/community_post_media.dart';
+import '../config/config.dart';
 import '../models/artwork.dart';
 import '../models/institution.dart';
 import '../utils/artwork_media_resolver.dart';
@@ -345,7 +346,9 @@ class SearchService {
 
       final detail = (authorUsername != null && authorUsername.isNotEmpty)
           ? '@${authorUsername.startsWith('@') ? authorUsername.substring(1) : authorUsername}'
-          : (authorWallet.isNotEmpty ? maskWallet(authorWallet) : null);
+          : (AppConfig.web3Enabled && authorWallet.isNotEmpty
+              ? maskWallet(authorWallet)
+              : null);
 
       results.add(
         KubusSearchResult(

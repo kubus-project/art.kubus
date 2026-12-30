@@ -53,6 +53,7 @@ Future<PublicEntityTakeoverProvider> _pumpPost(
     ],
   );
   FlutterError.onError = prior;
+  await letSessionReadsAnswer(tester);
   return takeover;
 }
 
@@ -71,7 +72,7 @@ void main() {
     expect(takeover.isFailed, isFalse);
     // A removed post shows the owner's copy, not the failed load, and no retry (ruling 27).
     final l10n = lookupAppLocalizations(const Locale('en'));
-    expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
+    expect(find.byType(PublicEntityNotFoundWords), findsOneWidget);
     expect(find.byTooltip('Back'), findsOneWidget);
     expect(find.text(l10n.postDetailLoadPostFailedMessage), findsNothing);
   });
@@ -85,7 +86,7 @@ void main() {
     expect(takeover.isFailed, isTrue);
     expect(takeover.isResolvedNotFound, isFalse);
     final l10n = lookupAppLocalizations(const Locale('en'));
-    expect(find.byType(PublicEntityNotFoundBody), findsNothing);
+    expect(find.byType(PublicEntityNotFoundWords), findsNothing);
     expect(find.byTooltip('Back'), findsOneWidget);
     expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
     expect(find.text(l10n.commonRetry), findsOneWidget);
@@ -149,6 +150,7 @@ void main() {
       ],
     );
     FlutterError.onError = prior;
+    await letSessionReadsAnswer(tester);
     await tester.pumpAndSettle();
 
     final l10n = lookupAppLocalizations(const Locale('en'));
@@ -166,6 +168,7 @@ void main() {
     // changes once this press is in progress, before the tap is delivered.
     retryStarted = true;
     await gesture.up();
+    await letSessionReadsAnswer(tester);
     await tester.pumpAndSettle();
 
     expect(postReads, greaterThan(readsBeforeRetry));

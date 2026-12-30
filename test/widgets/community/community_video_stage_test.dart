@@ -154,6 +154,61 @@ void main() {
       expect(_stageHeight(tester), closeTo(600 * 9 / 16, 0.6));
     });
 
+    testWidgets('a tall clip stands on the edge of the words of its post',
+        (tester) async {
+      final platform = _installFake(const Size(1080, 1920));
+      addTearDown(() => _restore(platform));
+      CommunityPostVideoSlide.knownAspects[url] = 9 / 16;
+      await tester.pumpWidget(_harness(
+        const CommunityPostMediaCarousel(
+          mediaUrls: [url],
+          stageAspectRatio: 4 / 5,
+          adaptVideoShape: false,
+        ),
+        width: 360,
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Play video'));
+      await _settleVideo(tester);
+
+      final stage = tester.getRect(find.byType(ClipRRect).first);
+      final frame = tester.getRect(find.byKey(_frameKey));
+      expect(frame.left, closeTo(stage.left, 0.6));
+    });
+
+    testWidgets('the still of a tall clip stands in the clip\'s own shape',
+        (tester) async {
+      Future<void> pump() async {
+        await tester.pumpWidget(_harness(
+          const CommunityPostMediaCarousel(
+            mediaUrls: [url],
+            stageAspectRatio: 4 / 5,
+            adaptVideoShape: false,
+          ),
+          width: 360,
+        ));
+        await tester.pumpAndSettle();
+      }
+
+      const still = ValueKey<String>('community-video-still');
+      CommunityPostVideoSlide.knownAspects[url] = 9 / 16;
+      await pump();
+      final stage = tester.getRect(find.byType(ClipRRect).first);
+      final frame = tester.getRect(find.byKey(still));
+      expect(frame.left, closeTo(stage.left, .6));
+      expect(frame.width / frame.height, closeTo(9 / 16, .01));
+      expect(frame.width, lessThan(stage.width - 20));
+      // The play button stands on the picture, not in the empty stage.
+      expect(tester.getCenter(find.byTooltip('Play video')).dx,
+          closeTo(frame.center.dx, .6));
+
+      // A clip nobody has measured yet keeps the whole stage.
+      await tester.pumpWidget(const SizedBox());
+      CommunityPostVideoSlide.knownAspects.clear();
+      await pump();
+      expect(find.byKey(still), findsNothing);
+    });
+
     testWidgets('portrait stage is capped by the available desktop viewport',
         (tester) async {
       tester.view.physicalSize = const Size(1200, 700);

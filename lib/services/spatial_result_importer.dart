@@ -172,6 +172,7 @@ class SpatialResultImporter {
           .toList(growable: false),
       transform: content.transform,
       viewerDefaults: content.viewerDefaults,
+      unpublished: !record.isPublished,
     );
   }
 

@@ -1,5 +1,4 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
-import 'package:art_kubus/screens/desktop/desktop_shell_registry.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
@@ -117,6 +116,27 @@ void main() {
       expect(box.width, closeTo(390, 0.5));
     });
 
+    for (final width in <double>[1563, 1565, 1567]) {
+      testWidgets('a centred page notice stays on the reading edge at $width',
+          (tester) async {
+        _view(tester, Size(width, 900));
+        await tester.pumpWidget(_app(Center(
+          child: SizedBox(
+            width: KubusGrid.widest,
+            child: const Scaffold(body: _body),
+          ),
+        )));
+        await _show(tester);
+        final box = tester.getRect(find.byKey(_notice));
+        expect(
+          box.left,
+          closeTo(KubusGrid.outside(width) + KubusGrid.forWidth(width).readingX,
+              0.5),
+        );
+        expect(box.width, closeTo(390, 0.5));
+      });
+    }
+
     testWidgets('speaks its tone and keeps the action', (tester) async {
       final semantics = tester.ensureSemantics();
       var pressed = 0;
@@ -139,7 +159,6 @@ void main() {
       _view(tester, const Size(1440, 900));
       // The shell gives its messenger surfaces the width right of the menu.
       await tester.pumpWidget(_app(Builder(builder: (context) {
-        DesktopShellRegistry.instance.register(context);
         return MediaQuery(
           data: MediaQuery.of(context).copyWith(
               padding:
@@ -151,6 +170,106 @@ void main() {
       final box = tester.getRect(find.byKey(_notice));
       expect(box.left, closeTo(KubusGrid.forWidth(1440).readingX, 0.5));
       expect(box.width, closeTo(390, 0.5));
+    });
+
+    // Who shows the notice on a very wide window: the window itself, a page
+    // that keeps the centred columns, the shell beside its menu, and the shell
+    // around a page that takes the whole window.
+    final menu = KubusIslandMetrics.uprightInset(2560);
+    Widget beside(double width) => Center(
+          child: SizedBox(
+            width: width,
+            child: Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                    size: Size(width, 1200),
+                    padding: EdgeInsets.only(left: menu)),
+                child: const Scaffold(body: _body),
+              ),
+            ),
+          ),
+        );
+    for (final width in <double>[1500, 1700, 1920, 2560]) {
+      for (final (host, home) in <(String, Widget)>[
+        ('the window', const Scaffold(body: _body)),
+        (
+          'a centred page',
+          const Center(
+              child: SizedBox(width: 1440, child: Scaffold(body: _body)))
+        ),
+        ('the shell', beside(1440)),
+        ('the shell around a full page', beside(width)),
+      ]) {
+        testWidgets('is 390 wide on the reading edge at $width in $host',
+            (tester) async {
+          _view(tester, Size(width, 1200));
+          await tester.pumpWidget(_app(home));
+          await _show(tester);
+          final box = tester.getRect(find.byKey(_notice));
+          expect(
+              box.left,
+              closeTo(
+                  (width - 1440) / 2 + KubusGrid.forWidth(1440).readingX, 0.5));
+          expect(box.width, closeTo(390, 0.5));
+        });
+      }
+    }
+
+    for (final width in <double>[600, 744]) {
+      testWidgets('is 390 wide on a small tablet, at $width', (tester) async {
+        _view(tester, Size(width, 1000));
+        await tester.pumpWidget(_app(const Scaffold(body: _body)));
+        await _show(tester);
+        final box = tester.getRect(find.byKey(_notice));
+        expect(box.left, 21);
+        expect(box.width, 390);
+      });
+    }
+
+    for (final (shown, turned) in <(double, double)>[
+      (1440, 1366),
+      (1440, 1100),
+      (1440, 1024),
+      (1440, 2560),
+      (2560, 1440),
+      (1440, 390),
+      (390, 1440),
+      (844, 390),
+    ]) {
+      testWidgets('its action answers after $shown became $turned',
+          (tester) async {
+        var pressed = 0;
+        _view(tester, Size(shown, 900));
+        await tester.pumpWidget(_app(const Scaffold(body: _body)));
+        await _show(tester,
+            persist: true,
+            action: SnackBarAction(label: 'Retry', onPressed: () => pressed++));
+        tester.view.physicalSize = Size(turned, 900);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(find.text('Retry'));
+        expect(pressed, 1);
+      });
+    }
+
+    testWidgets('leaves the page beside it free to press', (tester) async {
+      _view(tester, const Size(1920, 900));
+      var pressed = 0;
+      await tester.pumpWidget(_app(Scaffold(
+        body: Stack(children: [
+          _body,
+          Positioned(
+            right: 260,
+            bottom: 21,
+            child: TextButton(
+                onPressed: () => pressed++, child: const Text('Publish')),
+          ),
+        ]),
+      )));
+      await _show(tester);
+      await tester.tap(find.text('Publish'));
+      expect(pressed, 1);
+      expect(find.text('Saved.'), findsOneWidget);
     });
 
     testWidgets('leaves after four seconds, eight with a button',

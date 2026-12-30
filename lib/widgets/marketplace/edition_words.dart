@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../models/collectible.dart';
+import '../../utils/kubus_date_format.dart';
 
 String editionRarityLabel(CollectibleRarity rarity, AppLocalizations l10n) =>
     switch (rarity) {
@@ -34,5 +34,5 @@ String editionPropertyLabel(String key, AppLocalizations l10n) => switch (key) {
     };
 
 String editionDate(BuildContext context, DateTime date) =>
-    DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag())
+    KubusDateFormat.dMMMy(Localizations.localeOf(context).toLanguageTag())
         .format(date);

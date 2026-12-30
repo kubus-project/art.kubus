@@ -80,6 +80,10 @@ ProfilePage introductionProfile(
   String locale, {
   required IntroductionProfileKind kind,
   Future<String?> Function(IntroductionProfileDraft)? onSave,
+  String name = 'Ana',
+  String about = '',
+  IntroductionProfileDraft? draft,
+  ValueChanged<IntroductionProfileDraft>? onChanged,
 }) =>
     ProfilePage(
       title: _t(locale, 'Profile', 'Profil'),
@@ -106,9 +110,9 @@ ProfilePage introductionProfile(
         'The profile could not be saved.',
         'Profila ni bilo mogoče shraniti.',
       ),
-      initialName: 'Ana',
+      initialName: name,
       initialUsername: 'ana',
-      initialAbout: '',
+      initialAbout: about,
       initialPractice: '',
       initialYears: '',
       initialWebsite: '',
@@ -116,6 +120,8 @@ ProfilePage introductionProfile(
       stepCount: 4,
       stepAnnouncement: _t(locale, 'Step 3 of 4', 'Korak 3 od 4'),
       onBack: () {},
+      draft: draft,
+      onChanged: onChanged,
       onChoosePhoto: () async => null,
       onSave: onSave ?? (_) async => null,
       onLater: () async => null,
@@ -396,6 +402,13 @@ List<Widget> introductionPageFixtures(String locale) {
 }
 
 /// Introduction page titles are painted by [KubusSquareTitle], not Text.
+/// The first page sets its headline one thought to a line where it fits.
+Finder findHelloHeadline(String headline) => find.byWidgetPredicate(
+      (widget) =>
+          widget is Text && widget.data?.replaceAll('\n', ' ') == headline,
+      description: 'first page headline "$headline"',
+    );
+
 Finder findIntroductionTitle(String title) => find.byWidgetPredicate(
       (widget) => widget is KubusSquareTitle && widget.title == title,
       description: 'introduction title "$title"',

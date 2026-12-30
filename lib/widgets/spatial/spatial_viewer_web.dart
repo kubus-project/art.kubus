@@ -478,7 +478,7 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(l10n.commonCancel),
           ),
-          TextButton(
+          FilledButton(
             child: Text(l10n.commonContinue),
             onPressed: () => Navigator.of(dialogContext).pop(true),
           ),

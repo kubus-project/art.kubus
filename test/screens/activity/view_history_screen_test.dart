@@ -68,7 +68,7 @@ void main() {
     expect(find.byType(HomeMessage), findsOneWidget);
     // R61.1: a failed read, never "not available".
     expect(find.text('To se ni naložilo.'), findsOneWidget);
-    expect(find.text('Tu se prikažejo umetnine, ki jih odpreš v tej napravi.'),
+    expect(find.text('Tu se prikažejo umetnine, ki jih odpreš na tej napravi.'),
         findsNothing);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getStringList(_key), <String>['{broken']);

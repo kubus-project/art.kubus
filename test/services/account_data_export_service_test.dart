@@ -8,6 +8,7 @@ import 'package:art_kubus/services/account_data_export_service.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../support/account_session_fixture.dart';
 
@@ -112,6 +113,21 @@ void main() {
       clock: () => fixedNow,
     );
     expect(await service.run(), AccountDataExportOutcome.failed);
+  });
+
+  test('a dismissed share is dropped and an unavailable share is saved',
+      () async {
+    for (final entry in <(ShareResultStatus, AccountDataExportOutcome)>[
+      (ShareResultStatus.dismissed, AccountDataExportOutcome.dropped),
+      (ShareResultStatus.unavailable, AccountDataExportOutcome.saved),
+    ]) {
+      final service = AccountDataExportService(
+        fetch: () async => payload,
+        share: (_) async => ShareResult('share', entry.$1),
+        clock: () => fixedNow,
+      );
+      expect(await service.run(), entry.$2);
+    }
   });
 
   test('a second tap while one export is running joins it instead of repeating',

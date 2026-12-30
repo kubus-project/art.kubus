@@ -4,7 +4,11 @@ import '../utils/maplibre_style_utils.dart';
 
 /// Style-only world zoom. The existing vector water polygons cut the coast
 /// out of the land fill. All coordinates move with MapLibre's own projection.
-void applyMapWorldStyle(Map<String, dynamic> style, {required bool dark}) {
+void applyMapWorldStyle(
+  Map<String, dynamic> style, {
+  required bool dark,
+  required String groundColorHex,
+}) {
   final layers = style['layers'];
   final sources = style['sources'];
   if (layers is! List || sources is! Map) return;
@@ -13,7 +17,6 @@ void applyMapWorldStyle(Map<String, dynamic> style, {required bool dark}) {
       .where((l) => l['id'] == 'water' && l['type'] == 'fill');
   if (water.isEmpty) return;
   final colors = dark ? KubusFamilyColors.dark : KubusFamilyColors.light;
-  final paper = MapLibreStyleUtils.hexRgb(colors.ground);
   const limit = MapSpatialFraming.regionMinZoom;
   final grid = <List<List<int>>>[
     for (int lng = -180; lng < 180; lng += 30)
@@ -37,7 +40,7 @@ void applyMapWorldStyle(Map<String, dynamic> style, {required bool dark}) {
     ...water.first,
     'id': 'world-ocean',
     'maxzoom': limit,
-    'paint': {'fill-color': paper}
+    'paint': {'fill-color': groundColorHex}
   };
   for (final layer in layers.whereType<Map>()) {
     if (layer['type'] == 'background') continue;
@@ -63,12 +66,4 @@ void applyMapWorldStyle(Map<String, dynamic> style, {required bool dark}) {
       }
     }
   ]);
-  style['sky'] = {
-    'sky-color': paper,
-    'horizon-color': paper,
-    'fog-color': paper,
-    'sky-horizon-blend': 0,
-    'horizon-fog-blend': 0,
-    'atmosphere-blend': 0
-  };
 }

@@ -186,13 +186,13 @@
                        "path":  "/verify-email",
                        "group":  "finite",
                        "classification":  "interactive",
-                       "testUrl":  "/verify-email?token=contract-token\u0026email=qa%40kubus.site"
+                       "testUrl":  "/verify-email?token=sample-token\u0026email=person%40example.invalid"
                    },
                    {
                        "path":  "/verify-email/success",
                        "group":  "finite",
                        "classification":  "interactive",
-                       "testUrl":  "/verify-email/success?email=qa%40kubus.site"
+                       "testUrl":  "/verify-email/success?email=person%40example.invalid"
                    },
                    {
                        "path":  "/forgot-password",
@@ -204,7 +204,7 @@
                        "path":  "/reset-password",
                        "group":  "finite",
                        "classification":  "interactive",
-                       "testUrl":  "/reset-password?token=contract-token"
+                       "testUrl":  "/reset-password?token=sample-token"
                    },
                    {
                        "path":  "/promotions",

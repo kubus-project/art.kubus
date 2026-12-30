@@ -26,7 +26,6 @@ import '../../providers/public_entity_takeover_provider.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../services/public_entity_load_outcome.dart';
 import '../../services/telemetry/telemetry_service.dart';
-import '../../screens/collab/invites_inbox_screen.dart';
 import '../../services/backend_api_service.dart'
     show BackendApiRequestException, BackendApiService;
 import '../../services/share/share_service.dart';
@@ -43,6 +42,7 @@ import '../../widgets/creator/creator_poap_section.dart'
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_kind_square.dart';
+import '../../widgets/navigation/kubus_opened_page.dart';
 import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_place.dart';
@@ -59,6 +59,7 @@ import '../../widgets/common/programme_host_line.dart';
 import '../../widgets/common/programme_source_credit.dart';
 import '../../widgets/kubus_button.dart';
 import '../../widgets/collaboration_panel.dart';
+import '../../widgets/common/subject_options_sheet.dart';
 import '../../widgets/promotion/promotion_builder_sheet.dart';
 import '../../widgets/detail/account_reload.dart';
 import '../../widgets/detail/detail_shell_components.dart';
@@ -70,10 +71,12 @@ import '../../widgets/detail/record_opening.dart';
 import '../../widgets/detail/record_when.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
+import '../../widgets/report_record.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../widgets/kubus_snackbar.dart';
 import '../../widgets/profile/family_page_measure.dart';
 import '../../providers/activation_prompt_provider.dart';
+import '../../utils/kubus_date_format.dart';
 import 'exhibition_link_picker.dart' show pickEventExhibitions;
 
 Uri? _publicRegistrationUri(KubusEvent event) {
@@ -411,28 +414,18 @@ class _EventDetailScreenState extends State<EventDetailScreen>
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final events = context.read<EventsProvider>();
-    final exhibitionsProvider = context.read<ExhibitionsProvider>();
     final isPublicEditorialEntry = widget.programmePresentation ||
         isCanonicalPublicEntityView(context, type: 'event', id: widget.eventId);
 
     final asked = accountChanges;
     bool left() => !mounted || asked != accountChanges;
-    try {
-      await exhibitionsProvider.loadExhibitions(mine: true, refresh: true);
-    } catch (_) {
-      // Provider reports its own errors; fall through to what we have.
-    }
-    if (!mounted || left()) return;
 
     final alreadyLinked =
         events.exhibitionsForEvent(widget.eventId).map((e) => e.id).toSet();
-    final candidates = exhibitionsProvider.myExhibitions
-        .where((e) => !alreadyLinked.contains(e.id))
-        .toList();
 
     final chosen = await pickEventExhibitions(
       context,
-      candidates: candidates,
+      excluded: alreadyLinked,
       opaque: isPublicEditorialEntry,
       onRouteOpened: (route) => closeWithAccount(route, since: asked),
     );
@@ -533,38 +526,30 @@ class _EventDetailScreenState extends State<EventDetailScreen>
         (_unavailableReason != null &&
             exactEvent == null &&
             !events.isDetailLoading)) {
-      final unavailable = UnavailableEntityScaffold(
-        entityLabel: l10n.mapMarkerSubjectTypeEvent,
-        reason: confirmedAbsent
-            ? UnavailableEntityReason.notFound
-            : _unavailableReason!,
-        publicEntityView: isPublicEntityView,
-        showAppBar: !hosted && !isPublicEntityView,
-        onRetry: () {
-          setState(() => _unavailableReason = null);
-          unawaited(_load());
-        },
-      );
-      final unavailablePage = hosted || isPublicEntityView
-          ? KubusPage(
-              title: l10n.mapMarkerSubjectTypeEvent,
-              place: KubusPlace.map,
-              embedded: hosted,
-              onBack: DesktopPagePresentation.maybeOf(context)?.onBack,
-              slivers: [
-                SliverFillRemaining(hasScrollBody: false, child: unavailable),
-              ],
-            )
-          : unavailable;
-      return PublicEntityTakeoverOutcome(
+      // The address stays the record's own while the page says it is gone.
+      return PublicEntityTakeoverReady(
         type: ShareEntityType.event,
         entityId: widget.eventId,
-        outcome: confirmedAbsent ||
-                (_unavailableReason == UnavailableEntityReason.notFound &&
-                    loadedEvent == null)
-            ? PublicEntityOutcome.notFound
-            : PublicEntityOutcome.failed,
-        child: FamilyPageMeasure(child: unavailablePage),
+        signalReady: false,
+        child: PublicEntityTakeoverOutcome(
+          type: ShareEntityType.event,
+          entityId: widget.eventId,
+          outcome: confirmedAbsent ||
+                  (_unavailableReason == UnavailableEntityReason.notFound &&
+                      loadedEvent == null)
+              ? PublicEntityOutcome.notFound
+              : PublicEntityOutcome.failed,
+          child: UnavailableEntityScaffold(
+            reason: confirmedAbsent
+                ? UnavailableEntityReason.notFound
+                : _unavailableReason!,
+            place: KubusPlace.map,
+            onRetry: () {
+              setState(() => _unavailableReason = null);
+              unawaited(_load());
+            },
+          ),
+        ),
       );
     }
     final event = exactEvent ??
@@ -608,25 +593,20 @@ class _EventDetailScreenState extends State<EventDetailScreen>
                     autoFollow: false,
                   )
               : null;
-          final calendar = isPublicEditorialEntry &&
-              !ProgrammeScheduleProjection.eventHasEnded(event) &&
-              !const {
-                'cancelled',
-                'canceled',
-                'ended',
-              }.contains(event.scheduleStatus?.trim().toLowerCase()) &&
-              EventCalendarExport.build(event) != null;
           final scheduleStatus =
               (event.scheduleStatus ?? '').trim().toLowerCase();
-          final registrationUri =
-              !ProgrammeScheduleProjection.eventHasEnded(event) &&
-                      !const {'cancelled', 'canceled', 'ended'}
-                          .contains(scheduleStatus)
-                  ? _publicRegistrationUri(event)
-                  : null;
+          // Over, or called off: no calendar, no sign-up, no invitation.
+          final isOver = const {'cancelled', 'canceled', 'ended'}
+                  .contains(scheduleStatus) ||
+              ProgrammeScheduleProjection.eventHasEnded(event);
+          final calendar = isPublicEditorialEntry &&
+              !isOver &&
+              EventCalendarExport.build(event) != null;
+          final registrationUri = isOver ? null : _publicRegistrationUri(event);
           final type = KubusFamilyType.of(context);
-          void shareEvent() => ShareService().showShareSheet(
+          void shareEvent({String? title}) => ShareService().showShareSheet(
                 context,
+                title: title,
                 target: ShareTarget.event(
                   eventId: event.id,
                   title: event.title,
@@ -635,42 +615,45 @@ class _EventDetailScreenState extends State<EventDetailScreen>
               );
           // On the phone only Back and More stand on the picture, so Share is
           // the first entry of More.
-          PopupMenuButton<int> moreMenu({required bool withShare}) =>
-              PopupMenuButton<int>(
+          Widget moreMenu({required bool withShare}) => IconButton(
                 key: !isWide ? _secondaryActionsKey : null,
                 tooltip: l10n.commonMore,
                 icon: const KubusIcon(KubusGlyph.more),
-                color: colors.ground,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  side: BorderSide(color: colors.ink),
+                onPressed: () => showSubjectOptionsSheet(
+                  context: context,
+                  onRouteOpened: closeWithAccount,
+                  title: event.title,
+                  actions: [
+                    if (withShare && exactEvent != null)
+                      SubjectOptionsAction(
+                        id: 'event-share',
+                        label: l10n.commonShare,
+                        onSelected: shareEvent,
+                      ),
+                    if (!isWide && calendar)
+                      SubjectOptionsAction(
+                        id: 'event-calendar',
+                        label: l10n.eventAddToCalendar,
+                        onSelected: () => unawaited(_addEventToCalendar(event)),
+                      ),
+                    SubjectOptionsAction(
+                      id: 'event-refresh',
+                      label: l10n.commonRefresh,
+                      onSelected: () => unawaited(_load()),
+                    ),
+                    if (exactEvent != null && !canManage)
+                      SubjectOptionsAction(
+                        id: 'event-report',
+                        label: l10n.reportContentTitle,
+                        onSelected: () => unawaited(reportRecord(
+                          this.context,
+                          type: ShareEntityType.event,
+                          id: event.id,
+                          title: event.title,
+                        )),
+                      ),
+                  ],
                 ),
-                itemBuilder: (_) => [
-                  if (withShare && exactEvent != null)
-                    PopupMenuItem(
-                      key: const ValueKey<String>('event-share'),
-                      value: 2,
-                      child: Text(l10n.commonShare, style: type.control),
-                    ),
-                  if (!isWide && calendar)
-                    PopupMenuItem(
-                      value: 0,
-                      child: Text(l10n.eventAddToCalendar, style: type.control),
-                    ),
-                  PopupMenuItem(
-                    value: 1,
-                    child: Text(l10n.commonRefresh, style: type.control),
-                  ),
-                ],
-                onSelected: (action) {
-                  if (action == 0) {
-                    unawaited(_addEventToCalendar(event));
-                  } else if (action == 2) {
-                    shareEvent();
-                  } else {
-                    unawaited(_load());
-                  }
-                },
               );
           final saved = savedItems.isEventSaved(event.id);
           final additionalActions = registrationUri != null ||
@@ -745,16 +728,18 @@ class _EventDetailScreenState extends State<EventDetailScreen>
             form: true,
             horizontalPadding: KubusSpace.s8,
           );
+          // Its page can still be sent.
+          final inviteLabel =
+              isOver ? l10n.commonShare : l10n.recordOpeningInvite;
           final inviteAction = KubusButton(
             key: const ValueKey<String>('event-invite-action'),
-            onPressed: () => openInShell(
-              context,
-              page: const InvitesInboxScreen(embedded: true),
-              phonePage: const InvitesInboxScreen(),
-              title: l10n.eventDetailInvitesTooltip,
-            ),
-            label: l10n.recordOpeningInvite,
-            glyph: KubusGlyph.mail,
+            // Inviting is sending this event to somebody. The invitations one
+            // has received are a page of their own.
+            onPressed: exactEvent == null
+                ? null
+                : () => shareEvent(title: inviteLabel),
+            label: inviteLabel,
+            glyph: isOver ? KubusGlyph.share : KubusGlyph.mail,
             variant: KubusButtonVariant.secondary,
             isFullWidth: true,
             form: true,
@@ -768,16 +753,18 @@ class _EventDetailScreenState extends State<EventDetailScreen>
             ),
             firstLabel: saved ? l10n.commonSavedToast : l10n.commonSave,
             second: inviteAction,
-            secondLabel: l10n.recordOpeningInvite,
+            secondLabel: inviteLabel,
           );
           final details = _EventDetails(
             event: event,
+            loaded: exactEvent != null,
             venueProjection: _venueProjectionForEvent(event),
             showPublicationStatus: canManage && !isPublicEntityView,
             mapAction: mapAction,
             actionPair: actionPair,
             additionalActions: additionalActions,
-            share: share,
+            // What is over has Share as its button.
+            share: isOver ? null : share,
             more: moreMenu(withShare: false),
             phoneMore: moreMenu(withShare: true),
             coverUrl: coverUrl,
@@ -879,8 +866,10 @@ class _EventDetailScreenState extends State<EventDetailScreen>
               else
                 exhibitionPoapSection,
               if (tools.isNotEmpty)
-                _sectionAbove(
-                  Column(
+                // The panel says nothing to a visitor who is not on the team.
+                GapAboveIfAny(
+                  gap: KubusSpace.s34,
+                  child: Column(
                     key: const ValueKey<String>('programme-event-tools'),
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: tools,
@@ -895,6 +884,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
               RecordColumns(
                 child: KubusPage(
                   title: event.title,
+                  rememberedAs: 'event:${widget.eventId}',
                   place: KubusPlace.map,
                   embedded: embedded,
                   onBack: DesktopPagePresentation.maybeOf(context)?.onBack,
@@ -925,7 +915,10 @@ class _EventDetailScreenState extends State<EventDetailScreen>
       type: ShareEntityType.event,
       entityId: exactEvent?.id ?? widget.eventId,
       signalReady: exactEvent != null,
-      child: FamilyPageMeasure(child: keepPlace(content)),
+      child: KubusOpenedPage(
+        place: KubusPlace.map,
+        builder: (_) => FamilyPageMeasure(child: keepPlace(content)),
+      ),
     );
   }
 }
@@ -946,6 +939,7 @@ Widget _sectionAbove(Widget child) => Padding(
 class _EventDetails extends StatelessWidget {
   const _EventDetails({
     required this.event,
+    required this.loaded,
     required this.venueProjection,
     required this.showPublicationStatus,
     required this.mapAction,
@@ -957,12 +951,15 @@ class _EventDetails extends StatelessWidget {
     required this.coverUrl,
   });
   final KubusEvent event;
+
+  /// False while [event] only stands in for one that is still being read.
+  final bool loaded;
   final Future<PublicVenueProjection?>? venueProjection;
   final bool showPublicationStatus;
   final VoidCallback? mapAction;
   final Widget actionPair;
   final Widget? additionalActions;
-  final Widget share;
+  final Widget? share;
   final Widget more;
   final Widget phoneMore;
   final String? coverUrl;
@@ -1089,7 +1086,8 @@ class _EventDetails extends StatelessWidget {
           const KubusKindSquare(kind: KubusEntityKind.event),
           KeyedSubtree(
             key: const ValueKey<String>('public-event-kind'),
-            child: Text(kindWithStatus, style: type.smallStrong),
+            // While the event loads its name is the kind already.
+            child: Text(loaded ? kindWithStatus : '', style: type.smallStrong),
           ),
           if (hasStatus)
             Text(_labelForStatus(l10n, event.status), style: type.small),
@@ -1128,7 +1126,7 @@ class _EventDetails extends StatelessWidget {
               ],
             )
           : null,
-      headTools: [share, more],
+      headTools: [if (share != null) share!, more],
       phoneHeadTools: [phoneMore],
       captionCreditsRecord: true,
       pictureCaption: coverUrl != null &&
@@ -1249,10 +1247,11 @@ class _PublicEventPlaceRow extends StatelessWidget {
               title: name.isEmpty ? label : name,
               recordOnly: true,
             );
-    if (compact) {
+    if (compact || MediaQuery.sizeOf(context).width <= 1100) {
       return RecordOpeningPhonePlace(
         key: const ValueKey<String>('public-event-place'),
         label: label,
+        asFact: !compact,
         onOpenPlace: openPlace,
         onOpenPlaceKey: const ValueKey<String>('event-open-venue'),
         mapAction: mapButton,
@@ -1352,7 +1351,9 @@ class _EventVenueCredit extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (source.attributionLine.isNotEmpty)
+          if (source.isOpenStreetMap)
+            Text(l10n.institutionDetailDataSourceOsm, style: sourceStyle)
+          else if (source.attributionLine.isNotEmpty)
             Text(source.attributionLine, style: sourceStyle),
           Wrap(
             spacing: KubusSpace.s21,
@@ -1654,8 +1655,9 @@ class _LinkedExhibitionCard extends StatelessWidget {
     final coverUrl = MediaUrlResolver.resolveDisplayUrl(exhibition.coverUrl);
 
     // One day is written once; a lone endpoint says which one it is.
-    String? day(DateTime? wall) =>
-        wall == null ? null : DateFormat.yMMMd(l10n.localeName).format(wall);
+    String? day(DateTime? wall) => wall == null
+        ? null
+        : KubusDateFormat.dMMMy(l10n.localeName).format(wall);
     final first = day(exhibition.startWall);
     final last = day(exhibition.endWall);
     final dateRange = first != null && last != null

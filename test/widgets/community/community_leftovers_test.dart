@@ -6,12 +6,16 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:art_kubus/utils/kubus_date_format.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/community_subject.dart';
 import 'package:art_kubus/providers/community_comments_provider.dart';
 import 'package:art_kubus/community/community_interactions.dart';
+import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/community/community_comment_row.dart';
 import 'package:art_kubus/widgets/community/community_inline_comments.dart';
 import 'package:art_kubus/widgets/community/community_subject_picker.dart';
 import 'package:art_kubus/widgets/community/community_video_controls.dart';
@@ -244,11 +248,79 @@ void main() {
       await _settle(tester);
       expect(errors, isEmpty);
       final l10n = lookupAppLocalizations(const Locale('en'));
+      // As on the post's own page: when it was said, and a count only once
+      // somebody likes it.
+      expect(
+          find.text(KubusDateFormat.relative(
+              l10n, DateTime.parse('2026-12-12T12:05:00.000Z'))),
+          findsNWidgets(2));
+      expect(find.text('0'), findsNothing);
       await tester.tap(find.text(l10n.commonReply).last);
       expect(replied, 'b');
       await _shoot(tester, 'comments-${size.width.toInt()}');
     });
   }
+
+  testWidgets('a guest who likes a comment is asked for an account',
+      (tester) async {
+    _serve(() => false);
+    BackendApiService().setAuthTokenForTesting(null);
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    final post = CommunityPost(
+      id: 'post',
+      authorId: 'author',
+      authorName: 'Maja',
+      content: 'Words',
+      timestamp: DateTime(2026, 12, 12),
+    );
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    for (final (child, like) in <(Widget, Finder)>[
+      (
+        Scaffold(
+          body: SingleChildScrollView(
+            child: CommunityInlineComments(
+              post: post,
+              controller: controller,
+              replyTargetId: null,
+              onSubmit: () {},
+              onReply: (_) {},
+              onCancelReply: () {},
+              onLikeChanged: () {},
+            ),
+          ),
+        ),
+        find.byKey(const ValueKey<String>('inline_comment_like_a')),
+      ),
+      (
+        PostDetailScreen(key: UniqueKey(), post: post),
+        find.descendant(
+          of: find.byType(CommunityCommentRow).first,
+          matching: find.byWidgetPredicate((w) =>
+              w is KubusIcon &&
+              (w.glyph == KubusGlyph.heart(true) ||
+                  w.glyph == KubusGlyph.heart(false))),
+        ),
+      ),
+    ]) {
+      final errors = await _pump(tester, child, size: const Size(1440, 1400));
+      final context = tester.element(find.byType(Scaffold).first);
+      final comments = context.read<CommunityCommentsProvider>();
+      await comments.loadComments('post');
+      await _settle(tester);
+      final comment = comments.commentById('post', 'a')!;
+      final before = (comment.isLiked, comment.likeCount);
+      await tester.tap(like);
+      await _settle(tester);
+      expect(find.text(l10n.workSignInForLike), findsOneWidget);
+      expect((comment.isLiked, comment.likeCount), before);
+      await tester.tap(find.text('Not now'));
+      await _settle(tester);
+      expect(
+          find.text(l10n.postDetailUpdateCommentLikeFailedToast), findsNothing);
+      expect(errors, isEmpty);
+    }
+  });
 
   testWidgets('the video parts are square', (tester) async {
     _serve(() => false);

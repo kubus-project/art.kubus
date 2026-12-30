@@ -342,7 +342,8 @@ void main() {
     BackendApiService().setAuthTokenForTesting(_jwt(_accountA));
     AccountIdentity.setAccountKey(_accountA);
     expect(hub.groups, isEmpty);
-    expect(hub.draft.category, isNot('review'));
+    expect(hub.draft.category, 'review',
+        reason: 'a guest who signs in keeps the post they were writing');
     expect(comments.commentsForPost('post'), isEmpty);
     holdReplacement = true;
     final groups = hub.loadGroups(loadMore: false, refresh: true);
@@ -355,7 +356,7 @@ void main() {
     gate.complete();
     await Future.wait([groups, thread]);
     expect(hub.groups.single.isMember, isTrue);
-    expect(hub.draft.category, isNot('review'));
+    expect(hub.draft.category, 'review');
     expect(comments.commentsForPost('post').single.isLiked, isTrue);
     expect(reads.where((s) => s.endsWith('/state')), hasLength(1));
     expect(hub.currentGroupSearchQuery, isEmpty);

@@ -1,4 +1,5 @@
 import 'package:art_kubus/widgets/detail/shared_settings_widgets.dart';
+import 'package:art_kubus/screens/settings/settings_check.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -34,6 +35,36 @@ void main() {
     expect(value, isFalse);
     expect(tester.getSemantics(find.byType(Switch)),
         isSemantics(isToggled: false, hasToggledState: true));
+    handle.dispose();
+  });
+
+  testWidgets('an analytics page shows its sentence once below the heading',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: const [
+            Text('Analytics'),
+            SettingsCheck(
+              title: 'Analytics',
+              help: 'Help improve the app',
+              showTitle: false,
+              value: true,
+              onChanged: null,
+            ),
+          ],
+        ),
+      ),
+    ));
+
+    expect(find.text('Analytics'), findsOneWidget);
+    expect(find.text('Help improve the app'), findsOneWidget);
+    expect(
+      tester.getSemantics(find.byType(SettingsCheck)).label,
+      'Analytics, Help improve the app',
+    );
     handle.dispose();
   });
 }

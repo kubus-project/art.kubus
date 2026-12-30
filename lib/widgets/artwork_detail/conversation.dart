@@ -12,14 +12,20 @@ extension _Conversation on _ArtworkDetailState {
     return authenticated && _pageSessionStillHolds(session);
   }
 
-  Future<void> _write(Artwork a, [ArtworkComment? reply]) async {
-    if (_sending) return;
+  Future<void> _write(
+    Artwork a, [
+    ArtworkComment? reply,
+    bool restoreRememberedDraft = false,
+  ]) async {
+    if (_sending && !restoreRememberedDraft) return;
     final l = AppLocalizations.of(context)!;
     final session = _capturePageSession();
-    if (!await _auth(l.commonComments) ||
+    if (!await _auth(l.activationGateCommentTitle) ||
         !mounted ||
         !_pageSessionStillHolds(session) ||
-        a.id != widget.artworkId) {
+        a.id != widget.artworkId ||
+        (restoreRememberedDraft && _commentController.text.isEmpty) ||
+        (_sending && !restoreRememberedDraft)) {
       return;
     }
     _update(() {
@@ -33,6 +39,7 @@ extension _Conversation on _ArtworkDetailState {
             TextSelection.collapsed(offset: _commentController.text.length);
       }
     });
+    if (reply != null) _rememberCommentDraft();
     if (KubusGrid.of(context).isDesktop) {
       await _showEntry();
       return;
@@ -78,7 +85,14 @@ extension _Conversation on _ArtworkDetailState {
 
   void _cancelDraft() {
     _closeEditor();
-    _update(_clearDraft);
+    _clearCommentDraft();
+    _update(() {
+      _replyToCommentId = null;
+      _replyToAuthorName = null;
+      _writing = false;
+      _submitFailure = null;
+      _commentController.clear();
+    });
   }
 
   void _closeEditor() {
@@ -110,6 +124,7 @@ extension _Conversation on _ArtworkDetailState {
                         }
                         _replyToCommentId = null;
                         _replyToAuthorName = null;
+                        _rememberCommentDraft();
                       }))
         ]),
       if (_submitFailure != null)
@@ -117,15 +132,14 @@ extension _Conversation on _ArtworkDetailState {
             liveRegion: true, child: Text(_submitFailure!, style: type.small)),
       TextField(
           controller: _commentController,
+          onChanged: (_) => _rememberCommentDraft(),
           enabled: !_sending,
           autofocus: true,
           minLines: 2,
           maxLines: 6,
           decoration: InputDecoration(hintText: l.workPrompt)),
       Wrap(spacing: 13, children: [
-        TextButton(
-            onPressed: _sending ? null : _cancelDraft,
-            child: Text(l.commonCancel)),
+        TextButton(onPressed: _cancelDraft, child: Text(l.commonCancel)),
         TextButton(
             onPressed:
                 _sending ? null : () => _submitComment(artwork, provider),
@@ -142,14 +156,6 @@ extension _Conversation on _ArtworkDetailState {
     if (entry != null && entry.mounted) {
       await Scrollable.ensureVisible(entry, alignment: .5);
     }
-  }
-
-  void _clearDraft() {
-    _replyToCommentId = null;
-    _replyToAuthorName = null;
-    _writing = false;
-    _submitFailure = null;
-    _commentController.clear();
   }
 
   Widget _conversation(
@@ -275,12 +281,7 @@ extension _Conversation on _ArtworkDetailState {
     final mine =
         context.read<ProfileProvider>().isCurrentAccount(comment.userId);
     final liked = comment.isLikedByCurrentUser;
-    final days = DateTime.now().difference(comment.createdAt).inDays;
-    final time = days > 0 && days < 31
-        ? l10n.commonDaysAgo(days)
-        : DateFormat.yMMMd(l10n.localeName)
-            .add_Hm()
-            .format(comment.createdAt.toLocal());
+    final time = KubusDateFormat.relative(l10n, comment.createdAt);
     final name = KubusFamilyBrandText(comment.userName,
         key: ValueKey('work-author-${comment.id}'), style: type.rowTitle);
     final author = comment.userId.trim();
@@ -342,8 +343,16 @@ extension _Conversation on _ArtworkDetailState {
                 _action(context, 'like-${comment.id}', KubusGlyph.heart(liked),
                     liked ? l10n.commentUnlikeTooltip : l10n.commentLikeTooltip,
                     () async {
-                  if (await _auth(l10n.workSignInForLike) && mounted) {
+                  if (!await _auth(l10n.workSignInForLike) || !mounted) return;
+                  final session = _capturePageSession();
+                  final messenger = ScaffoldMessenger.of(context);
+                  try {
                     await provider.toggleCommentLike(artwork.id, comment.id);
+                  } catch (_) {
+                    if (!mounted || !_pageSessionStillHolds(session)) return;
+                    messenger.showKubusSnackBar(SnackBar(
+                        content:
+                            Text(l10n.postDetailUpdateCommentLikeFailedToast)));
                   }
                 },
                     active: liked,
@@ -653,6 +662,7 @@ extension _Conversation on _ArtworkDetailState {
   }
 
   void _submitComment(Artwork artwork, ArtworkProvider provider) async {
+    final memory = _memory;
     final session = _capturePageSession();
     final content = _commentController.text.trim();
     if (_sending || content.isEmpty) return;
@@ -662,14 +672,15 @@ extension _Conversation on _ArtworkDetailState {
     final l10n = AppLocalizations.of(context)!;
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       context,
-      actionLabel: l10n.commonComments.toLowerCase(),
+      actionLabel: l10n.activationGateCommentTitle,
       returnRoute: _publicReturnRoute(context),
       returnArguments: _returnArguments,
     );
     if (!authenticated ||
         !mounted ||
         _sending ||
-        !_pageSessionStillHolds(session)) {
+        !_pageSessionStillHolds(session) ||
+        !identical(memory, _memory)) {
       return;
     }
 
@@ -684,16 +695,18 @@ extension _Conversation on _ArtworkDetailState {
 
     final before =
         flatten(provider.getComments(artwork.id)).map((row) => row.id).toSet();
-    _changeEditor(() {
-      _sending = true;
-      _submitFailure = null;
-    });
+    final revision = memory.beginSend();
+    if (revision == null) return;
+    _changeEditor(() => _submitFailure = null);
+    var confirmed = false;
     try {
       await provider.addComment(
         artworkId: artwork.id,
         content: content,
         parentCommentId: parentId,
       );
+      confirmed = true;
+      memory.endSend(revision, confirmed: true, unsaid: null);
 
       if (!mounted || !_pageSessionStillHolds(session)) return;
       final profile = context.read<ProfileProvider>();
@@ -705,8 +718,6 @@ extension _Conversation on _ArtworkDetailState {
               profile.isCurrentAccount(row.userId))
           .firstOrNull
           ?.id;
-      _closeEditor();
-      _update(_clearDraft);
       unawaited(_showEntry());
 
       messenger.showKubusSnackBar(
@@ -720,7 +731,8 @@ extension _Conversation on _ArtworkDetailState {
         ),
       );
     } on BackendApiRequestException catch (e) {
-      if (!mounted || !_pageSessionStillHolds(session)) return;
+      if (!mounted) return;
+      if (!_pageSessionStillHolds(session)) return;
       final authRequired = e.statusCode == 401 || e.statusCode == 403;
       String? backendMessage;
       if (!authRequired) {
@@ -785,7 +797,8 @@ extension _Conversation on _ArtworkDetailState {
         ),
       );
     } catch (e) {
-      if (!mounted || !_pageSessionStillHolds(session)) return;
+      if (!mounted) return;
+      if (!_pageSessionStillHolds(session)) return;
       final raw = e.toString();
       final looksLikeNetwork = raw.contains('XMLHttpRequest error') ||
           raw.contains('ClientException') ||
@@ -813,8 +826,15 @@ extension _Conversation on _ArtworkDetailState {
         ),
       );
     } finally {
-      if (mounted && _pageSessionStillHolds(session)) {
-        _changeEditor(() => _sending = false);
+      if (!confirmed) {
+        final said = mounted &&
+            identical(memory, _memory) &&
+            _pageSessionStillHolds(session);
+        memory.endSend(
+          revision,
+          confirmed: false,
+          unsaid: said ? null : RecordPageUnsaidFailure.failed,
+        );
       }
     }
   }

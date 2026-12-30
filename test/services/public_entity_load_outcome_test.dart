@@ -33,6 +33,26 @@ void main() {
       expect(outcome, isA<PublicEntityNotFound<ProfileCriticalPackage>>());
     });
 
+    test('only an answer about the record itself wipes what is shown', () {
+      bool isGone(int status) =>
+          (classifyPublicEntityLoadError<ProfileCriticalPackage>(
+            Exception('Request failed: $status'),
+          ) as PublicEntityNotFound<ProfileCriticalPackage>)
+              .isGone;
+
+      for (final status in <int>[403, 404, 410]) {
+        expect(isGone(status), isTrue, reason: 'status $status');
+      }
+      for (final status in <int>[400, 401, 422]) {
+        expect(isGone(status), isFalse, reason: 'status $status');
+      }
+      expect(
+        const PublicEntityNotFound<ProfileCriticalPackage>().isGone,
+        isTrue,
+        reason: 'a search that found nobody',
+      );
+    });
+
     test('a 429 from the API is transient', () {
       final fromMessage = classifyPublicEntityLoadError<ProfileCriticalPackage>(
         Exception('Request failed: 429'),

@@ -39,6 +39,10 @@ _flutter.buildConfig.useLocalCanvasKit = true;
 const takeover = globalThis.kubusPublicTakeover;
 const startup = takeover || globalThis.kubusStart;
 takeover?.bootstrapStarted();
+const publicHost = document.getElementById("flutter-host");
+const publicEntity = document.getElementById("kubus-public-entity-bootstrap");
+const isPublicPage = Boolean(publicHost || publicEntity);
+const canAutoStart = !isPublicPage || Boolean(takeover);
 const flutterServiceWorkerVersion = {{flutter_service_worker_version}};
 globalThis.__kubusBuildVersion ||= String(
   flutterServiceWorkerVersion || _flutter.buildConfig.engineRevision || "dev",
@@ -59,11 +63,15 @@ if (takeoverHost) {
 // rejects detached promises (TypeError "Failed to fetch" raised from this file, or a WebAssembly "compile ... HTTP
 // status code is not ok" error), so the takeover controller would show the loading state forever. Until the engine is
 // ready, such a rejection is a failed start. Only rejections that name the engine's own loader or assets count;
-// unrelated rejections never do. A request that merely hangs raises nothing, so a ceiling bounds it: it is far beyond
-// the slowest measured start (about 56 s at 4x CPU on slow 4G) and shows the failure state with Retry, never a
-// fake readiness.
-const ENGINE_READY_CEILING_MS = 150000;
+// A request that only hangs raises no error, so the takeover controller or app shell offers Retry after its limit.
 let stopWatchingEngineStart = () => {};
+let legacyEngineStartTimer = null;
+const clearLegacyEngineStartTimer = () => {
+  if (legacyEngineStartTimer !== null) {
+    globalThis.clearTimeout(legacyEngineStartTimer);
+    legacyEngineStartTimer = null;
+  }
+};
 globalThis.addEventListener("flutter-first-frame", () => {
   try {
     globalThis.sessionStorage.setItem("kubus-app-started", "1");
@@ -85,7 +93,6 @@ const isEngineStartupRejection = (reason) => {
 };
 const watchEngineStart = () => {
   if (!startup) return;
-  let ceiling = null;
   const onRejection = (event) => {
     // Bare fetch errors are attributable only on the otherwise quiet public document.
     if (!takeover && !event.reason?.stack && GENERIC_FETCH_FAILURE.test(String(event.reason?.message || event.reason))) return;
@@ -95,19 +102,23 @@ const watchEngineStart = () => {
   };
   stopWatchingEngineStart = () => {
     globalThis.removeEventListener("unhandledrejection", onRejection);
-    if (ceiling !== null) globalThis.clearTimeout(ceiling);
-    ceiling = null;
+    clearLegacyEngineStartTimer();
   };
   globalThis.addEventListener("unhandledrejection", onRejection);
-  if (!takeover) {
-    globalThis.addEventListener("flutter-first-frame", stopWatchingEngineStart, { once: true });
-    return;
+  // A controller from the previous release owns no startup deadline once the new bootstrap is cached.
+  // Keep its remaining budget only for that mixed-version pair; the current controller owns its timer.
+  if (typeof takeover?.engineStartRemainingMs === "function") {
+    let remaining;
+    try { remaining = takeover.engineStartRemainingMs(); } catch (_) { remaining = null; }
+    if (typeof remaining === "number" && Number.isFinite(remaining)) {
+      legacyEngineStartTimer = globalThis.setTimeout(() => {
+        legacyEngineStartTimer = null;
+        stopWatchingEngineStart();
+        startup.fail();
+      }, Math.max(0, remaining));
+    }
   }
-  const remaining = takeover?.engineStartRemainingMs?.() ?? ENGINE_READY_CEILING_MS;
-  ceiling = globalThis.setTimeout(() => {
-    stopWatchingEngineStart();
-    startup.fail();
-  }, Math.max(0, remaining));
+  if (!takeover) globalThis.addEventListener("flutter-first-frame", stopWatchingEngineStart, { once: true });
 };
 
 const startEngine = () => {
@@ -246,7 +257,7 @@ const startWhenDocumentIsPainted = () => {
     schedule();
   };
   const afterLoadForPublicPage = () => {
-    if (takeover?.shouldAutoStart || document.documentElement.classList?.contains("kubus-takeover-auto-start")) {
+    if (canAutoStart && (takeover?.shouldAutoStart || document.documentElement.classList?.contains("kubus-takeover-auto-start"))) {
       afterLoad(go);
       return;
     }
@@ -262,13 +273,13 @@ const startWhenDocumentIsPainted = () => {
   } else {
     globalThis.addEventListener("load", afterLoadForPublicPage, { once: true });
     // Someone already in the app gets the app back even when one picture never finishes loading.
-    if (takeover?.shouldAutoStart || document.documentElement.classList?.contains("kubus-takeover-auto-start")) {
+    if (canAutoStart && (takeover?.shouldAutoStart || document.documentElement.classList?.contains("kubus-takeover-auto-start"))) {
       globalThis.setTimeout(() => afterLoad(go), AUTO_START_LOAD_CEILING_MS);
     }
   }
 };
 
-if (document.getElementById("kubus-public-entity-bootstrap")) {
+if (isPublicPage) {
   startWhenDocumentIsPainted();
 } else if (!globalThis.kubusClearingWorker) {
   startEngine();

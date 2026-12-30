@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'design_tokens.dart';
@@ -133,7 +135,9 @@ class KubusGrid {
   const KubusGrid._(this.width, this.columns, this.gutter, this.gap);
 
   factory KubusGrid.forWidth(double width) {
-    if (width >= desktopFrom) return KubusGrid._(width, 12, 40, 21);
+    if (width >= desktopFrom) {
+      return KubusGrid._(math.min(width, widest), 12, 40, 21);
+    }
     if (width >= tabletFrom) return KubusGrid._(width, 6, 40, 21);
     return KubusGrid._(width, 4, 21, 13);
   }
@@ -143,6 +147,12 @@ class KubusGrid {
 
   static const double tabletFrom = 761;
   static const double desktopFrom = 1024;
+
+  /// The columns grow no further; on a wider window the page is centred.
+  static const double widest = 1440;
+
+  /// What stands left and right of the centred page in a [window].
+  static double outside(double window) => math.max(0, (window - widest) / 2);
 
   final double width;
   final int columns;

@@ -6,7 +6,9 @@ import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../community/community_interactions.dart';
+import '../../providers/app_refresh_provider.dart';
 import '../../providers/community_art_discovery_provider.dart';
+import '../../providers/community_hub_provider.dart';
 import '../../providers/community_interactions_provider.dart';
 import '../../providers/community_session.dart';
 import '../../services/backend_api_service.dart';
@@ -72,6 +74,24 @@ String _failureMessage(
 /// Post ids whose deletion request is currently in flight, across every
 /// Community surface (feed, desktop feed, group feed, post detail).
 final Set<String> _deleteInFlight = <String>{};
+
+/// Applies the account-owned shared state after a confirmed repost removal.
+/// The caller checks mounting before touching its page-local state.
+bool applyCommunityRepostRemoval({
+  required CommunitySessionFence fence,
+  required CommunityArtDiscoveryProvider discovery,
+  required CommunityHubProvider hub,
+  required String postId,
+  String? groupId,
+  AppRefreshProvider? appRefresh,
+}) {
+  if (!fence.isCurrent) return false;
+  discovery.removePost(postId);
+  if (groupId != null) hub.removeGroupPost(groupId, postId);
+  hub.removeArtFeedPost(postId);
+  appRefresh?.triggerCommunity();
+  return true;
+}
 
 /// Shows the shared delete-post confirmation and performs the deletion.
 ///

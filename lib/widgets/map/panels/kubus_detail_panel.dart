@@ -8,6 +8,7 @@ import '../../common/kubus_cached_image.dart';
 import '../../common/kubus_icon.dart';
 import '../../common/kubus_offset_block.dart';
 import '../../common/kubus_pressable.dart';
+import '../../common/kubus_kind_square.dart';
 import 'marker_info_detail_view.dart';
 
 enum DetailPanelKind {
@@ -351,7 +352,8 @@ class MapDetailContent extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
-                padding: const EdgeInsets.only(top: 4),
+                padding: EdgeInsets.only(
+                    top: KubusKindSquare.topBeside(context, type.smallStrong)),
                 child: ColoredBox(
                     color: kindColor,
                     child: const SizedBox.square(dimension: 13)),

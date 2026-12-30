@@ -156,6 +156,16 @@ test('store native inputs remove unused plugin permissions and optionalize featu
       assert.match(manifest, /android:glEsVersion="0x00030000" android:required="false" tools:replace="android:required"/, label);
       assert.match(manifest, /com\.google\.ar\.core" android:value="optional"/, label);
     }
+    assert.match(real, /android:pathPrefix="\/n\/"/);
+    assert.match(real, /android:pathPrefix="\/en\/collectibles\/"/);
+    assert.match(real, /android:pathPrefix="\/sl\/zbirateljski-predmeti\/"/);
+    assert.doesNotMatch(
+      store,
+      /android:pathPrefix="\/(?:n|en\/collectibles|sl\/zbirateljski-predmeti)\/"/,
+    );
+    for (const keptPath of ['/artwork/', '/en/artworks/', '/sl/umetnine/', '/en/collections/']) {
+      assert.match(store, new RegExp(`android:pathPrefix="${keptPath.replaceAll('/', '\\/')}"`));
+    }
     assert.doesNotMatch(real, /android\.permission\.(?:RECORD_AUDIO|WRITE_EXTERNAL_STORAGE)" tools:node="remove"/);
     for (const permission of ['RECORD_AUDIO', 'WRITE_EXTERNAL_STORAGE']) {
       assert.match(

@@ -12,16 +12,13 @@ class AuthDeepLinkTarget {
   const AuthDeepLinkTarget._({
     required this.type,
     required this.token,
-    this.email,
   });
 
   const AuthDeepLinkTarget.verifyEmail({
     required String token,
-    String? email,
   }) : this._(
           type: AuthDeepLinkType.verifyEmail,
           token: token,
-          email: email,
         );
 
   const AuthDeepLinkTarget.resetPassword({
@@ -38,7 +35,15 @@ class AuthDeepLinkTarget {
 
   final AuthDeepLinkType type;
   final String token;
-  final String? email;
+
+  Map<String, Object?> get routeArguments => switch (type) {
+        AuthDeepLinkType.verifyEmail || AuthDeepLinkType.resetPassword => {
+            'token': token
+          },
+        AuthDeepLinkType.signIn ||
+        AuthDeepLinkType.register =>
+          const <String, Object?>{},
+      };
 
   String signature() => '${type.name}:$token';
 }
@@ -60,10 +65,9 @@ class AuthDeepLinkParser {
     if (normalizedPath == '/verify-email') {
       final token = (uri.queryParameters['token'] ?? '').trim();
       if (token.isEmpty) return null;
-      final email = (uri.queryParameters['email'] ?? '').trim();
+      // The token is the only confirmation input carried by the link.
       return AuthDeepLinkTarget.verifyEmail(
         token: token,
-        email: email.isEmpty ? null : email,
       );
     }
 

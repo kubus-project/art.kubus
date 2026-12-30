@@ -3,6 +3,7 @@ import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -151,8 +152,8 @@ void main() {
     await tester.pumpWidget(_app(
         profile,
         UnavailableEntityScaffold(
-          entityLabel: 'Event',
           reason: UnavailableEntityReason.notFound,
+          place: KubusPlace.map,
           onRetry: () => reads++,
         )));
     await tester.pumpAndSettle();
@@ -173,8 +174,8 @@ void main() {
     await tester.pumpWidget(_app(
         profile,
         UnavailableEntityScaffold(
-          entityLabel: 'Event',
           reason: UnavailableEntityReason.loadFailed,
+          place: KubusPlace.map,
           onRetry: () {},
         )));
     await tester.pumpAndSettle();

@@ -389,11 +389,13 @@ class BackendSignedActionTransport {
     required String walletAddress,
     required Future<String> Function(String message) signMessage,
     int? expectedEpoch,
+    bool allowUnauthenticatedSignIn = false,
   }) {
     return _service.ensureSessionForActiveSigner(
       walletAddress: walletAddress,
       signMessage: signMessage,
       expectedEpoch: expectedEpoch,
+      allowUnauthenticatedSignIn: allowUnauthenticatedSignIn,
     );
   }
 

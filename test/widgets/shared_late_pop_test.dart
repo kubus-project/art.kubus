@@ -31,9 +31,6 @@ import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-// The store of shared_preferences itself, held to answer late.
-// ignore: depend_on_referenced_packages
-import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import '../support/account_session_fixture.dart';
 import '../support/product_surface_harness.dart';
@@ -136,19 +133,6 @@ class _Picker extends FilePicker {
 }
 
 /// Holds every write until the test releases it.
-class _HeldStore extends InMemorySharedPreferencesStore {
-  _HeldStore() : super.empty();
-
-  Completer<bool>? held;
-
-  @override
-  Future<bool> setValue(String valueType, String key, Object value) async {
-    final gate = held;
-    if (gate != null && key.toLowerCase().contains('block')) await gate.future;
-    return super.setValue(valueType, key, value);
-  }
-}
-
 class _SilentChat extends ChatProvider {
   @override
   Future<void> initialize({String? initialWallet}) async {}
@@ -428,12 +412,18 @@ void main() {
   });
 
   group('block from a desktop profile', () {
-    Future<(_HeldStore, AppLocalizations, _Profile)> open(
+    Future<(Completer<http.Response>, AppLocalizations, _Profile)> open(
         WidgetTester tester) async {
-      final store = _HeldStore();
-      SharedPreferencesStorePlatform.instance = store;
-      SharedPreferences.resetStatic();
-      BackendApiService().setHttpClient(legacyProfileClient());
+      // The server decides about a block; its answer is held back here.
+      final answer = Completer<http.Response>();
+      var asked = false;
+      BackendApiService().setHttpClient(legacyProfileClient((request) async {
+        if (request.method == 'POST' && request.url.path == '/api/blocks') {
+          asked = true;
+          return answer.future;
+        }
+        return http.Response('', 400);
+      }));
       final profile = _Profile();
       await pumpProfileSurface(
         tester,
@@ -448,10 +438,12 @@ void main() {
       await _frames(tester);
       await tester.tap(find.text(l10n.userProfileMoreOptionsBlockUser));
       await _frames(tester);
-      store.held = Completer<bool>();
       await tester.tap(find.text(l10n.userProfileBlockButtonLabel));
-      await tester.pump();
-      return (store, l10n, profile);
+      for (var i = 0; i < 60 && !asked; i++) {
+        await _frames(tester, 1);
+      }
+      expect(asked, isTrue);
+      return (answer, l10n, profile);
     }
 
     Future<void> finish(WidgetTester tester) async {
@@ -461,10 +453,10 @@ void main() {
 
     testWidgets('dismissed before the answer: the answer is still said',
         (tester) async {
-      final (store, l10n, _) = await open(tester);
+      final (answer, l10n, _) = await open(tester);
       await tester.tapAt(const Offset(5, 5));
       await _frames(tester);
-      store.held!.completeError(StateError('no disk'));
+      answer.complete(http.Response('{"success":false}', 503));
       await _frames(tester);
       expect(find.byType(desktop.UserProfileScreen), findsOneWidget);
       expect(find.text(l10n.userProfileBlockFailedToast), findsOneWidget);
@@ -473,10 +465,10 @@ void main() {
 
     testWidgets('answer while the dialog is still leaving: the page stays',
         (tester) async {
-      final (store, l10n, _) = await open(tester);
+      final (answer, l10n, _) = await open(tester);
       await tester.tapAt(const Offset(5, 5));
       await tester.pump(const Duration(milliseconds: 20));
-      store.held!.completeError(StateError('no disk'));
+      answer.complete(http.Response('{"success":false}', 503));
       await _frames(tester);
       expect(find.byType(desktop.UserProfileScreen), findsOneWidget);
       expect(find.text(l10n.userProfileBlockFailedToast), findsOneWidget);

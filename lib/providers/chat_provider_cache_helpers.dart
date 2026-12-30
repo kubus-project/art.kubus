@@ -6,12 +6,25 @@ void _chatProviderCacheMessages(
   List<ChatMessage> messages,
 ) {
   // Older pages the person asked for are not cut off under their reading place.
-  final trimmed = messages.length <= ChatProvider._maxMessagesPerConversation ||
-          provider._olderPaged.contains(conversationId)
-      ? List<ChatMessage>.from(messages)
-      : List<ChatMessage>.from(
-          messages.take(ChatProvider._maxMessagesPerConversation),
-        );
+  final List<ChatMessage> trimmed;
+  if (messages.length <= ChatProvider._maxMessagesPerConversation ||
+      provider._olderPaged.contains(conversationId)) {
+    trimmed = List<ChatMessage>.from(messages);
+  } else {
+    var confirmedCount = 0;
+    trimmed = <ChatMessage>[];
+    for (final message in messages) {
+      final sendStatus = message.data?['sendStatus']?.toString();
+      final isPending = message.id.startsWith('temp-') ||
+          sendStatus == 'sending' ||
+          sendStatus == 'failed';
+      if (isPending ||
+          confirmedCount < ChatProvider._maxMessagesPerConversation) {
+        trimmed.add(message);
+        if (!isPending) confirmedCount += 1;
+      }
+    }
+  }
   provider._messages[conversationId] = trimmed;
   provider._messageCacheTouchMs[conversationId] =
       DateTime.now().millisecondsSinceEpoch;
@@ -19,7 +32,10 @@ void _chatProviderCacheMessages(
     provider._messages,
     provider._messageCacheTouchMs,
     ChatProvider._maxCachedMessageConversations,
-    preserveKey: provider._openConversationId,
+    // An unsent message is only here, so its conversation is not dropped.
+    keep: (id) =>
+        id == provider._openConversationId ||
+        (provider._messages[id]?.any((m) => m.id.startsWith('temp-')) ?? false),
   );
 }
 
@@ -67,14 +83,14 @@ void _chatProviderPruneCacheMap<T>(
   Map<String, T> cache,
   Map<String, int> touchMs,
   int maxEntries, {
-  String? preserveKey,
+  bool Function(String key)? keep,
 }) {
   if (cache.length <= maxEntries) return;
   final entries = touchMs.entries.toList(growable: false)
     ..sort((a, b) => a.value.compareTo(b.value));
   for (final entry in entries) {
     if (cache.length <= maxEntries) break;
-    if (preserveKey != null && entry.key == preserveKey) continue;
+    if (keep?.call(entry.key) ?? false) continue;
     cache.remove(entry.key);
     touchMs.remove(entry.key);
   }

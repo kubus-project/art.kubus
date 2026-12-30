@@ -230,7 +230,7 @@ class UserActionLogger {
     String? avatarUrl,
   }) async {
     final formatted = CreatorDisplayFormat.format(
-      fallbackLabel: _shortWallet(walletAddress),
+      fallbackLabel: 'Unknown artist',
       displayName: displayName,
       username: username,
       wallet: walletAddress,
@@ -314,12 +314,5 @@ class UserActionLogger {
       return trimmed;
     }
     return '"$trimmed"';
-  }
-
-  static String _shortWallet(String value) {
-    if (value.length <= 8) {
-      return value;
-    }
-    return '${value.substring(0, 4)}…${value.substring(value.length - 4)}';
   }
 }

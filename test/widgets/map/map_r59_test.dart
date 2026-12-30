@@ -670,6 +670,31 @@ void main() {
     expect(tester.getRect(count).top,
         greaterThanOrEqualTo(tester.getRect(name).bottom));
   });
+
+  testWidgets('a task, its colour and its count stand on one line',
+      (tester) async {
+    final task = TaskService().getTaskById('discover_local_art')!;
+    await tester.pumpWidget(_host(SizedBox(
+        width: 288,
+        child: Builder(
+            builder: (context) => KubusMapTaskProgressRow.build(
+                context: context,
+                progress: TaskProgress(
+                    taskId: task.id,
+                    completed: 1,
+                    total: 5,
+                    isCompleted: false,
+                    lastUpdated: DateTime(2024)))))));
+    await tester.pumpAndSettle();
+    final name = tester.getRect(find.text(
+        lookupAppLocalizations(const Locale('en'))
+            .mapTaskNameDiscoverLocalArt));
+    final count = tester.getRect(find.text('1 of 5'));
+    final square = tester.getRect(find.byWidgetPredicate((w) =>
+        w is SizedBox && w.width == 13 && w.height == 13 && w.child == null));
+    expect(count.top, name.top);
+    expect(square.center.dy, moreOrLessEquals(count.center.dy, epsilon: .6));
+  });
   testWidgets('18: what is typed in the panel outlives a change of height',
       (tester) async {
     tester.view.physicalSize = const Size(400, 900);

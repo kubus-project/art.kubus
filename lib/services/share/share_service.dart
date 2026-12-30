@@ -4,6 +4,7 @@ import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/config_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/contextual_auth_gate.dart';
 import 'package:art_kubus/utils/share_create_post_launcher.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -22,6 +23,7 @@ typedef ShareMessageSheetFactory = Widget Function(
   ShareTarget target,
   String initialMessage,
   Future<void> Function({
+    required String recipientName,
     required String recipientWallet,
     required String message,
   }) onSend,
@@ -96,6 +98,10 @@ class ShareService {
     BuildContext context, {
     required ShareTarget target,
     required String sourceScreen,
+
+    /// The words of the entry that opened the window, when it does not say
+    /// Share: Invite on an event opens Invite.
+    String? title,
     Future<void> Function()? onCreatePostRequested,
     void Function(Route<dynamic>?)? onRouteOpened,
     bool Function()? canContinue,
@@ -115,7 +121,7 @@ class ShareService {
 
     await showKubusSheet<void>(
       context: context,
-      title: AppLocalizations.of(context)!.commonShare,
+      title: title ?? AppLocalizations.of(context)!.commonShare,
       builder: (sheetContext) {
         onRouteOpened?.call(ModalRoute.of(sheetContext));
         void rejectContinuation(NavigatorState navigator) {
@@ -199,6 +205,20 @@ class ShareService {
               case ShareAction.sendMessage:
                 if (!continueFrom(sheetNavigator)) return;
                 sheetNavigator.pop();
+                // N206: asked before a guest chooses people and words.
+                final signedIn =
+                    await const ContextualAuthGate().ensureAuthenticated(
+                  context,
+                  actionLabel: l10n.shareOptionSendMessage,
+                  body: l10n.messagesGuestDescription,
+                  returnRoute: Uri.parse(shareUrl).path,
+                  sourceScreen: sourceScreen,
+                );
+                if (!signedIn ||
+                    !context.mounted ||
+                    canContinue?.call() == false) {
+                  return;
+                }
                 final outerMessenger = messenger;
                 final outerNavigator = Navigator.of(context);
                 final outerL10n = l10n;
@@ -209,6 +229,7 @@ class ShareService {
                     onRouteOpened?.call(ModalRoute.of(messageContext));
                     final messageNavigator = Navigator.of(messageContext);
                     Future<void> onSend({
+                      required String recipientName,
                       required String recipientWallet,
                       required String message,
                     }) async {
@@ -238,20 +259,23 @@ class ShareService {
                         outerMessenger.showKubusSnackBar(
                           SnackBar(
                             content: Text(
-                              outerL10n.shareMessageSentToast(recipientWallet),
+                              outerL10n.shareMessageSentToast(recipientName),
                             ),
                           ),
                         );
-                      } catch (_) {
+                      } catch (error) {
                         if (!outerNavigator.mounted ||
                             canContinue?.call() == false) {
                           return;
                         }
-                        outerMessenger.showKubusSnackBar(
-                          SnackBar(
-                            content: Text(outerL10n.shareMessageFailedToast),
-                          ),
-                        );
+                        if (error is! BackendApiRequestException ||
+                            error.apiCode != 'RECIPIENT_UNAVAILABLE') {
+                          outerMessenger.showKubusSnackBar(
+                            SnackBar(
+                              content: Text(outerL10n.shareMessageFailedToast),
+                            ),
+                          );
+                        }
                         rethrow;
                       }
                     }

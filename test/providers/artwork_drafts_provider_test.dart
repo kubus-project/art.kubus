@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -6,6 +7,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/providers/artwork_drafts_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,6 +38,87 @@ void main() {
   tearDown(() {
     BackendApiService().setHttpClient(createPlatformHttpClient());
     BackendApiService().setAuthTokenForTesting(null);
+    AccountIdentity.resetForTesting();
+  });
+
+  test('a draft upload cannot publish after its account changes', () async {
+    final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+    final uploadResponse = Completer<http.Response>();
+    final uploadStarted = Completer<void>();
+    var createCalls = 0;
+    BackendApiService().setHttpClient(
+      MockClient((request) async {
+        if (request.url.path == '/api/upload') {
+          if (!uploadStarted.isCompleted) uploadStarted.complete();
+          return uploadResponse.future;
+        }
+        if (request.url.path == '/api/artworks') createCalls += 1;
+        return http.Response(
+          jsonEncode(
+              <String, Object?>{'success': true, 'data': <String, Object?>{}}),
+          200,
+          headers: const <String, String>{'content-type': 'application/json'},
+        );
+      }),
+    );
+    // As in the app: built for a visitor, who then signs in.
+    final provider = ArtworkDraftsProvider();
+    addTearDown(provider.dispose);
+    AccountIdentity.setAccountKey('account-a');
+    final draftId = provider.createDraft();
+    provider.updateBasics(
+        draftId: draftId, title: 'Title', description: 'Text');
+    provider.setCover(
+        draftId: draftId, bytes: _png1x1(), fileName: 'cover.png');
+
+    final submit = provider.submitDraft(
+      draftId: draftId,
+      walletAddress: _wallet,
+      l10n: l10n,
+    );
+    await uploadStarted.future;
+    AccountIdentity.setAccountKey('account-b');
+    AccountIdentity.notifyListenersChanged();
+    uploadResponse.complete(http.Response(
+      jsonEncode(<String, Object?>{
+        'success': true,
+        'data': <String, Object?>{'relativeUrl': '/uploads/cover.png'},
+      }),
+      200,
+      headers: const <String, String>{'content-type': 'application/json'},
+    ));
+
+    expect(await submit, isNull);
+    expect(provider.getDraft(draftId), isNull);
+    expect(createCalls, 0);
+  });
+
+  test(
+      'drafts outlive sign-in, a wallet link and an expired session, and go '
+      'when another person takes over', () {
+    final provider = ArtworkDraftsProvider();
+    addTearDown(provider.dispose);
+    final draftId = provider.createDraft();
+
+    AccountIdentity.setAccountKey('account-a');
+    expect(provider.getDraft(draftId), isNotNull);
+    // A first wallet on the same account announces a change too.
+    AccountIdentity.notifyListenersChanged();
+    expect(provider.getDraft(draftId), isNotNull);
+
+    provider.updateBasics(draftId: draftId, title: 'Morning wall');
+    AccountIdentity.setAccountKey('');
+    AccountIdentity.notifyListenersChanged();
+    AccountIdentity.setAccountKey('account-a');
+    expect(provider.getDraft(draftId)?.title, 'Morning wall');
+
+    AccountIdentity.setAccountKey('');
+    AccountIdentity.notifyListenersChanged();
+    final visitorDraft = provider.createDraft();
+    AccountIdentity.setAccountKey('account-b');
+    expect(provider.getDraft(draftId), isNull);
+    expect(provider.getDraft(visitorDraft), isNotNull,
+        reason: 'written signed out, by the person who then signs in');
   });
 
   test('submitDraft keeps publish failed UX when artwork creation throws',

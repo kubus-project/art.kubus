@@ -260,11 +260,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // R77: on the desktop "Get directions" is the way to the map.
-    final directions =
-        find.byKey(const ValueKey('institution-directions-action'));
-    await tester.ensureVisible(directions);
-    await tester.tap(directions);
+    // The way to the map stands beside the address, as on an exhibition.
+    final onMap = find.byKey(const ValueKey('institution-open-on-map'));
+    final address = find.byKey(const ValueKey('institution-address'));
+    expect(tester.getTopLeft(onMap).dx,
+        closeTo(tester.getTopRight(address).dx + 21, 1));
+    await tester.ensureVisible(onMap);
+    await tester.tap(onMap);
     expect(route, '/explore');
     expect(destination, isNull);
     final target = requests.takeShellRequest()!.target;

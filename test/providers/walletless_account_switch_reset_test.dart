@@ -237,7 +237,7 @@ class _HeldUnlockWallet extends _PinWallet {
   }
 }
 
-const _walletOfAccountA = 'synthetic-wallet-a';
+const _walletOfAccountA = 'synthetic-wallet-of-account-a-0000';
 
 /// A wallet whose renewal signs through the real backend session path, so the
 /// test decides when the wallet signature lands.
@@ -253,6 +253,7 @@ class _SigningWallet extends _HeldUnlockWallet {
   Future<bool> ensureBackendSessionForActiveSigner({
     String? walletAddress,
     int? expectedAuthEpoch,
+    bool allowUnauthenticatedSignIn = false,
   }) async {
     try {
       await BackendApiService().ensureSessionForActiveSigner(
@@ -267,6 +268,14 @@ class _SigningWallet extends _HeldUnlockWallet {
   }
 }
 
+/// The server's profile of A, whose own wallet is [wallet].
+http.Response _profileOfA(String wallet) => http.Response(
+    jsonEncode({
+      'success': true,
+      'data': {'userId': _accountA, 'walletAddress': wallet},
+    }),
+    200);
+
 /// Serves the wallet challenge and a login that would issue A's session.
 void _serveWalletLoginForA(BackendApiService api) {
   api.setHttpClient(MockClient((request) async {
@@ -275,6 +284,9 @@ void _serveWalletLoginForA(BackendApiService api) {
     }
     if (request.url.path.endsWith('/api/auth/login')) {
       return http.Response(jsonEncode({'token': _token(_accountA)}), 200);
+    }
+    if (request.url.path.endsWith('/api/profiles/me')) {
+      return _profileOfA(_walletOfAccountA);
     }
     return http.Response('{}', 404);
   }));
@@ -1157,6 +1169,9 @@ void main() {
               jsonEncode({'token': _walletSignedToken(_accountA, walletOfA)}),
               200);
         }
+        if (request.url.path.endsWith('/api/profiles/me')) {
+          return _profileOfA(walletOfA);
+        }
         return http.Response('{}', 404);
       }));
     });
@@ -1451,6 +1466,9 @@ void main() {
             if (request.url.path.contains('/api/profiles/')) {
               if (!profileReached.isCompleted) profileReached.complete();
               await profileRelease.future;
+              if (request.url.path.endsWith('/me')) {
+                return _profileOfA(walletOfA);
+              }
             }
             return http.Response('{}', 404);
           }));
@@ -1507,7 +1525,8 @@ void main() {
           final bSignIn = api.setAuthToken(_token(_accountB));
           await writeHeld.future;
           expect(api.pendingAuthAccountKey, _accountB);
-          expect(api.getAuthToken(), _token(_accountA));
+          expect(api.getAuthToken(), isNull,
+              reason: "A's session ends with the switch, B's is not live yet");
           profileRelease.complete();
           await pumpEventQueue();
           writeHold!.complete();
@@ -1549,7 +1568,9 @@ void main() {
           () async {
         final wallet = await signerWallet();
 
-        final ok = await wallet.ensureBackendSessionForActiveSigner();
+        final ok = await wallet.ensureBackendSessionForActiveSigner(
+          allowUnauthenticatedSignIn: true,
+        );
 
         expect(ok, isTrue);
         expect(loginRequests, 1);

@@ -114,6 +114,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
   bool _subjectSelectionChanged = false;
   bool _linkedArtworkChanged = false;
   bool _refreshingSubjects = false;
+  final Map<TextEditingController, String> _subjectFilled = {};
   String? _markerVariantKey;
 
   @override
@@ -266,6 +267,26 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
         _markerVariantKey,
       ].join('\u001f');
 
+  bool _subjectFieldEdited(TextEditingController field) =>
+      field.text.trim() != (_subjectFilled[field] ?? '').trim();
+
+  void _fillSubjectField(TextEditingController field, String value) {
+    if (_subjectFieldEdited(field)) return;
+    field.text = value;
+    _subjectFilled[field] = value;
+  }
+
+  void _fillFromSubject(MarkerSubjectOption option) {
+    _fillSubjectField(_nameController, option.title);
+    _fillSubjectField(
+      _descriptionController,
+      option.subtitle.trim().isNotEmpty
+          ? option.subtitle
+          : AppLocalizations.of(context)!
+              .mapMarkerDialogMarkerForTitle(option.title),
+    );
+  }
+
   bool get _dirty => _currentSnapshot() != _savedSnapshot;
 
   bool _validateLatLng(double lat, double lng) =>
@@ -300,10 +321,11 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
       type: FileType.image,
       withData: true,
     );
-    if (!mounted) return;
+    // Closing the picker without a choice is no failure.
+    if (!mounted || picked == null) return;
 
-    final file = picked?.files.single;
-    final bytes = file?.bytes;
+    final file = picked.files.single;
+    final bytes = file.bytes;
     if (bytes == null || bytes.isEmpty) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonActionFailedToast)),
@@ -311,9 +333,8 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
       return;
     }
 
-    final fileName = (file?.name ?? '').trim().isEmpty
-        ? 'street-art-cover.png'
-        : file!.name.trim();
+    final fileName =
+        file.name.trim().isEmpty ? 'street-art-cover.png' : file.name.trim();
 
     setState(() {
       _coverImageBytes = bytes;
@@ -482,13 +503,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
       }
 
       if (widget.isNew && _subject != null) {
-        if (_nameController.text.trim().isEmpty) {
-          _nameController.text = _subject!.title;
-        }
-        if (_descriptionController.text.trim().isEmpty &&
-            _subject!.subtitle.trim().isNotEmpty) {
-          _descriptionController.text = _subject!.subtitle;
-        }
+        _fillFromSubject(_subject!);
       }
 
       if (_subjectType == MarkerSubjectType.artwork) {
@@ -552,11 +567,9 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
       // then starts with the first one, as if they had been there.
       if (_subject == null && widget.isNew && untouched) {
         _subject = options.firstOrNull;
-        if (_subject != null) {
-          _nameController.text = _subject!.title;
-          _descriptionController.text = _subject!.subtitle;
-        }
       }
+      // A marker that stands already keeps its words when a list is read.
+      if (widget.isNew && _subject != null) _fillFromSubject(_subject!);
 
       if (_subjectType == MarkerSubjectType.artwork) {
         final selectedArtworkId = _subject?.id ?? _linkedArtworkId;
@@ -616,29 +629,16 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
         _linkedArtworkId = null;
       }
 
-      if (_subject != null) {
-        if (_nameController.text.trim().isEmpty) {
-          _nameController.text = _subject!.title;
-        }
-        if (_descriptionController.text.trim().isEmpty &&
-            _subject!.subtitle.trim().isNotEmpty) {
-          _descriptionController.text = _subject!.subtitle;
-        }
-      }
+      if (_subject != null) _fillFromSubject(_subject!);
     });
   }
 
   void _applySubjectSelection(MarkerSubjectOption option) {
+    if (_subject?.id == option.id) return;
     setState(() {
       _subjectSelectionChanged = true;
       _subject = option;
-      if (_nameController.text.trim().isEmpty || widget.isNew) {
-        _nameController.text = option.title;
-      }
-      if ((_descriptionController.text.trim().isEmpty || widget.isNew) &&
-          option.subtitle.trim().isNotEmpty) {
-        _descriptionController.text = option.subtitle;
-      }
+      _fillFromSubject(option);
 
       if (_subjectType == MarkerSubjectType.artwork) {
         _linkedArtworkCleared = false;
@@ -1086,6 +1086,8 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
 
       if (shouldSyncExhibitionLink) {
         unawaited(_syncExhibitionMarkerLinks(
+          messenger: messenger,
+          failedWarning: l10n.markerEditorLinkSyncFailedWarning,
           exhibitionsProvider: exhibitionsProvider,
           savedMarkerId: saved.id,
           previousExhibitionId: prevExhibitionId,
@@ -1107,7 +1109,11 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
     }
   }
 
+  /// Says a refused link through the caller's messenger: the editor's own page
+  /// closes with the save.
   Future<void> _syncExhibitionMarkerLinks({
+    required ScaffoldMessengerState messenger,
+    required String failedWarning,
     required ExhibitionsProvider? exhibitionsProvider,
     required String savedMarkerId,
     required String? previousExhibitionId,
@@ -1135,13 +1141,9 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
         debugPrint('MarkerEditorView: exhibition link sync failed: $e');
         debugPrintStack(stackTrace: stackTrace);
       }
-      if (!mounted || nextId.isEmpty) return;
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: Text(
-            AppLocalizations.of(context)!.markerEditorLinkSyncFailedWarning,
-          ),
-        ),
+      if (!messenger.mounted) return;
+      messenger.showKubusSnackBar(
+        SnackBar(content: Text(failedWarning)),
         tone: KubusSnackBarTone.warning,
       );
     }
@@ -1694,7 +1696,6 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
           onStep: (_) {},
           hosted: widget.hosted,
           closeLabel: l10n.commonClose,
-          showClose: false,
           onBack: _closeNewMarkerEditor,
           children: <Widget>[
             Center(
@@ -1736,7 +1737,6 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
             onStep: (_) {},
             hosted: widget.hosted,
             closeLabel: l10n.commonClose,
-            showClose: false,
             reveal: _reveal,
             onBack: _requestClose,
             footer: widget.isNew

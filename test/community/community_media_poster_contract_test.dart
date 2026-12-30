@@ -7,6 +7,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 const String _video = 'https://api.kubus.site/uploads/clip.mp4';
 const String _poster = 'https://cdn.kubus.site/uploads/still.jpg';
+const String _sameFolderVideo =
+    'https://api.kubus.site/uploads/profiles/posts/clip.mp4';
+const String _sameFolderPoster =
+    'https://api.kubus.site/uploads/profiles/posts/clip-poster.jpg';
 
 /// The hinted form a video reference takes when [poster] is carried in it.
 String _hinted(String video, String poster) =>
@@ -45,6 +49,24 @@ void main() {
   group('poster hint: reading', () {
     test('a poster after the video hint is returned, decoded once', () {
       expect(communityMediaPosterReference(_hinted(_video, _poster)), _poster);
+    });
+
+    test('a file-name poster is resolved in the video folder', () {
+      expect(
+        communityMediaPosterReference(
+          '$_sameFolderVideo#kubus-media=video&kubus-poster=clip-poster.jpg',
+        ),
+        _sameFolderPoster,
+      );
+    });
+
+    test('the accepted old encoded upload form still resolves', () {
+      const old = 'https://api.kubus.site/uploads/profiles/posts/clip.mp4'
+          '#kubus-media=video&kubus-poster=%2Fuploads%2Fprofiles%2Fposts%2Fclip-poster.jpg';
+      expect(
+        communityMediaPosterReference(old),
+        '/uploads/profiles/posts/clip-poster.jpg',
+      );
     });
 
     test('a video without a poster declares none', () {
@@ -264,24 +286,79 @@ void main() {
 
     test('a video with a poster carries the video hint and the poster', () {
       final built = communityMediaReferenceForPost(
-        _video,
+        _sameFolderVideo,
         isVideo: true,
-        posterUrl: _poster,
+        posterUrl: _sameFolderPoster,
       );
-      expect(built, _hinted(_video, _poster));
+      expect(
+        built,
+        '$_sameFolderVideo#kubus-media=video&kubus-poster=clip-poster.jpg',
+      );
       expect(communityMediaUrlIsVideo(built), isTrue);
-      expect(communityMediaPosterReference(built), _poster);
-      expect(communityMediaVideoSourceUrl(built), _video);
+      expect(communityMediaPosterReference(built), _sameFolderPoster);
+      expect(communityMediaVideoSourceUrl(built), _sameFolderVideo);
     });
 
     test('an .mp4 that is not yet hinted gets the poster hint too', () {
+      final built = communityMediaReferenceForPost(
+        _sameFolderVideo,
+        isVideo: true,
+        posterUrl: _sameFolderPoster,
+      );
+      expect(built.startsWith('$_sameFolderVideo#'), isTrue);
+      expect(communityMediaPosterReference(built), _sameFolderPoster);
+    });
+
+    test('a still from another folder is omitted from the written hint', () {
       final built = communityMediaReferenceForPost(
         _video,
         isVideo: true,
         posterUrl: _poster,
       );
-      expect(built.startsWith('$_video#'), isTrue);
-      expect(communityMediaPosterReference(built), _poster);
+      expect(built, _video);
+      expect(communityMediaPosterReference(built), isNull);
+    });
+
+    test('a still outside the video folder never names a path', () {
+      for (final poster in <String>[
+        'https://api.kubus.site/uploads/profiles/posts/.',
+        'https://api.kubus.site/uploads/profiles/posts/..',
+        'https://api.kubus.site/uploads/profiles/posts/deeper/still.jpg',
+        'https://api.kubus.site/uploads/profiles/still.jpg',
+        'https://api.kubus.site/uploads/profiles/posts/still.jpg?size=1.jpg',
+      ]) {
+        expect(
+          communityMediaReferenceForPost(
+            _sameFolderVideo,
+            isVideo: true,
+            posterUrl: poster,
+          ),
+          _sameFolderVideo,
+          reason: poster,
+        );
+      }
+    });
+
+    test('the server takes the written reference, hints and all', () {
+      // The suffix rule of the server (src/utils/mediaReferencePolicy.js).
+      final suffix = RegExp(r'^(\?[A-Za-z0-9._~=&-]*)?(#[A-Za-z0-9._~=&-]*)?$');
+      for (final (video, poster) in <(String, String)>[
+        (_sameFolderVideo, _sameFolderPoster),
+        (
+          '/uploads/profiles/posts/clip.mp4',
+          '/uploads/profiles/posts/clip-poster.jpg',
+        ),
+      ]) {
+        final built = communityMediaReferenceForPost(
+          video,
+          isVideo: true,
+          posterUrl: poster,
+          aspectRatio: 9 / 16,
+        );
+        expect(built, startsWith(video));
+        expect(suffix.hasMatch(built.substring(video.length)), isTrue);
+        expect(communityMediaPosterReference(built), poster);
+      }
     });
 
     test('a refused poster leaves the video without a poster', () {

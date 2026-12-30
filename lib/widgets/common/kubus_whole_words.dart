@@ -1,5 +1,35 @@
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
+
+/// The width of the longest word of [text] in the reader's own text size.
+double kubusWidestWord(BuildContext context, String text, TextStyle style) {
+  var widest = 0.0;
+  for (final word in text.split(RegExp(r'\s+'))) {
+    final painter = TextPainter(
+        text: TextSpan(text: word, style: style),
+        textScaler: MediaQuery.textScalerOf(context),
+        textDirection: Directionality.of(context))
+      ..layout();
+    widest = math.max(widest, painter.width);
+    painter.dispose();
+  }
+  return widest;
+}
+
+/// Text so large that a value no longer has room beside its name: it goes
+/// under it, on every row that carries both.
+bool kubusLargeText(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(17) > 22;
+
+/// [style] in the size at which every word of [text] is whole in [width].
+TextStyle kubusWholeWordsStyle(
+    BuildContext context, String text, TextStyle style, double width) {
+  final word = kubusWidestWord(context, text, style);
+  // One pixel of air: a word that fills the line exactly may still be broken.
+  return word > width ? style.apply(fontSizeFactor: (width - 1) / word) : style;
+}
 
 /// For a dialog title: no word is cut in two. Where the longest word is wider
 /// than the line (a narrow phone with large text), the whole title is drawn

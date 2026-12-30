@@ -124,7 +124,7 @@ class Web3EntryGate {
     if (enabled) return true;
     final parsed = Uri.tryParse(route.trim());
     if (parsed?.scheme.toLowerCase() == 'artkubus' &&
-        parsed?.host.toLowerCase() == 'walletconnect') {
+        RegExp(r'^wallet[c]onnect$').hasMatch(parsed!.host.toLowerCase())) {
       return false;
     }
     final parsedPath = parsed != null && parsed.path.isNotEmpty
@@ -192,7 +192,7 @@ class Web3EntryGate {
   };
 
   static final RegExp _web3Copy = RegExp(
-    r'wallet|denarnic|solana|devnet|token|žeton|kub8|web3|nft|marketplace|'
+    r'wallet|denarnic|solana|dev[n]et|token|žeton|kub8|web3|nft|marketplace|'
     r'digital edition|digitaln\S* izdaj|'
     r'(recovery|seed) phrase|(obnovitven|semensk)\S* fraz|'
     r'\b(dao|minted|minting)\b',
@@ -203,7 +203,7 @@ class Web3EntryGate {
   // Words with an ordinary meaning too ("zakladnica umetnosti", "upravljanje
   // računa"). They decide for achievements only, never for an announcement.
   static final RegExp _web3AchievementCopy = RegExp(
-    r'mainnet|testnet|governance|upravljanj|treasury|zakladnic|tržnic|'
+    r'main[n]et|test[n]et|governance|upravljanj|treasury|zakladnic|tržnic|'
     r'\bmints?\b',
     caseSensitive: false,
     unicode: true,

@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'dart:async';
 import 'dart:typed_data';
 
+import '../../utils/kubus_date_format.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 
 import '../../config/config.dart';
@@ -16,26 +17,29 @@ import '../../models/exhibition.dart';
 import 'exhibition_link_picker.dart';
 import 'exhibition_creator_field.dart';
 import '../../widgets/collaboration_panel.dart';
-import 'exhibition_workspace_heading.dart';
 import 'exhibition_workspace_role.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/common/kubus_cached_image.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../providers/exhibitions_provider.dart';
+import '../../services/account_identity.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../desktop/desktop_shell.dart';
 import '../../widgets/creator/creator_kit.dart';
 import '../../widgets/creator/creator_poap_section.dart';
+import '../../widgets/creator/flat/creator_fields.dart';
+import '../../widgets/creator/flat/creator_frame.dart';
 import '../../widgets/creator/flat/unsaved_guard.dart';
+import '../../widgets/navigation/kubus_island.dart';
 import 'exhibition_detail_screen.dart' show localizedEventRelationTypeLabel;
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
-import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
 import '../../widgets/common/kubus_icon.dart';
 
-class ExhibitionCreatorScreen extends StatefulWidget {
+class ExhibitionCreatorScreen extends StatefulWidget
+    implements KubusIslandAware {
   /// When `true` the screen omits its own Scaffold / AppBar because the
   /// surrounding shell (e.g. [DesktopSubScreen]) already provides one.
   final bool embedded;
@@ -60,8 +64,10 @@ class ExhibitionCreatorScreen extends StatefulWidget {
 
 class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
   _CreatorStep _step = _CreatorStep.basics;
-  final _scroll = ScrollController();
   String? _validationError;
+
+  /// Counted up with each problem: the frame then brings its words into view.
+  int _reveal = 0;
   final Map<String, Artwork> _worksToLink = {};
   final Set<String> _worksToUnlink = {};
   final Set<String> _persistedWorkIds = {};
@@ -173,7 +179,6 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
 
   @override
   void dispose() {
-    _scroll.dispose();
     _titleController.dispose();
     _descriptionController.dispose();
     _locationController.dispose();
@@ -365,26 +370,37 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
   /// Syncs program links and the POAP badge after the exhibition save
   /// succeeded. Returns true when everything synced; the caller surfaces a
   /// secondary warning otherwise without failing the main save.
-  Future<bool> _syncRelationsAndPoap(Exhibition saved) async {
+  Future<bool> _syncRelationsAndPoap(
+    Exhibition saved,
+    int accountEpoch,
+  ) async {
     final provider = context.read<ExhibitionsProvider>();
+    // Leaving the page stops nothing: what was saved is finished. Only another
+    // account does.
+    bool accountIsCurrent() => AccountIdentity.accountEpoch == accountEpoch;
     var allSynced = true;
     if (_worksToLink.isNotEmpty) {
+      if (!accountIsCurrent()) return true;
       try {
         await provider.linkExhibitionArtworks(
             saved.id, _worksToLink.keys.toList());
-        if (!mounted) return false;
+        if (!accountIsCurrent()) return true;
         _persistedWorkIds.addAll(_worksToLink.keys);
         _worksToLink.clear();
       } catch (_) {
+        if (!accountIsCurrent()) return true;
         allSynced = false;
       }
     }
     for (final id in _worksToUnlink.toList()) {
+      if (!accountIsCurrent()) return true;
       try {
         await provider.unlinkExhibitionArtwork(saved.id, id);
+        if (!accountIsCurrent()) return true;
         _persistedWorkIds.remove(id);
         _worksToUnlink.remove(id);
       } catch (_) {
+        if (!accountIsCurrent()) return true;
         allSynced = false;
       }
     }
@@ -399,25 +415,31 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       byRelation.putIfAbsent(relation, () => <String>[]).add(event.id);
     }
     for (final entry in byRelation.entries) {
+      if (!accountIsCurrent()) return true;
       try {
         await provider.linkExhibitionEvents(
           saved.id,
           entry.value,
           relationType: entry.key,
         );
+        if (!accountIsCurrent()) return true;
         _initiallyLinkedEventIds.addAll(entry.value);
       } catch (e) {
+        if (!accountIsCurrent()) return true;
         debugPrint('ExhibitionCreator: link events sync failed: $e');
         allSynced = false;
       }
     }
 
     for (final eventId in _removedEventIds.toList()) {
+      if (!accountIsCurrent()) return true;
       try {
         await provider.unlinkExhibitionEvent(saved.id, eventId);
+        if (!accountIsCurrent()) return true;
         _removedEventIds.remove(eventId);
         _initiallyLinkedEventIds.remove(eventId);
       } catch (e) {
+        if (!accountIsCurrent()) return true;
         debugPrint('ExhibitionCreator: unlink event sync failed: $e');
         allSynced = false;
       }
@@ -427,17 +449,22 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       try {
         String? uploadedIconUrl;
         if (_poapConfig.iconBytes != null) {
+          if (!accountIsCurrent()) return true;
           uploadedIconUrl = await provider.uploadExhibitionCover(
             bytes: _poapConfig.iconBytes!,
             fileName: _poapConfig.iconFileName ?? 'poap_icon.png',
           );
+          if (!accountIsCurrent()) return true;
         }
+        if (!accountIsCurrent()) return true;
         await provider.upsertExhibitionPoap(
           saved.id,
           _poapConfig.toPayload(uploadedIconUrl: uploadedIconUrl),
         );
+        if (!accountIsCurrent()) return true;
         _poapPreviouslyConfigured = _poapConfig.enabled;
       } catch (e) {
+        if (!accountIsCurrent()) return true;
         debugPrint('ExhibitionCreator: POAP sync failed: $e');
         allSynced = false;
       }
@@ -488,9 +515,9 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     setState(() {
       _step = step;
       _validationError = error;
+      if (error != null) _reveal++;
       _closeAsked = false;
     });
-    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
   void _goTo(_CreatorStep target) {
@@ -631,10 +658,10 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                       Expanded(
                           child: Text(
                               [
-                                DateFormat('EEE d MMM', l10n.localeName)
+                                KubusDateFormat.eDMMM(l10n.localeName)
                                     .format(date),
                                 if (event.startsAtHasTime)
-                                  DateFormat.Hm(l10n.localeName).format(date),
+                                  KubusDateFormat.wallClock(context, date),
                               ].join(' · '),
                               textAlign: TextAlign.end)),
                     const KubusStockIcon(Icons.chevron_right, size: 18),
@@ -836,13 +863,6 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     final hasEvents = AppConfig.isFeatureEnabled('events');
     final collab = AppConfig.isFeatureEnabled('collabInvites');
 
-    if (_validationError != null) {
-      add(Semantics(
-          liveRegion: true,
-          child: Text(_validationError!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error))));
-    }
-
     switch (_step) {
       case _CreatorStep.basics:
         add(wide
@@ -953,7 +973,6 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
         }
     }
 
-    add(_navigation(l10n, wide), gap: 34);
     return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch, children: fields);
   }
@@ -988,90 +1007,47 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     }
   }
 
-  Widget _navigation(AppLocalizations l10n, bool wide) {
-    final scheme = Theme.of(context).colorScheme;
+  Widget _footer(AppLocalizations l10n) {
     final next = _step.index < _CreatorStep.values.length - 1
         ? _CreatorStep.values[_step.index + 1]
         : null;
     // Beside the rail its Back takes this step too (the PopScope below).
-    final back = KubusIslandScope.railHasBackOf(context)
-        ? const SizedBox.shrink()
-        : OutlinedButton(
-            onPressed: _submitting ? null : _back,
-            style: OutlinedButton.styleFrom(
-                shape: const RoundedRectangleBorder(),
-                minimumSize: Size(wide ? 160 : 0, 55),
-                side: BorderSide(color: scheme.onSurface, width: 2),
-                foregroundColor: scheme.onSurface),
-            child: Text(l10n.commonBack));
-    final forward = FilledButton(
-        key: const ValueKey('show-creator-next'),
-        onPressed: _submitting
+    final back =
+        _step == _CreatorStep.basics || KubusIslandScope.railHasBackOf(context)
             ? null
-            : next == null
-                ? _submit
-                : () => _goTo(next),
-        style: FilledButton.styleFrom(
-            shape: const RoundedRectangleBorder(),
-            minimumSize: Size(wide ? 260 : 0, 55),
-            backgroundColor: scheme.onSurface,
-            foregroundColor: scheme.surface),
-        child: Text(_submitting
-            ? l10n.commonLoading
-            : next == null
-                ? (_isEditing || _createdExhibition != null
-                    ? l10n.exhibitionCreatorQuickActionUpdate
-                    : l10n.exhibitionCreatorQuickActionSave)
-                : l10n.exhibitionCreatorNextStep(
-                    next.label(l10n).toLowerCase())));
-    return Row(children: [
-      if (wide) back else Expanded(flex: 6, child: back),
-      if (wide) const Spacer() else const SizedBox(width: 21),
-      if (wide) forward else Expanded(flex: 10, child: forward)
-    ]);
-  }
-
-  Widget _stepRail(AppLocalizations l10n) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      for (final step in _CreatorStep.values)
-        Semantics(
-            selected: step == _step,
-            button: true,
-            child: InkWell(
-                onTap: _submitting ? null : () => _goTo(step),
-                child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 66),
-                    child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          KubusStockIcon(
-                              step.index < _step.index
-                                  ? Icons.check_box
-                                  : step == _step
-                                      ? Icons.square
-                                      : Icons.check_box_outline_blank,
-                              color: step == _step
-                                  ? scheme.secondary
-                                  : scheme.onSurface),
-                          const SizedBox(width: 13),
-                          Expanded(
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                Text(step.label(l10n),
-                                    style: KubusTypography.content(
-                                        fontSize: 17,
-                                        height: 24 / 17,
-                                        fontWeight: FontWeight.w800)),
-                                Text(step.hint(l10n),
-                                    style: KubusTypography.content(
-                                        fontSize: 15,
-                                        height: 1.4,
-                                        color: scheme.onSurfaceVariant)),
-                              ])),
-                        ]))))
-    ]);
+            : CreatorLink(
+                isInkAction: true,
+                label: l10n.commonBack,
+                onPressed: _submitting ? null : _back,
+              );
+    final forward = CreatorButton(
+      key: const ValueKey('show-creator-next'),
+      label: next == null
+          ? (_isEditing || _createdExhibition != null
+              ? l10n.exhibitionCreatorQuickActionUpdate
+              : l10n.exhibitionCreatorQuickActionSave)
+          : l10n.exhibitionCreatorNextStep(next.label(l10n).toLowerCase()),
+      busy: _submitting,
+      minWidth: 204,
+      onPressed: next == null ? _submit : () => _goTo(next),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_validationError != null) ...[
+          CreatorProblem(_validationError!),
+          const SizedBox(height: KubusSpace.s13),
+        ],
+        Wrap(
+          alignment:
+              back == null ? WrapAlignment.end : WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: KubusSpace.s13,
+          runSpacing: KubusSpace.s13,
+          children: [if (back != null) back, forward],
+        ),
+      ],
+    );
   }
 
   @override
@@ -1079,72 +1055,31 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     final l10n = AppLocalizations.of(context)!;
     _seedInitialExhibitionIfNeeded();
     final ready = AppConfig.isFeatureEnabled('exhibitions');
-    final body = ready
-        ? LayoutBuilder(builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 850;
-            final available = constraints.maxWidth;
-            final chrome = (MediaQuery.sizeOf(context).width - available)
-                .clamp(0, 155)
-                .toDouble();
-            final left = wide ? (155 - chrome).clamp(21, 155).toDouble() : 21.0;
-            final innerWidth = available - left - (wide ? 40 : 21);
-            final sidebar =
-                wide ? (innerWidth * .247).clamp(225, 307).toDouble() : 0.0;
-            final progress = l10n.exhibitionCreatorStepCount(
-                _step.index + 1, _CreatorStep.values.length, _step.label(l10n));
-            final controls = Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  if (!wide && !KubusIslandScope.railHasBackOf(context))
-                    IconButton(
-                        tooltip: l10n.commonBack,
-                        onPressed: _submitting ? null : _back,
-                        icon: const KubusStockIcon(Icons.arrow_back)),
-                  IconButton(
-                      tooltip: l10n.commonClose,
-                      onPressed: _submitting ? null : _close,
-                      icon: const KubusStockIcon(Icons.close)),
-                ]);
-            final heading = ExhibitionWorkspaceHeading(
-                caption: progress,
-                progress: (_step.index + 1, _CreatorStep.values.length),
-                controls: wide
-                    ? Padding(
-                        padding: const EdgeInsets.only(left: 12, top: 17),
-                        child: controls)
-                    : controls,
-                leadingCaption: wide,
-                captionTop: wide ? 212 : 167,
-                captionWidth: wide ? 200 : null,
-                height: 276);
-            return SingleChildScrollView(
-                controller: _scroll,
-                padding: EdgeInsets.fromLTRB(
-                    left, wide ? 16 : 0, wide ? 40 : 21, 55),
-                child: wide
-                    ? Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                            SizedBox(
-                                width: sidebar,
-                                child: Column(
-                                    children: [heading, _stepRail(l10n)])),
-                            const SizedBox(width: 38),
-                            Expanded(
-                                child: Padding(
-                                    padding: const EdgeInsets.only(top: 24),
-                                    child: _stagedFields(l10n, wide))),
-                          ])
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [heading, _stagedFields(l10n, wide)]));
-          })
-        : Center(child: Text(l10n.exhibitionCreatorDisabledMessage));
-    final paper =
-        Material(color: Theme.of(context).colorScheme.surface, child: body);
-    final view = widget.embedded
-        ? SizedBox.expand(child: paper)
-        : Scaffold(body: SafeArea(child: SizedBox.expand(child: paper)));
+    final view = CreatorFrame(
+      title: l10n.commonExhibition,
+      steps: [
+        if (ready)
+          for (final step in _CreatorStep.values)
+            CreatorStep(step.label(l10n), step.hint(l10n)),
+      ],
+      current: _step.index,
+      reveal: _reveal,
+      fullWidth: true,
+      onStep: (step) => _goTo(_CreatorStep.values[step]),
+      onBack: _back,
+      onClose: _close,
+      closeLabel: l10n.commonClose,
+      footer: ready ? _footer(l10n) : null,
+      children: [
+        if (ready)
+          LayoutBuilder(
+            builder: (context, constraints) =>
+                _stagedFields(l10n, constraints.maxWidth >= 620),
+          )
+        else
+          Text(l10n.exhibitionCreatorDisabledMessage),
+      ],
+    );
     // On the phone system Back takes a step back, and only the first step can
     // be left. In the desktop shell every way out asks where it stands.
     final inShell = DesktopShellScope.of(context) != null;
@@ -1153,7 +1088,16 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     return PopScope<Object?>(
         canPop: !_submitting && leavable,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && !_submitting && !leavable) _back();
+          if (didPop || _submitting || leavable) return;
+          final place = CreatorUnsavedGuard.afterLeave;
+          if (place == null) return _back();
+          // A place of the menu was chosen: that leaves the form, it is no
+          // step back. The question comes first where something was typed.
+          CreatorUnsavedGuard.afterLeave = null;
+          setState(() => _closeAsked = true);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) place();
+          });
         },
         child: ListenableBuilder(
             listenable: Listenable.merge([
@@ -1200,6 +1144,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
 
   Future<void> _submit() async {
     if (_submitting || !_validateThrough(_CreatorStep.publish)) return;
+    final accountEpoch = AccountIdentity.accountEpoch;
 
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
@@ -1215,11 +1160,13 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     try {
       String? coverUrl = _uploadedCoverUrl;
       if (_coverBytes != null && coverUrl == null) {
+        if (AccountIdentity.accountEpoch != accountEpoch) return;
         final safeFileName = (_coverFileName ?? 'cover.jpg').trim();
         coverUrl = await provider.uploadExhibitionCover(
           bytes: _coverBytes!,
           fileName: safeFileName.isEmpty ? 'cover.jpg' : safeFileName,
         );
+        if (AccountIdentity.accountEpoch != accountEpoch) return;
         if (!mounted) return;
         if (coverUrl == null || coverUrl.isEmpty) {
           messenger.showKubusSnackBar(
@@ -1256,6 +1203,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       final Exhibition? saved = existing == null
           ? await provider.createExhibition(payload)
           : await provider.updateExhibition(existing.id, payload);
+      if (AccountIdentity.accountEpoch != accountEpoch) return;
       if (!mounted) return;
 
       if (saved == null) {
@@ -1268,7 +1216,8 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       // secondary. A sync failure shows a warning but never turns the save
       // into a failure.
       setState(() => _createdExhibition = saved);
-      final relationsSynced = await _syncRelationsAndPoap(saved);
+      final relationsSynced = await _syncRelationsAndPoap(saved, accountEpoch);
+      if (AccountIdentity.accountEpoch != accountEpoch) return;
       if (!mounted) return;
       if (!relationsSynced) {
         messenger.showKubusSnackBar(
@@ -1282,6 +1231,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       setState(() => _savedSnapshot = _snapshot());
 
       // Keep the "My exhibitions" list in sync without blocking the save UX.
+      if (AccountIdentity.accountEpoch != accountEpoch) return;
       unawaited(provider.loadExhibitions(mine: true, refresh: true));
 
       if (widget.embedded) {
@@ -1334,6 +1284,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
         replace: true,
       );
     } catch (e) {
+      if (AccountIdentity.accountEpoch != accountEpoch) return;
       if (!mounted) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.exhibitionCreatorCreateFailedWithError)),

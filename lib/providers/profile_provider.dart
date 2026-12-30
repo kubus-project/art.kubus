@@ -10,6 +10,7 @@ import '../models/message.dart' show isSameAccountActor;
 import '../models/user_profile.dart';
 import '../models/user_persona.dart';
 import '../services/account_identity.dart';
+import '../services/account_cache_store.dart';
 import '../services/backend_api_service.dart';
 import '../services/stats_api_service.dart';
 import '../models/user.dart';
@@ -166,7 +167,11 @@ class ProfileProvider extends foundation.ChangeNotifier {
     final hasAccountProfile = _currentUser?.accountId != null;
 
     if (hasAccountProfile) {
+      // Only the session's own wallet: one that merely lies on this device is
+      // not the account's yet.
       if (nextWallet.isNotEmpty &&
+          WalletUtils.equals(
+              nextWallet, BackendApiService().authWalletAddress) &&
           (_currentUser?.walletAddress.trim().isEmpty ?? true)) {
         _currentUser = _currentUser?.copyWith(walletAddress: nextWallet);
       }
@@ -883,13 +888,15 @@ class ProfileProvider extends foundation.ChangeNotifier {
       } catch (_) {}
       if (!isCurrentSession()) return;
     }
-    if (walletAddress != null && walletAddress.isNotEmpty) {
+    if (walletAddress != null &&
+        walletAddress.isNotEmpty &&
+        !BackendApiService().sessionNamesNoWallet) {
       await loadProfile(walletAddress);
       if (!isCurrentSession()) return;
       // Load additional stats from backend
       await _loadBackendStats(walletAddress, isCurrent: isCurrentSession);
     } else if (BackendApiService().hasAuthSession) {
-      // A restored email or Google session has no wallet; restore it from the
+      // A restored email or Google session names no wallet; restore it from the
       // token so the account screens (and Edit profile) are reachable.
       try {
         await loadAuthenticatedProfile();
@@ -924,21 +931,35 @@ class ProfileProvider extends foundation.ChangeNotifier {
         sessionEpoch == _accountSessionEpoch &&
         (isCurrent?.call() ?? true);
     try {
-      final snapshot = await _statsApi.fetchSnapshot(
-        entityType: 'user',
-        entityId: walletAddress,
-        metrics: const [
-          'collections',
-          'followers',
-          'following',
-          'posts',
-          'artworks',
-          'nftsMinted',
-          'achievementsUnlocked',
-        ],
-        scope: 'public',
-        forceRefresh: forceRefresh,
-      );
+      final api = BackendApiService();
+      final currentUser = _currentUser;
+      final accountKey = api.authAccountKey;
+      final isOwnerSession = currentUser != null &&
+          accountKey.isNotEmpty &&
+          WalletUtils.sameIdentity(currentUser.accountId, accountKey) &&
+          WalletUtils.sameIdentity(currentUser.walletAddress, walletAddress);
+      final metrics = const [
+        'collections',
+        'followers',
+        'following',
+        'posts',
+        'artworks',
+        'nftsMinted',
+        'achievementsUnlocked',
+      ];
+      final snapshot = isOwnerSession
+          ? await _statsApi.fetchOwnerSnapshot(
+              entityType: 'user',
+              entityId: walletAddress,
+              metrics: metrics,
+            )
+          : await _statsApi.fetchSnapshot(
+              entityType: 'user',
+              entityId: walletAddress,
+              metrics: metrics,
+              scope: 'public',
+              forceRefresh: forceRefresh,
+            );
       // A sign-out or account switch while the request was in flight must not
       // apply the previous account's counts.
       if (!isCurrentRequest()) return;
@@ -1072,6 +1093,12 @@ class ProfileProvider extends foundation.ChangeNotifier {
     }
   }
 
+  String _profileIdForCachedUser(User user) {
+    final profileId = user.profileId?.trim();
+    if (profileId != null && profileId.isNotEmpty) return profileId;
+    return 'profile_${user.id}';
+  }
+
   Future<void> loadProfile(
     String walletAddress, {
     bool allowWalletAutoRegister = false,
@@ -1113,7 +1140,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
           // Normalize username coming from UserService: strip leading '@' if present
           final normalized = user.username.replaceFirst(RegExp(r'^@+'), '');
           _currentUser = UserProfile(
-            id: 'profile_${user.id}',
+            id: _profileIdForCachedUser(user),
+            userId: user.userId,
             walletAddress: user.id,
             username: normalized,
             displayName: user.name,
@@ -1233,7 +1261,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
           if (user != null) {
             final normalized = user.username.replaceFirst(RegExp(r'^@+'), '');
             _currentUser = UserProfile(
-              id: 'profile_${user.id}',
+              id: _profileIdForCachedUser(user),
+              userId: user.userId,
               walletAddress: user.id,
               username: normalized,
               displayName: user.name,
@@ -2051,16 +2080,28 @@ class ProfileProvider extends foundation.ChangeNotifier {
             ProfilePreferences();
       }
       final wallet = _currentWalletAddress ?? '';
-      final bool isPrivate = prefs.getBool('private_profile') ?? false;
-      final bool showActivityStatus =
-          prefs.getBool('show_activity_status') ?? true;
-      final bool showAchievements = prefs.getBool('show_achievements') ??
-          prefs.getBool('showAchievements') ??
-          true;
-      final bool shareLastVisitedLocation =
-          prefs.getBool('share_last_visited_location') ?? false;
-      final bool showCollection = prefs.getBool('show_collection') ?? true;
-      final bool allowMessages = prefs.getBool('allow_messages') ?? true;
+      final privacyCleanupPending = AccountIdentity.cleanupPending ||
+          AccountCacheStore.hasPendingPurge(prefs);
+      final bool isPrivate = privacyCleanupPending
+          ? false
+          : prefs.getBool('private_profile') ?? false;
+      final bool showActivityStatus = privacyCleanupPending
+          ? true
+          : prefs.getBool('show_activity_status') ?? true;
+      final bool showAchievements = privacyCleanupPending
+          ? true
+          : prefs.getBool('show_achievements') ??
+              prefs.getBool('showAchievements') ??
+              true;
+      final bool shareLastVisitedLocation = privacyCleanupPending
+          ? false
+          : prefs.getBool('share_last_visited_location') ?? false;
+      final bool showCollection = privacyCleanupPending
+          ? true
+          : prefs.getBool('show_collection') ?? true;
+      final bool allowMessages = privacyCleanupPending
+          ? true
+          : prefs.getBool('allow_messages') ?? true;
       final String? persona = wallet.isNotEmpty
           ? prefs.getString(_personaKeyForWallet(wallet))
           : null;

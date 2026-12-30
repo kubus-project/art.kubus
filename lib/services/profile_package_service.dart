@@ -10,6 +10,7 @@ import '../models/achievements.dart' as backend;
 import '../models/profile_artworks_page.dart';
 import '../models/profile_package.dart';
 import '../models/user.dart';
+import '../models/user_profile.dart';
 import '../utils/profile_showcase_normalizer.dart';
 import '../utils/wallet_utils.dart';
 import 'backend_api_service.dart';
@@ -25,6 +26,89 @@ enum ProfilePackageCacheStatus {
   complete,
   staleComplete,
   failed,
+}
+
+@immutable
+class ProfilePostAuthorFilter {
+  const ProfilePostAuthorFilter({this.authorWallet, this.authorUserId});
+
+  final String? authorWallet;
+  final String? authorUserId;
+
+  bool get isScoped => authorWallet != null || authorUserId != null;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ProfilePostAuthorFilter &&
+      other.authorWallet == authorWallet &&
+      other.authorUserId == authorUserId;
+
+  @override
+  int get hashCode => Object.hash(authorWallet, authorUserId);
+
+  bool matches(CommunityPost post) {
+    final wallet = authorWallet;
+    if (wallet != null) {
+      // The API has always filtered by wallet. A row that names no wallet is
+      // its answer too; only one that names another wallet is dropped.
+      final named = (post.authorWallet ?? '').trim();
+      return !WalletUtils.looksLikeWallet(named) ||
+          WalletUtils.sameIdentity(named, wallet);
+    }
+    final userId = authorUserId;
+    return userId != null &&
+        (post.authorUserId ?? '').trim().toLowerCase() == userId.toLowerCase();
+  }
+}
+
+/// Selects exactly one verified author identity for profile post reads.
+/// A real wallet has priority; walletless profiles use only their account ID.
+ProfilePostAuthorFilter profilePostAuthorFilter(
+  User? profile, {
+  String? fallbackWalletAddress,
+}) =>
+    _postAuthorFilter(
+      wallets: <String?>[
+        profile?.walletAddress,
+        profile?.messagingWallet,
+        fallbackWalletAddress,
+      ],
+      profileId: profile?.profileId,
+      accountId: profile?.userId,
+    );
+
+/// The same selector for the signed-in account's own profile, so the owner's
+/// list needs no public profile read.
+ProfilePostAuthorFilter profilePostAuthorFilterForAccount(
+  UserProfile? profile,
+) =>
+    _postAuthorFilter(
+      wallets: <String?>[profile?.walletAddress],
+      accountId: profile?.accountId,
+    );
+
+ProfilePostAuthorFilter _postAuthorFilter({
+  required List<String?> wallets,
+  String? profileId,
+  required String? accountId,
+}) {
+  final ownProfileId = profileId?.trim() ?? '';
+  final wallet = wallets.map((candidate) => candidate?.trim() ?? '').firstWhere(
+        (candidate) =>
+            WalletUtils.looksLikeWallet(candidate) &&
+            !WalletUtils.isAccountUuid(candidate) &&
+            (ownProfileId.isEmpty ||
+                !WalletUtils.equals(candidate, ownProfileId)) &&
+            !candidate.toLowerCase().startsWith('linked_auth:'),
+        orElse: () => '',
+      );
+  if (wallet.isNotEmpty) {
+    return ProfilePostAuthorFilter(authorWallet: wallet);
+  }
+  final userId = accountId?.trim() ?? '';
+  return ProfilePostAuthorFilter(
+    authorUserId: WalletUtils.isAccountUuid(userId) ? userId : null,
+  );
 }
 
 /// Owns public profile package loading and cache storage.
@@ -168,8 +252,8 @@ class ProfilePackageService {
     final sessionEpoch = _sessionEpoch;
     await _ensurePersistentCacheLoaded(sessionEpoch);
 
-    final cached = _criticalCache[lookup.cacheKey] ??
-        (lookup.wallet.isNotEmpty ? _criticalCache[lookup.wallet] : null);
+    final cached =
+        lookup.wallet.isNotEmpty ? _criticalCache[lookup.wallet] : null;
     if (!forceRefresh &&
         cached != null &&
         cached.isComplete &&
@@ -183,35 +267,30 @@ class ProfilePackageService {
           wallet: cached.user.id);
     }
 
-    final existing = _criticalInFlight[lookup.cacheKey];
+    final existing = _criticalInFlight[lookup.requestKey];
     if (existing != null) {
-      final outcome = await existing;
-      return sessionEpoch == _sessionEpoch ? outcome : overtaken;
+      return existing;
     }
 
     final watch = Stopwatch()..start();
     _debugTelemetry('profile_package_critical_network_load',
-        wallet: lookup.cacheKey);
+        wallet: lookup.requestKey);
     // The answer may carry another identity than the one asked with (an id or
     // a name leads to a wallet), so its own count at the start is compared.
     final invalidationsAtStart = Map<String, int>.of(
       _criticalInvalidationEpoch,
     );
-    final future = _loadFreshPublicProfileCriticalOutcome(
-      lookup,
-      sessionEpoch: sessionEpoch,
-      includeFollowState: includeFollowState,
-    );
-    _criticalInFlight[lookup.cacheKey] = future;
-    try {
-      final outcome = await future;
-      // A result for a session that has ended is neither returned nor stored.
+    final future = () async {
+      final outcome = await _loadFreshPublicProfileCriticalOutcome(
+        lookup,
+        sessionEpoch: sessionEpoch,
+        includeFollowState: includeFollowState,
+      );
       if (sessionEpoch != _sessionEpoch) return overtaken;
       final critical = outcome.valueOrNull;
       final complete = critical != null && critical.isComplete;
       if (complete || outcome is PublicEntityNotFound) {
-        final identity = critical?.user.id ??
-            (lookup.wallet.isNotEmpty ? lookup.wallet : lookup.cacheKey);
+        final identity = critical?.user.id ?? lookup.wallet;
         if (_criticalInvalidatedSince(
           identity,
           invalidationsAtStart[WalletUtils.canonical(identity)] ?? 0,
@@ -219,30 +298,42 @@ class ProfilePackageService {
           return overtaken;
         }
       }
+      if (outcome is PublicEntityNotFound<ProfileCriticalPackage> &&
+          outcome.isGone &&
+          lookup.wallet.isNotEmpty) {
+        _clearMemory();
+        await AccountCacheStore.remove(_criticalCachePrefsKey);
+        return outcome;
+      }
       if (complete) {
         _storeCriticalPackage(critical);
-        if (lookup.wallet.isEmpty && lookup.cacheKey.isNotEmpty) {
-          _criticalCache[lookup.cacheKey] = critical;
-        }
+        UserService.setUsersInCacheAuthoritative(
+          [critical.user],
+          sessionEpoch: sessionEpoch,
+        );
         if (critical.achievementsUnavailable) {
           _debugTelemetry(
             'profile_package_achievement_unavailable',
             wallet: critical.user.id,
           );
         }
-      } else {
-        _failedAt[lookup.cacheKey] = DateTime.now();
+      } else if (lookup.wallet.isNotEmpty) {
+        _failedAt[lookup.wallet] = DateTime.now();
       }
       return outcome;
+    }();
+    _criticalInFlight[lookup.requestKey] = future;
+    try {
+      return await future;
     } finally {
       watch.stop();
       _debugTelemetry(
         'profile_package_critical_load_ms',
-        wallet: lookup.cacheKey,
+        wallet: lookup.requestKey,
         value: watch.elapsedMilliseconds,
       );
-      if (identical(_criticalInFlight[lookup.cacheKey], future)) {
-        _criticalInFlight.remove(lookup.cacheKey);
+      if (identical(_criticalInFlight[lookup.requestKey], future)) {
+        _criticalInFlight.remove(lookup.requestKey);
       }
     }
   }
@@ -557,11 +648,9 @@ class ProfilePackageService {
   }
 
   /// Patches every cached critical package of an account known by identity
-  /// (account UUID, profile id or the cache key it was loaded under) rather
-  /// than by wallet. Walletless accounts (official institution accounts) are
-  /// cached only under such keys, so the wallet-keyed [patchUser] cannot reach
-  /// them; aliases such as `username:<handle>` hold the same package and are
-  /// patched together so none keeps serving the old state as fresh.
+  /// (account UUID or profile id) rather than by wallet. Walletless accounts
+  /// are stored under their resolved profile id, so the wallet-keyed
+  /// [patchUser] cannot reach them.
   static void patchUserByIdentity(
     String identity,
     User Function(User current) patch,
@@ -716,14 +805,6 @@ class ProfilePackageService {
     }
   }
 
-  /// Registers [alias] (for example `username:<handle>`, the key a walletless
-  /// profile is cached under) as another key for the package of [identity].
-  @visibleForTesting
-  static void aliasCriticalPackageForTesting(String alias, String identity) {
-    final critical = _criticalCache[WalletUtils.canonical(identity)];
-    if (critical != null) _criticalCache[alias] = critical;
-  }
-
   static Future<PublicEntityLoadOutcome<ProfileCriticalPackage>>
       _loadFreshPublicProfileCriticalOutcome(
     _ProfileLookup lookup, {
@@ -763,8 +844,10 @@ class ProfilePackageService {
           )
         : UserService.getUserByUsername(
             lookup.username ?? '',
+            forceRefresh: true,
             includeAchievements: false,
             includeFollowState: includeFollowState,
+            rethrowErrors: true,
           );
 
     final achievementFuture = canPrefetchWalletPackage
@@ -811,12 +894,6 @@ class ProfilePackageService {
       achievementsUnavailable: achievementResult.unavailable,
     );
 
-    if (critical.isComplete) {
-      UserService.setUsersInCacheAuthoritative(
-        [critical.user],
-        sessionEpoch: sessionEpoch,
-      );
-    }
     return critical;
   }
 
@@ -832,7 +909,10 @@ class ProfilePackageService {
         UserService.getCachedUser(wallet);
 
     final postsFuture = includePosts
-        ? _loadInitialPosts(wallet)
+        ? _loadInitialPosts(
+            effectiveUser,
+            fallbackWalletAddress: wallet,
+          )
         : Future<List<CommunityPost>?>.value(null);
     final showcaseFuture = includeShowcase && effectiveUser != null
         ? _loadShowcase(effectiveUser, wallet)
@@ -902,14 +982,23 @@ class ProfilePackageService {
   }
 
   static Future<List<CommunityPost>?> _loadInitialPosts(
-      String walletAddress) async {
+    User? profile, {
+    required String fallbackWalletAddress,
+  }) async {
+    final author = profilePostAuthorFilter(
+      profile,
+      fallbackWalletAddress: fallbackWalletAddress,
+    );
+    if (!author.isScoped) return const <CommunityPost>[];
     try {
-      return await BackendApiService().getCommunityPosts(
+      final posts = await BackendApiService().getCommunityPosts(
         page: 1,
         limit: 20,
-        authorWallet: walletAddress,
+        authorWallet: author.authorWallet,
+        authorUserId: author.authorUserId,
         publicOnly: true,
       );
+      return posts.where(author.matches).toList(growable: false);
     } catch (e) {
       if (kDebugMode) {
         debugPrint('ProfilePackageService._loadInitialPosts: $e');
@@ -1002,9 +1091,14 @@ class ProfilePackageService {
   /// Authored and documented artwork sections of a profile. Older backends
   /// ignore `relationship` and answer with the legacy mixed list; that list is
   /// kept as authored and documented stays empty so nothing is double-counted.
+  ///
+  /// Read as a visitor, so that what is shown is what others see and drafts do
+  /// not use up the few places. Only the owner of a private profile reads as
+  /// themselves ([asOwner]): a visitor's answer would be empty.
   static Future<ProfileArtworkSections> loadProfileArtworkSections(
     String walletAddress, {
     int limit = 6,
+    bool asOwner = false,
     User? user,
     String? authorProfileId,
     String legacyWalletAddress = '',
@@ -1025,7 +1119,7 @@ class ProfilePackageService {
           profileId,
           relationship: 'documented',
           limit: limit,
-          includeAuth: false,
+          includeAuth: asOwner,
         );
       } catch (_) {}
       final rawItems = authored
@@ -1063,7 +1157,7 @@ class ProfilePackageService {
           linkedWallet.isNotEmpty ? linkedWallet : walletAddress,
           relationship: 'authored',
           limit: limit,
-          includeAuth: false,
+          includeAuth: asOwner,
         )
         .then<ProfileArtworksPage?>(
           (page) => page,
@@ -1075,7 +1169,7 @@ class ProfilePackageService {
           linkedWallet.isNotEmpty ? linkedWallet : walletAddress,
           relationship: 'documented',
           limit: limit,
-          includeAuth: false,
+          includeAuth: asOwner,
         )
         .then<ProfileArtworksPage?>(
           (page) => page,
@@ -1379,7 +1473,7 @@ class _ProfileLookup {
   bool get hasLookup =>
       wallet.isNotEmpty || (username != null && username!.isNotEmpty);
 
-  String get cacheKey =>
+  String get requestKey =>
       wallet.isNotEmpty ? wallet : 'username:${username!.toLowerCase()}';
 }
 

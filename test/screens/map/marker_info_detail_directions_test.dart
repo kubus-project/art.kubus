@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../support/island_harness.dart' show islandReads;
 
 ArtMarker _marker({LatLng position = const LatLng(46.0569, 14.5058)}) {
   return ArtMarker(
@@ -28,8 +29,11 @@ Future<void> _pump(WidgetTester tester, ArtMarker marker) {
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   return tester.pumpWidget(
-    ChangeNotifierProvider<ThemeProvider>(
-      create: (_) => ThemeProvider(),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),
+        ...islandReads(person: true),
+      ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,

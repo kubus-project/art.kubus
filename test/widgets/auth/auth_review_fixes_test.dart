@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/core/app_route_observer.dart';
+import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/protected_action_requirements.dart';
 import 'package:art_kubus/providers/cache_provider.dart';
@@ -15,10 +17,17 @@ import 'package:art_kubus/screens/auth/forgot_password_screen.dart';
 import 'package:art_kubus/screens/auth/reset_password_screen.dart';
 import 'package:art_kubus/screens/auth/sign_in_screen.dart';
 import 'package:art_kubus/screens/auth/verify_email_screen.dart';
+import 'package:art_kubus/screens/onboarding/onboarding_flow_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/connectwallet_screen.dart';
 import 'package:art_kubus/services/google_auth_service.dart';
 import 'package:art_kubus/services/auth_redirect_controller.dart';
+import 'package:art_kubus/services/auth_credential_store.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/browser_session/browser_session_api.dart';
+import 'package:art_kubus/services/browser_session/browser_session_controller.dart';
+import 'package:art_kubus/services/browser_session/browser_session_lock_contract.dart';
+import 'package:art_kubus/services/onboarding_state_service.dart';
 import 'package:art_kubus/services/post_auth_coordinator.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/auth/post_auth_loading_screen.dart';
@@ -28,6 +37,7 @@ import 'package:art_kubus/widgets/auth_methods_panel_sections.dart';
 import 'package:art_kubus/widgets/kubus_auth_method_button.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -42,18 +52,26 @@ import '../../support/qa_font_loader.dart';
 Widget _app(Widget home,
         {ValueChanged<RouteSettings>? onRoute,
         Locale locale = const Locale('en'),
-        WalletProvider? wallet}) =>
+        Brightness brightness = Brightness.light,
+        GlobalKey<NavigatorState>? navigatorKey,
+        WalletProvider? wallet,
+        ProfileProvider? profile}) =>
     MultiProvider(
       providers: [
         ChangeNotifierProvider<WalletProvider>(
             create: (_) => wallet ?? WalletProvider(deferInit: true)),
         ChangeNotifierProvider(create: (_) => CacheProvider()),
         ChangeNotifierProvider(create: (_) => ChatProvider()),
-        ChangeNotifierProvider(create: (_) => ProfileProvider()),
+        ChangeNotifierProvider<ProfileProvider>(
+          create: (_) => profile ?? ProfileProvider(),
+        ),
         ChangeNotifierProvider(create: (_) => SavedItemsProvider()),
         ChangeNotifierProvider(create: (_) => SecurityGateProvider()),
       ],
       child: MaterialApp(
+        navigatorKey: navigatorKey,
+        navigatorObservers: <NavigatorObserver>[appRouteObserver],
+        theme: ThemeData(brightness: brightness),
         locale: locale,
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -72,6 +90,94 @@ http.Response _json(Object body, [int status = 200, Map<String, String>? h]) =>
 void _serve(FutureOr<http.Response> Function(http.Request) answer) =>
     BackendApiService()
         .setHttpClient(MockClient((request) async => answer(request)));
+
+class _BrowserSessionApi implements BrowserSessionApi {
+  BrowserSessionResult restoreResult = BrowserSessionResult.failure(
+    BrowserSessionOutcome.invalid,
+    statusCode: 401,
+  );
+  Completer<void>? restoreGate;
+  int restoreCalls = 0;
+  int logoutCalls = 0;
+
+  @override
+  Future<BrowserSessionResult> issue({required String loginToken}) async =>
+      BrowserSessionResult.failure(BrowserSessionOutcome.notEligible);
+
+  @override
+  Future<BrowserSessionResult> logout() async {
+    logoutCalls += 1;
+    return BrowserSessionResult.success(
+      {'success': true},
+      statusCode: 200,
+    );
+  }
+
+  @override
+  Future<BrowserSessionResult> restore() async {
+    restoreCalls += 1;
+    await restoreGate?.future;
+    return restoreResult;
+  }
+}
+
+class _FailsSessionCredentialStore extends AuthCredentialStore {
+  @override
+  Future<bool> saveSession(String access, String? refresh) async {
+    throw StateError('secure storage unavailable');
+  }
+}
+
+class _ClosureReceiptReadFailureStore extends AuthCredentialStore {
+  _ClosureReceiptReadFailureStore({this.holdRead = false});
+
+  final bool holdRead;
+  final Completer<void> readStarted = Completer<void>();
+  final Completer<void> releaseRead = Completer<void>();
+  int sessionWrites = 0;
+
+  @override
+  Future<String?> readClosureReceipt() async {
+    if (!readStarted.isCompleted) readStarted.complete();
+    if (holdRead) await releaseRead.future;
+    throw StateError('closure receipt store unavailable');
+  }
+
+  @override
+  Future<bool> saveSession(String access, String? refresh) async {
+    sessionWrites += 1;
+    return true;
+  }
+}
+
+class _HeldSessionWriteStore extends AuthCredentialStore {
+  final Completer<void> sessionWriteStarted = Completer<void>();
+  final Completer<void> releaseSessionWrite = Completer<void>();
+  int sessionWrites = 0;
+
+  @override
+  Future<bool> saveSession(String access, String? refresh) async {
+    sessionWrites += 1;
+    if (!sessionWriteStarted.isCompleted) sessionWriteStarted.complete();
+    await releaseSessionWrite.future;
+    return true;
+  }
+}
+
+class _HeldProfileProvider extends ProfileProvider {
+  final Completer<void> loadStarted = Completer<void>();
+  final Completer<void> releaseLoad = Completer<void>();
+  int loads = 0;
+
+  @override
+  Future<void> loadAuthenticatedProfile() async {
+    loads += 1;
+    if (loads == 1) {
+      loadStarted.complete();
+      await releaseLoad.future;
+    }
+  }
+}
 
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {
@@ -100,8 +206,11 @@ class _HeldWallet extends WalletProvider {
   String? get currentWalletAddress => 'made-up-wallet';
 
   @override
-  Future<bool> ensureBackendSessionForActiveSigner(
-      {String? walletAddress, int? expectedAuthEpoch}) async {
+  Future<bool> ensureBackendSessionForActiveSigner({
+    String? walletAddress,
+    int? expectedAuthEpoch,
+    bool allowUnauthenticatedSignIn = false,
+  }) async {
     await held.future;
     return false;
   }
@@ -171,7 +280,10 @@ void main() {
   setUpAll(QaFontLoader.ensureLoaded);
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    BackendApiService().setAuthTokenForTesting(null);
+    BackendApiService()
+      ..debugSetBrowserSessionForTesting(null)
+      ..resetCredentialStoreForTesting()
+      ..setAuthTokenForTesting(null);
   });
 
   late AppLocalizations l;
@@ -179,9 +291,16 @@ void main() {
     l = await AppLocalizations.delegate.load(const Locale('en'));
   });
 
-  Future<void> openLink(WidgetTester tester, {String? email}) async {
-    await tester.pumpWidget(
-        _app(VerifyEmailScreen(email: email, token: 'from-the-mail')));
+  Future<void> openLink(
+    WidgetTester tester, {
+    String? email,
+    bool? isWebForTesting,
+  }) async {
+    await tester.pumpWidget(_app(VerifyEmailScreen(
+      email: email,
+      token: 'from-the-mail',
+      isWebForTesting: isWebForTesting,
+    )));
     await _settle(tester);
   }
 
@@ -221,7 +340,7 @@ void main() {
     expect(announced(tester), isTrue);
   });
 
-  testWidgets('a second opening by a verified person, known by the address',
+  testWidgets('a used link is not called verified from its query address',
       (tester) async {
     _serve((request) => request.url.path.endsWith('/email-status')
         ? _json({
@@ -231,33 +350,73 @@ void main() {
         : _json({'success': false}, 400));
     await openLink(tester, email: 'person@example.invalid');
 
-    expect(find.text(l.authVerifyLinkDeadLead), findsNothing);
-    expect(find.byType(EmailVerificationSuccessScreen), findsOneWidget);
+    expect(find.text(l.authVerifyLinkDeadLead), findsOneWidget);
+    expect(find.byType(EmailVerificationSuccessScreen), findsNothing);
   });
 
-  // Twelfth review, 1: an address found verified is not the account signed in.
+  testWidgets('a status answer cannot confirm an address edited while waiting',
+      (tester) async {
+    const asked = 'asked@example.invalid';
+    const edited = 'edited@example.invalid';
+    final response = Completer<http.Response>();
+    String? requestedEmail;
+    _serve((request) {
+      requestedEmail = request.url.queryParameters['email'];
+      return response.future;
+    });
+    await tester.pumpWidget(
+      _app(const VerifyEmailScreen(email: asked)),
+    );
+    await _settle(tester);
+
+    await tester.ensureVisible(find.text(l.authVerifyLinkOpened));
+    await _settle(tester);
+    await tester.tap(find.text(l.authVerifyLinkOpened));
+    for (var i = 0; i < 32 && requestedEmail == null; i++) {
+      await tester.pump();
+    }
+    expect(requestedEmail, asked);
+    await tester.enterText(find.byType(TextField).first, edited);
+
+    response.complete(_json({
+      'success': true,
+      'data': {'verified': true},
+    }));
+    await _settle(tester);
+
+    expect(find.byType(EmailVerificationSuccessScreen), findsNothing);
+    expect(
+        tester.widget<TextField>(find.byType(TextField).first).controller!.text,
+        edited);
+  });
+
+  // A spent link cannot use its query address to claim that it was verified.
   for (final own in [true, false]) {
     testWidgets(
-        'a used link of ${own ? 'the signed-in' : 'another'} account '
-        '${own ? 'goes on' : 'does not go on with the one signed in'}',
+        'a used link of ${own ? 'the signed-in' : 'another'} account stays dead',
         (tester) async {
-      BackendApiService().setAuthTokenForTesting(AccountSessionFixture.jwt(
+      final oldToken = AccountSessionFixture.jwt(
           accountId: 'acc-1',
-          email: own ? 'Person@example.invalid' : 'other@example.invalid'));
+          email: own ? 'Person@example.invalid' : 'other@example.invalid');
+      BackendApiService().setAuthTokenForTesting(oldToken);
       addTearDown(AccountSessionFixture.end);
-      _serve((request) => request.url.path.endsWith('/email-status')
-          ? _json({
-              'success': true,
-              'data': {'verified': true}
-            })
-          : _json({'success': false}, 400));
+      var statusCalls = 0;
+      _serve((request) {
+        if (request.url.path.endsWith('/email-status')) {
+          statusCalls += 1;
+          return _json({
+            'success': true,
+            'data': {'verified': true}
+          });
+        }
+        return _json({'success': false}, 400);
+      });
       await openLink(tester, email: 'person@example.invalid');
 
-      expect(find.byType(EmailVerificationSuccessScreen), findsOneWidget);
-      expect(find.text(l.authVerifyEmailOtherAccountBody),
-          own ? findsNothing : findsOneWidget);
-      expect(find.widgetWithText(KubusButton, l.commonSignIn),
-          own ? findsNothing : findsOneWidget);
+      expect(find.text(l.authVerifyLinkDeadLead), findsOneWidget);
+      expect(find.byType(EmailVerificationSuccessScreen), findsNothing);
+      expect(statusCalls, 0);
+      expect(BackendApiService().getAuthToken(), oldToken);
     });
   }
 
@@ -299,16 +458,1138 @@ void main() {
 
     expect(BackendApiService().authAccountKey, 'acc-1');
     expect(find.byType(EmailVerificationSuccessScreen), findsOneWidget);
-    expect(find.text(l.authVerifyEmailOtherAccountBody), findsOneWidget);
+    expect(find.text(l.authVerifyEmailChooseAccountBody), findsOneWidget);
     // It does not carry on by itself.
     await tester.pump(const Duration(seconds: 6));
     expect(pushed, isNull);
+    expect(BackendApiService().authAccountKey, 'acc-1');
+    await tester.tap(find.widgetWithText(
+        KubusButton, l.authVerifyEmailContinueAs('other@example.invalid')));
+    await _settle(tester);
+    expect(BackendApiService().authAccountKey, 'acc-2');
+  });
+
+  testWidgets('a link query address cannot name the account or auto sign in',
+      (tester) async {
+    const serverEmail = 'sender@example.invalid';
+    const queryEmail = 'named-by-link@example.invalid';
+    RouteSettings? pushed;
+    _serve((_) => _json({
+          'success': true,
+          'data': {
+            'verified': true,
+            'token': AccountSessionFixture.jwt(
+                accountId: 'acc-server', email: serverEmail),
+            'user': {'id': 'acc-server', 'email': serverEmail},
+          },
+        }));
+    await tester.pumpWidget(_app(
+      const VerifyEmailScreen(token: 'from-the-mail', email: queryEmail),
+      onRoute: (settings) => pushed = settings,
+    ));
+    await _settle(tester);
+
+    expect(BackendApiService().getAuthToken(), isNull);
+    expect(find.textContaining(queryEmail), findsNothing);
+    expect(find.textContaining(serverEmail), findsOneWidget);
+    expect(
+      find.widgetWithText(
+        KubusButton,
+        l.authVerifyEmailContinueAs(serverEmail),
+      ),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 6));
+    expect(find.byType(EmailVerificationSuccessScreen), findsOneWidget);
+    expect(BackendApiService().getAuthToken(), isNull);
+    await tester.tap(find.text(l.authVerifyEmailNotMe));
+    await _settle(tester);
+    expect(BackendApiService().getAuthToken(), isNull);
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getKeys().where((key) => '${prefs.get(key)}'.contains('sender@')),
+      isEmpty,
+    );
+    expect((await BackendApiService().getCachedSecureAccountStatus()),
+        isNot(containsPair('hasEmail', true)));
+    expect(pushed?.name, '/main');
+  });
+
+  testWidgets('an answer without a session offers only to sign in',
+      (tester) async {
+    RouteSettings? pushed;
+    _serve((_) => _json({
+          'success': true,
+          'data': {
+            'verified': true,
+            'user': {'id': 'acc-server', 'email': 'person@example.invalid'},
+          },
+        }));
+    await tester.pumpWidget(_app(const VerifyEmailScreen(token: 'from-a-mail'),
+        onRoute: (settings) => pushed = settings));
+    await _settle(tester);
+
+    expect(find.text(l.authVerifyEmailOtherAccountBody), findsOneWidget);
+    expect(find.text(l.authVerifyEmailNotMe), findsNothing);
     await tester.tap(find.widgetWithText(KubusButton, l.commonSignIn));
     await _settle(tester);
     expect(pushed?.name, '/sign-in');
-    expect((pushed?.arguments as Map?)?['email'], 'other@example.invalid');
-    expect(BackendApiService().authAccountKey, 'acc-1');
+    expect(pushed?.arguments, {'email': 'person@example.invalid'});
   });
+
+  for (final signedIn in ['nobody', 'the same person', 'somebody else']) {
+    testWidgets('an address asked about here goes on, $signedIn signed in',
+        (tester) async {
+      if (signedIn != 'nobody') {
+        BackendApiService().setAuthTokenForTesting(AccountSessionFixture.jwt(
+            accountId: 'acc-1',
+            email: signedIn == 'somebody else'
+                ? 'other@example.invalid'
+                : 'Person@example.invalid'));
+        addTearDown(AccountSessionFixture.end);
+      }
+      RouteSettings? pushed;
+      _serve((request) => request.url.path.endsWith('/email-status')
+          ? _json({
+              'success': true,
+              'data': {'verified': true}
+            })
+          : _json({'success': false}, 404));
+      await tester.pumpWidget(_app(
+          const VerifyEmailScreen(email: 'person@example.invalid'),
+          onRoute: (settings) => pushed = settings));
+      await _settle(tester);
+      await tester.ensureVisible(find.text(l.authVerifyLinkOpened));
+      await tester.pump();
+      await tester.tap(find.text(l.authVerifyLinkOpened));
+      await _settle(tester);
+
+      expect(find.text(l.authVerifyEmailOtherAccountBody),
+          signedIn == 'somebody else' ? findsOneWidget : findsNothing);
+      if (signedIn == 'the same person') {
+        expect(find.text(l.authVerifyEmailContinue), findsOneWidget);
+        return;
+      }
+      await tester.tap(find.text(
+          signedIn == 'nobody' ? l.authVerifyEmailContinue : l.commonSignIn));
+      await _settle(tester);
+      expect(pushed?.name, '/sign-in');
+      expect(pushed?.arguments, {'email': 'person@example.invalid'});
+    });
+  }
+
+  testWidgets(
+      'a matching active account still asks before adopting a mailed session',
+      (tester) async {
+    const email = 'same-account@example.invalid';
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'secure_account_email': 'older@example.invalid',
+      'secure_account_email_verified_v1': false,
+      'secure_account_status_cache_v1':
+          '{"accountId":"acc-same","email":"older@example.invalid",'
+              '"emailVerified":false}',
+      'secure_account_status_cache_ts_v1': 123,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final previousStatus = <String, Object?>{
+      'email': prefs.getString('secure_account_email'),
+      'verified': prefs.getBool('secure_account_email_verified_v1'),
+      'cache': prefs.getString('secure_account_status_cache_v1'),
+      'timestamp': prefs.getInt('secure_account_status_cache_ts_v1'),
+    };
+    final oldToken = '${AccountSessionFixture.jwt(
+      accountId: 'acc-same',
+      email: email,
+    )}old';
+    final answeredToken = '${AccountSessionFixture.jwt(
+      accountId: 'acc-same',
+      email: email,
+    )}new';
+    BackendApiService().setAuthTokenForTesting(oldToken);
+    addTearDown(AccountSessionFixture.end);
+    _serve((_) => _json({
+          'success': true,
+          'data': {
+            'token': answeredToken,
+            'user': {
+              'id': 'profile-same',
+              'userId': 'acc-same',
+              'email': email,
+            },
+            'securityStatus': {
+              'hasEmail': true,
+              'hasPassword': true,
+              'email': email,
+              'emailVerified': true,
+              'emailAuthEnabled': true,
+            },
+          },
+        }));
+
+    await openLink(tester);
+
+    expect(BackendApiService().getAuthToken(), oldToken);
+    expect(find.byType(EmailVerificationSuccessScreen), findsOneWidget);
+    expect(find.text(l.authVerifyEmailChooseAccountBody), findsOneWidget);
+    expect(<String, Object?>{
+      'email': prefs.getString('secure_account_email'),
+      'verified': prefs.getBool('secure_account_email_verified_v1'),
+      'cache': prefs.getString('secure_account_status_cache_v1'),
+      'timestamp': prefs.getInt('secure_account_status_cache_ts_v1'),
+    }, previousStatus);
+    expect(
+      find.widgetWithText(KubusButton, l.authVerifyEmailContinueAs(email)),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 6));
+    expect(BackendApiService().getAuthToken(), oldToken);
+    await tester.tap(find.text(l.authVerifyEmailNotMe));
+    await _settle(tester);
+    expect(BackendApiService().getAuthToken(), oldToken);
+    expect(<String, Object?>{
+      'email': prefs.getString('secure_account_email'),
+      'verified': prefs.getBool('secure_account_email_verified_v1'),
+      'cache': prefs.getString('secure_account_status_cache_v1'),
+      'timestamp': prefs.getInt('secure_account_status_cache_ts_v1'),
+    }, previousStatus);
+  });
+
+  testWidgets('a sign-in-only draft asks before continuing a mailed session',
+      (tester) async {
+    const email = 'pending-sign-in@example.invalid';
+    final guestEmailKey = AccountIdentity.scopedKey(
+      OnboardingStateService.verificationEmailDraftKey,
+      accountKey: OnboardingStateService.guestDraftScopeKey,
+    )!;
+    final guestCreationKey = AccountIdentity.scopedKey(
+      OnboardingStateService.pendingAccountCreationForVerificationKey,
+      accountKey: OnboardingStateService.guestDraftScopeKey,
+    )!;
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      guestEmailKey: email,
+      guestCreationKey: false,
+    });
+    var verificationCalls = 0;
+    _serve((_) {
+      verificationCalls += 1;
+      return _json({
+        'success': true,
+        'data': {
+          'verified': true,
+          'token': AccountSessionFixture.jwt(
+            accountId: 'acc-sign-in-only',
+            email: email,
+          ),
+          'user': {
+            'id': 'profile-sign-in-only',
+            'userId': 'acc-sign-in-only',
+            'email': email,
+          },
+        },
+      });
+    });
+
+    await openLink(tester);
+
+    expect(verificationCalls, 1);
+    expect(BackendApiService().getAuthToken(), isNull);
+    expect(find.text(l.authVerifyEmailChooseAccountBody), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    expect(BackendApiService().getAuthToken(), isNull);
+    await tester.tap(find.widgetWithText(
+      KubusButton,
+      l.authVerifyEmailContinueAs(email),
+    ));
+    await _settle(tester);
+    expect(BackendApiService().authAccountKey, 'acc-sign-in-only');
+  });
+
+  testWidgets(
+      'confirmed link with a failed session save offers sign-in without retrying the link',
+      (tester) async {
+    const email = 'confirmed-save-failed@example.invalid';
+    await OnboardingStateService.rememberRegistrationAddress(email);
+    BackendApiService()
+        .resetCredentialStoreForTesting(store: _FailsSessionCredentialStore());
+    var verificationCalls = 0;
+    RouteSettings? pushed;
+    _serve((_) {
+      verificationCalls += 1;
+      return _json({
+        'success': true,
+        'data': {
+          'verified': true,
+          'token': AccountSessionFixture.jwt(
+            accountId: 'acc-save-failed',
+            email: email,
+          ),
+          'user': {
+            'id': 'profile-save-failed',
+            'userId': 'acc-save-failed',
+            'email': email,
+          },
+        },
+      });
+    });
+
+    await tester.pumpWidget(
+      _app(const VerifyEmailScreen(token: 'from-the-mail', email: email),
+          onRoute: (settings) => pushed = settings),
+    );
+    await _settle(tester);
+
+    expect(verificationCalls, 1);
+    expect(BackendApiService().getAuthToken(), isNull);
+    expect(find.byType(EmailVerificationSuccessScreen), findsOneWidget);
+    expect(find.text(l.authVerifyEmailOtherAccountBody), findsOneWidget);
+    await tester.tap(find.widgetWithText(KubusButton, l.commonSignIn));
+    await _settle(tester);
+    expect(pushed?.name, '/sign-in');
+    expect(verificationCalls, 1);
+  });
+
+  testWidgets('accepted mailed session with failed storage returns to sign-in',
+      (tester) async {
+    const email = 'accepted-save-failed@example.invalid';
+    BackendApiService()
+        .resetCredentialStoreForTesting(store: _FailsSessionCredentialStore());
+    await tester.pumpWidget(_app(EmailVerificationSuccessScreen(
+      email: email,
+      otherAccount: true,
+      verificationResponse: {
+        'data': {
+          'token': AccountSessionFixture.jwt(
+            accountId: 'acc-accepted-failed',
+            email: email,
+          ),
+          'user': {
+            'id': 'profile-accepted-failed',
+            'userId': 'acc-accepted-failed',
+            'email': email,
+          },
+        },
+      },
+      isWebForTesting: false,
+    )));
+    await _settle(tester);
+
+    await tester.tap(find.widgetWithText(
+      KubusButton,
+      l.authVerifyEmailContinueAs(email),
+    ));
+    await _settle(tester);
+
+    expect(find.byType(EmailVerificationSuccessScreen), findsOneWidget);
+    expect(find.text(l.authVerifyEmailOtherAccountBody), findsOneWidget);
+    expect(find.text(l.commonSignIn), findsOneWidget);
+    expect(find.text(l.authVerifyEmailContinueAs(email)), findsNothing);
+  });
+
+  testWidgets('a closure receipt read failure shows confirmed sign-in recovery',
+      (tester) async {
+    const email = 'confirmed-receipt-failed@example.invalid';
+    await OnboardingStateService.rememberRegistrationAddress(email);
+    final receiptStore = _ClosureReceiptReadFailureStore();
+    BackendApiService().resetCredentialStoreForTesting(store: receiptStore);
+    var verificationCalls = 0;
+    RouteSettings? signInRoute;
+    _serve((_) {
+      verificationCalls += 1;
+      return _json({
+        'success': true,
+        'data': {
+          'verified': true,
+          'token': AccountSessionFixture.jwt(
+            accountId: 'acc-receipt-failed',
+            email: email,
+          ),
+          'user': {
+            'id': 'profile-receipt-failed',
+            'userId': 'acc-receipt-failed',
+            'email': email,
+          },
+        },
+      });
+    });
+
+    await tester.pumpWidget(
+      _app(const VerifyEmailScreen(token: 'from-the-mail', email: email),
+          onRoute: (settings) => signInRoute = settings),
+    );
+    await _settle(tester);
+
+    expect(verificationCalls, 1);
+    expect(receiptStore.sessionWrites, 0);
+    expect(BackendApiService().getAuthToken(), isNull);
+    expect(find.byType(EmailVerificationSuccessScreen), findsOneWidget);
+    expect(find.text(l.commonSignIn), findsOneWidget);
+    await tester.tap(find.widgetWithText(KubusButton, l.commonSignIn));
+    await _settle(tester);
+    expect(signInRoute?.name, '/sign-in');
+    expect(verificationCalls, 1);
+    expect(receiptStore.sessionWrites, 0);
+  });
+
+  testWidgets('a superseded closure receipt read cannot replace the new page',
+      (tester) async {
+    const email = 'superseded-receipt@example.invalid';
+    await OnboardingStateService.rememberRegistrationAddress(email);
+    final receiptStore = _ClosureReceiptReadFailureStore(holdRead: true);
+    final api = BackendApiService()
+      ..resetCredentialStoreForTesting(store: receiptStore);
+    var verificationCalls = 0;
+    _serve((_) {
+      verificationCalls += 1;
+      return _json({
+        'success': true,
+        'data': {
+          'verified': true,
+          'token': AccountSessionFixture.jwt(
+            accountId: 'acc-superseded-receipt',
+            email: email,
+          ),
+          'user': {
+            'id': 'profile-superseded-receipt',
+            'userId': 'acc-superseded-receipt',
+            'email': email,
+          },
+        },
+      });
+    });
+    await tester.pumpWidget(
+      _app(const VerifyEmailScreen(token: 'from-the-mail', email: email)),
+    );
+    await _settle(tester);
+    expect(receiptStore.readStarted.isCompleted, isTrue);
+
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    final newerPage = navigator.push<void>(MaterialPageRoute<void>(
+      settings: const RouteSettings(name: '/sign-in'),
+      builder: (_) => const SignInScreen(),
+    ));
+    await tester.pump();
+    final newerToken = AccountSessionFixture.jwt(
+      accountId: 'acc-newer-page',
+      email: 'newer@example.invalid',
+    );
+    api.refreshAuthSessionForTesting(newerToken);
+    receiptStore.releaseRead.complete();
+    await _settle(tester);
+
+    expect(verificationCalls, 1);
+    expect(receiptStore.sessionWrites, 0);
+    expect(api.authAccountKey, 'acc-newer-page');
+    expect(api.getAuthToken(), newerToken);
+    expect(find.byType(SignInScreen), findsOneWidget);
+    expect(find.byType(EmailVerificationSuccessScreen), findsNothing);
+    navigator.pop();
+    await tester.pump();
+    await newerPage;
+  });
+
+  testWidgets('a covered receipt failure replaces only its choice page',
+      (tester) async {
+    const email = 'covered-receipt@example.invalid';
+    await OnboardingStateService.rememberRegistrationAddress(email);
+    final receiptStore = _ClosureReceiptReadFailureStore(holdRead: true);
+    BackendApiService().resetCredentialStoreForTesting(store: receiptStore);
+    final response = <String, dynamic>{
+      'success': true,
+      'data': {
+        'token': AccountSessionFixture.jwt(
+          accountId: 'acc-covered-receipt',
+          email: email,
+        ),
+        'user': {
+          'id': 'profile-covered-receipt',
+          'userId': 'acc-covered-receipt',
+          'email': email,
+        },
+      },
+    };
+    await tester.pumpWidget(_app(EmailVerificationSuccessScreen(
+      email: email,
+      otherAccount: true,
+      verificationResponse: response,
+      isWebForTesting: false,
+    )));
+    await _settle(tester);
+    await tester.tap(find.widgetWithText(
+      KubusButton,
+      l.authVerifyEmailContinueAs(email),
+    ));
+    await _settle(tester);
+    expect(receiptStore.readStarted.isCompleted, isTrue);
+
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    final resetRoute = navigator.push<void>(MaterialPageRoute<void>(
+      settings: const RouteSettings(name: '/reset-password'),
+      builder: (_) => const ResetPasswordScreen(token: 'held-reset-token'),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(ResetPasswordScreen), findsOneWidget);
+
+    receiptStore.releaseRead.complete();
+    await _settle(tester);
+    expect(find.byType(ResetPasswordScreen), findsOneWidget);
+    navigator.pop();
+    await resetRoute;
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(EmailVerificationSuccessScreen), findsOneWidget);
+    expect(find.text(l.commonSignIn), findsOneWidget);
+  });
+
+  testWidgets('an accepted covered profile continues without another choice',
+      (tester) async {
+    const email = 'covered-profile@example.invalid';
+    final profile = _HeldProfileProvider();
+    final response = <String, dynamic>{
+      'success': true,
+      'data': {
+        'token': AccountSessionFixture.jwt(
+          accountId: 'acc-covered-profile',
+          email: email,
+        ),
+        'user': {
+          'id': 'profile-covered-profile',
+          'userId': 'acc-covered-profile',
+          'email': email,
+        },
+      },
+    };
+    final routes = <String?>[];
+    await tester.pumpWidget(_app(
+      EmailVerificationSuccessScreen(
+        email: email,
+        otherAccount: true,
+        verificationResponse: response,
+        isWebForTesting: false,
+      ),
+      profile: profile,
+      onRoute: (settings) => routes.add(settings.name),
+    ));
+    await _settle(tester);
+    await tester.tap(find.widgetWithText(
+      KubusButton,
+      l.authVerifyEmailContinueAs(email),
+    ));
+    await _settle(tester);
+    expect(profile.loadStarted.isCompleted, isTrue);
+
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    final resetRoute = navigator.push<void>(MaterialPageRoute<void>(
+      settings: const RouteSettings(name: '/reset-password'),
+      builder: (_) => const ResetPasswordScreen(token: 'held-reset-token'),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(ResetPasswordScreen), findsOneWidget);
+    profile.releaseLoad.complete();
+    await _settle(tester);
+    expect(find.byType(ResetPasswordScreen), findsOneWidget);
+
+    navigator.pop();
+    await resetRoute;
+    await tester.pump(const Duration(milliseconds: 600));
+    await _settle(tester);
+    expect(find.text(l.authVerifyEmailContinueAs(email)), findsNothing);
+    expect(profile.loads, 1);
+    expect(routes.last, ShellRoutes.main);
+  });
+
+  for (final backPath in ['system', 'page']) {
+    testWidgets(
+        'accepted continuation blocks $backPath Back until it completes',
+        (tester) async {
+      const email = 'accepted-back@example.invalid';
+      final profile = _HeldProfileProvider();
+      final navigatorKey = GlobalKey<NavigatorState>();
+      final routes = <String?>[];
+      await tester.pumpWidget(_app(
+        const Scaffold(body: Text('Earlier sign-in form')),
+        profile: profile,
+        navigatorKey: navigatorKey,
+        onRoute: (settings) => routes.add(settings.name),
+      ));
+      await _settle(tester);
+
+      final response = <String, dynamic>{
+        'success': true,
+        'data': {
+          'token': AccountSessionFixture.jwt(accountId: 'acc-accepted-back'),
+          'user': {
+            'userId': 'acc-accepted-back',
+            'email': email,
+          },
+        },
+      };
+      final successRoute = navigatorKey.currentState!.push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => EmailVerificationSuccessScreen(
+            email: email,
+            otherAccount: true,
+            verificationResponse: response,
+            isWebForTesting: false,
+          ),
+        ),
+      );
+      await _settle(tester);
+      await tester.tap(find.text(l.authVerifyEmailContinueAs(email)));
+      await _settle(tester);
+      expect(profile.loadStarted.isCompleted, isTrue);
+
+      if (backPath == 'system') {
+        await tester.binding.handlePopRoute();
+      } else {
+        await _tapBack(tester);
+      }
+      await _settle(tester);
+      expect(find.byType(EmailVerificationSuccessScreen), findsOneWidget);
+      expect(find.text('Earlier sign-in form'), findsNothing);
+
+      profile.releaseLoad.complete();
+      await _settle(tester);
+      expect(find.byType(EmailVerificationSuccessScreen), findsNothing);
+      expect(find.text('Earlier sign-in form'), findsNothing);
+      expect(routes.last, ShellRoutes.main);
+      expect(routes.where((route) => route == ShellRoutes.main).length, 1);
+      expect(profile.loads, 1);
+      await successRoute;
+    });
+  }
+
+  testWidgets('a covered accepted save resumes once after Back',
+      (tester) async {
+    const email = 'covered-save@example.invalid';
+    final credentialStore = _HeldSessionWriteStore();
+    BackendApiService().resetCredentialStoreForTesting(store: credentialStore);
+    final profile = _HeldProfileProvider();
+    final routes = <String?>[];
+    final navigatorKey = GlobalKey<NavigatorState>();
+    final response = <String, dynamic>{
+      'success': true,
+      'data': {
+        'token': AccountSessionFixture.jwt(
+          accountId: 'acc-covered-save',
+          email: email,
+        ),
+        'user': {
+          'id': 'profile-covered-save',
+          'userId': 'acc-covered-save',
+          'email': email,
+        },
+      },
+    };
+    await tester.pumpWidget(_app(
+      EmailVerificationSuccessScreen(
+        email: email,
+        otherAccount: true,
+        verificationResponse: response,
+        isWebForTesting: false,
+      ),
+      profile: profile,
+      navigatorKey: navigatorKey,
+      onRoute: (settings) => routes.add(settings.name),
+    ));
+    await _settle(tester);
+    await tester.tap(find.widgetWithText(
+      KubusButton,
+      l.authVerifyEmailContinueAs(email),
+    ));
+    for (var i = 0;
+        i < 12 && !credentialStore.sessionWriteStarted.isCompleted;
+        i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(credentialStore.sessionWriteStarted.isCompleted, isTrue);
+
+    final navigator = navigatorKey.currentState!;
+    final resetRoute = navigator.push<void>(MaterialPageRoute<void>(
+      settings: const RouteSettings(name: '/reset-password'),
+      builder: (_) => const ResetPasswordScreen(token: 'held-reset-token'),
+    ));
+    await tester.pump();
+    // A pushed page is offstage for its first frame.
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byType(ResetPasswordScreen), findsOneWidget);
+
+    credentialStore.releaseSessionWrite.complete();
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(profile.loadStarted.isCompleted, isFalse,
+        reason: 'profile work waits until the accepted page is uncovered');
+    expect(find.byType(ResetPasswordScreen), findsOneWidget);
+    navigator.pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await resetRoute;
+    for (var i = 0; i < 12 && !profile.loadStarted.isCompleted; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(profile.loadStarted.isCompleted, isTrue);
+    profile.releaseLoad.complete();
+    await _settle(tester);
+
+    expect(credentialStore.sessionWrites, 1);
+    expect(find.text(l.authVerifyEmailContinueAs(email)), findsNothing);
+    expect(profile.loads, 1);
+    expect(routes.last, ShellRoutes.main);
+  });
+
+  testWidgets('web restore finds the other account before spending the link',
+      (tester) async {
+    const linkEmail = 'link-account@example.invalid';
+    const tabEmail = 'tab-account@example.invalid';
+    final tabToken = AccountSessionFixture.jwt(
+      accountId: 'acc-tab',
+      email: tabEmail,
+    );
+    final linkToken = AccountSessionFixture.jwt(
+      accountId: 'acc-link',
+      email: linkEmail,
+    );
+    final browser = _BrowserSessionApi()
+      ..restoreGate = Completer<void>()
+      ..restoreResult = BrowserSessionResult.success({
+        'success': true,
+        'data': {
+          'token': tabToken,
+          'user': {'id': 'acc-tab', 'email': tabEmail},
+        },
+      });
+    final api = BackendApiService()
+      ..resetCredentialStoreForTesting(store: AuthCredentialStore(web: true))
+      ..debugSetBrowserSessionForTesting(
+        BrowserSessionController(
+          api: browser,
+          lock: InProcessBrowserSessionLock(),
+        ),
+        isWeb: () => true,
+      );
+    addTearDown(() => api.debugSetBrowserSessionForTesting(null));
+    await OnboardingStateService.rememberRegistrationAddress(linkEmail);
+    var verificationCalls = 0;
+    _serve((_) {
+      verificationCalls += 1;
+      return _json({
+        'success': true,
+        'data': {
+          'token': linkToken,
+          'user': {'id': 'acc-link', 'email': linkEmail},
+        },
+      });
+    });
+
+    await openLink(tester, isWebForTesting: true);
+
+    expect(browser.restoreCalls, 1);
+    expect(verificationCalls, 0,
+        reason: 'restore must settle before the one-time token is spent');
+    browser.restoreGate!.complete();
+    await _settle(tester);
+    expect(verificationCalls, 1);
+    expect(api.authAccountKey, 'acc-tab');
+    expect(api.getAuthToken(), tabToken);
+    expect(find.byType(EmailVerificationSuccessScreen), findsOneWidget);
+    expect(find.text(l.authVerifyEmailChooseAccountBody), findsOneWidget);
+    expect(browser.logoutCalls, 0);
+    expect(find.textContaining(tabEmail), findsNothing);
+    expect(find.textContaining(linkEmail), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    expect(api.getAuthToken(), tabToken);
+  });
+
+  testWidgets('web Continue as revokes the old cookie before adopting the link',
+      (tester) async {
+    const linkEmail = 'chosen-account@example.invalid';
+    final oldToken = AccountSessionFixture.jwt(
+      accountId: 'acc-old-tab',
+      email: 'old-tab@example.invalid',
+    );
+    final linkToken = AccountSessionFixture.jwt(
+      accountId: 'acc-chosen',
+      email: linkEmail,
+    );
+    final browser = _BrowserSessionApi();
+    final api = BackendApiService()
+      ..resetCredentialStoreForTesting(store: AuthCredentialStore(web: true))
+      ..debugSetBrowserSessionForTesting(
+        BrowserSessionController(
+          api: browser,
+          lock: InProcessBrowserSessionLock(),
+        ),
+        isWeb: () => true,
+      )
+      ..setAuthTokenForTesting(oldToken);
+    addTearDown(() => api.debugSetBrowserSessionForTesting(null));
+    _serve((_) => _json({'success': false}, 404));
+    await tester.pumpWidget(_app(EmailVerificationSuccessScreen(
+      email: linkEmail,
+      otherAccount: true,
+      verificationResponse: {
+        'success': true,
+        'data': {
+          'token': linkToken,
+          'user': {
+            'id': 'profile-chosen',
+            'userId': 'acc-chosen',
+            'email': linkEmail,
+          },
+          'securityStatus': {
+            'hasEmail': true,
+            'hasPassword': true,
+            'email': linkEmail,
+            'emailVerified': true,
+            'emailAuthEnabled': true,
+          },
+        },
+      },
+      isWebForTesting: true,
+    )));
+    await _settle(tester);
+
+    expect(api.getAuthToken(), oldToken);
+    await tester.tap(
+      find.widgetWithText(KubusButton, l.authVerifyEmailContinueAs(linkEmail)),
+    );
+    await _settle(tester);
+
+    expect(browser.logoutCalls, 1);
+    expect(api.authAccountKey, 'acc-chosen');
+    expect(api.getAuthToken(), linkToken);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('secure_account_email'), linkEmail);
+    expect(prefs.getBool('secure_account_email_verified_v1'), isTrue);
+  });
+
+  for (final linkOwnerMatches in const [true, false]) {
+    const linkOwner = 'acc-link-owner';
+    final accountId = linkOwnerMatches ? linkOwner : 'acc-link-other';
+    testWidgets(
+        linkOwnerMatches
+            ? 'Continue as resumes the matching account wallet setup'
+            : 'Continue as does not inherit another account wallet setup',
+        (tester) async {
+      const email = 'wallet-link-confirm@example.invalid';
+      final prefs = await SharedPreferences.getInstance();
+      await OnboardingStateService.markAccountLinkStarted(
+        prefs: prefs,
+        userId: linkOwner,
+      );
+      if (!linkOwnerMatches) {
+        await OnboardingStateService.saveCapabilityScope(
+          'accountOnly',
+          prefs: prefs,
+        );
+        final scopeKey = OnboardingStateService.buildAuthOnboardingScopeKey(
+          walletAddress: null,
+          userId: accountId,
+        )!;
+        await OnboardingStateService.markAuthOnboardingPending(
+          prefs: prefs,
+          scopeKey: scopeKey,
+        );
+      }
+      _serve((request) => _json({
+            'success': true,
+            'data': {
+              'id': 'profile-row-$accountId',
+              'userId': accountId,
+              'username': '',
+              'displayName': '',
+              'walletAddress': '',
+              'email': email,
+              'createdAt': '2026-01-01T00:00:00Z',
+              'updatedAt': '2026-01-01T00:00:00Z',
+            },
+          }));
+
+      final response = <String, dynamic>{
+        'success': true,
+        'data': {
+          'token': AccountSessionFixture.jwt(
+            accountId: accountId,
+            email: email,
+          ),
+          'user': {
+            'id': 'profile-row-$accountId',
+            'userId': accountId,
+            'email': email,
+          },
+        },
+      };
+      final routes = <String?>[];
+      await tester.pumpWidget(_app(
+        EmailVerificationSuccessScreen(
+          email: email,
+          otherAccount: true,
+          verificationResponse: response,
+          isWebForTesting: false,
+        ),
+        onRoute: (settings) => routes.add(settings.name),
+      ));
+      await _settle(tester);
+      await tester.tap(find.widgetWithText(
+        KubusButton,
+        l.authVerifyEmailContinueAs(email),
+      ));
+      await _settle(tester);
+
+      expect(BackendApiService().authAccountKey, accountId);
+      if (linkOwnerMatches) {
+        final flow = tester.widget<OnboardingFlowScreen>(
+          find.byType(OnboardingFlowScreen),
+        );
+        expect(flow.initialStepId, 'walletConnect');
+        expect(flow.requiresWalletSetup, isTrue);
+      } else {
+        // Its own journey asked for an account only, and that one is there.
+        expect(find.byType(OnboardingFlowScreen), findsNothing);
+        expect(routes.last, ShellRoutes.main);
+      }
+    });
+  }
+
+  testWidgets(
+      'web without a browser session adopts only its local registration',
+      (tester) async {
+    const email = 'web-registration@example.invalid';
+    final token = AccountSessionFixture.jwt(accountId: 'acc-web', email: email);
+    final browser = _BrowserSessionApi();
+    final api = BackendApiService()
+      ..resetCredentialStoreForTesting(store: AuthCredentialStore(web: true))
+      ..debugSetBrowserSessionForTesting(
+        BrowserSessionController(
+          api: browser,
+          lock: InProcessBrowserSessionLock(),
+        ),
+        isWeb: () => true,
+      );
+    addTearDown(() => api.debugSetBrowserSessionForTesting(null));
+    final pendingKey = AccountIdentity.scopedKey(
+      OnboardingStateService.verificationEmailDraftKey,
+      accountKey: OnboardingStateService.guestDraftScopeKey,
+    )!;
+    SharedPreferences.setMockInitialValues(<String, Object>{pendingKey: email});
+    _serve((_) => _json({
+          'success': true,
+          'data': {
+            'token': token,
+            'user': {'id': 'acc-web', 'email': email},
+          },
+        }));
+
+    await openLink(
+      tester,
+      email: 'untrusted@example.invalid',
+      isWebForTesting: true,
+    );
+
+    expect(browser.restoreCalls, 1);
+    expect(browser.logoutCalls, 1);
+    expect(api.authAccountKey, 'acc-web');
+    expect(api.getAuthToken(), token);
+    expect(find.textContaining('untrusted@example.invalid'), findsNothing);
+    expect(find.byType(EmailVerificationSuccessScreen), findsOneWidget);
+  });
+
+  testWidgets('a timed-out web restore confirms the link without adopting it',
+      (tester) async {
+    const email = 'unsettled-link@example.invalid';
+    final token =
+        AccountSessionFixture.jwt(accountId: 'acc-unsettled', email: email);
+    final browser = _BrowserSessionApi()
+      ..restoreGate = Completer<void>()
+      ..restoreResult = BrowserSessionResult.success({
+        'success': true,
+        'data': {
+          'token': AccountSessionFixture.jwt(
+            accountId: 'acc-tab-late',
+            email: 'late-tab@example.invalid',
+          ),
+          'user': {
+            'id': 'acc-tab-late',
+            'email': 'late-tab@example.invalid',
+          },
+        },
+      });
+    final api = BackendApiService()
+      ..resetCredentialStoreForTesting(store: AuthCredentialStore(web: true))
+      ..debugSetBrowserSessionForTesting(
+        BrowserSessionController(
+          api: browser,
+          lock: InProcessBrowserSessionLock(),
+        ),
+        isWeb: () => true,
+      )
+      ..debugSetBrowserSessionWaitsForTesting(
+        restore: const Duration(milliseconds: 20),
+        operation: const Duration(seconds: 1),
+      );
+    addTearDown(() {
+      final restoreGate = browser.restoreGate;
+      if (restoreGate != null && !restoreGate.isCompleted) {
+        restoreGate.complete();
+      }
+      api.debugSetBrowserSessionForTesting(null);
+    });
+    await OnboardingStateService.rememberRegistrationAddress(email);
+    var verificationCalls = 0;
+    _serve((_) {
+      verificationCalls += 1;
+      return _json({
+        'success': true,
+        'data': {
+          'token': token,
+          'user': {'id': 'acc-unsettled', 'email': email},
+        },
+      });
+    });
+
+    await openLink(tester, isWebForTesting: true);
+
+    expect(api.browserSessionRestoreUnavailable, isTrue);
+    expect(verificationCalls, 1);
+    expect(api.getAuthToken(), isNull);
+    expect(find.byType(EmailVerificationSuccessScreen), findsOneWidget);
+    expect(find.text(l.authVerifyEmailChooseAccountBody), findsOneWidget);
+    expect(find.textContaining(email), findsOneWidget);
+    expect(browser.logoutCalls, 0);
+    await tester.pump(const Duration(seconds: 6));
+    expect(api.getAuthToken(), isNull);
+    browser.restoreGate!.complete();
+    await _settle(tester);
+    expect(api.getAuthToken(), isNull);
+    expect(api.authAccountKey, isEmpty);
+    expect(verificationCalls, 1);
+    expect(browser.logoutCalls, 0);
+  });
+
+  test('mailed-link account choices use English and Slovene ti copy', () async {
+    final english = await AppLocalizations.delegate.load(const Locale('en'));
+    final slovene = await AppLocalizations.delegate.load(const Locale('sl'));
+
+    expect(english.authVerifyEmailContinueAs('oseba@example.si'),
+        'Continue as oseba@example.si');
+    expect(english.authVerifyEmailNotMe, 'Not me');
+    expect(slovene.authVerifyEmailContinueAs('oseba@example.si'),
+        'Nadaljuj kot oseba@example.si');
+    expect(slovene.authVerifyEmailNotMe, 'To nisem jaz');
+    expect(english.authVerifyEmailChooseAccountBody,
+        'This address is confirmed. Do you want to continue with this account?');
+    expect(slovene.authVerifyEmailChooseAccountBody,
+        'Ta naslov je potrjen. Želiš nadaljevati s tem računom?');
+  });
+
+  for (final kept in [
+    'on New account',
+    'in the introduction',
+    'before 0.8.10'
+  ]) {
+    testWidgets('a registration started here $kept is signed in by its link',
+        (tester) async {
+      const email = 'started-here@example.invalid';
+      final prefs = await SharedPreferences.getInstance();
+      final form = OnboardingStateService.registrationKey();
+      switch (kept) {
+        case 'on New account':
+          await OnboardingStateService.rememberRegistrationAddress(
+              'Started-Here@example.invalid');
+        case 'in the introduction':
+          await OnboardingStateService.saveRegistrationDraft(prefs, form, {
+            OnboardingStateService.verificationEmailDraftKey: email,
+            OnboardingStateService.pendingAccountCreationForVerificationKey:
+                true,
+          });
+        default:
+          await prefs.setString(
+              AccountIdentity.scopedKey(
+                OnboardingStateService.verificationEmailDraftKey,
+                accountKey: OnboardingStateService.guestDraftScopeKey,
+              )!,
+              email);
+      }
+      _serve((_) => _json({
+            'success': true,
+            'data': {
+              'verified': true,
+              'token': AccountSessionFixture.jwt(
+                  accountId: 'acc-started', email: email),
+              'user': {
+                'id': 'profile-row',
+                'userId': 'acc-started',
+                'email': 'Started-Here@example.invalid',
+              },
+              'securityStatus': {
+                'hasEmail': true,
+                'hasPassword': true,
+                'email': 'Started-Here@example.invalid',
+                'emailVerified': true,
+                'emailAuthEnabled': true,
+              },
+            },
+          }));
+
+      await tester.pumpWidget(_app(const VerifyEmailScreen(
+        token: 'from-the-mail',
+        email: 'untrusted@example.invalid',
+      )));
+      await _settle(tester);
+
+      expect(BackendApiService().authAccountKey, 'acc-started');
+      expect(find.textContaining('untrusted@example.invalid'), findsNothing);
+      expect(find.byType(EmailVerificationSuccessScreen), findsOneWidget);
+      expect(find.text(l.authVerifyEmailContinueNow), findsOneWidget);
+      expect(find.text(l.authVerifyEmailNotMe), findsNothing);
+      expect(prefs.getBool('secure_account_email_verified_v1'), isTrue);
+      // The form waits for the introduction; a bare address has done its work.
+      expect(
+        prefs.getKeys().where((key) => key.startsWith('onboarding_registr')),
+        kept == 'in the introduction' ? [form] : isEmpty,
+      );
+    });
+  }
+
+  for (final language in ['en', 'sl']) {
+    for (final brightness in Brightness.values) {
+      testWidgets(
+          'the question fits a phone with a long address '
+          '($language, ${brightness.name})', (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        const email =
+            'a-very-long-first-and-last-name.of-a-person@museum.example.invalid';
+        final words = await AppLocalizations.delegate.load(Locale(language));
+        await tester.pumpWidget(_app(
+          const EmailVerificationSuccessScreen(
+            email: email,
+            otherAccount: true,
+            verificationResponse: {
+              'data': {
+                'token': 'made-up',
+                'user': {'userId': 'acc-2', 'email': email},
+              },
+            },
+          ),
+          locale: Locale(language),
+          brightness: brightness,
+        ));
+        await _settle(tester);
+
+        expect(
+            find.text(words.authVerifyEmailChooseAccountBody), findsOneWidget);
+        final choice = find.text(words.authVerifyEmailContinueAs(email));
+        await tester.ensureVisible(choice);
+        expect(tester.renderObject<RenderParagraph>(choice).didExceedMaxLines,
+            isFalse);
+        await tester.ensureVisible(find.text(words.authVerifyEmailNotMe));
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
 
   // Eleventh review, 1: a credential that names nobody is not taken for the
   // account of the link.
@@ -328,7 +1609,7 @@ void main() {
     await _settle(tester);
 
     expect(BackendApiService().getAuthToken(), 'opaque-credential');
-    expect(find.text(l.authVerifyEmailOtherAccountBody), findsOneWidget);
+    expect(find.text(l.authVerifyEmailChooseAccountBody), findsOneWidget);
   });
 
   // Second review, 8.
@@ -890,7 +2171,8 @@ void main() {
       expect(said, [true]);
       expect(
           tester
-              .widget<TextButton>(find.widgetWithText(TextButton, l.commonBack))
+              .widget<TextButton>(
+                  find.widgetWithText(TextButton, l.authShowOtherOptions))
               .onPressed,
           isNull);
       wallet.held.complete();

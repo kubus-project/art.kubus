@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../config/config.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/art_marker.dart';
 import '../../../models/street_art_claim.dart';
@@ -18,6 +19,7 @@ import '../../creator/flat/creator_fields.dart';
 import '../../glass_components.dart';
 import '../../kubus_button.dart';
 import '../../kubus_snackbar.dart';
+import '../../common/kubus_kind_square.dart';
 
 class StreetArtClaimsDialog extends StatefulWidget {
   const StreetArtClaimsDialog({
@@ -113,6 +115,7 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
     }
 
     final provider = context.read<StreetArtClaimsProvider>();
+    final mutationEpoch = provider.accountEpoch;
     final claim = await provider.submitClaim(
       markerId: widget.marker.id,
       reason: reason,
@@ -121,7 +124,7 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
       refresh: true,
     );
 
-    if (!mounted) return;
+    if (!mounted || mutationEpoch != provider.accountEpoch) return;
 
     if (claim != null) {
       _reasonController.clear();
@@ -168,6 +171,7 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
     if (note == null) return;
 
     final provider = context.read<StreetArtClaimsProvider>();
+    final mutationEpoch = provider.accountEpoch;
     final updated = await provider.reviewClaim(
       markerId: widget.marker.id,
       claimId: claim.id,
@@ -176,7 +180,7 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
       refresh: true,
     );
 
-    if (!mounted) return;
+    if (!mounted || mutationEpoch != provider.accountEpoch) return;
     if (updated != null) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.mapMarkerClaimActionSuccessToast)),
@@ -396,7 +400,9 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
                         final claimant =
                             (claim.claimantProfileName ?? '').trim().isNotEmpty
                                 ? claim.claimantProfileName!.trim()
-                                : _shortWallet(claim.claimantWallet);
+                                : AppConfig.web3Enabled
+                                    ? _shortWallet(claim.claimantWallet)
+                                    : l10n.commonUnknown;
 
                         final canOwnerReview = _canOwnerReview(claim);
                         final canDaoReview = _canDaoReview(claim);
@@ -414,7 +420,9 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Padding(
-                                    padding: const EdgeInsets.only(top: 4),
+                                    padding: EdgeInsets.only(
+                                        top: KubusKindSquare.topBeside(
+                                            context, type.small)),
                                     child: ColoredBox(
                                       color: stateColor(claim.status),
                                       child: const SizedBox.square(

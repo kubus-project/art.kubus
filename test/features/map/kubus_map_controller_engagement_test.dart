@@ -1,13 +1,14 @@
 import 'dart:async';
 
 import 'dart:math' as math;
-import 'dart:ui' show Color, Rect;
 
 import 'package:art_kubus/features/map/controller/kubus_map_controller.dart';
 import 'package:art_kubus/features/map/map_layers_manager.dart';
 import 'package:art_kubus/features/map/telemetry/map_engagement_tracker.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/utils/map_touch_witness.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
@@ -134,6 +135,38 @@ void main() {
 
   const point = math.Point<double>(120, 220);
   const coords = <String, double>{'lat': 46.05, 'lng': 14.5};
+
+  testWidgets('a marker behind a control is not chosen by its touch',
+      (tester) async {
+    MapTouchWitness.watch();
+    addTearDown(MapTouchWitness.stop);
+    await tester.pumpWidget(Directionality(
+      textDirection: TextDirection.ltr,
+      child: Stack(children: [
+        const Positioned.fill(
+          child: MapTouchArea(child: ColoredBox(color: Color(0xff000000))),
+        ),
+        Align(
+          alignment: Alignment.topLeft,
+          child: GestureDetector(
+            onTap: () {},
+            child: const ColoredBox(
+              color: Color(0xffffffff),
+              child: SizedBox(width: 48, height: 48),
+            ),
+          ),
+        ),
+      ]),
+    ));
+
+    await tester.tapAt(const Offset(24, 24));
+    controller.debugHandleMapFeatureTapped(point, coords, 'a');
+    expect(rawInteractions, 0);
+
+    await tester.tapAt(const Offset(300, 300));
+    controller.debugHandleMapFeatureTapped(point, coords, 'a');
+    expect(rawInteractions, 1);
+  });
 
   test('a web feature tap on a marker emits map_engaged once', () {
     controller.debugHandleMapFeatureTapped(point, coords, 'a');

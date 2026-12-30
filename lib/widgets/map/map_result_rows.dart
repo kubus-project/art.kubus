@@ -103,7 +103,7 @@ class MapSearchSheet extends StatelessWidget {
     final c = KubusFamilyColors.of(context);
     final headings = [
       l.communitySearchTypePlaces,
-      desktop ? l.mapSearchArtworks : l.exhibitionCreatorWorksStep,
+      l.mapSearchArtworks,
       l.mapSearchPeople,
       l.mapMarkerTypeEvents
     ];

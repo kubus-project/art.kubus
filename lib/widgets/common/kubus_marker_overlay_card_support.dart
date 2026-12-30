@@ -348,7 +348,6 @@ class _OverlayPager extends StatelessWidget {
                   ? Semantics(label: label, child: Center(child: position))
                   : PopupMenuButton<int>(
                       tooltip: label,
-                      shape: const RoundedRectangleBorder(),
                       padding: EdgeInsets.zero,
                       onSelected: onSelectIndex,
                       itemBuilder: (context) => [

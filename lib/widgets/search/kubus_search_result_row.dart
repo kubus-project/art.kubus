@@ -35,13 +35,26 @@ class KubusSearchResultRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
-    final facts = Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
-      if (color != null)
-        ColoredBox(color: color!, child: const SizedBox.square(dimension: 13)),
-      Flexible(
-        child: byline ?? KubusFamilyBrandText(detail, style: type.small),
-      )
-    ]);
+    // The sign belongs to the first line, also where the words need several.
+    final line = MediaQuery.textScalerOf(context).scale(15) * 21 / 15;
+    final facts = Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          if (color != null)
+            SizedBox(
+              height: line,
+              child: Center(
+                widthFactor: 1,
+                child: ColoredBox(
+                    color: color!, child: const SizedBox.square(dimension: 13)),
+              ),
+            ),
+          Flexible(
+            child: byline ?? KubusFamilyBrandText(detail, style: type.small),
+          )
+        ]);
     final name = KubusFamilyBrandText(title, style: type.rowTitle);
     final large = MediaQuery.textScalerOf(context).scale(15) > 19;
     return KubusPressable(

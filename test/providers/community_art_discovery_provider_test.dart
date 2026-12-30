@@ -6,11 +6,17 @@ import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/providers/community_art_discovery_provider.dart';
+import 'package:art_kubus/providers/community_interactions_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/block_list_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/block_server.dart';
 
 final DateTime _now = DateTime.utc(2026, 10, 11, 12);
 
@@ -166,8 +172,35 @@ ArtDiscoverySources _withGatedArtFeed(
   );
 }
 
+class _HeldInteractionRead extends CommunityInteractionsProvider {
+  final Completer<void> started = Completer<void>();
+  final Completer<void> release = Completer<void>();
+
+  @override
+  Future<void> refreshPostStates(
+    Iterable<CommunityPost> posts, {
+    bool force = false,
+    int? since,
+    bool strict = false,
+    void Function()? onDispatch,
+  }) async {
+    if (!started.isCompleted) started.complete();
+    await release.future;
+  }
+}
+
 void main() {
-  tearDown(AccountIdentity.resetForTesting);
+  setUp(() {
+    // A feed waits for the account's block list, so every test has a server.
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final blocks = FakeBlockServer();
+    BackendApiService().setHttpClient(MockClient(
+        (request) async => blocks.answer(request) ?? http.Response('', 404)));
+  });
+  tearDown(() {
+    AccountIdentity.resetForTesting();
+    BackendApiService().setHttpClient(http.Client());
+  });
 
   test(
       'a confirmed block removes Art posts before filtering, paging and refresh',
@@ -176,6 +209,13 @@ void main() {
     AccountIdentity.setAccountKey('art-viewer');
     const author = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
     const other = '9xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
+    final blocks = FakeBlockServer()
+      ..know(wallet: author)
+      ..know(wallet: other);
+    final api = BackendApiService()
+      ..setHttpClient(MockClient(
+          (request) async => blocks.answer(request) ?? http.Response('', 404)));
+    addTearDown(() => api.setHttpClient(http.Client()));
     final provider = CommunityArtDiscoveryProvider(pageSize: 1);
     addTearDown(provider.dispose);
     final sources = _Rig(publicFeed: [
@@ -294,6 +334,7 @@ void main() {
     addTearDown(provider.dispose);
     await provider.refresh(_Rig(publicPosts: 2).sources);
     final before = provider.allItems.map((item) => item.key).toList();
+    expect(before, isNotEmpty);
 
     AccountIdentity.setAccountKey('account-A');
 
@@ -306,6 +347,7 @@ void main() {
     addTearDown(provider.dispose);
     await provider.refresh(_Rig(publicPosts: 2).sources);
     final before = provider.allItems.map((item) => item.key).toList();
+    expect(before, isNotEmpty);
 
     // A wallet link or re-issued token announces the change, same account.
     AccountIdentity.notifyListenersChanged();
@@ -558,15 +600,33 @@ void main() {
   test('a deleted post leaves the feed and does not return on refresh',
       () async {
     final rig = _Rig(publicPosts: 3);
-    final provider = CommunityArtDiscoveryProvider();
-    await provider.refresh(rig.sources);
-    expect(provider.allItems.any((i) => i.id == 'pub-1'), isTrue);
+    final interactions = _HeldInteractionRead();
+    final provider = CommunityArtDiscoveryProvider(interactions: interactions);
+    addTearDown(provider.dispose);
+    addTearDown(interactions.dispose);
 
+    final refresh = provider.refresh(rig.sources);
+    await interactions.started.future;
     provider.removePost('pub-1');
-    expect(provider.allItems.any((i) => i.id == 'pub-1'), isFalse);
+    interactions.release.complete();
+    await refresh;
 
+    expect(provider.allItems.any((i) => i.id == 'pub-1'), isFalse);
+    expect(provider.allItems.any((i) => i.id == 'pub-0'), isTrue);
+    expect(provider.visibleItems(null).any((i) => i.id == 'pub-1'), isFalse);
+    expect(provider.visibleItems(null).any((i) => i.id == 'pub-0'), isTrue);
+    provider.removePost('pub-0');
+    expect(provider.allItems.any((i) => i.id == 'pub-0'), isFalse);
+    expect(provider.visibleItems(null).any((i) => i.id == 'pub-0'), isFalse);
+    expect(provider.allItems.any((i) => i.id == 'pub-2'), isTrue);
+    expect(provider.visibleItems(null).any((i) => i.id == 'pub-2'), isTrue);
     await provider.refresh(rig.sources);
     expect(provider.allItems.any((i) => i.id == 'pub-1'), isFalse);
+    expect(provider.visibleItems(null).any((i) => i.id == 'pub-1'), isFalse);
+    expect(provider.allItems.any((i) => i.id == 'pub-0'), isFalse);
+    expect(provider.visibleItems(null).any((i) => i.id == 'pub-0'), isFalse);
+    expect(provider.allItems.any((i) => i.id == 'pub-2'), isTrue);
+    expect(provider.visibleItems(null).any((i) => i.id == 'pub-2'), isTrue);
   });
 
   test('a newer refresh supersedes a slower older one', () async {

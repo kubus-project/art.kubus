@@ -14,6 +14,8 @@ import '../../providers/account_verification_provider.dart';
 import '../../models/user.dart';
 import '../../models/user_profile.dart';
 import '../../services/account_cache_store.dart';
+import '../../services/account_identity.dart';
+import '../../services/contextual_auth_gate.dart';
 import '../../services/event_bus.dart';
 import '../../utils/profile_edit_error_messages.dart';
 import '../../utils/profile_edit_form_utils.dart';
@@ -72,6 +74,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   bool _isUploadingCover = false;
   bool _coverChanged = false;
   bool _isSavingProfile = false;
+  int _profileSaveGeneration = 0;
   Uint8List? _localAvatarBytes;
   Uint8List? _localCoverBytes;
   final ImagePicker _picker = ImagePicker();
@@ -90,7 +93,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   bool _isInstitution = false;
 
   /// Whose texts these are; a save after a switch would give them to another.
-  late final AccountCacheScope _account;
+  late final String _accountId;
 
   /// The draft as the form opened, to know whether leaving loses anything.
   late final String _openedDraft;
@@ -208,7 +211,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       _syncMediaFromProvider(profileProvider.currentUser);
     };
     profileProvider.addListener(_profileListener!);
-    _account = AccountCacheScope.capture();
+    _accountId = AccountIdentity.accountKey;
     _openedDraft = _draft();
   }
 
@@ -324,6 +327,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 
   Future<void> _pickAvatar() async {
     if (_isSavingProfile) return;
+    final generation = _profileSaveGeneration;
     final l10n = AppLocalizations.of(context)!;
     try {
       final XFile? image = await _picker.pickImage(
@@ -333,9 +337,16 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         imageQuality: 85,
       );
 
-      if (image != null) {
+      if (image != null &&
+          mounted &&
+          generation == _profileSaveGeneration &&
+          !_isSavingProfile) {
         final bytes = await image.readAsBytes();
-        if (!mounted) return;
+        if (!mounted ||
+            generation != _profileSaveGeneration ||
+            _isSavingProfile) {
+          return;
+        }
         final fileName =
             (image.name.isNotEmpty) ? image.name : path.basename(image.path);
         await _uploadAvatarBytes(
@@ -360,6 +371,12 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     required String fileName,
     String? mimeType,
   }) async {
+    final accountScope = AccountCacheScope.capture();
+    bool accountIsCurrent() =>
+        mounted &&
+        AccountIdentity.accountKey == _accountId &&
+        accountScope.isCurrent;
+    if (!mounted || !accountIsCurrent()) return;
     final l10n = AppLocalizations.of(context)!;
     final profileProvider = Provider.of<ProfileProvider>(
       context,
@@ -389,7 +406,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         return;
       }
 
-      if (!_account.isCurrent) return;
+      if (!mounted || !accountIsCurrent()) return;
 
       final uploadedRef = await profileProvider.uploadAvatarBytes(
         fileBytes: bytes,
@@ -397,20 +414,23 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         walletAddress: wallet,
         mimeType: mimeType,
       );
+      if (!mounted || !accountIsCurrent()) return;
 
       final persistableAvatar = _toPersistableAvatarRef(uploadedRef);
       if (persistableAvatar == null || persistableAvatar.isEmpty) {
         throw Exception('Failed to get uploaded avatar ref');
       }
 
-      if (!_account.isCurrent) return;
+      if (!mounted || !accountIsCurrent()) return;
       _avatarChanged = true;
 
+      if (!mounted || !accountIsCurrent()) return;
       final saved = await profileProvider.saveProfile(
         walletAddress: wallet,
         avatar: persistableAvatar,
         reloadStats: false,
       );
+      if (!mounted || !accountIsCurrent()) return;
       if (!saved) {
         throw profileProvider.lastSaveFailure ??
             Exception(profileProvider.error ?? 'Avatar save failed');
@@ -495,7 +515,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         debugPrint('ProfileEditScreen: avatar upload timed out: $e');
         debugPrint('$stackTrace');
       }
-      if (!mounted) return;
+      if (!mounted || !accountIsCurrent()) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(l10n.profileEditAvatarUploadTimeoutToast),
@@ -507,7 +527,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         debugPrint('ProfileEditScreen: avatar upload failed: $e');
         debugPrint('$stackTrace');
       }
-      if (!mounted) return;
+      if (!mounted || !accountIsCurrent()) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
@@ -534,7 +554,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                 onPressed: () => Navigator.pop(context),
                 child: Text(l10n.commonClose),
               ),
-              TextButton(
+              FilledButton(
                 onPressed: () async {
                   final activeMessenger = ScaffoldMessenger.of(context);
                   await Clipboard.setData(ClipboardData(text: pretty));
@@ -567,15 +587,32 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 
   Future<void> _pickCoverImage() async {
     if (_isSavingProfile) return;
+    final generation = _profileSaveGeneration;
+    final accountScope = AccountCacheScope.capture();
+    bool accountIsCurrent() =>
+        mounted &&
+        AccountIdentity.accountKey == _accountId &&
+        accountScope.isCurrent;
     final l10n = AppLocalizations.of(context)!;
     try {
       final XFile? image = await _picker.pickImage(
         source: ImageSource.gallery,
       );
+      if (!mounted ||
+          !accountIsCurrent() ||
+          generation != _profileSaveGeneration ||
+          _isSavingProfile) {
+        return;
+      }
 
       if (image != null) {
         final bytes = await image.readAsBytes();
-        if (!mounted || !_account.isCurrent) return;
+        if (!mounted ||
+            !accountIsCurrent() ||
+            generation != _profileSaveGeneration ||
+            _isSavingProfile) {
+          return;
+        }
         final fileName =
             (image.name.isNotEmpty) ? image.name : path.basename(image.path);
         await Navigator.of(context).push<void>(
@@ -595,7 +632,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               portraitHasPhoto: (_localAvatarBytes?.isNotEmpty ?? false) ||
                   (_avatarUrl?.trim().isNotEmpty ?? false),
               onUseCover: (croppedBytes, croppedName, routeIsCurrent) async {
-                if (!mounted || !_account.isCurrent || !routeIsCurrent()) {
+                if (!accountIsCurrent() ||
+                    !routeIsCurrent() ||
+                    generation != _profileSaveGeneration ||
+                    _isSavingProfile) {
                   return false;
                 }
                 return _uploadCoverBytes(
@@ -609,7 +649,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         );
       }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || !accountIsCurrent()) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(
           content: Text(l10n.profileEditPickImageFailedToast),
@@ -624,8 +664,12 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     required String fileName,
     bool Function()? routeIsCurrent,
   }) async {
+    final accountScope = AccountCacheScope.capture();
     bool mayContinue() =>
-        mounted && _account.isCurrent && (routeIsCurrent?.call() ?? true);
+        mounted &&
+        AccountIdentity.accountKey == _accountId &&
+        accountScope.isCurrent &&
+        (routeIsCurrent?.call() ?? true);
 
     if (!mayContinue()) return false;
     final l10n = AppLocalizations.of(context)!;
@@ -667,6 +711,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         fileName: fileName,
         walletAddress: wallet,
       );
+      if (!mayContinue()) return false;
 
       final uploadedRef = (result['uploadedUrl']?.toString() ??
               result['data']?['relativeUrl']?.toString() ??
@@ -693,6 +738,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         coverImage: persistableCover,
         reloadStats: false,
       );
+      if (!mayContinue()) return false;
       if (!saved) {
         throw Exception(profileProvider.error ?? 'Cover save failed');
       }
@@ -749,7 +795,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       }
       return false;
     } finally {
-      if (mounted && _account.isCurrent) {
+      if (mounted) {
         setState(() {
           _isUploadingCover = false;
           if (!succeeded) {
@@ -781,8 +827,26 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     // A picture still on its way would land after this save, or after the page
     // closed, where a failure stays silent.
     if (_isSavingProfile || _isUploading) return;
-    if (!_account.isCurrent) return _closeUnsaved();
+    final accountEpoch = AccountIdentity.accountEpoch;
+    final currentAccount = AccountIdentity.accountKey;
     final l10n = AppLocalizations.of(context)!;
+    if (currentAccount.isEmpty) {
+      await const ContextualAuthGate().ensureAuthenticated(
+        context,
+        actionLabel: l10n.profileEditTitle,
+        returnRoute: '/profile',
+        sourceScreen: 'profile_edit',
+        returnToOrigin: true,
+      );
+      return;
+    }
+    if (currentAccount != _accountId) return _closeUnsaved();
+    final accountScope = AccountCacheScope.capture();
+    bool canContinue() =>
+        mounted &&
+        AccountIdentity.accountEpoch == accountEpoch &&
+        AccountIdentity.accountKey == _accountId &&
+        accountScope.isCurrent;
     if (!_submit.validate(_formKey)) {
       setState(() => _formNotice = l10n.formFixHighlightedFields);
       // After the error texts have taken their room.
@@ -793,6 +857,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     }
 
     setState(() {
+      _profileSaveGeneration++;
       _isSavingProfile = true;
       _formNotice = null;
     });
@@ -809,6 +874,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       }
 
       // Save privacy settings first
+      if (!mounted || !canContinue()) return;
       final privacySaved = await profileProvider.updatePreferences(
         privateProfile: _privateProfile,
         showActivityStatus: _showActivityStatus,
@@ -817,12 +883,12 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         allowMessages: _allowMessages,
         rollbackOnFailure: true,
       );
+      if (!mounted || !canContinue()) return;
       if (!privacySaved && mounted) {
         setState(() => _privateProfile = profileProvider.preferences.isPrivate);
       }
 
-      if (!mounted) return;
-      if (!_account.isCurrent) return _closeUnsaved();
+      if (!mounted || !canContinue()) return;
 
       final nextUsername = _usernameController.text.trim();
       final nextDisplayName = _displayNameController.text.trim();
@@ -853,6 +919,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         _initialYearsActive,
       );
 
+      if (!mounted || !canContinue()) return;
       final success = await profileProvider.saveProfile(
         walletAddress: wallet,
         username: nextUsername == _initialUsername ? null : nextUsername,
@@ -873,8 +940,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
             nextYearsActive == _initialYearsActive ? null : nextYearsActive,
       );
 
-      if (!mounted) return;
-      if (!_account.isCurrent) return _closeUnsaved();
+      if (!mounted || !canContinue()) return;
 
       if (success) {
         setState(() => _leaving = true);
@@ -910,7 +976,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         throw Exception(profileProvider.error ?? l10n.commonActionFailedToast);
       }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || !canContinue()) return;
       final failure = Provider.of<ProfileProvider>(
         context,
         listen: false,
@@ -982,6 +1048,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         key: _formKey,
         autovalidateMode: _submit.autovalidateMode,
         child: ProfileEditFormBody(
+          isSaving: _isSavingProfile,
           formNotice: _formNotice,
           controllers: ProfileEditControllers(
             username: _usernameController,

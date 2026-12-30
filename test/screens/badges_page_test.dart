@@ -13,12 +13,15 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/achievement/badge_board.dart';
+import 'package:art_kubus/widgets/achievement/badge_cell.dart';
 import 'package:art_kubus/widgets/achievement/badge_copy.dart';
 import 'package:art_kubus/widgets/achievement/badge_detail.dart';
 import 'package:art_kubus/widgets/achievement/badge_drawing.dart';
 import 'package:art_kubus/widgets/profile/profile_achievements_preview_section.dart';
 import 'package:art_kubus/widgets/achievement/badge_unlock.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -136,7 +139,7 @@ void main() {
 
     expect(_text(tester, 'badges_earned'), '10');
     expect(_text(tester, 'badges_total'), 'of 20');
-    expect(_newest(tester), 'Newest: Scout 18 Dec');
+    expect(_newest(tester), 'Newest: Scout 18\u00a0Dec');
     expect(find.text('Found'), findsOneWidget);
     expect(find.text('4 of 6'), findsOneWidget);
     expect(find.text('Put on the map'), findsOneWidget);
@@ -193,14 +196,38 @@ void main() {
         greaterThan(tester.getTopLeft(_cell('art_explorer')).dy));
   });
 
-  testWidgets('nothing earned: the first badge of Found, Start here',
+  for (final width in const [768.0, 834.0]) {
+    testWidgets('a tablet ($width): four in one row on the head\'s edges',
+        (tester) async {
+      await _pump(tester, _drawn(), size: Size(width, 3200));
+      final series =
+          tester.getRect(find.byKey(const Key('badge_series_discovery')));
+      final earned = tester.getRect(find.byKey(const Key('badges_earned')));
+      expect(series.left, closeTo(40, .5));
+      expect(series.right, closeTo(width - 40, .5));
+      expect(earned.right, lessThan(width));
+      final cells = find.descendant(
+        of: find.byKey(const Key('badge_series_discovery')),
+        matching: find.byWidgetPredicate((w) => w is BadgeCell),
+      );
+      final tops = [
+        for (var i = 0; i < cells.evaluate().length; i++)
+          tester.getTopLeft(cells.at(i)).dy,
+      ];
+      expect(tops.length, greaterThanOrEqualTo(4));
+      expect(tops.where((top) => top == tops.first), hasLength(4));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('nothing earned: the first badge of Found and what to do',
       (tester) async {
     await _pump(
       tester,
       BadgeTasks(definitions: badgeDefinitions, progress: const []),
     );
     expect(_text(tester, 'badges_earned'), '0');
-    expect(find.text('Start here'), findsOneWidget);
+    expect(find.text('Find your first work of art.'), findsOneWidget);
     final lead = tester.widget<BadgeDrawing>(find.descendant(
         of: find.byKey(const Key('badges_lead')),
         matching: find.byType(BadgeDrawing)));
@@ -288,6 +315,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(BadgeDetailPage), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byType(BadgeDetailPage),
+            matching: find.byType(KubusPhoneIsland)),
+        findsOneWidget);
     expect(find.text('You have found 50 works of art.'), findsOneWidget);
     expect(find.text('5 November 2026'), findsOneWidget);
     expect(
@@ -304,6 +336,17 @@ void main() {
     await tester.tap(find.byKey(const Key('page_back')));
     await tester.pumpAndSettle();
     expect(find.byType(BadgeDetailPage), findsNothing);
+  });
+
+  testWidgets('on a tablet a badge stands on the reading edge of every page',
+      (tester) async {
+    await _pump(tester, _drawn(), size: const Size(800, 3200));
+    await tester.tap(_cell('art_master'));
+    await tester.pumpAndSettle();
+    final badge = tester.getRect(find.byType(BadgeDetail));
+    expect(badge.left, KubusGrid.forWidth(800).readingX);
+    expect(
+        badge.right, lessThanOrEqualTo(800 - KubusGrid.forWidth(800).gutter));
   });
 
   testWidgets('on the desktop the badge opens in the left column',

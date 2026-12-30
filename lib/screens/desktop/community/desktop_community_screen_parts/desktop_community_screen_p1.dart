@@ -23,7 +23,21 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     scheduleMicrotask(() {
       if (!mounted) return;
       unawaited(() async {
-        await _loadFeed();
+        final currentTab = _tabs[_tabController.index];
+        final timeline = currentTab == 'following'
+            ? _following
+            : currentTab == 'discover'
+                ? _discover
+                : null;
+        if (timeline == null) {
+          await _loadFeed();
+        } else {
+          await timeline.waitForCurrentRead();
+          if (!mounted) return;
+          if (!timeline.loaded || timeline.error != null) {
+            await _loadFeed();
+          }
+        }
         if (!mounted) return;
         if (startupWork) _schedulePostFeedStartupWork();
       }());
@@ -363,14 +377,12 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
   Future<void> _loadArtFeed({
     bool force = false,
     bool promptForLocation = false,
-  }) async {
-    final discovery = context.read<CommunityArtDiscoveryProvider>();
-    if (!force && (discovery.loaded || discovery.loading)) return;
-    await discovery.refresh(
-      buildLiveArtDiscoverySources(context),
-      promptForLocation: promptForLocation,
-    );
-  }
+  }) =>
+      refreshArtDiscovery(
+        context,
+        force: force,
+        promptForLocation: promptForLocation,
+      );
 
   void _enrichTrendingTopicsFromFeedCounts() {
     if (!mounted) return;
@@ -661,12 +673,13 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     return request;
   }
 
-  Widget _buildPaneView(_PaneRoute route, ThemeProvider themeProvider) {
+  Widget _buildPaneView(_PaneRoute route, ThemeProvider themeProvider,
+      [double lead = 0]) {
     Widget child;
     switch (route.type) {
       case _PaneViewType.tagFeed:
         final tag = route.tag ?? '';
-        child = _buildTagFeedPane(tag, themeProvider);
+        child = _buildTagFeedPane(tag, themeProvider, lead);
         break;
       case _PaneViewType.postDetail:
         final post = route.post;
@@ -693,18 +706,21 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     });
   }
 
-  Widget _buildTagFeedPane(String tag, ThemeProvider theme) {
+  Widget _buildTagFeedPane(String tag, ThemeProvider theme, double lead) {
     final l = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
     // _openTagFeed validates the tag before pushing a route.
     final key = tag.toLowerCase();
     final list = _tagFeeds.putIfAbsent(key, _TagFeedState.new);
-    final posts = _sortPosts(list.posts, list.sortMode);
+    final interactions = context.watch<CommunityInteractionsProvider>();
+    final posts = interactions.withoutDeletedPosts(
+      _sortPosts(list.posts, list.sortMode),
+    );
     final count = _trendingTopics
         .where((topic) => topic['tag']?.toString().toLowerCase() == key)
         .firstOrNull?['count'];
     Future<void> refresh() => _loadTagFeed(tag, forceRefresh: true);
-    list.demand(context.read<CommunityInteractionsProvider>(), refresh);
+    list.demand(interactions, refresh);
     Widget heading() => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -713,18 +729,19 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
               if (!KubusIslandScope.railHasBackOf(context))
                 _feedIcon(KubusGlyph.back, l.desktopCommunityBackToFeedTooltip,
                     _popPane),
-              Expanded(child: Text('#$tag', style: type.subheading)),
-              if (count is num && count > 0)
-                Flexible(
-                    child: Text(l.desktopCommunityTagCount(count.toInt()),
-                        style: type.small)),
-              _feedIcon(KubusGlyph.refresh, l.commonRefresh, refresh),
+              // The controls beside the feed sort and refresh this list too.
+              Expanded(
+                  child: HomeHeading.panel('#$tag',
+                      trailing: count is num && count > 0
+                          ? Text(l.desktopCommunityTagCount(count.toInt()),
+                              style: type.small)
+                          : null)),
             ]),
             const SizedBox(height: KubusSpace.s21),
             if (list.loading)
               _feedLoading(l.desktopCommunityTagFeedLoadingPostsLabel(tag))
             else if (list.error != null)
-              _feedNotice(l.commonDidNotLoad, l.commonRetry, refresh)
+              HomeMessage(l.commonDidNotLoad, retry: refresh)
             else if (posts.isEmpty)
               _feedNotice(l.desktopCommunityTagFeedNoPostsFoundError(tag),
                   l.commonRefresh, refresh),
@@ -737,7 +754,7 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
       child: ListView.builder(
         key: PageStorageKey('tag-feed-$key'),
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: KubusSpace.s55),
+        padding: _listPadding(lead),
         itemCount: posts.length + 1,
         itemBuilder: (_, index) => index == 0
             ? Padding(
@@ -746,7 +763,8 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
                 child: heading())
             : IndexedSemantics(
                 index: index - 1,
-                child: _buildPostCard(posts[index - 1], theme)),
+                child:
+                    OwnPlace(child: _buildPostCard(posts[index - 1], theme))),
         addSemanticIndexes: false,
         semanticChildCount: posts.length,
       ),

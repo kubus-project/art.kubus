@@ -8,6 +8,7 @@ import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/public_venue_projection.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/map/map_family_chrome.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel_header.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel_states.dart';
@@ -49,6 +50,65 @@ void main() {
     expect(bounds.snapSizes, hasLength(3));
     expect(bounds.snapSizes.last, KubusNearbyArtSheetExtentBounds.maxExtent);
     expect(bounds.middleExtent, lessThanOrEqualTo(bounds.snapSizes.last));
+  });
+
+  testWidgets('nearby middle stop on a 360 phone ends below the search row',
+      (tester) async {
+    const size = Size(360, 640);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final searchKey = GlobalKey();
+    final sheetKey = GlobalKey();
+
+    await tester.pumpWidget(_buildApp(LayoutBuilder(
+      builder: (context, constraints) {
+        const reservedBottom = 220.0;
+        final searchTop = MediaQuery.paddingOf(context).top + 24;
+        final searchHeight = MapSearchRow.height(context);
+        final topClear = searchTop + searchHeight + 24;
+        final bounds = KubusNearbyArtSheetExtentBounds(
+          availableHeight: constraints.maxHeight - reservedBottom,
+          headerHeight: 190,
+          expandedHeaderHeight: 190,
+          firstRowHeight: 100,
+          topClear: topClear,
+        );
+        return Stack(
+          children: [
+            Positioned(
+              top: searchTop,
+              left: 21,
+              right: 21,
+              child: SizedBox(key: searchKey, height: searchHeight),
+            ),
+            Positioned.fill(
+              bottom: reservedBottom,
+              child: DraggableScrollableSheet(
+                initialChildSize: bounds.middleExtent,
+                minChildSize: bounds.minExtent,
+                maxChildSize: KubusNearbyArtSheetExtentBounds.maxExtent,
+                snap: true,
+                snapSizes: bounds.snapSizes,
+                builder: (context, scrollController) => SizedBox.expand(
+                  key: sheetKey,
+                  child: ListView(
+                    controller: scrollController,
+                    children: const [SizedBox(height: 800)],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    )));
+    await tester.pump();
+
+    final search = tester.getRect(find.byKey(searchKey));
+    final sheet = tester.getRect(find.byKey(sheetKey));
+    expect(sheet.top, closeTo(search.bottom + 24, 0.5));
+    expect(sheet.bottom, lessThanOrEqualTo(size.height - 220 + 0.5));
   });
 
   testWidgets(

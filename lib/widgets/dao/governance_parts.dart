@@ -20,17 +20,19 @@ class GovernanceRule extends StatelessWidget {
 }
 
 /// A list of the DAO: still being read, not read, empty or there. A failed
-/// read is never shown as an empty list.
+/// read is never shown as an empty list; what was read before stays under it.
 class GovernanceRead extends StatelessWidget {
   const GovernanceRead({
     super.key,
     required this.dao,
+    required this.list,
     required this.isEmpty,
     required this.empty,
     required this.builder,
   });
 
   final DAOProvider dao;
+  final DaoList list;
   final bool isEmpty;
   final Widget empty;
   final WidgetBuilder builder;
@@ -41,11 +43,20 @@ class GovernanceRead extends StatelessWidget {
     if (isEmpty && dao.isLoading) {
       return const InlineLoading(height: 4, borderRadius: BorderRadius.zero);
     }
-    if (isEmpty && dao.loadError != null) {
-      return KubusProblemLine(
+    if (dao.readFailed(list)) {
+      final problem = KubusProblemLine(
         l10n.commonDidNotLoad,
         retryLabel: l10n.commonRetry,
         onRetry: () => dao.refreshData(force: true),
+      );
+      if (isEmpty) return problem;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          problem,
+          const SizedBox(height: KubusSpace.s13),
+          builder(context),
+        ],
       );
     }
     return isEmpty ? empty : builder(context);

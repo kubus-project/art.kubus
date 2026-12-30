@@ -37,6 +37,7 @@ Future<List<String>> _pump(
   final prior = FlutterError.onError;
   final errors = await pumpProductSurface(tester, size: size, child: child);
   FlutterError.onError = prior;
+  await letSessionReadsAnswer(tester);
   return errors;
 }
 
@@ -77,6 +78,6 @@ void main() {
     expect(find.byType(AppBar), findsNothing);
     expect(find.byType(KubusSquareTitle), findsOneWidget);
     expect(find.byTooltip('Back'), findsOneWidget);
-    expect(find.byIcon(Icons.arrow_back), findsOneWidget);
+    expect(find.byKey(const Key('page_back')), findsOneWidget);
   });
 }

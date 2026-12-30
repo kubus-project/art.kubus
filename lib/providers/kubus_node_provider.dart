@@ -82,6 +82,11 @@ class KubusNodeProvider extends ChangeNotifier {
   String? _discoveryError;
   String? get discoveryError => _discoveryError;
 
+  /// The account's Nodes were not read because there is no account yet: not a
+  /// failure, and nothing to try again (N206).
+  bool get ownedNodesNeedAccount =>
+      discoveryError != null && !BackendApiService().hasAuthSession;
+
   bool _ownedNodesRead = false;
 
   /// True once a read of this account's Nodes has answered: only then is an
@@ -429,8 +434,9 @@ class KubusNodeProvider extends ChangeNotifier {
     int minimumVramBytes = 0,
   }) async {
     final epoch = _epoch;
-    final candidates = await service.findComputeCandidates(
-      backendAuthorization: _backendAuthorization(),
+    // A visitor is told to sign in before the server is asked anything.
+    _backendAuthorization();
+    final candidates = await BackendApiService().getAvailableComputeNodes(
       inputBytes: inputBytes,
       minimumVramBytes: minimumVramBytes,
     );

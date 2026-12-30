@@ -4,20 +4,85 @@ import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'package:art_kubus/utils/keyboard_inset_resolver.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/auth_entry_controls.dart';
+import 'package:art_kubus/widgets/analytics_consent_prompt.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
+import 'package:art_kubus/widgets/navigation/kubus_page_corners.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:provider/provider.dart';
+
+import '../providers/security_gate_provider.dart';
 
 /// The one frame of account entry (sign-in, register, verify, forgot, reset,
 /// secure account): the family page on flat ground, one heading, one Back, and
 /// one column of at most [formWidth] holding the form.
 /// The one drawing beside a desktop form, fixed for each page.
 enum AuthDrawing { frames, bunting, work1, work2, work3 }
+
+/// A form inside another page with the one line that leads to the other form.
+class AuthOtherForm extends StatelessWidget {
+  const AuthOtherForm({
+    super.key,
+    required this.form,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final Widget form;
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          form,
+          const SizedBox(height: KubusSpace.s21),
+          _AuthTextLink(label: label, onPressed: onPressed),
+        ],
+      );
+}
+
+/// From the e-mail form of a page inside another back to all ways to sign in.
+class AuthOtherWays extends StatelessWidget {
+  const AuthOtherWays({super.key, required this.onPressed});
+
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => _AuthTextLink(
+        label: AppLocalizations.of(context)!.authShowOtherOptions,
+        onPressed: onPressed,
+      );
+}
+
+/// Words in a link start on the column's edge; the target stays 48.
+class _AuthTextLink extends StatelessWidget {
+  const _AuthTextLink({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton(
+          style: TextButton.styleFrom(
+            padding: EdgeInsets.zero,
+            minimumSize: const Size(48, 48),
+            alignment: AlignmentDirectional.centerStart,
+          ),
+          onPressed: onPressed,
+          child: Text(label),
+        ),
+      );
+}
 
 class AuthEntryShell extends StatefulWidget {
   const AuthEntryShell({
@@ -72,6 +137,42 @@ class AuthEntryShell extends StatefulWidget {
     }
   }
 
+  /// Replaces this page's own route. A recovery page opened over it stays on
+  /// top while the answer takes the page's place underneath.
+  static void replaceWith(
+    BuildContext context,
+    Widget answer, {
+    required RouteSettings settings,
+  }) {
+    final own = ModalRoute.of(context);
+    final route = MaterialPageRoute<void>(
+      builder: (_) => answer,
+      settings: settings,
+    );
+    final navigator = Navigator.of(context);
+    if (own == null || own.isCurrent) {
+      navigator.pushReplacement(route);
+    } else {
+      navigator.replace<void>(oldRoute: own, newRoute: route);
+    }
+  }
+
+  /// Returns to sign-in without removing the page beneath a sign-in opened
+  /// above the lock. Ordinary signed-out routes still start a fresh stack.
+  static void returnToSignIn(BuildContext context, {Object? arguments}) {
+    final navigator = Navigator.of(context);
+    final gate = context.read<SecurityGateProvider?>();
+    if (gate != null && gate.isSigningInFromLock) {
+      gate.returnToSignInFromLock(navigator, arguments: arguments);
+      return;
+    }
+    navigator.pushNamedAndRemoveUntil(
+      '/sign-in',
+      (_) => false,
+      arguments: arguments,
+    );
+  }
+
   @override
   State<AuthEntryShell> createState() => _AuthEntryShellState();
 }
@@ -118,6 +219,8 @@ class _AuthEntryShellState extends State<AuthEntryShell> {
   /// Title in columns 1 to 4, the form in 5 to 8, one drawing in 9 to 12.
   Widget _desktop(BuildContext context, KubusGrid grid, double top) {
     final colors = KubusFamilyColors.of(context);
+    // Back and the controls stand on the centred page, as its words do.
+    final outside = KubusGrid.outside(MediaQuery.sizeOf(context).width);
     // One rule for every word: its stop, the high end, stands on the middle of
     // the reading column's first line, so the word rises into the sentence.
     final lede = KubusFamilyType.of(context).lede;
@@ -135,50 +238,48 @@ class _AuthEntryShellState extends State<AuthEntryShell> {
     return Scaffold(
       backgroundColor: colors.ground,
       body: SafeArea(
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.only(top: top, bottom: KubusSpace.s55),
-                child: Center(
-                    child: SizedBox(
-                  width: grid.width,
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: grid.gutter),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(
-                          width: grid.span(4),
-                          child: Transform.translate(
-                            offset: Offset(0, lift),
-                            child: KubusSquareTitle(
-                              title: widget.title,
-                              square: 13,
-                              maxWidth: grid.span(4),
-                            ),
-                          ),
+        child: KubusPageCorners(
+          page: SingleChildScrollView(
+            padding: EdgeInsets.only(top: top, bottom: KubusSpace.s55),
+            child: Center(
+                child: SizedBox(
+              width: grid.width,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: grid.gutter),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: grid.span(4),
+                      child: Transform.translate(
+                        offset: Offset(0, lift),
+                        child: KubusSquareTitle(
+                          title: widget.title,
+                          square: 13,
+                          maxWidth: grid.span(4),
                         ),
-                        SizedBox(width: grid.gap),
-                        SizedBox(
-                          width: grid.span(4),
-                          child: _content(context, desktop: true),
-                        ),
-                        SizedBox(width: grid.gap),
-                        SizedBox(
-                          width: grid.span(4),
-                          height: 610,
-                          child: _Drawing(widget.drawing),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                )),
+                    SizedBox(width: grid.gap),
+                    SizedBox(
+                      width: grid.span(4),
+                      child: _content(context, desktop: true),
+                    ),
+                    SizedBox(width: grid.gap),
+                    SizedBox(
+                      width: grid.span(4),
+                      height: 610,
+                      child: _Drawing(widget.drawing),
+                    ),
+                  ],
+                ),
               ),
-            ),
+            )),
+          ),
+          corners: [
             if (widget.onBack != null)
               PositionedDirectional(
-                start: grid.gutter - KubusSpace.s13,
+                start: outside + grid.gutter - 12,
                 top: KubusSpace.s21,
                 child: IconButton(
                   key: const Key('page_back'),
@@ -190,7 +291,7 @@ class _AuthEntryShellState extends State<AuthEntryShell> {
               ),
             if (widget.controls)
               PositionedDirectional(
-                end: grid.gutter,
+                end: outside + grid.gutter,
                 top: KubusSpace.s21,
                 child: const AuthEntryControls(),
               ),
@@ -252,6 +353,11 @@ class _AuthEntryShellState extends State<AuthEntryShell> {
           const SizedBox(height: KubusSpace.s34),
           for (final item in widget.footer)
             Align(alignment: AlignmentDirectional.centerStart, child: item),
+          if (AnalyticsConsentQuestionShown.isShowing(context))
+            SizedBox(
+              key: const ValueKey<String>('auth-entry-consent-reserve'),
+              height: AnalyticsConsentQuestionShown.reservedHeightOf(context),
+            ),
         ],
       ],
     );

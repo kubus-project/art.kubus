@@ -999,8 +999,8 @@ class _ScheduledPromotionTileState extends State<_ScheduledPromotionTile> {
               onPressed: () => Navigator.of(ctx).pop(false),
               child: Text(l10n.promotionBuilderCancelKeepAction),
             ),
-            TextButton(
-              style: kubusDestructiveStyle(ctx, filled: false),
+            FilledButton(
+              style: kubusDestructiveStyle(ctx),
               onPressed: () => Navigator.of(ctx).pop(true),
               child: Text(l10n.promotionBuilderCancelConfirmAction),
             ),

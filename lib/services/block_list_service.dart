@@ -6,39 +6,69 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/wallet_utils.dart';
 import 'account_identity.dart';
+import 'backend_api_service.dart';
 
-/// Local block list for wallets/users, kept per account.
+/// Block list for wallets/users, kept per account.
 ///
 /// Blocking is a safety control, so a returning account keeps its blocks: each
 /// signed-in account has its own stored set. A guest has no stored set, so a
 /// guest's blocks last for the session only.
 ///
-/// Backend enforcement can be layered later; this keeps UX functional even when
-/// moderation endpoints are unavailable.
+/// Signed in, the server owns the list and this device keeps a copy, so a feed
+/// never waits for the network to know who is blocked.
 class BlockListService extends ChangeNotifier {
   static final BlockListService _instance = BlockListService._internal();
   factory BlockListService() => _instance;
 
   BlockListService._internal() {
     AccountIdentity.addListener(_handleIdentityChanged);
+    AccountIdentity.addSessionStartListener(_handleIdentityChanged);
   }
+
+  static const int _pageSize = 200;
+
+  /// Present once this device's own blocks were handed to the server. It lists
+  /// those the server knows no account for, which stay hidden here only.
+  static const String _handedOverKey = 'blocked_wallets_handed_over_v1';
+
+  final BackendApiService _api = BackendApiService();
 
   /// The account whose set is [_blocked]. Null until that set is loaded.
   String? _loadedFor;
   Set<String> _blocked = <String>{};
+  String? _deviceCopyFor;
+
+  /// The account whose server list was fully read.
+  String? _serverListFor;
+  String? _serverReadFor;
+  Future<bool>? _serverRead;
+
+  /// This device's own blocks on their way to the server.
+  Future<List<String>>? _handingOver;
+
+  /// Wallet and account id of each blocked account, as the server names them.
+  List<Set<String>> _accounts = <Set<String>>[];
+  int _changes = 0;
 
   /// The read in progress for [_pendingFor]. Concurrent first reads share it,
   /// so two of them cannot each hold a different copy of the same set.
   String? _pendingFor;
   Future<Set<String>>? _pendingLoad;
   Future<Set<String>> Function(String accountKey)? _readOverrideForTesting;
+  int _identityGeneration = 0;
 
   void _handleIdentityChanged() {
+    _identityGeneration += 1;
     // The previous account's blocks leave memory now, before anything awaits.
     _loadedFor = null;
     _blocked = <String>{};
+    _deviceCopyFor = null;
     _pendingFor = null;
     _pendingLoad = null;
+    _serverListFor = null;
+    _serverReadFor = null;
+    _serverRead = null;
+    _accounts = <Set<String>>[];
     // Load the new account's set straight away. A failed read is retried by
     // the next caller, so the error is not raised here.
     unawaited(_current().then<void>((_) {}, onError: (_) {}));
@@ -46,12 +76,35 @@ class BlockListService extends ChangeNotifier {
 
   /// The set for the account signed in right now, with the key it belongs to.
   /// Loads it on first use, and again after the account changes.
-  Future<({String key, Set<String> blocked})> _current() async {
+  ///
+  /// A device without a copy waits for the server's list, because an unread
+  /// list must not look empty. A block or an unblock needs no list
+  /// ([wholeList] false): it goes to the server even when reading fails.
+  Future<({String key, Set<String> blocked})> _current({
+    bool wholeList = true,
+  }) async {
     final key = AccountIdentity.accountKey;
-    if (_loadedFor == key) return (key: key, blocked: _blocked);
+    final generation = _identityGeneration;
+    if (_loadedFor == key) {
+      var read = true;
+      if (!wholeList || _deviceCopyFor == key) {
+        unawaited(_ensureServerList(key));
+      } else {
+        read = await _ensureServerList(key);
+      }
+      // The answer belongs to an earlier sign-in: ask for the present one.
+      if (generation != _identityGeneration) {
+        return _current(wholeList: wholeList);
+      }
+      if (!read && !_hasKnownListFor(key)) {
+        throw StateError('The block list did not load.');
+      }
+      return (key: key, blocked: _blocked);
+    }
     if (key.isEmpty) {
       // A guest has no stored set: blocks made now last for this session.
       _loadedFor = key;
+      _deviceCopyFor = key;
       _blocked = <String>{};
       return (key: key, blocked: _blocked);
     }
@@ -70,13 +123,166 @@ class BlockListService extends ChangeNotifier {
       rethrow;
     }
     // The account changed while this read was in flight: load the new one.
-    if (AccountIdentity.accountKey != key) return _current();
+    if (AccountIdentity.accountKey != key || _pendingLoad != load) {
+      return _current(wholeList: wholeList);
+    }
     if (_loadedFor != key) {
       _loadedFor = key;
       _blocked = loaded;
     }
+    var read = true;
+    if (!wholeList || _deviceCopyFor == key) {
+      unawaited(_ensureServerList(key));
+    } else {
+      read = await _ensureServerList(key);
+    }
+    if (generation != _identityGeneration) {
+      return _current(wholeList: wholeList);
+    }
+    if (!read && !_hasKnownListFor(key)) {
+      throw StateError('The block list did not load.');
+    }
     return (key: key, blocked: _blocked);
   }
+
+  bool _hasKnownListFor(String key) =>
+      _loadedFor == key && (_deviceCopyFor == key || _serverListFor == key);
+
+  /// Replaces the device copy with the account's list on the server. A read
+  /// that failed is tried again by the next caller.
+  Future<bool> _ensureServerList(String key) {
+    if (key.isEmpty) return Future<bool>.value(true);
+    if (_serverListFor == key) return Future<bool>.value(true);
+    if (_readOverrideForTesting != null) {
+      _serverListFor = key;
+      return Future<bool>.value(true);
+    }
+    if (_serverReadFor == key && _serverRead != null) return _serverRead!;
+    final read = _readServerList(key);
+    _serverReadFor = key;
+    _serverRead = read;
+    unawaited(read.then<void>((_) {
+      if (identical(_serverRead, read)) {
+        _serverReadFor = null;
+        _serverRead = null;
+      }
+    }));
+    return read;
+  }
+
+  Future<bool> _readServerList(String key) async {
+    final generation = _identityGeneration;
+    bool isCurrent() =>
+        generation == _identityGeneration && AccountIdentity.accountKey == key;
+    try {
+      final accounts = <Set<String>>[];
+      late List<String> onlyHere;
+      int changes;
+      do {
+        // A block made during the read may be missing from it: read again.
+        changes = _changes;
+        accounts.clear();
+        final handingOver = _handOver(key, _blocked.toList(), generation);
+        _handingOver = handingOver;
+        try {
+          onlyHere = await handingOver;
+        } finally {
+          if (identical(_handingOver, handingOver)) _handingOver = null;
+        }
+        if (!isCurrent()) return false;
+        var hasMore = true;
+        for (var offset = 0; hasMore; offset += _pageSize) {
+          final page =
+              await _api.getAccountBlocks(limit: _pageSize, offset: offset);
+          if (!isCurrent()) return false;
+          accounts.addAll((page['data'] as List).map(_identitiesOf));
+          hasMore = page['hasMore'] == true;
+        }
+        final serverIdentities = accounts.expand((ids) => ids).toSet();
+        final stillUnknown = onlyHere
+            .where((identity) => !serverIdentities.contains(identity))
+            .toList(growable: false);
+        if (stillUnknown.length != onlyHere.length) {
+          await _storeHandedOver(key, stillUnknown, generation);
+          if (!isCurrent()) return false;
+          onlyHere = stillUnknown;
+        }
+      } while (changes != _changes);
+      if (!isCurrent()) return false;
+      final before = _blocked;
+      _accounts = accounts;
+      _blocked = <String>{...onlyHere, ...accounts.expand((ids) => ids)};
+      if (!setEquals(before, _blocked)) notifyListeners();
+      if (!isCurrent()) return false;
+      // The server list is known even if storing this device's copy fails.
+      _serverListFor = key;
+      await _store(key, generation);
+      if (!isCurrent()) return false;
+      _deviceCopyFor = key;
+      return true;
+    } catch (e) {
+      debugPrint('BlockListService: server list not read: $e');
+      return false;
+    }
+  }
+
+  /// Sends the blocks of this device to the server, once per account.
+  Future<List<String>> _handOver(
+    String key,
+    List<String> held,
+    int generation,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (generation != _identityGeneration ||
+        AccountIdentity.accountKey != key) {
+      throw StateError('The account changed.');
+    }
+    final marker = AccountIdentity.scopedKey(_handedOverKey, accountKey: key)!;
+    final stored = prefs.getStringList(marker);
+    if (stored != null) return stored;
+    final onlyHere = <String>[];
+    for (var start = 0; start < held.length; start += _pageSize) {
+      if (generation != _identityGeneration ||
+          AccountIdentity.accountKey != key) {
+        throw StateError('The account changed.');
+      }
+      final batch = held.skip(start).take(_pageSize).toList();
+      final answer = await _api.importAccountBlocks(batch);
+      if (generation != _identityGeneration ||
+          AccountIdentity.accountKey != key) {
+        throw StateError('The account changed.');
+      }
+      final skipped = (answer['data'] as Map)['skipped'] as List;
+      onlyHere.addAll(skipped.cast<int>().map((index) => batch[index]));
+    }
+    if (generation != _identityGeneration ||
+        AccountIdentity.accountKey != key) {
+      throw StateError('The account changed.');
+    }
+    await prefs.setStringList(marker, onlyHere);
+    return onlyHere;
+  }
+
+  Future<void> _storeHandedOver(
+    String key,
+    List<String> identities,
+    int generation,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (generation != _identityGeneration ||
+        AccountIdentity.accountKey != key) {
+      return;
+    }
+    final marker = AccountIdentity.scopedKey(_handedOverKey, accountKey: key)!;
+    await prefs.setStringList(marker, identities);
+  }
+
+  static Set<String> _identitiesOf(dynamic entry) => <Object?>[
+        if (entry is Map) ...[entry['userId'], entry['walletAddress']],
+      ]
+          .map((id) => WalletUtils.canonical(id?.toString()))
+          .where((id) => id.isNotEmpty)
+          .toSet();
 
   Future<Set<String>> _startLoad(String key) {
     final load = _readAccountSet(key);
@@ -89,7 +295,10 @@ class BlockListService extends ChangeNotifier {
   /// an empty set, so a later write cannot overwrite the stored blocks.
   Future<Set<String>> _readAccountSet(String key) async {
     final override = _readOverrideForTesting;
-    if (override != null) return Set<String>.of(await override(key));
+    if (override != null) {
+      _deviceCopyFor = key;
+      return Set<String>.of(await override(key));
+    }
     await AccountIdentity.adoptLegacyRecords(key);
     final scoped = AccountIdentity.scopedKey(
       AccountIdentity.blockedWalletsKey,
@@ -97,6 +306,9 @@ class BlockListService extends ChangeNotifier {
     );
     if (scoped == null) return <String>{};
     final prefs = await SharedPreferences.getInstance();
+    if (AccountIdentity.accountKey == key) {
+      _deviceCopyFor = prefs.containsKey(scoped) ? key : null;
+    }
     return AccountIdentity.decodeWalletList(prefs.getString(scoped));
   }
 
@@ -109,8 +321,13 @@ class BlockListService extends ChangeNotifier {
     _readOverrideForTesting = read;
     _loadedFor = null;
     _blocked = <String>{};
+    _deviceCopyFor = null;
     _pendingFor = null;
     _pendingLoad = null;
+    _serverListFor = null;
+    _serverReadFor = null;
+    _serverRead = null;
+    _accounts = <Set<String>>[];
   }
 
   /// Whether [blocked] covers a post author, by wallet or by account id. A
@@ -171,21 +388,90 @@ class BlockListService extends ChangeNotifier {
     final normalized = WalletUtils.canonical(wallet);
     if (normalized.isEmpty) return;
     final owner = AccountIdentity.accountKey;
-    final current = await _current();
+    final generation = _identityGeneration;
+    bool isCurrent() =>
+        generation == _identityGeneration &&
+        AccountIdentity.accountKey == owner;
+    final current = await _current(wholeList: false);
     // A cold read may have restarted under a different account.
-    if (current.key != owner) return;
-    final changed = add
-        ? current.blocked.add(normalized)
-        : current.blocked.remove(normalized);
-    if (changed) notifyListeners();
-    // The set and its key come from one read, so the write goes to the account
-    // whose set changed, even if the session moved on while this awaited.
+    if (!isCurrent() || current.key != owner) return;
+    final handingOver = _handingOver;
+    if (!add && handingOver != null) {
+      // Its list may still hold this block and would bring it back.
+      await handingOver.then<void>((_) {}, onError: (_) {});
+      if (!isCurrent() || _loadedFor != owner) return;
+    }
+    var ids = _accounts.firstWhere(
+      (ids) => ids.contains(normalized),
+      orElse: () => <String>{normalized},
+    );
+    if (owner.isNotEmpty) {
+      // The server applies the block, so nothing is reported before its answer.
+      if (add) {
+        final answer = await _api.createAccountBlock(normalized);
+        ids = <String>{normalized, ..._identitiesOf(answer['data'])};
+      } else {
+        // Only its id still names an account that is no longer active.
+        await _api.deleteAccountBlock(
+          ids.firstWhere(WalletUtils.isAccountUuid, orElse: () => normalized),
+        );
+      }
+      if (!isCurrent() || _loadedFor != owner) return;
+      // A list read meanwhile may name the account's other identity too.
+      ids = <String>{
+        ...ids,
+        for (final known in _accounts)
+          if (known.any(ids.contains)) ...known,
+      };
+      _changes += 1;
+      _accounts.removeWhere((known) => known.any(ids.contains));
+      if (add) _accounts.add(ids);
+      await _retireHandedOver(owner, ids, generation);
+      if (!isCurrent() || _loadedFor != owner) return;
+    }
+    if (!isCurrent() || _loadedFor != owner) return;
+    final before = _blocked.length;
+    add ? _blocked.addAll(ids) : _blocked.removeAll(ids);
+    if (_blocked.length != before) notifyListeners();
+    // Stored before the whole list was read, one block would pass for all.
+    if (_deviceCopyFor == owner) await _store(owner, generation);
+  }
+
+  Future<void> _store(String key, int generation) async {
     final scoped = AccountIdentity.scopedKey(
       AccountIdentity.blockedWalletsKey,
-      accountKey: current.key,
+      accountKey: key,
     );
     if (scoped == null) return;
+    // Taken before the wait: the session may move on meanwhile.
+    final value = jsonEncode(_blocked.toList());
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(scoped, jsonEncode(current.blocked.toList()));
+    if (generation != _identityGeneration ||
+        AccountIdentity.accountKey != key) {
+      return;
+    }
+    await prefs.setString(scoped, value);
+  }
+
+  Future<void> _retireHandedOver(
+    String key,
+    Set<String> resolved,
+    int generation,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (generation != _identityGeneration ||
+        AccountIdentity.accountKey != key) {
+      return;
+    }
+    final marker = AccountIdentity.scopedKey(_handedOverKey, accountKey: key)!;
+    final stored = prefs.getStringList(marker);
+    if (stored == null) return;
+    final remaining = stored
+        .where((identity) => !resolved.contains(identity))
+        .toList(growable: false);
+    if (remaining.length != stored.length) {
+      // Keep the empty marker so this device's old list is never imported again.
+      await prefs.setStringList(marker, remaining);
+    }
   }
 }

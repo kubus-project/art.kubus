@@ -102,7 +102,8 @@ class MarkerSubjectLoader {
         if (AppConfig.isFeatureEnabled('exhibitions') &&
             context.read<ExhibitionsProvider>().error != null)
           MarkerSubjectType.exhibition,
-        if (context.read<DAOProvider?>()?.loadError != null)
+        if (context.read<DAOProvider?>()?.readFailed(DaoList.delegates) ??
+            false)
           MarkerSubjectType.group,
       };
 

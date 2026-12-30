@@ -1,4 +1,17 @@
 class WalletUtils {
+  static const List<int> recoveryPhraseWordCounts = <int>[12, 24];
+
+  static String normalizeRecoveryPhrase(String phrase) =>
+      phrase.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+  static int recoveryPhraseWordCount(String phrase) {
+    final normalized = normalizeRecoveryPhrase(phrase);
+    return normalized.isEmpty ? 0 : normalized.split(' ').length;
+  }
+
+  static bool hasSupportedRecoveryPhraseWordCount(String phrase) =>
+      recoveryPhraseWordCounts.contains(recoveryPhraseWordCount(phrase));
+
   /// Returns a canonical room key for the given wallet address.
   /// Wallet addresses are case-sensitive, so we preserve the original casing
   /// and only trim surrounding whitespace.
@@ -65,6 +78,11 @@ class WalletUtils {
     }
     return false;
   }
+
+  /// An address short enough for a sentence, still told apart from another.
+  static String shortAddress(String address) => address.length <= 14
+      ? address
+      : '${address.substring(0, 8)}...${address.substring(address.length - 6)}';
 
   /// Returns a canonical representation for comparisons (case preserved).
   static String canonical(String? wallet) => normalize(wallet);

@@ -720,20 +720,23 @@ void main() {
     // The owner signs in again while the other account's save is held. No fake
     // time may pass while that save is held: it has a three second timeout on
     // the same clock, and a timeout ends the session. So the poll is advanced
-    // only after the switch has been superseded and stored.
+    // only after the switch has been superseded and stored. The other
+    // account's sign-in ended the owner's session, so the content returns with
+    // the owner's stored session, not before.
     var restored = false;
     unawaited(api
         .setAuthToken(AccountSessionFixture.jwt(
             accountId: _owner, email: 'owner@example.test'))
         .then((_) => restored = true, onError: (_) {}));
     await settle(tester);
-    expect(find.text(_unavailable), findsNothing,
-        reason: 'the superseded switch shows the screen its content again');
+    expect(find.text(_unavailable), findsOneWidget);
 
     store.release.complete();
     await _untilTrue(tester, () => restored,
         reason: 'the owner is stored once the held save has returned');
     await settle(tester);
+    expect(find.text(_unavailable), findsNothing,
+        reason: 'the superseded switch shows the screen its content again');
     expect(api.authAccountKey, _owner,
         reason: 'the owner is the live account after the superseded switch');
     expect(attemptReads(), 2,
@@ -803,7 +806,7 @@ void main() {
     expect(api.pendingAuthAccountKey, other,
         reason: 'the precondition: the other account is the commit target');
 
-    await mount(tester);
+    await mount(tester, accountKey: _owner);
     expect(attemptReads(), 0, reason: 'no attempt is read for another account');
     expect(find.text(_unavailable), findsOneWidget);
 
@@ -813,15 +816,17 @@ void main() {
             accountId: _owner, email: 'owner@example.test'))
         .then((_) => restored = true, onError: (_) {}));
     await settle(tester);
-    expect(attemptReads(), 1,
-        reason: 'the owner signed in again: the attempt is read');
-    expect(find.text(_unavailable), findsNothing,
-        reason: 'and the screen shows its content again');
+    expect(attemptReads(), 0,
+        reason: 'nothing is read before a session is stored');
 
     store.release.complete();
     await _untilTrue(tester, () => restored,
         reason: 'the owner is stored once the held save has returned');
     await settle(tester);
+    expect(attemptReads(), 1,
+        reason: 'the owner signed in again: the attempt is read');
+    expect(find.text(_unavailable), findsNothing,
+        reason: 'and the screen shows its content again');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -879,26 +884,26 @@ void main() {
             accountId: _owner, email: 'owner@example.test'))
         .then((_) => restored = true, onError: (_) {}));
     await settle(tester);
-    expect(find.text(_unavailable), findsNothing,
-        reason: 'the superseded switch shows the screen its content again');
-    final cancel = tester.widget<KubusButton>(mainAction(_cancelLabel));
-    expect(cancel.onPressed, isNotNull,
-        reason: 'the cancel ended, so the artist can use it again');
 
     store.release.complete();
     await _untilTrue(tester, () => restored,
         reason: 'the owner is stored once the held save has returned');
     await settle(tester);
+    expect(find.text(_unavailable), findsNothing,
+        reason: 'the superseded switch shows the screen its content again');
+    final cancel = tester.widget<KubusButton>(mainAction(_cancelLabel));
+    expect(cancel.onPressed, isNotNull,
+        reason: 'the cancel ended, so the artist can use it again');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
   // A file transfer is waiting for a chunk when another account signs in, and
-  // the owner signs in again while that account still holds the live token. The
-  // chunk's answer then arrives, and the next chunk must not go out with the
-  // other account's token. The transfer checks the session before each write,
+  // the owner signs in again while that sign-in is still being stored. The
+  // chunk's answer then arrives, and the next chunk must not go out: the other
+  // account's token is gone and the owner's is not live yet. The transfer checks the session before each write,
   // and the session is the screen's own only while its token is the live one.
   testWidgets(
-      'a transfer answered while another account holds the live token sends no further chunk',
+      'a transfer answered while the owner is being signed in again sends no further chunk',
       (tester) async {
     final body = Uint8List.fromList([1, 2, 3, 4, 5, 6, 7, 8]);
     final digest = crypto.sha256.convert(body).toString();
@@ -987,13 +992,13 @@ void main() {
         reason: "the owner's credential reaches the store");
     expect(api.pendingAuthAccountKey, _owner,
         reason: 'the precondition: the owner is the commit target');
-    expect(api.authAccountKey, otherAccount,
-        reason: 'the precondition: the other account holds the live token');
+    expect(api.authAccountKey, isEmpty,
+        reason: "the owner's sign-in ended the other account's session first");
 
     chunkGate.complete();
     await settle(tester);
     expect(chunks, hasLength(1),
-        reason: 'no chunk is sent while the other account holds the token');
+        reason: 'no chunk is sent while no session is stored');
 
     ownerStore.release.complete();
     await _untilTrue(tester, () => ownerRestored,

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/common/kubus_whole_words.dart';
 import 'introduction_frame.dart';
 import 'introduction_model_drawing.dart';
 
@@ -42,68 +43,88 @@ class YouPage extends StatelessWidget {
   final String? stepAnnouncement;
   final VoidCallback? onBack;
 
+  /// Up to here the drawn stair and the words under it fit the desktop page.
+  static const double _stairTextScale = 1.3;
+
   @override
-  Widget build(BuildContext context) => IntroductionFrame(
-        title: title,
-        desktopChild: _desktopContent(context),
-        stepIndex: stepIndex,
-        stepCount: stepCount,
-        stepAnnouncement: stepAnnouncement,
-        onBack: onBack,
-        wideContent: true,
-        desktopTitleTop: 268,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Semantics(
-              key: const Key('introduction-you-radio-group'),
-              container: true,
-              explicitChildNodes: true,
-              label: groupLabel,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final listMode = MediaQuery.sizeOf(context).width <= 360 ||
-                      MediaQuery.textScalerOf(context).scale(1) >= 1.5;
-                  return listMode
-                      ? _choiceList(context)
-                      : _choiceStair(context, constraints.maxWidth);
-                },
-              ),
-            ),
-            const SizedBox(height: KubusSpace.s34),
-            if (selectedId != null) ...<Widget>[
-              Text(
-                choices
-                    .firstWhere((choice) => choice.id == selectedId)
-                    .description,
-                style: KubusFamilyType.of(context).lede,
-              ),
-              const SizedBox(height: KubusSpace.s21),
-            ],
-            Text(
-              settingsNote,
-              style: KubusFamilyType.of(context).small.copyWith(
-                    color: KubusFamilyColors.of(context).secondary,
+  Widget build(BuildContext context) {
+    final desktop = KubusGrid.of(context).isDesktop;
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    // Larger words need the whole line: the choices become a list.
+    final listMode = MediaQuery.sizeOf(context).width <= 360 ||
+        textScale >= 1.5 ||
+        desktop && textScale > _stairTextScale;
+    return IntroductionFrame(
+      title: title,
+      desktopChild: listMode ? null : _desktopContent(context),
+      desktopContentTop: listMode ? 104 : 0,
+      stepIndex: stepIndex,
+      stepCount: stepCount,
+      stepAnnouncement: stepAnnouncement,
+      onBack: onBack,
+      wideContent: true,
+      desktopTitleTop: 268,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Semantics(
+            key: const Key('introduction-you-radio-group'),
+            container: true,
+            explicitChildNodes: true,
+            label: groupLabel,
+            child: listMode
+                ? _choiceList(context)
+                : LayoutBuilder(
+                    builder: (context, constraints) =>
+                        _choiceStair(context, constraints.maxWidth),
                   ),
+          ),
+          const SizedBox(height: KubusSpace.s34),
+          if (selectedId != null) ...<Widget>[
+            Text(
+              choices
+                  .firstWhere((choice) => choice.id == selectedId)
+                  .description,
+              style: KubusFamilyType.of(context).lede,
             ),
             const SizedBox(height: KubusSpace.s21),
-            IntroductionAsyncButton(
-              key: const Key('introduction-you-continue'),
-              label: continueLabel,
-              failureFallback: saveFailureFallback,
-              onPressed: selectedId == null ? null : onContinue,
-              disabledReason: selectedId == null ? requiredReason : null,
-            ),
           ],
-        ),
-      );
+          Text(
+            settingsNote,
+            style: KubusFamilyType.of(context).small.copyWith(
+                  color: KubusFamilyColors.of(context).secondary,
+                ),
+          ),
+          const SizedBox(height: KubusSpace.s21),
+          IntroductionAsyncButton(
+            key: const Key('introduction-you-continue'),
+            label: continueLabel,
+            failureFallback: saveFailureFallback,
+            onPressed: selectedId == null ? null : onContinue,
+            disabledReason: selectedId == null ? requiredReason : null,
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _desktopContent(BuildContext context) => LayoutBuilder(
         builder: (context, constraints) {
           final type = KubusFamilyType.of(context);
           final positions = <Widget>[];
+          // Three columns, drawn 286 wide.
+          const gap = KubusSpace.s21;
+          final column = math.min(286.0, (constraints.maxWidth - 2 * gap) / 3);
+          final scale = column / 286;
+          // The three titles keep one size, in which their longest word is
+          // whole.
+          final titleStyle = kubusWholeWordsStyle(
+              context,
+              choices.map((choice) => choice.title).join(' '),
+              type.numeral,
+              column);
           for (final (index, choice) in choices.indexed) {
-            final unit = choice.steps > 1 ? 34.0 : 42.0;
+            final unit = (choice.steps > 1 ? 34 : 42) * scale;
             final drawingSize = IntroductionModelDrawing.sizeFor(
               choice.id,
               choice.modelCode,
@@ -111,18 +132,18 @@ class YouPage extends StatelessWidget {
               unit,
               selectedId == choice.id,
             );
-            final baseline = 560.0 - index * 90;
+            final baseline = 560 - index * 90 * scale;
             positions.add(
               Positioned(
-                left: index * (286 + KubusSpace.s21),
+                left: index * (column + gap),
                 top: baseline - drawingSize.height - 40,
-                width: 286,
+                width: column,
                 child: _PersonaRadio(
                   choice: choice,
                   selected: selectedId == choice.id,
                   onPressed: () => onSelectionChanged(choice.id),
                   horizontal: false,
-                  titleStyle: type.numeral,
+                  titleStyle: titleStyle,
                   subtitleStyle: type.body,
                   unit: unit,
                 ),
@@ -132,43 +153,59 @@ class YouPage extends StatelessWidget {
           final selected = selectedId == null
               ? null
               : choices.firstWhere((choice) => choice.id == selectedId);
-          return SizedBox(
-            width: constraints.maxWidth,
-            height: 900,
+          return ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: constraints.maxWidth,
+              minHeight: 900,
+            ),
             child: Stack(
               clipBehavior: Clip.none,
               children: <Widget>[
                 ...positions,
-                if (selected != null)
-                  Positioned(
-                    left: 0,
-                    top: 627,
+                // The words stand under the drawings and the button under the
+                // words: larger text moves it down and nothing is covered.
+                Padding(
+                  padding: const EdgeInsets.only(top: 627),
+                  child: SizedBox(
                     width: 500,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text(
-                          selected.description,
-                          style: type.lede.copyWith(height: 28 / 21),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 99),
+                          child: selected == null
+                              ? null
+                              : Padding(
+                                  padding: const EdgeInsets.only(
+                                      bottom: KubusSpace.s13),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: <Widget>[
+                                      Text(
+                                        selected.description,
+                                        style:
+                                            type.lede.copyWith(height: 28 / 21),
+                                      ),
+                                      const SizedBox(height: KubusSpace.s8),
+                                      Text(settingsNote, style: type.small),
+                                    ],
+                                  ),
+                                ),
                         ),
-                        const SizedBox(height: KubusSpace.s8),
-                        Text(
-                          settingsNote,
-                          style: type.small,
+                        SizedBox(
+                          width: 400,
+                          child: IntroductionAsyncButton(
+                            key: const Key('introduction-you-continue'),
+                            label: continueLabel,
+                            failureFallback: saveFailureFallback,
+                            onPressed: selected == null ? null : onContinue,
+                            disabledReason:
+                                selected == null ? requiredReason : null,
+                          ),
                         ),
                       ],
                     ),
-                  ),
-                Positioned(
-                  left: 0,
-                  top: 726,
-                  width: 400,
-                  child: IntroductionAsyncButton(
-                    key: const Key('introduction-you-continue'),
-                    label: continueLabel,
-                    failureFallback: saveFailureFallback,
-                    onPressed: selected == null ? null : onContinue,
-                    disabledReason: selected == null ? requiredReason : null,
                   ),
                 ),
               ],

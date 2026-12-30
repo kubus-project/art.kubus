@@ -270,6 +270,48 @@ class ExhibitionsProvider extends ChangeNotifier {
     }
   }
 
+  /// Reads one page of the signed-in account's exhibitions for a picker.
+  /// The page is also merged into the provider cache. A null result means the
+  /// account changed while the request was in flight.
+  Future<List<Exhibition>?> loadMyExhibitionsPage({
+    required int limit,
+    required int offset,
+  }) async {
+    final epoch = _accountEpoch;
+    _setFlag(_Flag.myList, true);
+    _myExhibitionsError = null;
+    try {
+      final page = await _api.listExhibitions(
+        mine: true,
+        limit: limit,
+        offset: offset,
+      );
+      if (epoch != _accountEpoch) return null;
+      final mergedById = <String, Exhibition>{};
+      if (offset != 0) {
+        for (final exhibition in _myExhibitions) {
+          mergedById[exhibition.id] = exhibition;
+        }
+      }
+      for (final exhibition in page) {
+        mergedById[exhibition.id] = exhibition;
+      }
+      _myExhibitions
+        ..clear()
+        ..addAll(mergedById.values);
+      notifyListeners();
+      return page;
+    } catch (e) {
+      if (epoch == _accountEpoch) {
+        _myExhibitionsError = e.toString();
+        notifyListeners();
+      }
+      rethrow;
+    } finally {
+      if (epoch == _accountEpoch) _setFlag(_Flag.myList, false);
+    }
+  }
+
   Future<Exhibition?> fetchExhibition(String id, {bool force = false}) async {
     // A list-cache entry is not a substitute for the detail payload: only skip
     // the request when this id was already loaded from the detail endpoint.

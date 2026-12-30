@@ -697,7 +697,7 @@ void main() {
       await tester.tap(find.text('Map does not load'));
       await settle(tester);
 
-      expect(find.text('Support team · Oct 8, 2026'), findsOneWidget);
+      expect(find.text('Support team · 8 Oct 2026'), findsOneWidget);
       expect(find.text('Could you try a hard refresh?'), findsOneWidget);
       expect(find.textContaining('Waiting for your reply'), findsOneWidget);
 

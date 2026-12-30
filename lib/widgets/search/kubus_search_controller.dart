@@ -71,6 +71,8 @@ class KubusSearchController extends ChangeNotifier {
   late final bool _ownsTextController;
   final Set<LayerLink> _focusedFieldLinks = <LayerLink>{};
   final Map<LayerLink, double> _fieldWidths = <LayerLink, double>{};
+  final Map<LayerLink, double? Function()> _fieldBottoms =
+      <LayerLink, double? Function()>{};
 
   Timer? _debounce;
   int _requestToken = 0;
@@ -211,11 +213,16 @@ class KubusSearchController extends ChangeNotifier {
   double? get activeFieldWidth =>
       _activeFieldLink == null ? null : _fieldWidths[_activeFieldLink];
 
-  /// Records a field's laid-out width. Does not notify: the value is read
-  /// when the overlay next builds.
-  void reportFieldWidth(LayerLink link, double width) {
+  /// Where that field ends on the screen, so the panel knows its room below.
+  double? get activeFieldBottom => _fieldBottoms[_activeFieldLink]?.call();
+
+  /// Records a field's laid-out width and how to ask where it ends. Does not
+  /// notify: the values are read when the overlay next builds.
+  void reportFieldWidth(LayerLink link, double width,
+      {double? Function()? bottom}) {
     if (_disposed || !width.isFinite || width <= 0) return;
     _fieldWidths[link] = width;
+    if (bottom != null) _fieldBottoms[link] = bottom;
   }
 
   void updateFieldFocus(LayerLink link, bool hasFocus) {

@@ -5,6 +5,8 @@ import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/services/account_closure_coordinator.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/auth/two_factor_required.dart';
+import 'package:art_kubus/services/account_cache_store.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/models/account_closure.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -15,12 +17,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const receiptId = '00000000-0000-4000-8000-000000000001';
 final receiptToken = 'a' * 64;
-http.Response preparedReceipt() => http.Response(
-    jsonEncode({
-      'success': true,
-      'closure': {'operationId': receiptId, 'statusToken': receiptToken}
-    }),
-    200);
+http.Response preparedReceipt({String? operationId, String? statusToken}) =>
+    http.Response(
+        jsonEncode({
+          'success': true,
+          'closure': {
+            'operationId': operationId ?? receiptId,
+            'statusToken': statusToken ?? receiptToken,
+          }
+        }),
+        200);
 
 String _jwtFor(String userId) {
   final payload = base64Url
@@ -51,6 +57,10 @@ class _MemorySecureStorage extends FlutterSecureStorage {
   int failingReads = 0;
   bool keepReceipt = false;
   int receiptDeletes = 0;
+  Completer<void>? receiptWriteGate;
+  Completer<void>? receiptWriteEntered;
+  Completer<void>? receiptDeleteGate;
+  Completer<void>? receiptDeleteEntered;
 
   @override
   Future<void> write(
@@ -62,6 +72,14 @@ class _MemorySecureStorage extends FlutterSecureStorage {
       WebOptions? webOptions,
       MacOsOptions? mOptions,
       WindowsOptions? wOptions}) async {
+    if (key == AuthCredentialStore.closureReceiptKey &&
+        receiptWriteGate != null) {
+      if (!(receiptWriteEntered?.isCompleted ?? true)) {
+        receiptWriteEntered!.complete();
+      }
+      await receiptWriteGate!.future;
+      receiptWriteGate = null;
+    }
     if (value == null) {
       values.remove(key);
     } else {
@@ -96,6 +114,13 @@ class _MemorySecureStorage extends FlutterSecureStorage {
       WindowsOptions? wOptions}) async {
     if (key == AuthCredentialStore.closureReceiptKey) {
       receiptDeletes++;
+      if (receiptDeleteGate != null) {
+        if (!(receiptDeleteEntered?.isCompleted ?? true)) {
+          receiptDeleteEntered!.complete();
+        }
+        await receiptDeleteGate!.future;
+        receiptDeleteGate = null;
+      }
       if (keepReceipt) return;
     }
     values.remove(key);
@@ -124,6 +149,58 @@ class _HeldReceiptStore extends AuthCredentialStore {
   }
 }
 
+class _CountingWebReceiptStore extends AuthCredentialStore {
+  _CountingWebReceiptStore() : super(web: true);
+
+  int discardCalls = 0;
+  final List<Completer<void>> _settlements = <Completer<void>>[];
+  Completer<void> _settlementRegistered = Completer<void>();
+  final settlementStarted = Completer<void>();
+  final settlementFinished = Completer<void>();
+  final restorationStarted = Completer<void>();
+  final restorationFinished = Completer<void>();
+
+  Future<void> waitForSettlement(int call) async {
+    while (_settlements.length < call) {
+      await _settlementRegistered.future;
+    }
+    await _settlements[call - 1].future;
+  }
+
+  @override
+  Future<void> settleClosureReceipt(String raw, {String? replacement}) async {
+    discardCalls++;
+    final settled = Completer<void>();
+    _settlements.add(settled);
+    final registered = _settlementRegistered;
+    _settlementRegistered = Completer<void>();
+    if (!registered.isCompleted) registered.complete();
+    if (!settlementStarted.isCompleted) settlementStarted.complete();
+    try {
+      await super.settleClosureReceipt(raw, replacement: replacement);
+      if (!settlementFinished.isCompleted) settlementFinished.complete();
+    } finally {
+      if (!settled.isCompleted) settled.complete();
+    }
+  }
+
+  @override
+  Future<bool> restoreClosureReceiptIfEmpty(
+    String raw, {
+    String? replacing,
+    bool restoreIfMissing = true,
+  }) async {
+    if (!restorationStarted.isCompleted) restorationStarted.complete();
+    final restored = await super.restoreClosureReceiptIfEmpty(
+      raw,
+      replacing: replacing,
+      restoreIfMissing: restoreIfMissing,
+    );
+    if (!restorationFinished.isCompleted) restorationFinished.complete();
+    return restored;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -133,6 +210,10 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     api = BackendApiService();
     api.setAuthTokenForTesting(null);
+    // Process-wide: a finished check or queue of an earlier test belongs to
+    // that test's zone, and a widget test's fake clock never runs it.
+    AccountIdentity.resetForTesting();
+    AccountCacheStore.discardQueueForTesting();
     api.resetCredentialStoreForTesting(
         store: AuthCredentialStore(
             web: false, secureStorage: _MemorySecureStorage()));
@@ -435,6 +516,62 @@ void main() {
       api.resetCredentialStoreForTesting(store: store);
     });
 
+    test('a receipt storage timeout ends before DELETE and queues its cleanup',
+        () async {
+      final secure = _MemorySecureStorage();
+      secure.receiptWriteGate = Completer<void>();
+      secure.receiptWriteEntered = Completer<void>();
+      final heldStore = AuthCredentialStore(
+        web: false,
+        secureStorage: secure,
+      );
+      api.resetCredentialStoreForTesting(store: heldStore);
+      api.closureReceiptStorageTimeout = const Duration(milliseconds: 5);
+      api.setAuthTokenForTesting(_jwtFor('synthetic-A'));
+      var deletes = 0;
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path.endsWith('/prepare')) return preparedReceipt();
+        if (request.method == 'DELETE') deletes++;
+        return http.Response('{"success":true}', 200);
+      }));
+
+      final closing = api.deleteMyAccount();
+      await secure.receiptWriteEntered!.future;
+      await expectLater(closing, throwsA(isA<TimeoutException>()));
+      expect(deletes, 0);
+
+      secure.receiptWriteGate!.complete();
+      expect(await heldStore.readClosureReceipt(), isNull,
+          reason: 'late receipt writes are removed by the same storage queue');
+    });
+
+    test('a slow refusal cleanup cannot hold the DELETE outcome', () async {
+      final secure = _MemorySecureStorage();
+      secure.receiptDeleteGate = Completer<void>();
+      secure.receiptDeleteEntered = Completer<void>();
+      final heldStore = AuthCredentialStore(
+        web: false,
+        secureStorage: secure,
+      );
+      api.resetCredentialStoreForTesting(store: heldStore);
+      api.setAuthTokenForTesting(_jwtFor('synthetic-A'));
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path.endsWith('/prepare')) return preparedReceipt();
+        return http.Response('{"error":"refused"}', 403);
+      }));
+
+      await expectLater(
+        api.deleteMyAccount(),
+        throwsA(isA<BackendApiRequestException>()),
+      );
+      await secure.receiptDeleteEntered!.future;
+      expect(secure.values[AuthCredentialStore.closureReceiptKey],
+          contains(receiptId));
+
+      secure.receiptDeleteGate!.complete();
+      expect(await heldStore.readClosureReceipt(), isNull);
+    });
+
     http.Response acceptedOrPrepared(http.Request request) =>
         request.url.path.endsWith('/prepare')
             ? preparedReceipt()
@@ -519,6 +656,221 @@ void main() {
       expect(await store.readClosureReceipt(), isNotNull);
     });
 
+    group('the next account on the same device closes too', () {
+      const nextId = '00000000-0000-4000-8000-000000000002';
+      final recorded = http.Response(
+          '{"data":{"state":"processing","lawfulRetention":false}}', 200);
+      final unknown = http.Response('{"errorCode":"CLOSURE_NOT_FOUND"}', 404);
+      late List<String> paths;
+      late _MemorySecureStorage device;
+
+      /// A has closed; B now asks. [first] is the server's word on A's closure,
+      /// [deleted] its answer to B.
+      Future<void> closeNext(
+          {required http.Response first,
+          required http.Response deleted}) async {
+        final secure = device = _MemorySecureStorage();
+        final preparingStore = AuthCredentialStore(
+          web: false,
+          secureStorage: secure,
+        );
+        api.resetCredentialStoreForTesting(store: preparingStore);
+        await closeAccount('synthetic-A');
+        await preparingStore.readClosureReceipt();
+        api.resetCredentialStoreForTesting(
+          store: AuthCredentialStore(web: false, secureStorage: secure),
+        );
+        api.setAuthTokenForTesting(_jwtFor('synthetic-B'));
+        paths = <String>[];
+        api.setHttpClient(MockClient((request) async {
+          paths.add(request.url.path);
+          if (request.url.path.endsWith('/status')) {
+            expect(request.headers['Authorization'], 'Bearer $receiptToken');
+            return first;
+          }
+          if (request.url.path.endsWith('/prepare')) {
+            return preparedReceipt(operationId: nextId, statusToken: 'b' * 64);
+          }
+          return deleted;
+        }));
+        await api.deleteMyAccount();
+      }
+
+      Future<AccountClosureReceipt?> keptOnDevice() async {
+        api.setAuthTokenForTesting(null);
+        return api.loadAccountClosureReceipt();
+      }
+
+      for (final (name, first) in [
+        ('a recorded closure', recorded),
+        ('an accepted closure later reported missing', unknown),
+      ]) {
+        test('$name gives way to the new receipt', () async {
+          await closeNext(
+              first: first, deleted: http.Response('{"success":true}', 200));
+
+          expect(paths.last, '/api/auth/me');
+          final kept = await keptOnDevice();
+          expect(kept?.accountId, 'synthetic-B');
+          expect(kept?.operationId, nextId);
+        });
+      }
+
+      for (final unclear in [
+        http.Response('{"errorCode":"TEMPORARY_FAILURE"}', 503),
+        http.Response('not found', 404),
+      ]) {
+        test(
+            'an unclear ${unclear.statusCode} keeps the first receipt and '
+            'sends nothing', () async {
+          await expectLater(
+            closeNext(first: unclear, deleted: http.Response('{}', 200)),
+            throwsA(isA<BackendApiRequestException>()),
+          );
+
+          expect(paths, isNot(contains('/api/auth/me')));
+          expect((await keptOnDevice())?.operationId, receiptId);
+        });
+      }
+
+      for (final (name, first, operationId) in [
+        ('brings a recorded one back', recorded, receiptId),
+        ('keeps accepted A after a later missing answer', unknown, receiptId),
+      ]) {
+        test('a refused closure $name', () async {
+          await expectLater(
+            closeNext(
+                first: first, deleted: http.Response('{"success":false}', 403)),
+            throwsA(isA<BackendApiRequestException>()),
+          );
+
+          expect(paths.last, '/api/auth/me');
+          expect((await keptOnDevice())?.operationId, operationId);
+          expect(device.values[AuthCredentialStore.closureReceiptKey],
+              contains(operationId));
+        });
+      }
+
+      test('positive status survives restart and manual missing refresh',
+          () async {
+        final secure = _MemorySecureStorage();
+        final firstStore = AuthCredentialStore(
+          web: false,
+          secureStorage: secure,
+        );
+        final receipt = AccountClosureReceipt(
+          operationId: receiptId,
+          statusToken: receiptToken,
+          accountId: 'synthetic-A',
+        );
+        api.resetCredentialStoreForTesting(store: firstStore);
+        api.setAuthTokenForTesting(_jwtFor('synthetic-A'));
+        await api.saveAccountClosureReceipt(receipt);
+        api.setHttpClient(MockClient((request) async => recorded));
+        await api.getAccountClosureStatus(receipt);
+        expect((await firstStore.readClosureReceipt()),
+            contains('"accepted":true'));
+
+        final restartedStore = AuthCredentialStore(
+          web: false,
+          secureStorage: secure,
+        );
+        api.resetCredentialStoreForTesting(store: restartedStore);
+        api.setAuthTokenForTesting(null);
+        final restored = await api.loadAccountClosureReceipt();
+        expect(restored?.accepted, isTrue);
+        api.setHttpClient(MockClient((request) async => unknown));
+        await expectLater(
+          api.getAccountClosureStatus(restored!, allowNotStarted: true),
+          throwsA(isA<BackendApiRequestException>()),
+        );
+        expect((await api.loadAccountClosureReceipt())?.accepted, isTrue);
+
+        final nextStore = AuthCredentialStore(
+          web: false,
+          secureStorage: secure,
+        );
+        api.resetCredentialStoreForTesting(store: nextStore);
+        api.setAuthTokenForTesting(_jwtFor('synthetic-B'));
+        api.setHttpClient(MockClient((request) async {
+          if (request.url.path.endsWith('/status')) return unknown;
+          if (request.url.path.endsWith('/prepare')) {
+            return preparedReceipt(operationId: nextId, statusToken: 'b' * 64);
+          }
+          return http.Response('{"success":false}', 403);
+        }));
+        await expectLater(
+          api.deleteMyAccount(),
+          throwsA(isA<BackendApiRequestException>()),
+        );
+        await nextStore.readClosureReceipt();
+        api.resetCredentialStoreForTesting(
+          store: AuthCredentialStore(web: false, secureStorage: secure),
+        );
+        api.setAuthTokenForTesting(_jwtFor('synthetic-A'));
+        final restoredA = await api.loadAccountClosureReceipt();
+        expect(restoredA?.operationId, receiptId);
+        expect(restoredA?.accepted, isTrue);
+      });
+
+      test('a missing answer releases an unanswered predecessor', () async {
+        final lateDelete = Completer<http.Response>();
+        final secure = _MemorySecureStorage();
+        final firstStore = AuthCredentialStore(
+          web: false,
+          secureStorage: secure,
+        );
+        api.resetCredentialStoreForTesting(store: firstStore);
+        addTearDown(() {
+          if (!lateDelete.isCompleted) {
+            lateDelete.complete(
+              http.Response('{"errorCode":"DELETE_REFUSED"}', 403),
+            );
+          }
+        });
+        api.closureDeleteTimeoutForTesting = const Duration(milliseconds: 5);
+        api.setAuthTokenForTesting(_jwtFor('synthetic-A'));
+        api.setHttpClient(MockClient((request) async {
+          if (request.url.path.endsWith('/prepare')) return preparedReceipt();
+          return lateDelete.future;
+        }));
+        await expectLater(
+          api.deleteMyAccount(),
+          throwsA(isA<TimeoutException>()),
+        );
+
+        await firstStore.readClosureReceipt();
+        final restartedStore = AuthCredentialStore(
+          web: false,
+          secureStorage: secure,
+        );
+        api.resetCredentialStoreForTesting(store: restartedStore);
+        api.setAuthTokenForTesting(_jwtFor('synthetic-B'));
+        paths = <String>[];
+        api.setHttpClient(MockClient((request) async {
+          paths.add(request.url.path);
+          if (request.url.path.endsWith('/status')) return unknown;
+          if (request.url.path.endsWith('/prepare')) {
+            return preparedReceipt(operationId: nextId, statusToken: 'b' * 64);
+          }
+          return http.Response('{"success":false}', 403);
+        }));
+        await expectLater(
+          api.deleteMyAccount(),
+          throwsA(isA<BackendApiRequestException>()),
+        );
+
+        expect(paths, contains('/api/auth/me'));
+        await restartedStore.readClosureReceipt();
+        api.resetCredentialStoreForTesting(
+          store: AuthCredentialStore(web: false, secureStorage: secure),
+        );
+        api.setAuthTokenForTesting(_jwtFor('synthetic-A'));
+        expect(await keptOnDevice(), isNull,
+            reason: 'A never received an accepted DELETE answer');
+      });
+    });
+
     test('an unbound stored receipt fails closed', () async {
       await store.saveClosureReceipt(
           '{"operationId":"$receiptId","statusToken":"$receiptToken"}');
@@ -581,6 +933,351 @@ void main() {
       await expectLater(api.deleteMyAccount(), throwsStateError);
       expect(deletes, 1,
           reason: 'an uncertain closure cannot send DELETE again');
+    });
+
+    test('a closure the server never got is let go only on an explicit check',
+        () async {
+      api.setAuthTokenForTesting(_jwtFor('synthetic-A'));
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path.endsWith('/prepare')) return preparedReceipt();
+        if (request.url.path.endsWith('/api/auth/me')) {
+          throw TimeoutException('lost before the server received DELETE');
+        }
+        return http.Response('{"errorCode":"CLOSURE_NOT_FOUND"}', 404);
+      }));
+      await expectLater(
+          api.deleteMyAccount(), throwsA(isA<TimeoutException>()));
+      final receipt = (await api.loadAccountClosureReceipt())!;
+      await api.clearAuth();
+      final again = _jwtFor('synthetic-A');
+
+      await expectLater(
+        api.getAccountClosureStatus(receipt),
+        throwsA(isA<BackendApiRequestException>()),
+      );
+      expect(await api.loadAccountClosureReceipt(), isNotNull,
+          reason: 'the slow DELETE can still be on its way');
+      await expectLater(api.setAuthToken(again), throwsStateError);
+
+      await expectLater(
+        api.getAccountClosureStatus(receipt, allowNotStarted: true),
+        throwsA(isA<AccountClosureNotStartedException>()),
+      );
+      expect(await api.loadAccountClosureReceipt(), isNull);
+      await api.setAuthToken(again);
+      expect(api.getAuthToken(), again);
+    });
+
+    test('an explicit check keeps the receipt on every other answer', () async {
+      api.setAuthTokenForTesting(_jwtFor('synthetic-A'));
+      late http.Response status;
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path.endsWith('/prepare')) return preparedReceipt();
+        if (request.url.path.endsWith('/api/auth/me')) {
+          throw TimeoutException('lost response');
+        }
+        return status;
+      }));
+      await expectLater(
+          api.deleteMyAccount(), throwsA(isA<TimeoutException>()));
+      final receipt = (await api.loadAccountClosureReceipt())!;
+
+      for (final unclear in [
+        http.Response('not found', 404),
+        http.Response('{"errorCode":"CLOSURE_NOT_FOUND"}', 503),
+        http.Response('{}', 401),
+      ]) {
+        status = unclear;
+        await expectLater(
+          api.getAccountClosureStatus(receipt, allowNotStarted: true),
+          throwsA(isA<BackendApiRequestException>()),
+        );
+        expect((await api.loadAccountClosureReceipt())?.operationId, receiptId);
+      }
+
+      status = http.Response(
+          '{"data":{"state":"received","lawfulRetention":false}}', 200);
+      final read =
+          await api.getAccountClosureStatus(receipt, allowNotStarted: true);
+      expect(read.state, AccountClosureState.received);
+      expect((await api.loadAccountClosureReceipt())?.operationId, receiptId);
+    });
+
+    test('a late refusal stays bound to B and leaves the slot ready for C',
+        () async {
+      final older = AccountClosureReceipt(
+        operationId: '00000000-0000-4000-8000-000000000011',
+        statusToken: 'b' * 64,
+        accountId: 'synthetic-A',
+      );
+      final bReceipt = AccountClosureReceipt(
+        operationId: '00000000-0000-4000-8000-000000000012',
+        statusToken: 'c' * 64,
+        accountId: 'synthetic-B',
+      );
+      final cReceipt = AccountClosureReceipt(
+        operationId: '00000000-0000-4000-8000-000000000013',
+        statusToken: 'd' * 64,
+        accountId: 'synthetic-C',
+      );
+      final store = _CountingWebReceiptStore();
+      api.resetCredentialStoreForTesting(store: store);
+      api.setAuthTokenForTesting(null);
+      await api.saveAccountClosureReceipt(older);
+      final lateBDelete = Completer<http.Response>();
+      addTearDown(() {
+        if (!lateBDelete.isCompleted) {
+          lateBDelete.complete(http.Response('{"error":"late refusal"}', 403));
+        }
+      });
+      api.closureDeleteTimeoutForTesting = const Duration(milliseconds: 5);
+      var aStatusReads = 0;
+      var deleteCount = 0;
+      api.setAuthTokenForTesting(_jwtFor('synthetic-B'));
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path.endsWith('/status')) {
+          final requested =
+              (jsonDecode(request.body) as Map<String, dynamic>)['operationId'];
+          if (requested == older.operationId) {
+            aStatusReads++;
+            return aStatusReads == 1
+                ? http.Response(
+                    '{"data":{"state":"processing","lawfulRetention":false}}',
+                    200,
+                  )
+                : http.Response('{"errorCode":"CLOSURE_NOT_FOUND"}', 404);
+          }
+          return http.Response('{"errorCode":"CLOSURE_NOT_FOUND"}', 404);
+        }
+        if (request.url.path.endsWith('/prepare')) {
+          final prepared = deleteCount == 0 ? bReceipt : cReceipt;
+          return preparedReceipt(
+            operationId: prepared.operationId,
+            statusToken: prepared.statusToken,
+          );
+        }
+        deleteCount++;
+        if (deleteCount == 1) return lateBDelete.future;
+        return http.Response('{"success":true}', 200);
+      }));
+
+      AccountClosureReceipt? captured;
+      AccountClosureReceipt? replaced;
+      await expectLater(
+        api.deleteMyAccount(onReceipt: (receipt, predecessor) {
+          captured = receipt;
+          replaced = predecessor;
+        }),
+        throwsA(isA<TimeoutException>()),
+      );
+      expect(captured?.operationId, bReceipt.operationId);
+      expect(replaced?.operationId, older.operationId);
+
+      lateBDelete.complete(http.Response('{"error":"refused"}', 403));
+      await store.settlementStarted.future.timeout(const Duration(seconds: 1));
+      await store.settlementFinished.future.timeout(const Duration(seconds: 1));
+      expect((await store.readClosureReceipt()),
+          older.copyWith(accepted: true).encode());
+      expect(store.discardCalls, 1,
+          reason: 'the DELETE response settles B exactly once');
+
+      await expectLater(
+        api.getAccountClosureStatus(
+          bReceipt,
+          allowNotStarted: true,
+          replacedReceipt: older,
+        ),
+        throwsA(isA<AccountClosureNotStartedException>()),
+      );
+      expect((await store.readClosureReceipt()),
+          older.copyWith(accepted: true).encode(),
+          reason: 'checking B never adopts or discards A');
+      expect(store.discardCalls, 1);
+
+      api.setAuthTokenForTesting(_jwtFor('synthetic-C'));
+      await api.deleteMyAccount();
+      expect(deleteCount, 2,
+          reason: 'C reaches its first DELETE although A is missing');
+      expect(await store.readClosureReceipt(), contains(cReceipt.operationId));
+      expect(store.discardCalls, 1,
+          reason: 'A was once recorded at the server: C takes its place, '
+              'nothing throws it away');
+    });
+
+    test('C starts its first DELETE while a replaced B DELETE is unresolved',
+        () async {
+      final bReceipt = AccountClosureReceipt(
+        operationId: '00000000-0000-4000-8000-000000000032',
+        statusToken: 'f' * 64,
+        accountId: 'synthetic-B',
+      );
+      final cReceipt = AccountClosureReceipt(
+        operationId: '00000000-0000-4000-8000-000000000033',
+        statusToken: '1' * 64,
+        accountId: 'synthetic-C',
+      );
+      final store = _CountingWebReceiptStore();
+      api.resetCredentialStoreForTesting(store: store);
+      final lateBDelete = Completer<http.Response>();
+      var deleteDispatched = false;
+      var cCheckedB = false;
+      addTearDown(() async {
+        if (!lateBDelete.isCompleted) {
+          lateBDelete.complete(
+            http.Response('{"error":"late refusal"}', 403),
+          );
+        }
+        if (deleteDispatched) {
+          await store.waitForSettlement(cCheckedB ? 2 : 1);
+        }
+      });
+      api.closureDeleteTimeoutForTesting = const Duration(milliseconds: 5);
+      var deleteCount = 0;
+      final statusOperationIds = <String>[];
+      api.setAuthTokenForTesting(_jwtFor('synthetic-B'));
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path.endsWith('/status')) {
+          final requested =
+              (jsonDecode(request.body) as Map<String, dynamic>)['operationId'];
+          statusOperationIds.add(requested as String);
+          if (requested == bReceipt.operationId) {
+            cCheckedB = true;
+          }
+          return http.Response('{"errorCode":"CLOSURE_NOT_FOUND"}', 404);
+        }
+        if (request.url.path.endsWith('/prepare')) {
+          final prepared = deleteCount == 0 ? bReceipt : cReceipt;
+          return preparedReceipt(
+            operationId: prepared.operationId,
+            statusToken: prepared.statusToken,
+          );
+        }
+        deleteCount++;
+        deleteDispatched = true;
+        if (deleteCount == 1) return lateBDelete.future;
+        return http.Response('{"success":true}', 200);
+      }));
+
+      AccountClosureReceipt? captured;
+      AccountClosureReceipt? replaced;
+      await expectLater(
+        api.deleteMyAccount(onReceipt: (receipt, previous) {
+          captured = receipt;
+          replaced = previous;
+        }),
+        throwsA(isA<TimeoutException>()),
+      );
+      expect(captured?.operationId, bReceipt.operationId);
+      expect(replaced, isNull,
+          reason: 'this case has no older unresolved receipt in the slot');
+      api.setAuthTokenForTesting(_jwtFor('synthetic-C'));
+      await api.deleteMyAccount();
+
+      expect(deleteCount, 2,
+          reason: 'C can replace B after B is confirmed not found');
+      expect(statusOperationIds, [bReceipt.operationId],
+          reason: 'C confirms B is absent before it starts a new closure');
+      expect(await store.readClosureReceipt(), contains(cReceipt.operationId));
+      lateBDelete.complete(http.Response('{"error":"late refusal"}', 403));
+      await store.waitForSettlement(2);
+      expect(await store.readClosureReceipt(), contains(cReceipt.operationId),
+          reason: 'the late B response cannot remove C receipt');
+      expect(store.discardCalls, 2);
+    });
+
+    test('a late success restores only an empty receipt slot', () async {
+      final operation = AccountClosureReceipt(
+        operationId: '00000000-0000-4000-8000-000000000021',
+        statusToken: 'd' * 64,
+        accountId: 'synthetic-B',
+      );
+      final store = _CountingWebReceiptStore();
+      api.resetCredentialStoreForTesting(store: store);
+      final lateDelete = Completer<http.Response>();
+      final heldStatus = Completer<http.Response>();
+      final statusStarted = Completer<void>();
+      final nextReceipt = AccountClosureReceipt(
+        operationId: '00000000-0000-4000-8000-000000000022',
+        statusToken: 'e' * 64,
+        accountId: 'synthetic-C',
+      );
+      addTearDown(() {
+        if (!lateDelete.isCompleted) {
+          lateDelete.complete(http.Response('{"success":true}', 200));
+        }
+        if (!heldStatus.isCompleted) {
+          heldStatus.complete(
+              http.Response('{"errorCode":"CLOSURE_NOT_FOUND"}', 404));
+        }
+      });
+      api.closureDeleteTimeoutForTesting = const Duration(milliseconds: 5);
+      var statusReads = 0;
+      var deleteCount = 0;
+      var prepared = operation;
+      api.setAuthTokenForTesting(_jwtFor('synthetic-B'));
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path.endsWith('/prepare')) {
+          return preparedReceipt(
+            operationId: prepared.operationId,
+            statusToken: prepared.statusToken,
+          );
+        }
+        if (request.method == 'DELETE') {
+          deleteCount++;
+          return deleteCount == 1
+              ? lateDelete.future
+              : http.Response('{"success":false}', 403);
+        }
+        statusReads++;
+        if (statusReads == 1) {
+          statusStarted.complete();
+          return heldStatus.future;
+        }
+        // Every later read says missing: the server's answer must not be what
+        // keeps A's accepted receipt.
+        return http.Response('{"errorCode":"CLOSURE_NOT_FOUND"}', 404);
+      }));
+
+      await expectLater(
+          api.deleteMyAccount(), throwsA(isA<TimeoutException>()));
+      final pendingReceipt = (await api.loadAccountClosureReceipt())!;
+      final olderRead = expectLater(
+        api.getAccountClosureStatus(pendingReceipt, allowNotStarted: true),
+        throwsA(isA<BackendApiRequestException>()),
+      );
+      await statusStarted.future.timeout(const Duration(seconds: 1));
+
+      lateDelete.complete(http.Response('{"success":true}', 200));
+      await store.restorationStarted.future.timeout(const Duration(seconds: 1));
+      await store.restorationFinished.future
+          .timeout(const Duration(seconds: 1));
+      heldStatus
+          .complete(http.Response('{"errorCode":"CLOSURE_NOT_FOUND"}', 404));
+      await olderRead;
+      expect((await api.loadAccountClosureReceipt())?.operationId,
+          operation.operationId);
+      expect(store.discardCalls, 0,
+          reason: 'not-found cannot discard a receipt after DELETE acceptance');
+
+      prepared = nextReceipt;
+      api.setAuthTokenForTesting(_jwtFor('synthetic-C'));
+      await expectLater(
+        api.deleteMyAccount(),
+        throwsA(isA<BackendApiRequestException>()),
+      );
+      expect(deleteCount, 2,
+          reason: 'B sends DELETE on the first attempt after A is accepted');
+      // Another account's receipt is shown to nobody else: read it signed out.
+      api.setAuthTokenForTesting(null);
+      final restoredA = await api.loadAccountClosureReceipt();
+      expect(restoredA?.sameStatusCapability(operation), isTrue);
+      expect(restoredA?.accepted, isTrue,
+          reason: 'B refusal restores A with its acceptance');
+      await expectLater(
+        api.getAccountClosureStatus(restoredA!, allowNotStarted: true),
+        throwsA(isA<BackendApiRequestException>()),
+      );
+      expect((await api.loadAccountClosureReceipt())?.accepted, isTrue);
     });
 
     test('node-not-writable response does not replay the closure DELETE',
@@ -731,6 +1428,8 @@ void main() {
             ? http.Response('{"errorCode":"REAUTH_REQUIRED"}', 401)
             : http.Response('{}', 502));
         await done;
+        // The clean-up of the receipt is queued behind the answer.
+        await pumpEventQueue();
         expect(stages.last, AccountClosureStage.deleting);
         reopen();
         expect(await api.loadAccountClosureReceipt(),

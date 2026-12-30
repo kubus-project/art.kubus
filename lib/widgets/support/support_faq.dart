@@ -4,6 +4,7 @@ import '../../config/config.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../legal_document_link_action.dart';
 
@@ -76,7 +77,9 @@ class _SupportFaqState extends State<SupportFaq> {
                   child: Row(
                     children: [
                       Expanded(
-                          child: Text(entries[i].$1, style: type.rowTitle)),
+                        child: KubusFamilyBrandText(entries[i].$1,
+                            style: type.rowTitle),
+                      ),
                       const SizedBox(width: KubusSpace.s13),
                       KubusIcon(KubusGlyph.chevron,
                           size: 16, quarterTurns: _open == i ? 2 : 0),
@@ -98,7 +101,7 @@ class _SupportFaqState extends State<SupportFaq> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(entries[i].$2, style: type.body),
+                    KubusFamilyBrandText(entries[i].$2, style: type.body),
                     // The rights-holder entry, always last, points at the
                     // Terms section on notice and takedown.
                     if (i == entries.length - 1)

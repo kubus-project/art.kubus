@@ -6,6 +6,7 @@ import '../config/config.dart';
 import '../models/user_presence.dart';
 import '../providers/app_refresh_provider.dart';
 import '../providers/profile_provider.dart';
+import '../services/account_cache_store.dart';
 import '../services/presence_api.dart';
 import '../services/socket_service.dart';
 
@@ -70,6 +71,7 @@ class PresenceProvider extends ChangeNotifier {
   int _lastChatVersion = 0;
 
   String? _lastAuthSignature;
+  AccountCacheScope? _lastScope;
 
   int _debugAutoRefreshTicks = 0;
   int _debugAutoRefreshSkipped = 0;
@@ -161,12 +163,17 @@ class PresenceProvider extends ChangeNotifier {
     final wallet = (profile.currentUser?.walletAddress ?? '').trim();
     final signedIn = profile.isSignedIn == true;
     final allowVisible = profile.preferences.showActivityStatus == true;
+    final previousScope = _lastScope;
+    final accountChanged = previousScope != null && !previousScope.isCurrent;
 
     final signature =
         '${signedIn ? '1' : '0'}:${allowVisible ? '1' : '0'}:${wallet.toLowerCase()}';
-    if (signature == _lastAuthSignature) return;
+    if (signature == _lastAuthSignature && !accountChanged) return;
 
+    _lastScope = AccountCacheScope.capture();
     _lastAuthSignature = signature;
+    // Whom a guest was looking at is still on the page after signing in.
+    final accountLeft = previousScope?.account.isNotEmpty ?? true;
     final authAvailable = signedIn && wallet.isNotEmpty;
     final walletLower = wallet.toLowerCase();
     // The wallet recorded while presence was available names the previous one.
@@ -181,15 +188,15 @@ class PresenceProvider extends ChangeNotifier {
 
     if (!authAvailable) {
       _resetSessionState(
-        clearWatchedWallets: true,
+        clearWatchedWallets: accountLeft,
         clearLastVisitHistory: true,
       );
       return;
     }
 
-    if (walletChanged) {
+    if (accountChanged || walletChanged) {
       _resetSessionState(
-        clearWatchedWallets: true,
+        clearWatchedWallets: walletChanged || accountLeft,
         clearLastVisitHistory: true,
       );
     }
@@ -605,6 +612,7 @@ class PresenceProvider extends ChangeNotifier {
     if (clearWatchedWallets) {
       _watchedWalletsLower.clear();
       _watchedWalletLastRequestedAt.clear();
+      _cacheByWalletLower.clear();
     }
 
     if (clearLastVisitHistory) {
@@ -785,9 +793,11 @@ class PresenceProvider extends ChangeNotifier {
 
     if (toRequest.isEmpty) return;
 
+    final scope = AccountCacheScope.capture();
     _batchInFlight = true;
     try {
       final resp = await _api.getPresenceBatch(toRequest);
+      if (!scope.isCurrent) return;
       if (resp['success'] == true) {
         final raw = resp['data'];
         final list = raw is List
@@ -850,7 +860,7 @@ class PresenceProvider extends ChangeNotifier {
       }
       // Best-effort: drop this batch on failure; next prefetch will retry.
     } finally {
-      _batchInFlight = false;
+      if (scope.isCurrent) _batchInFlight = false;
     }
   }
 

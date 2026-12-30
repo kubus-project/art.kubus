@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/dao.dart';
 import '../../providers/dao_provider.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_icon.dart';
 import 'governance_labels.dart';
@@ -25,7 +26,7 @@ class GovernanceTreasury extends StatelessWidget {
     final type = KubusFamilyType.of(context);
     final dao = context.watch<DAOProvider>();
     final onChain = dao.treasuryOnChainBalance != null;
-    final unread = dao.loadError != null || dao.isLoading;
+    bool unread(DaoList list) => dao.isLoading || dao.readFailed(list);
     final transactions = dao.transactions;
     final movements = transactions.where((tx) => tx.type == 'treasury');
     final amount = (dao.getDAOAnalytics()['treasuryAmount'] as double? ?? 0.0)
@@ -36,7 +37,8 @@ class GovernanceTreasury extends StatelessWidget {
     final outflow = movements
         .where((tx) => tx.amount < 0)
         .fold<double>(0, (sum, tx) => sum + tx.amount.abs());
-    String read(String value) => unread && transactions.isEmpty ? '–' : value;
+    String read(String value) =>
+        transactions.isEmpty && unread(DaoList.transactions) ? '–' : value;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -73,13 +75,15 @@ class GovernanceTreasury extends StatelessWidget {
           GovernanceSentence(l10n.governanceTreasuryLatestOnly(_mostRead)),
         GovernanceFigureRow(
           label: l10n.daoTreasuryProposalsLabel,
-          value:
-              dao.proposals.isEmpty && unread ? '–' : '${dao.proposals.length}',
+          value: dao.proposals.isEmpty && unread(DaoList.proposals)
+              ? '–'
+              : '${dao.proposals.length}',
         ),
         const GovernanceRule(),
         GovernanceHeading(l10n.daoRecentTransactionsTitle),
         GovernanceRead(
           dao: dao,
+          list: DaoList.transactions,
           isEmpty: transactions.isEmpty,
           empty: GovernanceSentence(l10n.daoRecentTransactionsEmptyTitle),
           builder: (context) => Column(
@@ -88,12 +92,22 @@ class GovernanceTreasury extends StatelessWidget {
             ],
           ),
         ),
-        if (!(dao.loadError != null && transactions.isEmpty)) ...[
+        // Said once when neither list could be read.
+        if (transactions.isNotEmpty ||
+            proposals.isNotEmpty ||
+            !dao.readFailed(DaoList.transactions) ||
+            !dao.readFailed(DaoList.proposals)) ...[
           GovernanceHeading(l10n.daoTreasuryProposalsTitle),
-          if (proposals.isEmpty)
-            GovernanceSentence(l10n.daoTreasuryProposalsEmptyTitle)
-          else
-            ...proposals,
+          GovernanceRead(
+            dao: dao,
+            list: DaoList.proposals,
+            isEmpty: proposals.isEmpty,
+            empty: GovernanceSentence(l10n.daoTreasuryProposalsEmptyTitle),
+            builder: (context) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: proposals,
+            ),
+          ),
         ],
       ],
     );
@@ -106,16 +120,8 @@ class _TransactionRow extends StatelessWidget {
 
   final DAOTransaction tx;
 
-  String _ago(AppLocalizations l10n) {
-    final difference = DateTime.now().difference(tx.timestamp);
-    if (difference.inDays > 0) {
-      return l10n.commonTimeAgoDays(difference.inDays.toString());
-    }
-    if (difference.inHours > 0) {
-      return l10n.commonTimeAgoHours(difference.inHours.toString());
-    }
-    return l10n.commonTimeAgoMinutes(difference.inMinutes.toString());
-  }
+  String _ago(AppLocalizations l10n) =>
+      KubusDateFormat.relative(l10n, tx.timestamp);
 
   @override
   Widget build(BuildContext context) {

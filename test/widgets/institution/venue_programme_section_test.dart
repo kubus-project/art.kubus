@@ -8,7 +8,12 @@ import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/screens/web3/institution/institution_programme.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/utils/kubus_entity_semantics.dart';
+import 'package:art_kubus/widgets/common/kubus_kind_square.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
+import 'package:art_kubus/widgets/common/programme_relation_row.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/utils/kubus_date_format.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -111,6 +116,34 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(QaFontLoader.ensureLoaded);
 
+  testWidgets('programme kind square centres on its first line at 1x and 2x',
+      (tester) async {
+    const size = Size(390, 700);
+    for (final scale in <double>[1, 2]) {
+      final errors = await pumpProductSurface(
+        tester,
+        size: size,
+        textScale: scale,
+        settle: const Duration(milliseconds: 100),
+        child: Scaffold(
+          body: ProgrammeRelationRow(
+            leading: const SizedBox.shrink(),
+            title: 'Artist talk',
+            kind: KubusEntityKind.event,
+            lines: const ['18:00'],
+            onOpen: () {},
+          ),
+        ),
+      );
+      expect(errors, isEmpty);
+      final square = tester.getRect(find.byType(KubusKindSquare));
+      final firstLine = tester.getRect(find.text('18:00'));
+      expect(
+          (square.center.dy - firstLine.center.dy).abs(), lessThanOrEqualTo(1),
+          reason: 'text scale $scale');
+    }
+  });
+
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     BackendApiService().setAuthTokenForTesting(null);
@@ -167,7 +200,15 @@ void main() {
       {'id': 'e1', 'status': 'published', 'title': 'Artist talk'}
     ]);
     expect(await _pump(tester), isEmpty);
-    expect(find.text('This did not load.'), findsOneWidget);
+    final programmeTitle = tester.widget<KubusSquareTitle>(
+      find.byType(KubusSquareTitle),
+    );
+    expect(
+      programmeTitle.title,
+      AppLocalizations.of(tester.element(find.byType(KubusSquareTitle)))!
+          .institutionNotionProgramme,
+    );
+    expect(find.text('Exhibitions and events did not load.'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
     broken = false;
     requests.clear();
@@ -175,7 +216,7 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
     expect(find.text('Artist talk'), findsOneWidget);
-    expect(find.text('This did not load.'), findsNothing);
+    expect(find.text('Exhibitions and events did not load.'), findsNothing);
     expect(requests.map((u) => u.path), contains('/api/public-map/venues'));
     expect(
         requests.map((u) => u.path), contains('/api/institutions/$_id/events'));
@@ -239,6 +280,25 @@ void main() {
     expect(find.text('Over, with end'), findsNothing);
   });
 
+  testWidgets('a row does not repeat the venue whose page this is',
+      (tester) async {
+    _install(events: [
+      {
+        ...event('own', 'In the house', DateTime.utc(2099, 12, 10, 12),
+            timeZone: 'Europe/Ljubljana', locationName: 'Great hall'),
+        'venue': {'id': _id, 'name': 'Moderna galerija'},
+      },
+      {
+        ...event('own2', 'Also in the house', DateTime.utc(2099, 12, 10, 12),
+            timeZone: 'Europe/Ljubljana', locationName: 'Moderna galerija'),
+        'venue': {'id': _id, 'name': 'Moderna galerija'},
+      },
+    ]);
+    expect(await _pump(tester), isEmpty);
+    expect(find.textContaining('Moderna galerija'), findsNothing);
+    expect(find.textContaining('\u00b7 Great hall'), findsOneWidget);
+  });
+
   testWidgets('a day-only event speaks its date once, after the title',
       (tester) async {
     _install(events: [
@@ -254,7 +314,7 @@ void main() {
     final row = tester.widget<KubusPressable>(find.ancestor(
         of: find.text('Artist talk'), matching: find.byType(KubusPressable)));
     // R48.5: nothing is written or said for an ordinary future event.
-    expect(row.label, 'Artist talk, Event, Thu Dec 10');
+    expect(row.label, 'Artist talk, Event, Thu 10 Dec');
     expect(find.text('Scheduled'), findsNothing);
   });
 
@@ -295,7 +355,8 @@ void main() {
       final eventContext = tester.element(find.text('Midnight event'));
       final localDay = DateTime(2100, 1, 1);
       final weekday = DateFormat.E(locale.toString()).format(localDay);
-      final monthDay = DateFormat.MMMd(locale.toString()).format(localDay);
+      final monthDay = KubusDateFormat.dMMM(locale.toString()).format(localDay);
+      final month = DateFormat.MMM(locale.toString()).format(localDay);
       final time = MaterialLocalizations.of(eventContext).formatTimeOfDay(
         const TimeOfDay(hour: 0, minute: 30),
         alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(eventContext),
@@ -305,16 +366,19 @@ void main() {
       expect(
         find.descendant(
           of: midnightRow,
-          matching: find.text('$time · City Gallery'),
+          matching: find.text('$weekday $time · City Gallery'),
         ),
         findsOneWidget,
       );
+      // The number stands large over its month.
       expect(
-        find.descendant(of: midnightRow, matching: find.text(weekday)),
+        find.descendant(
+            of: midnightRow,
+            matching: find.text(locale.languageCode == 'sl' ? '1.' : '1')),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: midnightRow, matching: find.text(monthDay)),
+        find.descendant(of: midnightRow, matching: find.text(month)),
         findsOneWidget,
       );
       expect(

@@ -30,6 +30,7 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
     if (nonce == 0) return;
     if (nonce == _lastHandledComposerOpenNonce) return;
     _lastHandledComposerOpenNonce = nonce;
+    context.read<CommunityHubProvider>().answeredComposerNonce = nonce;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -41,6 +42,7 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
     if (!mounted) return;
     await showCommunityRepostFlow(
       context,
+      post: post,
       onQuickRepost: () => _quickRepost(post),
       onWriteRepost: () => _writeRepost(post),
     );
@@ -117,6 +119,7 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
     );
     await showCommunityRepostFlow(
       context,
+      post: post,
       undoOnly: true,
       onQuickRepost: () {},
       onWriteRepost: () {},
@@ -130,6 +133,9 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
   void _unrepostPost(CommunityPost post) async {
     if (!mounted) return;
     final interactions = context.read<CommunityInteractionsProvider>();
+    final discovery = context.read<CommunityArtDiscoveryProvider>();
+    final hub = context.read<CommunityHubProvider>();
+    final appRefresh = _appRefreshProvider;
     final fence = CommunitySessionFence(interactions);
     final actionKey = '${fence.session}:${post.id}';
     if (_deleteDialogOpenPostIds.contains(actionKey) ||
@@ -154,12 +160,10 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
             onPressed: () => Navigator.pop(dialogContext, false),
             child: Text(l10n.commonCancel, style: KubusTypography.inter()),
           ),
-          TextButton(
+          FilledButton(
+            style: kubusDestructiveStyle(dialogContext),
             onPressed: () => Navigator.pop(dialogContext, true),
-            style: TextButton.styleFrom(
-                foregroundColor: KubusColorRoles.of(dialogContext).destructive),
-            child: Text(l10n.communityUnrepostAction,
-                style: KubusTypography.inter()),
+            child: Text(l10n.communityUnrepostAction),
           ),
         ],
       ),
@@ -174,16 +178,18 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
     try {
       await interactions.deleteRepost(post);
 
-      if (!mounted || !fence.isCurrent) return;
+      if (!applyCommunityRepostRemoval(
+        fence: fence,
+        discovery: discovery,
+        hub: hub,
+        postId: post.id,
+        groupId: post.groupId,
+        appRefresh: appRefresh,
+      )) {
+        return;
+      }
+      if (!mounted) return;
       _applyState(() => _removePostFromLocalFeeds(post.id));
-      try {
-        final hub = Provider.of<CommunityHubProvider>(context, listen: false);
-        if (post.groupId != null) {
-          hub.removeGroupPost(post.groupId!, post.id);
-        }
-        hub.removeArtFeedPost(post.id);
-      } catch (_) {}
-      _appRefreshProvider?.triggerCommunity();
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.communityRepostRemovedToast)),
       );
@@ -346,21 +352,6 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
     _openGroupFeed(communityGroupSummaryFromReference(group));
   }
 
-  String _getTimeAgo(DateTime timestamp) {
-    final now = DateTime.now();
-    final difference = now.difference(timestamp);
-    final l10n = AppLocalizations.of(context)!;
-
-    if (difference.inDays > 7) {
-      return l10n.commonTimeAgoWeeks((difference.inDays / 7).floor());
-    } else if (difference.inDays > 0) {
-      return l10n.commonTimeAgoDays(difference.inDays);
-    } else if (difference.inHours > 0) {
-      return l10n.commonTimeAgoHours(difference.inHours);
-    } else if (difference.inMinutes > 0) {
-      return l10n.commonTimeAgoMinutes(difference.inMinutes);
-    } else {
-      return l10n.commonTimeAgoJustNow;
-    }
-  }
+  String _getTimeAgo(DateTime timestamp) =>
+      KubusDateFormat.relative(AppLocalizations.of(context)!, timestamp);
 }

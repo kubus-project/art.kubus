@@ -11,8 +11,8 @@ import '../../utils/kubus_family_tokens.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../../utils/profile_handle.dart';
-import '../art/collection_detail_screen.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
+import '../../widgets/common/kubus_flat_link.dart';
 import '../../widgets/common/kubus_personal_page.dart';
 import '../../widgets/common/kubus_empty_state.dart';
 import '../../widgets/home/home_parts.dart';
@@ -89,12 +89,15 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen>
     Widget failure({required bool compact}) =>
         classifyKubusFailure(loadError) == KubusFailureKind.authentication
             ? KubusStateView.fromError(loadError,
-                compact: compact, onRetry: _refresh, onSignIn: _signIn)
+                compact: compact,
+                scrolls: false,
+                onRetry: _refresh,
+                onSignIn: _signIn)
             : HomeMessage(l10n.commonDidNotLoad, retry: _refresh);
 
     final children = <Widget>[
       // An empty page says one sentence, so the intro waits for invitations.
-      if (!widget.embedded && invites.isNotEmpty) ...[
+      if (invites.isNotEmpty) ...[
         Text(l10n.collabInboxIntro, style: type.body),
         const SizedBox(height: KubusSpace.s34),
       ],
@@ -153,13 +156,20 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen>
   }) async {
     if (_busy.contains(invite.id)) return;
     final messenger = ScaffoldMessenger.of(context);
+    final generation = context.read<CollabProvider>().sessionGeneration;
     setState(() => _busy.add(invite.id));
     try {
       await action();
-      if (!mounted) return;
+      if (!mounted ||
+          generation != context.read<CollabProvider>().sessionGeneration) {
+        return;
+      }
       messenger.showKubusSnackBar(SnackBar(content: Text(success)));
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted ||
+          generation != context.read<CollabProvider>().sessionGeneration) {
+        return;
+      }
       messenger.showKubusSnackBar(
         SnackBar(content: Text(failure)),
         tone: KubusSnackBarTone.error,
@@ -235,9 +245,11 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen>
     }
 
     if (type == 'collections' || type == 'collection') {
-      Navigator.of(context).push(
-        MaterialPageRoute(
-            builder: (_) => CollectionDetailScreen(collectionId: id)),
+      unawaited(
+        CreatorShellNavigation.openCollectionDetailWorkspace(
+          context,
+          collectionId: id,
+        ),
       );
       return;
     }
@@ -372,21 +384,26 @@ class InviteRow extends StatelessWidget {
           Wrap(
             spacing: KubusSpace.s8,
             runSpacing: KubusSpace.s8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               KubusButton(
                 onPressed: isBusy ? null : onAccept,
                 isLoading: isBusy,
                 label: l10n.collabAccept,
+                form: true,
               ),
               KubusButton(
                 onPressed: isBusy ? null : onDecline,
                 label: l10n.collabDecline,
+                form: true,
                 variant: KubusButtonVariant.secondary,
               ),
-              KubusButton(
+              // A text action is underlined (R64); where it starts a line
+              // it stands on the edge.
+              KubusFlatLink(
                 onPressed: onOpen,
                 label: l10n.commonView,
-                variant: KubusButtonVariant.quiet,
+                padding: EdgeInsets.zero,
               ),
             ],
           ),

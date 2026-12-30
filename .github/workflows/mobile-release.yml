@@ -66,9 +66,6 @@ jobs:
           if [ "$EVENT_NAME" = push ]; then
             tag="$PUSH_TAG"; publish=true; prerelease=false
             build_android=true; build_ios=true
-            # A release candidate (v0.8.6-rc.1) is built and signed by the same protected jobs for
-            # testing, but its artifacts stay workflow artifacts: it is never published as a GitHub Release.
-            case "$tag" in v*-rc.[0-9]*) publish=false; prerelease=true ;; esac
           else
             # Manual runs rebuild an existing release tag. The signing
             # environments admit master only, so the workflow definition is
@@ -83,6 +80,8 @@ jobs:
             esac
             [ "$publish" != true ] || [ "$MANUAL_TARGETS" = both ] || fail 'A GitHub Release is published only with targets=both, so a published release never lacks a platform.'
           fi
+          # Tags with any suffix are test builds and never become public GitHub releases.
+          case "$tag" in v*-*) publish=false; prerelease=true ;; esac
           [ "$build_ios" = true ] || ios_mode=none
           [[ "$tag" =~ ^v[0-9A-Za-z._-]+$ ]] || fail "Release tag must be v-prefixed: $tag"
           [[ "$tag" != *..* ]] || fail "Release tag must not contain '..': $tag"
@@ -94,7 +93,7 @@ jobs:
           fi
           git merge-base --is-ancestor "$sha" origin/master || fail "Tag $tag ($sha) is not contained by master."
           if [ "$publish" = true ] && gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            fail "A GitHub Release for $tag already exists; rebuild with publish_github_release=false to get workflow artifacts only."
+            fail "A GitHub Release for $tag already exists; publish_github_release=false skips GitHub publication. For an artifacts-only signed iOS retry, also leave IOS_ASC_ACTION unset."
           fi
           # Version metadata must come from the tagged source, not the dispatching branch.
           git checkout --quiet --detach "$sha"
@@ -113,9 +112,17 @@ jobs:
           APP_VERSION: ${{ steps.metadata.outputs.version }}
         run: |
           set -euo pipefail
-          # v0.8.10, v0.8.10.1 and v0.8.10-rc.1 are releases of 0.8.10; anything else is a mistake.
+          # A stable tag is vMAJOR.MINOR.PATCH with one optional numeric component; hyphen tags stay unpublished candidates.
           case "$RELEASE_TAG" in
-            "v$APP_VERSION"|"v$APP_VERSION".[0-9]*|"v$APP_VERSION"-[a-z]*) ;;
+            "v$APP_VERSION"|"v$APP_VERSION"-[a-z]*) ;;
+            "v$APP_VERSION".[0-9]*-[a-z]*)
+              suffix="${RELEASE_TAG#v$APP_VERSION.}"
+              [[ "$suffix" =~ ^[0-9]+-[a-z][a-z0-9.-]*$ ]] || { echo "::error::Tag $RELEASE_TAG does not name version $APP_VERSION."; exit 1; }
+              ;;
+            "v$APP_VERSION".[0-9]*)
+              suffix="${RELEASE_TAG#v$APP_VERSION.}"
+              [[ "$suffix" =~ ^[0-9]+$ ]] || { echo "::error::Tag $RELEASE_TAG does not name version $APP_VERSION."; exit 1; }
+              ;;
             *) echo "::error::Tag $RELEASE_TAG does not name version $APP_VERSION."; exit 1 ;;
           esac
 
@@ -287,6 +294,7 @@ jobs:
           aab_verification="$(jarsigner -verify -certs "$aab")"
           printf '%s\n' "$aab_verification"
           grep -Fqx 'jar verified.' <<< "$aab_verification"
+          node scripts/ci/assert_android_16kb_alignment.mjs "$aab"
           mkdir -p release/android-store
           cp "$aab" "release/android-store/art.kubus-${{ needs.source.outputs.tag }}-${{ needs.source.outputs.sha }}-store.aab"
           (cd release/android-store && sha256sum ./* > SHA256SUMS)

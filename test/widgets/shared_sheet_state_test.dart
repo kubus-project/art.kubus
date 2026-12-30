@@ -178,6 +178,8 @@ void main() {
     final l10n = lookupAppLocalizations(const Locale('en'));
     expect(tester.getTopLeft(find.text(l10n.stateOfflineTitle)).dx,
         closeTo(KubusGrid.forWidth(1440).readingX, 0.5));
+    expect(tester.getTopLeft(find.text(l10n.stateOfflineTitle)).dy,
+        closeTo(KubusSpace.s21, 0.5));
   });
 
   testWidgets('a long state at 2.0 on 320 does not overflow', (tester) async {

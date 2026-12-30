@@ -1571,7 +1571,7 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
       );
     } else if (_recordGone || artwork == null) {
       stateContent = PublicEntityNotFoundBody(
-        sentence: l10n.activationActionTargetUnavailableToast,
+        sentence: l10n.publicEntityGoneReason,
         showBack: widget.chrome == ArtworkEditChrome.standalone,
       );
     } else {

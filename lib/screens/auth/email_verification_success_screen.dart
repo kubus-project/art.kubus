@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/core/app_route_observer.dart';
 import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/models/protected_action_requirements.dart';
 import 'package:art_kubus/models/pending_action_intent.dart';
@@ -17,6 +18,7 @@ import 'package:art_kubus/services/auth_gating_service.dart';
 import 'package:art_kubus/services/auth_onboarding_service.dart';
 import 'package:art_kubus/services/auth_redirect_controller.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/auth/auth_verification_response_reader.dart';
 import 'package:art_kubus/services/onboarding_state_service.dart';
 import 'package:art_kubus/services/post_auth_coordinator.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -25,6 +27,7 @@ import 'package:art_kubus/widgets/auth/post_auth_loading_screen.dart';
 import 'package:art_kubus/widgets/auth_entry_shell.dart';
 import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/inline_loading.dart';
 import 'package:provider/provider.dart';
@@ -38,6 +41,8 @@ class EmailVerificationSuccessScreen extends StatefulWidget {
     this.sessionEstablished = false,
     this.otherAccount = false,
     this.signInUnfinished = false,
+    this.verificationResponse,
+    this.isWebForTesting,
     this.autoContinueDelay = const Duration(seconds: 5),
   });
 
@@ -52,12 +57,18 @@ class EmailVerificationSuccessScreen extends StatefulWidget {
   final bool sessionEstablished;
 
   /// The confirmed address belongs to another account than the signed-in
-  /// one: the page only offers to sign in as it.
+  /// one: the page asks whether to continue as that account or sign in.
   final bool otherAccount;
 
   /// The address is confirmed, but the link signed nobody in (the second step
   /// was left): whoever else is signed in here has confirmed nothing.
   final bool signInUnfinished;
+
+  /// The server answer is held in memory until the person chooses this account.
+  final Map<String, dynamic>? verificationResponse;
+
+  /// Overrides platform detection in route tests.
+  final bool? isWebForTesting;
 
   final Duration autoContinueDelay;
 
@@ -67,31 +78,61 @@ class EmailVerificationSuccessScreen extends StatefulWidget {
 }
 
 class _EmailVerificationSuccessScreenState
-    extends State<EmailVerificationSuccessScreen> {
+    extends State<EmailVerificationSuccessScreen> with RouteAware {
   bool _continuing = false;
+  bool _verificationAcceptanceInProgress = false;
+  bool _verificationResponseAccepted = false;
+  bool _verificationStatusSynced = false;
+  bool _registrationAddressForgotten = false;
+  bool _profileRefreshed = false;
+  bool _walletSettled = false;
+  bool _pendingActionResolved = false;
+  PendingActionIntent? _heldActionAfterAuthentication;
   String? _error;
   Timer? _autoContinueTimer;
   Timer? _endedSessionTimer;
   late PostAuthSessionIdentity _sessionIdentity;
+  PageRoute<dynamic>? _subscribedRoute;
 
-  /// The page only offers to sign in; it carries nothing on.
-  bool get _signInOnly => widget.otherAccount || widget.signInUnfinished;
+  /// A link without an accepted local session needs an explicit account choice.
+  bool get _needsAccountChoice =>
+      !_verificationResponseAccepted &&
+      (widget.otherAccount || widget.signInUnfinished);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (_subscribedRoute != route) {
+      if (_subscribedRoute != null) appRouteObserver.unsubscribe(this);
+      _subscribedRoute = route is PageRoute<dynamic> ? route : null;
+      if (_subscribedRoute != null) {
+        appRouteObserver.subscribe(this, _subscribedRoute!);
+      }
+    }
     context
         .read<DeferredOnboardingProvider?>()
         ?.trackAccountStep(ModalRoute.of(context));
   }
 
   @override
+  void didPopNext() {
+    if (!_verificationResponseAccepted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        unawaited(_continue());
+      }
+    });
+  }
+
+  @override
   void initState() {
     super.initState();
     _sessionIdentity = PostAuthSessionIdentity.capture(BackendApiService());
-    if (widget.autoContinue && !_signInOnly) {
+    if (widget.autoContinue && !_needsAccountChoice) {
       _autoContinueTimer = Timer(widget.autoContinueDelay, () {
-        if (!mounted) return;
+        // Never from under a page that was opened meanwhile; its button stays.
+        if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
         unawaited(_continue());
       });
     }
@@ -99,6 +140,7 @@ class _EmailVerificationSuccessScreenState
 
   @override
   void dispose() {
+    if (_subscribedRoute != null) appRouteObserver.unsubscribe(this);
     _autoContinueTimer?.cancel();
     _endedSessionTimer?.cancel();
     super.dispose();
@@ -133,12 +175,15 @@ class _EmailVerificationSuccessScreenState
     return false;
   }
 
-  Future<void> _continue() async {
+  Future<void> _continue({bool acceptVerificationResponse = false}) async {
     if (_continuing) return;
     bool isSessionCurrent() => _sessionIdentity.isCurrent();
+    bool isOwnRouteCurrent() => ModalRoute.of(context)?.isCurrent == true;
+    if (!isOwnRouteCurrent()) return;
     _autoContinueTimer?.cancel();
     setState(() {
       _continuing = true;
+      _verificationAcceptanceInProgress = acceptVerificationResponse;
       _error = null;
     });
 
@@ -146,7 +191,69 @@ class _EmailVerificationSuccessScreenState
       final navigator = Navigator.of(context);
       final isDesktop = DesktopBreakpoints.isDesktop(context);
       final prefs = await SharedPreferences.getInstance();
-      if (!mounted || !isSessionCurrent()) return;
+      if (!mounted || !isSessionCurrent() || !isOwnRouteCurrent()) return;
+      if (acceptVerificationResponse) {
+        final response = widget.verificationResponse;
+        if (response == null) {
+          throw StateError('Verification answer is unavailable.');
+        }
+        final api = BackendApiService();
+        final accountAtChoice = api.authAccountKey;
+        final responseAccount =
+            AuthVerificationResponseReader.accountKey(response);
+        final sameAccount = accountAtChoice.isNotEmpty &&
+            responseAccount.isNotEmpty &&
+            accountAtChoice == responseAccount;
+        final expectedEpoch = api.authSessionEpoch;
+        if ((widget.isWebForTesting ?? kIsWeb) && !sameAccount) {
+          final previousSessionEnded =
+              await api.endBrowserSessionForLogout(requireConfirmation: true);
+          if (!mounted ||
+              api.authSessionEpoch != expectedEpoch ||
+              !isOwnRouteCurrent()) {
+            return;
+          }
+          if (!previousSessionEnded) {
+            throw StateError('The previous browser session is still active.');
+          }
+        }
+        final committed = await api.persistAuthTokensFromResponseCommitted(
+          response,
+          sessionEpoch: expectedEpoch,
+        );
+        if (!mounted || committed != api.authSessionEpoch) return;
+        _sessionIdentity = PostAuthSessionIdentity.capture(api);
+        _verificationResponseAccepted = true;
+        if (!isOwnRouteCurrent()) return;
+      }
+      if (_verificationResponseAccepted) {
+        final response = widget.verificationResponse;
+        if (response == null) {
+          throw StateError('Verification answer is unavailable.');
+        }
+        final api = BackendApiService();
+        final acceptedEpoch = api.authSessionEpoch;
+        if (!_verificationStatusSynced) {
+          await api.syncSecureAccountStatusFromResponse(
+            response,
+            fetchIfMissing: false,
+            sessionEpoch: acceptedEpoch,
+          );
+          _verificationStatusSynced = true;
+          if (!mounted ||
+              acceptedEpoch != api.authSessionEpoch ||
+              !isOwnRouteCurrent()) {
+            return;
+          }
+        }
+        if (!_registrationAddressForgotten) {
+          await OnboardingStateService.forgetRegistrationAddressBestEffort(
+            widget.email,
+          );
+          _registrationAddressForgotten = true;
+          if (!mounted || !isSessionCurrent() || !isOwnRouteCurrent()) return;
+        }
+      }
       // Opened from a link, the page stood before the stored session was read:
       // the account that read brings is the one it goes on with.
       final beforeStoredSession = _sessionIdentity.isEmpty;
@@ -156,9 +263,8 @@ class _EmailVerificationSuccessScreenState
           await _hasValidSession(prefs,
               isSessionCurrent:
                   beforeStoredSession ? () => true : isSessionCurrent);
-      if (!mounted) return;
+      if (!mounted || !isOwnRouteCurrent()) return;
       if (beforeStoredSession) {
-        if (ModalRoute.of(context)?.isCurrent != true) return;
         _sessionIdentity = PostAuthSessionIdentity.capture(BackendApiService());
       }
       if (!isSessionCurrent()) return;
@@ -166,20 +272,26 @@ class _EmailVerificationSuccessScreenState
           OnboardingStateService.hasActiveGoogleOnboardingRegistrationGuardSync(
         prefs,
       );
-      final accountLinkGuardActive =
+      final accountLinkGuardRecorded =
           OnboardingStateService.hasActiveAccountLinkGuardSync(prefs);
+      final accountLinkGuardOwner =
+          OnboardingStateService.accountLinkGuardUserIdSync(prefs);
+      final currentAccountKey = BackendApiService().authAccountKey.trim();
+      final accountLinkGuardActive = accountLinkGuardRecorded &&
+          (currentAccountKey.isEmpty ||
+              accountLinkGuardOwner == currentAccountKey);
       final guardActive =
           googleRegistrationGuardActive || accountLinkGuardActive;
 
       if (!hasSession && !guardActive) {
-        if (!isSessionCurrent()) return;
+        if (!isSessionCurrent() || !isOwnRouteCurrent()) return;
         _openSignIn();
         return;
       }
 
       final profileProvider = context.read<ProfileProvider>();
       final walletProvider = context.read<WalletProvider>();
-      if (hasSession) {
+      if (hasSession && !_profileRefreshed) {
         try {
           await profileProvider
               .loadAuthenticatedProfile()
@@ -188,8 +300,34 @@ class _EmailVerificationSuccessScreenState
           AppConfig.debugPrint(
             'EmailVerificationSuccessScreen: profile refresh failed: ${error.runtimeType}',
           );
+        } finally {
+          _profileRefreshed = true;
         }
-        if (!mounted || !isSessionCurrent()) return;
+        if (!mounted || !isSessionCurrent() || !isOwnRouteCurrent()) return;
+      }
+
+      // A session that a mailed link made has no sign-in run behind it: the
+      // wallet kept on this device is settled for its account here.
+      if (hasSession &&
+          !_walletSettled &&
+          AppConfig.web3Enabled &&
+          (widget.sessionEstablished || _verificationResponseAccepted)) {
+        try {
+          await walletProvider
+              .initialize()
+              .then((_) => walletProvider.restoreAccountShellFromBackend(
+                    allowRefresh: false,
+                    loadWalletData: false,
+                  ))
+              .timeout(const Duration(seconds: 8));
+        } catch (error) {
+          AppConfig.debugPrint(
+            'EmailVerificationSuccessScreen: wallet not settled: ${error.runtimeType}',
+          );
+        } finally {
+          _walletSettled = true;
+        }
+        if (!mounted || !isSessionCurrent() || !isOwnRouteCurrent()) return;
       }
 
       // A held action is offered by the one run every sign-in makes, which
@@ -198,14 +336,16 @@ class _EmailVerificationSuccessScreenState
       // for, never for whoever else happens to be signed in.
       final address = (widget.email ?? '').trim().toLowerCase();
       final confirmedHere = widget.sessionEstablished ||
+          _verificationResponseAccepted ||
+          acceptVerificationResponse ||
           (address.isNotEmpty &&
               BackendApiService().getCurrentAuthEmail() == address);
       if (hasSession && confirmedHere && !guardActive && mounted) {
         final accountId = profileProvider.heldProfile?.accountId ??
             BackendApiService().authAccountKey;
         final pendingActions = context.read<PendingActionProvider?>();
-        PendingActionIntent? held;
-        if (pendingActions != null) {
+        PendingActionIntent? held = _heldActionAfterAuthentication;
+        if (pendingActions != null && !_pendingActionResolved) {
           try {
             held = await pendingActions.resumeAfterAuthentication(
               emailConfirmed: true,
@@ -219,8 +359,10 @@ class _EmailVerificationSuccessScreenState
             );
             held = pendingActions.pending ?? await pendingActions.restore();
           }
+          _heldActionAfterAuthentication = held;
+          _pendingActionResolved = true;
         }
-        if (!mounted || !isSessionCurrent()) return;
+        if (!mounted || !isSessionCurrent() || !isOwnRouteCurrent()) return;
         if (held != null &&
             accountId.isNotEmpty &&
             held.isClaimableBy(accountId)) {
@@ -230,6 +372,7 @@ class _EmailVerificationSuccessScreenState
               ProtectedActionRequirements.accountOnly;
           final wallet =
               (profileProvider.heldProfile?.walletAddress ?? '').trim();
+          if (!isOwnRouteCurrent()) return;
           unawaited(navigator.pushAndRemoveUntil(
             MaterialPageRoute<void>(
               builder: (_) => PostAuthLoadingScreen(
@@ -255,7 +398,7 @@ class _EmailVerificationSuccessScreenState
       }
 
       final walletAddress = (profileProvider.heldProfile?.walletAddress ??
-              walletProvider.currentWalletAddress ??
+              BackendApiService().getCurrentAuthWalletAddress() ??
               '')
           .trim();
       // Onboarding-record scope key (the stored id is its fallback), not an
@@ -300,7 +443,9 @@ class _EmailVerificationSuccessScreenState
                         walletAddress: walletAddress,
                       )
                     : false;
-            if (!mounted || !isSessionCurrent()) return;
+            if (!mounted || !isSessionCurrent() || !isOwnRouteCurrent()) {
+              return;
+            }
             final resumeFullIntroduction =
                 OnboardingStateService.isFullIntroductionPendingSync(
               prefs,
@@ -321,17 +466,22 @@ class _EmailVerificationSuccessScreenState
               requirements: scope,
               resumeFullIntroduction: resumeFullIntroduction,
             );
-            if (!mounted || !isSessionCurrent()) return;
+            if (!mounted || !isSessionCurrent() || !isOwnRouteCurrent()) {
+              return;
+            }
             if (!resume.requiresStructuredOnboarding) {
               // The account is verified and nothing else was asked for.
-              if (!isSessionCurrent()) return;
               await OnboardingStateService.clearPendingAuthOnboarding(
                 prefs: prefs,
                 scopeKey: scopeKey,
               );
-              if (!mounted || !isSessionCurrent()) return;
+              if (!mounted || !isSessionCurrent() || !isOwnRouteCurrent()) {
+                return;
+              }
               await OnboardingStateService.clearCapabilityScope(prefs: prefs);
-              if (!mounted || !isSessionCurrent()) return;
+              if (!mounted || !isSessionCurrent() || !isOwnRouteCurrent()) {
+                return;
+              }
               navigator.pushNamedAndRemoveUntil(ShellRoutes.main, (_) => false);
               return;
             }
@@ -339,7 +489,7 @@ class _EmailVerificationSuccessScreenState
             isNewAccountJourney = resume.isNewAccountJourney;
           }
         }
-        if (!mounted || !isSessionCurrent()) return;
+        if (!mounted || !isSessionCurrent() || !isOwnRouteCurrent()) return;
         navigator.pushAndRemoveUntil(
           MaterialPageRoute(
             builder: (_) => OnboardingFlowScreen(
@@ -357,13 +507,20 @@ class _EmailVerificationSuccessScreenState
         return;
       }
 
-      if (!mounted || !isSessionCurrent()) return;
+      if (!mounted || !isSessionCurrent() || !isOwnRouteCurrent()) return;
       navigator.pushNamedAndRemoveUntil(
         ShellRoutes.main,
         (_) => false,
       );
+    } on AuthSessionCommitFailure catch (failure) {
+      if (!mounted ||
+          failure.invalidatedEpoch != BackendApiService().authSessionEpoch) {
+        return;
+      }
+      _sessionIdentity = PostAuthSessionIdentity.capture(BackendApiService());
+      _showSignInUnfinished();
     } catch (error) {
-      if (!mounted || !isSessionCurrent()) return;
+      if (!mounted || !isSessionCurrent() || !isOwnRouteCurrent()) return;
       setState(() {
         _error = AppLocalizations.of(context)!.authVerifyEmailSessionFailed;
       });
@@ -371,12 +528,26 @@ class _EmailVerificationSuccessScreenState
       if (mounted) {
         setState(() {
           _continuing = false;
+          _verificationAcceptanceInProgress = false;
         });
         if (!isSessionCurrent()) _leaveEndedSession();
       } else {
         _continuing = false;
+        _verificationAcceptanceInProgress = false;
       }
     }
+  }
+
+  void _showSignInUnfinished() {
+    _autoContinueTimer?.cancel();
+    AuthEntryShell.replaceWith(
+      context,
+      EmailVerificationSuccessScreen(
+        email: widget.email,
+        signInUnfinished: true,
+      ),
+      settings: const RouteSettings(name: '/verify-email/success'),
+    );
   }
 
   /// The session this page began with has ended. Nothing of it is carried on,
@@ -405,12 +576,18 @@ class _EmailVerificationSuccessScreenState
   void _leave() => unawaited(Navigator.of(context)
       .pushNamedAndRemoveUntil(ShellRoutes.main, (_) => false));
 
+  /// The answer to the link can sign in here, once the person says so.
+  bool get _canContinueAs {
+    final response = widget.verificationResponse;
+    if (response == null || (widget.email ?? '').trim().isEmpty) return false;
+    return AuthVerificationResponseReader.token(response).isNotEmpty;
+  }
+
   /// The confirmed address travels along, never in a URL.
   void _openSignIn() {
     final email = (widget.email ?? '').trim();
-    Navigator.of(context).pushNamedAndRemoveUntil(
-      '/sign-in',
-      (_) => false,
+    AuthEntryShell.returnToSignIn(
+      context,
       arguments: email.isEmpty ? null : <String, Object?>{'email': email},
     );
   }
@@ -422,12 +599,16 @@ class _EmailVerificationSuccessScreenState
 
     // A session saved for this account: an older auth page below is no way
     // back, so both Backs carry on.
-    final signedIn = widget.sessionEstablished && !_signInOnly;
+    final signedIn = _verificationAcceptanceInProgress ||
+        ((widget.sessionEstablished || _verificationResponseAccepted) &&
+            !_needsAccountChoice);
     final shell = AuthEntryShell(
       title: l10n.authTitleDone,
       drawing: AuthDrawing.work2,
-      lead: _signInOnly
-          ? l10n.authVerifyEmailOtherAccountBody
+      lead: _needsAccountChoice
+          ? (_canContinueAs
+              ? l10n.authVerifyEmailChooseAccountBody
+              : l10n.authVerifyEmailOtherAccountBody)
           : widget.autoContinue
               ? (email.isEmpty
                   ? l10n.authVerifyEmailSuccessBodyAutoContinue
@@ -438,36 +619,60 @@ class _EmailVerificationSuccessScreenState
       // Opened from a link there is no page below; Back then carries on.
       onBack: signedIn
           ? () => unawaited(_continue())
-          : () => AuthEntryShell.back(
-              context, _signInOnly ? _leave : () => unawaited(_continue())),
+          : () => AuthEntryShell.back(context,
+              _needsAccountChoice ? _leave : () => unawaited(_continue())),
       form: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.autoContinue) ...[
-            InlineLoading(height: 4, borderRadius: BorderRadius.circular(2)),
+            InlineLoading(height: 4, borderRadius: BorderRadius.zero),
             const SizedBox(height: KubusSpace.s21),
           ],
           if (_error != null) ...[
             KubusProblemLine(_error!),
             const SizedBox(height: KubusSpace.s13),
           ],
-          KubusButton(
-            form: true,
-            onPressed: _continuing
-                ? null
-                : _signInOnly
-                    ? _signInAsConfirmed
-                    : () {
-                        unawaited(_continue());
-                      },
-            isLoading: _continuing,
-            label: _signInOnly
-                ? l10n.commonSignIn
-                : widget.autoContinue
-                    ? l10n.authVerifyEmailContinueNow
-                    : l10n.authVerifyEmailContinue,
-            isFullWidth: true,
-          ),
+          if (_needsAccountChoice && !_canContinueAs)
+            KubusButton(
+              form: true,
+              onPressed: _signInAsConfirmed,
+              label: l10n.commonSignIn,
+              isFullWidth: true,
+            )
+          else if (_needsAccountChoice) ...[
+            KubusButton(
+              form: true,
+              onPressed: _continuing
+                  ? null
+                  : () => unawaited(
+                        _continue(acceptVerificationResponse: true),
+                      ),
+              isLoading: _continuing,
+              label: l10n.authVerifyEmailContinueAs(email),
+              isFullWidth: true,
+            ),
+            const SizedBox(height: KubusSpace.s8),
+            KubusButton(
+              variant: KubusButtonVariant.quiet,
+              onPressed: _continuing ? null : _leave,
+              label: l10n.authVerifyEmailNotMe,
+              form: true,
+              isFullWidth: true,
+            ),
+          ] else
+            KubusButton(
+              form: true,
+              onPressed: _continuing
+                  ? null
+                  : () {
+                      unawaited(_continue());
+                    },
+              isLoading: _continuing,
+              label: widget.autoContinue
+                  ? l10n.authVerifyEmailContinueNow
+                  : l10n.authVerifyEmailContinue,
+              isFullWidth: true,
+            ),
         ],
       ),
     );

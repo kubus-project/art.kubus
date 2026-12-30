@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_icon.dart';
+import '../common/kubus_offset_block.dart';
 import '../common/kubus_pressable.dart';
 import '../map_overlay_blocker.dart';
 import '../search/kubus_search_controller.dart';
@@ -44,7 +45,7 @@ class MapDesktopHeader extends StatelessWidget {
   final Widget? strip;
   @override
   Widget build(BuildContext context) => Positioned(
-      top: 40,
+      top: MapDesktopFrame.edge + MediaQuery.viewPaddingOf(context).top,
       left: frame.left,
       right: 109,
       child: Row(
@@ -71,6 +72,44 @@ class MapDesktopHeader extends StatelessWidget {
                       clipBehavior: Clip.hardEdge,
                       child: MapOverlayBlocker(child: strip!)))
           ]));
+}
+
+/// The places in view did not load: said on the map itself, since the list
+/// that also says it may be closed.
+class MapDesktopReadFailed extends StatelessWidget {
+  const MapDesktopReadFailed({super.key, required this.retry});
+  final VoidCallback retry;
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
+    return MapOverlayBlocker(
+        child: KubusOffsetBlock(
+            child: Semantics(
+                liveRegion: true,
+                child: KubusPressable(
+                    label: '${l.mapNearbyLoadFailed} ${l.commonRetry}',
+                    onPressed: retry,
+                    child: Container(
+                        constraints:
+                            const BoxConstraints(minHeight: 48, maxWidth: 360),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 13, vertical: 8),
+                        child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 13,
+                            children: [
+                              const KubusIcon(KubusGlyph.list),
+                              Flexible(
+                                  child: Wrap(spacing: 13, children: [
+                                Text(l.mapNearbyLoadFailed,
+                                    style: type.control),
+                                Text(l.commonRetry,
+                                    style: type.link.copyWith(
+                                        decoration: TextDecoration.underline))
+                              ]))
+                            ]))))));
+  }
 }
 
 class MapDesktopCredit extends StatelessWidget {

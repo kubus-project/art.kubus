@@ -25,6 +25,7 @@ import '../../widgets/node/node_installation_pairing.dart';
 import '../../widgets/node/node_ui.dart';
 import '../../widgets/node/owned_nodes.dart';
 import '../settings/settings_check.dart';
+import '../../widgets/common/kubus_kind_square.dart';
 import 'add_node_screen.dart';
 import 'my_nodes_screen.dart';
 import 'node_pairing_screen.dart';
@@ -141,7 +142,8 @@ class _KubusNodeScreenState extends State<KubusNodeScreen> {
   }
 
   Future<void> _refresh() async {
-    if (_refreshing) return;
+    // A Node can answer after the page was left.
+    if (!mounted || _refreshing) return;
     setState(() => _refreshing = true);
     try {
       final node = context.read<KubusNodeProvider>();
@@ -378,7 +380,9 @@ class _KubusNodeScreenState extends State<KubusNodeScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Padding(
-                          padding: const EdgeInsets.only(top: 6),
+                          padding: EdgeInsets.only(
+                              top: KubusKindSquare.topBeside(
+                                  context, type.body)),
                           child: ColoredBox(
                             color: colors.ink,
                             child: const SizedBox.square(
@@ -1110,10 +1114,8 @@ class _NodeSettingsPage extends StatelessWidget implements KubusIslandAware {
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
           ),
-          TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: KubusColorRoles.of(dialogContext).destructive,
-            ),
+          FilledButton(
+            style: kubusDestructiveStyle(dialogContext),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: Text(l10n.kubusNodeUnpairAction),
           ),

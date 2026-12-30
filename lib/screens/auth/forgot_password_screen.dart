@@ -92,9 +92,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   void _goToSignIn() {
     final email = _emailController.text.trim();
-    Navigator.of(context).pushNamedAndRemoveUntil(
-      '/sign-in',
-      (_) => false,
+    AuthEntryShell.returnToSignIn(
+      context,
       arguments: email.isEmpty ? null : <String, Object?>{'email': email},
     );
   }

@@ -60,7 +60,7 @@ void showGovernanceDelegateSelection(
     title: l10n.daoDelegationSelectDelegateTitle,
     builder: (sheetContext) => Consumer<DAOProvider>(
       builder: (context, dao, _) {
-        final delegates = dao.delegates.take(10).toList();
+        final delegates = dao.delegates;
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -72,6 +72,7 @@ void showGovernanceDelegateSelection(
             const SizedBox(height: KubusSpace.s21),
             GovernanceRead(
               dao: dao,
+              list: DaoList.delegates,
               isEmpty: delegates.isEmpty,
               empty: GovernanceSentence(l10n.daoTopDelegatesEmptyDescription),
               builder: (_) => Column(
@@ -130,7 +131,7 @@ void confirmGovernanceDelegation(
             onPressed: () => Navigator.of(context).pop(),
             child: Text(l10n.commonCancel),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () {
               Navigator.of(context).pop();
               onConfirm();

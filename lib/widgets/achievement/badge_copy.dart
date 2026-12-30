@@ -4,6 +4,7 @@ import '../../config/config.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/push_notification_service.dart';
 import 'badge_board.dart';
+import '../../utils/kubus_date_format.dart';
 
 /// A badge's name and sentence in the app's language, by its stable id. What the
 /// server stores and sends stays as it is, and a badge the app does not know
@@ -129,11 +130,9 @@ String badgeNumber(AppLocalizations l10n, int value) =>
 /// "3 Nov" in a cell, "5 November 2026" on the opened badge.
 String badgeDate(AppLocalizations l10n, DateTime at, {bool long = false}) {
   final local = at.toLocal();
-  final format = l10n.localeName == 'en'
-      ? DateFormat(long ? 'd MMMM y' : 'd MMM', 'en')
-      : long
-          ? DateFormat.yMMMMd(l10n.localeName)
-          : DateFormat.MMMd(l10n.localeName);
+  final format = long
+      ? KubusDateFormat.dMMMMy(l10n.localeName)
+      : KubusDateFormat.dMMM(l10n.localeName);
   return format.format(local);
 }
 

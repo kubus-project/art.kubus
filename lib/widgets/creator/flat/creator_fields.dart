@@ -8,6 +8,7 @@ import '../../../utils/kubus_family_tokens.dart';
 import '../../common/kubus_family_brand.dart';
 import '../../common/kubus_icon.dart';
 import '../../inline_loading.dart';
+import '../../common/kubus_kind_square.dart';
 
 /// The fields of the family creators: a label over a square 2 px ink box,
 /// square choices, square buttons and underlined picture links.
@@ -644,7 +645,9 @@ class CreatorProblem extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.only(top: 6),
+              padding: EdgeInsets.only(
+                  top: KubusKindSquare.topBeside(
+                      context, KubusFamilyType.of(context).body)),
               child: ColoredBox(
                 color: KubusColorRoles.of(context).destructive,
                 child: const SizedBox.square(dimension: KubusSpace.s13),

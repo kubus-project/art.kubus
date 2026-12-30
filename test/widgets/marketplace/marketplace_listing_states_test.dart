@@ -221,8 +221,10 @@ void main() {
   test('the newest marketplace activity is named Recent in both languages', () {
     expect(lookupAppLocalizations(const Locale('en')).marketplaceTrendingTab,
         'Recent');
-    expect(lookupAppLocalizations(const Locale('sl')).marketplaceTrendingTab,
-        'Zadnje');
+    expect(
+        lookupAppLocalizations(const Locale('sl')).marketplaceTrendingTab,
+        // V3 point 14.
+        'Najnovejše');
   });
 
   testWidgets(

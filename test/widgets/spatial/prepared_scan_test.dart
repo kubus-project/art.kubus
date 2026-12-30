@@ -13,10 +13,13 @@ import 'package:art_kubus/screens/spatial/prepared_scan_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/spatial_device_class.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/spatial/prepared_scan_line.dart';
 import 'package:art_kubus/widgets/spatial/walk/walk_around_mount.dart';
 import 'package:art_kubus/widgets/spatial/walk/walk_viewport.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -1075,6 +1078,48 @@ void main() {
     expect(find.byKey(const Key('walk-close')), findsNothing);
   });
 
+  testWidgets('a trackpad pan in the loaded scan margin moves its page',
+      (tester) async {
+    final api = _Api();
+    await _pump(tester, api, size: const Size(2560, 500));
+    final viewport = find.byType(SingleChildScrollView);
+    expect(tester.getRect(viewport).left, 0);
+    expect(tester.getRect(viewport).width, 2560);
+    final scroll = tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: viewport,
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+    expect(scroll.maxScrollExtent, greaterThan(0));
+    final before = scroll.pixels;
+
+    final trackpad = await tester.createGesture(
+      kind: PointerDeviceKind.trackpad,
+    );
+    await trackpad.panZoomStart(const Offset(4, 250));
+    await tester.pump();
+    await trackpad.panZoomUpdate(
+      const Offset(4, 250),
+      pan: const Offset(0, -20),
+    );
+    await tester.pump();
+    await trackpad.panZoomUpdate(
+      const Offset(4, 250),
+      pan: const Offset(0, -40),
+    );
+    await tester.pump();
+    expect(scroll.pixels, greaterThan(before));
+    await trackpad.panZoomEnd();
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final (size, locale, scale) in const [
     (Size(320, 700), Locale('sl'), 2.0),
     (Size(1440, 900), Locale('en'), 1.0),
@@ -1256,5 +1301,61 @@ void main() {
     });
     expect(scan.files, isEmpty);
     expect(PreparedScanController, isNotNull);
+  });
+
+  testWidgets('the prepared scan scrolls from the full window edges',
+      (tester) async {
+    final api = _Api();
+    await _pump(tester, api, size: const Size(2560, 500));
+
+    final viewport = find.byType(SingleChildScrollView);
+    final rect = tester.getRect(viewport);
+    expect(rect.left, 0);
+    expect(rect.width, 2560);
+    final scroll = tester.state<ScrollableState>(
+        find.descendant(of: viewport, matching: find.byType(Scrollable)).first);
+    expect(scroll.position.maxScrollExtent, greaterThan(0));
+    await tester.dragFrom(const Offset(4, 450), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(scroll.position.pixels, greaterThan(0));
+  });
+
+  for (final width in <double>[1024, 1280, 1440]) {
+    testWidgets(
+        'the prepared scan title starts on the first grid column at $width',
+        (tester) async {
+      final api = _Api();
+      await _pump(
+        tester,
+        api,
+        size: Size(width, 900),
+        home: KubusIslandScope(
+          uprightInset: KubusIslandMetrics.uprightInset(width),
+          openPlaces: () {},
+          child: PreparedScanScreen(artworkId: 'art-1', api: api),
+        ),
+      );
+      final title = tester.getRect(find.byType(KubusSquareTitle));
+      expect(title.left, closeTo(KubusGrid.forWidth(width).titleX, .6));
+      expect(title.left, greaterThanOrEqualTo(104));
+    });
+  }
+
+  testWidgets('the prepared scan clears the upright menu below desktop',
+      (tester) async {
+    const width = 900.0;
+    final api = _Api();
+    await _pump(
+      tester,
+      api,
+      size: const Size(width, 900),
+      home: KubusIslandScope(
+        uprightInset: KubusIslandMetrics.uprightInset(width),
+        openPlaces: () {},
+        child: PreparedScanScreen(artworkId: 'art-1', api: api),
+      ),
+    );
+    final title = tester.getRect(find.byType(KubusSquareTitle));
+    expect(title.left, greaterThan(83));
   });
 }

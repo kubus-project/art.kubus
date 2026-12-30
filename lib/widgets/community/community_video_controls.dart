@@ -13,6 +13,7 @@ import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_problem_line.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../inline_loading.dart';
+import '../navigation/kubus_rail_ground.dart';
 import '../common/kubus_stock_icon.dart';
 
 /// `m:ss`, or `h:mm:ss` from one hour up. Negative values read as zero.
@@ -168,6 +169,7 @@ class CommunityVideoPlayerSurface extends StatefulWidget {
     this.isFullscreen = false,
     this.showVideo = true,
     this.autofocus = false,
+    this.videoAlignment = Alignment.center,
   });
 
   final VideoPlayerController controller;
@@ -182,6 +184,7 @@ class CommunityVideoPlayerSurface extends StatefulWidget {
   /// platform view is never mounted twice.
   final bool showVideo;
   final bool autofocus;
+  final AlignmentGeometry videoAlignment;
 
   @override
   State<CommunityVideoPlayerSurface> createState() =>
@@ -312,12 +315,15 @@ class _CommunityVideoPlayerSurfaceState
                 constraints.biggest,
                 _aspect,
               );
-              return Center(
+              return Align(
+                alignment: widget.videoAlignment,
                 child: SizedBox(
                   key: const ValueKey<String>('community-video-frame'),
                   width: frame.width,
                   height: frame.height,
-                  child: _buildFrame(context, roles, controller, fade),
+                  child: KubusRailPicture(
+                    child: _buildFrame(context, roles, controller, fade),
+                  ),
                 ),
               );
             },

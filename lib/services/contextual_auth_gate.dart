@@ -90,6 +90,10 @@ class ContextualAuthGate {
     ProtectedActionRequirements requirements =
         ProtectedActionRequirements.accountOnly,
     VoidCallback? onAuthJourneyStarted,
+    bool returnToOrigin = false,
+
+    /// What the account is for here, in place of the general reason.
+    String? body,
   }) async {
     if (!Web3EntryGate.canResumeAuth(
       returnRoute,
@@ -97,8 +101,11 @@ class ContextualAuthGate {
     )) {
       return false;
     }
-    final missingStep = _missingCapabilityStep(context, requirements);
-    if (missingStep == null) return true;
+    var missingStep = _missingCapabilityStep(context, requirements);
+    final wallet = missingStep == null && requirements.requiresWallet
+        ? _walletOf(context)
+        : null;
+    if (missingStep == null && wallet == null) return true;
 
     final navigator = Navigator.maybeOf(context);
     if (navigator != null && _presentingOn[navigator] == true) return false;
@@ -111,6 +118,20 @@ class ContextualAuthGate {
     }
 
     try {
+      if (missingStep == null) {
+        // A wallet on this device is not yet the account's: the link step may
+        // still be owed. An answer that cannot be had stops nobody here, the
+        // signature itself asks again.
+        final account = BackendApiService().authAccountKey;
+        final owned = await wallet!.readAccountWallet() != '';
+        if (!context.mounted ||
+            BackendApiService().hasPendingAccountSwitch ||
+            BackendApiService().authAccountKey != account) {
+          return false;
+        }
+        if (owned) return true;
+        missingStep = 'walletConnect';
+      }
       return await _ensureAuthenticated(
         context,
         missingStep: missingStep,
@@ -127,10 +148,12 @@ class ContextualAuthGate {
         replyToCommentId: replyToCommentId,
         replyToAuthorName: replyToAuthorName,
         sourceScreen: sourceScreen,
+        returnToOrigin: returnToOrigin,
         returnArguments: returnArguments,
         requirements: requirements,
         onAuthJourneyStarted: onAuthJourneyStarted,
         endPresentation: endPresentation,
+        body: body,
       );
     } finally {
       endPresentation();
@@ -153,10 +176,12 @@ class ContextualAuthGate {
     required String? replyToCommentId,
     required String? replyToAuthorName,
     required String? sourceScreen,
+    required bool returnToOrigin,
     required Map<String, String> returnArguments,
     required ProtectedActionRequirements requirements,
     required VoidCallback? onAuthJourneyStarted,
     required VoidCallback endPresentation,
+    required String? body,
   }) async {
     StartupTrace.publicEntry('auth_gate_triggered',
         route: returnRoute, caller: sourceScreen ?? 'ContextualAuthGate');
@@ -257,7 +282,7 @@ class ContextualAuthGate {
       body: actionType == PendingActionType.addMarker &&
               requirements.requiresWallet
           ? AppLocalizations.of(context)!.mapAddPlaceGateWalletNote
-          : null,
+          : body,
     );
     if (!context.mounted) return false;
 
@@ -307,6 +332,7 @@ class ContextualAuthGate {
           'redirectRoute': safeReturnRoute,
           'requiresWalletSetup': requirements.requiresWallet,
           'requirements': requirements.storageValue,
+          if (returnToOrigin) 'returnToOrigin': true,
           if (returnArguments.isNotEmpty)
             'redirectArguments': Map<String, String>.from(returnArguments),
         },
@@ -431,6 +457,14 @@ class ContextualAuthGate {
       // Provider-less tests and route shells still need account acquisition.
     }
     return null;
+  }
+
+  WalletProvider? _walletOf(BuildContext context) {
+    try {
+      return context.read<WalletProvider>();
+    } catch (_) {
+      return null;
+    }
   }
 
   PendingActionIntent? _buildIntent({

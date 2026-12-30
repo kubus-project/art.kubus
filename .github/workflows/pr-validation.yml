@@ -119,10 +119,18 @@ jobs:
           node scripts/prepare_store_pubspec.mjs --check
           node scripts/assert_store_lock.mjs pubspec.store.lock
           node scripts/prepare_store_native.mjs --check
-          node --test scripts/prepare_store_native.test.mjs scripts/assert_store_build_define.test.mjs scripts/scan_store_artifact.test.mjs scripts/store_profile_scripts.test.mjs
+          node --test scripts/prepare_store_native.test.mjs scripts/assert_store_build_define.test.mjs scripts/scan_store_artifact.test.mjs scripts/store_profile_scripts.test.mjs scripts/ci/android_16kb_alignment.test.mjs
       - name: Validate deployment contracts locally
         if: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.deployment == 'true' }}
         run: npm run verify:ci
+      # The web host has no stat, cmp, flock or nohup of its own; a release brings this pinned BusyBox for them.
+      - name: Validate deployment contracts with the BusyBox a release ships
+        if: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.deployment == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/deploy/package_web_tools.sh
+          KUBUS_TEST_BUSYBOX="$PWD/web-tools/busybox" npm run verify:deploy
       - name: Validate PHP gateway syntax
         if: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.web == 'true' }}
         shell: bash
@@ -501,17 +509,26 @@ jobs:
           flutter test --platform chrome --reporter expanded --concurrency=1 test/map/map_screen_web_smoke_test.dart
       - name: Sign-in and wallet connection in Chrome
         shell: bash
-        # The web Google button and the browser wallet list exist only in a browser build, so the VM suite
-        # skips both files. Each is run here by name and must report a pass of its own.
+        # The web Google button, the browser wallet list and the stored sign-out exist only in a browser build, so the VM suite
+        # skips these files. Each is run here by name and must report a pass of its own.
         timeout-minutes: 10
         run: |
           set -euo pipefail
           export CHROME_EXECUTABLE="$(node -e "process.stdout.write(require('./scripts/qa/node_modules/playwright').chromium.executablePath())")"
           test -x "$CHROME_EXECUTABLE"
-          for file in test/web/sign_in_web_google_auth_browser_test.dart test/web/connectwallet_browser_wallet_ui_test.dart; do
+          for file in test/web/sign_in_web_google_auth_browser_test.dart test/web/connectwallet_browser_wallet_ui_test.dart test/web/browser_session_logout_intent_store_browser_test.dart; do
             flutter test --platform chrome --reporter expanded --concurrency=1 "$file" 2>&1 | tee browser-account.log
             grep -q "All tests passed" browser-account.log
           done
+      - name: Canonical public entry resize in Chrome
+        shell: bash
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          export CHROME_EXECUTABLE="$(node -e "process.stdout.write(require('./scripts/qa/node_modules/playwright').chromium.executablePath())")"
+          test -x "$CHROME_EXECUTABLE"
+          flutter test --platform chrome --reporter expanded --concurrency=1 test/screens/desktop/canonical_public_entry_resize_test.dart 2>&1 | tee public-entry-resize.log
+          grep -q "All tests passed" public-entry-resize.log
       - name: Spatial viewer page smoke in Chromium
         shell: bash
         # The bundled Spark viewer under the .htaccess CSP: boot, route order, upright transform, orbit,

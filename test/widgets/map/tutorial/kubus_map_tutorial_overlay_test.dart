@@ -1,3 +1,4 @@
+import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/map/tutorial/kubus_map_tutorial_overlay.dart';
 import 'package:art_kubus/widgets/tutorial/interactive_tutorial_overlay.dart';
 import 'package:art_kubus/widgets/common/kubus_square_button.dart';
@@ -5,6 +6,51 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+    testWidgets(
+        'the mounted guide states marker meaning in ${locale.languageCode}',
+        (tester) async {
+      final l10n = lookupAppLocalizations(locale);
+      final targetKey = GlobalKey();
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: locale,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Stack(
+              children: [
+                Center(child: SizedBox(key: targetKey, width: 48, height: 48)),
+                KubusMapTutorialOverlay(
+                  visible: true,
+                  steps: <TutorialStepDefinition>[
+                    TutorialStepDefinition(
+                      targetKey: targetKey,
+                      title: l10n.mapTutorialStepMarkersTitle,
+                      body: l10n.mapTutorialStepMarkersBody,
+                    ),
+                  ],
+                  currentIndex: 0,
+                  onNext: () {},
+                  onBack: () {},
+                  onSkip: () {},
+                  skipLabel: l10n.commonSkip,
+                  backLabel: l10n.commonBack,
+                  nextLabel: l10n.commonNext,
+                  doneLabel: l10n.commonDone,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.mapTutorialStepMarkersBody), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('KubusMapTutorialOverlay routes next/skip callbacks',
       (tester) async {
     final targetKey = GlobalKey();

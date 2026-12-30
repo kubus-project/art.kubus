@@ -154,10 +154,8 @@ void main() {
     var failed = true;
     final provider = _provider(
       fetch: () async {
-        if (failed) {
-          failed = false;
-          throw const AccountSecurityHttpException(503);
-        }
+        // Opening the page reads once more; that one fails too.
+        if (failed) throw const AccountSecurityHttpException(503);
         return _answer('standard');
       },
     );
@@ -171,6 +169,7 @@ void main() {
     final l = AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
 
     expect(find.text(l.commonDidNotLoad), findsOneWidget);
+    failed = false;
     await tester.tap(find.text(l.commonRetry));
     await tester.pumpAndSettle();
     expect(find.text(l.securityHubSignOutEverywhereAction), findsOneWidget);
@@ -181,11 +180,10 @@ void main() {
   testWidgets('a retry keeps the row present and inactive until it answers',
       (tester) async {
     final retryAnswer = Completer<Map<String, dynamic>>();
-    var reads = 0;
+    var failing = true;
     final provider = _provider(
       fetch: () {
-        reads++;
-        if (reads == 1) {
+        if (failing) {
           return Future<Map<String, dynamic>>.error(
             const AccountSecurityHttpException(503),
           );
@@ -203,6 +201,7 @@ void main() {
     final l = AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
 
     expect(find.text(l.commonDidNotLoad), findsOneWidget);
+    failing = false;
     await tester.tap(find.text(l.commonRetry));
     await tester.pump();
 
@@ -371,10 +370,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text(l.securityHubSignOutEverywhereAction).last);
       await tester.pump();
-      await tester.pump(Duration(seconds: leaves ? 12 : 1));
 
+      // The line stands for a few seconds, whenever the sign-out is done.
       var told = false;
-      for (var i = 0; i < 20; i++) {
+      for (var i = 0; i < (leaves ? 140 : 30); i++) {
         told = told ||
             find
                 .text(l.securityHubSignedOutHereUnconfirmed)

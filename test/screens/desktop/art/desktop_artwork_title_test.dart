@@ -14,6 +14,7 @@ import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/widgets/artwork_private_preview_image.dart';
 import 'package:art_kubus/widgets/artwork_gallery_view.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
+import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -283,9 +284,18 @@ void main() {
               w.galleryUrl == null &&
               w.galleryIndex == index);
           for (final field in fields) {
+            // The site is named; its link says the whole address.
+            final address = field.startsWith('https://');
             expect(
                 find.descendant(
-                    of: section, matching: find.textContaining(field)),
+                    of: section,
+                    matching: address
+                        ? find.byWidgetPredicate((widget) =>
+                            widget is Text &&
+                            (widget.data ?? '')
+                                .endsWith(Uri.parse(field).host) &&
+                            widget.semanticsLabel!.contains(field))
+                        : find.textContaining(field)),
                 findsOneWidget);
           }
         } // Let the spatial history card's session lookup time out under the test binding.
@@ -476,7 +486,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
-    expect(find.byKey(const Key('work-retry')), findsOneWidget);
+    expect(find.byType(UnavailableEntityScaffold), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
     expect(find.byType(ArtworkGalleryView), findsNothing);
     expect(find.byType(ArtworkPrivatePreviewImage), findsNothing);
   });

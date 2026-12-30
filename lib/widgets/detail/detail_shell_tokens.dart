@@ -79,9 +79,9 @@ class DetailTypography {
 class DetailRadius {
   const DetailRadius._();
 
-  static const double xs = KubusRadius.xs + KubusSpacing.xxs;
+  static const double xs = KubusRadius.xs;
   static const double sm = KubusRadius.sm;
   static const double md = KubusRadius.md;
   static const double lg = KubusRadius.lg;
-  static const double xl = KubusRadius.lg + KubusSpacing.xs;
+  static const double xl = KubusRadius.xl;
 }

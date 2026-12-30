@@ -1,4 +1,5 @@
 import 'package:art_kubus/services/security/pin_management.dart';
+import 'package:art_kubus/services/security/pin_auth_service.dart';
 import 'package:art_kubus/services/settings_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -9,6 +10,7 @@ class _Storage implements PinStoragePort {
   bool deleteSilentlyKeepsPin = false;
   bool writeSilentlyDropsPin = false;
   bool failRead = false;
+  bool failCounterDeleteOnce = false;
   bool deleteThenThrow = false;
   bool writeThenThrow = false;
   int writes = 0;
@@ -35,10 +37,58 @@ class _Storage implements PinStoragePort {
 
   @override
   Future<void> clearPin() async {
+    if (failCounterDeleteOnce) {
+      failCounterDeleteOnce = false;
+      throw StateError('lockout counter delete failed');
+    }
     if (failDelete) throw StateError('secure storage delete failed');
     if (!deleteSilentlyKeepsPin) pin = null;
     if (deleteThenThrow) throw StateError('lockout key delete failed');
   }
+}
+
+class _RefusingCounterPinStore implements PinKeyValueStore {
+  _RefusingCounterPinStore({required this.counterRefusals});
+
+  final Map<String, String> values = <String, String>{};
+  int counterRefusals;
+  int refusedCounterDeletes = 0;
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    if (key == PinAuthService.lockoutUntilMsKey && counterRefusals > 0) {
+      counterRefusals -= 1;
+      refusedCounterDeletes += 1;
+      throw StateError('lockout counter delete failed');
+    }
+    values.remove(key);
+  }
+}
+
+class _PinAuthStorageAdapter implements PinStoragePort {
+  _PinAuthStorageAdapter(this.service);
+
+  final PinAuthService service;
+
+  @override
+  Future<bool> hasPin() => service.hasPin();
+
+  @override
+  Future<void> setPin(String pin) => service.setPin(pin);
+
+  @override
+  Future<void> clearPin() => service.clearPin();
+
+  @override
+  Future<bool> matchesPin(String pin) => service.matchesStoredPin(pin);
 }
 
 class _Gate implements PinGatePort {
@@ -109,6 +159,15 @@ class _Settings extends PinSettingsStore {
 }
 
 void main() {
+  setUp(() {
+    PinManagement.resetQueueForTesting();
+    return PinAuthService.resetQueueForTesting();
+  });
+  tearDown(() {
+    PinManagement.resetQueueForTesting();
+    return PinAuthService.resetQueueForTesting();
+  });
+
   group('PinPolicy', () {
     test('accepts 4 to 12 confirmed digits', () {
       expect(PinPolicy.validate('1234', '1234'), isNull);
@@ -363,14 +422,23 @@ void main() {
   });
 
   group('partial and persisted-state failures', () {
-    test('a leftover lockout key failing after the hash is gone is a success',
-        () async {
-      final r = _rig(existingPin: '1111', requirePin: true)
-        ..storage.deleteThenThrow = true;
-      final result = await r.management.removePin();
-      expect(result.isSuccess, isTrue);
+    test('a counter refusal keeps the PIN and biometrics retryable', () async {
+      final r = _rig(existingPin: '1111', requirePin: true, biometric: true)
+        ..storage.failCounterDeleteOnce = true;
+
+      final refused = await r.management.removePin();
+      expect(refused.outcome, PinManagementOutcome.storageFailed);
+      expect(r.storage.pin, '1111');
+      expect(r.settings.state.requirePin, isTrue);
+      expect(r.settings.state.biometricAuth, isTrue);
+      expect(r.settings.saves, 0);
+
+      final retry = await r.management.removePin();
+      expect(retry.isSuccess, isTrue);
       expect(r.storage.pin, isNull);
       expect(r.settings.state.requirePin, isFalse);
+      expect(r.settings.state.biometricAuth, isFalse);
+      expect(r.settings.saves, 1);
     });
 
     test('removing with no PIN repairs a stale requirement without asking',
@@ -404,6 +472,34 @@ void main() {
       expect(retry.isSuccess, isTrue);
       expect(r.storage.pin, '4821');
       expect(r.settings.state.requirePin, isTrue);
+    });
+
+    test('two refused first counter deletes leave a retryable first PIN',
+        () async {
+      final pinStore = _RefusingCounterPinStore(counterRefusals: 2);
+      final auth = PinAuthService(
+        store: pinStore,
+        policy: const PinLockoutPolicy(maxAttempts: 3, iterations: 10000),
+      );
+      final gate = _Gate();
+      final settings = _Settings(SettingsState.defaults());
+      final management = PinManagement.withPorts(
+        storage: _PinAuthStorageAdapter(auth),
+        gate: gate,
+        settings: settings,
+      );
+
+      final refused = await management.setOrReplacePin('4821', '4821');
+      expect(refused.outcome, PinManagementOutcome.storageFailed);
+      expect(pinStore.refusedCounterDeletes, 2);
+      expect(await auth.hasPin(), isFalse);
+      expect((await settings.load()).requirePin, isFalse);
+
+      final retry = await management.setOrReplacePin('4821', '4821');
+      expect(retry.isSuccess, isTrue);
+      expect(await auth.matchesStoredPin('4821'), isTrue);
+      expect((await settings.load()).requirePin, isTrue);
+      expect(gate.reloads, 1);
     });
 
     test('a failed replacement keeps the existing PIN', () async {

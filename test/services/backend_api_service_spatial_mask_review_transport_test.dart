@@ -305,7 +305,8 @@ void main() {
         commit = api.setAuthToken(_jwt('someone-else'));
         await store.entered.future;
         expect(api.pendingAuthAccountKey, 'someone-else');
-        expect(api.getAuthToken(), _jwt('owner'));
+        expect(api.getAuthToken(), isNull,
+            reason: "another account's sign-in ends the owner's session first");
         return _jpeg();
       }));
       await expectLater(

@@ -90,7 +90,7 @@ class NodeIdentifierRow extends StatelessWidget {
     return Row(
       children: [
         Expanded(child: KubusFamilyBrandText(label, style: type.small)),
-        Flexible(
+        Expanded(
           child: Text(
             NodeStatePresentation.shortId(value),
             textAlign: TextAlign.end,
@@ -206,7 +206,7 @@ class NodeStageProgress extends StatelessWidget {
                         : i <= safeIndex
                             ? scheme.primary
                             : scheme.outlineVariant,
-                    borderRadius: BorderRadius.circular(2),
+                    borderRadius: BorderRadius.zero,
                   ),
                 ),
               ),
@@ -466,6 +466,9 @@ class NodeScannerChrome extends StatelessWidget {
                       child: IconButton(
                         tooltip:
                             MaterialLocalizations.of(context).backButtonTooltip,
+                        // The arrow, not its target, starts on the margin.
+                        padding: EdgeInsets.zero,
+                        alignment: AlignmentDirectional.centerStart,
                         onPressed: onBack,
                         icon: KubusIcon(KubusGlyph.back, color: colors.ink),
                       ),

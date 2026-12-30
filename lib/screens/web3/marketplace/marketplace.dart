@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../../../features/web3/web3_capabilities.dart';
 import '../../../models/collectible.dart';
+import '../../../providers/artwork_provider.dart';
 import '../../../providers/collectibles_provider.dart';
 import '../../../providers/navigation_provider.dart';
 import '../../../providers/profile_provider.dart';
@@ -93,6 +94,10 @@ class _MarketplaceState extends State<Marketplace>
 
   void _retry() {
     unawaited(context.read<CollectiblesProvider>().initialize());
+    final works = context.read<ArtworkProvider?>();
+    if (works?.artworksReadFailed ?? false) {
+      unawaited(works!.loadArtworks(refresh: true));
+    }
     unawaited(readEditionsAgain());
   }
 
@@ -146,8 +151,9 @@ class _MarketplaceState extends State<Marketplace>
     final collectibles = context.watch<CollectiblesProvider>();
     final capabilities = _capabilities();
     final network = wallet.currentSolanaNetwork.trim().toLowerCase();
-    final isTestNetwork = capabilities.hasWalletIdentity &&
-        (network.contains('devnet') || network.contains('testnet'));
+    // Said to everyone, with a wallet or without (R80.2).
+    final isTestNetwork =
+        network.contains('devnet') || network.contains('testnet');
     final browsing = _section != _mine;
     // Nothing to search, to filter or to sort.
     final canFilter = browsing && _browsed(collectibles).isNotEmpty;
@@ -295,7 +301,9 @@ class _MarketplaceState extends State<Marketplace>
   List<Widget> _browseSlivers(CollectiblesProvider collectibles) {
     final all = _browsed(collectibles);
     final entries = _filter.apply(all, isMine: _isMine);
-    final failed = collectibles.error != null;
+    // The editions are read with the public list of works.
+    final failed = collectibles.error != null ||
+        (context.watch<ArtworkProvider?>()?.artworksReadFailed ?? false);
 
     final Widget body;
     if (collectibles.isLoading && all.isEmpty) {

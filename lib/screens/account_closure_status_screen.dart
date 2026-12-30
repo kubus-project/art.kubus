@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../l10n/app_localizations.dart';
 import '../models/account_closure.dart';
 import '../services/backend_api_service.dart';
+import '../services/device_identity_service.dart';
 import '../utils/kubus_family_tokens.dart';
 import '../widgets/common/kubus_flat_link.dart';
 import '../widgets/forms/kubus_form.dart';
@@ -18,7 +20,9 @@ import '../widgets/support/support_parts.dart';
 /// Public navigation, authenticated by the narrow receipt rather than a login.
 class AccountClosureStatusScreen extends StatefulWidget
     implements KubusIslandAware {
-  const AccountClosureStatusScreen({super.key});
+  const AccountClosureStatusScreen({super.key, this.operation});
+
+  final AccountClosureStatusRoute? operation;
 
   @override
   State<AccountClosureStatusScreen> createState() =>
@@ -34,27 +38,45 @@ class _AccountClosureStatusScreenState
   bool _busy = true;
   bool _failed = false;
 
+  /// The server knows no closure for the receipt that was checked.
+  bool _notStarted = false;
+  bool _deviceIdentityForgetStarted = false;
+
   /// The pasted receipt was not taken: said above the button that took it.
   bool _importFailed = false;
 
   @override
   void initState() {
     super.initState();
+    _receipt = widget.operation?.receipt;
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool allowNotStarted = false}) async {
     try {
-      final receipt = await _api.loadAccountClosureReceipt();
+      final receipt = _receipt ?? await _api.loadAccountClosureReceipt();
       if (!mounted) return;
       _receipt = receipt;
       if (receipt != null) {
-        _status = await _api.getAccountClosureStatus(receipt);
+        _status = await _api.getAccountClosureStatus(
+          receipt,
+          allowNotStarted: allowNotStarted,
+          replacedReceipt: widget.operation?.replacedReceipt,
+        );
+        _receipt = receipt.copyWith(accepted: true);
+        _forgetClosedDeviceIdentity();
       }
       if (!mounted) return;
       setState(() {
         _busy = false;
         _failed = false;
+      });
+    } on AccountClosureNotStartedException {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _notStarted = true;
+        _status = null;
       });
     } catch (_) {
       if (mounted) {
@@ -71,17 +93,19 @@ class _AccountClosureStatusScreenState
     setState(() {
       _busy = true;
       _failed = false;
+      _notStarted = false;
       _importFailed = false;
     });
     try {
       final receipt = AccountClosureReceipt.fromJson(
           Map<String, dynamic>.from(jsonDecode(_input.text.trim()) as Map));
       final status = await _api.getAccountClosureStatus(receipt);
-      await _api.saveAccountClosureReceipt(receipt);
+      final acceptedReceipt = receipt.copyWith(accepted: true);
+      await _api.saveAccountClosureReceipt(acceptedReceipt);
       if (!mounted) return;
       _input.clear();
       setState(() {
-        _receipt = receipt;
+        _receipt = acceptedReceipt;
         _status = status;
         _busy = false;
       });
@@ -94,6 +118,30 @@ class _AccountClosureStatusScreenState
         });
       }
     }
+  }
+
+  void _forgetClosedDeviceIdentity() {
+    final operation = widget.operation;
+    final expectedId = operation?.deviceIdentityId;
+    if (operation == null ||
+        _receipt?.sameStatusCapability(operation.receipt) != true ||
+        _deviceIdentityForgetStarted ||
+        expectedId == null) {
+      return;
+    }
+    _deviceIdentityForgetStarted = true;
+    unawaited(() async {
+      if (_api.authSessionEpoch != operation.sessionEpoch ||
+          (_api.getAuthToken() ?? '').trim().isNotEmpty) {
+        return;
+      }
+      await DeviceIdentityService.instance.forgetIfCurrent(
+        expectedId,
+        isCurrent: () =>
+            _api.authSessionEpoch == operation.sessionEpoch &&
+            (_api.getAuthToken() ?? '').trim().isEmpty,
+      );
+    }());
   }
 
   @override
@@ -119,9 +167,47 @@ class _AccountClosureStatusScreenState
       setState(() {
         _busy = true;
         _failed = false;
+        _notStarted = false;
         _importFailed = false;
       });
-      _load();
+      final receipt = _receipt;
+      if (receipt == null) {
+        _load(allowNotStarted: true);
+        return;
+      }
+      unawaited(() async {
+        try {
+          final status = await _api.getAccountClosureStatus(
+            receipt,
+            allowNotStarted: true,
+            replacedReceipt: widget.operation?.replacedReceipt,
+          );
+          if (!mounted) return;
+          _receipt = receipt.copyWith(accepted: true);
+          _forgetClosedDeviceIdentity();
+          setState(() {
+            _status = status;
+            _busy = false;
+            _failed = false;
+            _notStarted = false;
+          });
+        } on AccountClosureNotStartedException {
+          if (!mounted) return;
+          setState(() {
+            _busy = false;
+            _failed = false;
+            _notStarted = true;
+            _status = null;
+          });
+        } catch (_) {
+          if (!mounted) return;
+          setState(() {
+            _busy = false;
+            _failed = true;
+            _status = null;
+          });
+        }
+      }());
     }
 
     Widget link(String label, VoidCallback? onPressed) => Align(
@@ -162,6 +248,8 @@ class _AccountClosureStatusScreenState
                   const SizedBox(height: KubusSpace.s21),
                   if (_failed)
                     SupportError(l10n.accountClosureStatusUnavailable),
+                  if (_notStarted)
+                    SupportError(l10n.accountClosureRequestNotReceivedNotice),
                   if (receipt != null) ...[
                     SupportInkButton(
                       label: l10n.accountClosureRefresh,
@@ -177,9 +265,9 @@ class _AccountClosureStatusScreenState
                                   ClipboardData(text: receipt.encode()));
                             },
                     ),
+                    Text(l10n.accountClosureReceiptPrivacy, style: type.small),
+                    const SizedBox(height: KubusSpace.s34),
                   ],
-                  Text(l10n.accountClosureReceiptPrivacy, style: type.small),
-                  const SizedBox(height: KubusSpace.s34),
                   ExcludeSemantics(
                     child: Text(l10n.accountClosurePasteReceipt,
                         style: type.smallStrong),

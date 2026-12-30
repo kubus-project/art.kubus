@@ -23,6 +23,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/qa_font_loader.dart';
 import '../support/verification_fixtures.dart';
+import '../support/island_harness.dart' show islandReads;
 
 /// Set to a folder to write each page as a picture while the test runs.
 final _out = Platform.environment['KUBUS_FRAMES'];
@@ -67,6 +68,7 @@ void main() {
         key: ValueKey('$name$suffix'),
         providers: [
           ChangeNotifierProvider<ThemeProvider>.value(value: theme),
+          ...islandReads(person: true),
           if (verification != null)
             ChangeNotifierProvider<AccountVerificationProvider>.value(
                 value: verification),

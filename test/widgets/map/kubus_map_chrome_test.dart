@@ -501,6 +501,47 @@ void main() {
         greaterThanOrEqualTo(KubusMapMetrics.mobileControlSize),
       );
     });
+
+    testWidgets('"Create a free account" asks for the form that makes one',
+        (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final provider = ActivationPromptProvider();
+      addTearDown(provider.dispose);
+      await tester.runAsync(() async {
+        for (var i = 0; i < ActivationPromptProvider.viewsBeforePrompt; i++) {
+          await provider.recordEntityView();
+        }
+      });
+      RouteSettings? opened;
+      await tester.pumpWidget(
+        ChangeNotifierProvider<ActivationPromptProvider>.value(
+          value: provider,
+          child: MaterialApp(
+            theme: ThemeData(
+              extensions: <ThemeExtension<dynamic>>[KubusColorRoles.light],
+            ),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            onGenerateRoute: (settings) {
+              opened = settings;
+              return MaterialPageRoute<void>(
+                  builder: (_) => const Scaffold(body: Text('Account')));
+            },
+            home: const Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: KubusActivationPromptCard(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.byType(KubusButton));
+      await tester.pumpAndSettle();
+      expect(opened?.name, '/onboarding');
+      expect((opened!.arguments! as Map)['makesAccount'], isTrue);
+    });
   });
 
   group('map chrome: search field semantics', () {

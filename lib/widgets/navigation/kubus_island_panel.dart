@@ -11,6 +11,7 @@ import '../common/kubus_icon.dart';
 import '../common/kubus_offset_block.dart';
 import '../common/kubus_pressable.dart';
 import '../map_overlay_blocker.dart';
+import 'kubus_family_header.dart';
 import 'kubus_island.dart';
 import 'kubus_island_entries.dart';
 import 'kubus_place.dart';
@@ -128,8 +129,12 @@ class _IslandPanelPage extends StatelessWidget {
           bottom: bottom,
           left: upright ? KubusIslandMetrics.uprightRailLeft(size.width) : 0,
           right: upright ? null : 0,
-          child: Align(
-            alignment: upright ? Alignment.center : Alignment.bottomCenter,
+          width: upright ? _uprightWidth : null,
+          child: CustomSingleChildLayout(
+            delegate: _PanelPlace(
+              upright: upright,
+              squareTop: KubusFamilySquare.top - (compact ? 0 : KubusSpace.s21),
+            ),
             child: SizedBox(
               width: upright
                   ? _uprightWidth
@@ -148,6 +153,34 @@ class _IslandPanelPage extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Where the open list stands: at the bottom on a phone, in the middle of a
+/// wide window. There it never begins on the family's square, of which a strip
+/// would look out above it: it begins at the square's own top then.
+class _PanelPlace extends SingleChildLayoutDelegate {
+  const _PanelPlace({required this.upright, required this.squareTop});
+
+  final bool upright;
+  final double squareTop;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen();
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final free = size.height - childSize.height;
+    if (!upright) return Offset((size.width - childSize.width) / 2, free);
+    final middle = free / 2;
+    final covers = middle > squareTop &&
+        middle < squareTop + KubusFamilySquare.size.height + KubusSpace.s21;
+    return Offset(0, covers ? squareTop : middle);
+  }
+
+  @override
+  bool shouldRelayout(_PanelPlace oldDelegate) =>
+      oldDelegate.upright != upright || oldDelegate.squareTop != squareTop;
 }
 
 /// The open island itself.

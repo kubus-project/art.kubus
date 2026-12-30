@@ -251,8 +251,8 @@ class StatsInteractiveBarChart extends StatelessWidget {
                               color: barColor,
                               width: rodWidth,
                               borderRadius: const BorderRadius.only(
-                                topLeft: Radius.circular(4),
-                                topRight: Radius.circular(4),
+                                topLeft: Radius.zero,
+                                topRight: Radius.zero,
                               ),
                               rodStackItems: domain.isClippedValue(values[i])
                                   ? _clipBreak(domain, scheme.surface)

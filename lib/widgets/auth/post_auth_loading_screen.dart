@@ -35,6 +35,7 @@ class PostAuthLoadingScreen extends StatefulWidget {
     this.requiresWalletSetup = false,
     this.registrationOpenedFromSignIn = false,
     this.requirements = ProtectedActionRequirements.accountOnly,
+    this.returnToOrigin = false,
     this.presentation = PostAuthLoadingPresentation.fullScreen,
     this.onBeforeSavedItemsSync,
     this.onAuthSuccess,
@@ -54,6 +55,7 @@ class PostAuthLoadingScreen extends StatefulWidget {
   final bool requiresWalletBackup;
   final bool requiresWalletSetup;
   final bool registrationOpenedFromSignIn;
+  final bool returnToOrigin;
 
   /// What the originating action needs. Defaults to an account alone, so
   /// authenticating never leads on into role, profile or wallet setup unless
@@ -171,6 +173,11 @@ class _PostAuthLoadingScreenState extends State<PostAuthLoadingScreen> {
         ),
         (_) => false,
       );
+      return;
+    }
+
+    if (widget.returnToOrigin && navigator.canPop()) {
+      navigator.pop();
       return;
     }
 

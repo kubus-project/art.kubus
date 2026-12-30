@@ -1488,6 +1488,7 @@ class ArtworkProvider extends ChangeNotifier {
       }
     } catch (e) {
       _setError('Failed to toggle comment like: $e');
+      rethrow;
     }
   }
 
@@ -1659,6 +1660,24 @@ class ArtworkProvider extends ChangeNotifier {
     }
   }
 
+  /// One person's works to the last page: a full page may hide more behind it.
+  /// A page that brings nothing new ends the reading, and so does the bound.
+  Future<List<Artwork>> _everyArtworkPage(
+    int limit,
+    Future<List<Artwork>> Function(int page) read,
+  ) async {
+    final byId = <String, Artwork>{};
+    for (var page = 1; page <= 20; page++) {
+      final items = await read(page);
+      final before = byId.length;
+      for (final item in items) {
+        byId.putIfAbsent(item.id, () => item);
+      }
+      if (items.length < limit || byId.length == before) break;
+    }
+    return byId.values.toList(growable: false);
+  }
+
   Future<void> loadArtworksForWallet(
     String walletAddress, {
     bool force = false,
@@ -1678,10 +1697,14 @@ class ArtworkProvider extends ChangeNotifier {
     final loadingGeneration = _beginLoading(operationKey);
     final epoch = _accountEpoch;
     try {
-      final walletArtworks = await _backendApi.getArtworks(
-        walletAddress: walletAddress,
-        includePrivateForWallet: includePrivateForWallet,
-        limit: 100,
+      final walletArtworks = await _everyArtworkPage(
+        100,
+        (page) => _backendApi.getArtworks(
+          walletAddress: walletAddress,
+          includePrivateForWallet: includePrivateForWallet,
+          page: page,
+          limit: 100,
+        ),
       );
       if (epoch != _accountEpoch) return;
       bool updated = false;
@@ -1754,10 +1777,14 @@ class ArtworkProvider extends ChangeNotifier {
       Object? authorshipFailure;
       await Future.wait<void>([
         if (accountId != null && accountId.isNotEmpty)
-          _backendApi.getArtworks(mine: true, limit: 100).then<void>(
-                (items) => accountArtworks = items,
-                onError: (Object error, StackTrace _) => accountFailure = error,
-              ),
+          _everyArtworkPage(
+            100,
+            (page) =>
+                _backendApi.getArtworks(mine: true, page: page, limit: 100),
+          ).then<void>(
+            (items) => accountArtworks = items,
+            onError: (Object error, StackTrace _) => accountFailure = error,
+          ),
         if (profileId != null && profileId.isNotEmpty)
           _backendApi
               .getArtworks(authorProfileId: profileId, limit: 200)

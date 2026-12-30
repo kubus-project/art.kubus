@@ -1,9 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../features/map/detail/marker_info_detail_presentation.dart';
 import '../../../features/map/shared/map_marker_overlay_presentation.dart';
+import '../../../features/map/shared/map_marker_selection_resolver.dart';
+import '../../../features/map/shared/map_screen_shared_helpers.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../../models/art_marker.dart';
 import '../../../models/artwork.dart';
+import '../../../providers/profile_provider.dart';
+import '../../../services/share/share_types.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../../utils/kubus_family_tokens.dart';
@@ -13,8 +21,11 @@ import '../../common/kubus_icon.dart';
 import '../../common/kubus_offset_block.dart';
 import '../../common/kubus_pressable.dart';
 import '../../common/marker_attribution_section.dart';
+import '../../home/home_parts.dart';
+import '../../report_record.dart';
 import '../map_record_drawing.dart';
 import '../../common/kubus_stock_icon.dart';
+import '../../common/kubus_kind_square.dart';
 
 /// One secondary action on the generic marker-detail surface.
 @immutable
@@ -157,9 +168,36 @@ class MarkerInfoDetailSections extends StatelessWidget {
             ),
           ),
           MarkerAttributionSection.fromMarkerAndArtwork(marker, artwork),
+          if (_canReport(context, marker)) ...[
+            const SizedBox(height: KubusSpace.s13),
+            HomeLink(
+              l10n.reportContentTitle,
+              () => unawaited(reportRecord(
+                context,
+                type: ShareEntityType.marker,
+                id: marker.id,
+                title: detail.title,
+              )),
+              key: const ValueKey<String>('marker-report'),
+              start: true,
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  /// A place that stands for itself has no page with a menu, so reporting it
+  /// is offered here to everybody who did not make it.
+  static bool _canReport(BuildContext context, ArtMarker marker) {
+    final id = marker.id.trim();
+    if (id.isEmpty || id.startsWith(kSearchTemporaryMarkerPrefix)) return false;
+    final profile = context.watch<ProfileProvider?>();
+    return profile != null &&
+        !KubusMarkerOverlayHelpers.markerOwnedByCurrentUser(
+          marker: marker,
+          profile: profile,
+        );
   }
 }
 
@@ -183,7 +221,9 @@ class _UnlinkedSubjectNotice extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.only(top: 4),
+          padding: EdgeInsets.only(
+              top: KubusKindSquare.topBeside(
+                  context, KubusFamilyType.of(context).small)),
           child: ColoredBox(
             color: KubusColorRoles.of(context).warningAction,
             child: const SizedBox.square(dimension: KubusSpace.s13),

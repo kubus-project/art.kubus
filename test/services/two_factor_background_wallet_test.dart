@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/secure_storage_absent.dart';
+import '../support/account_session_fixture.dart';
 import '../support/two_factor_answers.dart';
 
 class _Coordinator implements AuthSessionCoordinator {
@@ -40,7 +41,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     installEmptySecureStorage();
     api = BackendApiService()..resetCredentialStoreForTesting();
-    api.setAuthTokenForTesting(null);
+    api.setAuthTokenForTesting(AccountSessionFixture.jwt(wallet: _wallet));
     paths = [];
     coordinator = _Coordinator();
     api.bindAuthCoordinator(coordinator);
@@ -61,6 +62,7 @@ void main() {
       };
     }));
   });
+  tearDown(() => api.setAuthTokenForTesting(null));
 
   int signed = 0;
   Future<Object> attempt() async {

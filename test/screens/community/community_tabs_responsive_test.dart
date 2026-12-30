@@ -55,6 +55,7 @@ import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/screens/home_updates_screen.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/common/kubus_sheet.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/community/community_post_caption.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
@@ -74,6 +75,8 @@ import 'package:art_kubus/widgets/search/kubus_search_bar.dart';
 import 'package:art_kubus/widgets/search/kubus_search_result.dart';
 import 'package:art_kubus/widgets/profile_identity_summary.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:art_kubus/widgets/common/kubus_flat_tap.dart';
@@ -85,6 +88,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/repeat_art_sources.dart';
 import '../../support/account_session_fixture.dart';
+import '../../support/block_server.dart';
 import '../../support/drawn_text.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/qa_font_loader.dart';
@@ -94,6 +98,15 @@ import '../../helpers/recording_socket.dart';
 Finder _glyph(KubusGlyph glyph) => find.byWidgetPredicate(
       (widget) => widget is KubusIcon && widget.glyph == glyph,
       description: 'KubusGlyph.$glyph',
+    );
+
+/// The bookmark button of a post card, saved or not.
+Finder _saveGlyph() => find.byWidgetPredicate(
+      (widget) =>
+          widget is KubusIcon &&
+          (widget.glyph == KubusGlyph.bookmark(true) ||
+              widget.glyph == KubusGlyph.bookmark(false)),
+      description: 'bookmark button glyph',
     );
 
 void main() {
@@ -177,6 +190,261 @@ void main() {
         await tester.pumpWidget(const SizedBox());
       },
     );
+  }
+
+  for (final desktop in <bool>[false, true]) {
+    testWidgets(
+        'mounted ${desktop ? "desktop" : "phone"} feed waits for the first block list and reloads on undo',
+        (tester) async {
+      const blockedAccount = '6f1c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f';
+      const blockedWallet = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
+      final viewer = _owner();
+      final heldBlockRead = Completer<void>();
+      final backend = _FakeBackend(<Map<String, dynamic>>[
+        {
+          ..._photoPost(id: 'block-watch-post'),
+          'authorId': blockedAccount,
+          'authorUserId': blockedAccount,
+          'authorWallet': blockedWallet,
+        },
+      ])
+        ..blocks.know(userId: blockedAccount, wallet: blockedWallet)
+        ..blocks.failing = true
+        ..holdBlockReads = heldBlockRead
+        ..blockReadStarted = Completer<void>();
+      BackendApiService().setHttpClient(MockClient(backend.handle));
+      AccountSessionFixture.start(
+        accountId: viewer.userId!,
+        wallet: viewer.walletAddress,
+      );
+      final errors = await _pumpCommunity(
+        tester,
+        size: desktop ? const Size(1440, 1000) : const Size(390, 844),
+        backend: backend,
+        signedIn: viewer,
+      );
+      for (var i = 0; i < 30 && !backend.blockReadStarted!.isCompleted; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(backend.blockReadStarted!.isCompleted, isTrue);
+      expect(find.text('A mural on the riverside wall.'), findsNothing);
+
+      heldBlockRead.complete();
+      await tester.pump(const Duration(milliseconds: 500));
+      await _settleTabs(tester);
+      final screen = desktop
+          ? find.byType(DesktopCommunityScreen)
+          : find.byType(CommunityScreen);
+      final l10n = AppLocalizations.of(tester.element(screen))!;
+      final notLoaded = find.text(l10n.commonDidNotLoad);
+      expect(notLoaded, findsOneWidget);
+      // The feed's own Retry: a wide screen has another beside the side
+      // column's lists, which this fake server does not answer either.
+      final retry = desktop
+          ? find.descendant(
+              of: find
+                  .ancestor(of: notLoaded, matching: find.byType(Column))
+                  .first,
+              matching: find.text(l10n.commonRetry),
+            )
+          : find.text(l10n.commonRetry);
+      expect(retry, findsOneWidget);
+
+      backend.blocks.failing = false;
+      await tester.tap(retry);
+      await tester.pump(const Duration(milliseconds: 500));
+      await _settleTabs(tester);
+      expect(find.text('A mural on the riverside wall.'), findsOneWidget);
+
+      await BlockListService().blockWallet(blockedWallet);
+      await tester.pump();
+      expect(find.text('A mural on the riverside wall.'), findsNothing);
+      await BlockListService().unblockWallet(blockedWallet);
+      await tester.pump(const Duration(milliseconds: 500));
+      await _settleTabs(tester);
+      expect(find.text('A mural on the riverside wall.'), findsOneWidget,
+          reason: 'Undo reloads rows the mounted feed removed');
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+  }
+
+  for (final desktop in <bool>[false, true]) {
+    testWidgets(
+        'mounted ${desktop ? "desktop" : "phone"} feed rereads when undo overlaps a refresh',
+        (tester) async {
+      const blockedAccount = '6f1c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f';
+      const blockedWallet = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
+      final viewer = _owner();
+      final backend = _FakeBackend(<Map<String, dynamic>>[
+        {
+          ..._photoPost(id: 'block-refresh-race'),
+          'authorId': blockedAccount,
+          'authorUserId': blockedAccount,
+          'authorWallet': blockedWallet,
+        },
+      ])
+        ..blocks.know(userId: blockedAccount, wallet: blockedWallet);
+      BackendApiService().setHttpClient(MockClient(backend.handle));
+      AccountSessionFixture.start(
+        accountId: viewer.userId!,
+        wallet: viewer.walletAddress,
+      );
+      final errors = await _pumpCommunity(
+        tester,
+        size: desktop ? const Size(1440, 1000) : const Size(390, 844),
+        backend: backend,
+        signedIn: viewer,
+      );
+      await _letFeedLoad(tester);
+      expect(find.text('A mural on the riverside wall.'), findsOneWidget);
+
+      await BlockListService().blockWallet(blockedWallet);
+      await _settleTabs(tester);
+      expect(find.text('A mural on the riverside wall.'), findsNothing);
+
+      backend.posts = <Map<String, dynamic>>[];
+      final heldRead = Completer<void>();
+      backend.holdNextPostRead = heldRead;
+      backend.heldPostReadStarted = Completer<void>();
+      final priorReads = backend.postRequests.length;
+      final refresh = find.byType(RefreshIndicator).first;
+      unawaited(tester.widget<RefreshIndicator>(refresh).onRefresh());
+      for (var i = 0;
+          i < 30 && !backend.heldPostReadStarted!.isCompleted;
+          i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(backend.heldPostReadStarted!.isCompleted, isTrue);
+      expect(backend.postRequests.length, priorReads + 1);
+
+      backend.posts = <Map<String, dynamic>>[
+        {
+          ..._photoPost(id: 'block-refresh-race'),
+          'authorId': blockedAccount,
+          'authorUserId': blockedAccount,
+          'authorWallet': blockedWallet,
+        },
+      ];
+      await BlockListService().unblockWallet(blockedWallet);
+      await tester.pump();
+      heldRead.complete();
+      await _letFeedLoad(tester);
+      await _settleTabs(tester);
+      expect(find.text('A mural on the riverside wall.'), findsOneWidget,
+          reason: 'Undo queues a read after the held empty refresh completes');
+      expect(backend.postRequests.length, greaterThan(priorReads + 1));
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+  }
+
+  for (final desktop in <bool>[false, true]) {
+    testWidgets(
+        'mounted ${desktop ? "desktop" : "phone"} Art feed refreshes after Undo',
+        (tester) async {
+      const author = '0b9e8d7c-6a5b-4c3d-9e2f-1a2b3c4d5e6f';
+      const wallet = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
+      final viewer = _owner();
+      final backend = _FakeBackend(<Map<String, dynamic>>[
+        {
+          ..._photoPost(id: 'art-undo-row'),
+          'authorId': author,
+          'authorUserId': author,
+          'authorWallet': wallet,
+          'author': {
+            'id': author,
+            'userId': author,
+            'displayName': 'Ana Umetnica',
+          },
+        },
+      ])
+        ..blocks.know(userId: author, wallet: wallet)
+        ..answerEmptyArtDiscoverySources = true
+        ..likedViewer = true
+        ..target = 'art-undo-row';
+      BackendApiService().setHttpClient(MockClient(backend.handle));
+      // Location is off: without an answer the feed waits for a position.
+      const geolocator = MethodChannel('flutter.baseflow.com/geolocator');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+          geolocator,
+          (call) async =>
+              call.method == 'isLocationServiceEnabled' ? false : null);
+      addTearDown(() => messenger.setMockMethodCallHandler(geolocator, null));
+      AccountSessionFixture.start(
+        accountId: viewer.userId!,
+        wallet: viewer.walletAddress,
+      );
+
+      Future<void> pumpFeedFrames() async {
+        for (var i = 0; i < 8; i++) {
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      final errors = await _pumpCommunity(
+        tester,
+        size: desktop ? const Size(1440, 1000) : const Size(390, 844),
+        backend: backend,
+        signedIn: viewer,
+      );
+      final screen = desktop
+          ? find.byType(DesktopCommunityScreen)
+          : find.byType(CommunityScreen);
+      final l10n = AppLocalizations.of(tester.element(screen))!;
+      final artTab =
+          desktop ? l10n.desktopCommunityTabArt : l10n.communityArtTab;
+      await tester.tap(find.text(artTab).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await pumpFeedFrames();
+      expect(find.text('A mural on the riverside wall.'), findsOneWidget);
+
+      if (!desktop) {
+        final viewPost = find.text(l10n.communityViewPostButton);
+        await tester.ensureVisible(viewPost);
+        await tester.pump();
+        await tester.tap(viewPost);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        await pumpFeedFrames();
+      }
+      final card = find.byType(CommunityPostCard).first;
+      final menu = find.descendant(
+        of: card,
+        matching: find.byTooltip(
+          MaterialLocalizations.of(tester.element(card)).showMenuTooltip,
+        ),
+      );
+      await tester.tap(menu);
+      await _settleTabs(tester);
+      await tester.tap(find.text(l10n.userProfileMoreOptionsBlockUser));
+      await _settleTabs(tester);
+      await tester.tap(find.text(l10n.userProfileBlockButtonLabel));
+      await _settleTabs(tester);
+      await pumpFeedFrames();
+      expect(find.text('A mural on the riverside wall.'), findsNothing);
+      expect(find.text(l10n.commonUndo), findsOneWidget);
+
+      final discoveryReadsBeforeUndo = backend.postRequests
+          .where((query) => query.contains('surface=discover'))
+          .length;
+      await tester.tap(find.text(l10n.commonUndo));
+      await _settleTabs(tester);
+      await pumpFeedFrames();
+      expect(find.text('A mural on the riverside wall.'), findsOneWidget,
+          reason: 'Undo asks the mounted Art feed to read again');
+      expect(
+        backend.postRequests
+            .where((query) => query.contains('surface=discover'))
+            .length,
+        greaterThan(discoveryReadsBeforeUndo),
+      );
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
   }
 
   for (final entry in <({Locale locale, double textScale})>[
@@ -394,7 +662,7 @@ void main() {
       expect(find.text('Warm Following'), findsOneWidget);
       final column = tester.getTopLeft(find.text('Warm Following')).dx;
       final eventsBlock = find.byType(FollowedInstitutionEventsFeed);
-      expect(find.text(l10n.homeRailEventsTitle), findsNothing);
+      expect(find.text(l10n.homeFollowEventsTitle), findsNothing);
       expect(find.text(l10n.homeBoardNoEvents), findsNothing);
       final alone = tester.getRect(find.byType(CommunityPostCard).first).top;
 
@@ -411,7 +679,7 @@ void main() {
       );
       final eventsHead = find.descendant(
         of: eventsBlock,
-        matching: find.text(l10n.homeRailEventsTitle),
+        matching: find.text(l10n.homeFollowEventsTitle),
       );
       expect(tester.getTopLeft(eventsHead).dx, closeTo(column, .01),
           reason: 'the events stand on the column of the posts');
@@ -1306,7 +1574,7 @@ void main() {
       final ink =
           KubusColorRoles.of(tester.element(find.byType(CommunityScreen)))
               .foreground;
-      for (final glyph in <KubusGlyph>[KubusGlyph.bell, KubusGlyph.comment]) {
+      for (final glyph in <KubusGlyph>[KubusGlyph.bell, KubusGlyph.mail]) {
         final icon = find.byWidgetPredicate(
           (widget) => widget is KubusIcon && widget.glyph == glyph,
         );
@@ -1386,7 +1654,14 @@ void main() {
           matching: find.byType(KubusIdentityAvatar),
         );
         expect(avatar, findsOneWidget);
+        // The whole line is one action, its portrait too: the room that is
+        // pressed is 44 on a phone, the picture in it keeps its own size.
+        final room = find
+            .byKey(const ValueKey<String>('community-feed-composer-portrait'));
+        expect(tester.getSize(room), const Size(44, 44));
         expect(tester.getSize(avatar), const Size(34, 34));
+        expect(find.ancestor(of: room, matching: find.byType(KubusFlatTap)),
+            findsOneWidget);
         _expectSquareAvatar(tester, avatar);
         // A signed-in person lands on Following.
         expect(
@@ -1498,6 +1773,8 @@ void main() {
 
     testWidgets('repost opens the repost sheet', (tester) async {
       final l10n = await openFeed(tester);
+      BackendApiService().setAuthTokenForTesting('signed-in');
+      addTearDown(() => BackendApiService().setAuthTokenForTesting(null));
       await tester.tap(inCard(_glyph(KubusGlyph.repost)));
       await _settleTabs(tester);
       expect(find.text(l10n.communityQuickRepostAction), findsOneWidget);
@@ -1509,6 +1786,503 @@ void main() {
       await _closeFeed(tester);
     });
 
+    for (final holdArtRead in <bool>[false, true]) {
+      testWidgets(
+          'unreposting removes the commented repost from Art'
+          '${holdArtRead ? ' after a held Art interaction read' : ''}',
+          (tester) async {
+        final repost = CommunityPost(
+          id: 'commented-repost',
+          authorId: 'user-owner-1',
+          authorWallet: 'owner-wallet-1',
+          authorName: 'Ana Kovac',
+          postType: 'repost',
+          originalPostId: 'source-post',
+          content: 'A comment on the repost.',
+          timestamp: DateTime.utc(2026, 12, 1),
+        );
+        final other = CommunityPost(
+          id: 'other-art-post',
+          authorId: 'other-user',
+          authorName: 'Bor Slikar',
+          content: 'The other Art post.',
+          timestamp: DateTime.utc(2026, 11, 30),
+        );
+        final feedRepost = <String, dynamic>{
+          ..._photoPost(id: repost.id),
+          'authorId': repost.authorId,
+          'authorWallet': repost.authorWallet,
+          'authorName': repost.authorName,
+          'postType': repost.postType,
+          'originalPostId': repost.originalPostId,
+          'content': repost.content,
+        };
+        final backend = _FakeBackend(<Map<String, dynamic>>[
+          feedRepost,
+          {..._photoPost(id: other.id), 'content': other.content},
+        ]);
+        final interactions = CommunityInteractionsProvider();
+        addTearDown(interactions.dispose);
+        BackendApiService().setHttpClient(MockClient(backend.handle));
+        // The page's provider ends it.
+        final discovery =
+            CommunityArtDiscoveryProvider(interactions: interactions);
+        final artPosts = <CommunityPost>[repost, other];
+
+        final errors = await _pumpCommunity(
+          tester,
+          size: const Size(390, 1500),
+          backend: backend,
+          discovery: discovery,
+          interactions: interactions,
+          signedIn: _owner(),
+        );
+        await _letFeedLoad(tester);
+        final l10n =
+            AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+        expect(errors, isEmpty);
+        await tester.tap(find.text(l10n.communityForYouTab));
+        await _settleTabs(tester);
+        await _letFeedLoad(tester);
+        expect(find.text(repost.content), findsOneWidget);
+
+        // Art belongs to the signed-in account, so it is filled only now.
+        final artLoaded = discovery.refresh(_artDiscoverySources(artPosts));
+        await _letFeedLoadUntil(tester, () => discovery.allItems.length == 2);
+        await tester.runAsync(() => artLoaded);
+        expect(discovery.allItems.map((item) => item.id),
+            unorderedEquals(<String>[repost.id, other.id]));
+
+        Completer<void>? artRead;
+        Future<void>? pendingArtRefresh;
+        if (holdArtRead) {
+          final readsBeforeRefresh = backend.stateReads;
+          artRead = Completer<void>();
+          backend
+            ..target = repost.id
+            ..holdFlags = artRead;
+          pendingArtRefresh = discovery.refresh(_artDiscoverySources(artPosts));
+          await _letFeedLoadUntil(
+            tester,
+            () => backend.stateReads > readsBeforeRefresh,
+          );
+          expect(backend.stateReads, greaterThan(readsBeforeRefresh));
+        }
+
+        final repostCard = find
+            .ancestor(
+              of: find.text(repost.content),
+              matching: find.byType(CommunityPostCard),
+            )
+            .first;
+        await tester.tap(
+          find.descendant(of: repostCard, matching: _glyph(KubusGlyph.repost)),
+        );
+        await _settleTabs(tester);
+        await tester.tap(find.text(l10n.communityUnrepostAction).first);
+        await _settleTabs(tester);
+        await tester.tap(find.text(l10n.communityUnrepostAction).last);
+        await _settleTabs(tester);
+
+        if (holdArtRead) {
+          await _letFeedLoadUntil(
+            tester,
+            () => !discovery.allItems.any((item) => item.id == repost.id),
+          );
+          final removedWhileReadWasHeld =
+              !discovery.allItems.any((item) => item.id == repost.id);
+          artRead!.complete();
+          backend.holdFlags = null;
+          await tester.runAsync(() => pendingArtRefresh!);
+          expect(removedWhileReadWasHeld, isTrue);
+        }
+
+        await tester.tap(find.text(l10n.communityArtTab));
+        await _settleTabs(tester);
+        expect(find.text(repost.content), findsNothing);
+        expect(find.text(other.content), findsOneWidget);
+        await _closeFeed(tester);
+      });
+    }
+
+    for (final desktop in <bool>[false, true]) {
+      testWidgets(
+          '${desktop ? "desktop" : "phone"} unrepost updates Art after the Community page closes',
+          (tester) async {
+        final repost = CommunityPost(
+          id: 'phone-disposed-repost',
+          authorId: 'user-owner-1',
+          authorWallet: 'owner-wallet-1',
+          authorName: 'Ana Kovac',
+          postType: 'repost',
+          originalPostId: 'phone-source-post',
+          content: 'A repost on the phone feed.',
+          timestamp: DateTime.utc(2026, 12, 1),
+        );
+        final other = CommunityPost(
+          id: 'phone-control-post',
+          authorId: 'other-user',
+          authorName: 'Bor Slikar',
+          content: 'The other phone Art post.',
+          timestamp: DateTime.utc(2026, 11, 30),
+        );
+        final backend = _FakeBackend(<Map<String, dynamic>>[
+          {
+            ..._photoPost(id: repost.id),
+            'authorId': repost.authorId,
+            'authorWallet': repost.authorWallet,
+            'authorName': repost.authorName,
+            'postType': repost.postType,
+            'originalPostId': repost.originalPostId,
+            'content': repost.content,
+          },
+          {..._photoPost(id: other.id), 'content': other.content},
+        ]);
+        final deleteStarted = Completer<void>();
+        final deleteRelease = Completer<void>();
+        addTearDown(() {
+          if (!deleteRelease.isCompleted) deleteRelease.complete();
+        });
+        backend
+          ..repostDeleteStarted = deleteStarted
+          ..holdRepostDelete = deleteRelease;
+        final interactions = CommunityInteractionsProvider();
+        addTearDown(interactions.dispose);
+        final discovery =
+            CommunityArtDiscoveryProvider(interactions: interactions);
+
+        final errors = await _pumpCommunity(
+          tester,
+          size: desktop ? const Size(1440, 1000) : const Size(390, 844),
+          desktopShell: desktop,
+          backend: backend,
+          discovery: discovery,
+          interactions: interactions,
+          signedIn: _owner(),
+        );
+        await _letFeedLoad(tester);
+        final screen = desktop
+            ? find.byType(DesktopCommunityScreen)
+            : find.byType(CommunityScreen);
+        final initiatingState = tester.state<State>(screen);
+        final l10n = AppLocalizations.of(tester.element(screen))!;
+        expect(errors, isEmpty);
+        await tester.tap(find.text(l10n.communityForYouTab).first);
+        await _settleTabs(tester);
+        await _letFeedLoad(tester);
+
+        final artLoaded =
+            discovery.refresh(_artDiscoverySources([repost, other]));
+        await _letFeedLoadUntil(tester, () => discovery.allItems.length == 2);
+        await tester.runAsync(() => artLoaded);
+        expect(discovery.allItems.map((item) => item.id),
+            unorderedEquals(<String>[repost.id, other.id]));
+
+        final repostCard = find
+            .ancestor(
+              of: find.text(repost.content),
+              matching: find.byType(CommunityPostCard),
+            )
+            .first;
+        await tester.ensureVisible(repostCard);
+        await tester.tap(
+          find.descendant(
+            of: repostCard,
+            matching: _glyph(KubusGlyph.repost),
+          ),
+        );
+        await _settleTabs(tester);
+        await tester.tap(find.text(l10n.communityUnrepostAction).first);
+        await _settleTabs(tester);
+        await tester.tap(find.text(l10n.communityUnrepostAction).last);
+        await tester.pump();
+        for (var index = 0;
+            index < 20 && !deleteStarted.isCompleted;
+            index += 1) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump();
+        }
+        expect(deleteStarted.isCompleted, isTrue);
+
+        final navigator = Navigator.of(tester.element(screen));
+        unawaited(navigator.pushReplacement<void, void>(
+          MaterialPageRoute<void>(builder: (_) => const SizedBox.shrink()),
+        ));
+        await tester.pump();
+        for (var frame = 0; frame < 20 && initiatingState.mounted; frame++) {
+          await tester.pump(const Duration(milliseconds: 25));
+        }
+        expect(initiatingState.mounted, isFalse);
+        expect(screen, findsNothing);
+        expect(discovery.allItems.map((item) => item.id),
+            unorderedEquals(<String>[repost.id, other.id]));
+
+        deleteRelease.complete();
+        for (var index = 0;
+            index < 20 &&
+                discovery.allItems.any((item) => item.id == repost.id);
+            index += 1) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump();
+        }
+
+        expect(discovery.allItems.map((item) => item.id), <String>[other.id]);
+        expect(discovery.allItems.any((item) => item.id == repost.id), isFalse);
+      });
+    }
+
+    testWidgets('bookmark toast waits for the matching save to settle',
+        (tester) async {
+      const postId = 'bookmark-toast-race';
+      final backend = _FakeBackend(<Map<String, dynamic>>[
+        _photoPost(id: postId),
+      ])
+        ..likedViewer = true
+        ..target = postId
+        ..holdSavedDelete = Completer<void>()
+        ..savedDeleteStarted = Completer<void>()
+        ..holdSavedPost = Completer<void>()
+        ..savedPostStarted = Completer<void>();
+      final deleteRelease = backend.holdSavedDelete!;
+      final postRelease = backend.holdSavedPost!;
+      addTearDown(() {
+        if (!deleteRelease.isCompleted) deleteRelease.complete();
+        if (!postRelease.isCompleted) postRelease.complete();
+      });
+      final viewer = _owner();
+      AccountSessionFixture.start(
+        accountId: viewer.userId!,
+        wallet: viewer.walletAddress,
+      );
+      addTearDown(AccountSessionFixture.end);
+      final interactions = CommunityInteractionsProvider();
+      addTearDown(interactions.dispose);
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 844),
+        backend: backend,
+        interactions: interactions,
+        signedIn: viewer,
+      );
+      await _letFeedLoad(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      await tester.tap(find.text(l10n.communityForYouTab));
+      await _settleTabs(tester);
+      await _letFeedLoad(tester);
+      final card = find
+          .ancestor(
+            of: find.text('A mural on the riverside wall.'),
+            matching: find.byType(CommunityPostCard),
+          )
+          .first;
+      final savedGlyph = find.descendant(
+        of: card,
+        matching: _glyph(KubusGlyph.bookmark(true)),
+      );
+      await tester.ensureVisible(savedGlyph);
+      await tester.pump();
+      await tester.tap(savedGlyph);
+      for (var frame = 0;
+          frame < 30 && !backend.savedDeleteStarted!.isCompleted;
+          frame++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      expect(backend.savedDeleteStarted!.isCompleted, isTrue);
+
+      await tester.pump();
+      // The same button again: the card may still draw the old glyph while the
+      // request is on the wire.
+      await tester.tap(find.descendant(of: card, matching: _saveGlyph()));
+      deleteRelease.complete();
+      for (var frame = 0;
+          frame < 30 && !backend.savedPostStarted!.isCompleted;
+          frame++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      expect(backend.savedPostStarted!.isCompleted, isTrue);
+      expect(find.text(l10n.communityBookmarkAddedToast), findsNothing);
+      expect(find.text(l10n.communityBookmarkRemovedToast), findsNothing);
+
+      postRelease.complete();
+      await _letFeedLoadUntil(
+        tester,
+        () => find.text(l10n.communityBookmarkAddedToast).evaluate().isNotEmpty,
+      );
+      expect(find.text(l10n.communityBookmarkAddedToast), findsOneWidget);
+      expect(find.text(l10n.communityBookmarkRemovedToast), findsNothing);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets('a newer remove suppresses an older save toast',
+        (tester) async {
+      const postId = 'bookmark-reverse-race';
+      final backend = _FakeBackend(<Map<String, dynamic>>[
+        _photoPost(id: postId),
+      ])
+        ..likedViewer = true
+        ..target = postId
+        ..unliked = true
+        ..holdSavedPost = Completer<void>()
+        ..savedPostStarted = Completer<void>()
+        ..holdSavedDelete = Completer<void>()
+        ..savedDeleteStarted = Completer<void>();
+      final postRelease = backend.holdSavedPost!;
+      final deleteRelease = backend.holdSavedDelete!;
+      addTearDown(() {
+        if (!postRelease.isCompleted) postRelease.complete();
+        if (!deleteRelease.isCompleted) deleteRelease.complete();
+      });
+      final viewer = _owner();
+      AccountSessionFixture.start(
+        accountId: viewer.userId!,
+        wallet: viewer.walletAddress,
+      );
+      addTearDown(AccountSessionFixture.end);
+      final interactions = CommunityInteractionsProvider();
+      addTearDown(interactions.dispose);
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 844),
+        backend: backend,
+        interactions: interactions,
+        signedIn: viewer,
+      );
+      await _letFeedLoad(tester);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
+      await tester.tap(find.text(l10n.communityForYouTab));
+      await _settleTabs(tester);
+      await _letFeedLoad(tester);
+      final card = find
+          .ancestor(
+            of: find.text('A mural on the riverside wall.'),
+            matching: find.byType(CommunityPostCard),
+          )
+          .first;
+      final unsavedGlyph = find.descendant(
+        of: card,
+        matching: _glyph(KubusGlyph.bookmark(false)),
+      );
+      await tester.ensureVisible(unsavedGlyph);
+      await tester.pump();
+      await tester.tap(unsavedGlyph);
+      for (var frame = 0;
+          frame < 30 && !backend.savedPostStarted!.isCompleted;
+          frame++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      expect(backend.savedPostStarted!.isCompleted, isTrue);
+
+      await tester.pump();
+      await tester.tap(find.descendant(of: card, matching: _saveGlyph()));
+      postRelease.complete();
+      for (var frame = 0;
+          frame < 30 && !backend.savedDeleteStarted!.isCompleted;
+          frame++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      expect(backend.savedDeleteStarted!.isCompleted, isTrue);
+      expect(find.text(l10n.communityBookmarkAddedToast), findsNothing);
+      expect(find.text(l10n.communityBookmarkRemovedToast), findsNothing);
+
+      deleteRelease.complete();
+      await _letFeedLoadUntil(
+        tester,
+        () =>
+            find.text(l10n.communityBookmarkRemovedToast).evaluate().isNotEmpty,
+      );
+      expect(find.text(l10n.communityBookmarkAddedToast), findsNothing);
+      expect(find.text(l10n.communityBookmarkRemovedToast), findsOneWidget);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    for (final desktop in <bool>[false, true]) {
+      testWidgets(
+          'deleted posts leave retained timelines, including empty state, desktop=$desktop',
+          (tester) async {
+        const deletedId = 'retained-deleted-post';
+        const controlId = 'retained-control-post';
+        const deletedText = 'This repost was removed.';
+        const controlText = 'This post remains visible.';
+        final backend = _FakeBackend(<Map<String, dynamic>>[
+          {..._photoPost(id: deletedId), 'content': deletedText},
+        ])
+          ..followingByQuery = true
+          ..followingPosts = <Map<String, dynamic>>[
+            {..._photoPost(id: deletedId), 'content': deletedText},
+            {..._photoPost(id: controlId), 'content': controlText},
+          ];
+        final interactions = CommunityInteractionsProvider();
+        addTearDown(interactions.dispose);
+        final errors = await _pumpCommunity(
+          tester,
+          size: desktop ? const Size(1440, 1000) : const Size(390, 844),
+          desktopShell: desktop,
+          backend: backend,
+          interactions: interactions,
+          signedIn: _owner(),
+        );
+        await _letFeedLoad(tester);
+        final screen = desktop
+            ? find.byType(DesktopCommunityScreen)
+            : find.byType(CommunityScreen);
+        final l10n = AppLocalizations.of(tester.element(screen))!;
+        final followingTab = l10n.communityFollowingTab;
+        final forYouTab = l10n.communityForYouTab;
+        final emptyTitle = desktop
+            ? l10n.desktopCommunityEmptyDiscoverTitle
+            : l10n.communityDiscoverEmptyTitle;
+
+        await tester.tap(find.text(followingTab).first);
+        await _settleTabs(tester);
+        await _letFeedLoadUntil(
+          tester,
+          () => find.text(controlText).evaluate().isNotEmpty,
+        );
+        await tester.tap(find.text(forYouTab).first);
+        await _settleTabs(tester);
+        await _letFeedLoadUntil(
+          tester,
+          () => find.text(deletedText).evaluate().isNotEmpty,
+        );
+        await tester.tap(find.text(followingTab).first);
+        await _settleTabs(tester);
+        final readsBeforeDelete = backend.postRequests.length;
+
+        interactions.markPostDeleted(deletedId);
+        await tester.pump();
+        expect(find.text(deletedText), findsNothing);
+        expect(find.text(controlText), findsOneWidget);
+        await tester.tap(find.text(forYouTab).first);
+        await _settleTabs(tester);
+        expect(find.text(deletedText), findsNothing);
+        expect(find.text(controlText), findsNothing);
+        expect(find.text(emptyTitle), findsOneWidget);
+        expect(backend.postRequests, hasLength(readsBeforeDelete));
+        expect(errors, isEmpty);
+        await _closeFeed(tester);
+      });
+    }
+
     testWidgets('the overflow menu opens the post options', (tester) async {
       final l10n = await openFeed(tester);
       final menu = find.byTooltip(
@@ -1519,6 +2293,12 @@ void main() {
       await _settleTabs(tester);
       expect(find.text(l10n.profileMoreOptionsTitle), findsOneWidget);
       expect(find.text(l10n.postDetailMoreOptionsReportAction), findsOneWidget);
+      // Reporting takes nothing away, so only Block is red.
+      bool red(String label) => tester
+          .widget<KubusOptionRow>(find.widgetWithText(KubusOptionRow, label))
+          .destructive;
+      expect(red(l10n.postDetailMoreOptionsReportAction), isFalse);
+      expect(red(l10n.userProfileMoreOptionsBlockUser), isTrue);
       await _closeFeed(tester);
     });
 
@@ -1586,6 +2366,43 @@ void main() {
       expect(find.byType(TextField), findsNothing);
       expect(find.text('Studio notes from the weekend.'), findsOneWidget);
       expect(find.text('A mural on the riverside wall.'), findsOneWidget);
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
+        'a waiting composer request opens once and a pushed tag Feed has Back',
+        (tester) async {
+      final hub = CommunityHubProvider()..requestComposerOpen();
+      addTearDown(hub.dispose);
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 1500),
+        backend: _FakeBackend(const []),
+        hub: hub,
+      );
+      await _letFeedLoad(tester);
+      final l10n = AppLocalizations.of(
+          tester.element(find.byType(CommunityScreen, skipOffstage: false)))!;
+
+      // The word is the composer's title and its button.
+      expect(find.text(l10n.communityComposerPageTitle), findsWidgets);
+      await tester.tap(find.byTooltip(l10n.commonBack));
+      await _settleTabs(tester);
+      expect(find.byType(CommunityScreen), findsOneWidget);
+
+      unawaited(Navigator.of(tester.element(find.byType(CommunityScreen)))
+          .push<void>(MaterialPageRoute<void>(
+        builder: (_) => const CommunityScreen(initialSearchQuery: '#mural'),
+      )));
+      await _settleTabs(tester);
+      expect(find.byType(CommunityScreen), findsOneWidget);
+      expect(find.byKey(const Key('page_back')), findsOneWidget);
+      expect(find.text(l10n.communityComposerPageTitle), findsNothing);
+      await tester.tap(find.byKey(const Key('page_back')));
+      await _settleTabs(tester);
+      expect(find.byType(CommunityScreen), findsOneWidget);
+      expect(find.byKey(const Key('page_back')), findsNothing);
+      expect(errors, isEmpty);
       await _closeFeed(tester);
     });
 
@@ -2414,6 +3231,66 @@ void main() {
       expect(errors, isEmpty);
       await _closeFeed(tester);
     });
+
+    for (final width in <double>[390, 1440]) {
+      testWidgets(
+          'a guest Join on a group card asks for an account at $width px',
+          (tester) async {
+        final hub = _JoinCountingHub();
+        addTearDown(hub.dispose);
+        final backend = _FakeBackend(const [])
+          ..groups = <Map<String, dynamic>>[
+            <String, dynamic>{
+              'id': 'guest-join',
+              'name': 'River walkers',
+              'description': 'Walk by the river together.',
+              'isPublic': true,
+              'memberCount': 4,
+              'isMember': false,
+              'isOwner': false,
+            },
+          ];
+        await _pumpCommunity(
+          tester,
+          size: Size(width, 1500),
+          backend: backend,
+          hub: hub,
+        );
+        await _letFeedLoad(tester);
+        final desktop = width >= 1200;
+        final feed =
+            find.byType(desktop ? DesktopCommunityScreen : CommunityScreen);
+        final l10n = AppLocalizations.of(tester.element(feed))!;
+        await tester.tap(find
+            .text(
+              desktop
+                  ? l10n.desktopCommunityTabGroups
+                  : l10n.communityGroupsTab,
+            )
+            .first);
+        await tester.pump(const Duration(milliseconds: 400));
+        await _letFeedLoadUntil(tester,
+            () => find.byType(CommunityGroupCard).evaluate().isNotEmpty);
+        await _settleTabs(tester);
+
+        final card = find.byType(CommunityGroupCard);
+        final join = find.descendant(
+          of: card,
+          matching: find.text(l10n.commonJoin),
+        );
+        expect(join.hitTestable(), findsOneWidget);
+        await tester.tap(join);
+        await _settleTabs(tester);
+        expect(find.text('Not now'), findsOneWidget);
+        expect(hub.joinCalls, 0);
+
+        await tester.tap(find.text('Not now'));
+        await _settleTabs(tester);
+        expect(hub.joinCalls, 0);
+        expect(backend.writes, isEmpty);
+        await _closeFeed(tester);
+      });
+    }
 
     testWidgets(
         'the Groups error banner and its Retry, the empty Groups state and '
@@ -3261,8 +4138,13 @@ void main() {
                 gate.complete();
                 await _letFeedLoad(tester);
               }
-              expect(find.text('Covering page'), findsOneWidget);
-              shell.popScreen();
+              if (scenario == 'covered reset') {
+                expect(find.text('Covering page'), findsNothing,
+                    reason: 'another person finds none of the pages before');
+              } else {
+                expect(find.text('Covering page'), findsOneWidget);
+                shell.popScreen();
+              }
               await _settleTabs(tester);
               if (scenario == 'return during') {
                 final restored = tester.widget<CommunityGroupForm>(
@@ -3358,6 +4240,32 @@ void main() {
         await _closeFeed(tester);
       });
     }
+
+    testWidgets('the number of groups on Home opens Community at its groups',
+        (tester) async {
+      final hub = CommunityHubProvider();
+      final backend = _FakeBackend(const [])
+        ..groups = [
+          {'id': 'g', 'name': 'River walkers', 'isPublic': true}
+        ];
+      for (final asked in [true, false]) {
+        if (asked) hub.requestGroupsTab();
+        await _pumpCommunity(
+          tester,
+          size: const Size(1440, 1500),
+          backend: backend,
+          hub: hub,
+          desktopShell: true,
+        );
+        await _letFeedLoad(tester);
+        // Once: the next visit opens where Community always opens.
+        expect(find.byType(CommunityGroupCard),
+            asked ? findsWidgets : findsNothing,
+            reason: 'asked $asked');
+        await _closeFeed(tester);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
 
     testWidgets(
       'opening a desktop group pushes one shell detail and delegates Back',
@@ -4009,7 +4917,9 @@ void main() {
               await tester.tap(find.text(l10n.communityForYouTab));
               await _settleTabs(tester);
             }
-            expect(draft(), isEmpty);
+            // Rule A for replies written in the feed (29 December): a guest's
+            // own sign-in keeps what they wrote.
+            expect(draft(), 'Fourth');
             expect(api.reads, 2);
             api.refresh.complete([api.row(2)]);
             await _letFeedLoad(tester);
@@ -4067,6 +4977,107 @@ void main() {
           await tester.pump(const Duration(seconds: 1));
           chat.dispose();
           collab.dispose();
+        }
+      });
+    }
+
+    for (final size in <Size>[const Size(390, 2000), const Size(1440, 1300)]) {
+      final desktop = size.width >= 900;
+      testWidgets(
+          'Reply replaces only an untouched mention and keeps words through same-account refresh desktop=$desktop',
+          (tester) async {
+        AccountSessionFixture.start(accountId: 'user-owner-1');
+        final chat = _SilentChat();
+        final collab = CollabProvider();
+        final profile = ProfileProvider()..setCurrentUser(_owner());
+        final hub = CommunityHubProvider();
+        final wallet = _LinkWallet();
+        final api = _NamedReplyThread();
+        final comments = CommunityCommentsProvider(api: api);
+        addTearDown(comments.dispose);
+        addTearDown(profile.dispose);
+        try {
+          await _pumpCommunity(
+            tester,
+            size: size,
+            comments: comments,
+            hub: hub,
+            wallet: wallet,
+            profile: profile,
+            signedIn: _owner(),
+            chat: chat,
+            collab: collab,
+            backend: _FakeBackend([_photoPost()]),
+          );
+          await _letFeedLoad(tester);
+          final screen = find.byType(
+            desktop ? DesktopCommunityScreen : CommunityScreen,
+          );
+          final l10n = AppLocalizations.of(tester.element(screen))!;
+          api.first.complete(<Comment>[api.row(1), api.row(2)]);
+          await tester.tap(inCard(_glyph(KubusGlyph.comment)));
+          await _letFeedLoad(tester);
+          final field = inCard(find.byType(TextField));
+          final controller = tester.widget<TextField>(field).controller!;
+
+          // The Reply under a comment is the first one below its words.
+          Future<void> replyTo(String id) async {
+            final words = inCard(find.text('Reply target ${id.substring(1)}'));
+            final links = inCard(find.text(l10n.commonReply));
+            final below = <int>[
+              for (var i = 0; i < links.evaluate().length; i++)
+                if (tester.getTopLeft(links.at(i)).dy >
+                    tester.getTopLeft(words).dy)
+                  i,
+            ]..sort((x, y) => tester
+                .getTopLeft(links.at(x))
+                .dy
+                .compareTo(tester.getTopLeft(links.at(y)).dy));
+            final action = links.at(below.first);
+            await tester.ensureVisible(action);
+            await tester.tap(action);
+            await _settleTabs(tester);
+          }
+
+          await replyTo('c1');
+          expect(controller.text, '@Maja ');
+          await replyTo('c2');
+          expect(controller.text, '@Neža ');
+          await tester.enterText(field, 'My own reply words.');
+          await tester.pump(const Duration(milliseconds: 300));
+          await replyTo('c1');
+          expect(controller.text, 'My own reply words.');
+
+          api.refresh.complete(<Comment>[api.row(1), api.row(2)]);
+          hub.bindWalletProvider(wallet);
+          comments.bindWalletProvider(wallet);
+          wallet.link();
+          await _letFeedLoad(tester);
+          expect(controller.text, 'My own reply words.',
+              reason:
+                  'linking a wallet does not discard the same person\'s reply');
+
+          AccountSessionFixture.end();
+          AccountIdentity.notifyListenersChanged();
+          await tester.pump();
+          expect(controller.text, 'My own reply words.',
+              reason: 'ending a session alone does not discard the reply');
+          AccountSessionFixture.start(accountId: 'user-owner-2');
+          profile.setCurrentUser(_owner(suffix: '2'));
+          AccountIdentity.notifyListenersChanged();
+          await tester.pump();
+          expect(controller.text, isEmpty,
+              reason: 'a different account cannot inherit the reply');
+        } finally {
+          collab.stopInvitePolling();
+          await _closeFeed(tester);
+          SocketService().disconnect();
+          await tester.pump(const Duration(seconds: 1));
+          chat.dispose();
+          collab.dispose();
+          hub.dispose();
+          wallet.dispose();
+          AccountSessionFixture.end();
         }
       });
     }
@@ -4742,7 +5753,9 @@ void main() {
                   isOwner: false)));
       await _letFeedLoad(tester);
       final stage = tester.getSize(find.byType(CommunityPostMediaCarousel));
-      expect(stage.width, greaterThan(600));
+      // As wide as in the Feed: over the whole reading area the picture was
+      // taller than the window.
+      expect(stage.width, closeTo(560, 1));
       expect(stage.aspectRatio, closeTo(4 / 5, .001));
       expect(errors, isEmpty);
       await _closeFeed(tester);
@@ -4779,6 +5792,64 @@ void main() {
         expect(stage.aspectRatio, closeTo(expected, .001));
         expect(errors, isEmpty);
         await _closeFeed(tester);
+      });
+    }
+
+    // N204: whichever heading comes first in the right column stands on the
+    // line of the writing field beside it.
+    for (final first in ['messages', 'yours', 'coming', 'active']) {
+      testWidgets('the first heading, $first, stands on the field\'s line',
+          (tester) async {
+        await tester.runAsync(QaFontLoader.ensureLoaded);
+        final signed = first == 'messages' || first == 'yours';
+        final backend = _FakeBackend([
+          {
+            ..._photoPost(),
+            if (first == 'coming')
+              'subjects': [
+                {
+                  'id': 'e',
+                  'title': 'Opening',
+                  'type': 'event',
+                  'startsAt': '2026-03-12T19:00',
+                }
+              ],
+          }
+        ])
+          ..groups = [
+            {'id': 'g', 'name': 'River', 'isPublic': true, 'isMember': signed},
+          ]
+          ..trendingTags = <Map<String, dynamic>>[]
+          ..artists = <Map<String, dynamic>>[];
+        final chat = first == 'messages' ? _RailChat() : null;
+        final errors = await _pumpCommunity(tester,
+            size: const Size(1440, 1300),
+            backend: backend,
+            signedIn: signed ? _owner() : null,
+            chat: chat,
+            wrap: (_) =>
+                DesktopCommunityScreen(now: () => DateTime(2026, 3, 12, 18)));
+        await _letFeedLoad(tester);
+        final l = AppLocalizations.of(
+            tester.element(find.byType(DesktopCommunityScreen)))!;
+        final rail = find.byKey(const Key('desktop-feed-rail'));
+        final heading = find.descendant(
+            of: rail,
+            matching: find.text(switch (first) {
+              'messages' => l.messagesTitle,
+              'yours' => l.desktopCommunityYourGroups,
+              'coming' => l.desktopCommunityComingUp,
+              _ => l.desktopCommunityActiveCommunitiesTitle,
+            }));
+        final field =
+            tester.getRect(find.byKey(const Key('desktop-feed-composer')));
+        expect(tester.getRect(heading).center.dy, closeTo(field.top + 24, .6));
+        expect(tester.getRect(heading).top,
+            lessThan(tester.getRect(rail).top + kMinInteractiveDimension),
+            reason: '$first is the first one');
+        expect(errors, isEmpty);
+        await _closeFeed(tester);
+        chat?.dispose();
       });
     }
 
@@ -4839,6 +5910,7 @@ void main() {
             },
           {..._photoPost(id: 'other'), 'authorName': 'Bo Kralj'},
         ]);
+        backend.blocks.know(userId: author);
         final errors = await _pumpCommunity(tester,
             size: Size(width, 1600), backend: backend, signedIn: _owner());
         await _letFeedLoad(tester);
@@ -4860,8 +5932,8 @@ void main() {
           await _settleTabs(tester);
           expect(find.text(l.userProfileBlockDialogTitle('Ana Umetnica')),
               findsOneWidget);
-          expect(
-              find.text(l.userProfileBlockDialogDescription), findsOneWidget);
+          expect(find.text(l.userProfileBlockDialogAccountDescription),
+              findsOneWidget);
         }
 
         await open();
@@ -4880,6 +5952,15 @@ void main() {
                 .id,
             'other');
         await BlockListService().unblockWallet(author);
+        await _settleTabs(tester);
+        await _letFeedLoad(tester);
+        expect(
+          tester
+              .widgetList<CommunityPostCard>(find.byType(CommunityPostCard))
+              .where((post) => post.post.authorUserId == author),
+          hasLength(2),
+          reason: 'Undo reloads profile-blocked posts without manual refresh',
+        );
         expect(errors, isEmpty);
         await _closeFeed(tester);
       });
@@ -5029,9 +6110,17 @@ void main() {
           (l.desktopCommunityActiveCommunitiesTitle, item(l.commonViewAll).last)
         ]) {
           final title = tester.getRect(item(heading));
+          // R75.2 (V3 point 3): at the right end of the heading's line where
+          // both fit, below the heading where they do not.
+          final spot = tester.getRect(action);
           expect(
-              tester.getTopLeft(action).dy, greaterThanOrEqualTo(title.bottom),
-              reason: heading);
+              spot.top >= title.bottom ||
+                  (spot.left >= title.right && spot.top < title.bottom),
+              isTrue,
+              reason: '$heading $title $spot');
+          if (heading == l.messagesTitle) {
+            expect(spot.top, lessThan(title.bottom), reason: heading);
+          }
           if (heading == l.desktopCommunityYourGroups) {
             expect(title.height, lessThan(48), reason: heading);
             expect(tester.getSize(action).height, lessThan(42));
@@ -5175,6 +6264,125 @@ void main() {
       chat.dispose();
     });
 
+    testWidgets('a populated Community feed scrolls once from both margins',
+        (tester) async {
+      final backend = _FakeBackend([
+        for (var index = 0; index < 30; index++)
+          {
+            ..._photoPost(id: 'margin-post-$index'),
+            'content': 'Community margin row $index',
+            'subjects': [
+              {
+                'id': 'margin-event-$index',
+                'title': 'Coming event $index',
+                'type': 'event',
+                'startsAt': '2027-01-15T18:00:00.000Z',
+              },
+            ],
+          },
+      ])
+        ..trendingTags = <Map<String, dynamic>>[
+          for (var index = 0; index < 5; index++)
+            <String, dynamic>{'tag': 'wide$index', 'count': index + 1},
+        ]
+        ..artists = <Map<String, dynamic>>[
+          for (var index = 0; index < 4; index++)
+            <String, dynamic>{
+              'id': 'margin-artist-$index',
+              'walletAddress': 'margin-artist-wallet-$index',
+              'username': 'artist$index',
+              'displayName': 'Suggested artist $index',
+            },
+        ]
+        ..groups = <Map<String, dynamic>>[
+          for (var index = 0; index < 3; index++)
+            <String, dynamic>{
+              'id': 'margin-group-$index',
+              'name': 'Margin group $index',
+              'isPublic': true,
+              'isMember': false,
+              'memberCount': index + 1,
+            },
+        ];
+      final hub = CommunityHubProvider();
+      addTearDown(hub.dispose);
+      BackendApiService().setHttpClient(MockClient(backend.handle));
+      await hub.loadGroups(loadMore: false);
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(2560, 1030),
+        backend: backend,
+        hub: hub,
+        desktopShell: true,
+      );
+      await _letFeedLoad(tester);
+      await _letFeedLoadUntil(
+        tester,
+        () => find.text('Suggested artist 0').evaluate().isNotEmpty,
+      );
+      expect(find.text('Community margin row 0'), findsOneWidget);
+      final feedList = find.ancestor(
+        of: find.text('Community margin row 0'),
+        matching: find.byType(ListView),
+      );
+      final feedPosition = tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: feedList.first,
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+      final rail = find.byKey(const Key('desktop-feed-rail'));
+      expect(
+        find.descendant(of: rail, matching: find.text('Coming event 0')),
+        findsOneWidget,
+      );
+      final railScroll = find.ancestor(
+        of: rail,
+        matching: find.byType(SingleChildScrollView),
+      );
+      final railPosition = tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: railScroll.first,
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+      expect(feedPosition.maxScrollExtent, greaterThan(0));
+      expect(railPosition.maxScrollExtent, greaterThan(48));
+
+      Future<void> wheel(
+        double x,
+        ScrollPosition expected,
+        ScrollPosition other,
+      ) async {
+        final before = expected.pixels;
+        final otherBefore = other.pixels;
+        await tester.sendEventToBinding(PointerScrollEvent(
+          kind: PointerDeviceKind.mouse,
+          position: Offset(x, 500),
+          // Shorter than the short rail's way, so a second step would show.
+          scrollDelta: const Offset(0, 24),
+        ));
+        await tester.pump();
+        expect(expected.pixels - before, 24,
+            reason: 'edge x=$x applies one wheel step');
+        expect(other.pixels, otherBefore,
+            reason: 'edge x=$x leaves the farther pane still');
+      }
+
+      await wheel(4, feedPosition, railPosition);
+      await wheel(2556, railPosition, feedPosition);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
     for (final width in [900.0, 1024.0, 1440.0, 1920.0, 2560.0, 3840.0]) {
       for (final signed in [false, true]) {
         for (final brightness in width == 1440
@@ -5239,12 +6447,12 @@ void main() {
               // not the shared helper.
               expect(island.left, width >= 1024 ? 40 : 21);
               expect(tester.getSize(find.byType(DesktopCommunityScreen)).width,
-                  frameWidth);
+                  width);
               expect(
                   MediaQuery.sizeOf(
                           tester.element(find.byType(DesktopCommunityScreen)))
                       .width,
-                  frameWidth);
+                  width);
               final expectedWidth = width == 900
                   ? width - 40 - line
                   : (1440 - 80 + 21) * 5 / 12 - 21;
@@ -5312,6 +6520,79 @@ void main() {
         }
       }
     }
+
+    for (final signed in [false, true]) {
+      testWidgets(
+          'scrolled words go under the writing field itself, signed=$signed',
+          (tester) async {
+        final errors = await _pumpCommunity(tester,
+            size: const Size(1440, 900),
+            signedIn: signed ? _owner() : null,
+            backend: _FakeBackend([
+              for (var i = 1; i <= 6; i++) _photoPost(id: 'post-$i'),
+            ])
+              ..groups = [
+                {'id': 'g', 'name': 'River', 'isPublic': true, 'isMember': true}
+              ]);
+        await _letFeedLoad(tester);
+        final l = AppLocalizations.of(
+            tester.element(find.byType(DesktopCommunityScreen)))!;
+        final composer = find.byKey(const Key('desktop-feed-composer'));
+        for (final tab in [
+          l.communityForYouTab,
+          l.communityGroupsTab,
+          l.communityArtTab,
+        ]) {
+          await tester.tap(find.text(tab).first);
+          await _letFeedLoad(tester);
+          final field = tester.getRect(composer).bottom;
+          final lists = find.descendant(
+              of: find.byType(TabBarView), matching: find.byType(ListView));
+          expect(lists, findsWidgets, reason: tab);
+          // The list begins at the field; its first line 34 px under it.
+          expect(tester.getRect(lists.first).top, closeTo(field, .01),
+              reason: tab);
+          final padding =
+              tester.widget<ListView>(lists.first).padding! as EdgeInsets;
+          expect(padding.top, 34, reason: tab);
+        }
+        await tester.tap(find.text(l.communityForYouTab).first);
+        await _letFeedLoad(tester);
+        expect(
+            tester.getTopLeft(find.byType(CommunityPostCard).first).dy -
+                tester.getRect(composer).bottom,
+            closeTo(34, .01));
+        expect(errors, isEmpty);
+        await _closeFeed(tester);
+      });
+    }
+
+    testWidgets('groups say in words that they load, on the column',
+        (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      final hub = _FirstLoadHub();
+      addTearDown(hub.dispose);
+      await _pumpCommunity(tester,
+          size: const Size(1440, 900),
+          hub: hub,
+          backend: _FakeBackend([_photoPost()]));
+      await _letFeedLoad(tester);
+      final l = AppLocalizations.of(
+          tester.element(find.byType(DesktopCommunityScreen)))!;
+      await tester.tap(find.text(l.communityGroupsTab).first);
+      await _letFeedLoad(tester);
+      final field =
+          tester.getRect(find.byKey(const Key('desktop-feed-composer')));
+      final words = tester.getRect(find.descendant(
+          of: find.byType(TabBarView),
+          matching: find.text(l.desktopCommunityLoadingGroupsLabel)));
+      expect(words.left, closeTo(field.left, .01));
+      expect(words.top - field.bottom, closeTo(34, .01));
+      await _closeFeed(tester);
+    });
 
     testWidgets('board leaves the open map and its island at the window edge',
         (tester) async {
@@ -5431,8 +6712,10 @@ void main() {
       for (final label in [
         l.messagesTitle,
         'Thread 1',
-        'Thread 2',
-        'Thread 3',
+        // A conversation of two carries the other person's name; an address
+        // is never one.
+        'Maja Kos',
+        l.collabUnknownSender,
         l.desktopCommunityYourGroups,
         l.desktopCommunityNewGroup,
         'River painters',
@@ -5568,6 +6851,8 @@ void main() {
         {..._photoPost(), 'shareCount': 7}
       ])
         ..comments = [];
+      BackendApiService().setAuthTokenForTesting('signed-in');
+      addTearDown(() => BackendApiService().setAuthTokenForTesting(null));
       final errors = await _pumpCommunity(tester,
           size: const Size(1440, 1400), backend: backend);
       await _letFeedLoad(tester);
@@ -5736,6 +7021,20 @@ void main() {
       expect(backend.postRequests.last, contains('tag=tram'));
       expect(tester.getTopLeft(find.byType(CommunityPostMediaCarousel)).dx,
           closeTo(40 + (1440 - 80 + 21) / 3, .01));
+      // The count ends where the posts end, and the one Refresh is the one
+      // beside the feed.
+      final tagPane = find.byKey(const ValueKey('tag-pane-tram'));
+      expect(
+          tester
+              .getTopRight(find.descendant(
+                  of: tagPane,
+                  matching: find.text(l.desktopCommunityTagCount(1))))
+              .dx,
+          closeTo(tester.getTopRight(tagPane).dx - 13, 1));
+      expect(
+          find.descendant(
+              of: tagPane, matching: find.byTooltip(l.commonRefresh)),
+          findsNothing);
       await tester.tap(find.text(l.desktopCommunityFilterArOnly));
       await _letFeedLoad(tester);
       expect(backend.postRequests.last, contains('arOnly=true'));
@@ -5837,6 +7136,42 @@ void main() {
       expect(find.byType(CommunityFeedHeader), findsOneWidget);
       expect(errors, isEmpty);
       await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets(
+        'desktop startup does not read after its first page is disposed',
+        (tester) async {
+      final heldRead = Completer<void>();
+      final backend = _FakeBackend(const [])
+        ..holdNextPostRead = heldRead
+        ..heldPostReadStarted = Completer<void>();
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(1440, 1000),
+        backend: backend,
+      );
+      for (var frame = 0;
+          frame < 30 && !backend.heldPostReadStarted!.isCompleted;
+          frame++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(backend.heldPostReadStarted!.isCompleted, isTrue);
+      final discoverReads = backend.postRequests
+          .where((query) => query.contains('surface=discover'))
+          .length;
+
+      await tester.pumpWidget(const SizedBox());
+      heldRead.complete();
+      await _settleTabs(tester);
+
+      expect(
+        backend.postRequests
+            .where((query) => query.contains('surface=discover'))
+            .length,
+        discoverReads,
+      );
+      expect(errors, isEmpty);
+      expect(tester.takeException(), isNull);
     });
 
     for (final desktop in <bool>[false, true]) {
@@ -6006,6 +7341,15 @@ void main() {
   });
 }
 
+class _JoinCountingHub extends CommunityHubProvider {
+  int joinCalls = 0;
+
+  @override
+  Future<void> joinGroup(String groupId) async {
+    joinCalls++;
+  }
+}
+
 /// What the feed asks the backend for, and what it answers. Only the community
 /// posts route answers; every other route is a 404, as in the other feed tests.
 class _FakeBackend {
@@ -6013,13 +7357,21 @@ class _FakeBackend {
 
   List<Map<String, dynamic>> posts;
   List<Map<String, dynamic>> followingPosts;
+
+  /// The Following feed reads the post list with `followingOnly`.
+  bool followingByQuery = false;
   final List<String> postRequests = <String>[];
   final List<String> followingPostRequests = <String>[];
   final List<String> followingEventRequests = <String>[];
   final List<String> writes = <String>[];
+  final FakeBlockServer blocks = FakeBlockServer();
 
   /// While set, the posts route waits for it (the loading state).
   Completer<void>? hold;
+  Completer<void>? holdNextPostRead;
+  Completer<void>? heldPostReadStarted;
+  Completer<void>? holdBlockReads;
+  Completer<void>? blockReadStarted;
 
   Completer<void>? socketPostLookupHold;
   Completer<void>? socketPostLookupStarted;
@@ -6027,6 +7379,7 @@ class _FakeBackend {
 
   /// While true, the posts route answers 500 (the failed-load state).
   bool failPosts = false;
+  bool answerEmptyArtDiscoverySources = false;
 
   /// When set, the comments route of every post answers these.
   List<Map<String, dynamic>>? comments;
@@ -6063,13 +7416,68 @@ class _FakeBackend {
   String? target;
   bool unliked = false;
   Completer<void>? holdFlags;
+  Completer<void>? holdRepostDelete;
+  Completer<void>? repostDeleteStarted;
+  Completer<void>? holdSavedDelete;
+  Completer<void>? savedDeleteStarted;
+  Completer<void>? holdSavedPost;
+  Completer<void>? savedPostStarted;
   int authenticatedGroups = 0;
   final groupPages = <String>[];
 
   Future<http.Response> handle(http.Request request) async {
+    final blockAnswer = blocks.answer(request);
+    if (blockAnswer != null) {
+      final held = holdBlockReads;
+      if (request.method == 'GET' && held != null) {
+        holdBlockReads = null;
+        if (!(blockReadStarted?.isCompleted ?? true)) {
+          blockReadStarted!.complete();
+        }
+        await held.future;
+      }
+      return blockAnswer;
+    }
     if (request.method != 'GET') {
       writes.add('${request.method} ${request.url.path}');
+      if (request.method == 'DELETE' &&
+          request.url.path.startsWith('/api/saved/community_post/')) {
+        final held = holdSavedDelete;
+        if (held != null) {
+          holdSavedDelete = null;
+          if (!(savedDeleteStarted?.isCompleted ?? true)) {
+            savedDeleteStarted!.complete();
+          }
+          await held.future;
+        }
+        return http.Response('{}', 200);
+      }
+      if (request.method == 'DELETE' &&
+          RegExp(r'^/api/community/posts/[^/]+/repost$')
+              .hasMatch(request.url.path)) {
+        final held = holdRepostDelete;
+        if (held != null) {
+          holdRepostDelete = null;
+          if (!(repostDeleteStarted?.isCompleted ?? true)) {
+            repostDeleteStarted!.complete();
+          }
+          await held.future;
+        }
+        return http.Response(
+          jsonEncode(<String, dynamic>{'success': true}),
+          200,
+          headers: const {'content-type': 'application/json'},
+        );
+      }
       if (request.method == 'POST' && request.url.path == '/api/saved') {
+        final held = holdSavedPost;
+        if (held != null) {
+          holdSavedPost = null;
+          if (!(savedPostStarted?.isCompleted ?? true)) {
+            savedPostStarted!.complete();
+          }
+          await held.future;
+        }
         return http.Response(
             jsonEncode({'item': jsonDecode(request.body)}), 201,
             headers: {'content-type': 'application/json'});
@@ -6147,8 +7555,23 @@ class _FakeBackend {
       if (request.url.queryParameters['surface'] == 'discover') {
         authenticatedDiscover.add(request.headers.containsKey('authorization'));
       }
+      List<Map<String, dynamic>>? heldPostsSnapshot;
+      final nextHeldRead = holdNextPostRead;
+      if (nextHeldRead != null) {
+        holdNextPostRead = null;
+        heldPostsSnapshot = List<Map<String, dynamic>>.of(posts);
+        if (!(heldPostReadStarted?.isCompleted ?? true)) {
+          heldPostReadStarted!.complete();
+        }
+        await nextHeldRead.future;
+      }
       if (hold != null) await hold!.future;
       if (failPosts) return http.Response('{"success":false}', 500);
+      final responsePosts = heldPostsSnapshot ??
+          (followingByQuery &&
+                  request.url.queryParameters['followingOnly'] == 'true'
+              ? followingPosts
+              : posts);
       final page =
           int.tryParse(request.url.queryParameters['page'] ?? '1') ?? 1;
       final limit =
@@ -6157,21 +7580,21 @@ class _FakeBackend {
         return http.Response(
           jsonEncode(<String, dynamic>{
             'success': true,
-            'data': posts.take(limit).toList(),
+            'data': responsePosts.take(limit).toList(),
           }),
           200,
           headers: const {'content-type': 'application/json'},
         );
       }
-      final start = ((page - 1) * limit).clamp(0, posts.length).toInt();
+      final start = ((page - 1) * limit).clamp(0, responsePosts.length).toInt();
       final responseStart = overlapSecondPage && page == 2
-          ? (start - 1).clamp(0, posts.length).toInt()
+          ? (start - 1).clamp(0, responsePosts.length).toInt()
           : start;
-      final end = (start + limit).clamp(0, posts.length).toInt();
+      final end = (start + limit).clamp(0, responsePosts.length).toInt();
       return http.Response(
         jsonEncode(<String, dynamic>{
           'success': true,
-          'data': posts.sublist(responseStart, end),
+          'data': responsePosts.sublist(responseStart, end),
         }),
         200,
         headers: const {'content-type': 'application/json'},
@@ -6196,6 +7619,24 @@ class _FakeBackend {
           'success': true,
           'events': <Object>[],
           'pagination': {'limit': 20, 'nextCursor': null},
+        }),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }
+    if (answerEmptyArtDiscoverySources && request.url.path == '/api/artworks') {
+      return http.Response(
+        jsonEncode(<String, dynamic>{'success': true, 'data': <Object>[]}),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }
+    if (answerEmptyArtDiscoverySources &&
+        request.url.path == '/api/exhibitions') {
+      return http.Response(
+        jsonEncode(<String, dynamic>{
+          'success': true,
+          'data': <String, Object>{'exhibitions': <Object>[]},
         }),
         200,
         headers: const {'content-type': 'application/json'},
@@ -6296,9 +7737,17 @@ UserProfile _owner({String suffix = '1'}) => UserProfile(
 class _RailChat extends _SilentChat {
   @override
   List<Conversation> get conversations => [
-        for (var i = 1; i <= 4; i++)
-          Conversation(
-              id: 'thread-$i', title: 'Thread $i', lastMessage: 'Hello')
+        Conversation(id: 'thread-1', title: 'Thread 1', lastMessage: 'Hello'),
+        Conversation(
+            id: 'thread-2',
+            lastMessage: 'Hello',
+            counterpartProfile: const ConversationMemberProfile(
+                wallet: '', userId: 'user-maja', displayName: 'Maja Kos')),
+        Conversation(
+            id: 'thread-3',
+            title: '9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin',
+            lastMessage: 'Hello'),
+        Conversation(id: 'thread-4', title: 'Thread 4', lastMessage: 'Hello'),
       ];
 }
 
@@ -6415,6 +7864,7 @@ Future<List<String>> _pumpCommunity(
   _FakeBackend? backend,
   WalletProvider? wallet,
   CommunityArtDiscoveryProvider? discovery,
+  CommunityInteractionsProvider? interactions,
   CommunityHubProvider? hub,
   CommunityCommentsProvider? comments,
   NotificationProvider? notifications,
@@ -6455,6 +7905,10 @@ Future<List<String>> _pumpCommunity(
       if (chat != null) ChangeNotifierProvider<ChatProvider>.value(value: chat),
       ChangeNotifierProvider(
           create: (_) => discovery ?? CommunityArtDiscoveryProvider()),
+      if (interactions != null)
+        ChangeNotifierProvider<CommunityInteractionsProvider>.value(
+          value: interactions,
+        ),
       if (hub != null)
         ChangeNotifierProvider<CommunityHubProvider>.value(value: hub),
       if (comments != null)
@@ -6591,21 +8045,23 @@ Future<CommunityArtDiscoveryProvider> _discoveryOf(List<CommunityPost> posts,
     {bool repeatSources = false}) async {
   final discovery =
       repeatSources ? RepeatArtSources() : CommunityArtDiscoveryProvider();
-  await discovery.refresh(ArtDiscoverySources(
-    artFeed: (lat, lng, radius, {int limit = 30}) async => const [],
-    publicPosts: ({int limit = 30}) async => posts,
-    artworks: () async => const <Artwork>[],
-    exhibitions: (location, radius) async => const <Exhibition>[],
-    signals: () async => ArtDiscoverySignals.none,
-    selectedArea: () => null,
-    mapCenter: () => null,
-    deviceLocation: ({required bool prompt}) async => null,
-    savedLocation: () async => null,
-    saveLocation: (l) async {},
-    now: DateTime.now,
-  ));
+  await discovery.refresh(_artDiscoverySources(posts));
   return discovery;
 }
+
+ArtDiscoverySources _artDiscoverySources(List<CommunityPost> posts) =>
+    ArtDiscoverySources(
+      artFeed: (lat, lng, radius, {int limit = 30}) async => const [],
+      publicPosts: ({int limit = 30}) async => posts,
+      artworks: () async => const <Artwork>[],
+      exhibitions: (location, radius) async => const <Exhibition>[],
+      signals: () async => ArtDiscoverySignals.none,
+      selectedArea: () => null,
+      mapCenter: () => null,
+      deviceLocation: ({required bool prompt}) async => null,
+      savedLocation: () async => null,
+      saveLocation: (l) async {},
+    );
 
 class _SlowThread implements BackendApiService {
   Completer<List<Comment>>? afterSwitch;
@@ -6660,6 +8116,17 @@ class _SlowThread implements BackendApiService {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _NamedReplyThread extends _SlowThread {
+  @override
+  Comment row(int n) => Comment(
+        id: 'c$n',
+        authorId: 'reply-user-$n',
+        authorName: n == 1 ? 'Maja' : 'Neža',
+        content: 'Reply target $n',
+        timestamp: DateTime.utc(2026, 12, 1, 10, n),
+      );
 }
 
 /// Comments that can fail to load, with what they say then.

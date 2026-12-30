@@ -626,7 +626,7 @@ void main() {
       await tester.tap(find.descendant(
           of: find.byType(KubusAlertDialog),
           matching:
-              find.widgetWithText(TextButton, l10n.kubusNodeUnpairAction)));
+              find.widgetWithText(FilledButton, l10n.kubusNodeUnpairAction)));
       await _settle(tester);
       expect(node.unpaired, 0);
     });

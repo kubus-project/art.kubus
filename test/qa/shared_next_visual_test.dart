@@ -165,8 +165,7 @@ void main() {
       await _frames(tester, 5);
       await tester.tap(find.text(l10n.messagesManageMemberAction));
       await _frames(tester, 5);
-      final transfer =
-          find.widgetWithText(TextButton, l10n.messagesTransferOwnershipAction);
+      final transfer = find.text(l10n.messagesTransferOwnershipAction).last;
       await tester.ensureVisible(transfer);
       await tester.tap(transfer);
       await _frames(tester, 5);

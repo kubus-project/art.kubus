@@ -105,8 +105,12 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
   }
 
   void _blocksChanged() {
-    if (isDisposed || !_items.any(_blocked)) return;
+    if (isDisposed) return;
     _items = _items.where((item) => !_blocked(item)).toList(growable: false);
+    _visibleCount = _visibleCount.clamp(0, _items.length);
+    _generation++;
+    _loading = false;
+    _revision = viewer + 1;
     notifyListeners();
   }
 
@@ -282,7 +286,10 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
       _location = location;
       _radiusKm = radius;
       // Interaction refresh can finish after a block was confirmed.
-      _items = ranked.where((item) => !_blocked(item)).toList(growable: false);
+      _items = ranked.where((item) {
+        final post = item.post;
+        return post == null || eligible(post);
+      }).toList(growable: false);
       final limit =
           replacing && _visibleCount > pageSize ? _visibleCount : pageSize;
       _visibleCount = _items.length < limit ? _items.length : limit;

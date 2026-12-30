@@ -81,7 +81,7 @@ class _OnboardingTopbarIconState extends State<OnboardingTopbarIcon> {
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
                       color: null,
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: BorderRadius.zero,
                     ),
                     child: KubusStockIcon(
                       widget.icon,

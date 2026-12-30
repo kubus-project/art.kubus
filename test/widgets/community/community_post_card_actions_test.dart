@@ -140,6 +140,23 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('save tooltip is short while its spoken label keeps the state',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    await _pump(tester, _post());
+
+    expect(find.byTooltip('Save'), findsOneWidget);
+    expect(find.byTooltip('Save, not saved'), findsNothing);
+    expect(_node(tester, 'Save').label, 'Save, not saved');
+
+    await _pump(tester, _post(saved: true));
+
+    expect(find.byTooltip('Saved'), findsOneWidget);
+    expect(find.byTooltip('Save, saved'), findsNothing);
+    expect(_node(tester, 'Save').label, 'Save, saved');
+    handle.dispose();
+  });
+
   testWidgets(
       'post actions meet the 48 px mobile target and fire their callbacks',
       (tester) async {

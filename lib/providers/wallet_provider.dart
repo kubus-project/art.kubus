@@ -75,6 +75,10 @@ enum WalletSignerSource {
   external,
 }
 
+class LocalSecurityCleanupPendingException implements Exception {
+  const LocalSecurityCleanupPendingException();
+}
+
 class WalletAuthoritySnapshot {
   const WalletAuthoritySnapshot({
     required this.state,
@@ -163,6 +167,52 @@ class WalletPasskeyRecoveryStatus {
   }
 }
 
+/// Whether deleting the phrase stored on this device could lose its wallet.
+class CachedMnemonicDeletionRisk {
+  const CachedMnemonicDeletionRisk({
+    required this.mayBeLost,
+    this.walletAddress = '',
+  });
+
+  final bool mayBeLost;
+
+  /// Empty when the phrase could not be read.
+  final String walletAddress;
+}
+
+/// The phrase stored on this device and the wallet it opens.
+class StoredRecoveryPhrase {
+  const StoredRecoveryPhrase({
+    required this.phrase,
+    required this.walletAddress,
+    this.ofAnotherAccount = false,
+  });
+
+  final String phrase;
+
+  /// Empty when no wallet can be derived from the phrase.
+  final String walletAddress;
+
+  /// The wallet is known not to be the signed-in account's own.
+  final bool ofAnotherAccount;
+}
+
+class WalletRecoveryPhraseWalletMismatchException implements Exception {
+  const WalletRecoveryPhraseWalletMismatchException(this.walletAddress);
+
+  final String walletAddress;
+}
+
+class WalletRecoveryPhraseStorageException implements Exception {
+  const WalletRecoveryPhraseStorageException();
+}
+
+/// The device's one place for a phrase holds one that is not known to be saved.
+class UnsavedRecoveryPhraseException extends StateError {
+  UnsavedRecoveryPhraseException()
+      : super('A recovery phrase is still pending.');
+}
+
 enum ManagedWalletReconnectOutcome {
   signerRestored,
   readOnlyRefreshed,
@@ -231,12 +281,27 @@ final class _WalletImportRollbackSnapshot {
   final String? backupError;
   final bool backupStatusKnown;
   final bool mnemonicBackupRequired;
-  final _MnemonicCacheSnapshot mnemonicCache;
+
+  /// Null for a read-only identity: it never touches the stored phrase, so
+  /// taking it back must not write one either.
+  final _MnemonicCacheSnapshot? mnemonicCache;
   final Map<String, Object> identityPreferences;
   final String? preferredWalletAddress;
 }
 
 class WalletProvider extends ChangeNotifier {
+  static const String localSecurityPurgeOwedKey =
+      'local_security_purge_owed_v1';
+  static const Set<String> localSecurityPreferenceKeys = <String>{
+    'requirePin',
+    'biometricAuth',
+    'useBiometricsOnUnlock',
+    'biometricsDeclined',
+    'autoLockSeconds',
+    'autoLockTime',
+    'lock_timeout_seconds',
+  };
+
   static const Duration _secureStorageOpTimeout = Duration(milliseconds: 800);
 
   /// The last queued storage change; null while none runs.
@@ -291,9 +356,9 @@ class WalletProvider extends ChangeNotifier {
       AppConfig.web3Enabled ? EncryptedWalletBackupService() : null;
   final WalletPasskeyCryptoService _walletPasskeyCryptoService =
       WalletPasskeyCryptoService();
-  late final PinAuthService _pinAuth = PinAuthService(
-    store: SecureStoragePinStore(_secureStorage),
-  );
+  final PinAuthService? _pinAuthForTesting;
+  late final PinAuthService _pinAuth = _pinAuthForTesting ??
+      PinAuthService(store: SecureStoragePinStore(_secureStorage));
   // Cached mnemonic import retry
   Timer? _importRetryTimer;
   // Bumped whenever a scheduled retry is superseded, cancelled or succeeds,
@@ -310,6 +375,7 @@ class WalletProvider extends ChangeNotifier {
   bool _isLoading = false;
   bool _isBalanceVisible = true;
   String? _currentWalletAddress;
+  bool _sessionWalletAuthorityBlocked = false;
   WalletSessionPhase _sessionPhase = WalletSessionPhase.idle;
   WalletAccountLinkPhase _accountLinkPhase = WalletAccountLinkPhase.unknown;
   int _accountLinkGeneration = 0;
@@ -325,6 +391,8 @@ class WalletProvider extends ChangeNotifier {
   int _walletRecoveryPasskeyRequestEpoch = 0;
   bool _encryptedWalletBackupLoading = false;
   int _encryptedWalletBackupRequest = 0;
+  final Map<String, Set<int>> _encryptedBackupRefreshesByWallet =
+      <String, Set<int>>{};
   // The newest request whose answer is on the screen: an older one that ends
   // later says nothing, an older one that ends first is better than none.
   int _encryptedWalletBackupSettled = 0;
@@ -332,6 +400,7 @@ class WalletProvider extends ChangeNotifier {
   String? _encryptedWalletBackupError;
   bool _encryptedWalletBackupStatusKnown = false;
   bool _mnemonicBackupRequiredForAuthority = false;
+  bool _recoveryPhraseStorageFailed = false;
   String? _externalSignerAddress;
   String? _externalSignerName;
   VoidCallback? _externalSignerInvalidationListener;
@@ -347,6 +416,7 @@ class WalletProvider extends ChangeNotifier {
   WalletSessionPhase get sessionPhase => _sessionPhase;
   WalletAccountLinkPhase get accountLinkPhase => _accountLinkPhase;
   String? get lastError => _lastError;
+  bool get recoveryPhraseStorageFailed => _recoveryPhraseStorageFailed;
 
   bool get walletOperationsAvailable =>
       AppConfig.web3Enabled && _solanaWalletService != null;
@@ -398,11 +468,15 @@ class WalletProvider extends ChangeNotifier {
     _accountLinkPhase = WalletAccountLinkPhase.unknown;
   }
 
-  WalletProvider(
-      {SolanaWalletService? solanaWalletService, bool deferInit = false})
-      : _solanaWalletService = solanaWalletService ??
-            (AppConfig.web3Enabled ? SolanaWalletService() : null) {
+  WalletProvider({
+    SolanaWalletService? solanaWalletService,
+    bool deferInit = false,
+    @visibleForTesting PinAuthService? pinAuthService,
+  })  : _solanaWalletService = solanaWalletService ??
+            (AppConfig.web3Enabled ? SolanaWalletService() : null),
+        _pinAuthForTesting = pinAuthService {
     AccountIdentity.addListener(_forgetSecondStep);
+    AccountIdentity.addAnotherAccountListener(_holdWalletOfEarlierAccount);
     if (!deferInit) {
       unawaited(initialize());
     }
@@ -435,6 +509,7 @@ class WalletProvider extends ChangeNotifier {
   void setCurrentWalletAddressForTesting(String? address) {
     final next = (address ?? '').trim();
     _currentWalletAddress = next.isEmpty ? null : next;
+    _sessionWalletAuthorityBlocked = false;
     _sessionPhase = WalletSessionPhase.ready;
     notifyListeners();
   }
@@ -588,17 +663,34 @@ class WalletProvider extends ChangeNotifier {
   }
 
   Future<void> setPin(String pin) async {
+    final accountKey = AccountIdentity.accountKey;
     try {
-      await _pinAuth.setPin(pin);
+      final prefs = await SharedPreferences.getInstance();
+      await _requireLocalSecurityCleanupComplete();
+      await _pinAuth.setPin(pin, afterPersist: () async {
+        if (AccountIdentity.accountKey != accountKey) {
+          throw StateError('PIN setup belongs to an ended account.');
+        }
+        if (prefs.getBool(localSecurityPurgeOwedKey) == true) {
+          if (!await prefs.remove(localSecurityPurgeOwedKey)) {
+            await prefs.reload();
+            throw const LocalSecurityCleanupPendingException();
+          }
+        }
+        if (AccountIdentity.accountKey != accountKey) {
+          await prefs.setBool(localSecurityPurgeOwedKey, true);
+          throw StateError('PIN setup belongs to an ended account.');
+        }
+      });
     } catch (e) {
       _walletLog('failed to set PIN: $e');
       rethrow;
     }
   }
 
-  Future<void> clearPin() async {
+  Future<void> clearPin({Duration? timeout}) async {
     try {
-      await _pinAuth.clearPin();
+      await _pinAuth.clearPin(timeout: timeout);
     } catch (e) {
       _walletLog('failed to clear PIN: $e');
       // The caller must know: reporting a cleared PIN that is still stored
@@ -609,16 +701,24 @@ class WalletProvider extends ChangeNotifier {
 
   Future<bool> hasPin() async {
     try {
-      return await _pinAuth.hasPin();
+      return await hasPinOrThrow();
     } catch (_) {
       return false;
     }
   }
 
-  /// Whether a PIN is stored, throwing when the store cannot be read. Security
-  /// decisions (replace, remove, gate a sensitive action) use this instead of
-  /// [hasPin], because "could not read" must never be treated as "no PIN".
-  Future<bool> hasPinOrThrow() => _pinAuth.hasPin();
+  /// Whether this device has an app PIN. A PIN retained only for an owed
+  /// sign-out cleanup does not authenticate app locks or account actions.
+  /// Storage read failures still throw so security decisions fail closed.
+  Future<bool> hasPinOrThrow() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(localSecurityPurgeOwedKey) == true) return false;
+    return _pinAuth.hasPin();
+  }
+
+  /// Whether any PIN hash remains in storage, including one kept only to
+  /// protect a recovery phrase while sign-out cleanup is owed.
+  Future<bool> hasStoredPinOrThrow() => _pinAuth.hasPin();
 
   /// Read-only check that the stored PIN hash is the one for [pin]. It is not
   /// an attempt: it does not touch the failure counters or a running lockout.
@@ -669,6 +769,89 @@ class WalletProvider extends ChangeNotifier {
     }
   }
 
+  bool get hasPendingPinLockoutRead => _pinAuth.hasPendingLockoutRead;
+
+  Future<void> markLocalSecurityPurgeOwed() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(localSecurityPurgeOwedKey, true);
+  }
+
+  Future<bool> retryOwedLocalSecurityCleanup() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(localSecurityPurgeOwedKey) != true) return true;
+      if (AppConfig.web3Enabled && !await clearCachedMnemonic()) return false;
+      return await _finishOwedLocalSecurityCleanup();
+    } catch (e) {
+      _walletLog('failed to retry local lock cleanup (${e.runtimeType})');
+      return false;
+    }
+  }
+
+  Future<void> _requireLocalSecurityCleanupComplete({
+    bool includePhrasePurge = false,
+  }) async {
+    if (!await retryOwedLocalSecurityCleanup()) {
+      throw const LocalSecurityCleanupPendingException();
+    }
+    if (!includePhrasePurge || !AppConfig.web3Enabled) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      if (prefs.getBool(pendingMnemonicPurgeKey) == true &&
+          !await clearCachedMnemonic()) {
+        throw const LocalSecurityCleanupPendingException();
+      }
+      await prefs.reload();
+      if (prefs.getBool(localSecurityPurgeOwedKey) == true ||
+          prefs.getBool(pendingMnemonicPurgeKey) == true) {
+        throw const LocalSecurityCleanupPendingException();
+      }
+    } on LocalSecurityCleanupPendingException {
+      rethrow;
+    } catch (_) {
+      throw const LocalSecurityCleanupPendingException();
+    }
+  }
+
+  Future<bool> _finishOwedLocalSecurityCleanup() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(localSecurityPurgeOwedKey) != true) return true;
+      if (prefs.getBool(pendingMnemonicPurgeKey) == true) return false;
+      final phrase = await _secureStorage
+          .read(key: 'cached_mnemonic')
+          .timeout(_secureStorageOpTimeout);
+      if (phrase != null) return false;
+      await _pinAuth.clearPinIf(
+        () async => prefs.getBool(localSecurityPurgeOwedKey) == true,
+        timeout: const Duration(seconds: 3),
+        afterClear: () async {
+          if (prefs.getBool(localSecurityPurgeOwedKey) != true) return;
+          for (final key in localSecurityPreferenceKeys) {
+            if (prefs.containsKey(key) && !await prefs.remove(key)) {
+              await prefs.reload();
+              throw StateError('Local lock preference cleanup failed');
+            }
+          }
+          if (!await prefs.remove(localSecurityPurgeOwedKey)) {
+            await prefs.reload();
+            throw const LocalSecurityCleanupPendingException();
+          }
+        },
+      );
+      await prefs.reload();
+      return prefs.getBool(localSecurityPurgeOwedKey) != true;
+    } catch (e) {
+      _walletLog('failed to finish local lock cleanup (${e.runtimeType})');
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.reload();
+      } catch (_) {}
+      return false;
+    }
+  }
+
   /// Reads the cached mnemonic without performing any local authentication.
   /// Callers must enforce their own security gate before calling this.
   /// Returns null while a purge is pending. The phrase is then never revealed,
@@ -676,16 +859,99 @@ class WalletProvider extends ChangeNotifier {
   Future<String?> readCachedMnemonic() =>
       _withMnemonicStorageMutation(_readCachedMnemonic);
 
+  /// The stored phrase, only when it is the phrase of [walletAddress].
+  Future<String?> readCachedMnemonicForWallet(String walletAddress) async {
+    final phrase = (await readCachedMnemonic() ?? '').trim();
+    if (phrase.isEmpty) return null;
+    final derived = await _solanaWalletService!.derivePreferredKeyPair(phrase);
+    if (!WalletUtils.equals(derived.address, walletAddress)) {
+      throw WalletRecoveryPhraseWalletMismatchException(derived.address);
+    }
+    return phrase;
+  }
+
+  /// The stored phrase and whose it is. Null when none can be read. An answer
+  /// about the account that cannot be had now never hides the phrase.
+  Future<StoredRecoveryPhrase?> readStoredRecoveryPhrase() async {
+    final phrase = (await readCachedMnemonic() ?? '').trim();
+    if (phrase.isEmpty) return null;
+    final wallet = await _walletOfPhrase(phrase);
+    return StoredRecoveryPhrase(
+      phrase: phrase,
+      walletAddress: wallet,
+      ofAnotherAccount: wallet.isNotEmpty && await _isForeignWallet(wallet),
+    );
+  }
+
+  Future<String> _walletOfPhrase(String phrase) async {
+    try {
+      return (await _solanaWalletService!.derivePreferredKeyPair(phrase))
+          .address;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// A stored phrase never takes the place of another wallet that was in use
+  /// here last: that would end the session of its account.
+  Future<bool> _waitsBesideAnotherWallet(String phrase) async {
+    final prefs = await SharedPreferences.getInstance();
+    final inUse = (prefs.getString('wallet_address') ?? '').trim();
+    // An account id may stand in place of a wallet in older preferences.
+    if (inUse.isEmpty || WalletUtils.isAccountUuid(inUse)) return false;
+    final wallet = await _walletOfPhrase(phrase);
+    return wallet.isNotEmpty && !WalletUtils.equals(wallet, inUse);
+  }
+
+  /// Age ends only a phrase whose wallet is known to be saved.
+  Future<bool> _isMnemonicExpired(String phrase, String? timestamp) async {
+    final ts = int.tryParse(timestamp ?? '');
+    if (ts == null) return false;
+    final age =
+        DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(ts));
+    return age.inDays >= 7 &&
+        await _isWalletKnownSaved(await _walletOfPhrase(phrase));
+  }
+
+  Future<bool> _isForeignWallet(String wallet) async {
+    final account = _apiService.authAccountKey;
+    if (account.isEmpty) return false;
+    if (_apiService.authWalletAddress.isEmpty) {
+      final madeFor = await _linkWalletMadeFor(wallet);
+      if (madeFor.isNotEmpty) return madeFor != account;
+    }
+    final own = await readAccountWallet();
+    return (own ?? '').isNotEmpty && !WalletUtils.equals(own, wallet);
+  }
+
+  /// The signed-in account's own wallet: empty when it has none, null when that
+  /// cannot be known now. Asked while a person waits, so not for long.
+  Future<String?> readAccountWallet() => _apiService
+      .readAccountWallet()
+      .timeout(const Duration(seconds: 5), onTimeout: () => null);
+
+  /// The account the link step made [wallet] for, or empty.
+  Future<String> _linkWalletMadeFor(String wallet) async {
+    final prefs = await SharedPreferences.getInstance();
+    final made = prefs.getString(PreferenceKeys.linkWalletMadeForV1) ?? '';
+    return made.startsWith('$wallet|') ? made.substring(wallet.length + 1) : '';
+  }
+
   Future<String?> _readCachedMnemonic() async {
     if (!AppConfig.web3Enabled) return null;
     if (_reportWalletUnavailable()) return null;
+    _recoveryPhraseStorageFailed = false;
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(pendingMnemonicPurgeKey) == true &&
-          _desiredCachedMnemonic == null) {
-        _desiredCachedMnemonic = null;
+      if (prefs.getBool(pendingMnemonicPurgeKey) == true) {
         _walletLog('cached mnemonic read refused: purge pending');
         await _reconcileCachedMnemonic();
+        return null;
+      }
+      if (prefs.getBool(localSecurityPurgeOwedKey) == true) return null;
+      await _finishOwedLocalSecurityCleanup();
+      final refreshedPrefs = await SharedPreferences.getInstance();
+      if (refreshedPrefs.getBool(localSecurityPurgeOwedKey) == true) {
         return null;
       }
       final phrase = await _secureStorage
@@ -705,6 +971,7 @@ class WalletProvider extends ChangeNotifier {
       }
       return phrase;
     } catch (e) {
+      _recoveryPhraseStorageFailed = true;
       _walletLog('failed to read cached mnemonic (${e.runtimeType})');
       return null;
     }
@@ -713,9 +980,10 @@ class WalletProvider extends ChangeNotifier {
   Future<_MnemonicCacheSnapshot> _snapshotMnemonicCache() =>
       _withMnemonicStorageMutation(() async {
         final prefs = await SharedPreferences.getInstance();
-        if (prefs.getBool(pendingMnemonicPurgeKey) == true &&
-            _desiredCachedMnemonic == null) {
-          _desiredCachedMnemonic = null;
+        if (prefs.getBool(localSecurityPurgeOwedKey) == true) {
+          return const _MnemonicCacheSnapshot(phrase: null, timestamp: null);
+        }
+        if (prefs.getBool(pendingMnemonicPurgeKey) == true) {
           return const _MnemonicCacheSnapshot(phrase: null, timestamp: null);
         }
         final phrase = await _secureStorage
@@ -732,7 +1000,8 @@ class WalletProvider extends ChangeNotifier {
 
   Future<void> _restoreMnemonicCache(_MnemonicCacheSnapshot snapshot) =>
       _withMnemonicStorageMutation(() async {
-        if (snapshot.phrase == null) await _setPendingMnemonicPurge(true);
+        // A mark left by a phrase just dropped would delete the earlier one.
+        await _setPendingMnemonicPurge(snapshot.phrase == null);
         _desiredCachedMnemonic = snapshot.phrase;
         if (snapshot.phrase == null) {
           await _deleteMnemonicCacheValue('cached_mnemonic');
@@ -766,26 +1035,138 @@ class WalletProvider extends ChangeNotifier {
     }
   }
 
-  // Cache mnemonic for 7 days so user doesn't need to re-enter it
-  Future<void> _cacheMnemonic(
+  /// Whether a person confirmed the phrase of [wallet] as saved, or an encrypted
+  /// backup of it is confirmed. Anything that cannot be read counts as not.
+  Future<bool> _isWalletKnownSaved(String wallet) async {
+    if (wallet.isEmpty) return false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      bool marked(String prefix) =>
+          prefs.getBool(_walletScopedPreferenceKey(
+              prefix: prefix, walletAddress: wallet)) ??
+          false;
+      if (marked(PreferenceKeys.walletMnemonicBackupRequiredV1Prefix)) {
+        return false;
+      }
+      if (WalletUtils.equals(wallet, _currentWalletAddress) &&
+          _mnemonicBackupRequiredForAuthority) {
+        return false;
+      }
+      if (marked(PreferenceKeys.walletMnemonicBackedUpV1Prefix)) return true;
+      return !_hasPendingBackupRefresh(wallet) &&
+          _encryptedWalletBackupStatusKnown &&
+          _encryptedWalletBackupError == null &&
+          WalletUtils.equals(
+              _encryptedWalletBackupDefinition?.walletAddress, wallet);
+    } catch (e) {
+      _walletLog('failed to read the backup marks (${e.runtimeType})');
+      return false;
+    }
+  }
+
+  Future<bool> _readMnemonicBackedUp(String targetWallet) async {
+    final prefs = await SharedPreferences.getInstance();
+    final backedUpKey = _walletScopedPreferenceKey(
+      prefix: PreferenceKeys.walletMnemonicBackedUpV1Prefix,
+      walletAddress: targetWallet,
+    );
+    return prefs.getBool(backedUpKey) ?? false;
+  }
+
+  /// A completed phrase row needs a readable local phrase and its explicit
+  /// saved mark. A missing mark or unreadable phrase remains incomplete.
+  Future<bool> isMnemonicBackupConfirmed({String? walletAddress}) async {
+    if (_reportWalletUnavailable()) return false;
+    final targetWallet = (walletAddress ?? _currentWalletAddress ?? '').trim();
+    if (targetWallet.isEmpty) return false;
+    try {
+      final phrase = await readCachedMnemonicForWallet(targetWallet);
+      if (phrase == null || phrase.isEmpty) return false;
+      return !(await _readMnemonicBackupRequired(targetWallet)) &&
+          !(WalletUtils.equals(targetWallet, _currentWalletAddress) &&
+              _mnemonicBackupRequiredForAuthority) &&
+          await _readMnemonicBackedUp(targetWallet);
+    } catch (e) {
+      _walletLog('failed to confirm local phrase backup (${e.runtimeType})');
+      return false;
+    }
+  }
+
+  /// Asked before a step a person chose deletes the stored phrase, or replaces
+  /// it with the phrase of [replacedBy].
+  Future<CachedMnemonicDeletionRisk> getCachedMnemonicDeletionRisk({
+    String? replacedBy,
+  }) async {
+    const none = CachedMnemonicDeletionRisk(mayBeLost: false);
+    if (!walletOperationsAvailable) return none;
+    final phrase = (await readCachedMnemonic() ?? '').trim();
+    if (phrase.isEmpty) {
+      return await cachedMnemonicMayRemain() && await _mayHoldLocalWallet()
+          ? const CachedMnemonicDeletionRisk(mayBeLost: true)
+          : none;
+    }
+    final wallet = await _walletOfPhrase(phrase);
+    if (wallet.isNotEmpty && WalletUtils.equals(wallet, replacedBy)) {
+      return none;
+    }
+    return CachedMnemonicDeletionRisk(
+      mayBeLost: !await _isWalletKnownSaved(wallet),
+      walletAddress: wallet,
+    );
+  }
+
+  /// For a store that cannot be read: a device that never held a wallet has
+  /// nothing to lose.
+  Future<bool> _mayHoldLocalWallet() async {
+    if ((_currentWalletAddress ?? '').isNotEmpty) return true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final required = prefs.getKeys().any((key) =>
+          key.startsWith(PreferenceKeys.walletMnemonicBackupRequiredV1Prefix) &&
+          prefs.get(key) == true);
+      if (required) return true;
+      if ((prefs.getString(PreferenceKeys.linkWalletMadeForV1) ?? '')
+          .trim()
+          .isNotEmpty) {
+        return true;
+      }
+      for (final key in const <String>[
+        'wallet_address',
+        'walletAddress',
+        'wallet',
+        'has_wallet',
+      ]) {
+        final value = prefs.get(key);
+        if (value is String && value.trim().isNotEmpty) return true;
+        if (value == true) return true;
+      }
+      return false;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  // Only confirmed backups may age out.
+  Future<bool> _cacheMnemonic(
     String mnemonic, {
     bool Function()? sessionStillValid,
   }) =>
       _withMnemonicStorageMutation(() async {
-        if (!AppConfig.web3Enabled) return;
-        if (sessionStillValid != null && !sessionStillValid()) return;
+        if (!AppConfig.web3Enabled) return false;
+        if (sessionStillValid != null && !sessionStillValid()) return false;
+        _recoveryPhraseStorageFailed = false;
         // No purge mark here: an app closed during this save would erase the
         // phrase at its next start, and it may be the only copy. A deletion an
         // earlier logout still owes is therefore done first. One that cannot be
         // done keeps its mark until the new phrase is read back.
         await _finishOwedPurge();
-        if (sessionStillValid != null && !sessionStillValid()) return;
+        if (sessionStillValid != null && !sessionStillValid()) return false;
         _desiredCachedMnemonic = mnemonic;
         try {
           await _writeMnemonicCacheValue('cached_mnemonic', mnemonic);
           if (sessionStillValid != null && !sessionStillValid()) {
             await _clearStaleCachedMnemonic(mnemonic);
-            return;
+            return false;
           }
           final timestamp = DateTime.now().millisecondsSinceEpoch.toString();
           await _writeMnemonicCacheValue(
@@ -794,28 +1175,72 @@ class WalletProvider extends ChangeNotifier {
           );
           if (sessionStillValid != null && !sessionStillValid()) {
             await _clearStaleCachedMnemonic(mnemonic);
-            return;
+            return false;
           }
+          final stored = await _secureStorage
+              .read(key: 'cached_mnemonic')
+              .timeout(_secureStorageOpTimeout);
+          if (stored != mnemonic) {
+            throw const WalletRecoveryPhraseStorageException();
+          }
+          if (sessionStillValid != null && !sessionStillValid()) {
+            await _clearStaleCachedMnemonic(mnemonic);
+            return false;
+          }
+          return true;
         } catch (e) {
+          _recoveryPhraseStorageFailed = true;
           _walletLog('failed to cache mnemonic (${e.runtimeType})');
           if (sessionStillValid != null && !sessionStillValid()) {
             await _clearStaleCachedMnemonic(mnemonic);
           }
+          return false;
         }
       });
+
+  /// Retries saving the same newly-created phrase after secure storage failed.
+  Future<bool> retryRecoveryPhraseStorage(
+    String mnemonic, {
+    required String walletAddress,
+  }) async {
+    if (_reportWalletUnavailable()) return false;
+    final normalized = WalletUtils.normalizeRecoveryPhrase(mnemonic);
+    final service = _solanaWalletService!;
+    if (!service.validateMnemonic(normalized)) return false;
+    final derived = await service.derivePreferredKeyPair(normalized);
+    if (!WalletUtils.equals(derived.address, walletAddress)) {
+      throw WalletRecoveryPhraseWalletMismatchException(derived.address);
+    }
+    if (!WalletUtils.equals(derived.address, _currentWalletAddress)) {
+      return false;
+    }
+    final stored = await _cacheMnemonic(
+      normalized,
+      sessionStillValid: () =>
+          WalletUtils.equals(derived.address, _currentWalletAddress),
+    );
+    _recoveryPhraseStorageFailed = !stored;
+    notifyListeners();
+    return stored;
+  }
 
   /// Deletes what an earlier logout could not, and takes its mark away.
   Future<void> _finishOwedPurge() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(pendingMnemonicPurgeKey) != true) return;
+      if (prefs.getBool(pendingMnemonicPurgeKey) != true) {
+        await _finishOwedLocalSecurityCleanup();
+        return;
+      }
     } catch (e) {
       _walletLog('failed to read the pending mnemonic purge flag: $e');
       return;
     }
     _desiredCachedMnemonic = null;
     if (await _clearCachedMnemonicNow() && _pendingMnemonicMutations.isEmpty) {
-      await _setPendingMnemonicPurge(false);
+      if (await _setPendingMnemonicPurge(false)) {
+        await _finishOwedLocalSecurityCleanup();
+      }
     }
   }
 
@@ -862,13 +1287,16 @@ class WalletProvider extends ChangeNotifier {
 
   /// Brings secure storage to [_desiredCachedMnemonic]. The purge mark is the
   /// only licence to delete, and only a phrase meant to be gone may set it.
-  Future<void> _reconcileCachedMnemonic() async {
-    if (!AppConfig.web3Enabled) return;
+  Future<bool> _reconcileCachedMnemonic() async {
+    if (!AppConfig.web3Enabled) return true;
     final desired = _desiredCachedMnemonic;
     try {
       if (desired == null) {
         final prefs = await SharedPreferences.getInstance();
-        if (prefs.getBool(pendingMnemonicPurgeKey) != true) return;
+        if (prefs.getBool(pendingMnemonicPurgeKey) != true) {
+          await _finishOwedLocalSecurityCleanup();
+          return true;
+        }
       }
       var cached = await _secureStorage
           .read(key: 'cached_mnemonic')
@@ -909,9 +1337,16 @@ class WalletProvider extends ChangeNotifier {
           : cached == null &&
               timestamp == null &&
               _pendingMnemonicMutations.isEmpty;
-      if (confirmed) await _setPendingMnemonicPurge(false);
+      if (confirmed) {
+        final markerRemoved = await _setPendingMnemonicPurge(false);
+        if (!markerRemoved) return false;
+        if (desired == null) await _finishOwedLocalSecurityCleanup();
+        return true;
+      }
+      return false;
     } catch (e) {
       _walletLog('failed to reconcile cached mnemonic (${e.runtimeType})');
+      return false;
     }
   }
 
@@ -929,8 +1364,8 @@ class WalletProvider extends ChangeNotifier {
         await _setPendingMnemonicPurge(true);
         _desiredCachedMnemonic = null;
         final purged = await _clearCachedMnemonicNow();
-        if (purged) await _reconcileCachedMnemonic();
-        return purged && _pendingMnemonicMutations.isEmpty;
+        if (!purged || _pendingMnemonicMutations.isNotEmpty) return false;
+        return _reconcileCachedMnemonic();
       });
 
   Future<bool> _clearCachedMnemonicNow() async {
@@ -975,17 +1410,30 @@ class WalletProvider extends ChangeNotifier {
   static const String pendingMnemonicPurgeKey = 'pending_mnemonic_purge';
 
   /// Persists or clears the "purge the cached phrase at next startup" flag.
-  Future<void> _setPendingMnemonicPurge(bool pending) async {
-    if (!AppConfig.web3Enabled) return;
+  Future<bool> _setPendingMnemonicPurge(bool pending) async {
+    if (!AppConfig.web3Enabled) return true;
     try {
       final prefs = await SharedPreferences.getInstance();
       if (pending) {
         await prefs.setBool(pendingMnemonicPurgeKey, true);
-      } else {
-        await prefs.remove(pendingMnemonicPurgeKey);
+        return prefs.getBool(pendingMnemonicPurgeKey) == true;
       }
+      if (prefs.getBool(pendingMnemonicPurgeKey) != true) return true;
+      if (await prefs.remove(pendingMnemonicPurgeKey)) return true;
+      await prefs.reload();
+      _walletLog('cached mnemonic purge remains pending');
+      return false;
     } catch (e) {
-      _walletLog('failed to update pending mnemonic purge flag: $e');
+      _walletLog(
+        'failed to confirm cached mnemonic purge marker (${e.runtimeType})',
+      );
+      if (!pending) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.reload();
+        } catch (_) {}
+      }
+      return false;
     }
   }
 
@@ -994,8 +1442,9 @@ class WalletProvider extends ChangeNotifier {
   Future<void> loadCachedWalletForTesting() => _loadCachedWallet();
 
   @visibleForTesting
-  Future<void> cacheMnemonicForTesting(String mnemonic) =>
-      _cacheMnemonic(mnemonic);
+  Future<void> cacheMnemonicForTesting(String mnemonic) async {
+    await _cacheMnemonic(mnemonic);
+  }
 
   @visibleForTesting
   Future<void> cancelMnemonicImportForTesting() async {
@@ -1025,23 +1474,35 @@ class WalletProvider extends ChangeNotifier {
     try {
       _walletLog('_loadCachedWallet: starting cached wallet check');
       final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(pendingMnemonicPurgeKey) == true &&
-          _desiredCachedMnemonic == null) {
+      if (prefs.getBool(pendingMnemonicPurgeKey) == true) {
         // A logout could not delete the phrase. Purge it now and never import it.
-        _desiredCachedMnemonic = null;
-        final purged = await clearCachedMnemonic();
-        _walletLog(purged
-            ? 'pending mnemonic purge completed; not importing'
-            : 'pending mnemonic purge still failing; not importing');
+        if (_desiredCachedMnemonic == null) {
+          final purged = await clearCachedMnemonic();
+          _walletLog(purged
+              ? 'pending mnemonic purge completed; not importing'
+              : 'pending mnemonic purge still failing; not importing');
+        } else {
+          await _withMnemonicStorageMutation(_reconcileCachedMnemonic);
+        }
         return;
       }
+      if (prefs.getBool(localSecurityPurgeOwedKey) == true) return;
       final cached = await _withMnemonicStorageMutation(() async {
+        final currentPrefs = await SharedPreferences.getInstance();
+        if (currentPrefs.getBool(localSecurityPurgeOwedKey) == true) {
+          return (phrase: null, timestamp: null);
+        }
         var phrase = await _secureStorage
             .read(key: 'cached_mnemonic')
             .timeout(_secureStorageOpTimeout);
         final timestamp = await _secureStorage
             .read(key: 'cached_mnemonic_ts')
             .timeout(_secureStorageOpTimeout);
+        final afterReadPrefs = await SharedPreferences.getInstance();
+        if (afterReadPrefs.getBool(pendingMnemonicPurgeKey) == true ||
+            afterReadPrefs.getBool(localSecurityPurgeOwedKey) == true) {
+          return (phrase: null, timestamp: timestamp);
+        }
         _desiredCachedMnemonic ??= phrase;
         if (phrase != _desiredCachedMnemonic) {
           await _reconcileCachedMnemonic();
@@ -1050,6 +1511,7 @@ class WalletProvider extends ChangeNotifier {
               .timeout(_secureStorageOpTimeout);
           final refreshedPrefs = await SharedPreferences.getInstance();
           if (refreshedPrefs.getBool(pendingMnemonicPurgeKey) == true ||
+              refreshedPrefs.getBool(localSecurityPurgeOwedKey) == true ||
               phrase != _desiredCachedMnemonic) {
             return (phrase: null, timestamp: timestamp);
           }
@@ -1059,16 +1521,18 @@ class WalletProvider extends ChangeNotifier {
       final mnemonic = cached.phrase;
       final tsStr = cached.timestamp;
 
-      if (mnemonic != null) {
+      if (mnemonic != null && _desiredCachedMnemonic != mnemonic) return;
+      if (mnemonic != null && await _waitsBesideAnotherWallet(mnemonic)) {
+        _walletLog('cached mnemonic not imported; another wallet is in use');
+        if (await _isMnemonicExpired(mnemonic, tsStr)) {
+          await clearCachedMnemonic();
+        }
+      } else if (mnemonic != null) {
         if (tsStr != null) {
           final ts = int.tryParse(tsStr);
           if (ts != null) {
-            final age = DateTime.now()
-                .difference(DateTime.fromMillisecondsSinceEpoch(ts));
-
-            if (age.inDays < 7) {
-              _walletLog(
-                  'cached mnemonic within TTL; validating before import');
+            if (!await _isMnemonicExpired(mnemonic, tsStr)) {
+              _walletLog('cached mnemonic kept; validating before import');
               // Validate mnemonic format first. If invalid, clear it immediately.
               try {
                 final isValid =
@@ -1091,6 +1555,7 @@ class WalletProvider extends ChangeNotifier {
                 derived = await _solanaWalletService!.derivePreferredKeyPair(
                   mnemonic,
                 );
+                if (_desiredCachedMnemonic != mnemonic) return;
                 _cachedDerivedCandidate = derived;
                 try {
                   _solanaWalletService.setActiveKeyPair(derived.hdKeyPair);
@@ -1103,7 +1568,11 @@ class WalletProvider extends ChangeNotifier {
                     .updateActiveWalletAddress(_currentWalletAddress);
 
                 // Save to SharedPreferences for profile provider
-                await _persistWalletIdentity(_currentWalletAddress!);
+                await _persistWalletIdentity(
+                  _currentWalletAddress!,
+                  sessionStillValid: () => _desiredCachedMnemonic == mnemonic,
+                );
+                if (_desiredCachedMnemonic != mnemonic) return;
                 _apiService.setPreferredWalletAddress(_currentWalletAddress);
 
                 notifyListeners();
@@ -1116,9 +1585,12 @@ class WalletProvider extends ChangeNotifier {
               }
 
               // Attempt import of full wallet state; if it fails, schedule retries.
+              if (_desiredCachedMnemonic != mnemonic) return;
               final success =
                   await _attemptImportFromCache(mnemonic, derived: derived);
+              if (_desiredCachedMnemonic != mnemonic) return;
               if (success) return;
+              if (_desiredCachedMnemonic != mnemonic) return;
               _scheduleImportRetry(mnemonic);
             } else {
               // expired
@@ -1145,6 +1617,7 @@ class WalletProvider extends ChangeNotifier {
             derived = await _solanaWalletService!.derivePreferredKeyPair(
               mnemonic,
             );
+            if (_desiredCachedMnemonic != mnemonic) return;
             _cachedDerivedCandidate = derived;
             try {
               _solanaWalletService.setActiveKeyPair(derived.hdKeyPair);
@@ -1155,7 +1628,11 @@ class WalletProvider extends ChangeNotifier {
             _currentWalletAddress = derived.address;
             SolanaWalletConnectService.instance
                 .updateActiveWalletAddress(_currentWalletAddress);
-            await _persistWalletIdentity(_currentWalletAddress!);
+            await _persistWalletIdentity(
+              _currentWalletAddress!,
+              sessionStillValid: () => _desiredCachedMnemonic == mnemonic,
+            );
+            if (_desiredCachedMnemonic != mnemonic) return;
             _apiService.setPreferredWalletAddress(_currentWalletAddress);
             notifyListeners();
             _loadData();
@@ -1164,22 +1641,27 @@ class WalletProvider extends ChangeNotifier {
                 'failed to derive keypair from cached mnemonic (no timestamp): $e');
           }
 
+          if (_desiredCachedMnemonic != mnemonic) return;
           final success =
               await _attemptImportFromCache(mnemonic, derived: derived);
+          if (_desiredCachedMnemonic != mnemonic) return;
           if (success) {
             // Set a fresh timestamp so subsequent runs treat it as recent
             try {
+              if (_desiredCachedMnemonic != mnemonic) return;
               await _withMnemonicStorageMutation(
                 () => _writeMnemonicCacheValue(
                   'cached_mnemonic_ts',
                   DateTime.now().millisecondsSinceEpoch.toString(),
                 ),
               );
+              if (_desiredCachedMnemonic != mnemonic) return;
             } catch (e) {
               _walletLog('failed to write cached_mnemonic_ts after import: $e');
             }
             return;
           }
+          if (_desiredCachedMnemonic != mnemonic) return;
           _scheduleImportRetry(mnemonic);
         }
       } else {
@@ -1215,6 +1697,7 @@ class WalletProvider extends ChangeNotifier {
   // Attempt import immediately (returns true on success)
   Future<bool> _attemptImportFromCache(String mnemonic,
       {DerivedKeyPairResult? derived}) async {
+    if (_desiredCachedMnemonic != mnemonic) return false;
     try {
       final candidate = derived ?? _cachedDerivedCandidate;
       await importWalletFromMnemonic(
@@ -1223,13 +1706,16 @@ class WalletProvider extends ChangeNotifier {
         markBackedUp: false,
         // Restoring a signer (including retries) cannot confirm creation.
         syncBackend: false,
+        sessionStillValid: () => _desiredCachedMnemonic == mnemonic,
       );
+      if (_desiredCachedMnemonic != mnemonic) return false;
       _cachedDerivedCandidate = null;
       // reset retry state
       _importRetryAttempts = 0;
       _invalidateImportRetry();
       return true;
     } catch (e, stackTrace) {
+      if (_desiredCachedMnemonic != mnemonic) return false;
       _walletLog('import attempt failed: $e\n$stackTrace');
       _importRetryAttempts += 1;
       return false;
@@ -1264,15 +1750,25 @@ class WalletProvider extends ChangeNotifier {
         // The read is awaited, so a purge or a newer schedule may have started
         // meanwhile. Drop the phrase unless this retry is still current and no
         // purge is pending.
-        if (generation != _importRetryGeneration) return;
-        if (cached == null) return;
+        if (generation != _importRetryGeneration ||
+            cached == null ||
+            cached != mnemonic ||
+            cached != _desiredCachedMnemonic) {
+          return;
+        }
         final prefs = await SharedPreferences.getInstance();
         if (generation != _importRetryGeneration ||
-            prefs.getBool(pendingMnemonicPurgeKey) == true) {
+            prefs.getBool(pendingMnemonicPurgeKey) == true ||
+            prefs.getBool(localSecurityPurgeOwedKey) == true ||
+            cached != _desiredCachedMnemonic) {
           return;
         }
         final ok = await _attemptImportFromCache(cached,
             derived: _cachedDerivedCandidate);
+        if (generation != _importRetryGeneration ||
+            cached != _desiredCachedMnemonic) {
+          return;
+        }
         if (!ok) {
           // If still failing and attempts not exhausted, schedule another
           if (_importRetryAttempts < _maxImportRetryAttempts) {
@@ -1296,6 +1792,24 @@ class WalletProvider extends ChangeNotifier {
   /// Unlike [lastError] it is not cleared by other steps (import, sign-in).
   bool get holdingsReadFailed =>
       _walletDataUnreadKey != null && _walletDataUnreadKey == _walletDataKey;
+
+  bool get balanceReadFailed => holdingsReadFailed && _walletBalanceReadFailed;
+
+  bool get tokenListReadFailed =>
+      holdingsReadFailed && _walletTokenListReadFailed;
+
+  bool get transactionHistoryReadFailed =>
+      holdingsReadFailed &&
+      (_walletTransactionHistoryReadFailed ||
+          _walletDataLoadedKey != _walletDataKey);
+
+  bool get transactionHistoryWasRead {
+    final key = _walletDataKey;
+    return key != null &&
+        key.isNotEmpty &&
+        _walletDataLoadedKey == key &&
+        !transactionHistoryReadFailed;
+  }
 
   /// This wallet's balances are on their way, or about to be asked for.
   bool get holdingsArePending =>
@@ -1407,8 +1921,10 @@ class WalletProvider extends ChangeNotifier {
 
   WalletAuthoritySnapshot get authority {
     final hasWallet = hasWalletIdentity;
-    final localReady = _localSignerMatchesCurrentWallet;
-    final externalReady = _externalSignerMatchesCurrentWallet;
+    final localReady =
+        !_sessionWalletAuthorityBlocked && _localSignerMatchesCurrentWallet;
+    final externalReady =
+        !_sessionWalletAuthorityBlocked && _externalSignerMatchesCurrentWallet;
     final canSign = hasWallet && (localReady || externalReady);
     final hasBackup = hasEncryptedWalletBackup;
     final hasPasskey = hasEncryptedWalletBackupPasskey;
@@ -1478,6 +1994,21 @@ class WalletProvider extends ChangeNotifier {
     _encryptedWalletBackupError = null;
   }
 
+  String _backupWalletKey(String wallet) => wallet.trim().toLowerCase();
+
+  bool _hasPendingBackupRefresh(String wallet) =>
+      _encryptedBackupRefreshesByWallet[_backupWalletKey(wallet)]?.isNotEmpty ??
+      false;
+
+  void _finishBackupRefresh(String wallet, int request) {
+    final key = _backupWalletKey(wallet);
+    final requests = _encryptedBackupRefreshesByWallet[key];
+    requests?.remove(request);
+    if (requests != null && requests.isEmpty) {
+      _encryptedBackupRefreshesByWallet.remove(key);
+    }
+  }
+
   /// Whether an answer about [target] belongs on the screen: it is about the
   /// wallet shown now. Without one, only what was also asked without one does.
   bool _backupAnswerStands(String target, String? atStart) {
@@ -1492,7 +2023,6 @@ class WalletProvider extends ChangeNotifier {
     if (!_backupAnswerStands(target, atStart)) return -1;
     if (notify) {
       _encryptedWalletBackupLoading = true;
-      _encryptedWalletBackupError = null;
       notifyListeners();
     }
     return ++_encryptedWalletBackupRequest;
@@ -1501,6 +2031,7 @@ class WalletProvider extends ChangeNotifier {
   void _clearEncryptedWalletBackupState() {
     // An answer still on its way belongs to the wallet that left.
     _encryptedWalletBackupSettled = ++_encryptedWalletBackupRequest;
+    _encryptedBackupRefreshesByWallet.clear();
     _encryptedWalletBackupDefinition = null;
     _encryptedWalletBackupLoading = false;
     _walletBackupRecoveryInProgress = false;
@@ -1518,8 +2049,9 @@ class WalletProvider extends ChangeNotifier {
   }
 
   Future<_WalletImportRollbackSnapshot> _captureWalletImportSnapshot(
-    SolanaWalletService solanaWalletService,
-  ) async {
+    SolanaWalletService solanaWalletService, {
+    bool withPhrase = true,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
     const identityKeys = <String>[
       'wallet_address',
@@ -1547,7 +2079,7 @@ class WalletProvider extends ChangeNotifier {
       backupError: _encryptedWalletBackupError,
       backupStatusKnown: _encryptedWalletBackupStatusKnown,
       mnemonicBackupRequired: _mnemonicBackupRequiredForAuthority,
-      mnemonicCache: await _snapshotMnemonicCache(),
+      mnemonicCache: withPhrase ? await _snapshotMnemonicCache() : null,
       identityPreferences: <String, Object>{
         for (final key in identityKeys)
           if (prefs.containsKey(key)) key: prefs.get(key) as Object,
@@ -1659,8 +2191,9 @@ class WalletProvider extends ChangeNotifier {
       _walletLog('failed to restore wallet identity after cancelled import');
     }
 
+    final mnemonicCache = snapshot.mnemonicCache;
     try {
-      await _restoreMnemonicCache(snapshot.mnemonicCache);
+      if (mnemonicCache != null) await _restoreMnemonicCache(mnemonicCache);
     } catch (_) {
       // The restore marked a phrase meant to be gone before it deleted
       // anything; an earlier phrase must not be marked for deletion here.
@@ -2021,14 +2554,30 @@ class WalletProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> markMnemonicBackedUp({
+  /// Marks a wallet as saved, and only the one whose phrase this device holds:
+  /// throws [WalletRecoveryPhraseWalletMismatchException] for another wallet and
+  /// [WalletRecoveryPhraseStorageException] when no phrase can be read.
+  Future<bool> markMnemonicBackedUp({
     String? walletAddress,
     bool Function()? sessionStillValid,
   }) async {
-    if (_reportWalletUnavailable()) return;
+    if (_reportWalletUnavailable()) return false;
     final targetWallet = (walletAddress ?? _currentWalletAddress ?? '').trim();
-    if (targetWallet.isEmpty) return;
+    if (targetWallet.isEmpty) return false;
+    String? phrase;
+    try {
+      phrase = await readCachedMnemonicForWallet(targetWallet);
+    } on WalletRecoveryPhraseWalletMismatchException {
+      rethrow;
+    } catch (_) {}
+    if (phrase == null) throw const WalletRecoveryPhraseStorageException();
+    return _markWalletSaved(targetWallet, sessionStillValid);
+  }
 
+  Future<bool> _markWalletSaved(
+    String targetWallet,
+    bool Function()? sessionStillValid,
+  ) async {
     final prefs = await SharedPreferences.getInstance();
     final requiredKey = _walletScopedPreferenceKey(
       prefix: PreferenceKeys.walletMnemonicBackupRequiredV1Prefix,
@@ -2041,31 +2590,63 @@ class WalletProvider extends ChangeNotifier {
     final wasRequired = prefs.getBool(requiredKey) ?? false;
     final wasBackedUp = prefs.getBool(backedUpKey) ?? false;
     bool current() => sessionStillValid?.call() ?? true;
-    if (!current()) return;
+    if (!current()) return false;
 
-    await prefs.setBool(requiredKey, false);
-    if (!current()) {
-      await prefs.setBool(requiredKey, wasRequired);
-      return;
+    Future<void> restorePreviousMarks() async {
+      var restoredRequired = false;
+      var restoredBackedUp = false;
+      try {
+        restoredRequired = await prefs.setBool(requiredKey, wasRequired);
+      } catch (_) {}
+      try {
+        restoredBackedUp = await prefs.setBool(backedUpKey, wasBackedUp);
+      } catch (_) {}
+      if (!restoredRequired || !restoredBackedUp) {
+        try {
+          await prefs.setBool(requiredKey, true);
+        } catch (_) {}
+        if (WalletUtils.equals(targetWallet, _currentWalletAddress)) {
+          _mnemonicBackupRequiredForAuthority = true;
+        }
+      }
     }
-    await prefs.setBool(backedUpKey, true);
-    if (!current()) {
-      await prefs.setBool(requiredKey, wasRequired);
-      await prefs.setBool(backedUpKey, wasBackedUp);
-      return;
+
+    try {
+      if (!await prefs.setBool(requiredKey, false)) {
+        await restorePreviousMarks();
+        return false;
+      }
+      if (!current()) {
+        await restorePreviousMarks();
+        return false;
+      }
+      if (!await prefs.setBool(backedUpKey, true)) {
+        await restorePreviousMarks();
+        return false;
+      }
+      if (!current()) {
+        await restorePreviousMarks();
+        return false;
+      }
+    } catch (_) {
+      await restorePreviousMarks();
+      return false;
     }
     if (WalletUtils.equals(targetWallet, _currentWalletAddress)) {
       _linkCreation = null;
       _mnemonicBackupRequiredForAuthority = false;
       notifyListeners();
     }
+    return true;
   }
 
   Future<bool> isMnemonicBackupRequired({String? walletAddress}) async {
     if (_reportWalletUnavailable()) return false;
     final targetWallet = (walletAddress ?? _currentWalletAddress ?? '').trim();
     if (targetWallet.isEmpty) return false;
-    final required = await _readMnemonicBackupRequired(targetWallet);
+    final required = await _readMnemonicBackupRequired(targetWallet) ||
+        (WalletUtils.equals(targetWallet, _currentWalletAddress) &&
+            _mnemonicBackupRequiredForAuthority);
     if (WalletUtils.equals(targetWallet, _currentWalletAddress)) {
       _mnemonicBackupRequiredForAuthority = required;
     }
@@ -2120,6 +2701,11 @@ class WalletProvider extends ChangeNotifier {
       walletAtStart,
       notify: notify,
     );
+    if (request >= 0) {
+      (_encryptedBackupRefreshesByWallet[_backupWalletKey(targetWallet)] ??=
+              <int>{})
+          .add(request);
+    }
     bool stands() =>
         request > _encryptedWalletBackupSettled &&
         _backupAnswerStands(targetWallet, walletAtStart);
@@ -2146,6 +2732,7 @@ class WalletProvider extends ChangeNotifier {
       if (stands()) _encryptedWalletBackupError = e.toString();
       rethrow;
     } finally {
+      if (request >= 0) _finishBackupRefresh(targetWallet, request);
       final wasLoading = _encryptedWalletBackupLoading;
       if (request == _encryptedWalletBackupRequest) {
         _encryptedWalletBackupLoading = false;
@@ -2176,6 +2763,15 @@ class WalletProvider extends ChangeNotifier {
     return refreshEncryptedWalletBackupStatus(walletAddress: targetWallet);
   }
 
+  Future<void> _refreshBackupStatusAfterRestore(String walletAddress) async {
+    try {
+      await refreshEncryptedWalletBackupStatus(walletAddress: walletAddress);
+    } catch (_) {
+      // The request owns its version-aware error state. The restored signer
+      // remains usable even when its status refresh fails.
+    }
+  }
+
   Future<EncryptedWalletBackupDefinition?> createEncryptedWalletBackup({
     required String recoveryPassword,
     String? walletAddress,
@@ -2195,7 +2791,8 @@ class WalletProvider extends ChangeNotifier {
     }
 
     final effectiveMnemonic =
-        (mnemonic ?? await readCachedMnemonic() ?? '').trim();
+        (mnemonic ?? await readCachedMnemonicForWallet(targetWallet))?.trim() ??
+            '';
     if (effectiveMnemonic.isEmpty) {
       throw const EncryptedWalletBackupException(
         'This device does not have the recovery phrase cached.',
@@ -2547,7 +3144,7 @@ class WalletProvider extends ChangeNotifier {
         sessionStillValid: stillCurrent,
       );
       ensureCurrent();
-      await refreshEncryptedWalletBackupStatus(walletAddress: targetWallet);
+      await _refreshBackupStatusAfterRestore(targetWallet);
       ensureCurrent();
       await emitWalletBackupEventBestEffort(
         walletAddress: targetWallet,
@@ -2587,6 +3184,14 @@ class WalletProvider extends ChangeNotifier {
       );
     }
 
+    final mnemonic =
+        (await readCachedMnemonicForWallet(targetWallet) ?? '').trim();
+    if (mnemonic.isEmpty) {
+      throw const EncryptedWalletBackupException(
+        'Recovery phrase is not available locally for passkey setup.',
+      );
+    }
+
     final capability = await getPasskeyCapability();
     if (capability == PasskeyCapability.unsupported) {
       throw const EncryptedWalletBackupException(
@@ -2596,13 +3201,6 @@ class WalletProvider extends ChangeNotifier {
     if (!capability.maySupportWalletRecovery) {
       throw const EncryptedWalletBackupException(
         'Passkey recovery is not available on this device.',
-      );
-    }
-
-    final mnemonic = (await readCachedMnemonic() ?? '').trim();
-    if (mnemonic.isEmpty) {
-      throw const EncryptedWalletBackupException(
-        'Recovery phrase is not available locally for passkey setup.',
       );
     }
 
@@ -2900,7 +3498,7 @@ class WalletProvider extends ChangeNotifier {
         sessionStillValid: stillCurrent,
       );
       ensureCurrent();
-      await refreshEncryptedWalletBackupStatus(walletAddress: targetWallet);
+      await _refreshBackupStatusAfterRestore(targetWallet);
       ensureCurrent();
       await emitWalletBackupEventBestEffort(
         walletAddress: targetWallet,
@@ -2936,12 +3534,154 @@ class WalletProvider extends ChangeNotifier {
     return authenticatedWallet.isEmpty ? null : authenticatedWallet;
   }
 
+  Future<String?> _pendingLinkWalletForAccount(String accountKey) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final marker =
+          (prefs.getString(PreferenceKeys.linkWalletMadeForV1) ?? '').trim();
+      if (marker.isEmpty) return '';
+      final separator = marker.indexOf('|');
+      if (separator <= 0 || separator == marker.length - 1) return null;
+      final wallet = marker.substring(0, separator).trim();
+      final owner = marker.substring(separator + 1).trim();
+      return owner == accountKey ? wallet : '';
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Another account has taken over. The wallet loaded for the earlier one
+  /// signs nothing more until the wallet of this account is known. A session
+  /// that names the loaded wallet has already said so.
+  void _holdWalletOfEarlierAccount() {
+    final loaded = (_currentWalletAddress ?? '').trim();
+    if (loaded.isEmpty || _sessionWalletAuthorityBlocked) return;
+    final named = (_apiService.getCurrentAuthWalletAddress() ?? '').trim();
+    if (WalletUtils.equals(named, loaded)) return;
+    _sessionWalletAuthorityBlocked = true;
+    notifyListeners();
+  }
+
+  /// Applies the wallet fact for the authenticated account in one place.
+  /// An unknown answer makes the previous signer unusable but keeps its
+  /// identity and recovery material. A known walletless account retires the
+  /// previous wallet while preserving a wallet made for this account to link.
+  Future<void> applyAuthenticatedWalletResolution({
+    required bool walletKnown,
+    String? walletAddress,
+    String? accountKey,
+    bool loadWalletData = false,
+    bool Function()? sessionStillValid,
+  }) async {
+    if (_reportWalletUnavailable()) return;
+    final normalizedAccountKey = (accountKey ?? '').trim();
+    final normalizedWallet = (walletAddress ?? '').trim();
+    final expectedAuthEpoch = _apiService.authSessionEpoch;
+    bool sessionCurrent() =>
+        expectedAuthEpoch == _apiService.authSessionEpoch &&
+        _apiService.hasAuthSession &&
+        !_apiService.hasPendingAccountSwitch &&
+        (sessionStillValid?.call() ??
+            (normalizedAccountKey.isEmpty
+                ? _apiService.hasAuthSession
+                : _apiService.isSessionOfAccount(normalizedAccountKey)));
+    bool accountWalletLinkIsActive() =>
+        _suppressAccountLinkIdentityPersistence ||
+        _accountLinkPhase == WalletAccountLinkPhase.inProgress;
+
+    if (!sessionCurrent() || accountWalletLinkIsActive()) return;
+    if (!walletKnown) {
+      _sessionWalletAuthorityBlocked = true;
+      notifyListeners();
+      return;
+    }
+    if (normalizedWallet.isNotEmpty) {
+      await setReadOnlyWalletIdentity(
+        normalizedWallet,
+        loadData: loadWalletData,
+        syncBackend: false,
+        expectedAuthEpoch: expectedAuthEpoch,
+        expectedAccountKey: normalizedAccountKey,
+        sessionStillValid: sessionCurrent,
+      );
+      return;
+    }
+
+    // A walletless answer needs an account key to check the pending-link owner.
+    // Without one, preserve the identity and fail closed on signing.
+    _sessionWalletAuthorityBlocked = true;
+    notifyListeners();
+    if (normalizedAccountKey.isEmpty) return;
+
+    await _apiService.withAuthSessionLease(expectedAuthEpoch, () async {
+      if (!sessionCurrent() || accountWalletLinkIsActive()) return;
+      final pendingWallet =
+          await _pendingLinkWalletForAccount(normalizedAccountKey);
+      if (!sessionCurrent() ||
+          accountWalletLinkIsActive() ||
+          pendingWallet == null) {
+        return;
+      }
+
+      final pending = pendingWallet.trim();
+      final currentWallet = (_currentWalletAddress ?? '').trim();
+      if (pending.isNotEmpty && WalletUtils.equals(currentWallet, pending)) {
+        // This is the local wallet made for this account. Keep its signer and
+        // phrase available until the account-link step finishes.
+        _sessionWalletAuthorityBlocked = false;
+        notifyListeners();
+        return;
+      }
+
+      final activeSigner = (_solanaWalletService!.activePublicKey ?? '').trim();
+      final externalSigner = (_externalSignerAddress ?? '').trim();
+      final preserveLocalPending =
+          pending.isNotEmpty && WalletUtils.equals(activeSigner, pending);
+      final preserveExternalPending =
+          pending.isNotEmpty && WalletUtils.equals(externalSigner, pending);
+      if (!preserveLocalPending) {
+        _solanaWalletService.clearActiveKeyPair();
+      }
+      if (!preserveExternalPending) {
+        await clearExternalSigner(notify: false);
+      }
+      _currentWalletAddress =
+          preserveLocalPending || preserveExternalPending ? pending : null;
+      SolanaWalletConnectService.instance
+          .updateActiveWalletAddress(_currentWalletAddress);
+      _wallet = null;
+      _clearAccountData();
+      _cachedDerivedCandidate = null;
+      _clearEncryptedWalletBackupState();
+      _mnemonicBackupRequiredForAuthority = false;
+      _cancelImportRetry();
+      _importRetryAttempts = 0;
+      _apiService.setPreferredWalletAddress(null, persist: false);
+      try {
+        await _clearPersistedWalletIdentity();
+      } catch (e) {
+        _walletLog(
+          'applyAuthenticatedWalletResolution: failed to clear old identity: ${e.runtimeType}',
+        );
+      }
+      if (!sessionCurrent()) return;
+      _sessionWalletAuthorityBlocked =
+          !(preserveLocalPending || preserveExternalPending);
+      _sessionPhase = WalletSessionPhase.ready;
+      _clearLastError();
+      notifyListeners();
+    });
+  }
+
   Future<bool> restoreAccountShellFromBackend({
     bool allowRefresh = true,
     bool loadWalletData = true,
   }) async {
-    _resetAccountWalletLinkPhase();
-    notifyListeners();
+    if (_accountLinkPhase != WalletAccountLinkPhase.inProgress &&
+        !_suppressAccountLinkIdentityPersistence) {
+      _resetAccountWalletLinkPhase();
+      notifyListeners();
+    }
     final restored = await _apiService.session.restoreStoredSession(
       allowRefresh: allowRefresh,
     );
@@ -2951,15 +3691,25 @@ class WalletProvider extends ChangeNotifier {
       notifyListeners();
       return restored.hasBackendSession;
     }
-    final accountWallet = (restored.walletAddress ?? '').trim();
-    if (accountWallet.isNotEmpty) {
-      await setReadOnlyWalletIdentity(
-        accountWallet,
-        loadData: loadWalletData,
-        syncBackend: false,
+    var accountWallet = (restored.walletAddress ?? '').trim();
+    final accountKey = _apiService.authAccountKey;
+    var walletKnown = accountWallet.isNotEmpty;
+    if (restored.hasBackendSession &&
+        accountKey.isNotEmpty &&
+        accountWallet.isEmpty) {
+      final profileWallet = await readAccountWallet();
+      if (profileWallet != null) {
+        accountWallet = profileWallet.trim();
+        walletKnown = true;
+      }
+    }
+    if (restored.hasBackendSession) {
+      await applyAuthenticatedWalletResolution(
+        walletKnown: walletKnown,
+        walletAddress: accountWallet,
+        accountKey: accountKey,
+        loadWalletData: loadWalletData,
       );
-    } else {
-      notifyListeners();
     }
     return restored.hasBackendSession;
   }
@@ -3002,6 +3752,7 @@ class WalletProvider extends ChangeNotifier {
 
     _currentWalletAddress = sanitized;
     _mnemonicBackupRequiredForAuthority = backupRequired;
+    _sessionWalletAuthorityBlocked = false;
     SolanaWalletConnectService.instance.updateActiveWalletAddress(sanitized);
 
     if (persist) {
@@ -3048,7 +3799,10 @@ class WalletProvider extends ChangeNotifier {
     final accountBoundRecovery =
         accountScope != null || sessionStillValid != null;
     final rollbackSnapshot = accountBoundRecovery || expectedAuthEpoch != null
-        ? await _captureWalletImportSnapshot(_solanaWalletService!)
+        ? await _captureWalletImportSnapshot(
+            _solanaWalletService!,
+            withPhrase: false,
+          )
         : null;
     Future<bool> rollbackIfEnded() async {
       if (sessionCurrent()) return false;
@@ -3145,6 +3899,7 @@ class WalletProvider extends ChangeNotifier {
     }
     if (await rollbackIfEnded()) return;
     _clearLastError();
+    _sessionWalletAuthorityBlocked = false;
     notifyListeners();
   }
 
@@ -3268,6 +4023,7 @@ class WalletProvider extends ChangeNotifier {
       connectionResult: connectionResult,
     );
     _externalSignerAddress = address;
+    _sessionWalletAuthorityBlocked = false;
     final label = (walletName ?? '').trim();
     _externalSignerName = label.isEmpty ? 'External wallet' : label;
     _listenForExternalSignerInvalidation();
@@ -3367,6 +4123,9 @@ class WalletProvider extends ChangeNotifier {
 
   /// The wallet and network whose latest read failed.
   String? _walletDataUnreadKey;
+  bool _walletBalanceReadFailed = false;
+  bool _walletTokenListReadFailed = false;
+  bool _walletTransactionHistoryReadFailed = false;
 
   /// [authEpoch] is the auth session the load serves; absent, it is the session
   /// current when the load begins. The balance fetches take seconds, and the
@@ -3478,10 +4237,28 @@ class WalletProvider extends ChangeNotifier {
   Future<Object?> _loadSolanaWallet(
       String address, int? authEpoch, int sequence) async {
     final requestedKey = _walletDataKey;
+    _walletBalanceReadFailed = false;
+    _walletTokenListReadFailed = false;
+    _walletTransactionHistoryReadFailed = false;
     try {
-      final solBalance = await _solanaWalletService!.getBalance(address);
-      final tokenBalances =
-          await _solanaWalletService.getTokenBalances(address);
+      late final double solBalance;
+      try {
+        solBalance = await _solanaWalletService!.getBalance(address);
+      } catch (_) {
+        if (sequence == _loadSequence && _walletDataKey == requestedKey) {
+          _walletBalanceReadFailed = true;
+        }
+        rethrow;
+      }
+      late final List<TokenBalance> tokenBalances;
+      try {
+        tokenBalances = await _solanaWalletService.getTokenBalances(address);
+      } catch (_) {
+        if (sequence == _loadSequence && _walletDataKey == requestedKey) {
+          _walletTokenListReadFailed = true;
+        }
+        rethrow;
+      }
       Object? historyError;
       List<WalletTransaction>? transactionHistory;
       try {
@@ -3491,6 +4268,9 @@ class WalletProvider extends ChangeNotifier {
         );
       } catch (e) {
         historyError = e;
+        if (sequence == _loadSequence && _walletDataKey == requestedKey) {
+          _walletTransactionHistoryReadFailed = true;
+        }
       }
       if (sequence != _loadSequence || _walletDataKey != requestedKey) {
         return null;
@@ -4743,9 +5523,13 @@ class WalletProvider extends ChangeNotifier {
     return challenge;
   }
 
+  /// Renews or upgrades the signed-in account's session with its own wallet.
+  /// False for any other wallet, and without a session, except where a person
+  /// chose to sign in with this wallet ([allowUnauthenticatedSignIn]).
   Future<bool> ensureBackendSessionForActiveSigner({
     String? walletAddress,
     int? expectedAuthEpoch,
+    bool allowUnauthenticatedSignIn = false,
   }) async {
     if (_reportWalletUnavailable()) return false;
     final targetWallet = (walletAddress ?? _currentWalletAddress ?? '').trim();
@@ -4765,12 +5549,9 @@ class WalletProvider extends ChangeNotifier {
     try {
       AuthAttempt.active?.check();
       _secondStep = null;
-      _apiService.setPreferredWalletAddress(
-        targetWallet,
-        expectedAuthSessionEpoch: _apiService.authSessionEpoch,
-      );
       await _apiService.signedActions.ensureWalletSignedSession(
         walletAddress: targetWallet,
+        allowUnauthenticatedSignIn: allowUnauthenticatedSignIn,
         signMessage: (message) {
           AuthAttempt.active?.check();
           return _signSignInMessage(message);
@@ -5211,6 +5992,7 @@ class WalletProvider extends ChangeNotifier {
   }) async {
     final solanaWalletService = _walletServiceForOperation();
     if (solanaWalletService == null) return const <String, String>{};
+    await _requireLocalSecurityCleanupComplete(includePhrasePurge: true);
     _lastError = null;
     _sessionPhase = WalletSessionPhase.restoring;
     final mnemonic = solanaWalletService.generateMnemonic();
@@ -5239,6 +6021,7 @@ class WalletProvider extends ChangeNotifier {
     }
 
     _currentWalletAddress = address;
+    _sessionWalletAuthorityBlocked = false;
     await clearExternalSigner(notify: false);
     _setEncryptedWalletBackupDefinition(null);
     SolanaWalletConnectService.instance.updateActiveWalletAddress(address);
@@ -5252,8 +6035,10 @@ class WalletProvider extends ChangeNotifier {
 
     // Cache mnemonic for reuse
     try {
-      await _cacheMnemonic(mnemonic);
-    } catch (_) {}
+      _recoveryPhraseStorageFailed = !await _cacheMnemonic(mnemonic);
+    } catch (_) {
+      _recoveryPhraseStorageFailed = true;
+    }
     try {
       await setMnemonicBackupRequired(
         required: true,
@@ -5261,6 +6046,7 @@ class WalletProvider extends ChangeNotifier {
       );
     } catch (e) {
       _walletLog('createWallet: failed to persist backup-required flag: $e');
+      _mnemonicBackupRequiredForAuthority = true;
     }
 
     _clearLastError();
@@ -5277,7 +6063,7 @@ class WalletProvider extends ChangeNotifier {
 
   Future<String> deriveWalletAddressFromMnemonic(String mnemonic) async {
     if (_reportWalletUnavailable()) return '';
-    final normalizedMnemonic = mnemonic.trim().replaceAll(RegExp(r'\s+'), ' ');
+    final normalizedMnemonic = WalletUtils.normalizeRecoveryPhrase(mnemonic);
     final derived =
         await _solanaWalletService!.derivePreferredKeyPair(normalizedMnemonic);
     return derived.address;
@@ -5294,6 +6080,8 @@ class WalletProvider extends ChangeNotifier {
   }) async {
     final solanaWalletService = _walletServiceForOperation();
     if (solanaWalletService == null) return '';
+    await _requireLocalSecurityCleanupComplete(includePhrasePurge: true);
+    final normalizedMnemonic = WalletUtils.normalizeRecoveryPhrase(mnemonic);
     _walletLog('importWalletFromMnemonic start');
     bool sessionCurrent({String? forWallet}) {
       if (sessionStillValid != null) return sessionStillValid();
@@ -5320,14 +6108,18 @@ class WalletProvider extends ChangeNotifier {
     final bindEpoch = expectedAuthEpoch ?? _apiService.authSessionEpoch;
     final bindAccount = _apiService.pendingAuthAccountKey;
 
-    if (!solanaWalletService.validateMnemonic(mnemonic)) {
+    if (!solanaWalletService.validateMnemonic(normalizedMnemonic)) {
       throw Exception('Invalid mnemonic phrase');
     }
 
     final derived = preDerived ??
         await solanaWalletService.derivePreferredKeyPair(
-          mnemonic,
+          normalizedMnemonic,
         );
+    await ensureSessionCurrent(forWallet: derived.address);
+    final typedPhraseMayConfirmBackup = markBackedUp
+        ? await _typedPhraseMayConfirmBackup(derived.address)
+        : false;
     await ensureSessionCurrent(forWallet: derived.address);
     final accountBoundRecovery =
         accountScope != null || sessionStillValid != null;
@@ -5349,6 +6141,7 @@ class WalletProvider extends ChangeNotifier {
       _walletLog('failed to set active keypair for imported wallet: $e');
     }
     _currentWalletAddress = derived.address;
+    _sessionWalletAuthorityBlocked = false;
     await clearExternalSigner(notify: false);
     await ensureSessionCurrent(forWallet: derived.address);
     _setEncryptedWalletBackupDefinition(null);
@@ -5416,26 +6209,39 @@ class WalletProvider extends ChangeNotifier {
     }
     await ensureSessionCurrent(forWallet: derived.address);
 
-    // Cache mnemonic for reuse
+    // Keep the signer usable for this run if storage refuses the phrase.
+    var phraseStored = false;
     try {
-      await _cacheMnemonic(
-        mnemonic,
+      phraseStored = await _cacheMnemonic(
+        normalizedMnemonic,
         sessionStillValid: recoverySessionStillValid,
       );
-      // Mnemonic cached.
     } catch (e) {
       _walletLog('error caching mnemonic: $e');
     }
     await ensureSessionCurrent(forWallet: derived.address);
-    if (markBackedUp) {
+    if (markBackedUp && phraseStored && typedPhraseMayConfirmBackup) {
       try {
-        await markMnemonicBackedUp(
-          walletAddress: derived.address,
-          sessionStillValid: recoverySessionStillValid,
-        );
+        await _markWalletSaved(derived.address, recoverySessionStillValid);
       } catch (e) {
         _walletLog(
             'importWalletFromMnemonic: failed to mark backup complete: $e');
+      }
+      await ensureSessionCurrent(forWallet: derived.address);
+    } else if (markBackedUp || !phraseStored) {
+      try {
+        await setMnemonicBackupRequired(
+          required: true,
+          walletAddress: derived.address,
+          expectedAuthEpoch: accountBoundRecovery ? null : bindEpoch,
+          expectedAccountKey: bindAccount,
+        );
+      } catch (e) {
+        _walletLog(
+            'importWalletFromMnemonic: failed to keep backup required: ${e.runtimeType}');
+        if (WalletUtils.equals(derived.address, _currentWalletAddress)) {
+          _mnemonicBackupRequiredForAuthority = true;
+        }
       }
       await ensureSessionCurrent(forWallet: derived.address);
     }
@@ -5472,23 +6278,129 @@ class WalletProvider extends ChangeNotifier {
   Future<String>? _linkCreation;
   String? _linkCreator;
 
-  Future<String> createOrResumeAccountWallet(String account) async {
+  Future<String> createOrResumeAccountWallet(
+    String account, {
+    AuthAttempt? attempt,
+  }) async {
+    final owner = attempt ?? AuthAttempt();
+    final ownerAccount = _apiService.authAccountKey;
+    if (account.isEmpty ||
+        !owner.current ||
+        owner.account != account ||
+        ownerAccount != account) {
+      throw const ConfirmationExpiredException();
+    }
     final pending = _linkCreation;
     if (pending != null) {
-      if (_linkCreator != account) {
-        throw StateError('A recovery phrase is still pending.');
-      }
+      if (_linkCreator != account) throw UnsavedRecoveryPhraseException();
+      owner.check();
       return pending;
     }
     _linkCreator = account;
-    final creation = _linkCreation = createWalletForAccountLink();
-    var created = false;
+    final creation = _linkCreation = () async {
+      final resumed = await _resumeLinkWallet(account, owner);
+      owner.check();
+      return resumed ?? await createWalletForAccountLink();
+    }();
     try {
       final address = await creation;
-      created = address.trim().isNotEmpty;
       return address;
     } finally {
-      if (!created && identical(_linkCreation, creation)) _linkCreation = null;
+      if (identical(_linkCreation, creation)) {
+        _linkCreation = null;
+        _linkCreator = null;
+      }
+    }
+  }
+
+  /// Brings back the wallet an earlier link step made for [account]: a step that
+  /// was refused, or an app that was closed, never leads to a second wallet.
+  Future<String?> _resumeLinkWallet(String account, AuthAttempt owner) =>
+      _runWalletOperationForAccountLink(() async {
+        final phrase = (await readCachedMnemonic() ?? '').trim();
+        owner.check();
+        if (_recoveryPhraseStorageFailed) {
+          throw const WalletRecoveryPhraseStorageException();
+        }
+        final address = phrase.isEmpty ? '' : await _walletOfPhrase(phrase);
+        if (account.isEmpty ||
+            address.isEmpty ||
+            await _linkWalletMadeFor(address) != account ||
+            _apiService.authAccountKey != account) {
+          return null;
+        }
+        owner.check();
+        final derived =
+            await _solanaWalletService!.derivePreferredKeyPair(phrase);
+        owner.check();
+        await clearExternalSigner(notify: false);
+        owner.check();
+        _solanaWalletService.setActiveKeyPair(derived.hdKeyPair);
+        _currentWalletAddress = address;
+        _sessionWalletAuthorityBlocked = false;
+        final required = await _readMnemonicBackupRequired(address);
+        final backedUp = await _readMnemonicBackedUp(address);
+        if (!required && !backedUp) {
+          try {
+            await setMnemonicBackupRequired(
+              required: true,
+              walletAddress: address,
+              expectedAuthEpoch: _apiService.authSessionEpoch,
+              expectedAccountKey: account,
+            );
+          } catch (e) {
+            _walletLog(
+                'account-link resume: backup-required flag failed: ${e.runtimeType}');
+            _mnemonicBackupRequiredForAuthority = true;
+          }
+        } else {
+          _mnemonicBackupRequiredForAuthority = required;
+        }
+        SolanaWalletConnectService.instance.updateActiveWalletAddress(address);
+        _clearLastError();
+        notifyListeners();
+        return address;
+      });
+
+  /// Stores a phrase and reads it back: only a wallet whose phrase this device
+  /// really holds may be linked. When it does not, the earlier phrase stays.
+  Future<void> _storeLinkPhrase(String phrase, AuthAttempt owner) async {
+    late final _MnemonicCacheSnapshot before;
+    try {
+      before = await _snapshotMnemonicCache();
+    } catch (_) {
+      _recoveryPhraseStorageFailed = true;
+      owner.check();
+      throw const WalletRecoveryPhraseStorageException();
+    }
+    owner.check();
+    final stored =
+        await _cacheMnemonic(phrase, sessionStillValid: () => owner.current);
+    if (!stored) {
+      try {
+        await _restoreMnemonicCache(before);
+      } catch (_) {}
+      owner.check();
+      throw const WalletRecoveryPhraseStorageException();
+    }
+    owner.check();
+  }
+
+  /// A typed phrase can count as a separate saved copy only when this device
+  /// did not already hold the same wallet's unconfirmed phrase.
+  Future<bool> _typedPhraseMayConfirmBackup(String walletAddress) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(pendingMnemonicPurgeKey) == true) return false;
+      final cached = await _snapshotMnemonicCache();
+      final phrase = (cached.phrase ?? '').trim();
+      if (phrase.isEmpty) return true;
+      final cachedWallet = await _walletOfPhrase(phrase);
+      if (!WalletUtils.equals(cachedWallet, walletAddress)) return true;
+      return await _isWalletKnownSaved(walletAddress);
+    } catch (e) {
+      _walletLog('could not check prior local phrase (${e.runtimeType})');
+      return false;
     }
   }
 
@@ -5500,11 +6412,20 @@ class WalletProvider extends ChangeNotifier {
     if (_reportWalletUnavailable()) return Future<String>.value('');
     return _runWalletOperationForAccountLink(() async {
       final owner = AuthAttempt();
+      await _requireLocalSecurityCleanupComplete(includePhrasePurge: true);
+      try {
+        await _snapshotMnemonicCache();
+      } catch (e) {
+        _recoveryPhraseStorageFailed = true;
+        _walletLog(
+          'account-link create: failed to read recovery phrase (${e.runtimeType})',
+        );
+        throw const WalletRecoveryPhraseStorageException();
+      }
       if (_mnemonicBackupRequiredForAuthority ||
           await isMnemonicBackupRequired() ||
-          ((_currentWalletAddress ?? '').isEmpty &&
-              await cachedMnemonicMayRemain())) {
-        throw StateError('A recovery phrase is still pending.');
+          (await getCachedMnemonicDeletionRisk()).mayBeLost) {
+        throw UnsavedRecoveryPhraseException();
       }
       owner.check();
       final mnemonic = _solanaWalletService!.generateMnemonic();
@@ -5519,6 +6440,46 @@ class WalletProvider extends ChangeNotifier {
         throw StateError('Created wallet did not return an address.');
       }
       owner.check();
+      SharedPreferences? linkPrefs;
+      String? previousLinkRecord;
+      if (owner.account.isNotEmpty) {
+        linkPrefs = await SharedPreferences.getInstance();
+        previousLinkRecord =
+            linkPrefs.getString(PreferenceKeys.linkWalletMadeForV1);
+        bool recorded;
+        try {
+          recorded = await linkPrefs.setString(
+              PreferenceKeys.linkWalletMadeForV1, '$address|${owner.account}');
+        } catch (_) {
+          recorded = false;
+        }
+        if (!recorded) {
+          _recoveryPhraseStorageFailed = true;
+          throw const WalletRecoveryPhraseStorageException();
+        }
+      }
+      try {
+        await _storeLinkPhrase(mnemonic, owner);
+      } on WalletRecoveryPhraseStorageException {
+        if (linkPrefs != null) {
+          try {
+            if (previousLinkRecord == null) {
+              await linkPrefs.remove(PreferenceKeys.linkWalletMadeForV1);
+            } else {
+              await linkPrefs.setString(
+                PreferenceKeys.linkWalletMadeForV1,
+                previousLinkRecord,
+              );
+            }
+          } catch (e) {
+            _walletLog(
+              'account-link create: failed to restore resume record: '
+              '${e.runtimeType}',
+            );
+          }
+        }
+        rethrow;
+      }
       try {
         final hdKeyPair = await Ed25519HDKeyPair.fromMnemonic(
           mnemonic,
@@ -5536,14 +6497,8 @@ class WalletProvider extends ChangeNotifier {
       owner.check();
       _setEncryptedWalletBackupDefinition(null);
       _currentWalletAddress = address;
+      _sessionWalletAuthorityBlocked = false;
       SolanaWalletConnectService.instance.updateActiveWalletAddress(address);
-      try {
-        await _cacheMnemonic(mnemonic, sessionStillValid: () => owner.current);
-      } catch (e) {
-        _walletLog(
-            'account-link create: mnemonic cache failed: ${e.runtimeType}');
-      }
-      owner.check();
       try {
         await setMnemonicBackupRequired(
             required: true,
@@ -5568,18 +6523,26 @@ class WalletProvider extends ChangeNotifier {
     if (_reportWalletUnavailable()) return Future<String>.value('');
     return _runWalletOperationForAccountLink(() async {
       final owner = AuthAttempt();
-      if (_linkCreation != null || await isMnemonicBackupRequired()) {
-        throw StateError('A recovery phrase is still pending.');
-      }
+      await _requireLocalSecurityCleanupComplete(includePhrasePurge: true);
       owner.check();
-      final normalizedMnemonic =
-          mnemonic.trim().replaceAll(RegExp(r'\s+'), ' ');
+      final normalizedMnemonic = WalletUtils.normalizeRecoveryPhrase(mnemonic);
       if (!_solanaWalletService!.validateMnemonic(normalizedMnemonic)) {
         throw Exception('Invalid mnemonic phrase');
       }
       final derived =
           await _solanaWalletService.derivePreferredKeyPair(normalizedMnemonic);
+      final typedPhraseMayConfirmBackup =
+          await _typedPhraseMayConfirmBackup(derived.address);
+      final sameWallet =
+          WalletUtils.equals(derived.address, _currentWalletAddress);
+      if (!sameWallet &&
+              (_linkCreation != null || await isMnemonicBackupRequired()) ||
+          (await getCachedMnemonicDeletionRisk(replacedBy: derived.address))
+              .mayBeLost) {
+        throw UnsavedRecoveryPhraseException();
+      }
       owner.check();
+      await _storeLinkPhrase(normalizedMnemonic, owner);
       try {
         _solanaWalletService.setActiveKeyPair(derived.hdKeyPair);
       } catch (e) {
@@ -5590,22 +6553,29 @@ class WalletProvider extends ChangeNotifier {
       owner.check();
       _setEncryptedWalletBackupDefinition(null);
       _currentWalletAddress = derived.address;
+      _sessionWalletAuthorityBlocked = false;
       SolanaWalletConnectService.instance
           .updateActiveWalletAddress(derived.address);
-      try {
-        await _cacheMnemonic(normalizedMnemonic,
-            sessionStillValid: () => owner.current);
-      } catch (e) {
-        _walletLog(
-            'account-link import: mnemonic cache failed: ${e.runtimeType}');
-      }
-      try {
-        // The user typed the phrase, so they demonstrably possess the backup.
-        await markMnemonicBackedUp(
+      if (typedPhraseMayConfirmBackup) {
+        try {
+          await _markWalletSaved(derived.address, () => owner.current);
+        } catch (e) {
+          _walletLog(
+              'account-link import: backup flag failed: ${e.runtimeType}');
+        }
+      } else {
+        try {
+          await setMnemonicBackupRequired(
+            required: true,
             walletAddress: derived.address,
-            sessionStillValid: () => owner.current);
-      } catch (e) {
-        _walletLog('account-link import: backup flag failed: ${e.runtimeType}');
+            expectedAuthEpoch: _apiService.authSessionEpoch,
+            expectedAccountKey: owner.account,
+          );
+        } catch (e) {
+          _walletLog(
+              'account-link import: backup-required flag failed: ${e.runtimeType}');
+          _mnemonicBackupRequiredForAuthority = true;
+        }
       }
       owner.check();
       _clearLastError();
@@ -5621,8 +6591,10 @@ class WalletProvider extends ChangeNotifier {
     if (_reportWalletUnavailable()) return Future<String>.value('');
     return _runWalletOperationForAccountLink(() async {
       final owner = AuthAttempt();
-      if (_linkCreation != null || await isMnemonicBackupRequired()) {
-        throw StateError('A recovery phrase is still pending.');
+      if (_linkCreation != null ||
+          await isMnemonicBackupRequired() ||
+          (await getCachedMnemonicDeletionRisk()).mayBeLost) {
+        throw UnsavedRecoveryPhraseException();
       }
       owner.check();
       if (!context.mounted) throw StateError('Wallet step closed');
@@ -5653,6 +6625,7 @@ class WalletProvider extends ChangeNotifier {
         _cachedDerivedCandidate = null;
       }
       _currentWalletAddress = address;
+      _sessionWalletAuthorityBlocked = false;
       SolanaWalletConnectService.instance.updateActiveWalletAddress(address);
       _clearLastError();
       notifyListeners();
@@ -5690,19 +6663,24 @@ class WalletProvider extends ChangeNotifier {
   /// Ends the in-memory account session after the backend ended it (a suspended
   /// account) WITHOUT touching the wallet: keys, cached recovery phrase, the
   /// connected signer and the persisted wallet identity all stay as they were.
+  /// The retained signer cannot sign until a wallet session is restored.
   /// Nothing of the previous account remains visible to the next sign-in.
   Future<void> clearAccountSessionKeepWallet() async {
     _clearAccountData();
     _clearAccountShellState();
+    _sessionWalletAuthorityBlocked = true;
     _clearLastError();
     notifyListeners();
   }
 
-  Future<void> disconnectWallet(
-      {bool preserveAuthenticatedWallet = true}) async {
+  Future<void> disconnectWallet({
+    bool preserveAuthenticatedWallet = true,
+    bool withinCleanup = false,
+  }) async {
     if (!AppConfig.web3Enabled) {
       _resetAccountWalletLinkPhase();
       _currentWalletAddress = null;
+      _mnemonicBackupRequiredForAuthority = false;
       _wallet = null;
       _clearAccountData();
       _clearAccountShellState();
@@ -5715,10 +6693,27 @@ class WalletProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    if (withinCleanup) {
+      await _disconnectWalletInCleanup(
+        preserveAuthenticatedWallet: preserveAuthenticatedWallet,
+      );
+      return;
+    }
+    await AccountIdentity.runCleanup(AccountCleanupKind.records, () async {
+      AccountIdentity.notifyListenersChanged();
+      await AccountIdentity.purgeChangedAccount();
+      await _disconnectWalletInCleanup(
+        preserveAuthenticatedWallet: preserveAuthenticatedWallet,
+      );
+    });
+  }
+
+  Future<void> _disconnectWalletInCleanup({
+    required bool preserveAuthenticatedWallet,
+  }) async {
     _resetAccountWalletLinkPhase();
+    _mnemonicBackupRequiredForAuthority = false;
     notifyListeners();
-    // The connected identity ends here. Listeners run before the first await.
-    await AccountIdentity.notifyChanged();
     final fallbackWallet = preserveAuthenticatedWallet
         ? await _resolveAuthenticatedWalletAddress()
         : null;
@@ -5732,6 +6727,7 @@ class WalletProvider extends ChangeNotifier {
     SolanaWalletConnectService.instance.updateActiveWalletAddress(null);
     await clearExternalSigner(notify: false);
     _currentWalletAddress = null;
+    _mnemonicBackupRequiredForAuthority = false;
     _wallet = null;
     _clearAccountData();
     _cachedDerivedCandidate = null;
@@ -5745,7 +6741,12 @@ class WalletProvider extends ChangeNotifier {
     try {
       final purged = await clearCachedMnemonic();
       // The durable marker remains until reconciliation confirms the purge.
-      if (!purged) _walletLog('cached mnemonic purge remains pending');
+      if (!purged) {
+        _walletLog('cached mnemonic purge remains pending');
+      } else {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(PreferenceKeys.linkWalletMadeForV1);
+      }
     } catch (_) {}
     // Cancel any pending import retry timers
     try {
@@ -5771,13 +6772,19 @@ class WalletProvider extends ChangeNotifier {
     final nextWallet = (fallbackWallet ?? '').trim();
     if (nextWallet.isNotEmpty) {
       _currentWalletAddress = nextWallet;
+      try {
+        _mnemonicBackupRequiredForAuthority =
+            await _readMnemonicBackupRequired(nextWallet);
+      } catch (_) {
+        _mnemonicBackupRequiredForAuthority = true;
+      }
       SolanaWalletConnectService.instance.updateActiveWalletAddress(nextWallet);
       try {
         await _persistWalletIdentity(nextWallet);
       } catch (e) {
         _walletLog('disconnectWallet: failed to persist read-only wallet: $e');
       }
-      _apiService.setPreferredWalletAddress(nextWallet);
+      _apiService.setPreferredWalletAddress(nextWallet, persist: false);
       await _loadData();
       _clearLastError();
     } else {
@@ -5808,6 +6815,7 @@ class WalletProvider extends ChangeNotifier {
   @override
   void dispose() {
     AccountIdentity.removeListener(_forgetSecondStep);
+    AccountIdentity.removeAnotherAccountListener(_holdWalletOfEarlierAccount);
     _stopListeningForExternalSignerInvalidation();
     super.dispose();
   }

@@ -15,6 +15,7 @@ import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/providers/task_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
+import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_settings_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/screens/settings_dev_controls.dart';
@@ -89,7 +90,8 @@ Future<void> settingsFixture(WidgetTester t, Size size,
     bool sparseStats = false,
     bool rail = true,
     bool promotionsOpen = true,
-    bool endedSession = false}) async {
+    bool endedSession = false,
+    Web3Provider? web3Provider}) async {
   installEmptySecureStorage();
   SettingsDevControls.debugOverride = false;
   addTearDown(() => SettingsDevControls.debugOverride = null);
@@ -155,6 +157,8 @@ Future<void> settingsFixture(WidgetTester t, Size size,
             ChangeNotifierProvider<TaskProvider>(create: (_) => _BoardTasks()),
             ChangeNotifierProvider<WalletProvider>(
                 create: (_) => _BoardWallet()),
+            if (web3Provider != null)
+              ChangeNotifierProvider<Web3Provider>.value(value: web3Provider),
             ChangeNotifierProvider(create: (_) => NotificationProvider()),
             if (securityGateProvider == null)
               ChangeNotifierProvider<SecurityGateProvider>(create: (_) => gate)

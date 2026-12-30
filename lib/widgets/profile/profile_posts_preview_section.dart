@@ -12,7 +12,6 @@ import '../common/programme_load_failure.dart';
 import '../community/community_post_card.dart';
 import '../home/home_parts.dart';
 import '../inline_loading.dart';
-import 'profile_opening_geometry.dart';
 
 /// A **bounded** preview of a profile's most recent posts.
 ///
@@ -35,7 +34,6 @@ class ProfilePostsPreviewSection extends StatelessWidget {
     this.onRetry,
     this.totalCount,
     this.desktop = false,
-    this.sideBySideDesktop = false,
   });
 
   final List<CommunityPost> posts;
@@ -52,7 +50,6 @@ class ProfilePostsPreviewSection extends StatelessWidget {
 
   /// Desktop uses the board's type scale and spacing for a post.
   final bool desktop;
-  final bool sideBySideDesktop;
 
   /// How many posts the preview shows. Two on a phone, three once there is a
   /// column wide enough to read three without the section swallowing the page.
@@ -66,21 +63,17 @@ class ProfilePostsPreviewSection extends StatelessWidget {
     context.watch<SavedItemsProvider?>();
     return LayoutBuilder(
       builder: (context, constraints) {
-        final desktopPair = desktop && sideBySideDesktop;
-        // The pair sets its cards back itself; the list's host has done so.
         Widget onColumn(Widget child) => Padding(
-              padding: EdgeInsets.only(
-                left: desktopPair ? 0 : CommunityPostCard.flatActionReach,
+              padding: const EdgeInsets.only(
+                left: CommunityPostCard.flatActionReach,
               ),
               child: child,
             );
-        final limit = desktopPair
-            ? 2
-            : desktop
-                ? 3
-                : previewCountFor(
-                    constraints.maxWidth - CommunityPostCard.flatActionReach,
-                  );
+        final limit = desktop
+            ? 3
+            : previewCountFor(
+                constraints.maxWidth - CommunityPostCard.flatActionReach,
+              );
         final preview = posts.take(limit).toList(growable: false);
         final known = totalCount ?? posts.length;
         final hasMore = preview.isNotEmpty && known > preview.length;
@@ -108,32 +101,29 @@ class ProfilePostsPreviewSection extends StatelessWidget {
                 ),
               ),
             if (!isLoading && preview.isNotEmpty)
-              if (desktopPair)
-                _desktopPair(context, preview)
-              else
-                for (var i = 0; i < preview.length; i++)
-                  CommunityPostCard(
-                    post: preview[i],
-                    accentColor: accentColor,
-                    onOpenPostDetail: onOpenPost,
-                    onOpenPostMedia: (post, media) =>
-                        CommunityPostNavigation.openPost(
-                      context,
-                      post,
-                      media: media,
-                    ),
-                    onToggleLike: () =>
-                        CommunityPostNavigation.like(context, preview[i]),
-                    onOpenComments: () =>
-                        CommunityPostNavigation.comment(context, preview[i]),
-                    onRepost: () =>
-                        CommunityPostNavigation.repost(context, preview[i]),
-                    onShare: () =>
-                        CommunityPostNavigation.share(context, preview[i]),
-                    onToggleBookmark: () =>
-                        CommunityPostNavigation.bookmark(context, preview[i]),
-                    profileRow: true,
+              for (var i = 0; i < preview.length; i++)
+                CommunityPostCard(
+                  post: preview[i],
+                  accentColor: accentColor,
+                  onOpenPostDetail: onOpenPost,
+                  onOpenPostMedia: (post, media) =>
+                      CommunityPostNavigation.openPost(
+                    context,
+                    post,
+                    media: media,
                   ),
+                  onToggleLike: () =>
+                      CommunityPostNavigation.like(context, preview[i]),
+                  onOpenComments: () =>
+                      CommunityPostNavigation.comment(context, preview[i]),
+                  onRepost: () =>
+                      CommunityPostNavigation.repost(context, preview[i]),
+                  onShare: () =>
+                      CommunityPostNavigation.share(context, preview[i]),
+                  onToggleBookmark: () =>
+                      CommunityPostNavigation.bookmark(context, preview[i]),
+                  profileRow: true,
+                ),
             if (hasMore) ...[
               const SizedBox(height: KubusSpace.s8),
               onColumn(
@@ -147,42 +137,6 @@ class ProfilePostsPreviewSection extends StatelessWidget {
           ],
         );
       },
-    );
-  }
-
-  Widget _desktopPair(BuildContext context, List<CommunityPost> preview) {
-    final geometry = ProfileOpeningGeometry.desktop(
-      width:
-          MediaQuery.sizeOf(context).width > ProfileOpeningGeometry.maxPageWidth
-              ? ProfileOpeningGeometry.maxPageWidth
-              : MediaQuery.sizeOf(context).width,
-    );
-    final firstWidth = geometry.coverWidth - geometry.contentLeft;
-    final secondWidth = geometry.pageWidth - 40 - geometry.personLeft;
-    Widget card(CommunityPost post) => CommunityPostCard(
-          post: post,
-          accentColor: accentColor,
-          onOpenPostDetail: onOpenPost,
-          onOpenPostMedia: (target, media) =>
-              CommunityPostNavigation.openPost(context, target, media: media),
-          onToggleLike: () => CommunityPostNavigation.like(context, post),
-          onOpenComments: () => CommunityPostNavigation.comment(context, post),
-          onRepost: () => CommunityPostNavigation.repost(context, post),
-          onShare: () => CommunityPostNavigation.share(context, post),
-          onToggleBookmark: () =>
-              CommunityPostNavigation.bookmark(context, post),
-          profileRow: true,
-        );
-    Widget onEdge(Widget child, double width) =>
-        ProfilePostsReach(width: width, child: child);
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        onEdge(card(preview.first), firstWidth),
-        const SizedBox(width: KubusSpace.s21),
-        if (preview.length > 1) onEdge(card(preview[1]), secondWidth),
-      ],
     );
   }
 }

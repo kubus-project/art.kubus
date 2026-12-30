@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/public_entry_navigation.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/public_entity_takeover_provider.dart';
 import '../../utils/artwork_navigation.dart';
@@ -169,7 +170,7 @@ Map<String, dynamic>? publicLinksForEntity(
         .publicLinksForCanonicalPath(
           type: type,
           id: id,
-          pathname: Uri.base.path,
+          pathname: PublicEntryNavigation.instance.browserUri.path,
         );
   } catch (_) {
     return null;

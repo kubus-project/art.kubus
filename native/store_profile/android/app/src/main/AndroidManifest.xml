@@ -102,7 +102,6 @@
                 <data android:scheme="https" android:host="app.kubus.site" android:pathPrefix="/exhibitions/" />
                 <data android:scheme="https" android:host="app.kubus.site" android:pathPrefix="/x/" />
 
-                <data android:scheme="https" android:host="app.kubus.site" android:pathPrefix="/n/" />
                 <data android:scheme="https" android:host="app.kubus.site" android:path="/sign-in" />
                 <data android:scheme="https" android:host="app.kubus.site" android:path="/register" />
                 <data android:scheme="https" android:host="app.kubus.site" android:path="/verify-email" />
@@ -122,8 +121,6 @@
                 <data android:scheme="https" android:host="app.kubus.site" android:pathPrefix="/sl/zbirke/" />
                 <data android:scheme="https" android:host="app.kubus.site" android:pathPrefix="/en/map/" />
                 <data android:scheme="https" android:host="app.kubus.site" android:pathPrefix="/sl/zemljevid/" />
-                <data android:scheme="https" android:host="app.kubus.site" android:pathPrefix="/en/collectibles/" />
-                <data android:scheme="https" android:host="app.kubus.site" android:pathPrefix="/sl/zbirateljski-predmeti/" />
                 <data android:scheme="https" android:host="app.kubus.site" android:pathPrefix="/en/institutions/" />
                 <data android:scheme="https" android:host="app.kubus.site" android:pathPrefix="/sl/institucije/" />
                 <!-- Direct interactive map target used by public entity actions. -->

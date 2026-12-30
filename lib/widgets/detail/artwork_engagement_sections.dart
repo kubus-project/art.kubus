@@ -11,9 +11,11 @@ import '../../models/pending_action_intent.dart';
 import '../../providers/artwork_provider.dart';
 import '../../providers/pending_action_provider.dart';
 import '../../providers/profile_provider.dart';
+import '../../services/account_identity.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_date_format.dart';
 import '../identity/kubus_identity_avatar.dart';
 import '../collaboration_panel.dart';
 import '../glass_components.dart';
@@ -64,6 +66,8 @@ class ArtworkCollaboratorsExpandableCard extends StatefulWidget {
 class _ArtworkCollaboratorsExpandableCardState
     extends State<ArtworkCollaboratorsExpandableCard> {
   late bool _expanded;
+  String? _successfulEmptyScope;
+  String? _activeScope;
 
   @override
   void initState() {
@@ -81,66 +85,109 @@ class _ArtworkCollaboratorsExpandableCardState
 
   @override
   Widget build(BuildContext context) {
+    final profile = context.watch<ProfileProvider>();
+    final canManage = profile.isCurrentAccount(widget.artwork.walletAddress);
+    final scope = _scopeKey(
+      widget.artwork.id,
+      widget.artwork.walletAddress,
+      AccountIdentity.accountKey,
+      canManage,
+    );
+    if (_activeScope != scope) {
+      _activeScope = scope;
+      _successfulEmptyScope = null;
+    }
+    if (_successfulEmptyScope == scope) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context)!;
-    final isOwner = context
-        .read<ProfileProvider>()
-        .isCurrentAccount(widget.artwork.walletAddress);
 
     final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
     // A ruled section on the panel's ground, not a card.
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: colors.offset, width: 2)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Semantics(
-            button: true,
-            expanded: _expanded,
-            child: InkWell(
-              onTap: () {
-                setState(() {
-                  _expanded = !_expanded;
-                });
-              },
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: KubusSpace.s55),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        l10n.collectionSettingsCollaboration,
-                        style: type.subheading,
-                      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: colors.offset, width: 2)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                button: true,
+                expanded: _expanded,
+                child: InkWell(
+                  onTap: () {
+                    setState(() {
+                      _expanded = !_expanded;
+                    });
+                  },
+                  child: ConstrainedBox(
+                    constraints:
+                        const BoxConstraints(minHeight: KubusSpace.s55),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            l10n.collectionSettingsCollaboration,
+                            style: type.subheading,
+                          ),
+                        ),
+                        KubusIcon(KubusGlyph.chevron,
+                            quarterTurns: _expanded ? 2 : 0),
+                      ],
                     ),
-                    KubusIcon(KubusGlyph.chevron,
-                        quarterTurns: _expanded ? 2 : 0),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ),
-          AnimatedCrossFade(
-            duration: const Duration(milliseconds: 220),
-            crossFadeState: _expanded
-                ? CrossFadeState.showFirst
-                : CrossFadeState.showSecond,
-            firstChild: Padding(
-              padding: const EdgeInsets.only(bottom: KubusSpace.s13),
-              child: CollaborationPanel(
-                entityType: 'artworks',
-                entityId: widget.artwork.id,
-                myRole: isOwner ? 'owner' : null,
-                embedded: true,
+              AnimatedCrossFade(
+                duration: const Duration(milliseconds: 220),
+                crossFadeState: _expanded
+                    ? CrossFadeState.showFirst
+                    : CrossFadeState.showSecond,
+                firstChild: Padding(
+                  padding: const EdgeInsets.only(bottom: KubusSpace.s13),
+                  child: CollaborationPanel(
+                    key: ValueKey<String>('collaborators:$scope'),
+                    entityType: 'artworks',
+                    entityId: widget.artwork.id,
+                    myRole: canManage ? 'owner' : null,
+                    embedded: true,
+                    onSuccessfulEmpty: () {
+                      if (!mounted) return;
+                      final currentCanManage = context
+                          .read<ProfileProvider>()
+                          .isCurrentAccount(widget.artwork.walletAddress);
+                      final currentScope = _scopeKey(
+                        widget.artwork.id,
+                        widget.artwork.walletAddress,
+                        AccountIdentity.accountKey,
+                        currentCanManage,
+                      );
+                      if (currentScope == scope) {
+                        setState(() => _successfulEmptyScope = scope);
+                      }
+                    },
+                  ),
+                ),
+                secondChild: const SizedBox.shrink(),
               ),
-            ),
-            secondChild: const SizedBox.shrink(),
+            ],
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: KubusSpacing.md),
+      ],
     );
+  }
+
+  static String _scopeKey(
+    String artworkId,
+    String? ownerWallet,
+    String accountKey,
+    bool canManage,
+  ) {
+    final normalizedOwner = ownerWallet?.trim().toLowerCase() ?? '';
+    return '$artworkId|$normalizedOwner|$accountKey|$canManage';
   }
 }
 
@@ -771,19 +818,28 @@ class _ArtworkCommentsExpandableCardState
               children: [
                 Row(
                   children: [
+                    // A long name keeps its line; the time then stands under it.
                     Expanded(
-                      child: Text(
-                        comment.userName,
-                        style: type.rowTitle,
-                        overflow: TextOverflow.ellipsis,
+                      child: Wrap(
+                        spacing: KubusSpace.s8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            comment.userName,
+                            style: type.rowTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            [
+                              KubusDateFormat.relative(l10n, comment.createdAt),
+                              if (comment.isEdited) l10n.commonEditedTag,
+                            ].join('  ·  '),
+                            style: type.small,
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: KubusSpace.s8),
-                    Text(comment.timeAgo, style: type.small),
-                    if (comment.isEdited) ...[
-                      const SizedBox(width: KubusSpace.s8),
-                      Text(l10n.commonEditedTag, style: type.small),
-                    ],
                     if (canModify)
                       PopupMenuButton<String>(
                         tooltip: l10n.commonMore,
@@ -937,14 +993,16 @@ class _ArtworkCommentsExpandableCardState
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     final l10n = AppLocalizations.of(context)!;
+    // The map's panel may show another work before this one has answered.
+    final artworkId = widget.artwork.id;
 
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       context,
       actionType: PendingActionType.comment,
       actionLabel: l10n.commonComments.toLowerCase(),
-      returnRoute: '/a/${Uri.encodeComponent(widget.artwork.id)}',
+      returnRoute: '/a/${Uri.encodeComponent(artworkId)}',
       targetType: PendingActionTargetType.artwork,
-      targetId: widget.artwork.id,
+      targetId: artworkId,
       draftText: content,
       replyToCommentId: _replyToCommentId,
       replyToAuthorName: _replyToAuthorName,
@@ -954,34 +1012,45 @@ class _ArtworkCommentsExpandableCardState
     final accountStillHeld = kubusAccountHeld(context);
 
     final parentId = _replyToCommentId;
+    final keptIntent = _restoredCommentIntent;
 
     try {
       await provider.addComment(
-        artworkId: widget.artwork.id,
+        artworkId: artworkId,
         content: content,
         parentCommentId: parentId,
       );
-      final restoredIntent = _restoredCommentIntent;
+      final restoredIntent = widget.artwork.id == artworkId
+          ? _restoredCommentIntent ?? keptIntent
+          : keptIntent;
       if (restoredIntent != null) {
         await _pendingActions?.completeRestoredCommentDraft(restoredIntent);
-        _restoredCommentIntent = null;
+        if (_restoredCommentIntent == restoredIntent) {
+          _restoredCommentIntent = null;
+        }
       }
       if (!mounted || !accountStillHeld()) return;
-      _commentController.clear();
-      setState(() {
-        _replyToCommentId = null;
-        _replyToAuthorName = null;
-      });
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (_commentsScrollController.hasClients) {
-          _commentsScrollController.animateTo(
-            _commentsScrollController.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
-          );
-        }
-      });
+      // Words written meanwhile, here or on the next work, are not the sent
+      // ones and stay.
+      if (widget.artwork.id == artworkId &&
+          _replyToCommentId == parentId &&
+          _commentController.text.trim() == content) {
+        _commentController.clear();
+        setState(() {
+          _replyToCommentId = null;
+          _replyToAuthorName = null;
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          if (_commentsScrollController.hasClients) {
+            _commentsScrollController.animateTo(
+              _commentsScrollController.position.maxScrollExtent,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOut,
+            );
+          }
+        });
+      }
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
@@ -1035,7 +1104,7 @@ class _ArtworkCommentsExpandableCardState
                           {
                             'redirectRoute': '/artwork',
                             'redirectArguments': {
-                              'artworkId': widget.artwork.id,
+                              'artworkId': artworkId,
                             },
                           },
                     );
@@ -1068,6 +1137,15 @@ class _ArtworkCommentsExpandableCardState
       returnRoute: '/a/${Uri.encodeComponent(widget.artwork.id)}',
     );
     if (!authenticated || !mounted) return;
-    await provider.toggleCommentLike(widget.artwork.id, commentId);
+    final messenger = ScaffoldMessenger.of(context);
+    final accountStillHeld = kubusSameAccount(context);
+    try {
+      await provider.toggleCommentLike(widget.artwork.id, commentId);
+    } catch (_) {
+      if (!mounted || !accountStillHeld()) return;
+      messenger.showKubusSnackBar(
+        SnackBar(content: Text(l10n.postDetailUpdateCommentLikeFailedToast)),
+      );
+    }
   }
 }

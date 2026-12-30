@@ -6,6 +6,8 @@ import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_flat_tap.dart';
+import '../common/kubus_empty_state.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../inline_loading.dart';
@@ -25,8 +27,10 @@ String inboxTime(BuildContext context, DateTime at, {DateTime? now}) {
       .inDays;
   if (days == 0) return KubusDateFormat.clock(context, local);
   if (days > 0 && days < 7) return DateFormat.E(language).format(local);
-  if (local.year == today.year) return DateFormat.MMMd(language).format(local);
-  return DateFormat.yMMMd(language).format(local);
+  return (local.year == today.year
+          ? KubusDateFormat.dMMM(language)
+          : KubusDateFormat.dMMMy(language))
+      .format(local);
 }
 
 /// The count of unread messages and the one way to a new one, under the high
@@ -236,12 +240,20 @@ class InboxRow extends StatelessWidget {
               bottom: 0,
               child: ColoredBox(color: colors.panel),
             ),
-          Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              onTap: onTap,
-              focusColor: roles.focus.withValues(alpha: 0.16),
-              child: row,
+          // Hover and press keep the selection's margin around the words.
+          KubusTintBleed(
+            extent: _selectionBleed,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                onTap: onTap,
+                focusColor: roles.focus.withValues(alpha: 0.16),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: _selectionBleed),
+                  child: row,
+                ),
+              ),
             ),
           ),
         ],
@@ -261,31 +273,13 @@ class InboxEmpty extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final type = KubusFamilyType.of(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          guest
-              ? l10n.messagesGuestTitle
-              : l10n.desktopCommunityMessagesEmptyTitle,
-          style: type.heading,
-        ),
-        const SizedBox(height: KubusSpace.s13),
-        Text(
-          guest
-              ? l10n.messagesGuestDescription
-              : l10n.messagesEmptyNoConversationsDescription,
-          style: type.body,
-        ),
-        const SizedBox(height: KubusSpace.s21),
-        _InboxTextAction(
-          label:
-              guest ? l10n.commonSignIn : l10n.desktopCommunityNewMessageTitle,
-          onPressed: onAction,
-        ),
-      ],
+    return KubusEmptyState(
+      message: guest
+          ? l10n.messagesGuestDescription
+          : l10n.messagesEmptyNoConversationsDescription,
+      actionLabel:
+          guest ? l10n.commonSignIn : l10n.desktopCommunityNewMessageTitle,
+      onAction: onAction,
     );
   }
 }
@@ -308,7 +302,9 @@ class InboxNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
-    final title = offline ? l10n.stateOfflineTitle : l10n.messagesLoadFailed;
+    // No answer at all: whether this device or the server is away is not
+    // known, so the sentence is true for both.
+    final title = offline ? l10n.stateNetworkTitle : l10n.messagesLoadFailed;
     final retry = _InboxTextAction(label: l10n.commonRetry, onPressed: onRetry);
     if (overRows) {
       // Side by side; at large text Retry goes under the words instead of
@@ -321,7 +317,10 @@ class InboxNotice extends StatelessWidget {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: KubusSpace.s13,
-            children: [Text(title, style: type.smallStrong), retry],
+            children: [
+              KubusFamilyBrandText(title, style: type.smallStrong),
+              retry,
+            ],
           ),
         ),
       );
@@ -330,10 +329,10 @@ class InboxNotice extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: type.heading),
+        KubusFamilyBrandText(title, style: type.heading),
         if (offline) ...[
           const SizedBox(height: KubusSpace.s13),
-          Text(l10n.stateOfflineDescription, style: type.body),
+          Text(l10n.stateNetworkDescription, style: type.body),
         ],
         const SizedBox(height: KubusSpace.s21),
         retry,

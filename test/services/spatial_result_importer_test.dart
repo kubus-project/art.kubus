@@ -136,6 +136,27 @@ void main() {
     );
   });
 
+  test('local content keeps publication state for content routing', () async {
+    final importer = SpatialResultImporter(store: store);
+    final node = _FakeResultNode(
+      manifest: manifest(hash: sha256.convert(variantBytes).toString()),
+      contents: <String, List<int>>{_variantCid: variantBytes},
+    );
+    final ready = await importer.importFromNode(
+      localSpatialId: record.localSpatialId,
+      spatialId: 'spatial-1',
+      node: node,
+    );
+
+    final unpublished = await importer.loadLocalContent(ready);
+    final published = await importer.loadLocalContent(ready.copyWith(
+      publicationState: SpatialLibraryPublicationState.published,
+    ));
+
+    expect(unpublished.unpublished, isTrue);
+    expect(published.unpublished, isFalse);
+  });
+
   test('failed partial download never becomes ready', () async {
     final importer = SpatialResultImporter(store: store);
     final node = _FakeResultNode(

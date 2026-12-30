@@ -60,6 +60,36 @@ void main() {
     expect(resolved.avatarUrl, 'https://example.test/a.png');
   });
 
+  test('A conversation shows the handle the server gave, and none it did not',
+      () {
+    const wallet = '0x1234567890abcdef1234567890abcdef12345678';
+    String? handleOf(Map<String, dynamic> member) {
+      final provider = ChatProvider();
+      addTearDown(provider.dispose);
+      final read = Conversation.fromJson({
+        'id': 'c1',
+        'memberProfiles': [member],
+      });
+      provider.seedConversationParticipants(read);
+      final seeded = provider.resolveParticipantForMessage(
+        message: message(),
+        conversation: read,
+      );
+      return seeded.username;
+    }
+
+    // "Ana Umetnica" is not "@anaumetnica": that may be somebody else.
+    expect(handleOf({'wallet_address': wallet, 'display_name': 'Ana Umetnica'}),
+        isNull);
+    expect(
+        handleOf({
+          'wallet_address': wallet,
+          'display_name': 'Ana Umetnica',
+          'username': 'ana.kos',
+        }),
+        'ana.kos');
+  });
+
   test('Message row key remains stable when participant displayName hydrates',
       () {
     final before = message(displayName: 'Fallback');

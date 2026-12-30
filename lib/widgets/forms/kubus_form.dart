@@ -7,9 +7,10 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_focus_ring.dart';
+import '../../utils/kubus_date_format.dart';
 import '../common/kubus_password_visibility_toggle.dart';
 import '../glass_components.dart';
-import '../common/kubus_icon.dart';
+import '../common/kubus_dropdown.dart';
 import '../common/kubus_stock_icon.dart';
 
 /// PRODUCT v5 form language.
@@ -553,7 +554,7 @@ class KubusFormSelect<T> extends StatelessWidget {
       label: label,
       required: required,
       enabled: enabled,
-      child: DropdownButtonFormField<T>(
+      child: KubusDropdownField<T>(
         // Re-key on the external value so the field reflects it after the
         // parent changes it (initialValue is read once per field state).
         key: fieldKey ?? ValueKey<Object?>(value),
@@ -561,12 +562,7 @@ class KubusFormSelect<T> extends StatelessWidget {
         items: items,
         onChanged: enabled ? onChanged : null,
         validator: validator,
-        isExpanded: true,
-        icon: const KubusIcon(KubusGlyph.chevron),
         style: kubusFieldTextStyle(context, enabled: enabled),
-        dropdownColor: roles.surfaceRaised,
-        borderRadius: BorderRadius.circular(KubusRadius.surface),
-        focusColor: Colors.transparent,
         hint: hintText == null
             ? null
             : Text(
@@ -860,10 +856,9 @@ class KubusFormDateField extends StatelessWidget {
 
   String _format(BuildContext context, DateTime? date) {
     if (date == null) return '';
-    final material = MaterialLocalizations.of(context);
     return mode == KubusDateFieldMode.date
-        ? material.formatMediumDate(date)
-        : material.formatTimeOfDay(TimeOfDay.fromDateTime(date));
+        ? MaterialLocalizations.of(context).formatMediumDate(date)
+        : KubusDateFormat.wallClock(context, date);
   }
 
   Future<void> _pick(BuildContext context) async {

@@ -12,10 +12,12 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../support/account_session_fixture.dart';
+import '../../support/qa_font_loader.dart';
 import '../../support/reach_harness.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(QaFontLoader.ensureLoaded);
 
   testWidgets('guest sees sign in and no wallet, token, DAO or connect copy',
       (tester) async {
@@ -304,7 +306,7 @@ void main() {
     }
 
     expectSelectedTotal(
-      find.bySemanticsLabel(RegExp(l10n.reachViewsProgramme)),
+      find.bySemanticsLabel(RegExp(', ${l10n.reachViewsProgramme}')),
       l10n.reachViewsProgramme,
     );
     await tester.tap(find.textContaining(l10n.analyticsMetricEngagementLabel));
@@ -312,10 +314,63 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expectSelectedTotal(
-      find.bySemanticsLabel(RegExp(l10n.analyticsMetricEngagementLabel)),
+      find.bySemanticsLabel(RegExp(', ${l10n.analyticsMetricEngagementLabel}')),
       l10n.analyticsMetricEngagementLabel,
     );
     semantics.dispose();
+  });
+
+  testWidgets('Over time names the total selected above it', (tester) async {
+    final verification = await reachMember();
+    addTearDown(verification.dispose);
+    final errors = await mountReach(
+      tester,
+      size: const Size(390, 1600),
+      profile: reachProfile(),
+      verification: verification,
+      statsApi: ReachStats(includeEngagement: true),
+    );
+    expect(errors, isEmpty);
+
+    Finder overTimeColumn() {
+      final overTime = find.text('Over time');
+      return find.ancestor(of: overTime, matching: find.byType(Column)).first;
+    }
+
+    String countUnderOverTime() {
+      final words = tester
+          .widgetList<Text>(
+            find.descendant(
+              of: overTimeColumn(),
+              matching: find.byType(Text),
+            ),
+          )
+          .map((text) => text.data ?? '')
+          .toList();
+      expect(words, hasLength(2));
+      return words[1];
+    }
+
+    final firstCount = countUnderOverTime();
+    final l10n = AppLocalizations.of(tester.element(find.byType(SquareBars)))!;
+    final engagement = find.textContaining(l10n.analyticsMetricEngagementLabel);
+    await tester.ensureVisible(engagement);
+    await tester.tap(engagement);
+    for (var index = 0; index < 8; index += 1) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    final plotCount = find.descendant(
+      of: overTimeColumn(),
+      matching: find.text(l10n.analyticsMetricEngagementLabel),
+    );
+    expect(plotCount, findsOneWidget);
+    expect(
+      tester.getTopLeft(plotCount).dy,
+      greaterThan(tester.getTopLeft(find.text(l10n.reachOverTime)).dy),
+    );
+    expect(countUnderOverTime(), l10n.analyticsMetricEngagementLabel);
+    expect(countUnderOverTime(), isNot(firstCount));
   });
 
   testWidgets('successful all-zero reads have no chart', (tester) async {

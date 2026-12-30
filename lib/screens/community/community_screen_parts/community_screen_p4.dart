@@ -255,7 +255,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
             onPressed: () => Navigator.of(ctx).pop(),
             child: Text(l10n.commonCancel),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
             child: Text(l10n.commonSave),
           ),
@@ -280,67 +280,45 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     );
   }
 
-  /// Publish gate. A walletless signed-in account posts as itself, and a guest
-  /// is sent to sign-in with the compose intent remembered. A wallet session
-  /// keeps the wallet check.
+  /// Publish gate. A signed-in account posts as itself, whatever wallet lies on
+  /// this device, and a guest is sent to sign-in with the compose intent
+  /// remembered. A session of the stored wallet passes as it is.
   Future<bool> _ensurePostingIdentity(
     BuildContext ctx,
     CommunityHubProvider hub,
   ) async {
     final fence = CommunitySessionFence(hub);
     try {
-      final walletProvider = ctx.read<WalletProvider?>();
       final prefs = await SharedPreferences.getInstance();
       if (!ctx.mounted || !fence.isCurrent) return false;
-      final walletAddress = StoredWalletAddress.read(
-          prefs, const <String>['wallet', 'wallet_address', 'walletAddress']);
-      if (walletAddress == null || walletAddress.isEmpty) {
-        if (!ctx.mounted) return false;
-        final l10n = AppLocalizations.of(ctx)!;
-        final canPost = await const ContextualAuthGate().ensureAuthenticated(
-          ctx,
-          requirements: ProtectedActionRequirements.participant,
-          actionLabel: l10n.communityComposeAuthAction,
-          returnRoute: '/community',
-          sourceScreen: 'community_screen',
-          onAuthJourneyStarted: () =>
-              hub.rememberComposeIntentForAuth(CommunityComposeIntent.post),
-        );
-        if (!canPost || !ctx.mounted || !fence.isCurrent) return false;
-        if (!ctx.read<ProfileProvider>().isSignedIn) return false;
-        return true;
-      }
-      final api = BackendApiService();
-      await api.restoreExistingSession(allowRefresh: false);
-      if (!fence.isCurrent) return false;
-      final currentAuthWallet =
-          (api.getCurrentAuthWalletAddress() ?? '').trim();
-      final hasMatchingSession = (api.getAuthToken() ?? '').trim().isNotEmpty &&
-          WalletUtils.equals(currentAuthWallet, walletAddress);
-      if (!hasMatchingSession) {
-        final signerReady = walletProvider != null &&
-            walletProvider.canTransact &&
+      final walletAddress = (StoredWalletAddress.read(prefs, const <String>[
+                'wallet',
+                'wallet_address',
+                'walletAddress'
+              ]) ??
+              '')
+          .trim();
+      if (walletAddress.isNotEmpty) {
+        final api = BackendApiService();
+        await api.restoreExistingSession(allowRefresh: false);
+        if (!ctx.mounted || !fence.isCurrent) return false;
+        if ((api.getAuthToken() ?? '').trim().isNotEmpty &&
             WalletUtils.equals(
-              walletProvider.currentWalletAddress,
-              walletAddress,
-            );
-        if (!signerReady) {
-          throw StateError(
-            'A ready signer is required to authenticate posting.',
-          );
-        }
-        final sessionReady =
-            await walletProvider.ensureBackendSessionForActiveSigner(
-          walletAddress: walletAddress,
-        );
-        if (!fence.isCurrent) return false;
-        if (!sessionReady) {
-          throw StateError(
-            'A ready signer is required to authenticate posting.',
-          );
+                api.getCurrentAuthWalletAddress(), walletAddress)) {
+          return true;
         }
       }
-      return true;
+      final l10n = AppLocalizations.of(ctx)!;
+      final canPost = await const ContextualAuthGate().ensureAuthenticated(
+        ctx,
+        requirements: ProtectedActionRequirements.participant,
+        actionLabel: l10n.communityComposeAuthAction,
+        returnRoute: '/community',
+        sourceScreen: 'community_screen',
+        returnToOrigin: true,
+      );
+      if (!canPost || !ctx.mounted || !fence.isCurrent) return false;
+      return ctx.read<ProfileProvider>().isSignedIn;
     } catch (e) {
       if (!fence.isCurrent) return false;
       if (kDebugMode) {
@@ -435,7 +413,6 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     required ValueChanged<CommunityPost> onPublished,
   }) async {
     if (composerDraft.isSubmitting) return;
-    final fence = CommunitySessionFence(hub);
     composerDraft.isSubmitting = true;
     if (pageContext.mounted) {
       setPageState(() => composerDraft.failureMessage = null);
@@ -449,7 +426,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         onPublished: onPublished,
       );
     } finally {
-      if (fence.isCurrent && pageContext.mounted) {
+      if (pageContext.mounted) {
         setPageState(() {
           composerDraft.isSubmitting = false;
           composerDraft.isPosting = false;
@@ -843,15 +820,15 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     );
     if (!authenticated || !mounted || !fence.isCurrent) return;
     try {
-      await CommunityPostSaveController.toggle(context, post);
-      if (!mounted || !fence.isCurrent) return;
+      final saved = await CommunityPostSaveController.toggle(context, post);
+      if (!mounted || !fence.isCurrent || post.isBookmarked != saved) return;
 
       _applyState(() {});
 
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(
           content: Text(
-            post.isBookmarked
+            saved
                 ? l10n.communityBookmarkAddedToast
                 : l10n.communityBookmarkRemovedToast,
           ),

@@ -1,6 +1,7 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/kubus_count_format.dart';
 import 'package:art_kubus/utils/kubus_date_format.dart';
+import 'package:art_kubus/utils/day_first_material.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -27,12 +28,13 @@ void main() {
       final start = DateTime.utc(2026, 12, 20, 10);
       final sameDay = DateTime.utc(2026, 12, 20, 22);
       final end = DateTime.utc(2026, 12, 22, 10);
-      final date = DateFormat.yMMMd(l10n.localeName);
-      final dateAndTime = DateFormat.yMMMd(l10n.localeName).add_jm();
+      final date = KubusDateFormat.dMMMy(l10n.localeName);
+      // An installed app follows the phone; this one asks for no 24 hours.
+      final clock = locale.languageCode == 'en' ? 'h:mm a' : 'HH:mm';
 
       expect(
-        KubusDateFormat.dateTime(start, locale: l10n.localeName),
-        dateAndTime.format(start.toLocal()),
+        KubusDateFormat.dateTime(tester.element(find.text('ready')), start),
+        '${date.format(start.toLocal())} ${DateFormat(clock, 'en').format(start.toLocal())}',
       );
 
       expect(
@@ -77,4 +79,83 @@ void main() {
       );
     });
   }
+
+  test('years ago are counted in Slovene', () {
+    final sl = lookupAppLocalizations(const Locale('sl'));
+    final now = DateTime.utc(2026, 12, 22);
+    String ago(int years) => KubusDateFormat.relative(
+          sl,
+          now.subtract(Duration(days: years * 365 + 10)),
+          now: now,
+        );
+    expect(ago(1), 'pred 1 letom');
+    expect(ago(2), 'pred 2 letoma');
+    expect(ago(3), 'pred 3 leti');
+    expect(ago(5), 'pred 5 leti');
+  });
+
+  testWidgets('an hour follows the clock the device or the browser asks for',
+      (tester) async {
+    final at = DateTime.utc(2026, 12, 20, 19, 5);
+    for (final (wanted, shown) in const [(true, '19:05'), (false, '7:05 PM')]) {
+      await tester.pumpWidget(MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(alwaysUse24HourFormat: wanted),
+          child: Builder(
+              builder: (context) =>
+                  Text(KubusDateFormat.wallClock(context, at))),
+        ),
+      ));
+      expect(find.text(shown), findsOneWidget);
+    }
+  });
+  test('English dates stand day, month, year', () {
+    final at = DateTime(2027, 1, 2);
+    for (final locale in ['en', 'en_US', null]) {
+      expect(KubusDateFormat.dMMMy(locale).format(at), '2 Jan 2027');
+      expect(KubusDateFormat.dMMMMy(locale).format(at), '2 January 2027');
+      expect(KubusDateFormat.dMMM(locale).format(at), '2 Jan');
+      expect(KubusDateFormat.dMMMM(locale).format(at), '2 January');
+      expect(KubusDateFormat.eDMMM(locale).format(at), 'Sat 2 Jan');
+      expect(
+          KubusDateFormat.eeeeDMMMM(locale).format(at), 'Saturday, 2 January');
+      expect(KubusDateFormat.dM(locale).format(at), '2/1');
+    }
+    // Slovene keeps its own.
+    expect(KubusDateFormat.dMMMy('sl').format(at),
+        DateFormat.yMMMd('sl').format(at));
+    expect(KubusDateFormat.dayMonth(at, locale: 'en'), '2 January');
+    expect(KubusDateFormat.long(at, locale: 'en'), '2 January 2027');
+  });
+
+  testWidgets('the calendars and lists of the platform follow the same order',
+      (tester) async {
+    late MaterialLocalizations dates;
+    Widget app(Locale locale) => MaterialApp(
+          locale: locale,
+          localizationsDelegates: kubusLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(builder: (context) {
+            dates = MaterialLocalizations.of(context);
+            return const SizedBox();
+          }),
+        );
+    final at = DateTime(2027, 1, 2);
+    await tester.pumpWidget(app(const Locale('en')));
+    expect(dates.formatShortDate(at), '2 Jan 2027');
+    expect(dates.formatMediumDate(at), 'Sat 2 Jan');
+    expect(dates.formatFullDate(at), 'Saturday, 2 January 2027');
+    expect(dates.formatCompactDate(at), '02/01/2027');
+    expect(dates.parseCompactDate('02/01/2027'), at);
+    expect(dates.dateHelpText, 'dd/mm/yyyy');
+    expect(dates.firstDayOfWeekIndex, 1);
+    // The clock still follows the phone.
+    expect(
+        dates.formatTimeOfDay(const TimeOfDay(hour: 19, minute: 5)), '7:05 PM');
+    expect(dates.okButtonLabel, 'OK');
+
+    await tester.pumpWidget(app(const Locale('sl')));
+    await tester.pump();
+    expect(dates.formatShortDate(at), DateFormat.yMMMd('sl').format(at));
+  });
 }

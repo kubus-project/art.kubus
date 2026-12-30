@@ -20,7 +20,8 @@ on:
         description: >-
           Community multi-media. Enabled by default; backend
           art.kubus-backend#79 must be live on every writable instance. Pass
-          false for the emergency rollback build.
+          false only for a source commit that has never been deployed. Merge a
+          hotfix/* commit with a new build number into the deployment branch first.
         required: false
         default: true
         type: boolean

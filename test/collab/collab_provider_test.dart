@@ -19,11 +19,19 @@ class _FakeCollabApi implements CollabApi {
 
   List<CollabInvite> inbox = <CollabInvite>[];
   Object? listFailure;
+  int listCalls = 0;
+  Completer<List<CollabInvite>>? listCompleter;
+  final List<Completer<List<CollabInvite>>> listQueue =
+      <Completer<List<CollabInvite>>>[];
   Completer<void>? acceptCompleter;
   Completer<void>? declineCompleter;
 
   @override
   Future<List<CollabInvite>> listMyCollabInvites() async {
+    listCalls += 1;
+    if (listQueue.isNotEmpty) return listQueue.removeAt(0).future;
+    final completer = listCompleter;
+    if (completer != null) return completer.future;
     final failure = listFailure;
     if (failure != null) throw failure;
     return List<CollabInvite>.from(inbox);
@@ -93,7 +101,302 @@ class _FakeCollabApi implements CollabApi {
   }
 }
 
+const _inviteToA = CollabInvite(
+  id: 'private-to-a',
+  entityType: 'artworks',
+  entityId: 'artwork-a',
+  invitedUserId: 'account-a',
+  invitedByUserId: 'owner-a',
+  role: 'viewer',
+  status: 'pending',
+);
+
+const _extraInvite = CollabInvite(
+  id: 'stale-extra',
+  entityType: 'artworks',
+  entityId: 'stale-artwork',
+  invitedUserId: 'account-a',
+  invitedByUserId: 'owner-a',
+  role: 'viewer',
+  status: 'pending',
+);
+
 void main() {
+  test('a late invite inbox response is discarded after account change',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    AccountIdentity.setAccountKey('account-a');
+    addTearDown(AccountIdentity.resetForTesting);
+    final api = _FakeCollabApi()
+      ..listCompleter = Completer<List<CollabInvite>>();
+    final provider = CollabProvider(api: api);
+    addTearDown(provider.dispose);
+
+    final refresh = provider.refreshInvites(showLoadingIndicator: false);
+    AccountIdentity.setAccountKey('account-b');
+    api.listCompleter!.complete(const <CollabInvite>[_inviteToA]);
+    await refresh;
+
+    expect(provider.invitesInbox, isEmpty);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('collab_known_invite_ids_v1'), isNull);
+  });
+
+  for (final accept in <bool>[true, false]) {
+    test(
+        '${accept ? 'accept' : 'decline'} keeps loading for a newer visible read',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      AccountIdentity.resetForTesting();
+      AccountIdentity.setAccountKey('account-a');
+      addTearDown(AccountIdentity.resetForTesting);
+      final olderActionRead = Completer<List<CollabInvite>>();
+      final visibleReadAnswer = Completer<List<CollabInvite>>();
+      final api = _FakeCollabApi()
+        ..acceptCompleter = accept ? Completer<void>() : null
+        ..declineCompleter = accept ? null : Completer<void>()
+        ..listQueue.addAll(<Completer<List<CollabInvite>>>[
+          olderActionRead,
+          visibleReadAnswer,
+        ]);
+      final provider = CollabProvider(api: api);
+      addTearDown(provider.dispose);
+
+      final action = accept
+          ? provider.acceptInvite(_inviteToA.id)
+          : provider.declineInvite(_inviteToA.id);
+      if (accept) {
+        api.acceptCompleter!.complete();
+      } else {
+        api.declineCompleter!.complete();
+      }
+      for (var index = 0; index < 5 && api.listCalls == 0; index++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(api.listCalls, 1);
+      final visibleRead = provider.refreshInvites(
+        showLoadingIndicator: true,
+        notifyOnNew: false,
+      );
+      expect(api.listCalls, 2);
+
+      olderActionRead.complete(const <CollabInvite>[]);
+      await action;
+      expect(provider.isLoading, isTrue);
+
+      visibleReadAnswer.complete(const <CollabInvite>[]);
+      await visibleRead;
+      expect(provider.isLoading, isFalse);
+      expect(provider.invitesInbox, isEmpty);
+    });
+  }
+
+  for (final silentFinishesFirst in <bool>[false, true]) {
+    for (final silentFails in <bool>[false, true]) {
+      test(
+          'silent invite ${silentFails ? 'failure' : 'empty read'} preserves visible loading ownership; '
+          'silent first=$silentFinishesFirst', () async {
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        AccountIdentity.resetForTesting();
+        AccountIdentity.setAccountKey('account-a');
+        addTearDown(AccountIdentity.resetForTesting);
+        final visible = Completer<List<CollabInvite>>();
+        final silent = Completer<List<CollabInvite>>();
+        final api = _FakeCollabApi()
+          ..listQueue.addAll(<Completer<List<CollabInvite>>>[
+            visible,
+            silent,
+          ]);
+        final provider = CollabProvider(api: api);
+        addTearDown(provider.dispose);
+
+        final visibleRead = provider.refreshInvites(
+          showLoadingIndicator: true,
+          notifyOnNew: false,
+        );
+        final silentRead = provider.refreshInvites(
+          showLoadingIndicator: false,
+          notifyOnNew: false,
+        );
+        if (silentFinishesFirst) {
+          if (silentFails) {
+            silent.completeError(StateError('silent read failed'));
+          } else {
+            silent.complete(const <CollabInvite>[]);
+          }
+          await silentRead;
+          visible.complete(const <CollabInvite>[_inviteToA]);
+          await visibleRead;
+        } else {
+          visible.complete(const <CollabInvite>[_inviteToA]);
+          await visibleRead;
+          if (silentFails) {
+            silent.completeError(StateError('silent read failed'));
+          } else {
+            silent.complete(const <CollabInvite>[]);
+          }
+          await silentRead;
+        }
+
+        expect(provider.isLoading, isFalse);
+        expect(provider.invitesInbox, isEmpty);
+        expect(provider.invitesError != null, silentFails);
+      });
+    }
+  }
+
+  test('A to B to A cannot replace the fresh accepted invite inbox', () async {
+    SharedPreferences.setMockInitialValues({});
+    AccountIdentity.resetForTesting();
+    AccountIdentity.setAccountKey('account-a');
+    addTearDown(AccountIdentity.resetForTesting);
+    final oldA = Completer<List<CollabInvite>>();
+    final freshA = Completer<List<CollabInvite>>();
+    final api = _FakeCollabApi()
+      ..listQueue.addAll(<Completer<List<CollabInvite>>>[oldA, freshA]);
+    final provider = CollabProvider(api: api);
+    addTearDown(provider.dispose);
+
+    final staleRead = provider.refreshInvites(showLoadingIndicator: true);
+    AccountIdentity.setAccountKey('account-b');
+    AccountIdentity.notifyListenersChanged();
+    AccountIdentity.setAccountKey('account-a');
+    AccountIdentity.notifyListenersChanged();
+    final currentRead = provider.refreshInvites(showLoadingIndicator: true);
+    freshA.complete(const <CollabInvite>[]);
+    await currentRead;
+    oldA.complete(const <CollabInvite>[_inviteToA]);
+    await staleRead;
+
+    expect(provider.invitesInbox, isEmpty);
+    expect(provider.error, isNull);
+    expect(provider.isLoading, isFalse);
+    for (var index = 0; index < 8; index++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('collab_known_invite_ids_v1'),
+        isNot(contains('private-to-a')));
+  });
+
+  test('an old inbox poll cannot restore an accepted invitation', () async {
+    SharedPreferences.setMockInitialValues({});
+    AccountIdentity.resetForTesting();
+    AccountIdentity.setAccountKey('account-a');
+    addTearDown(AccountIdentity.resetForTesting);
+    final oldPoll = Completer<List<CollabInvite>>();
+    final api = _FakeCollabApi()..inbox = const <CollabInvite>[_inviteToA];
+    final provider = CollabProvider(api: api);
+    addTearDown(provider.dispose);
+    await provider.initialize(refresh: true);
+
+    api.listQueue.add(oldPoll);
+    final staleRead = provider.refreshInvites(showLoadingIndicator: false);
+    api.acceptCompleter = Completer<void>();
+    final accepted = provider.acceptInvite(_inviteToA.id);
+    api.acceptCompleter!.complete();
+    await accepted;
+    expect(provider.invitesInbox, isEmpty);
+
+    oldPoll.complete(const <CollabInvite>[_inviteToA]);
+    await staleRead;
+    expect(provider.invitesInbox, isEmpty);
+  });
+
+  test('a failed accept restores one row after invalidating an older poll',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    AccountIdentity.resetForTesting();
+    AccountIdentity.setAccountKey('account-a');
+    addTearDown(AccountIdentity.resetForTesting);
+    final oldPoll = Completer<List<CollabInvite>>();
+    final api = _FakeCollabApi()..inbox = const <CollabInvite>[_inviteToA];
+    final provider = CollabProvider(api: api);
+    addTearDown(provider.dispose);
+    await provider.initialize(refresh: true);
+
+    api.listQueue.add(oldPoll);
+    final staleRead = provider.refreshInvites(showLoadingIndicator: false);
+    api.acceptCompleter = Completer<void>();
+    final action = provider.acceptInvite(_inviteToA.id);
+    final actionFailure = expectLater(action, throwsA(anything));
+    api.acceptCompleter!.completeError(StateError('accept failed'));
+    await actionFailure;
+    expect(provider.invitesInbox.where((invite) => invite.id == _inviteToA.id),
+        hasLength(1));
+
+    oldPoll.complete(const <CollabInvite>[_inviteToA, _extraInvite]);
+    await staleRead;
+    expect(provider.invitesInbox.where((invite) => invite.id == _inviteToA.id),
+        hasLength(1));
+    expect(provider.invitesInbox, isNot(contains(_extraInvite)));
+  });
+
+  for (final accept in <bool>[true, false]) {
+    test(
+        'successful ${accept ? 'accept' : 'decline'} removes a row returned by a poll before a failed refresh',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      AccountIdentity.resetForTesting();
+      AccountIdentity.setAccountKey('account-a');
+      addTearDown(AccountIdentity.resetForTesting);
+      final oldPoll = Completer<List<CollabInvite>>();
+      final api = _FakeCollabApi()
+        ..inbox = const <CollabInvite>[_inviteToA]
+        ..acceptCompleter = accept ? Completer<void>() : null
+        ..declineCompleter = accept ? null : Completer<void>();
+      final provider = CollabProvider(api: api);
+      addTearDown(provider.dispose);
+      await provider.initialize(refresh: true);
+
+      api.listQueue.add(oldPoll);
+      final action = accept
+          ? provider.acceptInvite(_inviteToA.id)
+          : provider.declineInvite(_inviteToA.id);
+      final staleRead = provider.refreshInvites(
+        showLoadingIndicator: false,
+        notifyOnNew: false,
+      );
+      oldPoll.complete(const <CollabInvite>[_inviteToA, _extraInvite]);
+      await staleRead;
+      expect(provider.invitesInbox, contains(_extraInvite));
+
+      api.listFailure = StateError('follow-up read failed');
+      if (accept) {
+        api.acceptCompleter!.complete();
+      } else {
+        api.declineCompleter!.complete();
+      }
+      await action;
+
+      expect(provider.invitesInbox, isNot(contains(_inviteToA)));
+      expect(provider.invitesInbox, contains(_extraInvite));
+      expect(provider.invitesError, isNotNull);
+    });
+  }
+
+  test('a decline that fails after an account change restores nothing',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    AccountIdentity.setAccountKey('account-a');
+    addTearDown(AccountIdentity.resetForTesting);
+    final api = _FakeCollabApi()
+      ..inbox = const <CollabInvite>[_inviteToA]
+      ..declineCompleter = Completer<void>();
+    final provider = CollabProvider(api: api);
+    addTearDown(provider.dispose);
+    await provider.initialize(refresh: true);
+
+    final decline = provider.declineInvite(_inviteToA.id);
+    final settled = expectLater(decline, completes);
+    AccountIdentity.setAccountKey('account-b');
+    api.declineCompleter!.completeError(StateError('refused'));
+    await settled;
+
+    expect(provider.invitesInbox, isEmpty);
+    expect(provider.error, isNull);
+  });
+
   test('late collaborator reads do not populate another account cache',
       () async {
     SharedPreferences.setMockInitialValues({});

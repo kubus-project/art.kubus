@@ -117,6 +117,7 @@ class _SubjectOptionsList extends StatelessWidget {
         children: [
           for (final action in actions)
             KubusOptionRow(
+              key: ValueKey<String>('option-${action.id}'),
               label: action.label,
               destructive: action.isDestructive,
               onTap: action.enabled ? () => onChoose(action) : null,

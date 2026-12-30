@@ -109,8 +109,13 @@ class CommunityPostNavigation {
     final session = interactions.session;
     String words;
     try {
-      await CommunityPostSaveController.toggle(context, post);
-      words = post.isBookmarked
+      final saved = await CommunityPostSaveController.toggle(context, post);
+      if (!context.mounted ||
+          interactions.session != session ||
+          post.isBookmarked != saved) {
+        return;
+      }
+      words = saved
           ? l10n.communityBookmarkAddedToast
           : l10n.communityBookmarkRemovedToast;
     } catch (_) {

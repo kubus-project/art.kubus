@@ -12,11 +12,25 @@ class AccountClosureReceipt {
     required this.operationId,
     required this.statusToken,
     required this.accountId,
+    this.accepted = false,
   });
 
   final String operationId;
   final String statusToken;
   final String accountId;
+  final bool accepted;
+
+  bool sameStatusCapability(AccountClosureReceipt other) =>
+      operationId == other.operationId &&
+      accountId == other.accountId &&
+      statusToken == other.statusToken;
+
+  AccountClosureReceipt copyWith({bool? accepted}) => AccountClosureReceipt(
+        operationId: operationId,
+        statusToken: statusToken,
+        accountId: accountId,
+        accepted: accepted ?? this.accepted,
+      );
 
   /// Parses a receipt from a JSON object with all three fields.
   factory AccountClosureReceipt.fromJson(Map<String, dynamic> value) {
@@ -57,6 +71,7 @@ class AccountClosureReceipt {
       operationId: operation,
       statusToken: token,
       accountId: account,
+      accepted: value['accepted'] == true,
     );
   }
 
@@ -72,13 +87,33 @@ class AccountClosureReceipt {
     }
   }
 
-  Map<String, String> toJson() => {
+  Map<String, dynamic> toJson() => {
         'operationId': operationId,
         'statusToken': statusToken,
         'accountId': accountId,
+        if (accepted) 'accepted': true,
       };
 
   String encode() => jsonEncode(toJson());
+}
+
+/// Route argument for one locally initiated closure. The page uses this exact
+/// operation receipt on every check and copy; it never substitutes the slot's
+/// current value after another account starts a later attempt.
+class AccountClosureStatusRoute {
+  const AccountClosureStatusRoute({
+    required this.receipt,
+    required this.sessionEpoch,
+    this.replacedReceipt,
+    this.deviceIdentityId,
+  });
+
+  final AccountClosureReceipt receipt;
+  final AccountClosureReceipt? replacedReceipt;
+  final int sessionEpoch;
+  final String? deviceIdentityId;
+
+  String get operationId => receipt.operationId;
 }
 
 enum AccountClosureState {

@@ -384,6 +384,7 @@ void main() {
       });
 
       testWidgets('Settings shows the account portrait, $tag', (tester) async {
+        final semantics = tester.ensureSemantics();
         final errors = await _pump(
           tester,
           const SettingsScreen(),
@@ -398,8 +399,41 @@ void main() {
           ),
           findsOneWidget,
         );
+        final identity = find.byKey(const Key('settings_identity_target'));
+        final identityName = qaOwner().displayName;
+        expect(tester.getSize(find.byKey(const Key('settings_avatar'))),
+            const Size(44, 44));
+        final identitySemantics = tester.getSemantics(identity);
+        expect(identitySemantics.label, isNotEmpty);
+        expect(
+          RegExp(RegExp.escape(identityName))
+              .allMatches(identitySemantics.label)
+              .length,
+          1,
+        );
+        expect(
+          identitySemantics.getSemanticsData().hasAction(SemanticsAction.tap),
+          isTrue,
+        );
         await _shot(tester, 'settings-$tag');
         expect(errors, isEmpty);
+        if (width < 600) {
+          await tester.tap(identity);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 600));
+          final l10n = AppLocalizations.of(
+            tester.element(find.byType(SettingsScreen)),
+          )!;
+          final edit = find.ancestor(
+            of: find.text(l10n.settingsEditProfileTileTitle,
+                findRichText: true),
+            matching: find.byType(TextButton),
+          );
+          await tester.ensureVisible(edit);
+          await tester.pump();
+          expect(edit.hitTestable(), findsOneWidget);
+        }
+        semantics.dispose();
         await _end(tester);
       });
     }

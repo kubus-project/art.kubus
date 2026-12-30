@@ -561,6 +561,7 @@ class _AppInitializerState extends State<AppInitializer> {
           hasHydratedProfile: profileProvider.hasHydratedProfile,
           hydratedWalletAddress: profileProvider.heldProfile?.walletAddress,
           routeWalletAddress: walletAddress,
+          sessionNamesNoWallet: BackendApiService().sessionNamesNoWallet,
         );
         if (alreadyHydratedForWallet) {
           StartupTrace.mark(
@@ -919,11 +920,7 @@ class _AppInitializerState extends State<AppInitializer> {
           case AuthDeepLinkType.verifyEmail:
             navigator.pushReplacementNamed(
               '/verify-email',
-              arguments: {
-                'token': pendingAuthLink.token,
-                if (pendingAuthLink.email != null)
-                  'email': pendingAuthLink.email,
-              },
+              arguments: pendingAuthLink.routeArguments,
             );
             break;
           case AuthDeepLinkType.resetPassword:

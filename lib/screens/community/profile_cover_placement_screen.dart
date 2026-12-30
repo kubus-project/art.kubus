@@ -248,10 +248,9 @@ class ProfileCoverPlacementScreenState
     final windowWidth = MediaQuery.sizeOf(context).width;
     final pageWidth =
         math.min(windowWidth, ProfileOpeningGeometry.maxPageWidth).toDouble();
-    final grid = KubusGrid.forWidth(windowWidth);
-    final contentStart = windowWidth <= ProfileOpeningGeometry.maxPageWidth
-        ? (pageWidth - 40) * 144 / 1400
-        : (windowWidth - ProfileOpeningGeometry.maxPageWidth) / 2 + 144;
+    // KubusPage centres the page; everything here is measured inside it.
+    final grid = KubusGrid.forWidth(pageWidth);
+    final contentStart = (pageWidth - 40) * 144 / 1400;
     final contentReach = grid.isDesktop
         ? math.max(0, grid.readingX - contentStart).toDouble()
         : 0.0;
@@ -264,7 +263,7 @@ class ProfileCoverPlacementScreenState
           title: l10n.commonEdit,
           place: KubusPlace.profile,
           onBack: () => Navigator.of(context).maybePop(),
-          showBack: false,
+          showBack: grid.isDesktop,
           showTitle: false,
           headTop: windowWidth < KubusIslandMetrics.uprightFrom ? 0 : 34,
           controller: _scrollController,
@@ -468,7 +467,6 @@ class ProfileCoverPlacementScreenState
               padding: const EdgeInsets.only(top: KubusSpace.s8),
               child: KubusBackSquare(
                 size: const Size(48, 48),
-                block: false,
                 onPressed: () => unawaited(Navigator.of(context).maybePop()),
               ),
             ),
@@ -554,6 +552,25 @@ class ProfileCoverPlacementScreenState
         desktop ? 'profile_cover_view_desktop' : 'profile_cover_view_phone';
     final key = Key(keyName);
     final focusNode = desktop ? _desktopFocus : _phoneFocus;
+    final gestures = _canMove
+        ? <Type, GestureRecognizerFactory>{
+            _EagerScaleGestureRecognizer: GestureRecognizerFactoryWithHandlers<
+                _EagerScaleGestureRecognizer>(
+              () => _EagerScaleGestureRecognizer(debugOwner: this),
+              (recognizer) {
+                recognizer
+                  ..onStart = ((_) => _scaleStartZoom = _placement!.zoom)
+                  ..onUpdate = (details) {
+                    final zoom = _scaleStartZoom * details.scale;
+                    if ((zoom - _placement!.zoom).abs() > 0.005) {
+                      _setZoom(zoom);
+                    }
+                    _move(details.focalPointDelta, geometry, scale);
+                  };
+              },
+            ),
+          }
+        : const <Type, GestureRecognizerFactory>{};
     return Semantics(
       container: true,
       slider: true,
@@ -584,6 +601,7 @@ class ProfileCoverPlacementScreenState
               ),
               child: Listener(
                 key: key,
+                onPointerDown: (_) => focusNode.requestFocus(),
                 onPointerSignal: (event) {
                   if (!_canMove || event is! PointerScrollEvent) return;
                   final delta = event.scrollDelta.dy;
@@ -592,19 +610,9 @@ class ProfileCoverPlacementScreenState
                     _placement!.zoom + (delta < 0 ? 0.05 : -0.05),
                   );
                 },
-                child: GestureDetector(
+                child: RawGestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: focusNode.requestFocus,
-                  onScaleStart: (_) => _scaleStartZoom = _placement!.zoom,
-                  onScaleUpdate: _canMove
-                      ? (details) {
-                          final zoom = _scaleStartZoom * details.scale;
-                          if ((zoom - _placement!.zoom).abs() > 0.005) {
-                            _setZoom(zoom);
-                          }
-                          _move(details.focalPointDelta, geometry, scale);
-                        }
-                      : null,
+                  gestures: gestures,
                   child: SizedBox(
                     key: Key('${keyName}_surface'),
                     width: geometry.coverWidth * scale,
@@ -866,6 +874,16 @@ class ProfileCoverPlacementScreenState
         Expanded(child: use),
       ],
     );
+  }
+}
+
+class _EagerScaleGestureRecognizer extends ScaleGestureRecognizer {
+  _EagerScaleGestureRecognizer({super.debugOwner});
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    resolve(GestureDisposition.accepted);
   }
 }
 

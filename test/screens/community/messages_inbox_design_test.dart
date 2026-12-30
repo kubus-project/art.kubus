@@ -1,16 +1,26 @@
 import 'dart:math' as math;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/models/conversation.dart';
+import 'package:art_kubus/providers/app_mode_provider.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/screens/community/conversation_screen.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/public_fallback_service.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/messaging/inbox_widgets.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_registry.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart' show HomeLink;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,8 +46,14 @@ Future<List<String>> _pump(
   bool guest = false,
   Locale locale = const Locale('en'),
   bool rail = false,
+  AppModeProvider? appModeProvider,
+  Widget child = const MessagesScreen(),
 }) async {
-  addTearDown(chat.dispose);
+  addTearDown(() async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 2));
+    chat.dispose();
+  });
   final previous = FlutterError.onError;
   final errors = await pumpProductSurface(
     tester,
@@ -45,15 +61,17 @@ Future<List<String>> _pump(
         ? KubusIslandScope(
             uprightInset: KubusIslandMetrics.uprightInset(size.width),
             openPlaces: () {},
-            child: const MessagesScreen(),
+            child: child,
           )
-        : const MessagesScreen(),
+        : child,
     size: size,
     textScale: textScale,
     locale: locale,
     signedInProfile: guest ? null : qa.qaOwner(),
     extraProviders: <SingleChildWidget>[
       ChangeNotifierProvider<ChatProvider>.value(value: chat),
+      if (appModeProvider != null)
+        ChangeNotifierProvider<AppModeProvider>.value(value: appModeProvider),
     ],
     settle: const Duration(milliseconds: 300),
   );
@@ -311,10 +329,7 @@ void main() {
   });
 
   for (final (locale, expected) in <(String, List<String>)>[
-    (
-      'en',
-      ['00:00', 'Thu', 'Sat', 'Dec 25, 2026', 'Jan 1, 2027', 'Mar 5, 2024']
-    ),
+    ('en', ['00:00', 'Thu', 'Sat', '25 Dec 2026', '1 Jan 2027', '5 Mar 2024']),
     (
       'sl',
       ['00:00', 'čet.', 'sob.', '25. dec. 2026', '1. jan. 2027', '5. mar. 2024']
@@ -385,7 +400,7 @@ void main() {
       expect(errors, isEmpty);
       final l10n = _l10n(tester);
       final line = find.text(failure == ChatInboxFailure.offline
-          ? l10n.stateOfflineTitle
+          ? l10n.stateNetworkTitle
           : l10n.messagesLoadFailed);
       expect(line, findsOneWidget);
       expect(find.text(l10n.commonRetry), findsOneWidget);
@@ -404,8 +419,7 @@ void main() {
           await _pump(tester, chat, size: Size(width, 900), rail: width >= 900);
       expect(errors, isEmpty);
       final l10n = _l10n(tester);
-      expect(
-          find.text(l10n.desktopCommunityMessagesEmptyTitle), findsOneWidget);
+      expect(find.byType(KubusEmptyState), findsOneWidget);
       expect(find.text(l10n.messagesEmptyNoConversationsDescription),
           findsOneWidget);
       expect(find.text(l10n.desktopCommunityNewMessageTitle), findsOneWidget);
@@ -414,33 +428,74 @@ void main() {
     });
   }
 
-  testWidgets('empty on a wide page: heading in the main column at y 40',
+  for (final scale in const <double>[1, 1.3, 2]) {
+    testWidgets(
+        'empty Messages keeps its real action above the island at x$scale',
+        (tester) async {
+      final chat = InboxChat();
+      final errors = await _pump(
+        tester,
+        chat,
+        size: const Size(360, 669),
+        textScale: scale,
+      );
+      expect(errors, isEmpty);
+      final l10n = _l10n(tester);
+      final action = find.text(l10n.desktopCommunityNewMessageTitle);
+      final island = find.byType(KubusPhoneIsland);
+      expect(find.byType(KubusEmptyState), findsOneWidget);
+      await tester.scrollUntilVisible(
+        action,
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(action.hitTestable(), findsOneWidget);
+      expect(island, findsOneWidget);
+      expect(
+          tester.getRect(action).bottom, lessThan(tester.getRect(island).top));
+      await tester.tap(action);
+      await tester.pump();
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(find.byType(MessagesScreen), findsOneWidget);
+      await _close(tester);
+    });
+  }
+
+  testWidgets('empty on a wide page: shared message follows its cube',
       (tester) async {
     final chat = InboxChat();
     final errors = await _pump(tester, chat, size: const Size(1440, 900));
     expect(errors, isEmpty);
     final l10n = _l10n(tester);
-    final heading = find.text(l10n.desktopCommunityMessagesEmptyTitle);
+    expect(find.byType(KubusEmptyState), findsOneWidget);
+    final message = find.text(l10n.messagesEmptyNoConversationsDescription);
+    final cube = find.byKey(const ValueKey<String>('kubus-empty-open-cube'));
     expect(
-        tester.getTopLeft(heading).dx, moreOrLessEquals(500.33, epsilon: 0.5));
-    expect(tester.getTopLeft(heading).dy, 40);
+      tester.getTopLeft(message).dx,
+      moreOrLessEquals(500.33, epsilon: 0.5),
+    );
+    expect(
+      tester.getTopLeft(message).dy,
+      moreOrLessEquals(tester.getRect(cube).bottom + KubusSpace.s34,
+          epsilon: 0.5),
+    );
     expect(find.byKey(_plus), findsNothing);
     expect(find.text(l10n.desktopCommunityNewMessageTitle), findsOneWidget);
     expect(
         tester
             .getSize(find.widgetWithText(
-                TextButton, l10n.desktopCommunityNewMessageTitle))
+                HomeLink, l10n.desktopCommunityNewMessageTitle))
             .height,
         greaterThanOrEqualTo(48));
     await _close(tester);
   });
 
-  for (final (width, lang, title, body, action)
-      in <(double, String, String, String, String)>[
+  for (final (width, lang, body, action) in <(double, String, String, String)>[
     (
       390,
       'en',
-      'Sign in to write to people',
       'You can write to artists, institutions and other members once you are '
           'signed in.',
       'Sign in'
@@ -448,7 +503,6 @@ void main() {
     (
       1440,
       'sl',
-      'Prijavi se in piši drugim',
       'Ko se prijaviš, lahko pišeš umetnikom, institucijam in drugim članom.',
       'Prijava'
     ),
@@ -460,17 +514,80 @@ void main() {
           size: Size(width, 900), guest: true, locale: Locale(lang));
       expect(errors, isEmpty);
       final l10n = _l10n(tester);
-      expect(find.text(title), findsOneWidget);
+      expect(find.byType(KubusEmptyState), findsOneWidget);
       expect(find.text(body), findsOneWidget);
       expect(find.text(l10n.desktopCommunityMessagesEmptyTitle), findsNothing);
       expect(find.byKey(_plus), findsNothing);
-      await tester.tap(find.widgetWithText(TextButton, action));
+      await tester.tap(find.text(action));
       await tester.pumpAndSettle();
       // The same gate as before; it returns to Messages.
       expect(find.text(l10n.activationGateNotNow), findsOneWidget);
       await tester.tap(find.text(l10n.activationGateNotNow));
       await tester.pumpAndSettle();
       await _close(tester);
+    });
+  }
+
+  for (final width in const <double>[390, 1440]) {
+    testWidgets(
+        'snapshot Messages keeps one square title and a working map exit at $width',
+        (tester) async {
+      final fallback = PublicFallbackService();
+      await fallback.resetForTesting();
+      for (var index = 0;
+          index < AppConfig.backendOutageFailureThreshold;
+          index++) {
+        fallback.recordBackendFailure();
+      }
+      final mode = AppModeProvider(fallbackService: fallback);
+      final places = <KubusPlace>[];
+      final chat = InboxChat(rows: inboxRows());
+      try {
+        await _pump(
+          tester,
+          chat,
+          child: DesktopShellScope(
+            pushScreen: (_) {},
+            popScreen: () {},
+            navigateToRoute: (_) {},
+            openPlace: places.add,
+            openNotifications: () {},
+            openFunctionsPanel: (_, {content}) {},
+            setFunctionsPanelContent: (_) {},
+            closeFunctionsPanel: () {},
+            canPop: true,
+            child: Builder(
+              builder: (context) {
+                DesktopShellRegistry.instance.register(context);
+                return const MessagesScreen();
+              },
+            ),
+          ),
+          size: Size(width, 900),
+          appModeProvider: mode,
+        );
+        final l10n = _l10n(tester);
+        expect(find.byType(KubusSquareTitle), findsOneWidget);
+        expect(
+          tester.widget<KubusSquareTitle>(find.byType(KubusSquareTitle)).title,
+          l10n.messagesTitle,
+        );
+        expect(find.text(l10n.modeUnavailableSnapshotBody), findsOneWidget);
+        expect(find.byKey(_plus), findsNothing);
+        expect(_row('c1'), findsNothing);
+        expect(find.byKey(const Key('thread_field')), findsNothing);
+        expect(find.text(l10n.commonOpenMap), findsOneWidget);
+        await tester.tap(find.text(l10n.commonOpenMap));
+        await tester.pump();
+        expect(places, <KubusPlace>[KubusPlace.map]);
+        await _close(tester);
+      } finally {
+        if (DesktopShellRegistry.instance.context case final context?) {
+          DesktopShellRegistry.instance.unregister(context);
+        }
+        mode.dispose();
+        await fallback.resetForTesting();
+      }
     });
   }
 }

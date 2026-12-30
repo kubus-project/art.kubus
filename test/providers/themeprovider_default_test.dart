@@ -1,5 +1,6 @@
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -24,6 +25,84 @@ void main() {
     for (final theme in [provider.lightTheme, provider.darkTheme]) {
       expect(theme.scaffoldBackgroundColor, theme.colorScheme.surface);
     }
+  });
+
+  testWidgets('a control is as large in a desktop browser as on a phone',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(const <String, Object>{});
+    final provider = ThemeProvider();
+    addTearDown(provider.dispose);
+    await tester.pumpWidget(MaterialApp(
+      theme: provider.lightTheme,
+      home: Material(
+        child: Column(children: [
+          IconButton(onPressed: () {}, icon: const Icon(Icons.add)),
+          const TextField(key: Key('plain')),
+          const TextField(
+              key: Key('icon'),
+              decoration: InputDecoration(prefixIcon: Icon(Icons.add))),
+        ]),
+      ),
+    ));
+    expect(tester.getSize(find.byType(IconButton)), const Size(48, 48));
+    expect(tester.getSize(find.byKey(const Key('plain'))).height,
+        tester.getSize(find.byKey(const Key('icon'))).height);
+  }, variant: TargetPlatformVariant.all());
+
+  testWidgets('what is typed and what a menu says is set without tracking',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(const <String, Object>{});
+    final provider = ThemeProvider();
+    addTearDown(provider.dispose);
+    await tester.pumpWidget(MaterialApp(
+      theme: provider.lightTheme,
+      home: Material(
+        child: TextField(controller: TextEditingController(text: 'studio08')),
+      ),
+    ));
+    expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText))
+            .style
+            .letterSpacing,
+        0);
+    final words = Theme.of(tester.element(find.byType(TextField))).textTheme;
+    for (final style in [words.bodyMedium, words.bodySmall, words.labelLarge]) {
+      expect(style!.letterSpacing, 0);
+    }
+  });
+
+  testWidgets('a menu is the page ground in an ink frame, in control words',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(const <String, Object>{});
+    final provider = ThemeProvider();
+    addTearDown(provider.dispose);
+    await tester.pumpWidget(MaterialApp(
+      theme: provider.lightTheme,
+      home: Scaffold(
+        body: PopupMenuButton<int>(
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 0, child: Text('Members')),
+          ],
+        ),
+      ),
+    ));
+    await tester.tap(find.byType(PopupMenuButton<int>));
+    await tester.pumpAndSettle();
+    final words =
+        tester.renderObject<RenderParagraph>(find.text('Members')).text.style!;
+    expect(words.fontSize, 17);
+    expect(words.fontWeight, FontWeight.w800);
+    expect(words.letterSpacing, 0);
+    final theme = provider.lightTheme;
+    expect(theme.popupMenuTheme.color, theme.scaffoldBackgroundColor);
+    final frame = theme.popupMenuTheme.shape! as RoundedRectangleBorder;
+    expect(frame.side.width, 2);
+    // The wallet's More is Flutter's other kind of menu.
+    expect(theme.menuTheme.style!.backgroundColor!.resolve({}),
+        theme.popupMenuTheme.color);
+    expect(theme.menuTheme.style!.shape!.resolve({}), frame);
+    expect(theme.menuButtonTheme.style!.textStyle!.resolve({})!.fontSize, 17);
   });
 
   test('first-run theme follows the platform brightness', () async {

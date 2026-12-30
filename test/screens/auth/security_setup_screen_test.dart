@@ -1,3 +1,4 @@
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/glass_capabilities_provider.dart';
 import 'package:art_kubus/providers/security_gate_provider.dart';
@@ -8,8 +9,11 @@ import 'package:art_kubus/screens/auth/security_setup_screen.dart';
 import 'package:art_kubus/screens/security/security_hub_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/wallet_backup_protection_screen.dart';
 import 'package:art_kubus/services/encrypted_wallet_backup_service.dart';
+import 'package:art_kubus/services/security/post_auth_security_setup_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -143,6 +147,9 @@ Widget _buildSecurityApp({
   required Widget home,
   required _SecuritySetupWalletProvider walletProvider,
   bool signedIn = false,
+  GlobalKey<NavigatorState>? navigatorKey,
+  List<NavigatorObserver> navigatorObservers = const <NavigatorObserver>[],
+  SecurityGateProvider? securityGateProvider,
 }) {
   return MultiProvider(
     providers: [
@@ -155,11 +162,18 @@ Widget _buildSecurityApp({
         create: (_) =>
             signedIn ? _SignedInProfileProvider() : ProfileProvider(),
       ),
-      ChangeNotifierProvider<SecurityGateProvider>(
-        create: (_) => SecurityGateProvider(),
-      ),
+      if (securityGateProvider == null)
+        ChangeNotifierProvider<SecurityGateProvider>(
+          create: (_) => SecurityGateProvider(),
+        )
+      else
+        ChangeNotifierProvider<SecurityGateProvider>.value(
+          value: securityGateProvider,
+        ),
     ],
     child: MaterialApp(
+      navigatorKey: navigatorKey,
+      navigatorObservers: navigatorObservers,
       locale: const Locale('en'),
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -168,11 +182,80 @@ Widget _buildSecurityApp({
   );
 }
 
+class _SetupRouteObserver extends NavigatorObserver {
+  final List<String?> pushed = <String?>[];
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    pushed.add(route.settings.name);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
+  testWidgets('post-auth PIN setup follows wallet capability on mobile',
+      (tester) async {
+    const retainedPhrase = 'fake-store-wallet-credential-preserve-me';
+    FlutterSecureStorage.setMockInitialValues(<String, String>{
+      'cached_mnemonic': retainedPhrase,
+      'cached_mnemonic_ts': '1760000000000',
+    });
+    final oldPlatform = debugDefaultTargetPlatformOverride;
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+
+    final navigatorKey = GlobalKey<NavigatorState>();
+    final observer = _SetupRouteObserver();
+    final wallet = _SecuritySetupWalletProvider(
+      hasPinValue: false,
+      canUseBiometricsValue: false,
+      hasEncryptedWalletBackupValue: false,
+      mnemonicBackupRequiredValue: false,
+    );
+    final gate = SecurityGateProvider();
+    addTearDown(wallet.dispose);
+    addTearDown(gate.dispose);
+    await tester.pumpWidget(_buildSecurityApp(
+      home: const SizedBox(),
+      walletProvider: wallet,
+      navigatorKey: navigatorKey,
+      navigatorObservers: <NavigatorObserver>[observer],
+      securityGateProvider: gate,
+    ));
+    await tester.pump();
+
+    var completed = false;
+    var result = false;
+    final setup =
+        const PostAuthSecuritySetupService().ensurePostAuthSecuritySetup(
+      navigator: navigatorKey.currentState!,
+      walletProvider: wallet,
+      securityGateProvider: gate,
+    )..then((value) {
+            result = value;
+            completed = true;
+          });
+    for (var i = 0; i < 12 && !completed; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    final setupWasPushed = observer.pushed.contains('/security-setup');
+    expect(setupWasPushed, AppConfig.web3Enabled);
+    if (setupWasPushed) {
+      navigatorKey.currentState!.pop(false);
+      for (var i = 0; i < 12 && !completed; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+    await setup;
+    expect(result, !AppConfig.web3Enabled);
+    const secure = FlutterSecureStorage();
+    expect(await secure.read(key: 'cached_mnemonic'), retainedPhrase);
+    debugDefaultTargetPlatformOverride = oldPlatform;
   });
 
   testWidgets('renders compact mobile canonical security setup hub',
@@ -323,8 +406,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Laptop'), findsOneWidget);
-    expect(find.textContaining('Created 2026-01-01'), findsOneWidget);
-    expect(find.textContaining('PRF supported'), findsOneWidget);
+    expect(find.textContaining('Created 1 Jan 2026'), findsOneWidget);
+    expect(find.textContaining('PRF'), findsNothing);
 
     await tester.tap(find.byTooltip('Delete'));
     await tester.pumpAndSettle();

@@ -25,12 +25,14 @@ import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:art_kubus/widgets/creator/flat/creator_frame.dart';
 import 'package:art_kubus/widgets/creator/flat/creator_list_row.dart';
 import 'package:art_kubus/widgets/creator/flat/unsaved_guard.dart';
+import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/map/marker_model.dart';
 import 'package:art_kubus/widgets/map/panels/marker_composer.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -46,6 +48,7 @@ class _FakeMarkerApi implements MarkerBackendApi {
 
   int getMyCalls = 0;
   int createCalls = 0;
+  Map<String, dynamic>? createPayload;
   String? authLevelAtCreate;
   String? Function()? authLevel;
   int updateCalls = 0;
@@ -76,6 +79,7 @@ class _FakeMarkerApi implements MarkerBackendApi {
   @override
   Future<ArtMarker?> createArtMarkerRecord(Map<String, dynamic> payload) async {
     createCalls += 1;
+    createPayload = Map<String, dynamic>.from(payload);
     authLevelAtCreate = authLevel?.call();
     return createCompletion?.future ?? createResult;
   }
@@ -153,6 +157,30 @@ ArtMarker _marker(
   );
 }
 
+/// The picker the person closes again.
+class _NothingPicked extends FilePicker {
+  static int asked = 0;
+
+  @override
+  Future<FilePickerResult?> pickFiles({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Function(FilePickerStatus)? onFileLoading,
+    bool allowCompression = false,
+    int compressionQuality = 0,
+    bool allowMultiple = false,
+    bool withData = false,
+    bool withReadStream = false,
+    bool lockParentWindow = false,
+    bool readSequential = false,
+  }) async {
+    asked++;
+    return null;
+  }
+}
+
 class _QuietArtworkProvider extends ArtworkProvider {
   @override
   Future<void> loadArtworks({bool refresh = false}) async {}
@@ -190,14 +218,17 @@ class _FailingArtworkProvider extends _QuietArtworkProvider {
 
 class _QuietExhibitionsProvider extends ExhibitionsProvider {
   final List<String> unlinked = <String>[];
+  bool refusesUnlink = false;
 
   @override
   Future<void> initialize({bool refresh = false}) async {}
 
   @override
   Future<void> unlinkExhibitionMarker(
-          String exhibitionId, String markerId) async =>
-      unlinked.add(exhibitionId);
+      String exhibitionId, String markerId) async {
+    unlinked.add(exhibitionId);
+    if (refusesUnlink) throw StateError('refused');
+  }
 
   @override
   Future<void> linkExhibitionMarkers(
@@ -229,10 +260,15 @@ class _OwnerWallet extends WalletProvider {
   @override
   bool get canTransact => true;
 
+  /// The account's own wallet, as its server profile names it.
+  @override
+  Future<String?> readAccountWallet() async => currentWalletAddress;
+
   @override
   Future<bool> ensureBackendSessionForActiveSigner({
     String? walletAddress,
     int? expectedAuthEpoch,
+    bool allowUnauthenticatedSignIn = false,
   }) async {
     ensureCalls += 1;
     final signed = await (signature?.future ?? Future<bool>.value(signs));
@@ -690,6 +726,39 @@ void main() {
     expect(exhibitions.unlinked, isEmpty);
   });
 
+  testWidgets('a refused unlink from an exhibition is said after the save',
+      (tester) async {
+    final (api, exhibitions, l10n) = await openEditor(
+      tester,
+      _marker(
+        'Opening night',
+        type: ArtMarkerType.exhibition,
+        metadata: const <String, dynamic>{
+          'subjectType': 'exhibition',
+          'subjectId': 'exhibition-1',
+          'exhibitionId': 'exhibition-1',
+        },
+      ),
+    );
+    exhibitions.refusesUnlink = true;
+    final kinds = find.byKey(const Key('marker_kind_grid'));
+    final other = find.descendant(
+      of: kinds,
+      matching: find.text(l10n.mapMarkerGroupOther),
+    );
+    await tester.ensureVisible(other);
+    await tester.pump();
+    await tester.tap(other);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.mapMarkerSubjectTypeMisc));
+    await tester.pumpAndSettle();
+    await save(tester, l10n);
+
+    expect(api.updateCalls, 1);
+    expect(exhibitions.unlinked, <String>['exhibition-1']);
+    expect(find.text(l10n.markerEditorLinkSyncFailedWarning), findsOneWidget);
+  });
+
   testWidgets('a standing marker is changed and deleted by a signature',
       (tester) async {
     final wallet = _OwnerWallet()..signs = false;
@@ -1004,7 +1073,7 @@ void main() {
 
     expect(find.byType(ManageMarkersScreen), findsOneWidget);
     // The page stands on: it has read the new account's own, empty list.
-    expect(find.text(l10n.manageMarkersEmptyTitle), findsOneWidget);
+    expect(find.byType(KubusEmptyState), findsOneWidget);
     expect(provider.markers, isEmpty);
     expect(find.text(l10n.manageMarkersCreatedToast), findsNothing);
     expect(tester.takeException(), isNull);
@@ -1435,6 +1504,43 @@ void main() {
     });
   }
 
+  testWidgets('closing the picture picker without a choice says nothing',
+      (tester) async {
+    FilePicker.platform = _NothingPicked();
+    final artworkProvider = _QuietArtworkProvider();
+    addTearDown(artworkProvider.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<MarkerManagementProvider>.value(
+        value: MarkerManagementProvider(
+          api: _FakeMarkerApi(),
+          mapMarkerService: MapMarkerService(),
+        ),
+        child: _pageTestProviders(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: MarkerEditorScreen(
+              marker: _marker('Wall', type: ArtMarkerType.streetArt),
+              isNew: false,
+            ),
+          ),
+          artworkProvider: artworkProvider,
+          walletProvider: _OwnerWallet(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(MarkerEditorScreen)))!;
+    final pick = find.text(l10n.mapMarkerDialogUploadCover);
+    await tester.ensureVisible(pick);
+    await tester.pumpAndSettle();
+    await tester.tap(pick);
+    await tester.pumpAndSettle();
+    expect(_NothingPicked.asked, 1);
+    expect(find.text(l10n.commonActionFailedToast), findsNothing);
+  });
+
   testWidgets('a street art marker opens with its credit however it was saved',
       (tester) async {
     final artworkProvider = _QuietArtworkProvider();
@@ -1626,6 +1732,7 @@ void main() {
 
     final l10n =
         AppLocalizations.of(tester.element(find.byType(Navigator).first))!;
+    expect(find.byType(KubusEmptyState), findsNothing);
     expect(find.text(l10n.manageMarkersEmptyTitle), findsNothing);
     expect(find.text(l10n.stateReadFailedTitle), findsNothing);
     expect(find.byType(InlineLoading), findsOneWidget);
@@ -1658,6 +1765,7 @@ void main() {
     expect(find.byType(KubusProblemLine), findsOneWidget);
     expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
     expect(find.text(l10n.commonRetry), findsOneWidget);
+    expect(find.byType(KubusEmptyState), findsNothing);
     expect(find.text(l10n.manageMarkersEmptyTitle), findsNothing);
     expect(find.text(l10n.manageMarkersNewButton), findsOneWidget);
     // Retry is the one way to ask again.
@@ -1665,32 +1773,55 @@ void main() {
     expect(find.text('private detail'), findsNothing);
   });
 
-  testWidgets('a successful empty read offers marker creation', (tester) async {
-    final api = _FakeMarkerApi();
-    final provider = MarkerManagementProvider(
-      api: api,
-      mapMarkerService: MapMarkerService(),
-    );
-    await provider.refresh(force: true);
+  for (final width in <double>[390, 1000, 1440]) {
+    testWidgets('a successful empty read offers marker creation at $width',
+        (tester) async {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final provider = MarkerManagementProvider(
+        api: _FakeMarkerApi(),
+        mapMarkerService: MapMarkerService(),
+      );
+      await provider.refresh(force: true);
 
-    await tester.pumpWidget(
-      ChangeNotifierProvider<MarkerManagementProvider>.value(
-        value: provider,
-        child: _pageTestProviders(MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const ManageMarkersScreen(),
-        )),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final l10n =
-        AppLocalizations.of(tester.element(find.byType(Navigator).first))!;
+      await tester.pumpWidget(
+        ChangeNotifierProvider<MarkerManagementProvider>.value(
+          value: provider,
+          child: _pageTestProviders(MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const ManageMarkersScreen(),
+          )),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(Navigator).first))!;
 
-    expect(find.text(l10n.manageMarkersEmptyTitle), findsOneWidget);
-    expect(find.text(l10n.manageMarkersNewButton), findsOneWidget);
-    expect(find.text(l10n.stateReadFailedTitle), findsNothing);
-  });
+      // The empty page every other place has: one drawing, one sentence and
+      // one action.
+      final empty = find.byType(KubusEmptyState);
+      expect(empty, findsOneWidget);
+      expect(
+        find.descendant(
+          of: empty,
+          matching: find.textContaining(l10n.manageMarkersEmptySubtitle),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.manageMarkersNewButton), findsOneWidget);
+      expect(
+        find.descendant(
+          of: empty,
+          matching: find.text(l10n.manageMarkersNewButton),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.stateReadFailedTitle), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   test('a failed delete keeps the marker in the provider list', () async {
     final api = _FakeMarkerApi()
@@ -2277,6 +2408,289 @@ void main() {
       expect(api.getMyCalls, 1);
       expect(find.text('Edited marker'), findsOneWidget);
       expect(find.text('Old marker'), findsNothing);
+      expect(find.byType(CreatorListRow), findsOneWidget);
+      expect(find.byType(MarkerEditorView), findsNothing,
+          reason: 'saving leads back to the list, not into the editor again');
     },
   );
+
+  testWidgets('a new marker keeps typed text on same and changed work picks',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _FakeMarkerApi()
+      ..createResult = _marker('Custom marker', artworkId: 'second-work');
+    final provider = MarkerManagementProvider(
+      api: api,
+      mapMarkerService: MapMarkerService(),
+    );
+    final artworks = _QuietArtworkProvider()
+      ..seedArtworksForTesting(<Artwork>[
+        _artworkOption('first-work', 'First work'),
+        _artworkOption('second-work', 'Second work'),
+      ]);
+    addTearDown(artworks.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<MarkerManagementProvider>.value(
+        value: provider,
+        child: _pageTestProviders(
+          const MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: MarkerEditorScreen(marker: null, isNew: true),
+          ),
+          artworkProvider: artworks,
+          walletProvider: _OwnerWallet(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(MarkerEditorScreen)),
+    )!;
+    Finder field(String label) => find.descendant(
+          of: find.ancestor(
+            of: find.text(label),
+            matching: find.byType(CreatorTextBox),
+          ),
+          matching: find.byType(TextFormField),
+        );
+    final title = field(l10n.commonTitle);
+    final description = field(l10n.communityArtFeedAboutButton);
+    await tester.enterText(title, 'Typed marker name');
+    await tester.enterText(description, 'Typed marker description');
+    await tester.pumpAndSettle();
+
+    Future<void> choose(String name) async {
+      final current = find.descendant(
+        of: find.byType(CreatorPickBox<MarkerSubjectOption>).first,
+        matching: find.byType(InkWell),
+      );
+      await tester.ensureVisible(current);
+      await tester.pumpAndSettle();
+      await tester.tap(current);
+      await tester.pumpAndSettle();
+      final dialog = find.byType(AlertDialog);
+      await tester.tap(
+        find.descendant(of: dialog, matching: find.text(name)).last,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await choose('First work');
+    expect(tester.widget<TextFormField>(title).controller!.text,
+        'Typed marker name');
+    expect(tester.widget<TextFormField>(description).controller!.text,
+        'Typed marker description');
+    await choose('Second work');
+    expect(tester.widget<TextFormField>(title).controller!.text,
+        'Typed marker name');
+    expect(tester.widget<TextFormField>(description).controller!.text,
+        'Typed marker description');
+    await tester.ensureVisible(find.text(l10n.mapMarkerAdd));
+    await tester.pump();
+    await tester.tap(find.text(l10n.mapMarkerAdd));
+    await tester.pumpAndSettle();
+
+    expect(api.createPayload?['name'], 'Typed marker name');
+    expect(api.createPayload?['description'], 'Typed marker description');
+    expect(api.createPayload?['artworkId'], 'second-work');
+    expect(
+      (api.createPayload?['metadata'] as Map<String, dynamic>)['subjectId'],
+      'second-work',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a new marker follows a changed work while defaults are intact',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final provider = MarkerManagementProvider(
+      api: _FakeMarkerApi(),
+      mapMarkerService: MapMarkerService(),
+    );
+    final artworks = _QuietArtworkProvider()
+      ..seedArtworksForTesting(<Artwork>[
+        _artworkOption('first-work', 'First work'),
+        _artworkOption('second-work', 'Second work'),
+      ]);
+    addTearDown(artworks.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<MarkerManagementProvider>.value(
+        value: provider,
+        child: _pageTestProviders(
+          const MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: MarkerEditorScreen(marker: null, isNew: true),
+          ),
+          artworkProvider: artworks,
+          walletProvider: _OwnerWallet(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(MarkerEditorScreen)),
+    )!;
+    final picker = tester.widget<CreatorPickBox<MarkerSubjectOption>>(
+      find.byType(CreatorPickBox<MarkerSubjectOption>).first,
+    );
+    expect(picker.text, 'First work');
+    final box = find.descendant(
+      of: find.byType(CreatorPickBox<MarkerSubjectOption>).first,
+      matching: find.byType(InkWell),
+    );
+    await tester.ensureVisible(box);
+    await tester.pumpAndSettle();
+    await tester.tap(box);
+    await tester.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    await tester.tap(
+      find.descendant(of: dialog, matching: find.text('Second work')).last,
+    );
+    await tester.pumpAndSettle();
+    final subjectPicker = tester.widget<CreatorPickBox<MarkerSubjectOption>>(
+      find.byType(CreatorPickBox<MarkerSubjectOption>).first,
+    );
+    expect(subjectPicker.text, 'Second work');
+    final title = find.descendant(
+      of: find.ancestor(
+        of: find.text(l10n.commonTitle),
+        matching: find.byType(CreatorTextBox),
+      ),
+      matching: find.byType(TextFormField),
+    );
+    expect(tester.widget<TextFormField>(title).controller!.text, 'Second work');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a resizing open editor keeps the same draft state',
+      (tester) async {
+    tester.view.physicalSize = const Size(800, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _FakeMarkerApi()
+      ..getMyResult = <ArtMarker>[_marker('Existing marker')];
+    final provider = MarkerManagementProvider(
+      api: api,
+      mapMarkerService: MapMarkerService(),
+    );
+    await provider.refresh(force: true);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<MarkerManagementProvider>.value(
+        value: provider,
+        child: _pageTestProviders(
+          const MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: ManageMarkersScreen(),
+          ),
+          artworkProvider: _QuietArtworkProvider(),
+          walletProvider: _OwnerWallet(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ManageMarkersScreen)),
+    )!;
+    expect(tester.takeException(), isNull, reason: 'the list at 800');
+    tester.view.physicalSize = const Size(1050, 1000);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'the list at 1050');
+    await tester.ensureVisible(find.text(l10n.manageMarkersNewButton));
+    await tester.tap(find.text(l10n.manageMarkersNewButton));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'the new editor at 1050');
+    final editor = find.byType(MarkerEditorView);
+    expect(editor, findsOneWidget);
+    final editorState = tester.state<State<MarkerEditorView>>(editor);
+    final title = find.descendant(
+      of: find.ancestor(
+        of: find.text(l10n.commonTitle),
+        matching: find.byType(CreatorTextBox),
+      ),
+      matching: find.byType(TextFormField),
+    );
+    await tester.enterText(title, 'State that survives resize');
+    await tester.pumpAndSettle();
+
+    for (final width in [950.0, 850.0, 1050.0]) {
+      tester.view.physicalSize = Size(width, 1000);
+      final old = FlutterError.onError;
+      FlutterError.onError = (d) => debugPrint('DIAG $width ${d.toString()}');
+      await tester.pumpAndSettle();
+      FlutterError.onError = old;
+      expect(tester.state<State<MarkerEditorView>>(editor), same(editorState));
+      expect(tester.widget<TextFormField>(title).controller!.text,
+          'State that survives resize');
+      // Down to 900 the list stays beside the editor; below, the editor stands
+      // alone.
+      final row =
+          find.byKey(const ValueKey<String>('manage-marker-row-marker-1'));
+      if (width >= 900) {
+        expect(tester.getTopRight(row).dx,
+            lessThanOrEqualTo(tester.getTopLeft(editor).dx),
+            reason: 'columns at $width');
+      } else {
+        expect(row, findsNothing);
+      }
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('a standing marker is not filled in when its works are read',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final artworks = _QuietArtworkProvider()
+      ..seedArtworksForTesting(<Artwork>[
+        _artworkOption('first-work', 'First work'),
+      ]);
+    addTearDown(artworks.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<MarkerManagementProvider>.value(
+        value: MarkerManagementProvider(
+          api: _FakeMarkerApi(),
+          mapMarkerService: MapMarkerService(),
+        ),
+        child: _pageTestProviders(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: MarkerEditorScreen(
+              marker: _marker('Standing marker', artworkId: 'first-work')
+                  .copyWith(description: ''),
+              isNew: false,
+            ),
+          ),
+          artworkProvider: artworks,
+          walletProvider: _OwnerWallet(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(MarkerEditorScreen)),
+    )!;
+    final description = find.descendant(
+      of: find.ancestor(
+        of: find.text(l10n.communityArtFeedAboutButton),
+        matching: find.byType(CreatorTextBox),
+      ),
+      matching: find.byType(TextFormField),
+    );
+    expect(tester.widget<TextFormField>(description).controller!.text, isEmpty);
+    expect(
+      tester
+          .widget<CreatorUnsavedGuard>(find.byType(CreatorUnsavedGuard))
+          .dirty,
+      isFalse,
+    );
+  });
 }

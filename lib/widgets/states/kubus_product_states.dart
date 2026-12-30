@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
@@ -5,6 +7,8 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_failure.dart';
+import '../detail/record_columns.dart';
+import '../navigation/kubus_page.dart';
 import '../common/kubus_square_button.dart';
 
 export '../../utils/kubus_failure.dart'
@@ -13,6 +17,14 @@ import '../isometric_pulse.dart';
 import '../common/kubus_family_brand.dart';
 import '../inline_loading.dart';
 import '../navigation/kubus_island.dart';
+
+/// Keeps the final state action above the island while retaining the existing
+/// bottom breathing room of each state layout.
+double kubusStateScrollBottomClearance(
+  BuildContext context, {
+  double minimum = KubusSpace.s89,
+}) =>
+    math.max(minimum, KubusIslandMetrics.contentClearance(context)).toDouble();
 
 /// PRODUCT v5 loading and error states.
 ///
@@ -84,6 +96,7 @@ class KubusStateView extends StatelessWidget {
     this.title,
     this.description,
     this.compact = false,
+    this.scrolls = true,
   }) : reading = false;
 
   /// The family's state in a page's reading column (see
@@ -97,6 +110,7 @@ class KubusStateView extends StatelessWidget {
     this.description,
     this.onRetry,
     this.onBack,
+    this.scrolls = true,
   })  : compact = false,
         reading = true,
         onSignIn = null,
@@ -111,6 +125,7 @@ class KubusStateView extends StatelessWidget {
     VoidCallback? onBack,
     VoidCallback? onReconnect,
     bool compact = false,
+    bool scrolls = true,
   }) {
     return KubusStateView(
       key: key,
@@ -120,6 +135,7 @@ class KubusStateView extends StatelessWidget {
       onBack: onBack,
       onReconnect: onReconnect,
       compact: compact,
+      scrolls: scrolls,
     );
   }
 
@@ -135,6 +151,7 @@ class KubusStateView extends StatelessWidget {
 
   /// Section variant: a smaller heading, fits inside a list.
   final bool compact;
+  final bool scrolls;
   final bool reading;
 
   @override
@@ -190,7 +207,11 @@ class KubusStateView extends StatelessWidget {
     return Semantics(
       container: true,
       liveRegion: true,
-      child: KubusStateSlot(compact: compact, child: body),
+      child: KubusStateSlot(
+        compact: compact,
+        scrolls: scrolls,
+        child: body,
+      ),
     );
   }
 
@@ -200,6 +221,7 @@ class KubusStateView extends StatelessWidget {
     final action =
         onRetry ?? (KubusIslandScope.railHasBackOf(context) ? null : onBack);
     return KubusReadingColumn(
+      scrolls: scrolls,
       child: Semantics(
         container: true,
         explicitChildNodes: true,
@@ -343,12 +365,18 @@ class KubusStateAction extends StatelessWidget {
 }
 
 /// Places a state: 21 from the edges, and on a wide page on the reading edge.
-/// A page state is centred in height and scrolls when it must.
+/// A page state starts at the top and scrolls when it must.
 class KubusStateSlot extends StatelessWidget {
-  const KubusStateSlot({super.key, required this.child, this.compact = false});
+  const KubusStateSlot({
+    super.key,
+    required this.child,
+    this.compact = false,
+    this.scrolls = true,
+  });
 
   final Widget child;
   final bool compact;
+  final bool scrolls;
 
   static const double _measure = 532;
 
@@ -374,25 +402,33 @@ class KubusStateSlot extends StatelessWidget {
     }
     return LayoutBuilder(
       builder: (context, constraints) {
-        final window = MediaQuery.sizeOf(context).width;
-        var start = KubusSpace.s21;
-        if (constraints.maxWidth.isFinite && constraints.maxWidth >= 900) {
-          // The part of the window left of this slot (the rail) already
-          // counts towards the reading edge.
-          final edge = KubusGrid.forWidth(window).readingX -
-              (window - constraints.maxWidth);
-          if (edge > start) start = edge;
-        }
-        return Align(
-          alignment: Alignment.centerLeft,
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-                start, KubusSpace.s21, KubusSpace.s21, KubusSpace.s21),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: _measure),
-              child: child,
-            ),
+        final width = constraints.hasBoundedWidth
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        final recordEdge = RecordColumns.readingEdgeOf(context, width: width);
+        final placedByPage = KubusPage.contains(context);
+        final start = placedByPage
+            ? 0.0
+            : recordEdge == null
+                ? KubusGrid.forWidth(width).readingX
+                : KubusGrid.outside(width) + recordEdge;
+        final content = Padding(
+          padding: EdgeInsetsDirectional.only(
+            start: start,
+            end: KubusSpace.s21,
           ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _measure),
+            child: child,
+          ),
+        );
+        if (!scrolls) return content;
+        return SingleChildScrollView(
+          padding: EdgeInsets.only(
+            top: recordEdge == null ? KubusSpace.s21 : KubusSpace.s34,
+            bottom: kubusStateScrollBottomClearance(context),
+          ),
+          child: content,
         );
       },
     );
@@ -404,9 +440,14 @@ class KubusStateSlot extends StatelessWidget {
 /// screens, at most 640 wide. Loading, failed and not found share it, so
 /// nothing jumps between them.
 class KubusReadingColumn extends StatelessWidget {
-  const KubusReadingColumn({super.key, required this.child});
+  const KubusReadingColumn({
+    super.key,
+    required this.child,
+    this.scrolls = true,
+  });
 
   final Widget child;
+  final bool scrolls;
 
   static const double maxWidth = 640;
 
@@ -417,21 +458,26 @@ class KubusReadingColumn extends StatelessWidget {
           final width =
               constraints.hasBoundedWidth ? constraints.maxWidth : window;
           final pane = KubusGrid.forWidth(width);
-          var left = pane.gutter;
-          if (!pane.isPhone) {
+          final recordEdge = RecordColumns.readingEdgeOf(context, width: width);
+          final placedByPage = KubusPage.contains(context);
+          var left = placedByPage
+              ? 0.0
+              : recordEdge == null
+                  ? pane.gutter
+                  : KubusGrid.outside(width) + recordEdge;
+          if (!placedByPage && recordEdge == null && !pane.isPhone) {
             // The column is measured on the window: a shell's island beside
             // the pane is already part of the distance.
-            final column =
-                KubusGrid.forWidth(window).readingX - (window - width);
+            final column = KubusGrid.forWidth(window).readingX +
+                KubusIslandMetrics.pageShift(
+                  window: window,
+                  room: width,
+                  inShell: KubusIslandScope.maybeOf(context) != null,
+                );
             if (column > left) left = column;
           }
-          return SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              left,
-              KubusSpace.s34,
-              pane.gutter,
-              KubusSpace.s34,
-            ),
+          final content = Padding(
+            padding: EdgeInsetsDirectional.only(start: left, end: pane.gutter),
             child: Align(
               alignment: Alignment.topLeft,
               child: ConstrainedBox(
@@ -440,6 +486,14 @@ class KubusReadingColumn extends StatelessWidget {
               ),
             ),
           );
+          if (!scrolls) return content;
+          return SingleChildScrollView(
+            padding: EdgeInsets.only(
+              top: KubusSpace.s34,
+              bottom: kubusStateScrollBottomClearance(context),
+            ),
+            child: content,
+          );
         },
       );
 }
@@ -447,14 +501,24 @@ class KubusReadingColumn extends StatelessWidget {
 /// Page initial load: a compact indicator in a stable slot (no splash art,
 /// no full-bleed spinner) with a spoken "Loading" label.
 class KubusPageLoading extends StatelessWidget {
-  const KubusPageLoading({super.key, this.label}) : reading = false;
+  const KubusPageLoading({super.key, this.label})
+      : reading = false,
+        placed = false;
 
   /// The mark at the head of the [KubusReadingColumn], at full strength, so
   /// it is readable on dark and the content arrives where it stood.
-  const KubusPageLoading.reading({super.key, this.label}) : reading = true;
+  const KubusPageLoading.reading({super.key, this.label})
+      : reading = true,
+        placed = false;
+
+  /// The same mark for a page that puts it on its own edge.
+  const KubusPageLoading.mark({super.key, this.label})
+      : reading = true,
+        placed = true;
 
   final String? label;
   final bool reading;
+  final bool placed;
 
   @override
   Widget build(BuildContext context) {
@@ -462,21 +526,20 @@ class KubusPageLoading extends StatelessWidget {
     final roles = KubusColorRoles.of(context);
     final text = label ?? l10n.commonLoading;
     if (reading) {
+      final mark = SizedBox(
+        width: 34,
+        height: 34,
+        child: IsometricPulse(
+          tileSize: 6,
+          fullStrength: true,
+          color: KubusFamilyColors.of(context).active,
+        ),
+      );
       return Semantics(
         liveRegion: true,
         label: text,
         child: ExcludeSemantics(
-          child: KubusReadingColumn(
-            child: SizedBox(
-              width: 34,
-              height: 34,
-              child: IsometricPulse(
-                tileSize: 6,
-                fullStrength: true,
-                color: KubusFamilyColors.of(context).active,
-              ),
-            ),
-          ),
+          child: placed ? mark : KubusReadingColumn(child: mark),
         ),
       );
     }

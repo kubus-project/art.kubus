@@ -758,6 +758,10 @@ class PreferenceKeys {
   static const String walletMnemonicBackupRequiredV1Prefix =
       'wallet_mnemonic_backup_required_v1';
 
+  /// `<wallet>|<account>`: the wallet the link step made on this device and the
+  /// account it was made for, until that wallet leaves the device.
+  static const String linkWalletMadeForV1 = 'link_wallet_made_for_v1';
+
   /// User persona UX preference (stored per-wallet by ProfileProvider).
   static const String userPersona = 'user_persona';
 

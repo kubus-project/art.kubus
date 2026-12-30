@@ -19,6 +19,7 @@ import '../utils/kubus_family_tokens.dart';
 import '../utils/wallet_utils.dart';
 import '../utils/user_profile_navigation.dart';
 import 'common/kubus_account_watch.dart';
+import 'common/kubus_dropdown.dart';
 import 'common/kubus_icon.dart';
 import 'creator/flat/creator_fields.dart';
 import 'creator/flat/creator_list_row.dart';
@@ -38,6 +39,7 @@ class CollaborationPanel extends StatefulWidget {
   /// no card and no own title, only the refresh control and the content.
   final bool embedded;
   final void Function(Route<dynamic>?)? onOwnedRouteOpened;
+  final VoidCallback? onSuccessfulEmpty;
 
   const CollaborationPanel({
     super.key,
@@ -46,6 +48,7 @@ class CollaborationPanel extends StatefulWidget {
     this.myRole,
     this.embedded = false,
     this.onOwnedRouteOpened,
+    this.onSuccessfulEmpty,
   });
 
   @override
@@ -70,6 +73,8 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
   bool _membersReadSettled = false;
   bool _membersReadSucceeded = false;
   bool _membersLoadFailed = false;
+  bool _membersReadRefused = false;
+  bool _reportedSuccessfulEmpty = false;
 
   bool _loadingSuggestions = false;
   List<_ProfileSuggestion> _suggestions = <_ProfileSuggestion>[];
@@ -95,6 +100,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.entityType != widget.entityType ||
         oldWidget.entityId != widget.entityId ||
+        oldWidget.myRole != widget.myRole ||
         _memberReadAccountKey != AccountIdentity.accountKey) {
       _resetForReadScope(AccountIdentity.accountKey);
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -123,6 +129,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     final readSeq = ++_memberReadSeq;
     setState(() {
       _membersLoading = true;
+      _membersReadRefused = false;
       if (_membersReadSucceeded) _membersLoadFailed = false;
     });
     final collab = context.read<CollabProvider>();
@@ -139,19 +146,22 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
         _membersReadSettled = true;
         _membersReadSucceeded = true;
         _membersLoadFailed = false;
+        _membersReadRefused = false;
       });
       _queueMemberProfileResolution(
         members,
         forceRefresh: true,
         readGeneration: readSeq,
       );
-    } catch (_) {
+    } catch (error) {
       if (!_isCurrentMemberRead(readSeq, entityType, entityId, accountKey)) {
         return;
       }
       setState(() {
         _membersReadSettled = true;
         _membersLoadFailed = true;
+        _membersReadRefused = error is BackendApiRequestException &&
+            const {401, 403, 404}.contains(error.statusCode);
       });
     } finally {
       if (_isCurrentMemberRead(readSeq, entityType, entityId, accountKey)) {
@@ -180,6 +190,8 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     _membersReadSettled = false;
     _membersReadSucceeded = false;
     _membersLoadFailed = false;
+    _membersReadRefused = false;
+    _reportedSuccessfulEmpty = false;
     _requestSeq++;
     _debounce?.cancel();
     _memberProfileResolveDebounce?.cancel();
@@ -622,7 +634,9 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
       });
       messenger.showKubusSnackBar(
         SnackBar(
-          content: Text(l10n.collabPanelInviteSent),
+          content: Text(identifier.contains('@')
+              ? l10n.collabInviteByAddressSent(1)
+              : l10n.collabPanelInviteSent),
           backgroundColor: scheme.surface,
         ),
       );
@@ -747,13 +761,25 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     if (!_membersReadSettled) {
       return watchAccount(const InlineLoading(height: 2));
     }
-    if (!_membersReadSucceeded) {
-      return watchAccount(_failedMembersRead(l10n, retrying: _membersLoading));
-    }
     final members = collab.collaboratorsFor(widget.entityType, widget.entityId);
     final viewerWallet = (profile.currentUser?.walletAddress ?? '').trim();
     final myRole = _resolveMyRole(widget.myRole, members, viewerWallet);
     final canManageMembers = _canManageMembers(myRole);
+    final quiet = !widget.embedded && !canManageMembers;
+    if (!_membersReadSucceeded) {
+      return watchAccount(quiet && _membersReadRefused
+          ? const SizedBox.shrink()
+          : _failedMembersRead(l10n, retrying: _membersLoading));
+    }
+    if (!canManageMembers && members.isEmpty) {
+      if (!_reportedSuccessfulEmpty) {
+        _reportedSuccessfulEmpty = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.onSuccessfulEmpty?.call();
+        });
+      }
+      return watchAccount(const SizedBox.shrink());
+    }
 
     // Keep member identities fresh (e.g. username/displayName changes).
     _queueMemberProfileResolution(
@@ -1032,42 +1058,37 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
                     child: Padding(
                       padding:
                           const EdgeInsets.symmetric(horizontal: KubusSpace.s8),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          key: ValueKey<String>('memberRole:${member.userId}'),
-                          // Closed, the menu keeps to its box and a long role ends
-                          // in an ellipsis. Opened, it grows with the text size so
-                          // that every role can be read in full.
-                          isExpanded: true,
-                          icon: const KubusIcon(KubusGlyph.chevron, size: 18),
-                          menuWidth: math.min(
-                            MediaQuery.textScalerOf(context).scale(150),
-                            MediaQuery.sizeOf(context).width -
-                                2 * KubusSpacing.md,
-                          ),
-                          style: type.body,
-                          dropdownColor: colors.ground,
-                          borderRadius: BorderRadius.zero,
-                          // A role this list does not offer is named, never
-                          // blank.
-                          value: _assignableRoles.contains(currentRole)
-                              ? currentRole
-                              : null,
-                          hint: _closedRole(member.role),
-                          selectedItemBuilder: (_) => [
-                            for (final role in _assignableRoles)
-                              _closedRole(role),
-                          ],
-                          items: [
-                            for (final role in _assignableRoles)
-                              DropdownMenuItem(
-                                  value: role, child: Text(_roleLabel(role))),
-                          ],
-                          onChanged: (v) {
-                            if (v == null || v == currentRole) return;
-                            unawaited(_updateMemberRole(member, v));
-                          },
+                      child: KubusDropdown<String>(
+                        key: ValueKey<String>('memberRole:${member.userId}'),
+                        // Closed, the menu keeps to its box and a long role ends
+                        // in an ellipsis. Opened, it grows with the text size so
+                        // that every role can be read in full.
+                        icon: const KubusIcon(KubusGlyph.chevron, size: 18),
+                        menuWidth: math.min(
+                          MediaQuery.textScalerOf(context).scale(150),
+                          MediaQuery.sizeOf(context).width -
+                              2 * KubusSpacing.md,
                         ),
+                        style: type.body,
+                        // A role this list does not offer is named, never
+                        // blank.
+                        value: _assignableRoles.contains(currentRole)
+                            ? currentRole
+                            : null,
+                        hint: _closedRole(member.role),
+                        selectedItemBuilder: (_) => [
+                          for (final role in _assignableRoles)
+                            _closedRole(role),
+                        ],
+                        items: [
+                          for (final role in _assignableRoles)
+                            DropdownMenuItem(
+                                value: role, child: Text(_roleLabel(role))),
+                        ],
+                        onChanged: (v) {
+                          if (v == null || v == currentRole) return;
+                          unawaited(_updateMemberRole(member, v));
+                        },
                       ),
                     ),
                   ),

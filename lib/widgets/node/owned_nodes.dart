@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../models/kubus_node_models.dart';
 import '../../providers/kubus_node_provider.dart';
+import '../../services/contextual_auth_gate.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/node_state_presentation.dart';
 import '../common/kubus_family_brand.dart';
@@ -10,7 +13,7 @@ import '../inline_loading.dart';
 import 'node_ui.dart';
 
 /// The Nodes registered to this account, or what is true instead: still
-/// looking, could not load, or none. Each Node is named, its reachability is
+/// looking, no account yet, could not load, or none. Each Node is named, its reachability is
 /// stated in words, and Connect is enabled only when it can be reached.
 class OwnedNodeList extends StatelessWidget {
   const OwnedNodeList({
@@ -60,6 +63,35 @@ class OwnedNodeList extends StatelessWidget {
               onConnect: () => _connect(entry),
             ),
           ],
+        ],
+      );
+    }
+    // N206: a guest has no list that could fail. Pairing by code stays open to
+    // them, and an account's own Nodes appear once they sign in.
+    if (node.ownedNodesNeedAccount) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (showEmpty) ...[
+            KubusFamilyBrandText(l10n.kubusNodeNoNodeTitle,
+                style: type.rowTitle),
+            const SizedBox(height: KubusSpace.s8),
+            KubusFamilyBrandText(l10n.kubusNodeEntrySubtitle, style: type.body),
+            const SizedBox(height: KubusSpace.s21),
+          ],
+          KubusFamilyBrandText(l10n.kubusMyNodesGuest, style: type.body),
+          NodeButton(
+            label: l10n.commonSignIn,
+            solid: false,
+            onPressed: attaching
+                ? null
+                : () =>
+                    unawaited(const ContextualAuthGate().ensureAuthenticated(
+                      context,
+                      actionLabel: l10n.kubusMyNodesGuestAction,
+                      returnRoute: '/kubus-node',
+                    )),
+          ),
         ],
       );
     }

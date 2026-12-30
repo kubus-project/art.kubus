@@ -8,7 +8,9 @@ on:
         description: >-
           Community multi-media (up to ten photos and videos, 2200-character
           captions). Needs backend art.kubus-backend#79 on every writable
-          instance. Set false only for the emergency rollback build.
+          instance. Set false only for a master commit that has never been
+          deployed. First merge a hotfix/* commit with a new build number into
+          master, then dispatch with false.
         required: false
         default: true
         type: boolean

@@ -5,7 +5,9 @@ import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/portfolio_entry.dart';
 import 'package:art_kubus/providers/portfolio_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
+import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/web3/artist/artist_portfolio_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/common/artwork_wall.dart';
@@ -75,11 +77,13 @@ class _Backend {
     this.accounts = const <String, _Account>{},
     this.honour = true,
     this.failAuthoredOnce = false,
+    this.failCollections = false,
   });
 
   final Map<String, _Account> accounts;
   final bool honour;
   bool failAuthoredOnce;
+  final bool failCollections;
   String signedIn = 'wallet-1';
   final Map<String, Completer<void>> gates = <String, Completer<void>>{};
   final List<http.Request> requests = <http.Request>[];
@@ -130,6 +134,7 @@ class _Backend {
           });
         }
         if (path == '/api/collections') {
+          if (failCollections) return http.Response('failure', 500);
           final account = _account(query['walletAddress'] ?? '');
           final page = int.tryParse(query['page'] ?? '') ?? 1;
           final limit = int.tryParse(query['limit'] ?? '') ?? 50;
@@ -156,9 +161,38 @@ class _Backend {
             },
           });
         }
+        if (RegExp(r'^/api/artworks/[^/]+/(un)?publish$').hasMatch(path)) {
+          return http.Response('{"error":"refused"}', 500);
+        }
+        if (path == '/api/diagnostics/error') return http.Response('{}', 200);
         throw StateError(
             'Unexpected request: ${request.method} ${request.url}');
       });
+}
+
+class _SignedIn extends ProfileProvider {
+  @override
+  bool get isSignedIn => true;
+}
+
+class _ReadyWallet extends WalletProvider {
+  _ReadyWallet() : super(deferInit: true);
+
+  @override
+  WalletAuthoritySnapshot get authority => const WalletAuthoritySnapshot(
+        state: WalletAuthorityState.localSignerReady,
+        signerSource: WalletSignerSource.local,
+        walletAddress: 'wallet-1',
+        hasLocalSigner: true,
+        hasExternalSigner: false,
+        externalWalletConnected: false,
+        externalWalletName: null,
+        hasEncryptedBackup: true,
+        encryptedBackupStatusKnown: true,
+        hasPasskeyProtection: false,
+        mnemonicBackupRequired: false,
+        recoveryNeeded: false,
+      );
 }
 
 _Account get _owner => _Account(
@@ -193,8 +227,12 @@ Future<PortfolioProvider> _pump(
   addTearDown(tester.view.reset);
 
   await tester.pumpWidget(
-    ChangeNotifierProvider<ThemeProvider>.value(
-      value: themeProvider,
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
+        ChangeNotifierProvider<ProfileProvider>(create: (_) => _SignedIn()),
+        ChangeNotifierProvider<WalletProvider>(create: (_) => _ReadyWallet()),
+      ],
       child: ChangeNotifierProvider<PortfolioProvider>.value(
         value: portfolio,
         child: MaterialApp(
@@ -427,6 +465,27 @@ void main() {
     );
   });
 
+  testWidgets('collections that did not load leave the exhibitions standing',
+      (tester) async {
+    final backend = _Backend(
+      failCollections: true,
+      accounts: <String, _Account>{
+        'wallet-1': const _Account(exhibitions: <Map<String, Object?>>[
+          <String, Object?>{
+            'id': 'e0',
+            'title': 'Exhibition 0',
+            'status': 'published',
+            'createdAt': _createdAt,
+          },
+        ]),
+      },
+    );
+    await _pump(tester, backend: backend);
+    expect(find.text('Exhibition 0'), findsOneWidget);
+    expect(find.text(_l10n(tester).commonDidNotLoad), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Studio work captions use known kinds and drafts only',
       (tester) async {
     final authored = <Map<String, Object?>>[
@@ -571,4 +630,36 @@ void main() {
     expect(_opened, isEmpty);
     expect(find.byType(KubusAlertDialog), findsOneWidget);
   });
+
+  for (final (title, publish) in const [
+    ('Own work', false),
+    ('Draft work', true),
+  ]) {
+    testWidgets(
+        'a refused ${publish ? 'Publish' : 'Unpublish'} says that it failed',
+        (tester) async {
+      final backend =
+          _Backend(accounts: <String, _Account>{'wallet-1': _owner});
+      final portfolio = await _pump(tester, backend: backend);
+      final l10n = _l10n(tester);
+      final id = publish ? 'a2' : 'a1';
+      await tester.tap(
+        find.byTooltip(l10n.artistPortfolioCardActionsLabel(title)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.text(publish ? l10n.commonPublish : l10n.commonUnpublish),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        backend.requests
+            .where((request) => request.url.path.endsWith('publish')),
+        hasLength(1),
+      );
+      expect(find.text(l10n.commonActionFailedToast), findsOneWidget);
+      expect(find.text(l10n.commonSavedToast), findsNothing);
+      expect(portfolio.artworkById(id)!.isPublic, !publish);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../utils/app_animations.dart';
-import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_scroll_edges.dart';
 import '../common/kubus_offset_block.dart';
 import '../glass_components.dart';
 
@@ -20,9 +20,8 @@ Future<bool> confirmCommunityComposerLeave(BuildContext context) async {
           onPressed: () => Navigator.of(context).pop(false),
           child: Text(l10n.creatorKeepEditing),
         ),
-        TextButton(
-          style: TextButton.styleFrom(
-              foregroundColor: KubusColorRoles.of(context).destructive),
+        FilledButton(
+          style: kubusDestructiveStyle(context),
           onPressed: () => Navigator.of(context).pop(true),
           child: Text(l10n.artworkCreatorDiscard),
         ),
@@ -43,7 +42,7 @@ class CommunityComposerHandle extends StatelessWidget {
       margin: const EdgeInsets.symmetric(vertical: 12),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(3),
+        borderRadius: BorderRadius.zero,
       ),
     );
   }
@@ -140,9 +139,11 @@ class CommunityComposerSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final bodyContent = bodyScrolls
         ? Flexible(
-            child: SingleChildScrollView(
-              padding: bodyPadding,
-              child: body,
+            child: KubusScrollEdges(
+              child: SingleChildScrollView(
+                padding: bodyPadding,
+                child: body,
+              ),
             ),
           )
         : Padding(
@@ -234,7 +235,7 @@ class CommunityComposerFormBody extends StatelessWidget {
   const CommunityComposerFormBody({
     super.key,
     required this.textField,
-    required this.action,
+    this.action,
     this.category,
     this.target,
     this.metadata,
@@ -246,7 +247,9 @@ class CommunityComposerFormBody extends StatelessWidget {
   });
 
   final Widget textField;
-  final Widget action;
+
+  /// Null where the surface holds it in its footer.
+  final Widget? action;
   final Widget? category;
   final Widget? target;
   final Widget? metadata;

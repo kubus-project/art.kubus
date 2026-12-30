@@ -832,6 +832,10 @@ class _MapScreenState extends State<MapScreen>
         !AppConfig.isFeatureEnabled('mapWalkingNavigation')) {
       return;
     }
+    _askedForPlace = _askedForPlace ||
+        walking != null ||
+        request.target.hasIdentity ||
+        request.target.preferredPosition != null;
     _mapTargetCoordinator.cancel();
     _yieldFollowToDeliberateCamera();
     _initialLocaleViewportApplied = true;
@@ -1571,17 +1575,35 @@ class _MapScreenState extends State<MapScreen>
 
   Future<void> _moveNearbySheet(double target) async {
     if (!mounted || !_sheetController.isAttached) return;
-    final extent =
-        target.clamp(_nearbySheetMinExtent, _nearbySheetMax).toDouble();
     final motion = KubusMapMotion.fromMediaQuery(
       animationTheme: context.animationTheme,
       mediaQuery: MediaQuery.of(context),
     ).panelEnter;
+    Future<void> move(double extent) async {
+      if (motion.duration == Duration.zero) {
+        _sheetController.jumpTo(extent);
+      } else {
+        await _sheetController.animateTo(extent,
+            duration: motion.duration, curve: motion.curve);
+      }
+    }
+
+    final toMiddle = target == _nearbySheetMiddleExtent;
+    final extent =
+        target.clamp(_nearbySheetMinExtent, _nearbySheetMax).toDouble();
+    await move(extent);
+    if (!toMiddle) return;
+    // Its real height is known only once the sheet has risen: a taller title
+    // would leave the first row cut.
     if (motion.duration == Duration.zero) {
-      _sheetController.jumpTo(extent);
-    } else {
-      await _sheetController.animateTo(extent,
-          duration: motion.duration, curve: motion.curve);
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    final middle = _nearbySheetMiddleExtent;
+    if (mounted &&
+        _sheetController.isAttached &&
+        middle > extent + 0.0001 &&
+        (_sheetController.size - extent).abs() <= 0.012) {
+      await move(middle);
     }
   }
 
@@ -1814,6 +1836,7 @@ class _MapScreenState extends State<MapScreen>
     // A direct target must remain the only foreground task until its exact
     // marker card is visible. The tutorial remains manually launchable.
     if (_hasInitialDirectTarget) return;
+    if (_askedForPlace) return;
     if (_mapTutorialStartScheduled) return;
     if (_mapTutorialCoordinator.visible) return;
     if (_mapTutorialStartAttempts >= _maxMapTutorialStartAttempts) return;
@@ -1866,9 +1889,14 @@ class _MapScreenState extends State<MapScreen>
       // Guest-first: bindings are configured (so the tutorial stays launchable),
       // but we don't auto-pop it for cold visitors who came to explore.
       if (await GuestSessionService.isGuestActive()) return;
+      if (_askedForPlace || !_isMapTutorialOwnerActive(generation)) return;
       unawaited(_mapTutorialCoordinator.maybeStart());
     });
   }
+
+  /// The shell handed this map a place somebody asked for: that place is what
+  /// they came to see, so the first tour waits for the next time.
+  bool _askedForPlace = false;
 
   bool get _hasInitialDirectTarget => <String?>[
         widget.initialMarkerId,
@@ -3082,6 +3110,7 @@ class _MapScreenState extends State<MapScreen>
     if (provider == null) return;
     final claim = provider.claimPending();
     if (claim == null || claim.token == _mapDeepLinkClaim?.token) return;
+    _askedForPlace = true;
     _mapDeepLinkClaim = claim;
     unawaited(_mapTargetCoordinator.submit(claim.intent));
   }
@@ -4385,7 +4414,7 @@ class _MapScreenState extends State<MapScreen>
     _kubusMapController.dismissSelection();
     unawaited(_collapseNearbySheetForSurfaceTransition());
     try {
-      var openNearbyRecord = false;
+      var openNearbyRecord = false, linkFailed = false;
       final result = await MapMarkerDialog.show(
         context: context,
         subjectData: subjectData,
@@ -4413,18 +4442,25 @@ class _MapScreenState extends State<MapScreen>
           form,
           isAccountCurrent: accountStillCurrent,
           notices: notices,
+          onExhibitionLinkFailed: () => linkFailed = true,
         ),
       );
       if (!mounted || !accountStillCurrent()) return;
       if (openNearbyRecord && nearbyRecord != null) {
+        _mapUiStateCoordinator.closeSurface(MapContextSurface.createMarker);
         _showArtMarkerDialog(nearbyRecord);
         return;
       }
       if (result == null) return;
 
       ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(l10n.mapMarkerCreatedToast)),
-        tone: KubusSnackBarTone.success,
+        SnackBar(
+          content: Text(linkFailed
+              ? l10n.markerEditorLinkSyncFailedWarning
+              : l10n.mapMarkerCreatedToast),
+        ),
+        tone:
+            linkFailed ? KubusSnackBarTone.warning : KubusSnackBarTone.success,
       );
       await _loadArtMarkers(force: true);
     } finally {
@@ -4441,6 +4477,7 @@ class _MapScreenState extends State<MapScreen>
     MapMarkerFormResult form, {
     required bool Function() isAccountCurrent,
     required ScaffoldMessengerState notices,
+    required VoidCallback onExhibitionLinkFailed,
   }) async {
     if (!mounted || !isAccountCurrent()) return null;
 
@@ -4483,6 +4520,7 @@ class _MapScreenState extends State<MapScreen>
     }
 
     if (!mounted || !isAccountCurrent()) return null;
+    if (outcome.exhibitionLinkFailed) onExhibitionLinkFailed();
     setState(() {
       _artMarkers.add(marker);
     });
@@ -6722,6 +6760,13 @@ class _MapScreenState extends State<MapScreen>
     );
   }
 
+  /// Where a sheet under the search row starts.
+  double _sheetTop(BuildContext context) =>
+      MediaQuery.paddingOf(context).top +
+      24 +
+      MapSearchRow.height(context) +
+      24;
+
   Widget _buildTopOverlays(
     ThemeData theme,
     TaskProvider? taskProvider,
@@ -6735,7 +6780,7 @@ class _MapScreenState extends State<MapScreen>
         hasDiscovery && mapContextAllowsDiscoveryChrome(activeSurface);
 
     final top = MediaQuery.paddingOf(context).top + 24;
-    final sheetTop = top + MapSearchRow.height(context) + 24;
+    final sheetTop = _sheetTop(context);
     final filters = activeSurface == MapContextSurface.filters;
     final results = activeSurface == MapContextSurface.searchResults;
     return Positioned.fill(child: LayoutBuilder(builder: (context, box) {
@@ -7463,10 +7508,6 @@ class _MapScreenState extends State<MapScreen>
     final route = _isWalkingFocusedMode;
     final top = MediaQuery.paddingOf(context).top +
         (route ? 120 : 48 + MapSearchRow.height(context));
-    final restingRoom =
-        (viewportHeight - reservedBottom) * (1 - _nearbySheetMinExtent) -
-            top -
-            8;
     return ValueListenableBuilder<double>(
         valueListenable: _nearbySheetExtentNotifier,
         builder: (context, extent, _) {
@@ -7487,11 +7528,13 @@ class _MapScreenState extends State<MapScreen>
                           child: SingleChildScrollView(
                               clipBehavior: Clip.none,
                               child: KubusMapPrimaryControls(
-                                showCreate:
-                                    !route && AppConfig.markerWritesEnabled,
+                                // The open sheet never cuts a button in two.
+                                showCreate: !route &&
+                                    AppConfig.markerWritesEnabled &&
+                                    room >=
+                                        KubusMapPrimaryControls.createHeight,
                                 showZoomControls: !route &&
-                                    restingRoom >=
-                                        KubusMapPrimaryControls.phoneHeight,
+                                    room >= KubusMapPrimaryControls.phoneHeight,
                                 controller: _kubusMapController,
                                 layout: KubusMapPrimaryControlsLayout
                                     .mobileRightRail,
@@ -7566,10 +7609,12 @@ class _MapScreenState extends State<MapScreen>
       final reservedBottom = _pendingNearbyReservedBottom;
       final availableHeight =
           math.max(0.0, latestViewport.height - reservedBottom);
+      final topClear = _sheetTop(context);
       final signature = <Object?>[
         latestViewport.width,
         latestViewport.height,
         reservedBottom,
+        topClear,
         media.textScaler,
         locale,
         headerHeight,
@@ -7584,6 +7629,7 @@ class _MapScreenState extends State<MapScreen>
         headerHeight: headerHeight,
         expandedHeaderHeight: _nearbyExpandedHeaderHeight,
         firstRowHeight: _nearbyFirstRowHeight,
+        topClear: topClear,
       );
       final sameSnaps =
           _nearbySheetSnapSizes.length == bounds.snapSizes.length &&

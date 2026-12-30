@@ -11,6 +11,7 @@ import 'package:art_kubus/utils/search_suggestions.dart';
 import 'package:flutter/material.dart';
 
 import '../common/kubus_family_brand.dart';
+import '../common/kubus_inputs_while_busy.dart';
 import '../common/programme_load_failure.dart';
 import '../creator/flat/creator_fields.dart';
 import '../identity/kubus_identity_avatar.dart';
@@ -27,7 +28,9 @@ class ShareMessageSheet extends StatefulWidget {
   final ShareTarget target;
   final String initialMessage;
   final Future<void> Function(
-      {required String recipientWallet, required String message}) onSend;
+      {required String recipientName,
+      required String recipientWallet,
+      required String message}) onSend;
 
   @override
   State<ShareMessageSheet> createState() => _ShareMessageSheetState();
@@ -42,6 +45,7 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
   bool _isSearching = false;
   bool _searchFailed = false;
   bool _isSending = false;
+  String? _sendError;
   Map<String, dynamic>? _sendingProfile;
   List<Map<String, dynamic>> _searchResults = const [];
 
@@ -145,7 +149,7 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
     unawaited(_search(_searchController.text, generation: generation));
   }
 
-  Future<void> _sendTo(Map<String, dynamic> profile) async {
+  Future<void> _sendTo(Map<String, dynamic> profile, String name) async {
     if (_isSending) return;
 
     final walletAddr = (profile['wallet_address'] ??
@@ -167,14 +171,28 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
     setState(() {
       _isSending = true;
       _sendingProfile = profile;
+      _sendError = null;
     });
     try {
       final message = _messageController.text.trim().isEmpty
           ? widget.initialMessage
           : _messageController.text.trim();
-      await widget.onSend(recipientWallet: recipientWallet, message: message);
+      await widget.onSend(
+        recipientName: name,
+        recipientWallet: recipientWallet,
+        message: message,
+      );
       if (!mounted) return;
       Navigator.of(context).pop();
+    } catch (error) {
+      if (!mounted) return;
+      final l10n = AppLocalizations.of(context)!;
+      setState(() {
+        _sendError = error is BackendApiRequestException &&
+                error.apiCode == 'RECIPIENT_UNAVAILABLE'
+            ? l10n.messagingRecipientUnavailableToast
+            : l10n.shareMessageFailedToast;
+      });
     } finally {
       if (mounted) {
         setState(() {
@@ -238,6 +256,8 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
         isVerified: statedRoles.isVerified,
         radius: 22,
         allowFabricatedFallback: false,
+        // The whole row sends; the portrait does not lead away from it.
+        enableProfileNavigation: false,
       ),
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -259,7 +279,7 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
             ),
         ],
       ),
-      onTap: _isSending ? null : () => _sendTo(profile),
+      onTap: _isSending ? null : () => _sendTo(profile, formatted.primary),
     );
   }
 
@@ -292,13 +312,20 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
               onChanged: _onSearchChanged,
             ),
             const SizedBox(height: KubusSpace.s13),
-            CreatorTextBox(
-              label: l10n.shareMessageNoteHint,
-              controller: _messageController,
-              keyboardType: TextInputType.multiline,
-              textInputAction: TextInputAction.newline,
-              maxLines: 3,
+            KubusInputsWhileBusy(
+              busy: _isSending,
+              child: CreatorTextBox(
+                label: l10n.shareMessageNoteHint,
+                controller: _messageController,
+                keyboardType: TextInputType.multiline,
+                textInputAction: TextInputAction.newline,
+                maxLines: 3,
+              ),
             ),
+            if (_sendError != null) ...[
+              const SizedBox(height: KubusSpace.s13),
+              CreatorProblem(_sendError!),
+            ],
             const SizedBox(height: KubusSpace.s13),
             if (_isSearching)
               const Center(

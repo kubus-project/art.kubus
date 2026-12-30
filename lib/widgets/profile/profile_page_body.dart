@@ -1,11 +1,15 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 
 import '../../community/community_interactions.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/art_marker.dart';
+import '../../providers/community_interactions_provider.dart';
+import '../../providers/profile_provider.dart';
+import '../../services/backend_api_service.dart'
+    show parseArtworkFromBackendJson;
 import '../../screens/community/profile_section_order.dart';
 import '../../utils/app_color_utils.dart';
 import '../../utils/kubus_color_roles.dart';
@@ -17,14 +21,17 @@ import '../common/kubus_cached_image.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_pressable.dart';
+import '../common/kubus_kind_square.dart';
 import '../common/kubus_square_button.dart';
 import '../common/kubus_square_title.dart';
 import '../common/kubus_offset_block.dart';
 import '../common/programme_cover_fallback.dart';
 import '../common/programme_load_failure.dart';
 import '../detail/gallery_presentation.dart';
+import '../common/kubus_sheet.dart';
 import '../home/home_parts.dart';
 import '../navigation/kubus_island.dart';
+import '../navigation/kubus_rail_ground.dart';
 import '../states/kubus_product_states.dart';
 import '../community/community_post_card.dart';
 import 'profile_section_heading.dart';
@@ -36,6 +43,7 @@ import 'profile_opening.dart';
 import 'profile_opening_geometry.dart';
 import '../user_activity_status_line.dart';
 import '../avatar_widget.dart';
+import '../../utils/kubus_date_format.dart';
 
 @immutable
 class ProfileHeadAction {
@@ -141,7 +149,7 @@ class ProfilePageBody extends StatelessWidget {
                   : width,
         );
         final page = SingleChildScrollView(
-          key: PageStorageKey<String>('profile:${facts.user.id}'),
+          key: ValueKey<String>('profile:${facts.user.id}'),
           controller: scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(
@@ -171,14 +179,15 @@ class ProfilePageBody extends StatelessWidget {
             ),
           ),
         );
-        final risen = ContentRise(
-          child: RefreshIndicator(
-            onRefresh: onRefresh,
-            color: refreshColor,
-            child: page,
+        return ContentRise(
+          child: KubusStatusGround(
+            child: RefreshIndicator(
+              onRefresh: onRefresh,
+              color: refreshColor,
+              child: page,
+            ),
           ),
         );
-        return risen;
       },
     );
     return desktopSurface ? FamilyPageMeasure(child: body) : body;
@@ -209,7 +218,9 @@ class ProfilePageBody extends StatelessWidget {
     }
     final hasWorks = gallery?.hasContent ?? (worksWidget != null);
     final publicArt =
-        sectionWidgets[ProfileSection.publicArt] ?? const <Widget>[];
+        (sectionWidgets[ProfileSection.publicArt] ?? const <Widget>[])
+            .skipWhile((item) => item is SizedBox)
+            .toList(growable: false);
     final workLists = workItems
         .where((item) => !identical(item, worksWidget))
         .toList(growable: false);
@@ -253,14 +264,16 @@ class ProfilePageBody extends StatelessWidget {
       }
     }
 
+    final presenceWallet = facts.user.walletAddress?.trim();
     final opening = ProfileOpening(
       desktop: wide,
-      portraitIsDrawing: facts.user.profileImageUrl?.trim().isNotEmpty != true,
       coverImageUrl: facts.cover.imageUrl,
       portraitBuilder: (side, {required onCover}) => AvatarWidget(
         subjectId: facts.cover.subjectId,
         isInstitution: facts.user.isInstitution,
-        wallet: facts.user.id,
+        wallet: presenceWallet == null || presenceWallet.isEmpty
+            ? facts.user.id
+            : presenceWallet,
         displayName: facts.user.name,
         avatarUrl: facts.user.profileImageUrl,
         radius: side / 2,
@@ -268,6 +281,7 @@ class ProfilePageBody extends StatelessWidget {
         borderWidth: 0,
         borderColor: Colors.transparent,
         enableProfileNavigation: false,
+        showStatusIndicator: true,
         heroTag: heroTag,
       ),
       identity: ProfileOpeningIdentity(
@@ -283,7 +297,7 @@ class ProfilePageBody extends StatelessWidget {
         verified: facts.user.isVerified,
         isPageTitle: true,
       ),
-      actions: relationshipActions ?? const SizedBox.shrink(),
+      actions: relationshipActions,
       bio: _profilePractice(context, facts),
       figures: facts.hasStatistics
           ? ProfileFactsStatistics(facts: facts, desktop: wide)
@@ -307,11 +321,15 @@ class ProfilePageBody extends StatelessWidget {
                                 : null,
                           )
                         : worksWidget),
-                posts: activity?.hasContent == true
+                posts: activity?.hasContent == true &&
+                        activity?.successfulEmpty != true
                     ? activity!.withoutHeading(
                         desktop: true,
-                        sideBySideDesktop: !hasWorks,
                       )
+                    : null,
+                emptyPosts: activity?.successfulEmpty == true &&
+                        activity?.emptyText != null
+                    ? activity!.withoutHeading(desktop: true)
                     : null,
                 lists: lists,
               )
@@ -319,11 +337,14 @@ class ProfilePageBody extends StatelessWidget {
     );
     if (wide) return opening;
 
+    // The opening's margin: the sections below share its edges.
+    final margin = KubusGrid.forWidth(pageWidth).gutter;
+    final inset = EdgeInsets.symmetric(horizontal: margin);
     final phoneParts = <Widget>[opening];
     if (hasWorks && worksWidget != null) {
       phoneParts.add(
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+          padding: inset,
           child: worksWidget,
         ),
       );
@@ -336,7 +357,7 @@ class ProfilePageBody extends StatelessWidget {
         if (index > 0) phoneParts.add(const SizedBox(height: KubusSpace.s55));
         phoneParts.add(
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+            padding: inset,
             child: listParts[index],
           ),
         );
@@ -348,16 +369,15 @@ class ProfilePageBody extends StatelessWidget {
       }
       final width = math.max(
         0.0,
-        pageWidth - 2 * KubusSpace.s21,
+        pageWidth - 2 * margin,
       );
       phoneParts.add(
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+          padding: inset,
           child: ProfilePostsReach(
             width: width,
             child: activity.withLayout(
               desktop: false,
-              sideBySideDesktop: false,
               showHeading: true,
             ),
           ),
@@ -374,7 +394,7 @@ class ProfilePageBody extends StatelessWidget {
         }
         phoneParts.add(
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+            padding: inset,
             child: recognition[index],
           ),
         );
@@ -389,7 +409,7 @@ class ProfilePageBody extends StatelessWidget {
       phoneParts.add(const SizedBox(height: KubusSpace.s34));
       phoneParts.add(
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+          padding: inset,
           child: block,
         ),
       );
@@ -573,6 +593,7 @@ class ProfileArtworkWallSection extends StatelessWidget {
     this.onRetry,
     this.showHeading = true,
     this.onViewAll,
+    this.ownWorks,
   });
 
   final List<Map<String, dynamic>> items;
@@ -590,6 +611,11 @@ class ProfileArtworkWallSection extends StatelessWidget {
   final bool showHeading;
   final VoidCallback? onViewAll;
 
+  /// The works are the page's own person's: a caption says the kind and the
+  /// year, not the maker again. Not given: the authored wall of the signed-in
+  /// person's page (slanted word, no institution).
+  final bool? ownWorks;
+
   bool get hasContent => isLoading || loadFailed || items.isNotEmpty;
 
   ProfileArtworkWallSection withoutHeading() => ProfileArtworkWallSection(
@@ -605,11 +631,24 @@ class ProfileArtworkWallSection extends StatelessWidget {
         onRetry: onRetry,
         showHeading: false,
         onViewAll: onViewAll,
+        ownWorks: ownWorks,
       );
+
+  static String _kindYear(AppLocalizations l10n, Map<String, dynamic> item) {
+    try {
+      return artworkKindYear(l10n, parseArtworkFromBackendJson(item));
+    } catch (_) {
+      return '';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final own = ownWorks ??
+        (slantedTitle &&
+            !(context.watch<ProfileProvider?>()?.currentUser?.isInstitution ??
+                false));
     final wallItems = <ArtworkWallItem>[];
     final publicRows = <Widget>[];
     for (final item in items) {
@@ -632,7 +671,7 @@ class ProfileArtworkWallSection extends StatelessWidget {
         ArtworkWallItem(
           id: id,
           title: work.title,
-          credit: work.maker,
+          credit: own ? _kindYear(l10n, item) : work.maker,
           imageUrl: work.imageUrl,
           onOpen: () => onOpen(id),
         ),
@@ -712,6 +751,17 @@ class ProfileArtworkWallSection extends StatelessWidget {
       if (wallItems.isNotEmpty) ...[
         if (showHeading) const SizedBox(height: KubusSpace.s34),
         ArtworkWall(items: wallItems, profileLayout: true),
+      ],
+      // More works than are drawn here: the count stands in the way to them.
+      if (onViewAll != null &&
+          wallItems.isNotEmpty &&
+          (totalCount ?? 0) > wallItems.length) ...[
+        const SizedBox(height: KubusSpace.s21),
+        HomeLink(
+          '${l10n.commonViewAll} ($totalCount)',
+          onViewAll!,
+          start: true,
+        ),
       ],
     ];
     return Column(
@@ -817,10 +867,17 @@ class ProfilePublicArtworkRelationRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ColoredBox(
-                      color: kindColor,
-                      child: const SizedBox.square(dimension: 13),
+                    Padding(
+                      padding: EdgeInsets.only(
+                        // The middle of the first line, however large.
+                        top: KubusKindSquare.topBeside(context, type.small),
+                      ),
+                      child: ColoredBox(
+                        color: kindColor,
+                        child: const SizedBox.square(dimension: 13),
+                      ),
                     ),
                     const SizedBox(width: KubusSpace.s8),
                     Expanded(child: Text(kind, style: type.small)),
@@ -913,8 +970,8 @@ class ProfileCollectionRelationRow extends StatelessWidget {
 /// where it is not this one.
 String profileEventDayLabel(DateTime day, String locale) =>
     (day.year == DateTime.now().year
-            ? DateFormat.MMMMd(locale)
-            : DateFormat.yMMMMd(locale))
+            ? KubusDateFormat.dMMMM(locale)
+            : KubusDateFormat.dMMMMy(locale))
         .format(day);
 
 /// A profile event uses the same relation row as a venue programme.
@@ -967,13 +1024,14 @@ class ProfileEventRelationRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ColoredBox(
-                      color: KubusEntitySemantics.of(
-                        context,
-                        KubusEntityKind.event,
+                    Padding(
+                      padding: EdgeInsets.only(
+                        // The middle of the first line, however large.
+                        top: KubusKindSquare.topBeside(context, type.small),
                       ),
-                      child: const SizedBox.square(dimension: 13),
+                      child: const KubusKindSquare(kind: KubusEntityKind.event),
                     ),
                     const SizedBox(width: KubusSpace.s8),
                     Expanded(child: Text(kindLine, style: type.small)),
@@ -1091,14 +1149,12 @@ class ProfilePostsPreviewBlock extends StatelessWidget {
     required this.onOpenPost,
     required this.onViewAll,
     this.desktop = false,
-    this.sideBySideDesktop = false,
     this.showHeading = true,
     this.emptyText,
   });
 
   /// Desktop uses the board's type scale and spacing for a post.
   final bool desktop;
-  final bool sideBySideDesktop;
   final bool showHeading;
 
   /// One short line for the owner, who is told that nothing is posted yet. A
@@ -1120,35 +1176,17 @@ class ProfilePostsPreviewBlock extends StatelessWidget {
       (totalCount ?? 0) > 0 ||
       emptyText != null;
 
-  ProfilePostsPreviewBlock withSideBySideDesktop(bool value) =>
-      ProfilePostsPreviewBlock(
-        posts: posts,
-        isLoading: isLoading,
-        error: error,
-        totalCount: totalCount,
-        accentColor: accentColor,
-        onRetry: onRetry,
-        onOpenPost: onOpenPost,
-        onViewAll: onViewAll,
-        desktop: desktop,
-        sideBySideDesktop: value,
-        showHeading: showHeading,
-        emptyText: emptyText,
-      );
+  bool get successfulEmpty =>
+      !isLoading && error == null && posts.isEmpty && (totalCount ?? 0) <= 0;
 
-  ProfilePostsPreviewBlock withoutHeading({
-    required bool desktop,
-    required bool sideBySideDesktop,
-  }) =>
+  ProfilePostsPreviewBlock withoutHeading({required bool desktop}) =>
       withLayout(
         desktop: desktop,
-        sideBySideDesktop: sideBySideDesktop,
         showHeading: false,
       );
 
   ProfilePostsPreviewBlock withLayout({
     required bool desktop,
-    required bool sideBySideDesktop,
     required bool showHeading,
   }) =>
       ProfilePostsPreviewBlock(
@@ -1161,15 +1199,23 @@ class ProfilePostsPreviewBlock extends StatelessWidget {
         onOpenPost: onOpenPost,
         onViewAll: onViewAll,
         desktop: desktop,
-        sideBySideDesktop: sideBySideDesktop,
         showHeading: showHeading,
         emptyText: emptyText,
       );
 
   @override
   Widget build(BuildContext context) {
-    final empty =
-        !isLoading && error == null && posts.isEmpty && (totalCount ?? 0) <= 0;
+    final visiblePosts = context
+            .watch<CommunityInteractionsProvider?>()
+            ?.withoutDeletedPosts(posts) ??
+        posts;
+    final allLoadedPostsRemoved =
+        !isLoading && error == null && posts.isNotEmpty && visiblePosts.isEmpty;
+    final visibleCount = allLoadedPostsRemoved ? 0 : totalCount;
+    final empty = !isLoading &&
+        error == null &&
+        visiblePosts.isEmpty &&
+        (visibleCount ?? 0) <= 0;
     if (empty && emptyText == null) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context)!;
     return Column(
@@ -1191,21 +1237,19 @@ class ProfilePostsPreviewBlock extends StatelessWidget {
         ],
         if (empty)
           Padding(
-            // The side-by-side place is the column itself; a list is set back.
-            padding: EdgeInsets.only(
-              left: sideBySideDesktop ? 0 : CommunityPostCard.flatActionReach,
+            padding: const EdgeInsets.only(
+              left: CommunityPostCard.flatActionReach,
             ),
             child: Text(emptyText!, style: KubusFamilyType.of(context).small),
           )
         else
           ProfilePostsPreviewSection(
             desktop: desktop,
-            sideBySideDesktop: sideBySideDesktop,
-            posts: posts,
+            posts: visiblePosts,
             isLoading: isLoading,
             error: error,
             onRetry: onRetry,
-            totalCount: totalCount,
+            totalCount: visibleCount,
             accentColor: accentColor,
             onOpenPost: onOpenPost,
             onViewAll: onViewAll,
@@ -1235,13 +1279,11 @@ class ProfileMoreActionsSheet extends StatelessWidget {
     super.key,
     required this.onBlock,
     required this.onReport,
-    this.onShare,
     this.onCopyLink,
   });
 
   final VoidCallback onBlock;
   final VoidCallback onReport;
-  final VoidCallback? onShare;
   final VoidCallback? onCopyLink;
 
   @override
@@ -1249,17 +1291,17 @@ class ProfileMoreActionsSheet extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (onShare != null)
-          HomeLink(l10n.userProfileShareTooltip, onShare!, start: true),
         if (onCopyLink != null)
-          HomeLink(l10n.userProfileMoreOptionsCopyLink, onCopyLink!,
-              start: true),
-        HomeLink(l10n.userProfileMoreOptionsReportUser, onReport,
-            start: true, destructive: true),
-        HomeLink(l10n.userProfileMoreOptionsBlockUser, onBlock,
-            start: true, destructive: true),
+          KubusOptionRow(
+              label: l10n.userProfileMoreOptionsCopyLink, onTap: onCopyLink),
+        KubusOptionRow(
+            label: l10n.userProfileMoreOptionsReportUser, onTap: onReport),
+        KubusOptionRow(
+            label: l10n.userProfileMoreOptionsBlockUser,
+            destructive: true,
+            onTap: onBlock),
       ],
     );
   }

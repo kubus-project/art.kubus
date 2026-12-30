@@ -10,6 +10,9 @@ import '../../community/community_post_text_limits.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/community_interactions_provider.dart';
 import '../../providers/community_session.dart';
+import '../../providers/public_entity_takeover_provider.dart';
+import '../../services/contextual_auth_gate.dart';
+import '../../services/share/share_types.dart';
 import '../../utils/profile_identity_navigation.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_account_watch.dart';
@@ -27,15 +30,29 @@ enum CommunityRepostChoice { quick, withComment, undo }
 
 /// Shared repost entry flow for feeds, groups and the post detail page.
 /// The caller supplies the existing post actions; this owns the one choice
-/// sheet and its dispatch, including undo-only menus.
+/// sheet and its dispatch, including undo-only menus. N206: a guest is asked
+/// for an account before any choice, never told afterwards that it failed.
 Future<CommunityRepostChoice?> showCommunityRepostFlow(
   BuildContext context, {
+  required CommunityPost post,
   required FutureOr<void> Function() onQuickRepost,
   required FutureOr<void> Function() onWriteRepost,
   FutureOr<void> Function()? onUndo,
   bool undoOnly = false,
 }) async {
   final l10n = AppLocalizations.of(context)!;
+  final signedIn = await const ContextualAuthGate().ensureAuthenticated(
+    context,
+    actionLabel: l10n.communityRepostButtonLabel,
+    returnRoute: PublicEntityTakeoverProvider.returnRouteOr(
+      context,
+      ShareEntityType.post,
+      post.id,
+      '/p/${Uri.encodeComponent(post.id)}',
+    ),
+    sourceScreen: 'repost',
+  );
+  if (!signedIn || !context.mounted) return null;
   final choice = await showKubusSheet<CommunityRepostChoice>(
     context: context,
     title: l10n.communityRepostButtonLabel,
@@ -93,7 +110,6 @@ Future<void> showCommunityWriteRepost(
   Future<bool> Function()? prepareToSend,
 }) async {
   final interactions = context.read<CommunityInteractionsProvider>();
-  final fence = CommunitySessionFence(interactions);
   final controller = TextEditingController();
   final l10n = AppLocalizations.of(context)!;
   var submitting = false;
@@ -101,14 +117,12 @@ Future<void> showCommunityWriteRepost(
   var canRetry = true;
 
   Future<void> requestLeaveRepost(BuildContext leaveContext) async {
-    if (submitting || !fence.isCurrent) return;
+    if (submitting) return;
     if (controller.text.trim().isNotEmpty) {
       final discard = await confirmCommunityComposerLeave(leaveContext);
-      if (!discard || !leaveContext.mounted || !fence.isCurrent) return;
+      if (!discard || !leaveContext.mounted) return;
     }
-    if (leaveContext.mounted && fence.isCurrent) {
-      closeKubusRoute(leaveContext);
-    }
+    if (leaveContext.mounted) closeKubusRoute(leaveContext);
   }
 
   await showKubusSheet<void>(
@@ -133,7 +147,8 @@ Future<void> showCommunityWriteRepost(
       child: StatefulBuilder(
         builder: (context, setSheetState) {
           Future<void> submitRepost() async {
-            if (submitting || !fence.isCurrent) return;
+            if (submitting) return;
+            final fence = CommunitySessionFence(interactions);
             final content = controller.text.trim();
             if (communityPostExceedsLimit(content)) {
               setSheetState(() {
@@ -153,7 +168,13 @@ Future<void> showCommunityWriteRepost(
             try {
               if (prepareToSend != null) {
                 final ready = await prepareToSend();
-                if (!context.mounted || !fence.isCurrent) return;
+                if (!context.mounted) return;
+                if (!fence.isCurrent) {
+                  if (sheetContext.mounted && kubusRouteIsOpen(sheetContext)) {
+                    setSheetState(() => submitting = false);
+                  }
+                  return;
+                }
                 if (!ready) {
                   setSheetState(() {
                     submitting = false;
@@ -167,7 +188,12 @@ Future<void> showCommunityWriteRepost(
                 content: content.isEmpty ? null : content,
               );
             } catch (error) {
-              if (!fence.isCurrent || error is CommunitySessionChanged) return;
+              if (!fence.isCurrent || error is CommunitySessionChanged) {
+                if (sheetContext.mounted && kubusRouteIsOpen(sheetContext)) {
+                  setSheetState(() => submitting = false);
+                }
+                return;
+              }
               if (kDebugMode) {
                 debugPrint('Community: quote repost failed: $error');
               }
@@ -180,7 +206,13 @@ Future<void> showCommunityWriteRepost(
               return;
             }
 
-            if (!context.mounted || !fence.isCurrent) return;
+            if (!context.mounted) return;
+            if (!fence.isCurrent) {
+              if (sheetContext.mounted && kubusRouteIsOpen(sheetContext)) {
+                setSheetState(() => submitting = false);
+              }
+              return;
+            }
             if (!sheetContext.mounted || !kubusRouteIsOpen(sheetContext)) {
               return;
             }

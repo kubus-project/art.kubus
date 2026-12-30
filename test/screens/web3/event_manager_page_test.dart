@@ -363,7 +363,7 @@ void main() {
   });
 
   for (final scale in [1.0, 2.0]) {
-    testWidgets('day number stays on one line at ${scale}x text',
+    testWidgets('date column names its month at ${scale}x text',
         (tester) async {
       const eventId = 'day-25';
       await _mount(
@@ -382,9 +382,11 @@ void main() {
 
       final number = find.byKey(const Key('event-manager-date-number-day-25'));
       final weekday = find.byKey(const Key('event-manager-date-day-day-25'));
+      final month = find.byKey(const Key('event-manager-date-month-day-25'));
       final column = find.byKey(const Key('event-manager-date-column-day-25'));
       final text = tester.widget<Text>(number);
       final weekdayText = tester.widget<Text>(weekday);
+      final monthText = tester.widget<Text>(month);
       expect(text.data, '25');
       expect(text.maxLines, 1);
       expect(text.softWrap, isFalse);
@@ -392,6 +394,10 @@ void main() {
       expect(weekdayText.maxLines, 1);
       expect(weekdayText.softWrap, isFalse);
       expect(weekdayText.overflow, TextOverflow.visible);
+      expect(monthText.data, 'May');
+      expect(monthText.maxLines, 1);
+      expect(monthText.softWrap, isFalse);
+      expect(monthText.overflow, TextOverflow.visible);
       expect(tester.getSize(column).width, 77);
       expect(
         tester.getTopLeft(find.text('May opening')).dx -

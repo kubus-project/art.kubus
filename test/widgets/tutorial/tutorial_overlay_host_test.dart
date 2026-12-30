@@ -1,4 +1,5 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/widgets/analytics_consent_prompt.dart';
 import 'package:art_kubus/widgets/tutorial/interactive_tutorial_overlay.dart';
 import 'package:art_kubus/widgets/tutorial/tutorial_overlay_controller.dart';
 import 'package:art_kubus/widgets/tutorial/tutorial_overlay_driver.dart';
@@ -19,6 +20,57 @@ Widget _buildApp(Widget child) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('map tutorial waits for the shared analytics question',
+      (tester) async {
+    final controller = TutorialOverlayController();
+    addTearDown(controller.dispose);
+    final targetKey = GlobalKey();
+    final presenter = Positioned.fill(
+      child: TutorialOverlayPresenter(controller: controller),
+    );
+
+    Future<void> pump(bool questionShown) async {
+      await tester.pumpWidget(
+        _buildApp(
+          Scaffold(
+            body: AnalyticsConsentQuestionShown(
+              showing: questionShown,
+              child: Stack(
+                children: [
+                  Center(
+                    child: SizedBox(key: targetKey, width: 48, height: 48),
+                  ),
+                  presenter,
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    await pump(true);
+    controller.showTutorial(
+      tutorialId: 'map',
+      ownerRoute: '/map',
+      steps: <TutorialStepDefinition>[
+        TutorialStepDefinition(
+          targetKey: targetKey,
+          title: 'Map controls',
+          body: 'Use these controls to move around the map.',
+        ),
+      ],
+    );
+    await tester.pump();
+
+    expect(find.byKey(TutorialOverlayPresenter.rootKey), findsNothing);
+
+    await pump(false);
+    await tester.pump();
+
+    expect(find.byKey(TutorialOverlayPresenter.rootKey), findsOneWidget);
+  });
 
   testWidgets(
       'TutorialOverlayController skips a deferred notification after disposal',

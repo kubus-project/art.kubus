@@ -7,6 +7,7 @@ import '../../community/community_post_media.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/event.dart';
 import '../../models/profile_identity_data.dart';
+import '../../providers/community_interactions_provider.dart';
 import '../../providers/home_following_provider.dart';
 import '../../services/account_identity.dart';
 import '../../services/backend_api_service.dart';
@@ -501,9 +502,7 @@ class HomeProgrammeChapter extends StatelessWidget {
     return FutureBuilder(
         future: data.events,
         builder: (_, snapshot) {
-          final events = (snapshot.data?.rows ?? <KubusEvent>[])
-              .where((event) => !followedEventIds.contains(event.id))
-              .toList(growable: false);
+          final events = snapshot.data?.rows ?? <KubusEvent>[];
           final cities = events
               .map((e) => e.city)
               .whereType<String>()
@@ -520,6 +519,7 @@ class HomeProgrammeChapter extends StatelessWidget {
                       children: [
                           HomeProgramme(events, open,
                               now: now,
+                              elsewhere: followedEventIds,
                               more: more,
                               hasMore: snapshot.data?.hasMore ?? false,
                               save: (event) => _EventSave(event)),
@@ -578,7 +578,7 @@ class HomeFollow extends StatelessWidget {
         HomeMessage(l10n.homeFollowGuest,
             action: HomeLink(l10n.commonSignIn,
                 () => Navigator.of(context).pushNamed('/sign-in'),
-                ink: !KubusGrid.of(context).isDesktop)),
+                ink: true)),
       );
     }
     return FutureBuilder<HomePage<Map<String, dynamic>>>(
@@ -601,6 +601,7 @@ class HomeFollow extends StatelessWidget {
           people.add(KubusCubeItem.person(
             label: name,
             id: id,
+            keepsStartEdge: people.isEmpty && !KubusGrid.of(context).isDesktop,
             photo: HomeIdentityPortrait.fromIdentity(identity),
             onPressed: () => UserProfileNavigation.open(context, userId: id),
           ));
@@ -871,8 +872,14 @@ class _HomeFeedState extends State<HomeFeed> {
       future: widget.data.posts,
       builder: (context, snapshot) {
         final allPosts = snapshot.data ?? const <CommunityPost>[];
-        final posts = allPosts
+        final visiblePosts = context
+                .watch<CommunityInteractionsProvider?>()
+                ?.withoutDeletedPosts(allPosts) ??
+            allPosts;
+        final known = visiblePosts
             .where((post) => !CommunityTimeline.isBlocked(post))
+            .toList(growable: false);
+        final posts = known
             .where((post) => !followedIds.contains(post.id))
             .toList(growable: false);
         return Column(
@@ -889,7 +896,7 @@ class _HomeFeedState extends State<HomeFeed> {
               HomeMessage(l10n.commonLoading),
             if (_blocksReady &&
                 snapshot.hasData &&
-                posts.isEmpty &&
+                known.isEmpty &&
                 !snapshot.hasError)
               HomeMessage(l10n.userProfileNoPostsTitle),
             if (_blocksReady && posts.isNotEmpty)

@@ -34,16 +34,20 @@ abstract final class MapRecenterFeedback {
     ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
   }
 
-  /// Why there is no location, and the action that can change it.
+  /// Why there is no location, and the action that can change it. [forMap] is
+  /// off where the location was asked for art nearby, not to move the map.
   static ({String message, String label, VoidCallback action}) describe(
     AppLocalizations l10n, {
     required WalkingLocationAccessStatus status,
     required WalkingLocationApi api,
     required VoidCallback onRetry,
+    bool forMap = true,
   }) =>
       switch (status) {
         WalkingLocationAccessStatus.permissionDenied => (
-            message: l10n.mapCenterOnMePermissionDenied,
+            message: forMap
+                ? l10n.mapCenterOnMePermissionDenied
+                : l10n.communityLocationPermissionRequiredToast,
             label: l10n.walkingNavigationAllowLocation,
             action: onRetry,
           ),
@@ -55,12 +59,16 @@ abstract final class MapRecenterFeedback {
             action: onRetry,
           ),
         WalkingLocationAccessStatus.permissionDeniedPermanently => (
-            message: l10n.mapCenterOnMePermissionBlocked,
+            message: forMap
+                ? l10n.mapCenterOnMePermissionBlocked
+                : l10n.walkingNavigationPermissionDeniedPermanently,
             label: l10n.walkingNavigationOpenAppSettings,
             action: () => unawaited(api.openAppSettings()),
           ),
         WalkingLocationAccessStatus.serviceDisabled => (
-            message: l10n.mapCenterOnMeServicesDisabled,
+            message: forMap
+                ? l10n.mapCenterOnMeServicesDisabled
+                : l10n.mapLocationUnavailableToast,
             label: l10n.walkingNavigationOpenLocationSettings,
             action: () => unawaited(api.openLocationSettings()),
           ),
@@ -82,13 +90,14 @@ abstract final class MapRecenterFeedback {
     required WalkingLocationAccessStatus status,
     required WalkingLocationApi api,
     required VoidCallback onRetry,
+    bool forMap = true,
   }) {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final l10n = AppLocalizations.of(context);
     if (messenger == null || l10n == null) return;
 
-    final (:message, :label, :action) =
-        describe(l10n, status: status, api: api, onRetry: onRetry);
+    final (:message, :label, :action) = describe(l10n,
+        status: status, api: api, onRetry: onRetry, forMap: forMap);
 
     messenger.showKubusSnackBar(
       SnackBar(

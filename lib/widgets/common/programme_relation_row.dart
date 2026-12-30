@@ -18,6 +18,7 @@ class ProgrammeRelationRow extends StatelessWidget {
     required this.lines,
     required this.onOpen,
     this.spokenDate,
+    this.spokenLines,
     this.showKind = false,
   });
 
@@ -35,6 +36,9 @@ class ProgrammeRelationRow extends StatelessWidget {
   /// The date [leading] draws, said after the title: the drawing is not read.
   final String? spokenDate;
 
+  /// [lines] as they are said, where [spokenDate] has said a part of them.
+  final List<String>? spokenLines;
+
   /// Whether this row shares its list with the other programme kind.
   final bool showKind;
 
@@ -49,7 +53,7 @@ class ProgrammeRelationRow extends StatelessWidget {
     final displayLines = [
       for (var index = 0; index < lines.length; index++)
         if (showKind && index == 0 && lines[index] != kindLabel)
-          '$kindLabel ${lines[index]}'
+          '$kindLabel \u00b7 ${lines[index]}'
         else
           lines[index],
     ];
@@ -70,7 +74,8 @@ class ProgrammeRelationRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: EdgeInsets.only(top: scaler.scale(3)),
+              padding: EdgeInsets.only(
+                  top: KubusKindSquare.topBeside(context, type.small)),
               child: KubusKindSquare(kind: kind),
             ),
             const SizedBox(width: KubusSpace.s8),
@@ -92,7 +97,7 @@ class ProgrammeRelationRow extends StatelessWidget {
         title,
         kindLabel,
         if (spokenDate != null) spokenDate!,
-        ...lines.where((line) => line != kindLabel),
+        ...(spokenLines ?? lines).where((line) => line != kindLabel),
       ].join(', '),
       onPressed: onOpen,
       child: stacked

@@ -27,6 +27,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/secure_storage_absent.dart';
 import '../../support/account_session_fixture.dart';
+import '../../support/block_server.dart';
 import '../../support/qa_font_loader.dart';
 
 const _postsPath = '/api/community/posts/following';
@@ -374,6 +375,8 @@ void main() {
       final row = tester.widget<HomeRow>(
           find.descendant(of: section, matching: find.byType(HomeRow)));
       expect(row.programme?.day, '20');
+      // Large letters take the date on one line: day first, as everywhere.
+      expect(row.programme?.line, matches(RegExp(r'^20 [A-Z][a-z]+$')));
       expect(row.programme?.year, isNull);
       expect(row.programme?.detail, contains('Venue'));
       final caption = find.ancestor(
@@ -501,7 +504,7 @@ void main() {
   });
 
   testWidgets(
-      'public empty states follow filtering only after private duplicate IDs arrive',
+      'what also stands under Follow never makes Home say that there is nothing',
       (tester) async {
     final postsReply = Completer<http.Response>();
     final eventsReply = Completer<http.Response>();
@@ -549,7 +552,7 @@ void main() {
         find.descendant(
             of: find.byType(HomeProgramme),
             matching: find.text('Shared event')),
-        findsNothing);
+        findsOneWidget);
     expect(
         find.descendant(
             of: find.byType(HomeFollowingSection),
@@ -559,8 +562,8 @@ void main() {
         find.descendant(
             of: find.byType(HomeFeed), matching: find.text('Shared post')),
         findsNothing);
-    expect(find.text(l10n.homeBoardNoEvents), findsOneWidget);
-    expect(find.text(l10n.userProfileNoPostsTitle), findsOneWidget);
+    expect(find.text(l10n.homeBoardNoEvents), findsNothing);
+    expect(find.text(l10n.userProfileNoPostsTitle), findsNothing);
   });
 
   testWidgets(
@@ -637,7 +640,10 @@ void main() {
   testWidgets('followed posts respond to account scoped blocks immediately',
       (tester) async {
     const wallet = '0x1111111111111111111111111111111111111111';
-    api.setHttpClient(MockClient((request) async => _json({
+    final server = FakeBlockServer()..know(wallet: wallet);
+    api.setHttpClient(MockClient((request) async =>
+        server.answer(request) ??
+        _json({
           'success': true,
           if (request.url.path == _eventsPath)
             'events': <Object>[]

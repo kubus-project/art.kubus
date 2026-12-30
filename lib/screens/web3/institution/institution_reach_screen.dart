@@ -31,6 +31,7 @@ import '../../../widgets/inline_loading.dart';
 import '../../../widgets/navigation/kubus_island.dart';
 import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
+import '../../../utils/kubus_date_format.dart';
 
 const List<String> _reachSnapshotMetrics = <String>[
   'viewsReceived',
@@ -506,6 +507,10 @@ class _InstitutionReachDataPage extends StatelessWidget {
             ? _reachMetricFor(selectable.first.id)
             : selectedMetric;
     final effectiveSeries = selectable.isNotEmpty;
+    final shownLabel = [
+      for (final count in selectable)
+        if (count.id == effectiveMetric.id) count.label,
+    ].firstOrNull;
     final totalKnown = counts.isNotEmpty || secondaryCounts.isNotEmpty;
     final allZero = viewsKnown &&
         totalKnown &&
@@ -560,7 +565,14 @@ class _InstitutionReachDataPage extends StatelessWidget {
                   Row(
                     children: <Widget>[
                       Expanded(
-                        child: Text(l10n.reachOverTime, style: type.heading),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(l10n.reachOverTime, style: type.heading),
+                            if (shownLabel != null)
+                              Text(shownLabel, style: type.small),
+                          ],
+                        ),
                       ),
                       HomeLink(
                         _periodLabel(l10n, timeframe),
@@ -952,7 +964,7 @@ List<String> _periodLabels(AnalyticsTimeWindow window, String locale) {
   final format = switch (window.timeframe) {
     '24h' => DateFormat.Hm(locale),
     '7d' => DateFormat.E(locale),
-    _ => DateFormat.Md(locale),
+    _ => KubusDateFormat.dM(locale),
   };
   final start = window.currentTo.subtract(window.step * window.expectedPoints);
   return List<String>.generate(

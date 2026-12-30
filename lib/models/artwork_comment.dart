@@ -5,12 +5,14 @@ class ArtworkComment {
   final String userName;
   final String? userAvatarUrl;
   final String content;
+
   /// Original content before the first edit.
   ///
   /// Set by the backend on first edit; remains unchanged for subsequent edits.
   final String? originalContent;
   final DateTime createdAt;
   final DateTime? updatedAt;
+
   /// Timestamp when the comment was edited (if ever).
   final DateTime? editedAt;
   final int likesCount;
@@ -39,28 +41,6 @@ class ArtworkComment {
 
   /// Check if this is a reply to another comment
   bool get isReply => parentCommentId != null;
-
-  /// Get time ago string
-  String get timeAgo {
-    final now = DateTime.now();
-    final difference = now.difference(createdAt);
-
-    if (difference.inDays > 365) {
-      final years = (difference.inDays / 365).floor();
-      return '${years}y ago';
-    } else if (difference.inDays > 30) {
-      final months = (difference.inDays / 30).floor();
-      return '${months}mo ago';
-    } else if (difference.inDays > 0) {
-      return '${difference.inDays}d ago';
-    } else if (difference.inHours > 0) {
-      return '${difference.inHours}h ago';
-    } else if (difference.inMinutes > 0) {
-      return '${difference.inMinutes}m ago';
-    } else {
-      return 'now';
-    }
-  }
 
   /// Convert to Map for storage/API
   Map<String, dynamic> toMap() {
@@ -98,17 +78,19 @@ class ArtworkComment {
       return trimmed.isEmpty ? null : trimmed;
     }
 
-    final createdAt = tryParseDateTime(map['createdAt'] ?? map['created_at']) ?? DateTime.now();
+    final createdAt = tryParseDateTime(map['createdAt'] ?? map['created_at']) ??
+        DateTime.now();
     final updatedAt = tryParseDateTime(map['updatedAt'] ?? map['updated_at']);
-    final editedAt = tryParseDateTime(map['editedAt'] ?? map['edited_at'] ?? map['editedAtUtc']);
+    final editedAt = tryParseDateTime(
+        map['editedAt'] ?? map['edited_at'] ?? map['editedAtUtc']);
     final explicitIsEdited = map['isEdited'];
-    final isEdited = (explicitIsEdited is bool)
-        ? explicitIsEdited
-        : (editedAt != null);
+    final isEdited =
+        (explicitIsEdited is bool) ? explicitIsEdited : (editedAt != null);
 
     return ArtworkComment(
       id: map['id']?.toString() ?? '',
-      artworkId: map['artworkId']?.toString() ?? map['artwork_id']?.toString() ?? '',
+      artworkId:
+          map['artworkId']?.toString() ?? map['artwork_id']?.toString() ?? '',
       // Prefer wallet identifiers when available, as the UI expects a wallet-like
       // key for profile navigation + permission checks.
       userId: map['userId']?.toString() ??
@@ -123,7 +105,9 @@ class ArtworkComment {
       userAvatarUrl: map['userAvatarUrl'],
       content: map['content'] ?? '',
       originalContent: normalizeOptionalString(
-        map['originalContent'] ?? map['original_content'] ?? map['originalText'],
+        map['originalContent'] ??
+            map['original_content'] ??
+            map['originalText'],
       ),
       createdAt: createdAt,
       updatedAt: updatedAt,
@@ -131,10 +115,12 @@ class ArtworkComment {
       likesCount: map['likesCount']?.toInt() ?? 0,
       isLikedByCurrentUser: map['isLikedByCurrentUser'] ?? false,
       isEdited: isEdited,
-      parentCommentId: normalizeOptionalString(map['parentCommentId'] ?? map['parent_comment_id']),
+      parentCommentId: normalizeOptionalString(
+          map['parentCommentId'] ?? map['parent_comment_id']),
       replies: (map['replies'] as List<dynamic>?)
-          ?.map((replyMap) => ArtworkComment.fromMap(replyMap))
-          .toList() ?? [],
+              ?.map((replyMap) => ArtworkComment.fromMap(replyMap))
+              .toList() ??
+          [],
     );
   }
 

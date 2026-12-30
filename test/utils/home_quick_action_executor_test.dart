@@ -7,9 +7,12 @@ import 'package:art_kubus/providers/task_provider.dart';
 import 'package:art_kubus/screens/activity/advanced_analytics_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_settings_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
+import 'package:art_kubus/screens/desktop/community/desktop_profile_screen.dart'
+    as desktop_owner;
 import 'package:art_kubus/screens/web3/achievements/achievements_page.dart';
 import 'package:art_kubus/utils/home/home_quick_action_executor.dart';
 import 'package:art_kubus/utils/home/home_quick_action_models.dart';
+import 'package:art_kubus/utils/home/home_quick_action_registry.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -220,6 +223,18 @@ void main() {
         isA<AdvancedAnalyticsScreen>());
     expect(navigationProvider.visitCounts['settings'], 1);
     expect(navigationProvider.visitCounts['stats'], 1);
+  });
+
+  testWidgets('the desktop profile action opens the desktop page',
+      (tester) async {
+    late Widget opened;
+    await tester.pumpWidget(Builder(builder: (context) {
+      opened = HomeQuickActionRegistry.of('profile')
+          .desktopTarget
+          .screenBuilder!(context);
+      return const SizedBox.shrink();
+    }));
+    expect(opened, isA<desktop_owner.ProfileScreen>());
   });
 
   testWidgets('desktop achievements quick action opens the real page',

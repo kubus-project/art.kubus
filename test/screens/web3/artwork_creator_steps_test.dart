@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/config/config.dart';
@@ -8,9 +9,13 @@ import 'package:art_kubus/providers/artwork_drafts_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/tile_providers.dart';
 import 'package:art_kubus/screens/web3/artist/artwork_creator_screen.dart';
+import 'package:art_kubus/screens/web3/artist/artwork_creator.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/utils/creator_shell_navigation.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,12 +43,101 @@ final _profile = UserProfile(
   updatedAt: DateTime(2026),
 );
 
+class _RouteEvents extends NavigatorObserver {
+  final pushed = <Route<dynamic>>[];
+  final popped = <Route<dynamic>>[];
+  final removed = <Route<dynamic>>[];
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    pushed.add(route);
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    popped.add(route);
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    removed.add(route);
+  }
+}
+
+class _DesktopShellHarness extends StatefulWidget {
+  const _DesktopShellHarness({super.key});
+
+  @override
+  State<_DesktopShellHarness> createState() => _DesktopShellHarnessState();
+}
+
+class _DesktopShellHarnessState extends State<_DesktopShellHarness> {
+  Widget? _screen;
+  Object? _identity;
+  int _removals = 0;
+
+  int get removals => _removals;
+
+  String? get creatorDraftId =>
+      _screen is ArtworkCreator ? (_screen! as ArtworkCreator).draftId : null;
+
+  void _pushScreen(Widget screen) {
+    setState(() {
+      _identity = Object();
+      _screen = screen;
+    });
+  }
+
+  bool _removeScreen(Object identity) {
+    if (!mounted || !identical(identity, _identity)) return false;
+    setState(() {
+      _removals += 1;
+      _identity = null;
+      _screen = null;
+    });
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) => DesktopShellScope(
+        pushScreen: _pushScreen,
+        removeScreen: _removeScreen,
+        popScreen: () {},
+        navigateToRoute: (_) {},
+        openNotifications: () {},
+        openFunctionsPanel: (_, {content}) {},
+        setFunctionsPanelContent: (_) {},
+        closeFunctionsPanel: () {},
+        canPop: _screen != null,
+        child: _screen == null
+            ? Scaffold(
+                // Its own context, below the shell's scope.
+                body: Builder(
+                  builder: (context) => TextButton(
+                    key: const Key('desktop-open-artwork'),
+                    onPressed: () => unawaited(
+                        CreatorShellNavigation.openArtworkCreatorWorkspace(
+                            context)),
+                    child: const Text('workspace'),
+                  ),
+                ),
+              )
+            : DesktopShellPage(
+                identity: _identity,
+                canPop: true,
+                pagesAbove: 0,
+                child: _screen!,
+              ),
+      );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(
       () => BackendApiService.disableHttpFailureDiagnosticsForTesting = true);
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    AccountIdentity.resetForTesting();
     BackendApiService()
         .resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
     BackendApiService().setAuthTokenForTesting('token');
@@ -52,11 +146,22 @@ void main() {
     BackendApiService().setHttpClient(createPlatformHttpClient());
     BackendApiService().setAuthTokenForTesting(null);
     BackendApiService().resetCredentialStoreForTesting();
+    AccountIdentity.resetForTesting();
   });
 
   var creates = 0;
-  void server({bool fails = false, (int, String)? refusal}) {
+  var inviteCreates = 0;
+  final inviteBodies = <String>[];
+  void server({
+    bool fails = false,
+    (int, String)? refusal,
+    (int, String)? inviteAnswer,
+    Completer<http.Response>? heldInvite,
+    Completer<void>? inviteStarted,
+  }) {
     creates = 0;
+    inviteCreates = 0;
+    inviteBodies.clear();
     BackendApiService().setHttpClient(MockClient((request) async {
       const json = {'content-type': 'application/json'};
       if (request.url.path == '/api/upload') {
@@ -82,6 +187,17 @@ void main() {
             201,
             headers: json);
       }
+      if (request.method == 'POST' && request.url.path.endsWith('/invites')) {
+        inviteCreates += 1;
+        inviteBodies.add(request.body);
+        if (inviteStarted != null && !inviteStarted.isCompleted) {
+          inviteStarted.complete();
+        }
+        if (heldInvite != null) return heldInvite.future;
+      }
+      if (inviteAnswer != null && request.url.path.endsWith('/invites')) {
+        return http.Response(inviteAnswer.$2, inviteAnswer.$1, headers: json);
+      }
       return http.Response('{}', 404, headers: json);
     }));
   }
@@ -98,6 +214,7 @@ void main() {
     WidgetTester tester, {
     bool signedIn = true,
     Size size = const Size(390, 844),
+    List<NavigatorObserver> navigatorObservers = const <NavigatorObserver>[],
   }) async {
     final drafts = ArtworkDraftsProvider();
     final id = drafts.createDraft();
@@ -106,6 +223,7 @@ void main() {
       tester,
       size: size,
       signedInProfile: signedIn ? _profile : null,
+      navigatorObservers: navigatorObservers,
       extraProviders: [
         ChangeNotifierProvider<ArtworkDraftsProvider>.value(value: drafts),
         ProxyProvider<ThemeProvider, TileProviders>(
@@ -141,11 +259,103 @@ void main() {
       tester.widget<TextFormField>(field(index)).controller!.text;
 
   testWidgets('leaving an empty creator asks nothing', (tester) async {
-    final (drafts, id) = await open(tester);
-    await press(tester, find.byKey(const Key('creator_close')));
+    final events = _RouteEvents();
+    final (drafts, id) = await open(tester, navigatorObservers: [events]);
+    final creatorRoute = events.pushed.last;
+    // On the first step Back leaves the form, so there is no second way out.
+    expect(find.byKey(const Key('creator_close')), findsNothing);
+    await press(tester, find.byKey(const Key('page_back')));
     expect(find.text('Leave without saving?'), findsNothing);
     expect(find.text('before'), findsOneWidget);
     expect(drafts.getDraft(id), isNull);
+    expect(events.popped.where((route) => identical(route, creatorRoute)),
+        hasLength(1));
+  });
+
+  testWidgets('a missing draft removes its own route below the top page',
+      (tester) async {
+    final events = _RouteEvents();
+    final (drafts, id) = await open(tester, navigatorObservers: [events]);
+    final creatorRoute = events.pushed.last;
+    final navigator =
+        Navigator.of(tester.element(find.byType(ArtworkCreatorScreen)));
+    final aboveRoute = MaterialPageRoute<void>(
+      builder: (_) => const Scaffold(body: Text('above creator')),
+    );
+    navigator.push(aboveRoute);
+    await settle(tester);
+
+    drafts.disposeDraft(id);
+    await settle(tester);
+    expect(find.text('above creator'), findsOneWidget);
+    expect(events.removed.where((route) => identical(route, creatorRoute)),
+        hasLength(1));
+    expect(
+        events.popped.where((route) => identical(route, aboveRoute)), isEmpty);
+
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.text('before'), findsOneWidget);
+    expect(events.popped.where((route) => identical(route, aboveRoute)),
+        hasLength(1));
+  });
+
+  testWidgets('a missing desktop draft removes its shell entry, not its route',
+      (tester) async {
+    final drafts = ArtworkDraftsProvider();
+    addTearDown(drafts.dispose);
+    final shellKey = GlobalKey<_DesktopShellHarnessState>();
+    final previousOnError = FlutterError.onError;
+    final errors = await pumpProductSurface(
+      tester,
+      size: const Size(1440, 1000),
+      signedInProfile: _profile,
+      extraProviders: [
+        ChangeNotifierProvider<ArtworkDraftsProvider>.value(value: drafts),
+        ProxyProvider<ThemeProvider, TileProviders>(
+          update: (_, theme, __) => TileProviders(theme),
+        ),
+      ],
+      child: _DesktopShellHarness(key: shellKey),
+    );
+    FlutterError.onError = previousOnError;
+    final workspaceRoute =
+        ModalRoute.of(tester.element(find.text('workspace')));
+    expect(workspaceRoute, isNotNull);
+    await tester.tap(find.byKey(const Key('desktop-open-artwork')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await settle(tester);
+
+    final draftId = shellKey.currentState!.creatorDraftId;
+    expect(draftId, isNotNull);
+    final shellRoute = ModalRoute.of(
+      tester.element(find.byType(ArtworkCreatorScreen)),
+    )!;
+    expect(shellRoute, same(workspaceRoute));
+    drafts.disposeDraft(draftId!);
+    await settle(tester);
+
+    expect(shellKey.currentState!.removals, 1);
+    expect(shellRoute.isActive, isTrue);
+    expect(find.byType(ArtworkCreatorScreen), findsNothing);
+    expect(find.text('workspace'), findsOneWidget);
+    expect(
+      ModalRoute.of(tester.element(find.text('workspace'))),
+      same(workspaceRoute),
+    );
+
+    await tester.tap(find.byKey(const Key('desktop-open-artwork')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await settle(tester);
+    expect(find.byType(ArtworkCreatorScreen), findsOneWidget);
+    expect(
+      ModalRoute.of(tester.element(find.byType(ArtworkCreatorScreen))),
+      same(workspaceRoute),
+    );
+    expect(shellKey.currentState!.removals, 1);
+    expect(errors, isEmpty);
   });
 
   testWidgets('leaving with input asks; keep editing keeps, leave drops',
@@ -154,7 +364,7 @@ void main() {
     await tester.enterText(field(0), 'Field of Light');
     await tester.pump();
 
-    await press(tester, find.byKey(const Key('creator_close')));
+    await press(tester, find.byKey(const Key('page_back')));
     expect(find.text('Leave without saving?'), findsOneWidget);
     await press(tester, find.text('Keep editing'));
     expect(typed(tester, 0), 'Field of Light');
@@ -229,6 +439,199 @@ void main() {
     expect(find.byKey(const Key('creator_cover')), findsOneWidget);
     expect(creates, 0);
   });
+
+  testWidgets('an invitation by address never says that it was sent',
+      (tester) async {
+    server(inviteAnswer: (
+      404,
+      jsonEncode({'success': false, 'error': 'USER_NOT_FOUND'}),
+    ));
+    final (drafts, id) = await open(tester);
+    drafts
+      ..setCover(draftId: id, bytes: _png, fileName: 'cover.png')
+      ..addDraftCollaborationInvite(
+        draftId: id,
+        invite: const DraftCollaborationInvite(
+          invitedIdentifier: 'someone@example.com',
+          role: 'viewer',
+        ),
+      );
+    await toPublish(tester, drafts, id);
+    await press(tester, find.byKey(const Key('creator_publish')));
+
+    expect(creates, 1);
+    expect(
+      find.text(
+          'If this address has an account, it will receive the invitation.'),
+      findsOneWidget,
+    );
+    // Let WalletProvider's bounded secure-storage read finish before teardown.
+    await tester.pump(const Duration(milliseconds: 800));
+  });
+
+  testWidgets('account change closes creator and stops remaining invitations',
+      (tester) async {
+    final inviteStarted = Completer<void>();
+    final heldInvite = Completer<http.Response>();
+    server(heldInvite: heldInvite, inviteStarted: inviteStarted);
+    final (drafts, id) = await open(tester);
+    drafts
+      ..setCover(draftId: id, bytes: _png, fileName: 'cover.png')
+      ..addDraftCollaborationInvite(
+        draftId: id,
+        invite: const DraftCollaborationInvite(
+          invitedIdentifier: 'first@example.com',
+          role: 'viewer',
+        ),
+      )
+      ..addDraftCollaborationInvite(
+        draftId: id,
+        invite: const DraftCollaborationInvite(
+          invitedIdentifier: 'second@example.com',
+          role: 'viewer',
+        ),
+      );
+    await toPublish(tester, drafts, id);
+    await press(tester, find.byKey(const Key('creator_publish')));
+    for (var i = 0; i < 30 && !inviteStarted.isCompleted; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(inviteStarted.isCompleted, isTrue);
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(ArtworkCreatorScreen)))!;
+
+    AccountIdentity.setAccountKey('creator-account-b');
+    AccountIdentity.notifyListenersChanged();
+    await tester.pump();
+    heldInvite.complete(http.Response(
+      jsonEncode(
+          <String, Object?>{'success': true, 'data': <String, Object?>{}}),
+      200,
+      headers: const <String, String>{'content-type': 'application/json'},
+    ));
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(inviteCreates, 1);
+    expect(drafts.getDraft(id), isNull);
+    expect(find.byType(TextFormField), findsNothing);
+    expect(find.text(l10n.artworkCreatorInviteSentSingular), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets(
+      'the invitation loop stops when A ends the session while its first answer is held',
+      (tester) async {
+    final inviteStarted = Completer<void>();
+    final heldInvite = Completer<http.Response>();
+    server(heldInvite: heldInvite, inviteStarted: inviteStarted);
+    final (drafts, id) = await open(tester);
+    drafts
+      ..setCover(draftId: id, bytes: _png, fileName: 'cover.png')
+      ..addDraftCollaborationInvite(
+        draftId: id,
+        invite: const DraftCollaborationInvite(
+          invitedIdentifier: 'first@example.com',
+          role: 'viewer',
+        ),
+      )
+      ..addDraftCollaborationInvite(
+        draftId: id,
+        invite: const DraftCollaborationInvite(
+          invitedIdentifier: 'second@example.com',
+          role: 'viewer',
+        ),
+      );
+    await toPublish(tester, drafts, id);
+    await press(tester, find.byKey(const Key('creator_publish')));
+    for (var i = 0; i < 30 && !inviteStarted.isCompleted; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(inviteStarted.isCompleted, isTrue);
+
+    AccountIdentity.setAccountKey('');
+    AccountIdentity.notifyListenersChanged();
+    heldInvite.complete(http.Response(
+      jsonEncode(
+          <String, Object?>{'success': true, 'data': <String, Object?>{}}),
+      200,
+      headers: const <String, String>{'content-type': 'application/json'},
+    ));
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(inviteCreates, 1);
+    expect(drafts.getDraft(id), isNotNull,
+        reason: 'the same account can retry after signing in again');
+    expect(drafts.getDraft(id)!.isSubmitting, isFalse);
+    expect(
+        find.text(AppLocalizations.of(
+          tester.element(find.byType(ArtworkCreatorScreen)),
+        )!
+            .artworkCreatorInviteSentSingular),
+        findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  for (final leaveWithDone in <bool>[true, false]) {
+    testWidgets(
+        'same-account ${leaveWithDone ? 'Done' : 'Back'} finishes both invitations',
+        (tester) async {
+      final inviteStarted = Completer<void>();
+      final heldInvite = Completer<http.Response>();
+      server(heldInvite: heldInvite, inviteStarted: inviteStarted);
+      final (drafts, id) = await open(tester);
+      drafts
+        ..setCover(draftId: id, bytes: _png, fileName: 'cover.png')
+        ..addDraftCollaborationInvite(
+          draftId: id,
+          invite: const DraftCollaborationInvite(
+            invitedIdentifier: 'first@example.com',
+            role: 'viewer',
+          ),
+        )
+        ..addDraftCollaborationInvite(
+          draftId: id,
+          invite: const DraftCollaborationInvite(
+            invitedIdentifier: 'second@example.com',
+            role: 'viewer',
+          ),
+        );
+      await toPublish(tester, drafts, id);
+      await press(tester, find.byKey(const Key('creator_publish')));
+      for (var i = 0; i < 30 && !inviteStarted.isCompleted; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(inviteStarted.isCompleted, isTrue);
+
+      if (leaveWithDone) {
+        final l10n = AppLocalizations.of(
+            tester.element(find.byType(ArtworkCreatorScreen)))!;
+        await press(tester, find.text(l10n.commonDone));
+      } else {
+        await tester.binding.handlePopRoute();
+        await settle(tester);
+      }
+      expect(drafts.getDraft(id), isNull);
+
+      heldInvite.complete(http.Response(
+        jsonEncode(<String, Object?>{
+          'success': true,
+          'data': <String, Object?>{},
+        }),
+        200,
+        headers: const <String, String>{'content-type': 'application/json'},
+      ));
+      await settle(tester);
+
+      expect(inviteCreates, 2);
+      expect(inviteBodies, hasLength(2));
+      expect(inviteBodies[0], contains('first@example.com'));
+      expect(inviteBodies[1], contains('second@example.com'));
+    });
+  }
 
   testWidgets('a lost connection keeps everything and says it failed',
       (tester) async {

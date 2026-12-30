@@ -122,10 +122,6 @@ class CommunityExpandableFab extends StatelessWidget {
                                 ),
                                 decoration: BoxDecoration(
                                   color: scheme.surface,
-                                  borderRadius: isMobile
-                                      ? KubusRadius.circular(KubusRadius.sm)
-                                      : BorderRadius.circular(
-                                          KubusRadius.sm + KubusSpacing.xxs),
                                   boxShadow: [
                                     BoxShadow(
                                       color: Colors.black.withValues(

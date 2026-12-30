@@ -20,13 +20,14 @@ extension _KubusMarkerOverlayCardHeaderParts on KubusMarkerOverlayCard {
               textScaler: scaler,
             )..layout(maxWidth: textWidth);
         final kindMeasure = kind == null ? null : measure(kind);
-        final distanceMeasure =
-            distance == null || distance.isEmpty ? null : measure(distance);
+        // Beside the kind the distance brings its dot with it.
+        final distanceMeasure = distance == null || distance.isEmpty
+            ? null
+            : measure(kind == null ? distance : ' \u00b7 $distance');
         final stackDistance = kindMeasure != null &&
             distanceMeasure != null &&
-            (kindMeasure.maxIntrinsicWidth +
-                        8 +
-                        distanceMeasure.maxIntrinsicWidth >
+            (kindMeasure.maxIntrinsicWidth.ceil() +
+                        distanceMeasure.maxIntrinsicWidth.ceil() >
                     textWidth ||
                 kindMeasure.computeLineMetrics().length > 1);
         kindMeasure?.dispose();

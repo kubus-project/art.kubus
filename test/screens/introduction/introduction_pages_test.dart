@@ -15,6 +15,8 @@ import 'package:art_kubus/utils/kubus_badge_palette.dart';
 import 'package:art_kubus/widgets/achievement/badge_drawing.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -83,6 +85,34 @@ YouPage _unselectedYou() => YouPage(
 
 void main() {
   SharedPreferences.setMockInitialValues(<String, Object>{});
+
+  testWidgets('a very wide window shows the 1440 page, centred',
+      (tester) async {
+    for (final page in introductionPageFixtures('en')) {
+      Future<List<Rect>> words(double width) async {
+        await _pump(tester, page, size: Size(width, 1000), reducedMotion: true);
+        await tester.pump(const Duration(seconds: 1));
+        return [
+          for (final element in find.byType(Text).evaluate())
+            tester.getRect(find.byWidget(element.widget).first),
+          tester.getRect(find.byType(KubusSquareTitle).last),
+        ];
+      }
+
+      final drawn = await words(1440);
+      for (final width in <double>[1920, 2560]) {
+        final wide = await words(width);
+        expect(wide.length, drawn.length, reason: '${page.runtimeType} $width');
+        for (final (i, rect) in drawn.indexed) {
+          final moved = rect.translate((width - 1440) / 2, 0);
+          expect(wide[i].left, closeTo(moved.left, .6),
+              reason: '${page.runtimeType} $width $i');
+          expect(wide[i].width, closeTo(moved.width, .6),
+              reason: '${page.runtimeType} $width $i');
+        }
+      }
+    }
+  });
 
   testWidgets('every page and state fits each requested locale and layout',
       (tester) async {
@@ -203,6 +233,49 @@ void main() {
     expect(tester.getRect(button).bottom, lessThanOrEqualTo(844));
   });
 
+  testWidgets('a profile that loads late fills what nobody has touched',
+      (tester) async {
+    IntroductionProfileDraft? draft;
+    late StateSetter load;
+    var name = '';
+    var about = '';
+    IntroductionProfileDraft? sent;
+    await _pump(
+      tester,
+      StatefulBuilder(builder: (_, setState) {
+        load = setState;
+        return introductionProfile(
+          'en',
+          kind: IntroductionProfileKind.artist,
+          name: name,
+          about: about,
+          draft: draft,
+          onChanged: (value) => draft = value,
+          onSave: (value) async {
+            sent = value;
+            return null;
+          },
+        );
+      }),
+      size: const Size(390, 1200),
+    );
+    await tester.enterText(find.byType(TextFormField).at(0), 'Ana typed');
+    load(() {
+      name = 'Ana stored';
+      about = 'Stored bio';
+    });
+    await tester.pump();
+
+    final save = find.byKey(const Key('introduction-profile-save'));
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(sent!.name, 'Ana typed', reason: 'typed words stay');
+    expect(sent!.about, 'Stored bio',
+        reason: 'the stored text is not saved over with an empty field');
+  });
+
   testWidgets('profile save is reachable at 320 wide and 200 percent text',
       (tester) async {
     await _pump(
@@ -298,15 +371,27 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('progress squares follow the title ramp with clear air',
+  testWidgets('progress squares stand on the title ramp with clear air',
       (tester) async {
-    for (final (locale, title) in [
-      ('en', 'You'),
-      ('sl', 'Ti'),
-      ('en', 'Approval'),
-      ('sl', 'Odobritev'),
-      ('en', 'Allow'),
-      ('sl', 'Dovoli'),
+    for (final (locale, title, size) in [
+      for (final size in const [
+        Size(390, 844),
+        Size(360, 780),
+        Size(834, 1112)
+      ])
+        for (final (locale, title) in [
+          ('en', 'You'),
+          ('sl', 'Ti'),
+          ('en', 'Profile'),
+          ('sl', 'Profil'),
+          ('en', 'Approval'),
+          ('sl', 'Odobritev'),
+          ('en', 'Allow'),
+          ('sl', 'Dovoli'),
+          ('en', 'New account'),
+          ('sl', 'Nov račun'),
+        ])
+          (locale, title, size),
     ]) {
       final page = YouPage(
         title: title,
@@ -323,7 +408,7 @@ void main() {
         onSelectionChanged: (_) {},
         onContinue: () async => null,
       );
-      await _pump(tester, page, locale: locale);
+      await _pump(tester, page, locale: locale, size: size);
       final titleFinder = find.byType(KubusSquareTitle);
       final titleLayout =
           tester.renderObject<RenderKubusSquareTitle>(titleFinder);
@@ -335,15 +420,74 @@ void main() {
       );
       expect(
         titleInkTop - firstSquare.bottom,
-        greaterThanOrEqualTo(8),
-        reason: '$locale $title needs 8 px above its first letter.',
+        inInclusiveRange(8, 26),
+        reason: 'The steps stand on the first letter of $locale $title at '
+            '${size.width}.',
       );
+      final ramp = titleLayout.ramp;
+      if (ramp != null) {
+        final wordTop = titleTop + titleLayout.wordTop;
+        final controls = tester.getRect(
+          find.ancestor(
+            of: find.byWidgetPredicate(
+              (widget) =>
+                  widget is HomeSquare && widget.icon == KubusGlyph.globe,
+            ),
+            matching: find.byType(Row),
+          ),
+        );
+        if (21 + ramp.end > controls.left) {
+          expect(wordTop + ramp.topAt(ramp.end),
+              greaterThanOrEqualTo(controls.bottom),
+              reason: '$locale $title stays under the corner controls.');
+        } else {
+          expect(wordTop + ramp.topAt(ramp.end), greaterThanOrEqualTo(21));
+        }
+      }
       final secondSquare = tester.getRect(
         find.byKey(const Key('introduction_progress_square_1')),
       );
       expect(
         secondSquare.top,
         closeTo(firstSquare.top - 0.5774 * 26, 0.5),
+      );
+    }
+  });
+
+  testWidgets('under a status bar the word keeps clear of steps and controls',
+      (tester) async {
+    tester.view.padding = const FakeViewPadding(top: 59, bottom: 34);
+    for (final (locale, title) in [('en', 'New account'), ('en', 'You')]) {
+      final page = YouPage(
+        title: title,
+        groupLabel: 'Choose how you take part',
+        choices: introductionChoices(locale),
+        selectedId: 'make',
+        settingsNote: 'You can change this in Settings.',
+        requiredReason: 'Choose one option to continue.',
+        continueLabel: 'Continue',
+        saveFailureFallback: 'This did not save.',
+        stepIndex: 2,
+        stepCount: 4,
+        stepAnnouncement: 'Step 2 of 4',
+        onSelectionChanged: (_) {},
+        onContinue: () async => null,
+      );
+      await _pump(tester, page, locale: locale, size: const Size(834, 1112));
+      final finder = find.byType(KubusSquareTitle);
+      final word = tester.renderObject<RenderKubusSquareTitle>(finder);
+      final top = tester.getTopLeft(finder).dy + word.wordTop;
+      final ramp = word.ramp!;
+      expect(top + ramp.topAt(ramp.end), greaterThanOrEqualTo(59 + 21 - .1));
+      expect(
+        top +
+            ramp.topAt(0) -
+            tester
+                .getRect(
+                    find.byKey(const Key('introduction_progress_square_0')))
+                .bottom,
+        inInclusiveRange(8, 26),
+        reason: title,
       );
     }
   });

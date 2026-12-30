@@ -390,7 +390,9 @@ class HomeSearchView extends StatelessWidget {
                           const KubusSearchLoading()
                         else ...[
                           if (failed)
-                            KubusSearchFailure(retry: () => query(text.text))
+                            KubusSearchFailure(
+                                partly: results.isNotEmpty,
+                                retry: () => query(text.text))
                           else if (results.isEmpty) ...[
                             KubusSearchSentence(l.searchNothingFor(typed)),
                             const SizedBox(height: KubusSpace.s8),

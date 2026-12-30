@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/models/user_profile.dart';
@@ -44,6 +46,16 @@ import 'package:provider/single_child_widget.dart';
 
 import 'account_session_fixture.dart';
 
+/// A read made as the reader first loads the stored session, which the test
+/// clock alone does not finish.
+Future<void> letSessionReadsAnswer(WidgetTester tester) async {
+  for (var i = 0; i < 5; i++) {
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 /// Renders any real PRODUCT surface inside the app's provider set for the
 /// visual-QA matrices.
 ///
@@ -67,7 +79,9 @@ Future<List<String>> pumpProductSurface(
   Map<String, WidgetBuilder> routes = const {},
   GlobalKey<NavigatorState>? navigatorKey,
   TransitionBuilder? builder,
+  bool useLiveMediaQuery = false,
   Duration settle = const Duration(seconds: 2),
+  bool deferInitialPumps = false,
 }) async {
   final errors = <String>[];
   final previousOnError = FlutterError.onError;
@@ -86,6 +100,11 @@ Future<List<String>> pumpProductSurface(
   addTearDown(tester.view.reset);
 
   final themeProvider = ThemeProvider();
+  final surfaceLocale = LocaleProvider();
+  addTearDown(surfaceLocale.dispose);
+  // The language changes at once. Remembering it may never answer in a file
+  // without a stand-in for the stored preferences.
+  unawaited(surfaceLocale.setLanguageCode(locale.languageCode));
   final surfaceProfile = profileProvider ?? ProfileProvider();
   if (signedInProfile != null) {
     AccountSessionFixture.start(
@@ -106,7 +125,7 @@ Future<List<String>> pumpProductSurface(
         ),
         ChangeNotifierProvider<AppModeProvider>(
             create: (_) => AppModeProvider()),
-        ChangeNotifierProvider<LocaleProvider>(create: (_) => LocaleProvider()),
+        ChangeNotifierProvider<LocaleProvider>.value(value: surfaceLocale),
         ChangeNotifierProvider<MainTabProvider>(
             create: (_) => MainTabProvider()),
         ChangeNotifierProvider<NavigationProvider>(
@@ -170,34 +189,40 @@ Future<List<String>> pumpProductSurface(
             create: (_) => DesktopDashboardStateProvider()),
         ...extraProviders,
       ],
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        navigatorObservers: navigatorObservers,
-        routes: routes,
-        navigatorKey: navigatorKey,
-        builder: builder,
-        locale: locale,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        theme: themeProvider.lightTheme,
-        darkTheme: themeProvider.darkTheme,
-        themeMode:
-            brightness == Brightness.dark ? ThemeMode.dark : ThemeMode.light,
-        home: MediaQuery(
-          data: MediaQueryData(
-            size: size,
-            textScaler: TextScaler.linear(textScale),
-            disableAnimations: tester
-                .platformDispatcher.accessibilityFeatures.disableAnimations,
-          ),
-          child: child,
+      child: Consumer<LocaleProvider>(
+        builder: (context, localeProvider, _) => MaterialApp(
+          debugShowCheckedModeBanner: false,
+          navigatorObservers: navigatorObservers,
+          routes: routes,
+          navigatorKey: navigatorKey,
+          builder: builder,
+          locale: localeProvider.locale,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: themeProvider.lightTheme,
+          darkTheme: themeProvider.darkTheme,
+          themeMode:
+              brightness == Brightness.dark ? ThemeMode.dark : ThemeMode.light,
+          home: useLiveMediaQuery
+              ? child
+              : MediaQuery(
+                  data: MediaQueryData(
+                    size: size,
+                    textScaler: TextScaler.linear(textScale),
+                    disableAnimations: tester.platformDispatcher
+                        .accessibilityFeatures.disableAnimations,
+                  ),
+                  child: child,
+                ),
         ),
       ),
     ),
   );
 
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 400));
-  await tester.pump(settle);
+  if (!deferInitialPumps) {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(settle);
+  }
   return errors;
 }

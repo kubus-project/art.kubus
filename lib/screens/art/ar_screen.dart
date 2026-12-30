@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:art_kubus/models/event.dart';
+import '../../models/art_marker.dart';
+import '../../utils/kubus_date_format.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -1063,26 +1065,7 @@ class _ARScreenState extends State<ARScreen>
       if (!mounted) return;
 
       // Set up callbacks for AR events
-      _arIntegrationService.onMarkerActivated = (marker) {
-        if (!mounted) return;
-        final l10n = AppLocalizations.of(context)!;
-        ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(
-            content: KubusFamilyBrandText(
-              l10n.arMarkerNearbyToast(marker.name),
-            ),
-            action: SnackBarAction(
-              label: l10n.commonView,
-              onPressed: () {
-                final targetArtworkId = marker.artworkId;
-                if (targetArtworkId != null) {
-                  _launchARForMarker(targetArtworkId);
-                }
-              },
-            ),
-          ),
-        );
-      };
+      _arIntegrationService.onMarkerActivated = _showNearbyMarkerNotice;
 
       _arIntegrationService.onArtworkDiscovered = (artwork) {
         if (kDebugMode) {
@@ -1136,13 +1119,7 @@ class _ARScreenState extends State<ARScreen>
     await _cameraPermission.openSettings();
   }
 
-  void _launchARForMarker(String? artworkId) {
-    if (artworkId == null) return;
-    // Find artwork and launch AR
-    final artworks = _availableArtworks;
-    final artwork = artworks.where((a) => a['id'] == artworkId).firstOrNull;
-    if (artwork == null) return;
-
+  void _launchARForMarker(Map<String, dynamic> artwork) {
     setState(() => _selectedArtwork = artwork);
     _changeMode('view');
 
@@ -1150,6 +1127,38 @@ class _ARScreenState extends State<ARScreen>
       debugPrint('ARScreen: Launching AR for artwork: ${artwork['title']}');
     }
   }
+
+  void _showNearbyMarkerNotice(ArtMarker marker) {
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context)!;
+    final target = _availableArtworks
+        .where((artwork) => artwork['id'] == marker.artworkId)
+        .firstOrNull;
+    ScaffoldMessenger.of(context).showKubusSnackBar(
+      SnackBar(
+        content: KubusFamilyBrandText(
+          l10n.arMarkerNearbyToast(marker.name),
+        ),
+        action: target == null
+            ? null
+            : SnackBarAction(
+                label: l10n.commonView,
+                onPressed: () => _launchARForMarker(target),
+              ),
+      ),
+    );
+  }
+
+  @visibleForTesting
+  void showNearbyMarkerForTesting(ArtMarker marker) =>
+      _showNearbyMarkerNotice(marker);
+
+  @visibleForTesting
+  String? get selectedArtworkIdForTesting =>
+      _selectedArtwork?['id']?.toString();
+
+  @visibleForTesting
+  String get requestedModeForTesting => _cameraOrchestrator.requestedMode;
 
   Future<void> _openScannedDeepLink(ShareDeepLinkTarget target) async {
     if (!mounted) return;
@@ -1527,14 +1536,14 @@ class _ARScreenState extends State<ARScreen>
     if (raw.trim().isEmpty) {
       throw StateError('This artwork has no tracked 3D asset.');
     }
+    if (!mounted) throw StateError('AR placement owner has left.');
     final service = context.read<KubusNodeProvider>().service;
-    final candidates = await service.resolveContentCandidates(raw);
-    if (candidates.isEmpty) {
-      throw StateError('No content route is available for this artwork.');
-    }
-    final proxy = await SpatialContentProxy.start(candidates);
-    _arAssetProxies.add(proxy);
-    return proxy.uri.toString();
+    return resolveArPlacementAsset(
+      resolveCandidates: () => service.resolveContentCandidates(raw),
+      startProxy: SpatialContentProxy.start,
+      isAlive: () => mounted,
+      retainProxy: (proxy) => _arAssetProxies.add(proxy),
+    );
   }
 
   Widget _buildSpatialArchive() {
@@ -1569,8 +1578,10 @@ class _ARScreenState extends State<ARScreen>
             histories.first;
     final manifest = SpatialContent.fromJson(
       Map<String, dynamic>.from(selected.output!['manifest'] as Map),
+      unpublished: true,
     );
     return SpatialViewer(
+      key: ValueKey<String>('spatial-job-${selected.id}'),
       content: manifest,
       nodeService: node.service,
     );
@@ -1653,10 +1664,12 @@ class _ARScreenState extends State<ARScreen>
 
       // No preview survived (the session was recreated, for instance): build
       // the node from the confirmed transform, rotation included.
+      final modelPath = await _resolveArAsset(
+        (_selectedArtwork!['modelURL'] ?? '').toString(),
+      );
+      if (!mounted) return;
       await _spatialTracking.addAnchoredModel(
-        modelPath: await _resolveArAsset(
-          (_selectedArtwork!['modelURL'] ?? '').toString(),
-        ),
+        modelPath: modelPath,
         anchor: transform.anchor,
         localYawRadians: transform.localYawRadians,
         localScale: transform.localScale,
@@ -1719,16 +1732,19 @@ class _ARScreenState extends State<ARScreen>
           label: l10n.arPlacementRotate,
           icon: Icons.rotate_right,
           onPressed: canAdjust ? () => _placement.rotateBy(math.pi / 8) : null,
+          hideWhenUnavailable: true,
         ),
         ArSecondaryAction(
           label: l10n.arPlacementScaleUp,
           icon: Icons.zoom_in,
           onPressed: canAdjust ? () => _placement.scaleBy(1.1) : null,
+          hideWhenUnavailable: true,
         ),
         ArSecondaryAction(
           label: l10n.arPlacementScaleDown,
           icon: Icons.zoom_out,
           onPressed: canAdjust ? () => _placement.scaleBy(1 / 1.1) : null,
+          hideWhenUnavailable: true,
         ),
       ];
     }
@@ -1786,7 +1802,7 @@ class _ARScreenState extends State<ARScreen>
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(l10n.commonNotNow),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: Text(picturesKept
                 ? l10n.spatialCaptureSaveAsNew
@@ -2896,7 +2912,7 @@ class _ARScreenState extends State<ARScreen>
     final record = await node.service.getSpatial(spatialId);
     final manifest = record['manifest'];
     if (!mounted || manifest is! Map<String, dynamic>) return;
-    final content = SpatialContent.fromJson(manifest);
+    final content = SpatialContent.fromJson(manifest, unpublished: true);
     final l10n = AppLocalizations.of(context)!;
     final action = await showKubusDialog<_SpatialResultAction>(
       context: context,
@@ -3353,13 +3369,7 @@ class _ARScreenState extends State<ARScreen>
 
   String _formatTimestamp(AppLocalizations l10n, Object? timestamp) {
     final dateTime = _parseArtworkTimestamp(timestamp);
-    final now = DateTime.now();
-    final diff = now.difference(dateTime);
-
-    if (diff.inMinutes < 1) return l10n.commonJustNow;
-    if (diff.inMinutes < 60) return l10n.commonMinutesAgo(diff.inMinutes);
-    if (diff.inHours < 24) return l10n.commonHoursAgo(diff.inHours);
-    return l10n.commonDaysAgo(diff.inDays);
+    return KubusDateFormat.relative(l10n, dateTime);
   }
 
   // Social interaction handlers

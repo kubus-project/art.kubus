@@ -18,7 +18,9 @@ import '../../widgets/kubus_button.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/navigation/kubus_family_header.dart';
 import '../../widgets/navigation/kubus_page.dart';
+import '../../widgets/navigation/kubus_page_corners.dart';
 import '../../widgets/navigation/kubus_place.dart';
+import '../../widgets/profile/family_page_measure.dart';
 import 'introduction_model_drawing.dart';
 
 typedef IntroductionAsyncCallback = Future<String?> Function();
@@ -44,6 +46,8 @@ class IntroductionFrame extends StatelessWidget {
     this.desktopContentMaxWidth = double.infinity,
     this.desktopContentX,
     this.titleAside,
+    this.phoneHeadTop,
+    this.centredFrom,
   });
 
   final String title;
@@ -67,173 +71,223 @@ class IntroductionFrame extends StatelessWidget {
   /// profile portrait and its action.
   final Widget? titleAside;
 
+  /// Where the word's box starts on a phone, for a page without progress
+  /// squares that needs the room below.
+  final double Function(Size window)? phoneHeadTop;
+
+  /// The window height the desktop page was drawn for. In a higher window the
+  /// word and the content move down by half of the rest.
+  final double? centredFrom;
+
   @override
   Widget build(BuildContext context) => Material(
         type: MaterialType.transparency,
-        child: LayoutBuilder(
+        child: FamilyPageMeasure(child: LayoutBuilder(
           builder: (context, constraints) {
             final desktop = constraints.maxWidth >= desktopFrom;
-            final grid = KubusGrid.forWidth(constraints.maxWidth);
-            final contentInset = desktopContentX == null
-                ? 0.0
-                : math.max(0.0, desktopContentX! - grid.readingX).toDouble();
-            final page = KubusPage(
-              title: desktop ? '' : title,
-              place: KubusPlace.map,
-              island: false,
-              familyHandle: false,
-              showBack: false,
-              headTop: desktop ? null : 158,
-              splitFrom: desktop ? desktopFrom : null,
-              beside: desktop ? null : titleAside,
-              contentGap: desktop ? KubusSpace.s21 : KubusSpace.s34,
-              slivers: <Widget>[
-                SliverToBoxAdapter(
-                  child: Align(
-                    alignment: AlignmentDirectional.topStart,
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        left: desktop ? contentInset : 0,
-                        top: desktop ? desktopContentTop : 0,
-                      ),
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: desktop
-                              ? desktopContentMaxWidth
-                              : wideContent
-                                  ? double.infinity
-                                  : 400,
-                        ),
-                        child: desktop ? (desktopChild ?? child) : child,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            );
-            if (!desktop) {
-              return Stack(
-                clipBehavior: Clip.none,
-                children: <Widget>[
-                  Positioned.fill(child: page),
-                  PositionedDirectional(
-                    end: grid.gutter,
-                    top: MediaQuery.paddingOf(context).top + 22,
-                    child: const _IntroductionHeadActions(),
-                  ),
-                  if (onBack != null ||
-                      stepIndex != null &&
-                          stepCount != null &&
-                          stepCount! > 2 &&
-                          stepAnnouncement != null)
-                    Positioned(
-                      left: grid.gutter,
-                      top: MediaQuery.paddingOf(context).top +
-                          KubusFamilySquare.top,
-                      child: _mobileHead(context),
-                    ),
-                ],
-              );
-            }
-
-            final titleRamp = KubusSquareTitle.rampOf(
-              context,
-              title,
-              slant: KubusSlant.rising,
-              room: 420,
-            );
-
-            return Stack(
-              clipBehavior: Clip.none,
-              children: <Widget>[
-                Positioned.fill(child: page),
-                // KubusPage owns the reading column. Clear its empty title
-                // column before placing the approved word at x=40.
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  width: 499,
-                  bottom: 0,
-                  child: IgnorePointer(
-                    child:
-                        ColoredBox(color: KubusFamilyColors.of(context).ground),
-                  ),
-                ),
-                Positioned(
-                  left: 40,
-                  top: desktopTitleTop - (titleRamp?.drop ?? 0),
-                  child: SizedBox(
-                    width: 420,
-                    child: KubusSquareTitle(
-                      title: title,
-                      slant: KubusSlant.rising,
-                      contentGap: 0,
-                    ),
-                  ),
-                ),
-                if (onBack != null) ...<Widget>[
-                  Positioned(
-                    left: 28,
-                    top: 22,
-                    child: HomeSquare(
-                      KubusGlyph.back,
-                      AppLocalizations.of(context)!.commonBack,
-                      onBack!,
-                    ),
-                  ),
-                  if (stepIndex != null && stepCount != null)
-                    Positioned(
-                      left: 88,
-                      top: 35,
-                      child: Text(
-                        _stepCountLabel(context),
-                        style: KubusFamilyType.of(context).small,
-                      ),
-                    ),
-                ],
-                if (stepIndex != null &&
-                    stepCount != null &&
-                    stepCount! > 2 &&
-                    stepAnnouncement != null)
-                  Positioned(
-                    left: 40,
-                    top: 0,
-                    child: _IntroductionProgress(
-                      index: stepIndex!,
-                      count: stepCount!,
-                      announcement: stepAnnouncement!,
-                      titleTop: desktopTitleTop,
-                      square: 13,
-                      titleSquare: titleRamp?.square ?? 13,
-                      pageTop: 0,
-                    ),
-                  ),
-                Positioned(
-                  right: 64,
-                  top: 22,
-                  child: _IntroductionHeadActions(desktop: true),
-                ),
-              ],
+            final clock = desktop ? MediaQuery.paddingOf(context).top : 0.0;
+            // The wide pages are drawn from the window's top edge. Where a
+            // tablet has its clock there, they start and scroll away below it.
+            return SafeArea(
+              left: false,
+              top: desktop,
+              right: false,
+              bottom: false,
+              child: Builder(
+                builder: (context) => _page(context, constraints, clock),
+              ),
             );
           },
-        ),
+        )),
       );
 
-  Widget _mobileHead(BuildContext context) {
-    final grid = KubusGrid.of(context);
-    final ramp = KubusSquareTitle.rampOf(
+  Widget _page(BuildContext context, BoxConstraints constraints, double clock) {
+    final desktop = constraints.maxWidth >= desktopFrom;
+    final grid = KubusGrid.forWidth(constraints.maxWidth);
+    final contentX = math.max(grid.readingX, desktopContentX ?? 0);
+    final contentInset = contentX - grid.readingX;
+    // The word keeps to the columns before the content.
+    final titleRoom = math.min(420.0, contentX - 2 * 40);
+    final window = MediaQuery.sizeOf(context);
+    final lower = desktop && centredFrom != null
+        ? math.max(0.0, (window.height - clock - centredFrom!) / 2)
+        : 0.0;
+    final page = KubusPage(
+      title: title,
+      showTitle: !desktop,
+      place: KubusPlace.map,
+      island: false,
+      familyHandle: false,
+      showBack: false,
+      headTop: desktop ? null : _headTop(context, grid, window),
+      splitFrom: desktop ? desktopFrom : null,
+      beside: desktop ? null : titleAside,
+      contentGap: desktop ? KubusSpace.s21 : KubusSpace.s34,
+      slivers: <Widget>[
+        SliverToBoxAdapter(
+          child: Align(
+            alignment: AlignmentDirectional.topStart,
+            child: Padding(
+              padding: EdgeInsets.only(
+                left: desktop ? contentInset : 0,
+                top: desktop ? desktopContentTop + lower : 0,
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: desktop
+                      ? desktopContentMaxWidth
+                      : wideContent
+                          ? double.infinity
+                          : 400,
+                ),
+                child: desktop ? (desktopChild ?? child) : child,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+    if (!desktop) {
+      return KubusPageCorners(
+        page: page,
+        corners: <Widget>[
+          PositionedDirectional(
+            end: grid.gutter,
+            top: MediaQuery.paddingOf(context).top + 22,
+            child: const _IntroductionHeadActions(),
+          ),
+          if (onBack != null ||
+              stepIndex != null &&
+                  stepCount != null &&
+                  stepCount! > 2 &&
+                  stepAnnouncement != null)
+            Positioned(
+              left: grid.gutter,
+              top: MediaQuery.paddingOf(context).top + KubusFamilySquare.top,
+              child: _mobileHead(
+                context,
+                grid,
+                _headTop(context, grid, window),
+              ),
+            ),
+        ],
+      );
+    }
+
+    final titleRamp = KubusSquareTitle.rampOf(
       context,
       title,
       slant: KubusSlant.rising,
-      room: grid.width - 2 * grid.gutter,
+      room: titleRoom,
     );
+
+    return KubusPageCorners(
+      page: page,
+      still: <Widget>[
+        Positioned(
+          left: 40,
+          top: desktopTitleTop + lower - (titleRamp?.drop ?? 0),
+          child: SizedBox(
+            width: titleRoom,
+            child: KubusSquareTitle(
+              title: title,
+              slant: KubusSlant.rising,
+              contentGap: 0,
+            ),
+          ),
+        ),
+        if (onBack != null) ...<Widget>[
+          Positioned(
+            left: 28,
+            top: 22,
+            child: HomeSquare(
+              KubusGlyph.back,
+              AppLocalizations.of(context)!.commonBack,
+              onBack!,
+            ),
+          ),
+          if (stepIndex != null && stepCount != null)
+            Positioned(
+              left: 88,
+              top: 35,
+              child: Text(
+                _stepCountLabel(context),
+                style: KubusFamilyType.of(context).small,
+              ),
+            ),
+        ],
+        if (stepIndex != null &&
+            stepCount != null &&
+            stepCount! > 2 &&
+            stepAnnouncement != null)
+          Positioned(
+            left: 40,
+            top: 0,
+            child: _IntroductionProgress(
+              index: stepIndex!,
+              count: stepCount!,
+              announcement: stepAnnouncement!,
+              titleTop: desktopTitleTop,
+              square: 13,
+              titleSquare: titleRamp?.square ?? 13,
+              pageTop: 0,
+            ),
+          ),
+      ],
+      corners: const <Widget>[
+        Positioned(
+          right: 64,
+          top: 22,
+          child: _IntroductionHeadActions(desktop: true),
+        ),
+      ],
+    );
+  }
+
+  /// Where the word's left end stands under the head's row, as drawn.
+  static const double _wordLeft = 158;
+
+  KubusTitleRamp? _phoneRamp(BuildContext context, KubusGrid grid) =>
+      KubusSquareTitle.rampOf(
+        context,
+        title,
+        slant: KubusSlant.rising,
+        room: grid.width - 2 * grid.gutter,
+      );
+
+  /// The word is drawn from its low left end and climbs from there, so its box
+  /// starts higher by the climb. A long word stops under the two controls in
+  /// the corner, or at the page's own top where it ends before them.
+  double _headTop(BuildContext context, KubusGrid grid, Size window) {
+    if (window.width < KubusGrid.tabletFrom && phoneHeadTop != null) {
+      // What the system's own bars leave of the window.
+      final bars = MediaQuery.paddingOf(context);
+      return phoneHeadTop!(
+          Size(window.width, window.height - bars.top - bars.bottom));
+    }
+    final ramp = _phoneRamp(context, grid);
+    if (ramp == null) return _wordLeft;
+    final controls = grid.width - 2 * grid.gutter - 2 * 48;
+    final limit = ramp.end + KubusTitleRamp.clearance > controls
+        ? 22.0 + 48
+        : KubusFamilySquare.top;
+    return math.max(
+      _wordLeft - ramp.drop,
+      limit - ramp.overshoot - ramp.topAt(ramp.end),
+    );
+  }
+
+  Widget _mobileHead(BuildContext context, KubusGrid grid, double headTop) {
+    final ramp = _phoneRamp(context, grid);
     const cornerWidth = 120.0;
     final rampX = cornerWidth - KubusSpace.s13 - 12;
-    final headHeight = 158 -
-        KubusFamilySquare.top -
-        1 +
-        (ramp?.topAt(rampX) ?? 0) -
-        (ramp?.drop ?? 0);
+    final headHeight = math.max(
+        22.0 + 48,
+        headTop +
+            (ramp?.overshoot ?? 0) +
+            (ramp?.topAt(rampX) ?? 0) -
+            KubusFamilySquare.top -
+            1);
     return SizedBox(
       width: cornerWidth,
       height: headHeight,
@@ -273,7 +327,9 @@ class IntroductionFrame extends StatelessWidget {
                 announcement: stepAnnouncement!,
                 // A title too long to slant is a plain line that starts at
                 // once: its squares stand one step higher.
-                titleTop: ramp == null ? 158 - KubusSpace.s8 : 158,
+                titleTop: ramp == null
+                    ? headTop - KubusSpace.s8
+                    : headTop + ramp.overshoot + ramp.drop,
                 square: 13,
                 titleSquare: ramp?.square ?? 10,
                 pageTop: KubusFamilySquare.top,

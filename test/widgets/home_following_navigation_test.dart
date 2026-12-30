@@ -1,9 +1,12 @@
 import 'dart:convert';
 
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
+import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/community_subject_provider.dart';
 import 'package:art_kubus/providers/home_following_provider.dart';
-import 'package:art_kubus/providers/main_tab_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.dart'
@@ -16,7 +19,6 @@ import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
-import 'package:art_kubus/widgets/home/home_flow.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
@@ -30,6 +32,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../helpers/secure_storage_absent.dart';
 import '../support/account_session_fixture.dart';
 import '../support/product_surface_harness.dart';
+import '../support/island_harness.dart' show islandReads;
 
 const _account = '00000000-0000-4000-8000-000000000001';
 const _postId = 'post-navigation';
@@ -92,6 +95,19 @@ http.Response _json(Object body) => http.Response(
       200,
       headers: const {'content-type': 'application/json'},
     );
+
+void _desktopWindow(WidgetTester tester) {
+  tester.view
+    ..physicalSize = const Size(1440, 1000)
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+void _phoneWindow(WidgetTester tester) {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
 
 Future<void> _waitForFollowingPost(
   WidgetTester tester,
@@ -242,8 +258,7 @@ void main() {
           ChangeNotifierProvider<HomeFollowingProvider>.value(value: provider),
           ChangeNotifierProvider(create: (_) => ThemeProvider()),
           ChangeNotifierProvider(create: (_) => CommunitySubjectProvider()),
-          if (!desktop)
-            ChangeNotifierProvider(create: (_) => MainTabProvider()),
+          if (!desktop) ...islandReads(person: true),
         ],
         child: Consumer<HomeFollowingProvider>(
           builder: (_, __, child) => child!,
@@ -349,12 +364,12 @@ void main() {
       expect(_pushedScreen, isA<DesktopSubScreen>());
       final subScreen = _pushedScreen! as DesktopSubScreen;
       if (event) {
-        expect(_shellRoute, '/home');
         expect((subScreen.child as EventDetailScreen).eventId, _eventId);
       } else {
-        // Packet N-back-origin owns route restoration for all Home rows.
         expect((subScreen.child as PostDetailScreen).postId, _postId);
       }
+      expect(_shellRoute, isNull,
+          reason: 'the page stands on Home, so Back returns to it');
     });
   }
 
@@ -426,6 +441,7 @@ void main() {
 
   testWidgets('desktop Following list card actions stay in the shell',
       (tester) async {
+    _desktopWindow(tester);
     await startProvider(tester);
     _pushedScreen = null;
     await tester.pumpWidget(providers(
@@ -453,11 +469,21 @@ void main() {
       expect(child, isA<PostDetailScreen>(), reason: action.name);
       expect((child as PostDetailScreen).initialAction, action);
     }
+    // The list mixes many people: a head opens its author, the words the post.
+    _pushedScreen = null;
+    await tester.tap(find.text('Post author'));
+    expect((_pushedScreen! as desktop.UserProfileScreen).userId, _account);
+    _pushedScreen = null;
+    await tester.tap(find.text('Post navigation fixture'));
+    expect((_pushedScreen! as DesktopSubScreen).child, isA<PostDetailScreen>());
     expect(_shellRoute, isNull,
         reason: 'post actions add shell subscreens without changing routes');
+    // The author's page is read ahead a moment after the row shows.
+    await tester.pump(const Duration(milliseconds: 100));
   });
 
   testWidgets('phone All opens the hosted Following list page', (tester) async {
+    _phoneWindow(tester);
     await startProvider(tester);
     final observer = _Observer();
     await tester.pumpWidget(
@@ -466,6 +492,7 @@ void main() {
           ChangeNotifierProvider<HomeFollowingProvider>.value(value: provider),
           ChangeNotifierProvider(create: (_) => ThemeProvider()),
           ChangeNotifierProvider(create: (_) => CommunitySubjectProvider()),
+          ...islandReads(person: true),
         ],
         child: MaterialApp(
           navigatorObservers: [observer],
@@ -483,12 +510,30 @@ void main() {
     final context = tester.element(find.byType(HomeFollowingSection));
     expect(observer.latest!.builder(context), isA<HomeFollowingListScreen>());
     await tester.pumpAndSettle();
-    expect(find.byType(AppBar), findsOneWidget);
-    expect(find.text('Following'), findsOneWidget);
+    // The page every list has: the slanted word, one Back and the island.
+    expect(find.byType(AppBar), findsNothing);
+    final word = tester.widget<KubusSquareTitle>(find.byType(KubusSquareTitle));
+    expect(word.title, 'Following');
+    expect(find.byTooltip('Back'), findsOneWidget);
+    expect(find.byType(KubusPhoneIsland), findsOneWidget);
+    final margin = tester.getRect(find.text('Posts')).left;
+    expect(margin, KubusSpace.s21);
+    // A post's name and its first icon stand on that margin too.
+    final card = find.byType(CommunityPostCard);
+    for (final part in [
+      find.descendant(of: card, matching: find.byType(KubusIdentityAvatar)),
+      find.descendant(
+          of: card,
+          matching: find.byWidgetPredicate(
+              (w) => w is KubusIcon && w.glyph == KubusGlyph.like)),
+    ]) {
+      expect(tester.getRect(part.first).left, closeTo(margin, 1));
+    }
   });
 
   testWidgets('desktop All opens a shell hosted Following list',
       (tester) async {
+    _desktopWindow(tester);
     await startProvider(tester);
     _pushedScreen = null;
     _shellRoute = null;
@@ -510,7 +555,7 @@ void main() {
       desktop: true,
     ));
     expect(find.byType(AppBar), findsNothing);
-    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    expect(find.byType(CustomScrollView), findsOneWidget);
     expect(find.byType(DesktopPagePresentation), findsOneWidget);
     expect(find.byType(KubusBackSquare), findsOneWidget);
   });
@@ -573,6 +618,7 @@ void main() {
 
     testWidgets('$form address-open Following shows Home guest action',
         (tester) async {
+      desktop ? _desktopWindow(tester) : _phoneWindow(tester);
       await startProvider(tester);
       AccountSessionFixture.end();
       AccountIdentity.notifyListenersChanged();
@@ -599,14 +645,15 @@ void main() {
       )))!;
       expect(find.text(l10n.homeFollowGuest), findsOneWidget);
       expect(find.text(l10n.homeExploreCommunity), findsOneWidget);
-      final chapter = tester.widget<HomeChapter>(find.byType(HomeChapter));
-      expect(chapter.title, l10n.homeBoardFollow);
+      final word =
+          tester.widget<KubusSquareTitle>(find.byType(KubusSquareTitle));
+      expect(word.title, l10n.homeBoardFollow);
       expect(find.text(l10n.userProfileFollowingStatLabel, findRichText: true),
           findsNothing);
       if (desktop) {
         expect(find.byType(KubusBackSquare), findsOneWidget);
       } else {
-        expect(tester.widget<AppBar>(find.byType(AppBar)).title, isNull);
+        expect(find.byType(KubusPhoneIsland), findsOneWidget);
       }
       await tester.ensureVisible(find.text(l10n.homeExploreCommunity));
       await tester.tap(find.text(l10n.homeExploreCommunity));
@@ -870,6 +917,7 @@ void main() {
 
   testWidgets('phone closes the Following period menu with its list',
       (tester) async {
+    _phoneWindow(tester);
     await startProvider(tester);
     final observer = _Observer();
     final home = Column(
@@ -882,6 +930,9 @@ void main() {
         .pumpWidget(providers(home, desktop: false, observer: observer));
     await tester.ensureVisible(find.text('All'));
     await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+        find.byKey(const ValueKey<String>('following-event-period')));
     await tester.pumpAndSettle();
     await tester
         .tap(find.byKey(const ValueKey<String>('following-event-period')));

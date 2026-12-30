@@ -551,7 +551,7 @@ void main() {
       final expected = switch (text) {
         'securityHubTwoStepNeedsEmail' => l.securityHubTwoStepNeedsEmail,
         'securityHubTwoStepNeedsPassword' => l.securityHubTwoStepNeedsPassword,
-        _ => l.securityHubTwoStepPasswordTooNew('Jan 4, 2027'),
+        _ => l.securityHubTwoStepPasswordTooNew('4 Jan 2027'),
       };
       expect(find.text(expected), findsOneWidget);
     });

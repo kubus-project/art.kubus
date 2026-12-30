@@ -5,6 +5,7 @@ import 'package:art_kubus/models/profile_package.dart';
 import 'package:art_kubus/models/user.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/services/public_entity_load_outcome.dart';
+import 'package:art_kubus/providers/analytics_filters_provider.dart';
 import 'package:art_kubus/providers/account_verification_provider.dart';
 import 'package:art_kubus/providers/app_refresh_provider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
@@ -23,6 +24,7 @@ import 'package:art_kubus/providers/dao_provider.dart';
 import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/providers/exhibitions_provider.dart';
 import 'package:art_kubus/providers/platform_provider.dart';
+import 'package:art_kubus/providers/presence_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
@@ -122,6 +124,9 @@ Future<void> pumpProfileSurface(
   Locale locale = const Locale('en'),
   Brightness brightness = Brightness.dark,
   double textScale = 1.0,
+
+  /// The device's clock and gesture bar over the page.
+  EdgeInsets systemBars = EdgeInsets.zero,
   bool publicEntityView = false,
 
   /// Provide what the phone's bottom menu reads, as the running app does.
@@ -153,7 +158,9 @@ Future<void> pumpProfileSurface(
   List<Map<String, dynamic>> artistCollections = const <Map<String, dynamic>>[],
   List<Map<String, dynamic>> artistEvents = const <Map<String, dynamic>>[],
   List<NavigatorObserver> navigatorObservers = const <NavigatorObserver>[],
+  RouteFactory? onGenerateRoute,
   void Function(Widget screen)? onShellPush,
+  void Function(KubusPlace place)? onOpenPlace,
   Widget? shellRoot,
 
   /// Injected DAO state (for example an approved role review); a fresh
@@ -161,6 +168,7 @@ Future<void> pumpProfileSurface(
   AccountVerificationProvider? accountVerification,
   ProfileProvider? injectedProfileProvider,
   EventsProvider? eventsProvider,
+  PresenceProvider? presenceProvider,
 
   /// Badges with set numbers; a fresh [TaskProvider] otherwise.
   TaskProvider? taskProvider,
@@ -227,6 +235,7 @@ Future<void> pumpProfileSurface(
     artistCollections: artistCollections,
     artistEvents: artistEvents,
     onShellPush: onShellPush,
+    onOpenPlace: onOpenPlace,
     shellRoot: shellRoot,
     loadOutcome: loadOutcome,
     initialExtendedPackageFuture: initialExtendedPackageFuture,
@@ -253,6 +262,9 @@ Future<void> pumpProfileSurface(
       providers: [
         ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
         ChangeNotifierProvider<ProfileProvider>.value(value: profileProvider),
+        if (presenceProvider != null)
+          ChangeNotifierProvider<PresenceProvider>.value(
+              value: presenceProvider),
         ChangeNotifierProvider<PlatformProvider>.value(
             value: qaPlatformProvider()),
         if (accountVerification != null)
@@ -263,6 +275,8 @@ Future<void> pumpProfileSurface(
               create: (_) => AccountVerificationProvider()),
         ChangeNotifierProvider<DAOProvider>(create: (_) => DAOProvider()),
         ChangeNotifierProvider<StatsProvider>(create: (_) => StatsProvider()),
+        ChangeNotifierProvider<AnalyticsFiltersProvider>(
+            create: (_) => AnalyticsFiltersProvider()),
         ChangeNotifierProvider<ChatProvider>(create: (_) => ChatProvider()),
         ChangeNotifierProvider<WalletProvider>(create: (_) => WalletProvider()),
         ChangeNotifierProvider<Web3Provider>(create: (_) => Web3Provider()),
@@ -306,6 +320,7 @@ Future<void> pumpProfileSurface(
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         navigatorObservers: navigatorObservers,
+        onGenerateRoute: onGenerateRoute,
         locale: locale,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -317,6 +332,8 @@ Future<void> pumpProfileSurface(
             size: size,
             textScaler: TextScaler.linear(textScale),
             disableAnimations: disableAnimations,
+            padding: systemBars,
+            viewPadding: systemBars,
           ),
           child: capturedChild,
         ),
@@ -371,6 +388,7 @@ Widget _surfaceWidget(
   List<Map<String, dynamic>> artistCollections = const <Map<String, dynamic>>[],
   List<Map<String, dynamic>> artistEvents = const <Map<String, dynamic>>[],
   void Function(Widget screen)? onShellPush,
+  void Function(KubusPlace place)? onOpenPlace,
   Widget? shellRoot,
   Future<PublicEntityLoadOutcome<ProfileCriticalPackage>>? loadOutcome,
   Future<ProfileExtendedPackage?>? initialExtendedPackageFuture,
@@ -455,6 +473,7 @@ Widget _surfaceWidget(
           initialExtendedPackageFuture: extended,
         ),
         onPush: onShellPush,
+        onOpenPlace: onOpenPlace,
         railHasBack: true,
       );
     case ProfileSurface.mobilePublicInShellStack:
@@ -466,6 +485,7 @@ Widget _surfaceWidget(
           initialExtendedPackageFuture: extended,
         ),
         onPush: onShellPush,
+        onOpenPlace: onOpenPlace,
       );
     case ProfileSurface.mobileOwner:
       return const _PhoneProfileHarness(
@@ -532,12 +552,14 @@ class _ShellStackHost extends StatefulWidget {
     required this.root,
     this.initialScreen,
     this.onPush,
+    this.onOpenPlace,
     this.railHasBack = false,
   });
 
   final Widget root;
   final Widget? initialScreen;
   final void Function(Widget screen)? onPush;
+  final void Function(KubusPlace place)? onOpenPlace;
   final bool railHasBack;
 
   @override
@@ -576,6 +598,7 @@ class _ShellStackHostState extends State<_ShellStackHost> {
         if (_stack.isNotEmpty) setState(() => _stack.removeLast());
       },
       navigateToRoute: (_) {},
+      openPlace: widget.onOpenPlace,
       openNotifications: () {},
       openFunctionsPanel: (_, {content}) {},
       setFunctionsPanelContent: (_) {},

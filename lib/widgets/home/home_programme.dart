@@ -11,6 +11,7 @@ import '../../models/programme_flags.dart';
 import '../../utils/home_day_clock.dart';
 import '../../utils/programme_schedule.dart';
 import 'home_parts.dart';
+import '../../utils/kubus_date_format.dart';
 
 enum HomeGroup { week, opening, closing, now, past }
 
@@ -253,8 +254,17 @@ List<KubusEvent> homeEventsFor(
 
 class HomeProgramme extends StatefulWidget {
   const HomeProgramme(this.events, this.open,
-      {super.key, this.now, this.more, this.save, this.hasMore = false});
+      {super.key,
+      this.now,
+      this.more,
+      this.save,
+      this.hasMore = false,
+      this.elsewhere = const <String>{}});
   final Widget Function(KubusEvent)? save;
+
+  /// Events the page shows in another place too. They stand here only where
+  /// the choice would otherwise say that there are none.
+  final Set<String> elsewhere;
   final List<KubusEvent> events;
   final ValueChanged<KubusEvent> open;
   final DateTime? now;
@@ -314,7 +324,11 @@ class _HomeProgrammeState extends State<HomeProgramme> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final now = widget.now ?? DateTime.now();
-    final matches = homeEventsFor(widget.events, HomeGroup.values[tab], now);
+    final chosen = homeEventsFor(widget.events, HomeGroup.values[tab], now);
+    final first = chosen
+        .where((event) => !widget.elsewhere.contains(event.id))
+        .toList(growable: false);
+    final matches = first.isEmpty ? chosen : first;
     final wide = KubusGrid.of(context).isDesktop;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       HomeChoices(
@@ -360,7 +374,7 @@ class _HomeProgrammeState extends State<HomeProgramme> {
                   final detail = [
                     event.venue?.name ?? event.locationName ?? event.city,
                     if (clock.hasTime && !midnight)
-                      DateFormat.Hm(l.localeName).format(date)
+                      KubusDateFormat.wallClock(context, date)
                   ].whereType<String>().join(' · ');
                   return Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -372,7 +386,7 @@ class _HomeProgrammeState extends State<HomeProgramme> {
                               () => widget.open(event),
                               id: event.id,
                               detail: [
-                                DateFormat.yMMMd(l.localeName).format(day),
+                                KubusDateFormat.dMMMy(l.localeName).format(day),
                                 detail,
                               ].join(', '),
                             ),
@@ -380,6 +394,8 @@ class _HomeProgrammeState extends State<HomeProgramme> {
                               caption: weekday,
                               day: day.day.toString(),
                               year: null,
+                              line: KubusDateFormat.eDMMM(l.localeName)
+                                  .format(day),
                               detail: detail,
                             ),
                             arrow: widget.save == null,

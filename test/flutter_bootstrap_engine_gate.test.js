@@ -12,7 +12,7 @@ const vm = require('node:vm');
 const SOURCE = fs.readFileSync(path.join(__dirname, '..', 'web', 'flutter_bootstrap.js'), 'utf8');
 
 // The parts of a document and address the template reads.
-function page({ entityPage, readyState = 'loading', autoStart = false }) {
+function page({ entityPage, publicHost = false, readyState = 'loading', autoStart = false }) {
   return {
     location: { href: 'https://example.test/en/artworks/1', origin: 'https://example.test' },
     URL,
@@ -22,7 +22,11 @@ function page({ entityPage, readyState = 'loading', autoStart = false }) {
       documentElement: { classList: { contains: (name) => autoStart && name === 'kubus-takeover-auto-start' } },
       addEventListener() {},
       removeEventListener() {},
-      getElementById: (id) => (entityPage && id === 'kubus-public-entity-bootstrap' ? {} : null),
+      getElementById: (id) => {
+        if (entityPage && id === 'kubus-public-entity-bootstrap') return {};
+        if (publicHost && id === 'flutter-host') return {};
+        return null;
+      },
     },
   };
 }
@@ -110,7 +114,7 @@ test('a page that has already finished loading goes straight to the idle wait', 
 
 // Ruling 60 and the 0.8.8.2 wish: the takeover script exposes registerStartNow, and the entity page's start is
 // registered with it, so a visitor's wish starts the engine at once. The start stays idempotent.
-function runWithTakeover({ entityPage, withHook = true, withTakeover = true, autoStart = false }) {
+function runWithTakeover({ entityPage, publicHost = false, withHook = true, withTakeover = true, autoStart = false, hostElement = null }) {
   const calls = { loads: 0, timers: [], idle: [], listeners: {}, startNow: null };
   const source = SOURCE
     .replace('{{flutter_js}}', '')
@@ -118,14 +122,16 @@ function runWithTakeover({ entityPage, withHook = true, withTakeover = true, aut
     .replace('{{flutter_service_worker_version}}', '"sw-1"');
   const takeover = {
     bootstrapStarted() {},
-    hostElement: () => null,
+    hostElement: () => hostElement,
     engineReady() {},
     fail() {},
     ...(withHook ? { registerStartNow: (fn) => { calls.startNow = fn; } } : {}),
   };
   const sandbox = {
     _flutter: { buildConfig: { engineRevision: 'rev' }, loader: { load: () => { calls.loads += 1; return Promise.resolve(); } } },
-    ...page({ entityPage, autoStart }),
+    ...page({ entityPage, publicHost, autoStart }),
+    navigator: { connection: { saveData: true } },
+    fetch: () => Promise.resolve({ ok: true }),
     setTimeout: (fn, ms) => { calls.timers.push({ fn, ms }); return calls.timers.length; },
     requestIdleCallback: (fn) => { calls.idle.push({ fn }); },
     addEventListener: (name, fn) => { calls.listeners[name] = { fn }; },
@@ -167,6 +173,23 @@ test('the plain app shell (no takeover script) starts the engine as before, with
   assert.equal(entity.loads, 0);
   assert.equal(entity.startNow, null);
   assert.equal(entity.idle.length, 0, 'the load listener waits as before');
+});
+
+test('a takeover host without the bootstrap JSON still waits for an explicit app start', () => {
+  const calls = runWithTakeover({ entityPage: false, publicHost: true, hostElement: {} });
+  assert.equal(calls.loads, 0, 'a takeover host never starts the engine automatically');
+  assert.equal(typeof calls.startNow, 'function', 'the takeover still receives the start hook');
+  calls.startNow();
+  assert.equal(calls.loads, 1, 'an explicit app start loads the engine');
+});
+
+test('a public host without its controller never auto-starts, including for a saved app session', () => {
+  const calls = runWithTakeover({ entityPage: false, publicHost: true, withTakeover: false, autoStart: true });
+  assert.equal(calls.loads, 0, 'the server page is left in place before load');
+  calls.listeners.load?.fn();
+  calls.idle[0]?.fn();
+  for (const timer of calls.timers) timer.fn();
+  assert.equal(calls.loads, 0, 'load and idle leave the page in place without the controller');
 });
 
 test('the bootstrap registers its start through the takeover object, guarded so a missing hook never throws', () => {

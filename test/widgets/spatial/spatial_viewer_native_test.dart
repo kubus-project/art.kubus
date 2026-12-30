@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/kubus_node_models.dart';
 import 'package:art_kubus/services/kubus_node_service.dart';
+import 'package:art_kubus/services/spatial_content_proxy.dart';
 import 'package:art_kubus/services/spatial_device_class.dart';
 import 'package:art_kubus/services/spatial_web_delivery.dart';
 import 'package:art_kubus/widgets/spatial/spatial_viewer_native.dart';
@@ -20,30 +23,59 @@ SpatialVariant _variant(String role, String cid, int bytes) => SpatialVariant(
       storageClass: 'warm',
     );
 
-SpatialContent _content(List<SpatialVariant> variants) => SpatialContent(
+SpatialContent _content(
+  List<SpatialVariant> variants, {
+  bool unpublished = false,
+}) =>
+    SpatialContent(
       id: 'spatial-1',
       type: 'gaussianSplat',
       artworkId: 'art-1',
       captureId: 'capture-1',
       capturedAt: DateTime.utc(2026, 11, 27),
       variants: variants,
+      unpublished: unpublished,
     );
 
-/// Records which content the viewer asked a route for, and offers none, so a
-/// load that starts ends in the error state without a WebView.
+/// Records which content the viewer asked a route for. It offers none unless
+/// told otherwise, so a load that starts ends in the error state without a
+/// WebView.
 class _RecordingNode extends KubusNodeService {
-  _RecordingNode() : super(isWeb: false);
+  _RecordingNode({this.candidates = const <KubusContentCandidate>[]})
+      : super(isWeb: false);
 
+  final List<KubusContentCandidate> candidates;
   final List<String> asked = <String>[];
+  final List<bool> allowPublicCalls = <bool>[];
 
   @override
   Future<List<KubusContentCandidate>> resolveContentCandidates(
     String raw, {
     String? localPath,
+    bool allowPublic = true,
   }) async {
     asked.add(raw);
-    return const <KubusContentCandidate>[];
+    allowPublicCalls.add(allowPublic);
+    return candidates;
   }
+}
+
+final List<KubusContentCandidate> _oneRoute = <KubusContentCandidate>[
+  KubusContentCandidate(
+    uri: Uri.parse('https://content.example.test/x'),
+    source: 'test',
+  ),
+];
+
+/// Only remembers whether it was closed.
+class _Proxy implements SpatialContentProxy {
+  bool closed = false;
+
+  @override
+  Uri get uri => Uri.parse('http://127.0.0.1:1/token/spatial');
+
+  @override
+  Future<void> close() async => closed = true;
 }
 
 Widget _host(Widget child) => MaterialApp(
@@ -209,6 +241,23 @@ void main() {
     });
   });
 
+  testWidgets('unpublished spatial work requests no public content route',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(nativeMobile: true);
+    final node = _RecordingNode();
+    await tester.pumpWidget(_host(debugNativeSpatialViewer(
+      content: _content(
+        [_variant('spatial_preview', 'private-cid', 10 * _mib)],
+        unpublished: true,
+      ),
+      nodeService: node,
+    )));
+    await _settle(tester);
+
+    expect(node.allowPublicCalls, [false]);
+  });
+
   group('choosing a quality from the menu', () {
     Future<void> openMenuAndPickOptimised(WidgetTester tester) async {
       await tester.tap(find.text('Preview'));
@@ -259,8 +308,8 @@ void main() {
       )));
       await tester.pump();
       await openMenuAndPickOptimised(tester);
-      // The dialog's flat action accepts the exact same quality offer.
-      await tester.tap(find.widgetWithText(TextButton, 'Continue'));
+      // The dialog's filled action accepts the exact same quality offer.
+      await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
       await _settle(tester);
       expect(node.asked, ['ipfs://cid-mobile']);
     });
@@ -304,7 +353,7 @@ void main() {
         expect(find.byTooltip('Reset view'), findsOneWidget);
         expect(node.asked, isEmpty);
 
-        await tester.tap(find.widgetWithText(TextButton, 'Continue'));
+        await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
         await _settle(tester);
         expect(node.asked, ['ipfs://cid-archive']);
       });
@@ -349,5 +398,102 @@ void main() {
       expect(node.asked, ['ipfs://cid-mobile']);
       expect(find.textContaining('Load full quality'), findsNothing);
     });
+  });
+
+  testWidgets('a proxy that is ready after the viewer has left is closed',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(nativeMobile: true);
+    final started = Completer<SpatialContentProxy>();
+    var starts = 0;
+
+    await tester.pumpWidget(_host(debugNativeSpatialViewer(
+      content: _content([_variant('spatial_preview', 'cid-preview', 10)]),
+      nodeService: _RecordingNode(candidates: _oneRoute),
+      proxyStarter: (_) {
+        starts++;
+        return started.future;
+      },
+    )));
+    await _settle(tester);
+    expect(starts, 1);
+
+    await tester.pumpWidget(_host(const SizedBox.shrink()));
+    final proxy = _Proxy();
+    started.complete(proxy);
+    await _settle(tester);
+
+    expect(proxy.closed, isTrue);
+  });
+
+  testWidgets('switching archive jobs closes a late proxy for the old job',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(nativeMobile: true);
+    final oldStarted = Completer<SpatialContentProxy>();
+    final oldNode = _RecordingNode(candidates: _oneRoute);
+    final newNode = _RecordingNode(candidates: _oneRoute);
+    final oldProxy = _Proxy();
+    final newProxy = _Proxy();
+    final oldContent = _content(
+      [_variant('spatial_preview', 'job-a', 10)],
+    );
+    final newContent = _content(
+      [_variant('spatial_preview', 'job-b', 10)],
+    );
+
+    await tester.pumpWidget(_host(debugNativeSpatialViewer(
+      key: const ValueKey<String>('job-a'),
+      content: oldContent,
+      nodeService: oldNode,
+      proxyStarter: (_) => oldStarted.future,
+    )));
+    await _settle(tester);
+    expect(oldNode.asked, ['ipfs://job-a']);
+
+    await tester.pumpWidget(_host(debugNativeSpatialViewer(
+      key: const ValueKey<String>('job-b'),
+      content: newContent,
+      nodeService: newNode,
+      proxyStarter: (_) async => newProxy,
+    )));
+    await _settle(tester);
+    expect(newNode.asked, ['ipfs://job-b']);
+
+    oldStarted.complete(oldProxy);
+    await _settle(tester);
+    expect(oldProxy.closed, isTrue);
+    expect(newProxy.closed, isFalse);
+  });
+
+  testWidgets('switching archive jobs closes the proxy for a ready old job',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(nativeMobile: true);
+    final oldProxy = _Proxy();
+    final newProxy = _Proxy();
+    final oldNode = _RecordingNode(candidates: _oneRoute);
+    final newNode = _RecordingNode(candidates: _oneRoute);
+
+    await tester.pumpWidget(_host(debugNativeSpatialViewer(
+      key: const ValueKey<String>('job-a-ready'),
+      content: _content([_variant('spatial_preview', 'ready-a', 10)]),
+      nodeService: oldNode,
+      loaded: true,
+      existingProxy: oldProxy,
+    )));
+    await tester.pump();
+
+    await tester.pumpWidget(_host(debugNativeSpatialViewer(
+      key: const ValueKey<String>('job-b-ready'),
+      content: _content([_variant('spatial_preview', 'ready-b', 10)]),
+      nodeService: newNode,
+      proxyStarter: (_) async => newProxy,
+    )));
+    await _settle(tester);
+
+    expect(oldProxy.closed, isTrue);
+    expect(newNode.asked, ['ipfs://ready-b']);
+    expect(newProxy.closed, isFalse);
   });
 }

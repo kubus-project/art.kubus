@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../core/public_entry_navigation.dart';
 import '../providers/public_entity_takeover_provider.dart';
+import '../screens/desktop/desktop_shell_scope.dart';
 import '../services/share/share_types.dart';
 
 /// Marks a loaded public entity as takeover-ready after [child] has painted.
@@ -42,9 +43,6 @@ class _PublicEntityTakeoverReadyState extends State<PublicEntityTakeoverReady> {
   bool _scheduled = false;
   Object? _urlClaim;
   String? _claimLanguage;
-  // When this screen's visit began. A language change re-claims the URL, and
-  // keeps this time: it is still the same visit.
-  DateTime? _openedAt;
 
   @override
   void didChangeDependencies() {
@@ -58,12 +56,11 @@ class _PublicEntityTakeoverReadyState extends State<PublicEntityTakeoverReady> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.type != widget.type ||
         oldWidget.entityId != widget.entityId) {
-      _openedAt = null;
+      _releaseUrlClaim();
       PublicEntryNavigation.instance.abandonEntry(
         oldWidget.type,
         oldWidget.entityId,
       );
-      _releaseUrlClaim();
       _scheduled = false;
       _refreshUrlClaim();
       _scheduleReadySignal();
@@ -81,18 +78,18 @@ class _PublicEntityTakeoverReadyState extends State<PublicEntityTakeoverReady> {
     if (_urlClaim != null && _claimLanguage == languageCode) return;
     _releaseUrlClaim();
     final navigation = PublicEntryNavigation.instance;
-    _openedAt ??= navigation.now;
     _urlClaim = navigation.claim(
       context,
       type: widget.type,
       entityId: widget.entityId,
+      shellItemIdentity: DesktopShellScope.read(context)?.currentScreenIdentity,
+      pagesAbove: () => DesktopShellScope.read(context)?.pagesAbove ?? 0,
       localizedPath: (languageCode) =>
           PublicEntityTakeoverProvider.localizedCanonicalPath(
         widget.type,
         widget.entityId,
         languageCode,
       ),
-      openedAt: _openedAt,
     );
     _claimLanguage = languageCode;
   }

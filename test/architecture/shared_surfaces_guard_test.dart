@@ -29,6 +29,43 @@ int _line(String source, int at) =>
     '\n'.allMatches(source.substring(0, at)).length + 1;
 
 void main() {
+  test('a value on the right of a row reaches the right edge', () {
+    // A loose Flexible beside an Expanded keeps its half of the row and leaves
+    // what the value does not need empty, so the values of a list end anywhere.
+    // It fits only in a row that is as wide as its parts.
+    final loose = RegExp(r'\bFlexible\(');
+    expect([
+      for (final (path, source) in _sources())
+        for (final match in loose.allMatches(source))
+          if (_call(source, match.end - 1)
+                  .contains(RegExp(r'textAlign:\s*TextAlign\.(end|right)')) &&
+              !source
+                  .substring(
+                      source.lastIndexOf('Row(', match.start), match.start)
+                  .contains('MainAxisSize.min'))
+            '$path:${_line(source, match.start)}'
+    ], isEmpty);
+  });
+
+  test('a dialog that asks has one filled button beside its plain words', () {
+    // R55, R60.4: the act asked about is the filled one, red when it deletes
+    // or discards; Cancel is plain text.
+    final dialog = RegExp(r'\bKubusAlertDialog\(');
+    final button = RegExp(r'\b(TextButton|KubusFlatLink|HomeLink)\(');
+    final filled = RegExp(r'\b(FilledButton|ElevatedButton|KubusButton|'
+        r'KubusSquareButton)(\.\w+)?\(');
+    expect([
+      for (final (path, source) in _sources())
+        for (final match in dialog.allMatches(source))
+          if (_call(source, match.end - 1).split('actions:') case [_, final all]
+              when button.allMatches(all).length > 1 && !filled.hasMatch(all))
+            '$path:${_line(source, match.start)}',
+    ], [
+      // Figures to read: one word closes them, one leads to more.
+      startsWith('lib/screens/home_metrics.dart:'),
+    ]);
+  });
+
   test('every notice goes through showKubusSnackBar', () {
     final raw = RegExp(r'\bshowSnackBar\(');
     expect([
@@ -81,10 +118,6 @@ void main() {
           (
         1,
         'toast tone: the notice maps this background to its error square'
-      ),
-      'lib/screens/events/exhibition_creator_screen.dart': (
-        1,
-        'text or mark of a failed or invalid state'
       ),
       'lib/screens/events/exhibition_detail_screen.dart': (
         5,

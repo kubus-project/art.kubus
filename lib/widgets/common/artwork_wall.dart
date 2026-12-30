@@ -134,7 +134,8 @@ class ArtworkWall extends StatefulWidget {
   /// Other walls keep the shared R42 falling-word geometry by default.
   final bool riseToRight;
 
-  /// Uses the profile drawing's centered rows and measured row-to-row steps.
+  /// Uses the profile drawing's equal 4:5 cells, centered rows and measured
+  /// row-to-row steps.
   final bool profileLayout;
 
   /// Told how many works are shown after "Show more", so a caller that resolves
@@ -145,8 +146,10 @@ class ArtworkWall extends StatefulWidget {
   static const double phoneStep = 55;
   static const double columnStep = KubusSpace.s21;
 
+  /// With large letters a column needs as much more room as its words do: one
+  /// column on a phone, two on a wide page.
   static int columnsFor(double width, {double textScale = 1}) {
-    if (textScale >= 1.5) return 1;
+    if (textScale >= 1.5) return columnsFor(width / textScale);
     if (width >= 740) return 4;
     if (width >= 530) return 3;
     if (width >= 260) return 2;
@@ -193,7 +196,7 @@ class _ArtworkWallState extends State<ArtworkWall>
         textScale: MediaQuery.textScalerOf(context).scale(1),
       );
       final columns = math.min(fitting, widget.maxColumns ?? fitting);
-      final gap = columns > 2 ? KubusSpace.s21 : KubusSpace.s13;
+      final gap = constraints.maxWidth >= 530 ? KubusSpace.s21 : KubusSpace.s13;
       final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
       // A single work stands at the top, with no step for a missing neighbour.
       final stepped = shown > 1 ? columns : 1;
@@ -288,9 +291,18 @@ class _ArtworkWallState extends State<ArtworkWall>
     // this column at least 700 px; below the page breakpoint it is capped at
     // 492 px inside the 534 px reading measure.
     final desktop = constraints.maxWidth >= 600;
-    final columns = MediaQuery.textScalerOf(context).scale(1) >= 1.5
-        ? 1
-        : profileColumnsFor(shown, desktop: desktop);
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    var columns = profileColumnsFor(shown, desktop: desktop);
+    if (textScale >= 1.5) {
+      columns = math.min(
+        columns,
+        ArtworkWall.columnsFor(constraints.maxWidth, textScale: textScale),
+      );
+    }
+    // R76.4: four beside each other only where four columns fit.
+    if (columns == 4 && shown > 4) {
+      columns = math.min(columns, ArtworkWall.columnsFor(constraints.maxWidth));
+    }
     final l10n = AppLocalizations.of(context)!;
     final availableWidth = constraints.maxWidth.isFinite
         ? constraints.maxWidth
@@ -315,6 +327,7 @@ class _ArtworkWallState extends State<ArtworkWall>
                 child: _WallTile(
                   item: widget.items[index],
                   width: tileWidth,
+                  ratio: 4 / 5,
                   selected: widget.selected?.contains(widget.items[index].id),
                 ),
               ),
@@ -612,8 +625,9 @@ class _WallTileState extends State<_WallTile> {
       width: widget.width,
       height: _height,
       fit: widget.ratio == null ? BoxFit.contain : BoxFit.cover,
-      // A narrower picture keeps the column's edge and stands on its caption.
-      alignment: Alignment.bottomLeft,
+      // A narrower picture keeps the column's edge and stands on its caption;
+      // one that fills its cell is cut evenly.
+      alignment: widget.ratio == null ? Alignment.bottomLeft : Alignment.center,
       decodeToDisplaySize: true,
       excludeFromSemantics: true,
       placeholderBuilder: (_) => ground,

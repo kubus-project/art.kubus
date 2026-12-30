@@ -84,62 +84,123 @@ Widget _reading(double width, Widget child) => Align(
         child: SizedBox(width: double.infinity, child: child)));
 
 extension _Composition on _ArtworkDetailState {
+  /// The island needs its places; a page shown without them has none.
+  bool _hasIsland(BuildContext context) =>
+      !widget.desktop &&
+      DesktopPagePresentation.maybeOf(context) == null &&
+      context.read<MainTabProvider?>() != null &&
+      context.read<NotificationProvider?>() != null &&
+      context.read<CollabProvider?>() != null;
+
+  /// The page while its work is read: Back and the menu where the work's page
+  /// has them, and the family's mark where its words will stand.
+  Widget _waitingPage(BuildContext context) {
+    final host = DesktopPagePresentation.maybeOf(context);
+    final label = AppLocalizations.of(context)!.artDetailLoadingTitle;
+    return KubusOpenedPage(
+        place: KubusPlace.map,
+        builder: (_) => FamilyPageMeasure(
+            child: RecordColumns(
+                child: KubusPage(
+                    title: label,
+                    showTitle: false,
+                    place: KubusPlace.map,
+                    embedded: host != null,
+                    onBack: host?.onBack,
+                    island: _hasIsland(context),
+                    coverFullWidth: true,
+                    coverHasPhoto: false,
+                    cover: LayoutBuilder(builder: (context, box) {
+                      final columns =
+                          box.maxWidth >= RecordOpeningGeometry.desktopFrom;
+                      final opening = columns
+                          ? RecordOpeningGeometry.desktop(
+                              width: box.maxWidth,
+                              aspectRatio: 16 / 9,
+                              artwork: true,
+                            )
+                          : null;
+                      return Align(
+                          alignment: Alignment.topLeft,
+                          child: Padding(
+                              padding: EdgeInsets.only(
+                                  left: opening?.personLeft ?? KubusSpace.s21,
+                                  top: opening != null
+                                      ? 91 * opening.squareSize / 254
+                                      : KubusStatusGround.clear(
+                                              context, KubusSpace.s34) +
+                                          48 +
+                                          KubusSpace.s34),
+                              child: KubusPageLoading.mark(label: label)));
+                    }),
+                    slivers: const []))));
+  }
+
   Widget _recordPage(Artwork a, List<PublicLinkSection> links, bool owner,
       bool signed, ArtworkProvider provider, bool saved) {
     final host = DesktopPagePresentation.maybeOf(context);
-    // The island needs its places; a page shown without them has none.
-    final island = !widget.desktop &&
-        host == null &&
-        context.read<MainTabProvider?>() != null &&
-        context.read<NotificationProvider?>() != null &&
-        context.read<CollabProvider?>() != null;
-    return FamilyPageMeasure(child: LayoutBuilder(builder: (context, box) {
-      final columns = box.maxWidth >= RecordOpeningGeometry.desktopFrom;
-      final photos = _Photos(a, onRouteOpened: _ownedSurfaces.trackRoute);
-      final position = ArtworkLocationActions.hasValidLocation(a);
-      final closeBy = position
-          ? CloseByRow(
-              key: _closeByKey,
-              artworkId: a.id,
-              place: a.position,
-              onOpenWork: (id) =>
-                  unawaited(openArtwork(context, id, source: 'art_detail')),
-              readNearby: ArtworkDetailPage.closeByReaderForTesting,
-              readBlockedAuthors: ArtworkDetailPage.closeByBlockedForTesting,
-            )
-          : null;
-      final opening = Builder(
-          builder: (context) => _opening(context, a, photos,
-              columns: columns,
-              owner: owner,
-              provider: provider,
-              saved: saved,
-              closeBy: columns ? closeBy : null));
-      return RecordColumns(
-          child: KubusPage(
-              title: a.title,
-              place: KubusPlace.map,
-              embedded: host != null,
-              onBack: host?.onBack,
-              island: island,
-              controller: _scrollController,
-              coverFullWidth: true,
-              cover: opening,
-              // Beside a tall picture Back stands on the ground, not on it.
-              coverHasPhoto:
-                  photos.count > 0 && !(columns && (_coverRatio ?? 1) < .9),
-              slivers: [
-            const SliverToBoxAdapter(child: SizedBox(height: KubusSpace.s21)),
-            SliverToBoxAdapter(
-                child: Builder(
-                    builder: (context) => _chapters(context, a, photos, links,
-                        columns: columns,
-                        owner: owner,
-                        signed: signed,
-                        provider: provider,
-                        closeBy: columns ? null : closeBy))),
-          ]));
-    }));
+    final island = _hasIsland(context);
+    return KubusOpenedPage(
+        place: KubusPlace.map,
+        builder: (_) =>
+            FamilyPageMeasure(child: LayoutBuilder(builder: (context, box) {
+              final columns = box.maxWidth >= RecordOpeningGeometry.desktopFrom;
+              final photos =
+                  _Photos(a, onRouteOpened: _ownedSurfaces.trackRoute);
+              final position = ArtworkLocationActions.hasValidLocation(a);
+              final closeBy = position
+                  ? CloseByRow(
+                      key: _closeByKey,
+                      artworkId: a.id,
+                      place: a.position,
+                      onOpenWork: (id) => unawaited(
+                          openArtwork(context, id, source: 'art_detail')),
+                      readNearby: ArtworkDetailPage.closeByReaderForTesting,
+                      readBlockedAuthors:
+                          ArtworkDetailPage.closeByBlockedForTesting,
+                    )
+                  : null;
+              final opening = Builder(
+                  builder: (context) => _opening(context, a, photos,
+                      columns: columns,
+                      owner: owner,
+                      provider: provider,
+                      saved: saved,
+                      closeBy: columns ? closeBy : null));
+              return RecordColumns(
+                  child: KubusPage(
+                      title: a.title,
+                      place: KubusPlace.map,
+                      embedded: host != null,
+                      onBack: host?.onBack,
+                      island: island,
+                      controller: _scrollController,
+                      coverFullWidth: true,
+                      cover: opening,
+                      // Back lies on the picture only where that begins at the
+                      // window's edge; beside a narrower one it stands on the ground.
+                      coverHasPhoto: photos.count > 0 &&
+                          (!columns ||
+                              RecordOpeningGeometry.desktop(
+                                    width: box.maxWidth,
+                                    aspectRatio: _coverRatio ?? 16 / 9,
+                                    artwork: true,
+                                  ).pictureLeft ==
+                                  0),
+                      slivers: [
+                    const SliverToBoxAdapter(
+                        child: SizedBox(height: KubusSpace.s21)),
+                    SliverToBoxAdapter(
+                        child: Builder(
+                            builder: (context) => _chapters(
+                                context, a, photos, links,
+                                columns: columns,
+                                owner: owner,
+                                signed: signed,
+                                provider: provider,
+                                closeBy: columns ? null : closeBy))),
+                  ]));
+            })));
   }
 
   /// The one marker the record's place square and its drawing are made from.
@@ -212,7 +273,10 @@ extension _Composition on _ArtworkDetailState {
     final more = owner
         ? _action(context, 'more', KubusGlyph.more, l.commonActions,
             () => _showArtworkOptions(a))
-        : null;
+        : ofOwner
+            ? null
+            : _action(context, 'more', KubusGlyph.more, l.commonMore,
+                () => _showVisitorOptions(a, title));
 
     return RecordOpening(
       artwork: true,
@@ -316,9 +380,10 @@ extension _Composition on _ArtworkDetailState {
   void _noteCoverShape(Size size) {
     if (size.width <= 0 || size.height <= 0) return;
     final ratio = size.width / size.height;
-    final before = _coverRatio;
+    final before = _coverRatio ?? 16 / 9;
     _coverRatio = ratio;
-    if ((before ?? 1) < .9 != ratio < .9) {
+    // The two shapes at which the picture's left edge moves.
+    if (before < .9 != ratio < .9 || before < 1.2 != ratio < 1.2) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _update(() {});
       });
@@ -534,9 +599,9 @@ extension _Composition on _ArtworkDetailState {
                 label: l.workCollaborators,
                 selected: _expandedTeam,
                 onPressed: () => _update(() => _expandedTeam = !_expandedTeam),
-                child: HomeHeading.panel(
-                  l.workCollaborators,
-                  trailing: SizedBox.square(
+                child: Row(children: [
+                  Expanded(child: HomeHeading.panel(l.workCollaborators)),
+                  SizedBox.square(
                     dimension: 48,
                     child: Center(
                       child: KubusIcon(
@@ -545,15 +610,21 @@ extension _Composition on _ArtworkDetailState {
                       ),
                     ),
                   ),
-                )),
-            if (_expandedTeam)
+                ])),
+            if (_expandedTeam && _teamReadEmpty && !owner)
+              Text(l.collabPanelNoCollaborators,
+                  key: const Key('work-team-empty'),
+                  style: KubusFamilyType.of(context).small)
+            else if (_expandedTeam)
               CollaborationPanel(
-                  key: ValueKey<Object?>((widget.artworkId, _session)),
-                  onOwnedRouteOpened: _ownedSurfaces.trackRoute,
-                  embedded: true,
-                  entityType: 'artworks',
-                  entityId: a.id,
-                  myRole: owner ? 'owner' : null)
+                key: ValueKey<Object?>((widget.artworkId, _session)),
+                onOwnedRouteOpened: _ownedSurfaces.trackRoute,
+                embedded: true,
+                entityType: 'artworks',
+                entityId: a.id,
+                myRole: owner ? 'owner' : null,
+                onSuccessfulEmpty: () => _update(() => _teamReadEmpty = true),
+              )
           ]))
         ),
     ]);
@@ -565,8 +636,7 @@ extension _Composition on _ArtworkDetailState {
     final l = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
     final date =
-        DateFormat(l.localeName == 'sl' ? 'd. MMM y' : 'd MMM y', l.localeName)
-            .format(a.createdAt.toLocal());
+        KubusDateFormat.dMMMy(l.localeName).format(a.createdAt.toLocal());
     final average = a.averageRating;
     final score = average == null || !average.isFinite
         ? null

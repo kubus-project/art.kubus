@@ -7,6 +7,7 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/onboarding_state_service.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:art_kubus/widgets/auth_methods_panel.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +16,24 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// Exercise the address-only write at the real preferences platform boundary.
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+
+class _FailRegistrationAddressStore extends InMemorySharedPreferencesStore {
+  _FailRegistrationAddressStore() : super.empty();
+
+  int failedWrites = 0;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) {
+    if (key.startsWith('flutter.onboarding_registration_v1.')) {
+      failedWrites += 1;
+      throw StateError('synthetic registration hint write failure');
+    }
+    return super.setValue(valueType, key, value);
+  }
+}
 
 Future<WalletProvider> _createSignerBackedWalletProvider() async {
   const mnemonic =
@@ -50,6 +69,10 @@ Widget _buildTestApp(
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       home: Scaffold(body: child),
+      routes: <String, WidgetBuilder>{
+        '/verify-email': (_) =>
+            const Scaffold(body: Text('verification route')),
+      },
     ),
   );
 }
@@ -175,6 +198,128 @@ void main() {
     expect(returnedPassword.obscureText, isTrue);
     expect(verificationTriggered, isFalse);
     expect(find.textContaining('Working'), findsNothing);
+  });
+
+  for (final hostKeepsForm in [false, true]) {
+    testWidgets(
+        hostKeepsForm
+            ? 'a host that keeps its own form is left to do so'
+            : 'an accepted registration is remembered on this device',
+        (tester) async {
+      _installBackendMock((request) async => http.Response(
+          jsonEncode(<String, dynamic>{
+            'success': true,
+            'data': {
+              'requiresEmailVerification': true,
+              'emailVerificationSent': true,
+              'user': {'userId': 'acc-new', 'email': 'new@example.com'},
+            },
+          }),
+          201,
+          headers: <String, String>{'content-type': 'application/json'}));
+      String? toConfirm;
+      await tester.pumpWidget(_buildTestApp(
+        AuthMethodsPanel(
+          embedded: true,
+          onEmailRegistrationCaptured: hostKeepsForm ? (_) async {} : null,
+          onVerificationRequired: (email) => toConfirm = email,
+        ),
+        walletProvider: await _createSignerBackedWalletProvider(),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue with email').first);
+      await tester.pump(const Duration(milliseconds: 300));
+      for (final (label, value) in [
+        ('Email', 'New@example.com'),
+        ('Password', 'Pass1234A'),
+        ('Confirm password', 'Pass1234A'),
+      ]) {
+        await tester.enterText(find.widgetWithText(TextField, label), value);
+      }
+      await tester.tap(find.text('Continue with email').last);
+      await tester.pump();
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+
+      expect(toConfirm, 'New@example.com');
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        OnboardingStateService.pendingVerificationEmailSync(prefs,
+            accountKey: 'acc-new', signedInEmail: 'new@example.com'),
+        hostKeepsForm ? isNull : 'new@example.com',
+      );
+    });
+  }
+
+  testWidgets(
+      'an accepted registration reaches verification when its local address write fails',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    final store = _FailRegistrationAddressStore();
+    SharedPreferencesStorePlatform.instance = store;
+    _installBackendMock((request) async => http.Response(
+        jsonEncode(<String, dynamic>{
+          'success': true,
+          'data': {
+            'requiresEmailVerification': true,
+            'emailVerificationSent': true,
+            'user': {
+              'userId': 'acc-local-write-failed',
+              'email': 'new@example.test'
+            },
+          },
+        }),
+        201,
+        headers: const {'content-type': 'application/json'}));
+    final walletProvider = await _createSignerBackedWalletProvider();
+    addTearDown(walletProvider.dispose);
+    await tester.pumpWidget(_buildTestApp(
+      const AuthMethodsPanel(),
+      walletProvider: walletProvider,
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue with email').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Email'),
+      'new@example.test',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Password'),
+      'Pass1234A',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Confirm password'),
+      'Pass1234A',
+    );
+    await tester.tap(find.text('Continue with email').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.text('verification route')),
+    )!;
+    expect(store.failedWrites, 1);
+    expect(find.text('verification route'), findsOneWidget);
+    expect(find.byType(AuthMethodsPanel), findsNothing);
+    expect(find.text(l10n.authRegistrationFailed), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    expect(
+      prefs.getKeys().where(
+            (key) => key.startsWith('onboarding_registration_v1.'),
+          ),
+      isEmpty,
+    );
+    expect(
+      OnboardingStateService.pendingVerificationEmailSync(
+        prefs,
+        accountKey: 'acc-local-write-failed',
+        signedInEmail: 'new@example.test',
+      ),
+      isNull,
+    );
   });
 
   testWidgets('an existing account asks to sign in first, not a bare failure',

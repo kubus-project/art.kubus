@@ -12,6 +12,7 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/services/auth_redirect_controller.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/onboarding_state_service.dart';
 import 'package:art_kubus/services/post_auth_coordinator.dart';
 import 'package:art_kubus/services/introduction_journey.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
@@ -98,9 +99,24 @@ class _SpyAuthRedirectController extends AuthRedirectController {
   }
 }
 
+class _CountingGate extends SecurityGateProvider {
+  int completions = 0;
+
+  bool? byWallet;
+  VoidCallback? whileLocked;
+
+  @override
+  Future<void> completeSignInFromLock({bool byWallet = false}) async {
+    completions += 1;
+    this.byWallet = byWallet;
+    whileLocked?.call();
+  }
+}
+
 Widget _harness({
   required PendingActionProvider pendingActionProvider,
   WalletProvider? walletProvider,
+  SecurityGateProvider? securityGate,
   required Widget child,
 }) {
   final effectiveWalletProvider =
@@ -115,7 +131,7 @@ Widget _harness({
         create: (_) => SavedItemsProvider(),
       ),
       ChangeNotifierProvider<SecurityGateProvider>(
-        create: (_) => SecurityGateProvider(),
+        create: (_) => securityGate ?? SecurityGateProvider(),
       ),
       ChangeNotifierProvider<ChatProvider>(create: (_) => ChatProvider()),
       ChangeNotifierProvider<PendingActionProvider>.value(
@@ -193,6 +209,137 @@ void main() {
       expect(capturedArguments, <String, String>{'eventId': 'event-42'});
     },
   );
+
+  for (final modalReauth in [false, true]) {
+    testWidgets(
+        modalReauth
+            ? 'confirming an action opens no lock'
+            : 'a full sign-in opens its lock and ends the wait for the mail',
+        (tester) async {
+      AccountSessionFixture.start(
+          accountId: 'user-1', email: 'person@example.test');
+      addTearDown(AccountSessionFixture.end);
+      await OnboardingStateService.rememberRegistrationAddress(
+          'person@example.test');
+      final gate = _CountingGate();
+      final pendingActionProvider = PendingActionProvider();
+      late BuildContext capturedContext;
+      await tester.pumpWidget(_harness(
+        pendingActionProvider: pendingActionProvider,
+        securityGate: gate,
+        child: Builder(builder: (context) {
+          capturedContext = context;
+          return const SizedBox.shrink();
+        }),
+      ));
+
+      await tester.runAsync(() => PostAuthCoordinator(
+            redirectController: _SpyAuthRedirectController(
+                ({String? redirectRoute, Object? redirectArguments}) {}),
+          ).complete(
+            context: capturedContext,
+            origin: AuthOrigin.emailPassword,
+            payload: const <String, dynamic>{
+              'data': <String, dynamic>{
+                'user': <String, dynamic>{'id': 'user-1'},
+              },
+            },
+            modalReauth: modalReauth,
+            onStageChanged: (_) {},
+          ));
+
+      expect(gate.completions, modalReauth ? 0 : 1);
+      expect(gate.byWallet, modalReauth ? isNull : isFalse);
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        OnboardingStateService.pendingVerificationEmailSync(prefs,
+            accountKey: 'user-1', signedInEmail: 'person@example.test'),
+        isNull,
+      );
+    });
+  }
+
+  testWidgets('a failed address-hint cleanup does not fail password sign-in',
+      (tester) async {
+    AccountSessionFixture.start(
+        accountId: 'user-cleanup', email: 'person@example.test');
+    addTearDown(AccountSessionFixture.end);
+    await OnboardingStateService.rememberRegistrationAddress(
+        'person@example.test');
+    BackendApiService().setHttpClient(
+      MockClient((_) async => http.Response('{}', 404)),
+    );
+    final pendingActionProvider = PendingActionProvider();
+    late BuildContext context;
+    await tester.pumpWidget(_harness(
+      pendingActionProvider: pendingActionProvider,
+      child: Builder(builder: (value) {
+        context = value;
+        return const SizedBox.shrink();
+      }),
+    ));
+
+    var cleanupAttempted = false;
+    PostAuthResult? result;
+    await tester.runAsync(() async {
+      result = await PostAuthCoordinator(
+        redirectController: _SpyAuthRedirectController(
+            ({String? redirectRoute, Object? redirectArguments}) {}),
+        forgetRegistrationAddress: (_) async {
+          cleanupAttempted = true;
+          throw StateError('synthetic preference removal failure');
+        },
+      ).complete(
+        context: context,
+        origin: AuthOrigin.emailPassword,
+        payload: const <String, dynamic>{
+          'data': <String, dynamic>{
+            'user': <String, dynamic>{'id': 'user-cleanup'},
+          },
+        },
+        onStageChanged: (_) {},
+      );
+    });
+
+    expect(cleanupAttempted, isTrue);
+    expect(result?.completed, isTrue);
+    expect(result?.superseded, isFalse);
+  });
+
+  testWidgets('a wallet sign-in that ends at the lock goes no further',
+      (tester) async {
+    AccountSessionFixture.start(accountId: 'user-1');
+    addTearDown(AccountSessionFixture.end);
+    final gate = _CountingGate()..whileLocked = AccountSessionFixture.end;
+    final stages = <PostAuthStage>[];
+    late BuildContext context;
+    await tester.pumpWidget(_harness(
+      pendingActionProvider: PendingActionProvider(),
+      securityGate: gate,
+      child: Builder(builder: (c) {
+        context = c;
+        return const SizedBox.shrink();
+      }),
+    ));
+
+    PostAuthResult? result;
+    await tester.runAsync(() async {
+      result = await const PostAuthCoordinator().complete(
+        context: context,
+        origin: AuthOrigin.wallet,
+        payload: const <String, dynamic>{
+          'data': <String, dynamic>{
+            'user': <String, dynamic>{'id': 'user-1'},
+          },
+        },
+        onStageChanged: stages.add,
+      );
+    });
+
+    expect(gate.byWallet, isTrue);
+    expect(result?.superseded, isTrue);
+    expect(stages, isEmpty);
+  });
 
   // Review of 23 December, 1: a wallet flow that closed without an answer
   // signs in with the profile row, where `id` is not the account.

@@ -28,6 +28,21 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
     return '';
   }
 
+  /// A group's own name; for two people the other one. An address is never a
+  /// name.
+  String _conversationName(Conversation conversation, AppLocalizations l) {
+    for (final known in <String?>[
+      conversation.title,
+      if (!conversation.isGroup) conversation.counterpartProfile?.displayName,
+    ]) {
+      final name = CreatorDisplayFormat.normalizeDisplayName(known);
+      if (name.isNotEmpty) return name;
+    }
+    return conversation.isGroup
+        ? l.messagesFallbackGroupTitle
+        : l.collabUnknownSender;
+  }
+
   /// Messages is its own page: list and conversation side by side, inside the
   /// shell with Back on the rail, or over this page without a shell.
   void _openMessages([String? conversationId]) {

@@ -152,7 +152,7 @@ extension _AccountData on _SettingsScreenState {
     final cooldown = cooldownAt == null
         ? null
         : l.securityHubTwoStepPasswordCooldown(
-            KubusDateFormat.dateTime(cooldownAt, locale: l.localeName));
+            KubusDateFormat.dateTime(context, cooldownAt));
     final resetDelay =
         enabled && recovery == null && twoStep.resetDelayHours != null
             ? l.securityHubTwoStepRecoveryResetDelay(twoStep.resetDelayHours!)

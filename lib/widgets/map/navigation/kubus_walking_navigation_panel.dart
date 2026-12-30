@@ -10,6 +10,7 @@ import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/kubus_distance_format.dart';
 import '../../../utils/external_link_opener.dart';
 import '../../../utils/map_destination_actions.dart';
+import '../../../widgets/common/kubus_family_brand.dart';
 import '../../common/kubus_offset_block.dart';
 import '../../map_overlay_blocker.dart';
 import 'map_route_sheet.dart';
@@ -84,7 +85,7 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
                             style: t.small)
                       ]))
               ] else ...[
-                Text(instruction, style: t.rowTitle),
+                KubusFamilyBrandText(instruction, style: t.rowTitle),
                 // The last step of the desktop list brings its own 13.
                 const SizedBox(height: 13),
               ],

@@ -124,6 +124,7 @@ class _NativeWalkViewportState extends State<_NativeWalkViewport> {
         candidates = await service.resolveContentCandidates(
           'ipfs://${wanted.variant.cid}',
           localPath: wanted.variant.localPath,
+          allowPublic: !wanted.content.unpublished,
         );
       }
       await _proxy?.close();

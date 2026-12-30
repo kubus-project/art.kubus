@@ -13,7 +13,6 @@ import '../../services/user_service.dart';
 import '../../utils/creator_display_format.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
-import '../../utils/search_suggestions.dart' show maskWallet;
 import '../../utils/wallet_utils.dart';
 import '../identity/kubus_identity_avatar.dart';
 import '../common/kubus_glyph.dart';
@@ -112,10 +111,8 @@ class ProfilePersonEntry {
         cachedUser?.profileImageUrl;
     final resolvedUsername =
         username.isNotEmpty ? username : (cachedUser?.username ?? '').trim();
-    final fallback =
-        wallet.isNotEmpty ? maskWallet(wallet) : l10n.commonUnknownArtist;
     final formatted = CreatorDisplayFormat.format(
-      fallbackLabel: fallback,
+      fallbackLabel: l10n.commonUnknownArtist,
       displayName: displayName,
       username: resolvedUsername,
       wallet: wallet,

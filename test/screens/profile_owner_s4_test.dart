@@ -260,7 +260,7 @@ void main() {
 
   for (final isArtist in [false, true]) {
     testWidgets(
-        'desktop Posts take the first column when nothing stands there '
+        'desktop without posts says so in one line where pictures start '
         '(artist $isArtist)', (tester) async {
       // Every list answers, and answers with nothing.
       final api = BackendApiService();
@@ -283,11 +283,10 @@ void main() {
             widget is KubusSquareTitle &&
             widget.title == l10n.userProfilePostsTitle,
       );
+      // The word stands over the short line too (29 December, point 4), and
+      // the line starts where pictures start.
       expect(posts, findsOneWidget);
-      // R76: "Posts." stands in the word column on the portrait's edge, and
-      // what it says starts where pictures start.
       final geometry = ProfileOpeningGeometry.desktop(width: 1440);
-      expect(tester.getTopLeft(posts).dx, closeTo(geometry.plateLeft, 1));
       expect(
         tester.getTopLeft(find.text(l10n.profileNoPostsYetDescription)).dx,
         closeTo(geometry.contentLeft, 1),

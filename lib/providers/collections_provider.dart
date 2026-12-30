@@ -200,6 +200,7 @@ class CollectionsProvider extends ChangeNotifier {
     final collectionId = id.trim();
     if (collectionId.isEmpty) return null;
 
+    final epoch = _accountEpoch;
     final previous = _byId[collectionId];
     _setLoading(collectionId, true);
     _errorsById.remove(collectionId);
@@ -211,6 +212,7 @@ class CollectionsProvider extends ChangeNotifier {
         isPublic: isPublic,
         thumbnailUrl: thumbnailUrl,
       );
+      if (epoch != _accountEpoch) return null;
       final record = _mergeCollectionResponse(
         collectionId: collectionId,
         response: response,
@@ -227,11 +229,12 @@ class CollectionsProvider extends ChangeNotifier {
       notifyListeners();
       return record;
     } catch (e) {
+      if (epoch != _accountEpoch) return null;
       _errorsById[collectionId] = e;
       notifyListeners();
       rethrow;
     } finally {
-      _setLoading(collectionId, false);
+      if (epoch == _accountEpoch) _setLoading(collectionId, false);
     }
   }
 
@@ -325,6 +328,18 @@ class CollectionsProvider extends ChangeNotifier {
     String? thumbnailUrl,
     String? walletAddress,
   }) async {
+    final epoch = _accountEpoch;
+    ({
+      bool success,
+      String? collectionId,
+      CollectionRecord? record,
+      bool refreshRequired,
+    }) cancelled() => (
+          success: false,
+          collectionId: null,
+          record: null,
+          refreshRequired: false,
+        );
     final collectionName = name.trim();
     if (collectionName.isEmpty) {
       return (
@@ -344,6 +359,7 @@ class CollectionsProvider extends ChangeNotifier {
         isPublic: isPublic,
         thumbnailUrl: thumbnailUrl,
       );
+      if (epoch != _accountEpoch) return cancelled();
 
       // Try to extract ID directly from response
       String? extractedId = _extractCollectionIdFromResponse(response);
@@ -352,7 +368,15 @@ class CollectionsProvider extends ChangeNotifier {
       if (extractedId != null && extractedId.isNotEmpty) {
         try {
           final record = await _loadCollection(extractedId);
-          if (record == null) throw StateError('The account changed');
+          if (epoch != _accountEpoch) return cancelled();
+          if (record == null) {
+            return (
+              success: false,
+              collectionId: null,
+              record: null,
+              refreshRequired: false,
+            );
+          }
           _upsertCollection(record);
           if (record.walletAddress.trim().isNotEmpty) {
             ProfilePackageMutationTracker.collectionChanged(
@@ -368,6 +392,7 @@ class CollectionsProvider extends ChangeNotifier {
             refreshRequired: false,
           );
         } catch (_) {
+          if (epoch != _accountEpoch) return cancelled();
           // Backend returned ID but fetching failed, return what we have
           return (
             success: true,
@@ -381,6 +406,7 @@ class CollectionsProvider extends ChangeNotifier {
       // No ID in response - refresh collections and try to match by name
       try {
         await loadCollections(refresh: true, walletAddress: walletAddress);
+        if (epoch != _accountEpoch) return cancelled();
 
         final matching = _findLikelyCreatedCollection(
           name: collectionName,
@@ -408,6 +434,7 @@ class CollectionsProvider extends ChangeNotifier {
           refreshRequired: true,
         );
       } catch (_) {
+        if (epoch != _accountEpoch) return cancelled();
         // Refresh attempt failed or no match found
         // But backend likely succeeded (HTTP 200/201), so return partial success
         return (
@@ -418,6 +445,7 @@ class CollectionsProvider extends ChangeNotifier {
         );
       }
     } catch (e) {
+      if (epoch != _accountEpoch) return cancelled();
       _listError = e.toString();
       notifyListeners();
       return (
@@ -577,6 +605,7 @@ class CollectionsProvider extends ChangeNotifier {
     final id = collectionId.trim();
     if (id.isEmpty || artworkId.trim().isEmpty) return null;
 
+    final epoch = _accountEpoch;
     _setLoading(id, true);
     _errorsById.remove(id);
     try {
@@ -585,15 +614,18 @@ class CollectionsProvider extends ChangeNotifier {
         artworkId: artworkId,
         notes: notes,
       );
+      if (epoch != _accountEpoch) return null;
       final record = await _loadCollection(id);
+      if (epoch != _accountEpoch || record == null) return null;
       notifyListeners();
       return record;
     } catch (e) {
+      if (epoch != _accountEpoch) return null;
       _errorsById[id] = e;
       notifyListeners();
       rethrow;
     } finally {
-      _setLoading(id, false);
+      if (epoch == _accountEpoch) _setLoading(id, false);
     }
   }
 
@@ -609,25 +641,30 @@ class CollectionsProvider extends ChangeNotifier {
         .toList();
     if (id.isEmpty || unique.isEmpty) return null;
 
+    final epoch = _accountEpoch;
     final previous = _byId[id];
     _setLoading(id, true);
     _errorsById.remove(id);
     try {
       for (final artworkId in unique) {
+        if (epoch != _accountEpoch) return null;
         await _api.addArtworkToCollection(
           collectionId: id,
           artworkId: artworkId,
         );
+        if (epoch != _accountEpoch) return null;
       }
       CollectionRecord? record;
       try {
+        if (epoch != _accountEpoch) return null;
         final loaded = await _loadCollection(id);
-        // The account signed out while the changed record was read.
-        if (loaded == null) return null;
+        if (epoch != _accountEpoch || loaded == null) return null;
         record = loaded;
       } catch (_) {
+        if (epoch != _accountEpoch) return null;
         record = _bumpArtworkCount(previous, unique.length);
       }
+      if (epoch != _accountEpoch) return null;
       _upsertCollection(record);
       if (record.walletAddress.trim().isNotEmpty) {
         ProfilePackageMutationTracker.collectionChanged(
@@ -638,11 +675,12 @@ class CollectionsProvider extends ChangeNotifier {
       notifyListeners();
       return record;
     } catch (e) {
+      if (epoch != _accountEpoch) return null;
       _errorsById[id] = e;
       notifyListeners();
       rethrow;
     } finally {
-      _setLoading(id, false);
+      if (epoch == _accountEpoch) _setLoading(id, false);
     }
   }
 
@@ -653,6 +691,7 @@ class CollectionsProvider extends ChangeNotifier {
     final id = collectionId.trim();
     if (id.isEmpty || artworkId.trim().isEmpty) return null;
 
+    final epoch = _accountEpoch;
     final previous = _byId[id];
     _setLoading(id, true);
     _errorsById.remove(id);
@@ -661,15 +700,18 @@ class CollectionsProvider extends ChangeNotifier {
         collectionId: id,
         artworkId: artworkId,
       );
+      if (epoch != _accountEpoch) return null;
       CollectionRecord? record;
       try {
+        if (epoch != _accountEpoch) return null;
         final loaded = await _loadCollection(id);
-        // The account signed out while the changed record was read.
-        if (loaded == null) return null;
+        if (epoch != _accountEpoch || loaded == null) return null;
         record = loaded;
       } catch (_) {
+        if (epoch != _accountEpoch) return null;
         record = _removeArtworkLocally(previous, artworkId);
       }
+      if (epoch != _accountEpoch) return null;
       _upsertCollection(record);
       if (record.walletAddress.trim().isNotEmpty) {
         ProfilePackageMutationTracker.collectionChanged(
@@ -680,11 +722,12 @@ class CollectionsProvider extends ChangeNotifier {
       notifyListeners();
       return record;
     } catch (e) {
+      if (epoch != _accountEpoch) return null;
       _errorsById[id] = e;
       notifyListeners();
       rethrow;
     } finally {
-      _setLoading(id, false);
+      if (epoch == _accountEpoch) _setLoading(id, false);
     }
   }
 
@@ -692,10 +735,12 @@ class CollectionsProvider extends ChangeNotifier {
     final id = collectionId.trim();
     if (id.isEmpty) return;
 
+    final epoch = _accountEpoch;
     _setLoading(id, true);
     _errorsById.remove(id);
     try {
       await _api.deleteCollection(id);
+      if (epoch != _accountEpoch) return;
       final previous = _byId[id];
       _collections.removeWhere((item) => item.id == id);
       _byId.remove(id);
@@ -707,11 +752,12 @@ class CollectionsProvider extends ChangeNotifier {
       }
       notifyListeners();
     } catch (e) {
+      if (epoch != _accountEpoch) rethrow;
       _errorsById[id] = e;
       notifyListeners();
       rethrow;
     } finally {
-      _setLoading(id, false);
+      if (epoch == _accountEpoch) _setLoading(id, false);
     }
   }
 

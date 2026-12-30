@@ -21,11 +21,11 @@ class GovernanceVotes extends StatelessWidget {
     final wallet = context.watch<WalletProvider>().currentWalletAddress ?? '';
     final votes = dao.votes
         .where((vote) => WalletUtils.equals(vote.voter, wallet))
-        .take(10)
         .toList();
 
     return GovernanceRead(
       dao: dao,
+      list: DaoList.votes,
       isEmpty: votes.isEmpty,
       empty: GovernanceSentence(l10n.daoVotingHistoryEmptyTitle),
       builder: (context) => Column(

@@ -317,12 +317,12 @@ void main() {
       communityMediaReferenceForPost(
         'https://example.test/uploads/one.mp4',
         isVideo: true,
-        posterUrl: 'https://example.test/posters/one.jpg',
+        posterUrl: 'https://example.test/uploads/one.jpg',
       ),
       communityMediaReferenceForPost(
         'https://example.test/uploads/two.mp4',
         isVideo: true,
-        posterUrl: 'https://example.test/posters/two.jpg',
+        posterUrl: 'https://example.test/uploads/two.jpg',
       ),
     ];
 

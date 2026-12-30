@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -192,7 +191,7 @@ class _ViewHistoryScreenState extends State<ViewHistoryScreen> {
         ? l10n.homeBoardToday
         : DateUtils.isSameDay(date, yesterday)
             ? l10n.viewHistoryYesterday
-            : DateFormat.yMMMMd(l10n.localeName).format(date);
+            : KubusDateFormat.dMMMMy(l10n.localeName).format(date);
 
     final children = <Widget>[];
     String? current;

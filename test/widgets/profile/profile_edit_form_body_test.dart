@@ -121,7 +121,7 @@ void main() {
     expect(find.text('Username'), findsOneWidget);
     expect(find.text('Display name'), findsOneWidget);
     expect(find.text('Years active'), findsNothing);
-    expect(find.text('Specialties'), findsNothing);
+    expect(find.text('Field of work'), findsNothing);
     expect(find.byKey(const Key('profile_edit_privacy_private_profile')),
         findsOneWidget);
   });
@@ -130,7 +130,7 @@ void main() {
       (tester) async {
     final h = _Harness();
     await _pump(tester, h.body(isArtist: true));
-    expect(find.text('Specialties'), findsOneWidget);
+    expect(find.text('Field of work'), findsOneWidget);
     expect(find.text('Years active'), findsOneWidget);
     expect(find.text('9'), findsOneWidget);
   });
@@ -172,18 +172,10 @@ void main() {
           _Harness().body(isArtist: !institution, isInstitution: institution),
           locale: locale);
       final line = switch ((locale.languageCode, institution)) {
-        ('en', false) => AppConfig.enableWeb3
-            ? 'The DAO confirms your artist status'
-            : 'Your artist status is confirmed after a review.',
-        ('en', true) => AppConfig.enableWeb3
-            ? 'The DAO confirms your institution status'
-            : 'Your institution status is confirmed after a review.',
-        ('sl', false) => AppConfig.enableWeb3
-            ? 'Tvoj status umetnika potrdi DAO'
-            : 'Tvoj status umetnika potrdimo po pregledu.',
-        _ => AppConfig.enableWeb3
-            ? 'Status tvoje institucije potrdi DAO'
-            : 'Status tvoje institucije potrdimo po pregledu.',
+        ('en', false) => 'Your artist status is confirmed after a review.',
+        ('en', true) => 'Your institution status is confirmed after a review.',
+        ('sl', false) => 'Tvoj status umetnika potrdimo po pregledu.',
+        _ => 'Status tvoje institucije potrdimo po pregledu.',
       };
       expect(find.text(line), findsOneWidget);
       expect(find.byKey(const Key('profile_edit_privacy_show_collection')),
@@ -193,9 +185,7 @@ void main() {
       }
       expect(find.textContaining('obiskal/a'), findsNothing);
       if (locale.languageCode == 'sl') {
-        expect(
-            find.text(
-                'Dovoli drugim, da vidijo, kateri kraj je bil tvoj zadnji obisk'),
+        expect(find.text('Drugi vidijo ime umetnine, razstave ali dogodka'),
             findsOneWidget);
       }
     }

@@ -119,6 +119,23 @@ class KubusTitleRamp {
   /// The upper edge of the ink at [x].
   double topAt(double x) => _inkTop * _scale - _accent + _fall(x);
 
+  /// The upper edge of [letter] under the line's top, before the slant. The
+  /// small letters start two rows under the capitals.
+  double letterTop(String letter) {
+    final rows = letter.contains(_capitalAccents)
+        ? -3
+        : letter.contains(_lowerAccents)
+            ? -2
+            : letter.contains(_smallAccents)
+                ? -1
+                : _smallLetters.hasMatch(letter)
+                    ? 2
+                    : 0;
+    return (_inkTop + rows * _row) * _scale;
+  }
+
+  static final RegExp _smallLetters = RegExp(r'^[acegmnopqrsuvwxyz]$');
+
   /// The lower edge of the ink at [x].
   double bottomAt(double x) => _inkBottom * _scale + _tail + _fall(x);
 

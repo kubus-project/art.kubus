@@ -147,8 +147,11 @@ class _Wallet extends WalletProvider {
 
   int logins = 0;
   @override
-  Future<bool> ensureBackendSessionForActiveSigner(
-      {String? walletAddress, int? expectedAuthEpoch}) async {
+  Future<bool> ensureBackendSessionForActiveSigner({
+    String? walletAddress,
+    int? expectedAuthEpoch,
+    bool allowUnauthenticatedSignIn = false,
+  }) async {
     logins++;
     return true;
   }

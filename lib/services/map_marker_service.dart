@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import '../models/art_marker.dart';
 import '../models/map_marker_overview.dart';
 import '../providers/storage_provider.dart';
+import 'account_cache_store.dart';
 import '../utils/geo_bounds.dart';
 import '../utils/map_viewport_utils.dart';
 import 'backend_api_service.dart';
@@ -78,6 +79,17 @@ class MapMarkerService {
   final BackendApiService _backendApi;
   final TelemetryService _telemetry;
   final List<ArtMarker> _cachedMarkers = [];
+  String _activeAccountScope = _scopeKey(AccountCacheScope.capture());
+
+  static String _scopeKey(AccountCacheScope scope) =>
+      '${scope.account.length}:${scope.account}:${scope.generation}';
+
+  void _syncAccountCacheScope() {
+    final next = _scopeKey(AccountCacheScope.capture());
+    if (next == _activeAccountScope) return;
+    _activeAccountScope = next;
+    clearCache();
+  }
 
   /// Markers already fetched in this session.
   ///
@@ -85,10 +97,13 @@ class MapMarkerService {
   /// specific marker resolve it here first so an offline device can still
   /// label a link, then fall back to showing the reference as unavailable
   /// rather than guessing.
-  List<ArtMarker> get cachedMarkers =>
-      PublicFallbackService().isIpfsFallbackMode
-          ? const <ArtMarker>[]
-          : List<ArtMarker>.unmodifiable(_cachedMarkers);
+  List<ArtMarker> get cachedMarkers {
+    _syncAccountCacheScope();
+    return PublicFallbackService().isIpfsFallbackMode
+        ? const <ArtMarker>[]
+        : List<ArtMarker>.unmodifiable(_cachedMarkers);
+  }
+
   final StreamController<ArtMarker> _markerStreamController =
       StreamController<ArtMarker>.broadcast();
   final StreamController<String> _markerDeletedController =
@@ -577,6 +592,10 @@ class MapMarkerService {
     bool Function(int rawCount)? isComplete,
     VoidCallback? onIncomplete,
   }) async {
+    _syncAccountCacheScope();
+    final scope = AccountCacheScope.capture();
+    final cacheKey = '${_scopeKey(scope)}:$key';
+
     // Marker snapshots are intentionally empty in this mode, so bypass live
     // radius/bounds caches as well.
     if (PublicFallbackService().isIpfsFallbackMode) {
@@ -585,12 +604,12 @@ class MapMarkerService {
 
     if (_rateLimitUntil != null && DateTime.now().isBefore(_rateLimitUntil!)) {
       onFailure?.call();
-      final cached = _peekCachedMarkers(key) ?? _cachedMarkers;
+      final cached = _peekCachedMarkers(cacheKey) ?? _cachedMarkers;
       return _filterValidMarkers(cached);
     }
 
     if (!forceRefresh) {
-      final cached = _getFreshCachedMarkers(key, ttl);
+      final cached = _getFreshCachedMarkers(cacheKey, ttl);
       if (cached != null) {
         _debugCacheHits += 1;
         _cachedMarkers
@@ -602,9 +621,12 @@ class MapMarkerService {
     }
 
     final requestMutationGeneration = _mutationGeneration;
-    final result = await _dedupeInFlight(key, () async {
+    final result = await _dedupeInFlight(cacheKey, () async {
       try {
         final markers = await fetcher();
+        if (!scope.isCurrent) {
+          return (markers: const <ArtMarker>[], failed: false);
+        }
         if (PublicFallbackService().isIpfsFallbackMode) {
           return (markers: const <ArtMarker>[], failed: false);
         }
@@ -622,7 +644,7 @@ class MapMarkerService {
           if (complete) {
             // Bounds have one spatial cache. Keeping a second, quantised
             // copy here could resurrect an omission in a newer rectangle.
-            if (isComplete == null) _putCacheEntry(key, filtered);
+            if (isComplete == null) _putCacheEntry(cacheKey, filtered);
             onSuccess(filtered);
           } else {
             onIncomplete?.call();
@@ -631,6 +653,9 @@ class MapMarkerService {
         }
         return (markers: filtered, failed: false);
       } catch (e) {
+        if (!scope.isCurrent) {
+          return (markers: const <ArtMarker>[], failed: false);
+        }
         if (PublicFallbackService().isIpfsFallbackMode) {
           return (markers: const <ArtMarker>[], failed: true);
         }
@@ -640,10 +665,11 @@ class MapMarkerService {
             message.contains('too many')) {
           _rateLimitUntil = DateTime.now().add(_rateLimitBackoff);
         }
-        final cached = _peekCachedMarkers(key) ?? _cachedMarkers;
+        final cached = _peekCachedMarkers(cacheKey) ?? _cachedMarkers;
         return (markers: _filterValidMarkers(cached), failed: true);
       }
     });
+    if (!scope.isCurrent) return const <ArtMarker>[];
     if (requestMutationGeneration != _mutationGeneration) {
       if (requestMutationGeneration < _lastClearGeneration) {
         return const <ArtMarker>[];
@@ -664,6 +690,7 @@ class MapMarkerService {
     String? filtersKey,
     VoidCallback? onFailure,
   }) async {
+    _syncAccountCacheScope();
     _debugLoadCalls += 1;
     _ensureSocketBridge();
 
@@ -718,6 +745,7 @@ class MapMarkerService {
     String? filtersKey,
     VoidCallback? onFailure,
   }) async {
+    _syncAccountCacheScope();
     _debugLoadCalls += 1;
     _ensureSocketBridge();
 
@@ -930,11 +958,13 @@ class MapMarkerService {
   }) async {
     try {
       if (latitude == null || longitude == null) return const <ArtMarker>[];
-      return await _backendApi.getNearbyArtMarkers(
+      final scope = AccountCacheScope.capture();
+      final markers = await _backendApi.getNearbyArtMarkers(
         latitude: latitude,
         longitude: longitude,
         radiusKm: radiusKm ?? 5,
       );
+      return scope.isCurrent ? markers : const <ArtMarker>[];
     } catch (e) {
       _log('MapMarkerService: fetchMarkers failed: $e');
     }
@@ -1011,6 +1041,7 @@ class MapMarkerService {
   }
 
   void notifyMarkerDeleted(String markerId) {
+    _syncAccountCacheScope();
     final id = markerId.trim();
     if (id.isEmpty) return;
     _mutationGeneration += 1;
@@ -1040,6 +1071,7 @@ class MapMarkerService {
   }
 
   void notifyMarkerUpserted(ArtMarker marker) {
+    _syncAccountCacheScope();
     if (PublicFallbackService().isIpfsFallbackMode) return;
     if (!marker.isPublic ||
         !marker.isActive ||

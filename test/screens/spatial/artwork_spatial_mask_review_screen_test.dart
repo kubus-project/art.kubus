@@ -12,6 +12,7 @@ import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
+import 'package:art_kubus/widgets/creator/flat/unsaved_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -458,6 +459,35 @@ void main() {
         reason: 'the existing decision is still available to send');
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final leave in [true, false]) {
+    testWidgets(
+        'a place of the menu opens after ${leave ? 'Leave' : 'Keep editing'}: '
+        '$leave', (tester) async {
+      await mount(tester);
+      await tickNotice(tester);
+      await openImage(tester, 'photo_00002');
+      await tester.tap(find.text('Cover this area'));
+      await tester.pump();
+      await tester.pageBack();
+      await finishRoute(tester);
+
+      // As the menu does: it names the place, asks the page, and forgets it.
+      var opened = 0;
+      CreatorUnsavedGuard.afterLeave = () => opened++;
+      await tester.pageBack();
+      CreatorUnsavedGuard.afterLeave = null;
+      await tester.pumpAndSettle();
+      expect(opened, 0);
+      await tester.tap(find.widgetWithText(
+          leave ? FilledButton : TextButton, leave ? 'Leave' : 'Keep editing'));
+      await tester.pumpAndSettle();
+      expect(opened, leave ? 1 : 0);
+      expect(find.byType(ArtworkSpatialMaskReviewScreen),
+          leave ? findsNothing : findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets(
       'lists images with a flagged area first, then masked, then the rest',
@@ -1517,8 +1547,8 @@ void main() {
 
     expect(api.pendingAuthAccountKey, other,
         reason: 'the precondition: the other account is the commit target');
-    expect(api.authAccountKey, 'mask-review-owner',
-        reason: 'the precondition: the new credential is not stored yet');
+    expect(api.authAccountKey, isEmpty,
+        reason: "another account's sign-in ends the owner's session first");
     expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing,
         reason: 'the previous account\'s grid is not shown during the store');
     expect(find.widgetWithText(KubusButton, 'Send decisions'), findsNothing);
@@ -1539,11 +1569,10 @@ void main() {
   });
 
   // The switch is superseded: the owner signs in again while the other
-  // account's store is still held. The announcement that began the switch has
-  // blanked the review, and the superseded store never announces the change
-  // back, so the review must come back when the owner's commit starts. Waiting
-  // for the store to return would leave it blank, because the owner's commit
-  // waits behind the held one.
+  // account's store is still held. The other account's sign-in ended the
+  // owner's session and blanked the review. The superseded store never
+  // announces the change back, so the review must come back once the owner's
+  // own session is stored.
   testWidgets(
       'the owner signing in again while another account is stored brings the review back',
       (tester) async {
@@ -1575,22 +1604,21 @@ void main() {
     unawaited(api
         .setAuthToken(ownerToken)
         .then((_) => restored = true, onError: (_) {}));
-    expect(api.pendingAuthAccountKey, 'mask-review-owner',
+    await settle(tester);
+    expect(api.isSessionOfAccount('mask-review-owner'), isTrue,
         reason: 'the precondition: the owner is the commit target again');
     expect(switched, isFalse, reason: 'the other account store is still held');
-    await settle(tester);
-    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget,
-        reason: 'the review is back before the held store returns');
-    expect(api.isSessionOfAccount('mask-review-owner'), isTrue);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing,
+        reason: 'nothing is read before a session is stored');
 
     store.release.complete();
     await _untilTrue(tester, () => restored,
         reason: 'the owner is stored once the held store has returned');
     expect(api.authAccountKey, 'mask-review-owner',
         reason: 'the owner is the live account after the superseded switch');
-    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget,
-        reason: 'and the review stays on screen');
     await settle(tester);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget,
+        reason: 'and the review is back');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -1625,15 +1653,15 @@ void main() {
             accountId: 'mask-review-owner', email: 'owner@example.test'))
         .then((_) => restored = true, onError: (_) {}));
     await settle(tester);
-    expect(find.text('This did not load.'), findsOneWidget,
-        reason: 'the read that ended in the other session is offered again');
-    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing,
-        reason: 'and nothing from it is shown');
 
     store.release.complete();
     await _untilTrue(tester, () => restored,
         reason: 'the owner is stored once the held save has returned');
     await settle(tester);
+    expect(find.text('This did not load.'), findsOneWidget,
+        reason: 'the read that ended in the other session is offered again');
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing,
+        reason: 'and nothing from it is shown');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -1751,6 +1779,11 @@ void main() {
             accountId: 'mask-review-owner', email: 'owner@example.test'))
         .then((_) => restored = true, onError: (_) {}));
     await settle(tester);
+
+    store.release.complete();
+    await _untilTrue(tester, () => restored,
+        reason: 'the owner is stored once the held save has returned');
+    await settle(tester);
     expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget,
         reason: 'the superseded switch shows the review again');
     // The decisions made before the switch belong to the set read then. The
@@ -1766,11 +1799,6 @@ void main() {
     await finishRoute(tester);
     expect(sendButton(tester).onPressed, isNotNull,
         reason: 'the refused send ended, so the decisions can be sent again');
-
-    store.release.complete();
-    await _untilTrue(tester, () => restored,
-        reason: 'the owner is stored once the held save has returned');
-    await settle(tester);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -1937,9 +1965,9 @@ void main() {
   });
 
   // The review opens while another account is the commit target, its save held,
-  // so the owner's credential is still the live one. The screen must not read
-  // for the other account, and no spinner may wait for a read that is not made.
-  // When the owner signs in again, the review is read.
+  // and the owner's session has ended. The screen must not read for the other
+  // account, and no spinner may wait for a read that is not made. When the
+  // owner's session is stored again, the review is read.
   testWidgets(
       'a review opened while another account is storing is read once the owner signs in again',
       (tester) async {
@@ -1954,8 +1982,8 @@ void main() {
         reason: "the other account's credential reaches the store");
     expect(api.pendingAuthAccountKey, other,
         reason: 'the precondition: the other account is the commit target');
-    expect(api.authAccountKey, _owner,
-        reason: 'the precondition: the owner is still the live account');
+    expect(api.authAccountKey, isEmpty,
+        reason: "another account's sign-in ends the owner's session first");
 
     await mount(tester);
     expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsNothing);
@@ -1973,14 +2001,16 @@ void main() {
             accountId: _owner, email: 'owner@example.test'))
         .then((_) => restored = true, onError: (_) {}));
     await settle(tester);
-    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget,
-        reason: 'the owner signed in again: the review is read');
-    expect(reviewReads, 1);
+    expect(reviewReads, 0,
+        reason: 'nothing is read before a session is stored');
 
     store.release.complete();
     await _untilTrue(tester, () => restored,
         reason: 'the owner is stored once the held save has returned');
     await settle(tester);
+    expect(find.byKey(const ValueKey('mask-tile-photo_00002')), findsOneWidget,
+        reason: 'the owner signed in again: the review is read');
+    expect(reviewReads, 1);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

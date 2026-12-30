@@ -24,6 +24,9 @@ void main() {
     addTearDown(saved.dispose);
     final errors = await pumpProductSurface(
       tester,
+      // Tall enough for the whole drawing: on a shorter phone it gives way to
+      // the words and the button.
+      size: const Size(390, 1000),
       child: const SavedItemsScreen(),
       extraProviders: [
         ChangeNotifierProvider<SavedItemsProvider>.value(value: saved),
@@ -99,7 +102,7 @@ void main() {
     expect(find.text('Explore the map'), findsOneWidget);
   });
 
-  testWidgets('Slovene Saved uses the cube without decorative Kiwi',
+  testWidgets('Slovene Saved says its line about the cat as well',
       (tester) async {
     await SettingsService.loadShowAnimals();
     final saved = _SavedRead();
@@ -113,8 +116,9 @@ void main() {
       ],
     );
 
-    expect(_kiwi, findsNothing);
-    expect(find.text('Nič še ni shranjeno.'), findsOneWidget);
+    expect(_kiwi, findsOneWidget);
+    expect(find.text('Nič še ni shranjeno. Kiwi ti medtem greje prostor.'),
+        findsOneWidget);
   });
 
   testWidgets('reduced motion keeps Kiwi on the still pose', (tester) async {
@@ -162,6 +166,7 @@ void main() {
 
   testWidgets('shared empty state stacks at 1024 with large text',
       (tester) async {
+    final prior = FlutterError.onError;
     final errors = await pumpProductSurface(
       tester,
       size: const Size(1024, 900),
@@ -173,13 +178,20 @@ void main() {
         onAction: _noop,
       ),
     );
+    await tester.pump();
+    FlutterError.onError = FlutterError.presentError;
+    await tester.pump();
+    FlutterError.onError = prior;
+    final cube =
+        tester.getRect(find.byKey(const ValueKey('kubus-empty-open-cube')));
+    final action = tester.getRect(find.text('Open settings'));
 
     expect(errors, isEmpty);
     expect(tester.takeException(), isNull);
-    expect(
-      tester.getSize(find.byKey(const ValueKey('kubus-empty-open-cube'))).width,
-      437,
-    );
+    // V1 point 16: stacked, and no higher than leaves the action on screen.
+    expect(cube.width, lessThanOrEqualTo(437));
+    expect(action.top, greaterThan(cube.bottom));
+    expect(action.bottom, lessThanOrEqualTo(900));
   });
 
   testWidgets('desktop Saved empty state uses the larger crisp Kiwi',

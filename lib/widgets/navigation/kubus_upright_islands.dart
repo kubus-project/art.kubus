@@ -20,6 +20,8 @@ class KubusUprightIslands extends StatelessWidget {
     required this.onPressed,
     required this.onOpen,
     this.onBack,
+    this.onPicture = false,
+    this.squareKey,
   });
 
   final Set<KubusPlace> selected;
@@ -30,6 +32,10 @@ class KubusUprightIslands extends StatelessWidget {
   /// square is; the open island still lists the family.
   final VoidCallback? onBack;
 
+  /// See [KubusUprightIslandLayout.onPicture].
+  final bool onPicture;
+  final Key? squareKey;
+
   @override
   Widget build(BuildContext context) {
     return KubusUprightIslandLayout(
@@ -38,6 +44,8 @@ class KubusUprightIslands extends StatelessWidget {
       onPressed: onPressed,
       onOpen: onOpen,
       onBack: onBack,
+      onPicture: onPicture,
+      squareKey: squareKey,
     );
   }
 }
@@ -50,12 +58,19 @@ class KubusUprightIslandLayout extends StatelessWidget {
     required this.onPressed,
     required this.onOpen,
     this.onBack,
+    this.onPicture = false,
+    this.squareKey,
   });
 
   final List<KubusIslandEntry> entries;
   final ValueChanged<KubusPlace> onPressed;
   final VoidCallback onOpen;
   final VoidCallback? onBack;
+
+  /// A photograph or the map lies under the top square, which then stands on
+  /// its plate and offset block. On plain ground it is the sign alone.
+  final bool onPicture;
+  final Key? squareKey;
 
   static const double _familySquareTopThreshold = 700;
 
@@ -144,11 +159,15 @@ class KubusUprightIslandLayout extends StatelessWidget {
                   left: 0,
                   top: plan.squareTop,
                   height: plan.pitch,
-                  child: onBack == null
-                      ? const KubusFamilySquare()
-                      : KubusBackSquare(
-                          onPressed: onBack!,
-                          depth: KubusOffsetBlock.desktopDepth),
+                  child: KeyedSubtree(
+                    key: squareKey,
+                    child: onBack == null
+                        ? KubusFamilySquare(block: onPicture)
+                        : KubusBackSquare(
+                            onPressed: onBack!,
+                            block: onPicture,
+                            depth: KubusOffsetBlock.desktopDepth),
+                  ),
                 ),
                 Positioned(
                   left: 0,

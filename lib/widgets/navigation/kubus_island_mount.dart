@@ -23,9 +23,13 @@ class KubusPhoneIsland extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The bar holds the five places. Every other one (the island opened lists
+    // it) lights Profile here, so the bar always says where one is.
+    final barPlace =
+        KubusPlace.main.contains(current) ? current : KubusPlace.profile;
     final entries = watchKubusIslandEntries(
       context,
-      selected: {current},
+      selected: {barPlace},
       desktop: false,
     );
 

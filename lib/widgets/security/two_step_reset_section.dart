@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../models/account_security.dart';
@@ -120,9 +119,7 @@ class _TwoStepResetSectionState extends State<TwoStepResetSection> {
           'TWO_FACTOR_RECOVERY_NOT_READY' => _notReady(l, error),
           'TWO_FACTOR_RECOVERY_LIMIT' => switch (failure.retryAfter) {
               final Duration wait => l.twoStepRecoveryLimitUntil(
-                  DateFormat.yMMMd(l.localeName)
-                      .add_Hm()
-                      .format(DateTime.now().add(wait))),
+                  KubusDateFormat.dateTime(context, DateTime.now().add(wait))),
               null => l.twoStepRecoveryLimit,
             },
           _ => busy ? l.twoStepRecoveryBusy : twoStepFailureMessage(l, failure),
@@ -161,8 +158,7 @@ class _TwoStepResetSectionState extends State<TwoStepResetSection> {
     from ??= widget.pending?.availableAt;
     return from == null
         ? null
-        : l.twoStepRecoveryNotReady(
-            DateFormat.yMMMd(l.localeName).add_Hm().format(from.toLocal()));
+        : l.twoStepRecoveryNotReady(KubusDateFormat.dateTime(context, from));
   }
 
   Future<void> _start() => _run(() async {
@@ -189,10 +185,9 @@ class _TwoStepResetSectionState extends State<TwoStepResetSection> {
     final cooldown = cooldownAt == null
         ? null
         : l.securityHubTwoStepPasswordCooldown(
-            KubusDateFormat.dateTime(cooldownAt, locale: l.localeName));
+            KubusDateFormat.dateTime(context, cooldownAt));
     // A waiting request may always be tried: the server decides when.
     final pending = widget.pending;
-    final date = DateFormat.yMMMd(l.localeName).add_Hm();
     return Padding(
       padding: const EdgeInsets.only(top: KubusSpace.s34),
       child: Column(
@@ -213,8 +208,9 @@ class _TwoStepResetSectionState extends State<TwoStepResetSection> {
             Semantics(
               liveRegion: true,
               child: Text(
-                  l.twoStepRecoveryPending(date.format(pending.availableAt),
-                      date.format(pending.expiresAt)),
+                  l.twoStepRecoveryPending(
+                      KubusDateFormat.dateTime(context, pending.availableAt),
+                      KubusDateFormat.dateTime(context, pending.expiresAt)),
                   style: type.body),
             ),
             const SizedBox(height: KubusSpace.s8),

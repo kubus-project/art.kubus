@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/programme_schedule.dart';
+import '../common/kubus_ink_numeral.dart';
 import 'record_opening.dart';
 
 /// A date or range of dates drawn in the record's square. It speaks the days it
@@ -114,15 +115,15 @@ class RecordDateSquare extends StatelessWidget {
           type.lede,
           key: const ValueKey<String>('public-event-weekday'),
         ),
-        _line(
+        KubusInkNumeral(
           endpoint.numericDayLabel,
-          type.objectTitle.copyWith(
+          key: const ValueKey<String>('public-event-day-number'),
+          style: type.objectTitle.copyWith(
             fontSize: 144 * scale,
             height: 134 / 144,
             fontWeight: FontWeight.w200,
             letterSpacing: -.03 * 144 * scale,
           ),
-          key: const ValueKey<String>('public-event-day-number'),
         ),
         _line(
           endpoint.monthLabel,
@@ -164,6 +165,13 @@ class RecordDateSquare extends StatelessWidget {
       _widthOf(context, start.monthLabel, month) -
           _widthOf(context, start.numericDayLabel, number),
     );
+    final size = MediaQuery.textScalerOf(context).scale(number.fontSize!);
+    final inkLead = [start, end].fold<double>(
+        0,
+        (sum, day) =>
+            sum +
+            KubusInkNumeral.lead(day.numericDayLabel, size,
+                spacing: number.letterSpacing!));
     Widget endpoint(ProgrammeScheduleEndpoint value, String key) =>
         KeyedSubtree(
           key: ValueKey<String>(key),
@@ -171,10 +179,10 @@ class RecordDateSquare extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _line(
+              KubusInkNumeral(
                 value.numericDayLabel,
-                number,
                 key: ValueKey<String>('$key-day-number'),
+                style: number,
               ),
               _line(value.monthLabel, month),
               if (value.yearFar)
@@ -198,7 +206,9 @@ class RecordDateSquare extends StatelessWidget {
               width: 21 * scale,
               height: MediaQuery.textScalerOf(context).scale(89 * scale),
               child: Transform.translate(
-                offset: Offset(-overhang / 2, 0),
+                // The figures' ink moved left by their own margin; the rule
+                // keeps the middle between them.
+                offset: Offset(-(overhang + inkLead) / 2, 0),
                 child: Center(
                   child: SizedBox(
                     key: const ValueKey<String>('programme-schedule-rule'),

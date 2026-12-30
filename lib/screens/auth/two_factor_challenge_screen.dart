@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/dialog_cover_observer.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/account_security.dart';
 import '../../services/auth/two_factor_required.dart';
@@ -45,7 +46,7 @@ Future<Map<String, dynamic>?> showTwoFactorChallenge(
     return null;
   }
   return Navigator.of(context, rootNavigator: true).push<Map<String, dynamic>>(
-    MaterialPageRoute(
+    SignInStepRoute(
       builder: (_) => TwoFactorChallengeScreen(challenge: challenge),
     ),
   );
@@ -274,7 +275,8 @@ class _TwoFactorChallengeScreenState extends State<TwoFactorChallengeScreen>
             if (message != null) ...[
               const SizedBox(height: KubusSpace.s13),
               KubusProblemLine(message),
-              if (_failure!.kind == TwoFactorFailureKind.locked &&
+              // The sentence may be the wrong account's: then there is no failure.
+              if (_failure?.kind == TwoFactorFailureKind.locked &&
                   _failure!.recoveryCodeAllowed)
                 Text(l.twoStepLockedUseRecoveryCode, style: type.body),
             ],

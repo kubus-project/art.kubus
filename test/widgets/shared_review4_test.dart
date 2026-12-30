@@ -9,17 +9,22 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/art/collection_detail_screen.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
+import 'package:art_kubus/screens/events/event_detail_screen.dart';
+import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_registry.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/settings_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/share/share_deep_link_parser.dart';
+import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
-import 'package:art_kubus/widgets/public_entity_not_found_body.dart';
+import 'package:art_kubus/widgets/navigation/kubus_page.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -61,6 +66,16 @@ class _Wallet extends WalletProvider {
 
 final _l10n = lookupAppLocalizations(const Locale('en'));
 
+class _RunnerPathEventTakeover extends PublicEntityTakeoverProvider {
+  @override
+  bool matchesCanonicalPath({
+    required String type,
+    required String id,
+    required String pathname,
+  }) =>
+      type == 'event' && id == 'gone' && pathname == Uri.base.path;
+}
+
 Future<void> _frames(WidgetTester tester, [int count = 12]) async {
   for (var i = 0; i < count; i++) {
     await tester
@@ -96,70 +111,192 @@ void main() {
 
   tearDown(() => BackendApiService().setHttpClient(http.Client()));
 
-  // 1: a gone page pushed on the root navigator, over the desktop shell.
-  for (final (name, page, extra) in <(String, Widget, bool)>[
-    ('post', const PostDetailScreen(postId: 'gone'), true),
-    ('collection', const CollectionDetailScreen(collectionId: 'gone'), true),
+  // The shell route stays beneath the unavailable page, so Back remains available.
+  for (final (name, page, extra, publicView) in <(String, Widget, bool, bool)>[
+    ('post', const PostDetailScreen(postId: 'gone'), true, false),
+    (
+      'collection',
+      const CollectionDetailScreen(collectionId: 'gone'),
+      true,
+      false
+    ),
+    (
+      'exhibition',
+      const ExhibitionDetailScreen(exhibitionId: 'gone'),
+      true,
+      false
+    ),
+    ('ordinary event', const EventDetailScreen(eventId: 'gone'), true, false),
     (
       'profile, event or exhibition',
       UnavailableEntityScaffold(
-        entityLabel: 'Event',
         reason: UnavailableEntityReason.notFound,
+        place: KubusPlace.map,
         onRetry: () {},
       ),
-      false
+      false,
+      false,
     ),
   ]) {
-    testWidgets('a gone $name over the desktop shell opens the map',
+    for (final width in <double>[390, 1440]) {
+      testWidgets('a gone $name has one Back at $width and opens the map',
+          (tester) async {
+        final places = <KubusPlace>[];
+        var wentBack = 0;
+        late BuildContext shell;
+        final prior = FlutterError.onError;
+        await pumpProductSurface(
+          tester,
+          size: Size(width, 900),
+          extraProviders: <SingleChildWidget>[
+            if (extra)
+              ChangeNotifierProvider(
+                  create: (_) => PublicEntityTakeoverProvider()),
+          ],
+          child: DesktopShellScope(
+            pushScreen: (_) {},
+            popScreen: () {},
+            navigateToRoute: (_) {},
+            openPlace: places.add,
+            openNotifications: () {},
+            openFunctionsPanel: (_, {content}) {},
+            setFunctionsPanelContent: (_) {},
+            closeFunctionsPanel: () {},
+            canPop: true,
+            isPublicEntityView: publicView,
+            child: Builder(builder: (context) {
+              shell = context;
+              DesktopShellRegistry.instance.register(context);
+              return const Scaffold(body: Text('shell'));
+            }),
+          ),
+        );
+        FlutterError.onError = prior;
+        addTearDown(() => DesktopShellRegistry.instance.unregister(shell));
+        // Opening the map preserves the route history beneath this page.
+        ModalRoute.of(shell)!.addLocalHistoryEntry(
+            LocalHistoryEntry(onRemove: () => wentBack++));
+        Navigator.of(shell).push(MaterialPageRoute<void>(builder: (_) => page));
+        await _frames(tester);
+        expect(find.byType(UnavailableEntityScaffold), findsOneWidget);
+        final title = tester.widget<KubusSquareTitle>(
+          find.byType(KubusSquareTitle),
+        );
+        expect(title.title, _l10n.goneTitle);
+        expect(find.byTooltip('Back'), findsOneWidget);
+        expect(find.text('Back'), findsNothing);
+        await tester.tap(find.text(_l10n.commonOpenMap));
+        await _frames(tester);
+        expect(places, [KubusPlace.map]);
+        expect(wentBack, 0, reason: 'the shell keeps its own pages');
+        expect(find.byType(UnavailableEntityScaffold), findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 30));
+      });
+    }
+  }
+
+  for (final width in <double>[390, 1440]) {
+    testWidgets('a canonical public event has one page Back at $width',
         (tester) async {
-      final places = <KubusPlace>[];
-      var wentBack = 0;
-      late BuildContext shell;
-      final prior = FlutterError.onError;
+      final takeover = PublicEntityTakeoverProvider();
+      takeover.seed(
+        initialUri: Uri.parse('/en/events/gone'),
+        target: const ShareDeepLinkTarget(
+          type: ShareEntityType.event,
+          id: 'gone',
+          localeCode: 'en',
+        ),
+      );
+      final navigator = GlobalKey<NavigatorState>();
       await pumpProductSurface(
         tester,
-        size: const Size(1440, 900),
+        size: Size(width, 900),
+        navigatorKey: navigator,
         extraProviders: <SingleChildWidget>[
-          if (extra)
-            ChangeNotifierProvider(
-                create: (_) => PublicEntityTakeoverProvider()),
+          ChangeNotifierProvider<PublicEntityTakeoverProvider>.value(
+            value: takeover,
+          ),
         ],
-        child: DesktopShellScope(
+        builder: (context, child) => DesktopShellScope(
           pushScreen: (_) {},
           popScreen: () {},
           navigateToRoute: (_) {},
-          openPlace: places.add,
           openNotifications: () {},
-          openFunctionsPanel: (_, {content}) {},
+          openFunctionsPanel: (_, {Widget? content}) {},
           setFunctionsPanelContent: (_) {},
           closeFunctionsPanel: () {},
           canPop: true,
-          child: Builder(builder: (context) {
-            shell = context;
-            DesktopShellRegistry.instance.register(context);
-            return const Scaffold(body: Text('shell'));
-          }),
+          isPublicEntityView: true,
+          child: child!,
         ),
+        child: const Scaffold(body: Text('origin')),
       );
-      FlutterError.onError = prior;
-      addTearDown(() => DesktopShellRegistry.instance.unregister(shell));
-      // Saved, say, open inside the shell.
-      ModalRoute.of(shell)!
-          .addLocalHistoryEntry(LocalHistoryEntry(onRemove: () => wentBack++));
-      Navigator.of(shell).push(MaterialPageRoute<void>(builder: (_) => page));
+
+      navigator.currentState!.push<void>(MaterialPageRoute<void>(
+        builder: (_) => const EventDetailScreen(eventId: 'gone'),
+      ));
       await _frames(tester);
-      expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
-      await tester.tap(find.text(_l10n.commonOpenMap));
-      await _frames(tester);
-      expect(places, [KubusPlace.map]);
-      expect(wentBack, 0, reason: 'the shell keeps its own pages');
-      expect(find.byType(PublicEntityNotFoundBody), findsNothing);
+
+      final unavailable = find.byType(UnavailableEntityScaffold);
+      expect(unavailable, findsOneWidget);
+      // The record's answer is the whole page: one frame, never a page in one.
+      expect(find.byType(KubusPage), findsOneWidget);
+      expect(
+        find.descendant(of: unavailable, matching: find.byType(KubusPage)),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('Back'), findsOneWidget);
+      expect(find.text('Back'), findsNothing);
+      await tester.tap(find.byTooltip('Back'));
+      await _frames(tester, 3);
+      expect(find.byType(EventDetailScreen), findsNothing);
+      expect(find.text('origin'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 30));
+      takeover.dispose();
     });
   }
 
-  // 3: the refusal is brought into view, in the error colour.
+  testWidgets('a compact public event owns no second Back outside a shell',
+      (tester) async {
+    final takeover = _RunnerPathEventTakeover();
+    final navigator = GlobalKey<NavigatorState>();
+    await pumpProductSurface(
+      tester,
+      size: const Size(390, 900),
+      navigatorKey: navigator,
+      extraProviders: <SingleChildWidget>[
+        ChangeNotifierProvider<PublicEntityTakeoverProvider>.value(
+          value: takeover,
+        ),
+      ],
+      child: const Scaffold(body: Text('origin')),
+    );
+    navigator.currentState!.push<void>(MaterialPageRoute<void>(
+      builder: (_) => const EventDetailScreen(eventId: 'gone'),
+    ));
+    await _frames(tester);
+
+    final unavailable = find.byType(UnavailableEntityScaffold);
+    expect(unavailable, findsOneWidget);
+    // The record's answer is the whole page: one frame, never a page in one.
+    expect(find.byType(KubusPage), findsOneWidget);
+    expect(
+      find.descendant(of: unavailable, matching: find.byType(KubusPage)),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Back'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await _frames(tester, 3);
+    expect(find.byType(EventDetailScreen), findsNothing);
+    expect(find.text('origin'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 30));
+    takeover.dispose();
+  });
+
+  // A refused recipient stays visible with the error colour.
   for (final (size, scale, brightness) in <(Size, double, Brightness)>[
     (const Size(390, 844), 1, Brightness.light),
     (const Size(390, 844), 1, Brightness.dark),
@@ -253,7 +390,7 @@ void main() {
     });
   }
 
-  // 4: no other shared dialog paints its own main button.
+  // Shared dialog actions use family colours, so callers cannot repaint them.
   test('a shared dialog leaves its buttons to the family, unless destructive',
       () {
     final local = RegExp(r'accentColor|scheme\.primary|colorScheme\.primary|'
@@ -292,7 +429,7 @@ void main() {
     expect(found, isEmpty);
   });
 
-  // 5: the plain red and green that callers pass are heard as such.
+  // Notice tone follows the semantic colour supplied by its caller.
   testWidgets('Colors.red is an error notice and Colors.green a success',
       (tester) async {
     late BuildContext page;

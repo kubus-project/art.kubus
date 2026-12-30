@@ -159,23 +159,33 @@ Future<Map<String, dynamic>> _backendApiGetPresenceBatchImpl(
 ) async {
   try {
     if (wallets.isEmpty) return {'success': true, 'data': <dynamic>[]};
-    final response = await service._post(
-      Uri.parse('${service.baseUrl}/api/presence/batch'),
-      includeAuth: false,
-      headers: service._getHeaders(includeAuth: false),
-      body: jsonEncode({'wallets': wallets}),
-      timeout: const Duration(seconds: 8),
-    );
+    return await service._readWithOptionalSession((includeAuth) async {
+      final path = '/api/presence/batch';
+      final response = await service._post(
+        Uri.parse('${service.baseUrl}$path'),
+        includeAuth: includeAuth,
+        headers: service._getHeaders(includeAuth: includeAuth),
+        body: jsonEncode({'wallets': wallets}),
+        timeout: const Duration(seconds: 8),
+      );
 
-    if (response.statusCode == 200) {
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      return {'success': true, 'data': data['data'] ?? data};
-    }
-    return {
-      'success': false,
-      'status': response.statusCode,
-      'body': response.body,
-    };
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        return {'success': true, 'data': data['data'] ?? data};
+      }
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        throw BackendApiRequestException(
+          statusCode: response.statusCode,
+          path: path,
+          body: response.body,
+        );
+      }
+      return {
+        'success': false,
+        'status': response.statusCode,
+        'body': response.body,
+      };
+    });
   } catch (e) {
     AppConfig.debugPrint(
         'BackendApiService.getPresenceBatch failed: ${e.runtimeType}');
@@ -261,7 +271,9 @@ Future<Map<String, dynamic>?> _backendApiFindProfileByUsernameImpl(
       limit: 10,
       page: 1,
     );
-    if (response['success'] != true) return null;
+    if (response['success'] != true) {
+      throw StateError('Profile search did not complete successfully.');
+    }
     final normalizedTarget = sanitized.toLowerCase();
     final resultsPayload = response['results'];
     List<dynamic> profiles = const [];
@@ -275,12 +287,7 @@ Future<Map<String, dynamic>?> _backendApiFindProfileByUsernameImpl(
     }
     for (final entry in profiles) {
       if (entry is! Map<String, dynamic>) continue;
-      final rawUsername = (entry['username'] ??
-                  entry['walletAddress'] ??
-                  entry['wallet_address'] ??
-                  entry['wallet'])
-              ?.toString() ??
-          '';
+      final rawUsername = entry['username']?.toString() ?? '';
       if (rawUsername.isEmpty) continue;
       final normalized =
           rawUsername.replaceFirst(RegExp(r'^@+'), '').toLowerCase();
@@ -288,15 +295,12 @@ Future<Map<String, dynamic>?> _backendApiFindProfileByUsernameImpl(
         return entry;
       }
     }
-    // No exact match found; fallback to first profile result if available
-    if (profiles.isNotEmpty && profiles.first is Map<String, dynamic>) {
-      return profiles.first as Map<String, dynamic>;
-    }
+    return null;
   } catch (e) {
     AppConfig.debugPrint(
         'BackendApiService.findProfileByUsername failed: ${e.runtimeType}');
+    rethrow;
   }
-  return null;
 }
 
 Future<Map<String, dynamic>> _backendApiSaveProfileImpl(

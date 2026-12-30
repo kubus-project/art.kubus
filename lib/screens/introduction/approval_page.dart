@@ -58,6 +58,8 @@ class ApprovalPage extends StatefulWidget {
     this.initialPortfolio = '',
     this.initialFocus = '',
     this.initialStatement = '',
+    this.draft,
+    this.onChanged,
     this.stepIndex,
     this.stepCount,
     this.stepAnnouncement,
@@ -86,6 +88,11 @@ class ApprovalPage extends StatefulWidget {
   final String initialPortfolio;
   final String initialFocus;
   final String initialStatement;
+
+  /// What was typed before this page was left. It stands instead of the
+  /// initial words and is never replaced by them.
+  final IntroductionApprovalDraft? draft;
+  final ValueChanged<IntroductionApprovalDraft>? onChanged;
   final int? stepIndex;
   final int? stepCount;
   final String? stepAnnouncement;
@@ -104,9 +111,15 @@ class _ApprovalPageState extends State<ApprovalPage> {
   @override
   void initState() {
     super.initState();
-    _portfolio = TextEditingController(text: widget.initialPortfolio);
-    _focus = TextEditingController(text: widget.initialFocus);
-    _statement = TextEditingController(text: widget.initialStatement);
+    _portfolio = TextEditingController(
+        text: widget.draft?.portfolio ?? widget.initialPortfolio);
+    _focus =
+        TextEditingController(text: widget.draft?.focus ?? widget.initialFocus);
+    _statement = TextEditingController(
+        text: widget.draft?.statement ?? widget.initialStatement);
+    _portfolio.addListener(_notifyChanged);
+    _focus.addListener(_notifyChanged);
+    _statement.addListener(_notifyChanged);
   }
 
   @override
@@ -119,6 +132,8 @@ class _ApprovalPageState extends State<ApprovalPage> {
 
   void _sync(TextEditingController controller, String oldValue, String value) {
     if (oldValue == value || controller.text == value) return;
+    // Typed words stay when the account's own ones arrive late.
+    if (widget.draft != null && controller.text != oldValue) return;
     controller.value = TextEditingValue(
       text: value,
       selection: TextSelection.collapsed(offset: value.length),
@@ -135,13 +150,17 @@ class _ApprovalPageState extends State<ApprovalPage> {
 
   Future<String?> _send() async {
     if (!(_form.currentState?.validate() ?? false)) return null;
-    return widget.onSend(
-      IntroductionApprovalDraft(
+    return widget.onSend(_draft());
+  }
+
+  IntroductionApprovalDraft _draft() => IntroductionApprovalDraft(
         portfolio: _portfolio.text,
         focus: _focus.text,
         statement: _statement.text,
-      ),
-    );
+      );
+
+  void _notifyChanged() {
+    widget.onChanged?.call(_draft());
   }
 
   @override

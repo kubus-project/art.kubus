@@ -1,7 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/page_address.dart';
@@ -24,11 +24,11 @@ import '../../providers/exhibitions_provider.dart';
 import '../../providers/institution_provider.dart';
 import '../../providers/saved_items_provider.dart';
 import '../../utils/artwork_media_resolver.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/institution_navigation.dart';
-import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_entity_semantics.dart';
 import '../../widgets/common/kubus_kind_square.dart';
@@ -52,13 +52,12 @@ import '../../widgets/institution/institution_logo_mark.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
-import '../art/collection_detail_screen.dart';
 import '../community/post_detail_screen.dart';
 import '../desktop/desktop_shell_scope.dart';
 
 /// The day a thing was saved: a date, never a clock time.
 String _formatDay(AppLocalizations l10n, DateTime time) =>
-    DateFormat.yMMMd(l10n.localeName).format(time.toLocal());
+    KubusDateFormat.dMMMy(l10n.localeName).format(time.toLocal());
 
 enum _Lookup { loading, gone, failed, done }
 
@@ -584,14 +583,14 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
     AppLocalizations l10n, {
     required bool desktop,
   }) {
-    final showKiwi = Localizations.localeOf(context).languageCode == 'en' &&
-        _showAnimalsReady &&
-        SettingsService.showAnimals.value;
+    final showKiwi = _showAnimalsReady && SettingsService.showAnimals.value;
     final message = showKiwi
         ? '${l10n.savedItemsSummarySubtitleEmpty} ${l10n.savedKiwiLine}'
         : l10n.savedItemsSummarySubtitleEmpty;
     return KubusEmptyState(
       message: message,
+      // With no room for the drawing the sentence does not speak of the cat.
+      messageWithoutCube: l10n.savedItemsSummarySubtitleEmpty,
       actionLabel: l10n.homeIntroExploreMapAction,
       onAction: () => openMapDiscovery(context),
       decoration: showKiwi
@@ -796,7 +795,8 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
             MediaUrlResolver.resolveDisplayUrl(event?.coverUrl) ?? imageUrl;
         programme = ProgrammeCoverKind.event;
         if (event?.startsAt case final starts?) {
-          fact = DateFormat.MMMMEEEEd(l10n.localeName).format(starts.toLocal());
+          fact = KubusDateFormat.eeeeDMMMM(l10n.localeName)
+              .format(starts.toLocal());
         }
         break;
       case SavedItemType.collection:
@@ -822,10 +822,12 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
             imageUrl;
         programme = ProgrammeCoverKind.exhibition;
         if (exhibition?.endsAt case final ends?) {
-          fact = l10n.savedItemsFactUntil(
-              DateFormat.MMMMd(l10n.localeName).format(ends.toLocal()));
+          fact = l10n.savedItemsFactUntil(KubusDateFormat.dayMonth(
+              ends.toLocal(),
+              locale: l10n.localeName));
         } else if (exhibition?.startsAt case final starts?) {
-          fact = DateFormat.MMMMd(l10n.localeName).format(starts.toLocal());
+          fact =
+              KubusDateFormat.dMMMM(l10n.localeName).format(starts.toLocal());
         }
         break;
       case SavedItemType.institution:
@@ -935,8 +937,9 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         ));
         break;
       case SavedItemType.collection:
-        Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => CollectionDetailScreen(collectionId: record.id),
+        unawaited(CreatorShellNavigation.openCollectionDetailWorkspace(
+          context,
+          collectionId: record.id,
         ));
         break;
       case SavedItemType.exhibition:
@@ -948,9 +951,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         ));
         break;
       case SavedItemType.communityPost:
-        Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => PostDetailScreen(postId: record.id),
-        ));
+        unawaited(PostDetailScreen.openById(context, record.id));
         break;
       case SavedItemType.institution:
         _openInstitutionRecord(record, title);
@@ -1050,14 +1051,12 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
             missing: collectionsProvider.getCollectionById(record.id) == null
                 ? _missingLine(l10n, record)
                 : null,
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) =>
-                      CollectionDetailScreen(collectionId: record.id),
-                ),
-              );
-            },
+            onTap: () => unawaited(
+              CreatorShellNavigation.openCollectionDetailWorkspace(
+                context,
+                collectionId: record.id,
+              ),
+            ),
             onRemove: () => _removeSavedItem(record: record),
           ),
       ],
@@ -1148,11 +1147,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
             record: record,
             post: null,
             onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => PostDetailScreen(postId: record.id),
-                ),
-              );
+              unawaited(PostDetailScreen.openById(context, record.id));
             },
             onRemove: () => _removeSavedItem(record: record),
           ),
@@ -1264,16 +1259,14 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         : (record.subtitle ?? '').trim().isNotEmpty
             ? record.subtitle!.trim()
             : l10n.commonInstitution;
-    final imageUrl = MediaUrlResolver.resolveDisplayUrl(
-      institution?.thumbnailRef ?? record.imageUrl,
-    );
-
     return _InstitutionSavedTile(
       institutionId: record.id,
       l10n: l10n,
       title: title,
       subtitle: subtitle,
-      imageUrl: imageUrl,
+      photoUrl: MediaUrlResolver.resolveDisplayUrl(institution?.heroImageRef),
+      markUrl: MediaUrlResolver.resolveDisplayUrl(institution?.logoUrl ??
+          (institution == null ? record.imageUrl : null)),
       savedAt: _formatDay(l10n, record.savedAt),
       onTap: () => _openInstitutionRecord(record, title),
       onRemove: () => _removeSavedItem(record: record),
@@ -1321,9 +1314,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
 
   void _openSnapshotRecord(SavedItemRecord record) {
     if (record.type == SavedItemType.communityPost) {
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => PostDetailScreen(postId: record.id)),
-      );
+      unawaited(PostDetailScreen.openById(context, record.id));
     } else if (record.type == SavedItemType.institution) {
       _openInstitutionRecord(
         record,
@@ -1455,10 +1446,21 @@ Future<void> showSavedItemsClearAllDialog(BuildContext context) async {
           onPressed: () => Navigator.of(dialogContext).pop(),
           child: Text(l10n.commonCancel),
         ),
-        TextButton(
+        FilledButton(
+          style: kubusDestructiveStyle(dialogContext),
           onPressed: () async {
             Navigator.of(dialogContext).pop();
-            await savedProvider.clearAll();
+            try {
+              await savedProvider.clearAll();
+            } on SavedItemsOperationCancelled {
+              return;
+            } catch (_) {
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showKubusSnackBar(
+                SnackBar(content: Text(l10n.commonActionFailedToast)),
+              );
+              return;
+            }
             if (!context.mounted) return;
             ScaffoldMessenger.of(context).showKubusSnackBar(
               SnackBar(
@@ -1467,13 +1469,7 @@ Future<void> showSavedItemsClearAllDialog(BuildContext context) async {
               ),
             );
           },
-          child: Text(
-            l10n.savedItemsClearAllDialogAction,
-            style: KubusTypography.inter(
-              color: KubusColorRoles.of(context).destructive,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+          child: Text(l10n.savedItemsClearAllDialogAction),
         ),
       ],
     ),
@@ -1605,11 +1601,15 @@ class _SavedItemTile extends StatelessWidget {
     required this.onTap,
     required this.onRemove,
     this.savedAt,
+    this.dates,
   });
 
   final AppLocalizations l10n;
   final String title;
   final String subtitle;
+
+  /// The record's days, on lines of their own: they wrap and are never cut.
+  final String? dates;
   final Widget Function(double size) leadingBuilder;
   final VoidCallback onTap;
   final VoidCallback onRemove;
@@ -1622,12 +1622,14 @@ class _SavedItemTile extends StatelessWidget {
         savedAt == null ? null : l10n.savedItemsSavedAtLabel(savedAt!);
     final spoken = [
       if (subtitle.isNotEmpty) subtitle,
+      if (dates != null) dates,
       if (saved != null) saved,
     ].join(', ');
     final lines = [
       if (subtitle.isNotEmpty)
         Text(subtitle,
             maxLines: 2, overflow: TextOverflow.ellipsis, style: type.small),
+      if (dates case final days?) Text(days, style: type.small),
       if (saved != null) Text(saved, style: type.small),
     ];
     final remove = IconButton(
@@ -1800,12 +1802,17 @@ class _EventSavedTile extends StatelessWidget {
     );
     final eventTitle = (resolvedEvent?.title ?? '').trim();
     final title = eventTitle.isNotEmpty ? eventTitle : keptTitle;
-    final subtitle = _subtitle(context, resolvedEvent);
+    final days = resolvedEvent == null
+        ? null
+        : KubusDateFormat.range(resolvedEvent.startWall, resolvedEvent.endWall,
+            locale: l10n.localeName);
+    final subtitle = _subtitle(context, resolvedEvent, days);
 
     return _SavedItemTile(
       l10n: l10n,
       title: title,
       subtitle: subtitle,
+      dates: days,
       savedAt: _formatDay(l10n, record.savedAt),
       onTap: onTap,
       onRemove: onRemove,
@@ -1819,24 +1826,12 @@ class _EventSavedTile extends StatelessWidget {
     );
   }
 
-  String _subtitle(BuildContext context, KubusEvent? event) {
+  String _subtitle(BuildContext context, KubusEvent? event, String? days) {
     if (event == null) {
       return missing ?? '';
     }
-
-    final pieces = <String>[];
-    if ((event.locationName ?? '').trim().isNotEmpty) {
-      pieces.add(event.locationName!.trim());
-    }
-    final format = DateFormat.yMMMd(l10n.localeName);
-    for (final at in [event.startWall, event.endWall].nonNulls) {
-      pieces.add(format.format(at));
-    }
-
-    if (pieces.isEmpty) {
-      return l10n.commonEvent;
-    }
-    return pieces.join(' • ');
+    final place = (event.locationName ?? '').trim();
+    return place.isEmpty && days == null ? l10n.commonEvent : place;
   }
 }
 
@@ -1915,12 +1910,17 @@ class _ExhibitionSavedTile extends StatelessWidget {
     final coverUrl = MediaUrlResolver.resolveDisplayUrl(exhibition?.coverUrl);
     final exhibitionTitle = (exhibition?.title ?? '').trim();
     final title = exhibitionTitle.isNotEmpty ? exhibitionTitle : keptTitle;
-    final subtitle = _subtitle(context, exhibition);
+    final days = exhibition == null
+        ? null
+        : KubusDateFormat.range(exhibition!.startWall, exhibition!.endWall,
+            locale: AppLocalizations.of(context)!.localeName);
+    final subtitle = _subtitle(context, exhibition, days);
 
     return _SavedItemTile(
       l10n: l10n,
       title: title,
       subtitle: subtitle,
+      dates: days,
       savedAt: _formatDay(l10n, record.savedAt),
       onTap: onTap,
       onRemove: onRemove,
@@ -1934,25 +1934,12 @@ class _ExhibitionSavedTile extends StatelessWidget {
     );
   }
 
-  String _subtitle(BuildContext context, Exhibition? exhibition) {
+  String _subtitle(BuildContext context, Exhibition? exhibition, String? days) {
     if (exhibition == null) {
       return missing ?? '';
     }
-
-    final pieces = <String>[];
-    if ((exhibition.locationName ?? '').trim().isNotEmpty) {
-      pieces.add(exhibition.locationName!.trim());
-    }
-
-    final locale = AppLocalizations.of(context)!.localeName;
-    for (final at in [exhibition.startWall, exhibition.endWall].nonNulls) {
-      pieces.add(DateFormat.yMMMd(locale).format(at));
-    }
-
-    if (pieces.isEmpty) {
-      return l10n.commonExhibition;
-    }
-    return pieces.join(' • ');
+    final place = (exhibition.locationName ?? '').trim();
+    return place.isEmpty && days == null ? l10n.commonExhibition : place;
   }
 }
 
@@ -2065,7 +2052,8 @@ class _InstitutionSavedTile extends StatelessWidget {
     required this.l10n,
     required this.title,
     required this.subtitle,
-    required this.imageUrl,
+    required this.photoUrl,
+    required this.markUrl,
     required this.savedAt,
     required this.onTap,
     required this.onRemove,
@@ -2074,7 +2062,10 @@ class _InstitutionSavedTile extends StatelessWidget {
   final AppLocalizations l10n;
   final String title;
   final String subtitle;
-  final String? imageUrl;
+
+  /// Only a photograph fills the square; a logo stands whole on it.
+  final String? photoUrl;
+  final String? markUrl;
   final String savedAt;
   final VoidCallback onTap;
   final VoidCallback onRemove;
@@ -2089,14 +2080,27 @@ class _InstitutionSavedTile extends StatelessWidget {
       onTap: onTap,
       onRemove: onRemove,
       leadingBuilder: (size) {
-        final image = imageUrl;
         final portrait = _placePortrait(institutionId, size);
-        if (image == null || image.isEmpty) return portrait;
-        return InstitutionLogoMark(
-          imageUrl: image,
-          size: size,
-          semanticLabel: title,
-          fallback: portrait,
+        final mark = markUrl;
+        final drawing = mark == null || mark.isEmpty
+            ? portrait
+            : InstitutionLogoMark(
+                imageUrl: mark,
+                size: size,
+                semanticLabel: title,
+                plain: true,
+                fill: true,
+                fallback: portrait,
+              );
+        final photo = photoUrl;
+        if (photo == null || photo.isEmpty) return drawing;
+        return SizedBox.square(
+          dimension: size,
+          child: Image.network(
+            photo,
+            fit: BoxFit.cover,
+            errorBuilder: (context, _, __) => drawing,
+          ),
         );
       },
     );
@@ -2221,23 +2225,30 @@ class _SavedKiwiState extends State<_SavedKiwi> {
   }
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-        width: widget.width,
-        height: widget.height,
-        child: ExcludeSemantics(
-          child: Image.asset(
-            _eyesClosed
-                ? 'assets/gang/kiwi-blink.png'
-                : 'assets/gang/kiwi-sit.png',
-            width: widget.width,
-            height: widget.height,
-            // 8x on a wide page, 4x on a phone: whole pixels, no smoothing.
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.none,
-            gaplessPlayback: true,
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, room) {
+        // 8x on a wide page, 4x on a phone, less over a smaller cube: whole
+        // pixels of the 28 x 36 drawing, no smoothing.
+        final most = math.min(widget.width, room.maxWidth) / 28;
+        final high = math.min(widget.height, room.maxHeight) / 36;
+        final k = math.max(1, math.min(most, high).floor());
+        final width = 28.0 * k, height = 36.0 * k;
+        return SizedBox(
+          width: width,
+          height: height,
+          child: ExcludeSemantics(
+            child: Image.asset(
+              _eyesClosed
+                  ? 'assets/gang/kiwi-blink.png'
+                  : 'assets/gang/kiwi-sit.png',
+              width: width,
+              height: height,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.none,
+              gaplessPlayback: true,
+            ),
           ),
-        ),
-      );
+        );
+      });
 }
 
 Widget _placePortrait(String institutionId, double size) => AvatarWidget(

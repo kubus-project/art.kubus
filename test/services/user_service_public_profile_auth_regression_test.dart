@@ -68,6 +68,7 @@ void main() {
       () async {
     const profileId = '10000000-0000-4000-8000-000000000010';
     const accountId = '40000000-0000-4000-8000-000000000010';
+    const wallet = '0xABCDEF0123456789abcdef0123456789ABCDEF01';
     BackendApiService().setHttpClient(MockClient((request) async {
       if (request.url.path == '/api/profiles/$profileId') {
         return http.Response(
@@ -76,7 +77,7 @@ void main() {
               'id': profileId,
               'profileId': profileId,
               'userId': accountId,
-              'walletAddress': null,
+              'walletAddress': wallet,
               'username': 'walletless-author',
               'displayName': 'Walletless Author',
             },
@@ -92,11 +93,48 @@ void main() {
       profileId,
       forceRefresh: true,
       includeAchievements: false,
+      includeFollowState: false,
     );
 
     expect(user?.profileId, profileId);
     expect(user?.userId, accountId);
-    expect(user?.walletAddress, isNull);
+    expect(user?.id, wallet);
+    expect(user?.walletAddress, wallet);
+    expect(user?.stableProfileKey, profileId);
+  });
+
+  test('blank wallet fields fall through to the stable profile id', () async {
+    const profileId = '10000000-0000-4000-8000-000000000011';
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/profiles/$profileId') {
+        return http.Response(
+          jsonEncode(<String, Object?>{
+            'data': <String, Object?>{
+              'profileId': profileId,
+              'userId': '40000000-0000-4000-8000-000000000011',
+              'targetWallet': '',
+              'walletAddress': '',
+              'wallet': '',
+              'displayName': 'Walletless Author',
+            },
+          }),
+          200,
+          headers: const {'content-type': 'application/json'},
+        );
+      }
+      return http.Response('Not found', 404);
+    }));
+
+    final user = await UserService.getUserById(
+      profileId,
+      forceRefresh: true,
+      includeAchievements: false,
+      includeFollowState: false,
+    );
+
+    expect(user?.id, profileId);
+    expect(user?.profileId, profileId);
+    expect(user?.stableProfileKey, profileId);
   });
 
   test('Viewing own public profile without a session stays anonymous',
@@ -296,5 +334,38 @@ void main() {
           .where((request) => request.url.path.startsWith('/api/profiles/')),
       hasLength(1),
     );
+  });
+
+  test('single public profile parsing drops an unverified profile ID',
+      () async {
+    const profileId = '22222222-2222-4222-8222-222222222223';
+    const accountId = '33333333-3333-4333-8333-333333333334';
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path != '/api/profiles/$profileId') {
+        return http.Response('Not found', 404);
+      }
+      return http.Response(
+        jsonEncode(<String, Object?>{
+          'data': <String, Object?>{
+            'id': profileId,
+            'profileId': 'not-an-account-uuid',
+            'userId': accountId,
+            'username': 'verified_profile',
+          },
+        }),
+        200,
+        headers: const <String, String>{'content-type': 'application/json'},
+      );
+    }));
+
+    final user = await UserService.getUserById(
+      profileId,
+      forceRefresh: true,
+      includeAchievements: false,
+    );
+
+    expect(user, isNotNull);
+    expect(user!.profileId, isNull);
+    expect(user.userId, accountId);
   });
 }

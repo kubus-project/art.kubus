@@ -17,6 +17,7 @@ class PublicVenueMapAction extends StatelessWidget {
     required this.label,
     required this.projection,
     this.fallback,
+    this.beside = false,
   });
 
   final String institutionId;
@@ -27,6 +28,10 @@ class PublicVenueMapAction extends StatelessWidget {
 
   /// Shown once the read has settled without a marker for this record.
   final Widget? fallback;
+
+  /// Beside another line its words stand in the target's middle, under one they
+  /// start at its top.
+  final bool beside;
 
   @override
   Widget build(BuildContext context) => FutureBuilder<PublicVenueProjection?>(
@@ -58,7 +63,9 @@ class PublicVenueMapAction extends StatelessWidget {
             ),
             style: TextButton.styleFrom(
               padding: EdgeInsets.zero,
-              alignment: AlignmentDirectional.topStart,
+              alignment: beside
+                  ? AlignmentDirectional.centerStart
+                  : AlignmentDirectional.topStart,
               minimumSize: const Size(44, 48),
               textStyle: KubusFamilyType.of(context).small.copyWith(
                     fontSize: 15,

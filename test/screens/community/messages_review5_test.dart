@@ -268,7 +268,7 @@ void main() {
         final l10n = _l10n(tester, ConversationScreen);
         expect(
             find.text(failure == 0
-                ? l10n.stateOfflineTitle
+                ? l10n.stateNetworkTitle
                 : l10n.messagesLoadFailed),
             findsOneWidget);
         expect(find.text(l10n.messagesWriteFirst), findsNothing);

@@ -3,6 +3,33 @@ import 'package:flutter/foundation.dart';
 import 'ar_placement_controller.dart';
 import 'spatial_tracking_adapter.dart';
 import '../config/config.dart';
+import 'kubus_node_service.dart';
+import 'spatial_content_proxy.dart';
+
+/// Resolves an AR model only while its owning screen still exists. A route
+/// result that arrives after disposal never starts a proxy; a proxy that wins
+/// the race after disposal is closed before it can enter the owner's list.
+Future<String> resolveArPlacementAsset({
+  required Future<List<KubusContentCandidate>> Function() resolveCandidates,
+  required Future<SpatialContentProxy> Function(
+    List<KubusContentCandidate> candidates,
+  ) startProxy,
+  required bool Function() isAlive,
+  required void Function(SpatialContentProxy proxy) retainProxy,
+}) async {
+  final candidates = await resolveCandidates();
+  if (!isAlive()) throw StateError('AR placement owner has left.');
+  if (candidates.isEmpty) {
+    throw StateError('No content route is available for this artwork.');
+  }
+  final proxy = await startProxy(candidates);
+  if (!isAlive()) {
+    await proxy.close();
+    throw StateError('AR placement owner has left.');
+  }
+  retainProxy(proxy);
+  return proxy.uri.toString();
+}
 
 /// Keeps one AR scene node in step with the placement the user is composing.
 ///

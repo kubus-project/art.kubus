@@ -784,6 +784,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         !AppConfig.isFeatureEnabled('mapWalkingNavigation')) {
       return;
     }
+    _askedForPlace = _askedForPlace ||
+        walking != null ||
+        request.target.hasIdentity ||
+        request.target.preferredPosition != null;
     _mapTargetCoordinator.cancel();
     _yieldFollowToDeliberateCamera();
     _initialLocaleViewportApplied = true;
@@ -1553,6 +1557,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     // A direct target must remain the only foreground task until its exact
     // marker card is visible. The tutorial remains manually launchable.
     if (_hasInitialDirectTarget) return;
+    if (_askedForPlace) return;
     if (_mapTutorialStartScheduled) return;
     if (_mapTutorialCoordinator.visible) return;
     if (_mapTutorialStartAttempts >= _maxMapTutorialStartAttempts) return;
@@ -1605,9 +1610,14 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       // Guest-first: bindings stay configured (tutorial remains launchable) but
       // we don't auto-pop it for cold visitors who came to explore.
       if (await GuestSessionService.isGuestActive()) return;
+      if (_askedForPlace || !_isMapTutorialOwnerActive(generation)) return;
       unawaited(_mapTutorialCoordinator.maybeStart());
     });
   }
+
+  /// The shell handed this map a place somebody asked for: that place is what
+  /// they came to see, so the first tour waits for the next time.
+  bool _askedForPlace = false;
 
   bool get _hasInitialDirectTarget => <String?>[
         widget.initialMarkerId,
@@ -3265,6 +3275,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   double get _islandInset =>
       KubusIslandScope.maybeOf(context)?.uprightInset ?? 0;
 
+  /// The clock row of an installed app on a tablet: the map runs under it, its
+  /// controls start below it, on the menu's own lines. Nothing in a browser.
+  double get _clockInset => MediaQuery.viewPaddingOf(context).top;
+
   /// The binding stays mounted for the whole walking intent, because it is
   /// what keeps the map's route line and follow camera in step with the
   /// session. [show] only decides whether the panel is drawn: it gives way
@@ -3278,7 +3292,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       builder: (context, navigation) {
         if (!show || !navigation.isVisible) return const SizedBox.shrink();
         return Positioned(
-          top: 122,
+          top: MapDesktopFrame.top + _clockInset,
           left: frame.left,
           width: frame.panelWidth,
           bottom: 40,
@@ -3904,7 +3918,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                     if (search)
                       Positioned(
                           left: frame.left,
-                          top: 122,
+                          top: MapDesktopFrame.top + _clockInset,
                           width: contextPanelWidth,
                           bottom: math.max(
                               40, MediaQuery.sizeOf(context).height - 783),
@@ -3928,7 +3942,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                           ? frame.left
                           : -(contextPanelWidth +
                               KubusMapMetrics.desktopChromeInset),
-                      top: 122,
+                      top: MapDesktopFrame.top + _clockInset,
                       bottom: 40,
                       width: contextPanelWidth,
                       child: MapOverlayBlocker(
@@ -3952,7 +3966,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                             ? math.max(0, frame.left - 19)
                             : frame.left,
                         right: _isCreateMarkerPanelOpen ? 0 : null,
-                        top: _isCreateMarkerPanelOpen ? 0 : 122,
+                        top: _isCreateMarkerPanelOpen
+                            ? 0
+                            : MapDesktopFrame.top + _clockInset,
                         bottom: _isCreateMarkerPanelOpen ? 0 : 40,
                         width:
                             _isCreateMarkerPanelOpen ? null : contextPanelWidth,
@@ -3982,29 +3998,61 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
 
                     if (_walkingIntent != null)
                       _buildWalkingNavigationOverlay(frame, show: route),
-                    if (!_isCreateMarkerPanelOpen &&
-                        !showMarkerPreview &&
-                        viewportWidth > 980)
-                      Positioned(
-                        left: frame.left +
-                            (leftBusy ? contextPanelWidth + 21 : 0),
-                        bottom: KubusMapMetrics.desktopChromeInset +
-                            KubusHeaderMetrics.actionHitArea +
-                            KubusSpacing.sm,
-                        // Blocked like the other chrome over the platform view.
-                        child: MapOverlayBlocker(
-                          child: const SizedBox(
-                            width: 360,
-                            child: KubusActivationPromptCard(maxWidth: 360),
-                          ),
-                        ),
-                      ),
+                    if (!_isCreateMarkerPanelOpen && !showMarkerPreview)
+                      ValueListenableBuilder<MapMarkerRead>(
+                          valueListenable: _markerRead,
+                          builder: (context, read, _) {
+                            // The open list and the filters say it themselves.
+                            final failed = read == MapMarkerRead.failed &&
+                                !_isNearbyPanelOpen &&
+                                !_showFiltersPanel;
+                            return Positioned(
+                                left: frame.left +
+                                    (leftBusy ? contextPanelWidth + 21 : 0),
+                                bottom: failed
+                                    ? MapDesktopFrame.edge
+                                    : KubusMapMetrics.desktopChromeInset +
+                                        KubusHeaderMetrics.actionHitArea +
+                                        KubusSpacing.sm,
+                                child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      // Blocked like the other chrome over
+                                      // the platform view.
+                                      if (viewportWidth > 980)
+                                        const MapOverlayBlocker(
+                                            child: SizedBox(
+                                                width: 360,
+                                                child:
+                                                    KubusActivationPromptCard(
+                                                        maxWidth: 360))),
+                                      if (failed) ...[
+                                        const SizedBox(height: 21),
+                                        MapDesktopReadFailed(
+                                            retry: () =>
+                                                unawaited(_retryNearby())),
+                                      ],
+                                    ]));
+                          }),
                     if (showDiscoveryChrome && !showMarkerPreview)
                       Positioned(
                           bottom: 95,
+                          // Open, the path is as tall as what the tools leave
+                          // free at 900. On a lower window, or with larger
+                          // text, it opens beside them.
                           right: _isCreateMarkerPanelOpen
                               ? contextPanelWidth + 40
-                              : 40,
+                              : _isDiscoveryExpanded &&
+                                      (MediaQuery.sizeOf(context).height -
+                                                  _clockInset <
+                                              900 ||
+                                          MediaQuery.textScalerOf(context)
+                                                  .scale(10) >
+                                              10)
+                                  ? 40 + 48 + 21
+                                  : 40,
                           width: 324,
                           child: Consumer<TaskProvider>(
                               builder: (context, provider, _) => provider
@@ -4016,13 +4064,14 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                     if (!_isCreateMarkerPanelOpen)
                       Positioned(
                           right: 40,
-                          top: 40,
+                          top: MapDesktopFrame.edge + _clockInset,
                           child: MapOverlayBlocker(
                               child: ConstrainedBox(
                                   constraints: BoxConstraints(
                                       maxHeight: math.max(
                                           48,
                                           MediaQuery.sizeOf(context).height -
+                                              _clockInset -
                                               142)),
                                   child: SingleChildScrollView(
                                       clipBehavior: Clip.none,
@@ -4487,11 +4536,14 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     if (selectedArtwork == null) {
       return const SizedBox.shrink();
     }
-    final hydratedArtwork = panel.select<ArtworkProvider, Artwork?>(
-      (provider) => provider.getArtworkById(selectedArtwork.id),
-    );
+    final hydrated = panel
+        .select<ArtworkProvider, ({Artwork? artwork, String? ownerWallet})>(
+            (provider) {
+      final work = provider.getArtworkById(selectedArtwork.id);
+      return (artwork: work, ownerWallet: work?.walletAddress);
+    });
     // Get the latest artwork from provider to ensure like/save states are updated
-    final artwork = hydratedArtwork ?? selectedArtwork;
+    final artwork = hydrated.artwork ?? selectedArtwork;
     final artworkCreatedAt = desktopMapArtworkCreatedAt(artwork);
     final artworkProvider = context.read<ArtworkProvider>();
     final savedItemsProvider = context.read<SavedItemsProvider>();
@@ -4724,8 +4776,6 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                 artwork: artwork,
                 initiallyExpanded: false,
               ),
-            if (AppConfig.isFeatureEnabled('collabInvites') && isSignedIn)
-              const SizedBox(height: KubusSpacing.md),
             ArtworkCommentsExpandableCard(
               artwork: artwork,
               isSignedIn: isSignedIn,
@@ -5347,7 +5397,13 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         child: Semantics(
           label: l10n.mapCreateMarkerHereTooltip,
           container: true,
-          child: MapOverlayBlocker(child: _buildCreateMarkerSidebar()),
+          // The form covers the whole height; its words start under the clock.
+          child: MapOverlayBlocker(
+              child: ColoredBox(
+                  color: KubusFamilyColors.of(context).ground,
+                  child: Padding(
+                      padding: EdgeInsets.only(top: _clockInset),
+                      child: _buildCreateMarkerSidebar()))),
         ),
       );
     }
@@ -5435,10 +5491,12 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     final targetPosition = _createMarkerPosition ?? _effectiveCenter;
     final selectedPosition = result.positionOverride ?? targetPosition;
 
+    var linkFailed = false;
     final success = await _createMarkerAtPosition(
       position: selectedPosition,
       form: result,
       isAccountCurrent: accountStillCurrent,
+      onExhibitionLinkFailed: () => linkFailed = true,
     );
 
     if (!mounted || !accountStillCurrent() || success == null) return;
@@ -5448,8 +5506,13 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     if (success) {
       _finishDesktopMarkerCreation();
       messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.mapMarkerCreatedToast)),
-        tone: KubusSnackBarTone.success,
+        SnackBar(
+          content: Text(linkFailed
+              ? l10n.markerEditorLinkSyncFailedWarning
+              : l10n.mapMarkerCreatedToast),
+        ),
+        tone:
+            linkFailed ? KubusSnackBarTone.warning : KubusSnackBarTone.success,
       );
       await _loadMarkersForCurrentView(force: true);
     }
@@ -6851,7 +6914,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         ),
         anchor: _selectedMarkerAnchorNotifier,
         cardLayout: _gangTipCardLayout,
-        topClearance: KubusMapMetrics.desktopContextPanelTopInset + 16,
+        topClearance:
+            KubusMapMetrics.desktopContextPanelTopInset + 16 + _clockInset,
         bottomClearance: 112,
         leftClearance: _isLeftPanelVisible || _isNearbyPanelOpen ? 340 : 96,
         rightClearance: _isRightSidebarOpen ? 380 : 112,
@@ -7992,6 +8056,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     required LatLng position,
     required MapMarkerFormResult form,
     required bool Function() isAccountCurrent,
+    required VoidCallback onExhibitionLinkFailed,
   }) async {
     if (!mounted || !isAccountCurrent()) return null;
     final signerReady = await ensureMarkerSignerReady(
@@ -8040,6 +8105,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     }
 
     if (!mounted || !isAccountCurrent()) return null;
+    if (outcome.exhibitionLinkFailed) onExhibitionLinkFailed();
     setState(() {
       _pendingMarkerLocation = null;
       _artMarkers.add(marker);

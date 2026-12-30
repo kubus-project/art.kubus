@@ -122,7 +122,7 @@ gh workflow run deploy-development.yml --ref dev
 gh workflow run release-production.yml --ref master
 ```
 
-Rollback rebuilds with the switch disabled; it does not delete stored media or revert the migration. Roll the frontend back first, then the backend only if needed:
+Rollback builds a new commit with the switch disabled; it does not delete stored media or revert the migration. Roll the frontend back first, then the backend only if needed. Development deploys automatically when a commit is pushed to `dev`. Cancel the push-triggered run for the merge SHA before its preparation step starts. Confirm that no successful development run has deployed that SHA and that `kubus-web-revision.txt` does not name it. Then dispatch `deploy-development.yml` with `community_multi_media_enabled=false`. The artifact for a deployed SHA is immutable; if that SHA has already deployed, first merge a new `hotfix/*` commit with a new build number:
 
 ```powershell
 $env:KUBUS_COMMUNITY_MULTI_MEDIA_ENABLED = 'false'

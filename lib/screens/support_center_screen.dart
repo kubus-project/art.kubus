@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -488,7 +489,7 @@ class _SupportCenterScreenState extends State<SupportCenterScreen>
       ])
         if (input.text.text.trim().isNotEmpty)
           '$heading:\n${input.text.text.trim()}',
-      if (_includePlatform) 'Platform (consented): $platform',
+      if (_includePlatform) 'Platform: $platform',
     ].join('\n\n');
   }
 
@@ -755,19 +756,41 @@ class _SupportCenterScreenState extends State<SupportCenterScreen>
     };
     // Under the cube the count has its own line; said and listed, it follows.
     String oneLine(String label) => label.replaceAll('\n', ' ');
-    // Large text on a narrow phone, or cubes too narrow for a whole word in
-    // a small desktop window: the labels leave the stair (R58.8).
     final stairWidth = grid.isDesktop
         ? grid.titleWidth - grid.gap
         : grid.width - 2 * grid.gutter;
+    final steps = KubusStairSteps.fit(
+      grid: grid,
+      width: stairWidth,
+      count: parts.length,
+    );
+    final column = steps.column;
+    // On a wide window a label has the width of its step, and where the
+    // longest word needs more it reaches a little further: the labels stay
+    // under their cubes.
+    final reach = grid.isDesktop
+        ? math.min(
+            steps.gap,
+            math.max(
+              math.max(KubusCube.labelOverhang, steps.gap / 2),
+              (KubusCube.longestWordWidth(
+                              context, parts.values.map((part) => part.$1)) -
+                          column) /
+                      2 +
+                  1,
+            ),
+          )
+        : KubusCube.labelOverhang;
     List<KubusCubeItem> cubes({required bool labelled}) => [
           for (final entry in parts.entries)
             KubusCubeItem.place(
-              // The last cube stands on the margin, so its label stays
-              // over it and takes two lines.
+              // On a phone the last cube stands on the margin, so its label
+              // stays over it and takes two lines.
               labelReach: grid.isPhone && entry.key == SupportSection.requests
                   ? 0
-                  : null,
+                  : grid.isDesktop
+                      ? reach
+                      : null,
               id: 'support-${entry.key.name}',
               label: entry.value.$1,
               semanticLabel: oneLine(entry.value.$1),
@@ -779,18 +802,15 @@ class _SupportCenterScreenState extends State<SupportCenterScreen>
               onPressed: () => _go(entry.key),
             ),
         ];
-    final column = KubusStairSteps.fit(
-      grid: grid,
-      width: stairWidth,
-      count: parts.length,
-    ).column;
+    // Only large text leaves no room under the cubes: the labels then leave
+    // the stair (R58.8).
     final listed = !level &&
         (grid.width < 360 &&
                 MediaQuery.textScalerOf(context).scale(15) > 19.5 ||
             !KubusCube.wordsFit(
               context,
               parts.values.map((part) => part.$1),
-              column,
+              column + 2 * (reach - KubusCube.labelOverhang),
             ) ||
             !KubusCube.labelsFit(context, cubes(labelled: true), column));
     final title = !level

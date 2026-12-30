@@ -268,10 +268,11 @@ void main() {
     final gallery = find.byType(HomeGallery);
     expect(tester.getTopLeft(gallery.at(1)).dx,
         greaterThan(tester.getTopLeft(gallery.at(0)).dx));
+    // V1 point 17: lists side by side share one top line.
     expect(
         tester.getTopLeft(gallery.at(1)).dy -
             tester.getTopLeft(gallery.at(0)).dy,
-        55);
+        0);
     await tester
         .ensureVisible(find.byKey(const ValueKey<String>('home-arrange')));
     final homeScrollable = find

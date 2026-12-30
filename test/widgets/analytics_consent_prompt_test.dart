@@ -116,6 +116,13 @@ void main() {
     entry.value = true;
     await pump(const Size(1440, 900));
     expect(decline, findsOneWidget, reason: 'beside the page, not over it');
+
+    // On a very wide window it starts where the centred page reads.
+    final card = find.byKey(_prompt);
+    final drawn = tester.getRect(card);
+    await pump(const Size(2560, 900));
+    expect(tester.getRect(card).left, closeTo(drawn.left + 560, .6));
+    expect(tester.getRect(card).width, closeTo(drawn.width, .6));
   });
 
   Map<String, dynamic>? storedReceipt() {
@@ -133,11 +140,33 @@ void main() {
       (tester) async {
     await pumpHost(tester);
     expect(find.byKey(_prompt), findsOneWidget);
+    expect(
+      AnalyticsConsentQuestionShown.isShowing(
+        tester.element(find.byKey(_prompt)),
+      ),
+      isTrue,
+    );
     expect(find.text('Allow optional analytics?'), findsOneWidget);
     expect(find.byKey(_accept), findsOneWidget);
     expect(find.byKey(_decline), findsOneWidget);
     expect(consent.granted, isFalse);
     expect(storedReceipt(), isNull);
+  });
+
+  testWidgets('the shared question flag clears after a choice is saved',
+      (tester) async {
+    await pumpHost(tester);
+    final promptContext = tester.element(find.text('map'));
+    expect(AnalyticsConsentQuestionShown.isShowing(promptContext), isTrue);
+
+    await tapAndSettle(tester, _decline);
+
+    expect(
+      AnalyticsConsentQuestionShown.isShowing(
+        tester.element(find.text('map')),
+      ),
+      isFalse,
+    );
   });
 
   testWidgets('the app underneath stays usable while the question is open',

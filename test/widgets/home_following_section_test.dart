@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/home_following_provider.dart';
@@ -20,6 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/secure_storage_absent.dart';
 import '../support/account_session_fixture.dart';
+import '../support/island_harness.dart' show islandReads;
 
 class _FollowingNavigatorObserver extends NavigatorObserver {
   MaterialPageRoute<dynamic>? latest;
@@ -99,6 +101,7 @@ void main() {
             create: (_) => _ListProvider(post)),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ChangeNotifierProvider(create: (_) => CommunitySubjectProvider()),
+        ...islandReads(person: true),
       ],
       child: MaterialApp(
         navigatorObservers: [observer],
@@ -196,6 +199,10 @@ void main() {
 
   testWidgets('Home opens the Following view and continues the event cursor',
       (tester) async {
+    // The loading marks move for as long as nothing has answered.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     SharedPreferences.setMockInitialValues({});
     final api = BackendApiService();
     final provider = HomeFollowingProvider(api: api);
@@ -259,8 +266,11 @@ void main() {
       }
     });
     var communityOpens = 0;
-    await tester.pumpWidget(ChangeNotifierProvider.value(
-      value: provider,
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<HomeFollowingProvider>.value(value: provider),
+        ...islandReads(person: true),
+      ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -275,10 +285,12 @@ void main() {
     ));
     await tester.tap(find.text('All'));
     await tester.pumpAndSettle();
-    expect(find.text('Following'), findsOneWidget);
+    expect(tester.widget<KubusSquareTitle>(find.byType(KubusSquareTitle)).title,
+        'Following');
     expect(find.textContaining('Gallery venue'), findsOneWidget);
     final more = find.text('Show more');
     await tester.ensureVisible(more);
+    await tester.pump();
     await tester.runAsync(() async {
       await tester.tap(more);
       await Future<void>.delayed(Duration.zero);
@@ -302,6 +314,9 @@ void main() {
     });
     var postCursorReads = 0;
     api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/blocks') {
+        return http.Response('{"success":true,"data":[]}', 200);
+      }
       if (request.url.path == '/api/community/posts/following') {
         if (request.url.queryParameters['cursor'] == null) {
           return http.Response(
@@ -402,6 +417,11 @@ void main() {
         (tester) async {
       await tester.binding.setSurfaceSize(Size(width, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
+      // The loading marks move for as long as nothing has answered.
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
       SharedPreferences.setMockInitialValues({});
       final api = BackendApiService();
       final provider = HomeFollowingProvider(api: api);

@@ -176,6 +176,9 @@ class KubusMapPrimaryControls extends StatelessWidget {
   /// zoom to the fingers.
   static const double phoneHeight = 6 * 48 + 2 * 24;
 
+  /// The column as far as the add square, with its offset block.
+  static const double createHeight = 4 * 48 + 24 + 8;
+
   /// Square button size.
   ///
   /// If null, uses the 48px map chrome target on every platform.

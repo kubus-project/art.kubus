@@ -176,7 +176,7 @@ void main() {
     );
     expect(
       sl.settingsLegacyPrivateProfileRowSubtitle,
-      'Preveri prejšnjo izbiro zasebnega profila v tej napravi.',
+      'Preveri prejšnjo izbiro zasebnega profila na tej napravi.',
     );
     expect(sl.settingsPushNotificationsTitle, 'Obvestila na tej napravi');
   });

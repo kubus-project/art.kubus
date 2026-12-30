@@ -11,6 +11,7 @@ import '../common/kubus_offset_block.dart';
 import '../common/kubus_pressable.dart';
 import '../map_overlay_blocker.dart';
 import 'kubus_place.dart';
+import 'kubus_rail_ground.dart';
 
 /// Where the island stands and how much room it needs.
 abstract final class KubusIslandMetrics {
@@ -82,6 +83,27 @@ abstract final class KubusIslandMetrics {
   /// The same, 0 where the window is too narrow for the upright island.
   static double uprightInsetOrZero(double width) =>
       width >= uprightFrom ? uprightInset(width) : 0;
+
+  /// How far the page's columns stand from the left edge of a slot [room] wide
+  /// inside [window]. A slot beside the island ends at the window's edge; any
+  /// other slot no wider than the page is that centred page, less what it lost
+  /// on its left.
+  static double pageShift({
+    required double window,
+    required double room,
+    bool inShell = false,
+  }) {
+    final page = math.min(window, KubusGrid.widest);
+    final lost = window - room;
+    final besideIsland = (lost - uprightInsetOrZero(window)).abs() < 1;
+    if (inShell && besideIsland) return KubusGrid.outside(window) - lost;
+    // The centred page itself, also where the two sides together are as wide
+    // as the island's room.
+    if ((room - page).abs() < 1) return 0;
+    return room < page && !besideIsland
+        ? room - page
+        : KubusGrid.outside(window) - lost;
+  }
 }
 
 /// A screen that composes itself around the upright island and reaches the left
@@ -97,6 +119,7 @@ class KubusIslandScope extends InheritedWidget {
     required this.openPlaces,
     this.railHasBack = false,
     this.setRailStep,
+    this.railGround,
     required super.child,
   });
 
@@ -115,6 +138,9 @@ class KubusIslandScope extends InheritedWidget {
   /// takes it away again; [owner] keeps one page from clearing another's.
   final void Function(Object owner, VoidCallback? step)? setRailStep;
 
+  /// What a page tells the menu about the picture under its top square.
+  final KubusRailGround? railGround;
+
   static bool railHasBackOf(BuildContext context) =>
       maybeOf(context)?.railHasBack ?? false;
 
@@ -123,7 +149,9 @@ class KubusIslandScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(KubusIslandScope old) =>
-      old.uprightInset != uprightInset || old.railHasBack != railHasBack;
+      old.uprightInset != uprightInset ||
+      old.railHasBack != railHasBack ||
+      old.railGround != railGround;
 }
 
 /// The upright island highlights the current icon. Only the phone pairs it

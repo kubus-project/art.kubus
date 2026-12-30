@@ -13,6 +13,7 @@ void main() {
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    WalletProvider.resetMnemonicCacheIntentForTesting();
   });
 
   test('createWalletForAccountLink creates local signer material only',

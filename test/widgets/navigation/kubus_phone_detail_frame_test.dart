@@ -19,6 +19,9 @@ void main() {
 
     expect(find.text('detail page'), findsOneWidget);
     expect(find.byType(KubusPhoneIsland), findsOneWidget);
+    // The page runs on beneath the island to the window's edge.
+    expect(tester.getRect(find.byType(Scaffold).last).bottom,
+        tester.getRect(find.byType(KubusPhoneDetailFrame)).bottom);
   });
 
   testWidgets('embedded and desktop detail frames do not add an extra island',

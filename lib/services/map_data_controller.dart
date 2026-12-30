@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../config/config.dart';
 import '../models/art_marker.dart';
+import 'account_cache_store.dart';
 import 'backend_api_service.dart';
 import 'public_fallback_service.dart';
 
@@ -122,6 +123,9 @@ class MapDataController {
       {bool refresh = false}) {
     final id = markerId.trim();
     if (id.isEmpty) return Future<ArtMarker?>.value(null);
+    final scope = AccountCacheScope.capture();
+    final cacheKey =
+        '${scope.account.length}:${scope.account}:${scope.generation}:$id';
 
     _debugMarkerByIdCalls += 1;
     // Do not let an in-memory live result bypass the public fallback contract.
@@ -129,15 +133,15 @@ class MapDataController {
       return Future<ArtMarker?>.value(null);
     }
 
-    if (refresh) _markerByIdCache.remove(id);
-    final cached = _markerByIdCache[id];
+    if (refresh) _markerByIdCache.remove(cacheKey);
+    final cached = _markerByIdCache[cacheKey];
     if (cached != null &&
         DateTime.now().difference(cached.fetchedAt) <= _markerByIdTtl) {
       _debugMarkerByIdCacheHits += 1;
       return Future<ArtMarker?>.value(cached.marker);
     }
 
-    final inFlight = _inFlightMarkerById[id];
+    final inFlight = _inFlightMarkerById[cacheKey];
     if (inFlight != null) {
       _debugMarkerByIdInFlightDedupes += 1;
       return inFlight;
@@ -146,17 +150,20 @@ class MapDataController {
     // A failed lookup throws and caches nothing (the cache is written only on
     // an answer).
     final future = _backendApiService.getArtMarkerOrThrow(id).then((marker) {
+      if (!scope.isCurrent) {
+        throw StateError('Authentication session changed');
+      }
       if (PublicFallbackService().isIpfsFallbackMode) return null;
-      _markerByIdCache[id] = _MarkerByIdCacheEntry(
+      _markerByIdCache[cacheKey] = _MarkerByIdCacheEntry(
         marker: marker,
         fetchedAt: DateTime.now(),
       );
       return marker;
     }).whenComplete(() {
-      _inFlightMarkerById.remove(id);
+      _inFlightMarkerById.remove(cacheKey);
     });
 
-    _inFlightMarkerById[id] = future;
+    _inFlightMarkerById[cacheKey] = future;
     return future;
   }
 
@@ -164,7 +171,10 @@ class MapDataController {
   /// publication state. Concurrent requests share the live read, but only
   /// the best-effort caller converts a failed lookup to an empty list.
   Future<List<ArtMarker>> getArtMarkersForDirectTarget(String artworkId) {
-    _markersByArtworkCache.remove(artworkId.trim());
+    final scope = AccountCacheScope.capture();
+    final key =
+        '${scope.account.length}:${scope.account}:${scope.generation}:${artworkId.trim()}';
+    _markersByArtworkCache.remove(key);
     return _loadMarkersByArtwork(artworkId);
   }
 
@@ -186,20 +196,23 @@ class MapDataController {
   Future<List<ArtMarker>> _loadMarkersByArtwork(String artworkId) {
     final id = artworkId.trim();
     if (id.isEmpty) return Future<List<ArtMarker>>.value(const <ArtMarker>[]);
+    final scope = AccountCacheScope.capture();
+    final cacheKey =
+        '${scope.account.length}:${scope.account}:${scope.generation}:$id';
 
     _debugMarkersByArtworkCalls += 1;
     if (PublicFallbackService().isIpfsFallbackMode) {
       return Future.error(StateError('Live artwork markers unavailable'));
     }
 
-    final cached = _markersByArtworkCache[id];
+    final cached = _markersByArtworkCache[cacheKey];
     if (cached != null &&
         DateTime.now().difference(cached.fetchedAt) <= _markerByIdTtl) {
       _debugMarkersByArtworkCacheHits += 1;
       return Future<List<ArtMarker>>.value(cached.markers);
     }
 
-    final inFlight = _inFlightMarkersByArtwork[id];
+    final inFlight = _inFlightMarkersByArtwork[cacheKey];
     if (inFlight != null) {
       _debugMarkersByArtworkInFlightDedupes += 1;
       return inFlight;
@@ -207,20 +220,23 @@ class MapDataController {
 
     final future =
         _backendApiService.getArtMarkersByArtworkOrThrow(id).then((items) {
+      if (!scope.isCurrent) {
+        throw StateError('Authentication session changed');
+      }
       if (PublicFallbackService().isIpfsFallbackMode) {
         throw StateError('Live artwork markers unavailable');
       }
       final markers = List<ArtMarker>.unmodifiable(items);
-      _markersByArtworkCache[id] = _MarkersByArtworkCacheEntry(
+      _markersByArtworkCache[cacheKey] = _MarkersByArtworkCacheEntry(
         markers: markers,
         fetchedAt: DateTime.now(),
       );
       return markers;
     }).whenComplete(() {
-      _inFlightMarkersByArtwork.remove(id);
+      _inFlightMarkersByArtwork.remove(cacheKey);
     });
 
-    _inFlightMarkersByArtwork[id] = future;
+    _inFlightMarkersByArtwork[cacheKey] = future;
     return future;
   }
 

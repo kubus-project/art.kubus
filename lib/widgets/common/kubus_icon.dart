@@ -69,6 +69,9 @@ class KubusIcon extends StatelessWidget {
     if (quarterTurns % 4 != 0) {
       icon = RotatedBox(quarterTurns: quarterTurns, child: icon);
     }
+    // A field or a control may hand the icon a larger box: the drawing keeps
+    // its own size in the middle of it, as Flutter's own icons do.
+    icon = SizedBox.square(dimension: side, child: Center(child: icon));
     return semanticLabel == null
         ? ExcludeSemantics(child: icon)
         : Semantics(image: true, label: semanticLabel, child: icon);

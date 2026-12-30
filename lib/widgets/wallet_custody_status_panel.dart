@@ -8,7 +8,7 @@ import 'package:art_kubus/widgets/common/kubus_flat_link.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import 'common/kubus_icon.dart';
+import 'common/kubus_whole_words.dart';
 import 'kubus_button.dart';
 
 class WalletCustodyStatusPanel extends StatelessWidget {
@@ -45,6 +45,9 @@ class WalletCustodyStatusPanel extends StatelessWidget {
     // wallet's signing and recovery facts.
     final account = context.watch<ProfileProvider>();
     final narrow = KubusGrid.of(context).isPhone;
+    final signerMissing = authority.hasWalletIdentity &&
+        authority.signerSource == WalletSignerSource.none &&
+        !authority.canRestoreFromEncryptedBackup;
     final showRestoreAction =
         authority.canRestoreFromEncryptedBackup && onRestoreSigner != null;
     final showConnectAction =
@@ -71,6 +74,7 @@ class WalletCustodyStatusPanel extends StatelessWidget {
           WalletStatusRow(
             label: l10n.walletSecurityStatusTitle,
             value: _stateLabel(l10n, isSignedIn: account.isSignedIn),
+            valueColor: authority.recoveryNeeded ? roles.negativeAction : null,
             narrow: narrow,
           ),
           WalletStatusRow(
@@ -89,11 +93,13 @@ class WalletCustodyStatusPanel extends StatelessWidget {
             valueColor: _signerValueColor(roles),
             narrow: narrow,
           ),
-          WalletStatusRow(
-            label: l10n.walletSecurityLocalSignerLabel,
-            value: _localSignerLabel(l10n),
-            narrow: narrow,
-          ),
+          // The row above already says that nothing here can sign.
+          if (!signerMissing)
+            WalletStatusRow(
+              label: l10n.walletSecurityLocalSignerLabel,
+              value: _localSignerLabel(l10n),
+              narrow: narrow,
+            ),
           WalletStatusRow(
             label: l10n.walletSecurityExternalWalletLabel,
             value: _externalWalletLabel(l10n),
@@ -113,24 +119,8 @@ class WalletCustodyStatusPanel extends StatelessWidget {
                     : l10n.walletSecurityUnknown,
             narrow: narrow,
           ),
-          if (authority.recoveryNeeded)
-            Padding(
-              padding: const EdgeInsets.only(bottom: KubusSpace.s13),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const KubusIcon(KubusGlyph.warning),
-                  const SizedBox(width: KubusSpace.s13),
-                  Expanded(
-                    child: Text(
-                      '${l10n.walletSessionStateRecoveryNeeded}.',
-                      style: type.body,
-                    ),
-                  ),
-                ],
-              ),
-            )
-          else
+          // The first row already says that recovery is needed.
+          if (!authority.recoveryNeeded)
             WalletStatusRow(
               label: l10n.walletSecurityRecoveryNeededLabel,
               value: l10n.walletSecurityRecoveryNotNeededValue,
@@ -329,21 +319,37 @@ class WalletStatusRow extends StatelessWidget {
       fontWeight: FontWeight.w700,
     );
     if (ruled) {
-      final facts = Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: <Widget>[
-          Flexible(flex: 3, child: Text(label, style: type.body)),
-          const SizedBox(width: KubusSpace.s13),
-          Flexible(
-            flex: 5,
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: valueStyle.copyWith(fontSize: type.smallStrong.fontSize),
-            ),
-          ),
-        ],
-      );
+      // The name keeps its words whole, up to a little over half the row; a
+      // long value takes the rest, on as many lines as it needs.
+      // With large text the value stands under its name.
+      final ruledValue =
+          valueStyle.copyWith(fontSize: type.smallStrong.fontSize);
+      final facts = kubusLargeText(context)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(label, style: type.body),
+                _StatusValue(value, style: ruledValue),
+              ],
+            )
+          : LayoutBuilder(
+              builder: (context, box) => Row(
+                children: <Widget>[
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: box.maxWidth * 0.56),
+                    child: Text(label, style: type.body),
+                  ),
+                  const SizedBox(width: KubusSpace.s13),
+                  Expanded(
+                    child: _StatusValue(
+                      value,
+                      textAlign: TextAlign.end,
+                      style: ruledValue,
+                    ),
+                  ),
+                ],
+              ),
+            );
       return Container(
         constraints: const BoxConstraints(minHeight: KubusSpace.s55),
         padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
@@ -378,7 +384,7 @@ class WalletStatusRow extends StatelessWidget {
               children: [
                 Text(label, style: type.body),
                 const SizedBox(height: KubusSpace.s8),
-                Text(value, style: valueStyle),
+                _StatusValue(value, style: valueStyle),
               ],
             )
           : Row(
@@ -387,7 +393,7 @@ class WalletStatusRow extends StatelessWidget {
                 Expanded(child: Text(label, style: type.body)),
                 const SizedBox(width: KubusSpace.s13),
                 Expanded(
-                  child: Text(
+                  child: _StatusValue(
                     value,
                     textAlign: TextAlign.end,
                     style: valueStyle,
@@ -396,5 +402,35 @@ class WalletStatusRow extends StatelessWidget {
               ],
             ),
     );
+  }
+}
+
+/// A value that keeps an address whole. Only an address longer than the line
+/// breaks, and then after its @.
+class _StatusValue extends StatelessWidget {
+  const _StatusValue(this.value, {required this.style, this.textAlign});
+
+  final String value;
+  final TextStyle style;
+  final TextAlign? textAlign;
+
+  @override
+  Widget build(BuildContext context) {
+    Text line(String words) => Text(words, textAlign: textAlign, style: style);
+    if (!value.contains('@')) return line(value);
+    return LayoutBuilder(builder: (context, box) {
+      final address = value.split(' ').firstWhere((word) => word.contains('@'));
+      final painter = TextPainter(
+        text: TextSpan(
+          text: address,
+          style: DefaultTextStyle.of(context).style.merge(style),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      final fits = painter.width <= box.maxWidth;
+      painter.dispose();
+      return line(fits ? value : value.replaceFirst('@', '@\u200B'));
+    });
   }
 }

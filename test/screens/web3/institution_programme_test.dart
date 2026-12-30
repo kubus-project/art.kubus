@@ -144,7 +144,7 @@ void main() {
     expect(find.textContaining('Cukrarna, Ljubljana'), findsOneWidget);
     expect(find.text('Published'), findsNothing);
     expect(find.text('Scheduled'), findsNothing);
-    expect(find.text('Sat'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^Sat\b')), findsOneWidget);
     await tester.tap(find.text('Load more'));
     await tester.pumpAndSettle();
     expect(offsets, ['0', '1']);
@@ -221,7 +221,7 @@ void main() {
     final full = await provider.fetchEvent('e1', force: true);
     await tester.pump();
     expect(find.text('Updated listing'), findsOneWidget);
-    expect(find.text('Mon'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^Mon\b')), findsOneWidget);
     expect(find.textContaining('New room'), findsOneWidget);
     expect(find.text('Cancelled'), findsOneWidget);
     expect(find.text('First listing'), findsNothing);

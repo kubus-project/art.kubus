@@ -1,4 +1,6 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_connect_wallet_screen.dart';
@@ -23,6 +25,10 @@ Widget _harness({Widget? screen}) {
   return MultiProvider(
     providers: [
       ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),
+      // The phone island asks who is signed in and what is new.
+      ChangeNotifierProvider<NotificationProvider>(
+          create: (_) => NotificationProvider()),
+      ChangeNotifierProvider<ProfileProvider>(create: (_) => ProfileProvider()),
       ChangeNotifierProvider<WalletProvider>.value(
         value: WalletProvider(deferInit: true),
       ),
@@ -137,7 +143,7 @@ void main() {
     // The options step used to say "Connect wallet" three times (column, header, hero card).
     // The one heading is now the painted page title.
     final heading = find.byWidgetPredicate(
-      (w) => w is KubusSquareTitle && w.title == 'Connect wallet',
+      (w) => w is KubusSquareTitle && w.title == 'Wallet',
     );
     expect(heading, findsOneWidget);
     expect(find.text('Connect wallet'), findsNothing);

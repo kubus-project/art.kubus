@@ -398,11 +398,11 @@ void main() {
     var followingReads = 0;
     final mock = MockClient((request) async {
       if (request.url.path.startsWith('/api/community/following/')) {
-        // The first list was read before the follow; the next one is refused.
+        // The list is refused before and after the follow. (One that was read
+        // is stored, and a real follow is added to that store; the stand-in
+        // below stores nothing.)
         followingReads += 1;
-        return followingReads == 1
-            ? http.Response('{"data":[]}', 200)
-            : http.Response('{"success":false}', 404);
+        return http.Response('{"success":false}', 404);
       }
       if (request.url.path.contains('/profiles/artists/list')) {
         return http.Response(

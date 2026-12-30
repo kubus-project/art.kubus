@@ -35,6 +35,7 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../helpers/secure_storage_absent.dart';
+import '../support/island_harness.dart';
 import '../support/verification_fixtures.dart';
 import '../support/account_session_fixture.dart';
 import '../support/qa_font_loader.dart';
@@ -762,14 +763,11 @@ void main() {
       'standalone Exhibitions switches between hosted and collaborating lists',
       (tester) async {
     _configureBackendApi();
-    await tester.pumpWidget(
+    await pumpWithIsland(
+      tester,
       ChangeNotifierProvider<ExhibitionsProvider>(
         create: (_) => ExhibitionsProvider(),
-        child: const MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: ExhibitionListScreen(),
-        ),
+        child: const ExhibitionListScreen(),
       ),
     );
     await tester.pumpAndSettle();

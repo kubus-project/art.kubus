@@ -68,7 +68,7 @@ abstract final class PendingActionCopy {
           ? 'Ko potrdiš e‑pošto, se odpre obrazec za prevzem.'
           : 'After you confirm your e‑mail, the claim form opens.',
       PendingActionType.addMarker => sl
-          ? 'Ko potrdiš e‑pošto, se odpre obrazec za novo oznako.'
+          ? 'Ko potrdiš e‑pošto, se odpre obrazec za nov označevalec.'
           : 'After you confirm your e‑mail, the new marker form opens.',
       PendingActionType.save ||
       PendingActionType.like ||

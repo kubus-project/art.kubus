@@ -23,7 +23,18 @@ void main() {
     AccountIdentity.setAccountKey('');
     BackendApiService()
       ..setHttpClient(
-        MockClient((_) async {
+        MockClient((request) async {
+          if (request.url.path == '/api/blocks') {
+            return http.Response(
+              jsonEncode(<String, Object?>{
+                'success': true,
+                'data': <Object?>[],
+                'hasMore': false,
+              }),
+              200,
+              headers: const {'content-type': 'application/json'},
+            );
+          }
           return http.Response(
             jsonEncode(<String, Object?>{
               'success': true,
@@ -234,9 +245,10 @@ void main() {
       () async {
     AccountIdentity.setAccountKey(_accountA);
     var blockReads = 0;
+    var storeWorks = false;
     BlockListService().setReadAccountSetOverrideForTesting((_) async {
       blockReads++;
-      if (blockReads == 1) throw StateError('store unavailable');
+      if (!storeWorks) throw StateError('store unavailable');
       return <String>{};
     });
     addTearDown(
@@ -276,9 +288,11 @@ void main() {
     expect(postReads, 0,
         reason: 'the timeline page is not fetched before block-list success');
 
+    final readsBeforeRetry = blockReads;
+    storeWorks = true;
     await read();
 
-    expect(blockReads, 2);
+    expect(blockReads, readsBeforeRetry + 1);
     expect(postReads, 1);
     expect(timeline.error, isNull);
     expect(timeline.posts.single.content, 'Visible after retry');

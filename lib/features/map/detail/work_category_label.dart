@@ -52,9 +52,22 @@ String? localizedArtworkWorkCategory({
 
 /// Generic importer tags used to determine the map symbol. Preserve source
 /// data and authored tags, but don't repeat obsolete categories under the work.
+///
+/// "public_art" and "Public Art" are one tag, shown once (R24a).
 List<String> artworkDetailTags(List<String> tags, WorkCategory category) {
-  if (!category.verifiedImport) return tags;
-  return tags
+  final seen = <String>{};
+  final each = [
+    for (final tag in tags)
+      if (tag
+              .trim()
+              .replaceFirst(RegExp(r'^#+'), '')
+              .replaceAll(RegExp(r'[\s_]+'), ' ')
+          case final words
+          when words.isNotEmpty && seen.add(words.toLowerCase()))
+        words,
+  ];
+  if (!category.verifiedImport) return each;
+  return each
       .where((tag) =>
           !ArtMarker.isGenericPublicArt(tag) &&
           tag.trim().toLowerCase() != 'street art' &&

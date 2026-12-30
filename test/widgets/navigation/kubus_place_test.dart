@@ -82,15 +82,24 @@ void main() {
       '/ar': KubusPlace.ar,
       '/community': KubusPlace.community,
       '/home': KubusPlace.home,
-      '/institution': KubusPlace.home,
-      '/kubus-node': KubusPlace.home,
-      '/wallet': KubusPlace.home,
-      '/marketplace': KubusPlace.home,
-      '/governance': KubusPlace.home,
+      '/institution': KubusPlace.profile,
+      '/kubus-node': KubusPlace.profile,
+      '/wallet': KubusPlace.profile,
+      '/marketplace': KubusPlace.profile,
+      '/governance': KubusPlace.profile,
     }.entries) {
       expect(KubusPlace.ofRoute(entry.key), entry.value);
     }
     expect(KubusPlace.ofRoute('/messages'), KubusPlace.community);
     expect(KubusPlace.ofRoute('/artist-studio'), KubusPlace.profile);
+  });
+
+  test('the upright menu marks a place, or Profile for one without a square',
+      () {
+    expect(KubusPlace.lit(KubusPlace.map), {KubusPlace.map});
+    expect(KubusPlace.lit(KubusPlace.wallet), {KubusPlace.wallet});
+    expect(KubusPlace.lit(KubusPlace.institution),
+        {KubusPlace.institution, KubusPlace.profile});
+    expect(KubusPlace.lit(null), isEmpty);
   });
 }

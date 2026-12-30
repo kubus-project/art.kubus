@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../analytics_consent_prompt.dart';
 import 'interactive_tutorial_overlay.dart';
 import 'tutorial_overlay_controller.dart';
 
@@ -23,6 +24,9 @@ class TutorialOverlayPresenter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (AnalyticsConsentQuestionShown.isShowing(context)) {
+      return const SizedBox.shrink();
+    }
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {

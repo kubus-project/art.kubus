@@ -403,7 +403,8 @@ void main() {
               icon: const KubusIcon(KubusGlyph.search),
             ),
           );
-      // The boards: 48 px controls at x 8 and 334, level with the word's line.
+      // The drawings of 48 px controls stand on the margin, level with the
+      // word's line.
       for (final word in const [
         'Settings',
         'Collection',
@@ -412,8 +413,8 @@ void main() {
       ]) {
         await _pump(tester, page(word));
         final controls = find.byType(IconButton);
-        expect(tester.getTopLeft(controls.first), const Offset(8, 0));
-        expect(tester.getTopLeft(controls.last), const Offset(334, 0));
+        expect(tester.getTopLeft(controls.first), const Offset(9, 0));
+        expect(tester.getTopLeft(controls.last), const Offset(333, 0));
         expect(_render(tester).wordTop, 0, reason: word);
       }
       await tester.tapAt(const Offset(10, 24));

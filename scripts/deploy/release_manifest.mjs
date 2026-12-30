@@ -54,6 +54,9 @@ function checkIosBuildRecord(record, { sha, version, iosMode }) {
   if (iosMode === 'signed' && (record.signed === false || !record.team_id)) {
     problems.push('signed iOS build record must carry the signing team');
   }
+  if (iosMode === 'signed' && ['development', 'debugging'].includes(record.export_method)) {
+    problems.push('development-signed iOS build is not published');
+  }
   return problems;
 }
 

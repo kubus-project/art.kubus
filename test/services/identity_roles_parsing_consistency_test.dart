@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/user_service.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -14,6 +15,13 @@ http.Response _json(Object body, [int status = 200]) => http.Response(
     );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  // Public reads load the stored session first.
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   test('community post roles come only from stated flags, never from role/type',
       () async {
     final api = BackendApiService();

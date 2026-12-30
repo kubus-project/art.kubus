@@ -23,7 +23,7 @@ class RegisterScreen extends StatelessWidget {
   final Future<void> Function()? onAuthCompleted;
   final ValueChanged<String>? onVerificationRequired;
   final ValueChanged<Object>? onError;
-  final VoidCallback? onSwitchToSignIn;
+  final ValueChanged<String>? onSwitchToSignIn;
 
   /// Route to return to once the account exists. Carried through from the
   /// contextual activation prompt so a guest lands back on the exact entity

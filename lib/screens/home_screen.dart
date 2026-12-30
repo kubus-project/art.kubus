@@ -5,7 +5,10 @@ import '../widgets/home/home_labs.dart';
 import '../providers/artwork_provider.dart';
 import '../providers/home_following_provider.dart';
 import '../providers/walking_navigation_provider.dart';
+import '../services/walking_location_service.dart';
+import '../features/map/navigation/walking_navigation_models.dart';
 import '../features/map/session/kubus_map_session_memory.dart';
+import '../features/map/shared/map_recenter_feedback.dart';
 import '../utils/artwork_media_resolver.dart';
 
 import 'package:flutter/foundation.dart';
@@ -287,7 +290,7 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  void _refresh() {
+  Future<void> _refresh() async {
     _nearRead = _NearRead.pending;
     _nearError = null;
     _nearRefresh++;
@@ -296,11 +299,15 @@ class _HomeScreenState extends State<HomeScreen> {
       unawaited(context.read<HomeFollowingProvider?>()?.refresh());
     }
     _loadStats(force: true);
-    context
+    final rails = context
         .read<PromotionProvider>()
         .loadHomeRails(locale: _locale!, force: true);
-    context.read<RecentActivityProvider>().refresh(force: true);
+    final activity =
+        context.read<RecentActivityProvider>().refresh(force: true);
     widget.desktop?.onRefresh();
+    // Every part says by itself what did not load.
+    await Future.wait(<Future<void>>[rails, activity])
+        .then<void>((_) {}, onError: (Object _, StackTrace __) {});
   }
 
   void _loadStats({bool force = false}) {
@@ -525,7 +532,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 fallbackLabel: item.title)
             : null;
         final author = resolveArtworkHomeRailCreator(item,
-            fallbackLabel: l.desktopHomeCreatorFallbackName);
+            fallbackLabel: l.commonUnknownArtist);
         (groups[item.entityType] ??= []).add(HomeEntry(
             item.title, () => _openRail(item),
             id: item.id,
@@ -597,15 +604,13 @@ class _HomeScreenState extends State<HomeScreen> {
             HomeRow(HomeEntry(label, () => _action(key), id: key), arrow: true)
       ));
     }
-    final unlocked = !AppConfig.allowsDestination('wallet') ||
-        (wallet.isNotEmpty && web?.hasWalletIdentity == true);
     void requireWallet() => _showWalletOnboarding(context);
     final stair = homeStair(l,
-        studio: user?.isArtist == true
-            ? (unlocked ? () => _push(const ArtistStudio()) : requireWallet)
-            : null,
+        // Both open with the approval; neither needs a wallet.
+        studio:
+            user?.isArtist == true ? () => _push(const ArtistStudio()) : null,
         institution: user?.isInstitution == true
-            ? (unlocked ? () => _push(const InstitutionHub()) : requireWallet)
+            ? () => _push(const InstitutionHub())
             : null,
         // A guest gets no cubes; Node stays in the places menu.
         node: user != null && AppConfig.isFeatureEnabled('availabilityNodes')
@@ -627,7 +632,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 ? null
                 : resolveHomeHeaderDisplayName(
                     user: user, fallbackLabel: l.homeDefaultDisplayName),
-            role: role.isEmpty ? null : role,
             unread: unread,
             actions: openingStair,
             guest: user == null,
@@ -666,14 +670,41 @@ class _HomeScreenState extends State<HomeScreen> {
             web != null &&
             web.hasWalletIdentity &&
             wallet.isNotEmpty
-        ? HomeWallet(web.formatAddress(wallet, startChars: 4),
-            web.currentNetwork.toUpperCase(), () => _copyWalletAddress(wallet))
+        ? HomeWallet(
+            web.formatAddress(wallet, startChars: 4),
+            // The block it stands in already says "Test network".
+            web.currentNetwork.toLowerCase() == 'devnet'
+                ? ''
+                : web.currentNetwork.toUpperCase(),
+            () => _copyWalletAddress(wallet))
         : null;
     final labs = HomeLabs(
         connected: wallet.isNotEmpty && web?.hasWalletIdentity == true,
         onDao: () => _push(const GovernanceHub()),
         onMarketplace: () => _push(const Marketplace()),
-        onLocked: requireWallet);
+        onLocked: requireWallet,
+        wallet: walletLine);
+    // Desktop shows the platform's counts above; a guest is then not also
+    // told that there is nothing to count.
+    final platformCounted = desktop != null &&
+        !profile.isSignedIn &&
+        context.select<StatsProvider?, bool>((stats) =>
+            stats
+                ?.getSnapshot(
+                  entityType: 'platform',
+                  entityId: 'global',
+                  metrics: const [
+                    'artworks',
+                    'arEnabledArtworks',
+                    'posts',
+                    'groups'
+                  ],
+                  scope: 'public',
+                )
+                ?.counters
+                .values
+                .any((count) => count > 0) ??
+            false);
     final sections = <HomeSection>[];
     void section(String id, String label, Widget child) =>
         sections.add((id: id, label: label, child: child));
@@ -695,8 +726,11 @@ class _HomeScreenState extends State<HomeScreen> {
     void gallery(PromotionEntityType kind, String title) {
       final list = groups[kind];
       if (list != null) {
-        section(kind.name, title,
-            HomeReading(railResults(HomeGallery(title, list))));
+        section(
+            kind.name,
+            title,
+            // HomeFlow sets the margin: neighbouring lists share one grid.
+            railResults(HomeGallery(title, list)));
       }
     }
 
@@ -794,22 +828,33 @@ class _HomeScreenState extends State<HomeScreen> {
         HomeChapter(
             l.commonYou,
             // A guest has no numbers and so no tabs: one sentence, then the
-            // feed.
+            // feed under its own name, for these are other people's posts.
             !profile.isSignedIn
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: KubusSpace.s34,
-                    children: [metrics, feed])
+                    children: [
+                        if (!platformCounted) metrics,
+                        Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: KubusSpace.s13,
+                            children: [
+                              if (!allFailed) HomeHeading(l.commonFeed),
+                              feed
+                            ]),
+                      ])
                 : HomeTabs(
                     stats: desktop != null
                         ? metrics
                         : PhoneHomeSummary(
-                            wallet: walletLine,
+                            // Without the block the wallet keeps its place.
+                            wallet: AppConfig.allowsDestination('web3')
+                                ? null
+                                : walletLine,
                             activity: activity,
                             metrics: metrics),
                     feed: feed),
-            falls: true,
-            centered: true));
+            falls: true));
     // Nothing ranked yet shows nothing.
     if (!allFailed &&
         groups.isEmpty &&
@@ -830,21 +875,19 @@ class _HomeScreenState extends State<HomeScreen> {
         (PromotionEntityType.profile, l.homeRailArtistsTitle),
         (PromotionEntityType.institution, l.homeRailInstitutionsTitle),
         (PromotionEntityType.exhibition, l.homeRailExhibitionsTitle),
-        (PromotionEntityType.event, l.homeRailEventsTitle),
+        (PromotionEntityType.event, l.homeRailMoreEventsTitle),
         (PromotionEntityType.artwork, l.homeRailArtworksTitle),
       ]) {
         final items = groups[kind];
         if (items != null && items.isNotEmpty) {
-          section(
-              kind.name,
-              title,
-              HomeReading(
-                  railResults(HomeGallery(title, items, compact: true))));
+          section(kind.name, title,
+              railResults(HomeGallery(title, items, compact: true)));
         }
       }
     }
 
-    if (desktop != null && walletLine != null) {
+    final walletAlone = !AppConfig.allowsDestination('web3');
+    if (desktop != null && walletLine != null && walletAlone) {
       section('wallet', l.navigationScreenWallet, HomeReading(walletLine));
     }
     if (desktop != null &&
@@ -853,21 +896,27 @@ class _HomeScreenState extends State<HomeScreen> {
       section(
           'labs',
           l.homeBoardLabs,
-          HomeReading(HomeInfrastructure(
-              node: AppConfig.isFeatureEnabled('availabilityNodes')
-                  ? () => _push(const KubusNodeScreen())
-                  : null,
-              editions: AppConfig.allowsDestination('marketplace')
-                  ? () => _action('marketplace')
-                  : null,
-              governance: AppConfig.allowsDestination('dao_hub')
-                  ? () => _action('dao_hub')
-                  : null)));
+          HomeReading(Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: KubusSpace.s13,
+              children: [
+                HomeInfrastructure(
+                    node: AppConfig.isFeatureEnabled('availabilityNodes')
+                        ? () => _push(const KubusNodeScreen())
+                        : null,
+                    editions: AppConfig.allowsDestination('marketplace')
+                        ? () => _action('marketplace')
+                        : null,
+                    governance: AppConfig.allowsDestination('dao_hub')
+                        ? () => _action('dao_hub')
+                        : null),
+                if (walletLine != null && !walletAlone) walletLine,
+              ])));
     } else if (AppConfig.allowsDestination('web3')) {
       section('labs', l.homeBoardLabs, HomeReading(labs));
     }
     if (desktop == null) {
-      gallery(PromotionEntityType.event, l.homeRailEventsTitle);
+      gallery(PromotionEntityType.event, l.homeRailMoreEventsTitle);
       gallery(PromotionEntityType.artwork, l.homeRailArtworksTitle);
     }
     final actionTitle =
@@ -912,7 +961,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                                   MediaQuery.sizeOf(context)
                                                       .width)
                                           : homeNoSpacing,
-                                  refresh: _refresh,
+                                  onRefresh: _refresh,
                                   header: header,
                                   opening: opening,
                                   sections: sections,
@@ -1148,6 +1197,24 @@ class _HomeNearChapterState extends State<_HomeNearChapter> {
   final _nearby = HomeNearbyDemand();
   final _location = HomeNearbyLocation();
 
+  /// Pressed: without a position the reason is said, as on the map.
+  Future<void> _useLocation(void Function() settled) async {
+    final answer = _location.resolve(settled, prompt: true);
+    setState(() {});
+    await answer;
+    if (!mounted || !_location.attempted || _location.position != null) return;
+    MapRecenterFeedback.showUnavailable(
+      context,
+      status: _location.refusal ??
+          WalkingLocationAccessStatus.liveLocationUnavailable,
+      api: GeolocatorWalkingLocationService.shared,
+      onRetry: () {
+        if (mounted) unawaited(_useLocation(settled));
+      },
+      forMap: false,
+    );
+  }
+
   @override
   void dispose() {
     _nearby.dispose();
@@ -1237,10 +1304,7 @@ class _HomeNearChapterState extends State<_HomeNearChapter> {
                         : HomeMessage(l.homeNearChooseArea,
                             action: HomeLink(
                                 l.communityArtDiscoveryUseMyLocation,
-                                () => setState(() {
-                                      unawaited(_location.resolve(settled,
-                                          prompt: true));
-                                    }),
+                                () => unawaited(_useLocation(settled)),
                                 ink: !KubusGrid.of(context).isDesktop))
                     : _location.loading || _nearby.loading
                         ? HomeMessage(l.homeNearLoading)

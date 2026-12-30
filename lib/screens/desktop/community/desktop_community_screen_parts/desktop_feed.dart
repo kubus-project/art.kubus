@@ -1,5 +1,9 @@
 part of '../desktop_community_screen.dart';
 
+/// The strip between a column and its gap where the column's scroll bar
+/// stands, so that it never covers what the column shows.
+const double _scrollStrip = KubusSpace.s13;
+
 extension _DesktopFeed on _DesktopCommunityScreenState {
   String? get _activeTag => _paneStack.lastOrNull?.tag;
 
@@ -35,9 +39,13 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
         final panel = _paneStack.isNotEmpty && tag == null;
         final top = MediaQuery.paddingOf(context).top + board.gutter;
         final controls = _controls(theme);
+        // What scrolls away goes under the writing field's own edge (N215).
+        // An open draft and the narrow column end in words: they keep the gap.
+        final lead = narrow || _isComposerExpanded ? 0.0 : KubusSpace.s34;
         Widget scroll(Widget child) => SingleChildScrollView(
             primary: false,
-            padding: EdgeInsets.only(top: top, bottom: KubusSpace.s55),
+            padding: EdgeInsets.only(
+                top: top, right: _scrollStrip, bottom: KubusSpace.s55),
             child: child);
         // Keep the draft in its own scroll view. A changing media tray must
         // never scroll the reorder controls off the top of a nested header.
@@ -55,7 +63,8 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                       padding: EdgeInsets.only(
                           top: top,
                           left: CommunityPostCard.flatActionReach,
-                          bottom: KubusSpace.s34),
+                          right: _scrollStrip,
+                          bottom: KubusSpace.s34 - lead),
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -81,12 +90,13 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
             Offstage(
                 offstage: tag != null,
                 child: TabBarView(controller: _tabController, children: [
-                  for (final tab in _tabs) _buildFeedList(tab, theme)
+                  for (final tab in _tabs) _buildFeedList(tab, theme, lead)
                 ])),
-            if (tag != null) _buildPaneView(_paneStack.last, theme),
+            if (tag != null) _buildPaneView(_paneStack.last, theme, lead),
           ]))
         ]);
-        return Stack(fit: StackFit.expand, children: [
+        return KubusStatusGround(
+            child: Stack(fit: StackFit.expand, children: [
           Offstage(
               offstage: panel,
               child: Padding(
@@ -97,28 +107,41 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                         if (!narrow) ...[
                           SizedBox(
                               width: reading - start - gap,
-                              child: scroll(Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    controls,
-                                    if (!railBeside) ...[
-                                      const SizedBox(height: KubusSpace.s34),
-                                      rail
-                                    ],
-                                  ]))),
+                              // The feed's touch reach begins in the gap:
+                              // there is no strip for a bar here.
+                              child: ScrollConfiguration(
+                                  behavior: ScrollConfiguration.of(context)
+                                      .copyWith(scrollbars: false),
+                                  child: SingleChildScrollView(
+                                      primary: false,
+                                      padding: EdgeInsets.only(
+                                          top: top, bottom: KubusSpace.s55),
+                                      child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            controls,
+                                            if (!railBeside) ...[
+                                              const SizedBox(
+                                                  height: KubusSpace.s34),
+                                              rail
+                                            ],
+                                          ])))),
                           SizedBox(
                               width: gap - CommunityPostCard.flatActionReach)
                         ],
                         SizedBox(
-                            width: narrow
-                                ? width
-                                : width + CommunityPostCard.flatActionReach,
+                            width: _scrollStrip +
+                                (narrow
+                                    ? width
+                                    : width +
+                                        CommunityPostCard.flatActionReach),
                             child: feed),
                         if (railBeside) ...[
-                          SizedBox(width: gap),
+                          SizedBox(width: gap - _scrollStrip),
                           SizedBox(
-                              width: math.min(board.span(3), grid.span(3)),
+                              width: _scrollStrip +
+                                  math.min(board.span(3), grid.span(3)),
                               child: scroll(rail)),
                         ]
                       ]))),
@@ -126,7 +149,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
             Padding(
                 padding: EdgeInsets.only(left: narrow ? 0 : inset),
                 child: _buildPaneView(_paneStack.last, theme)),
-        ]);
+        ]));
       });
 
   Widget _feedIcon(KubusGlyph glyph, String label, VoidCallback onTap,
@@ -386,9 +409,6 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
             PopupMenuButton<String>(
                 tooltip: l.desktopCommunitySortTitle,
                 initialValue: sort,
-                color: colors.ground,
-                shape: const RoundedRectangleBorder(),
-                elevation: 0,
                 onSelected: (s) {
                   if (sort == s) return;
                   if (tag != null) {
@@ -448,20 +468,53 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
         ]);
   }
 
+  /// N204: the first heading of the right column stands on the line of the
+  /// writing field beside it.
+  Widget _onFieldLine(Widget heading) => ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+      child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          heightFactor: 1,
+          child: heading));
+
   Widget _railHeading(String text, String label, VoidCallback onTap,
-      {bool refresh = false, bool gapAbove = false}) {
+      {bool refresh = false, bool gapAbove = false, bool first = false}) {
     final type = KubusFamilyType.of(context);
     return LayoutBuilder(builder: (context, box) {
+      // R75.2: the action stands at the end of the heading's own line, and
+      // goes under the words only when both do not fit.
+      double widthOf(String words, TextStyle style) {
+        final painter = TextPainter(
+          text: TextSpan(
+              text: words,
+              style: DefaultTextStyle.of(context).style.merge(style)),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        )..layout();
+        final width = painter.width;
+        painter.dispose();
+        return width;
+      }
+
+      final actionWidth = refresh
+          ? kMinInteractiveDimension
+          : math.max(kMinInteractiveDimension,
+              widthOf(label, KubusFamilyType.of(context).link));
       final stacked =
-          box.maxWidth < MediaQuery.textScalerOf(context).scale(260);
+          widthOf(text, type.subheading) + KubusSpace.s8 + actionWidth >
+              box.maxWidth;
       // A wide link uses 4 px of the existing gap on its free side. Keep
       // both labels centred on the original 44 px line and the rows in place.
       final reach = refresh || stacked ? 0.0 : kMinInteractiveDimension - 44;
-      final inset = gapAbove
-          ? EdgeInsets.only(top: reach)
-          : EdgeInsets.only(bottom: reach);
+      final inset = first
+          ? EdgeInsets.zero
+          : gapAbove
+              ? EdgeInsets.only(top: reach)
+              : EdgeInsets.only(bottom: reach);
+      final words = Text(text, style: type.subheading);
       final heading =
-          Padding(padding: inset, child: Text(text, style: type.subheading));
+          first ? _onFieldLine(words) : Padding(padding: inset, child: words);
       final action = refresh
           ? _feedIcon(KubusGlyph.refresh, label, onTap)
           : _feedLink(label, onTap, inset: inset);
@@ -478,10 +531,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
               : Row(children: [
                   Expanded(child: heading),
                   const SizedBox(width: KubusSpace.s8),
-                  ConstrainedBox(
-                      constraints:
-                          BoxConstraints(maxWidth: box.maxWidth * 0.42),
-                      child: action)
+                  action
                 ]));
     });
   }
@@ -548,7 +598,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
           return Semantics(
             toggled: saved,
             child: IconButton(
-              tooltip: saved ? l.commonRemove : l.commonSave,
+              tooltip: saved ? l.commonSavedToast : l.commonSave,
               style: IconButton.styleFrom(
                   shape: const RoundedRectangleBorder(),
                   minimumSize: const Size.square(48)),
@@ -607,33 +657,36 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
           (a, b) => localStart(a.startsAt!).compareTo(localStart(b.startsAt!)));
     Widget section(List<Widget> children) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
+    final messages = signedIn && chat != null && chat.conversations.isNotEmpty;
+    // The Groups tab lists these itself, with its own way to start one.
+    final yours = tab != 'groups' && signedIn && joined.isNotEmpty;
+    final comingFirst = !messages && !yours;
     final sections = <Widget>[
-      if (signedIn && chat != null && chat.conversations.isNotEmpty)
+      if (messages)
         section([
-          _railHeading(l.messagesTitle, l.commonViewAll, _openMessages),
+          _railHeading(l.messagesTitle, l.commonViewAll, _openMessages,
+              first: true),
           for (final (index, item) in chat.conversations.take(3).indexed)
             Padding(
                 padding: EdgeInsets.only(top: index == 0 ? 0 : KubusSpace.s13),
-                child: _railEntry(
-                    item.title ?? l.messagesFallbackConversationTitle,
-                    item.lastMessage ?? '',
-                    () => _openMessages(item.id),
+                child: _railEntry(_conversationName(item, l),
+                    item.lastMessage ?? '', () => _openMessages(item.id),
                     unread: (chat.unreadCounts[item.id] ?? 0) > 0,
                     leading: KubusIdentityAvatar(
                         wallet: _resolveConversationOtherWallet(item),
                         avatarUrl: item.displayAvatar,
-                        displayName: item.title,
+                        displayName: _conversationName(item, l),
                         radius: 24,
                         cornerRadiusFactor: 0,
                         showStatusIndicator: false,
                         enableProfileNavigation: false,
                         fetchMissingAvatar: false))),
         ]),
-      // The Groups tab lists these itself, with its own way to start one.
-      if (tab != 'groups' && signedIn && joined.isNotEmpty)
+      if (yours)
         section([
           _railHeading(l.desktopCommunityYourGroups, l.desktopCommunityNewGroup,
-              () => _requestCreateGroup()),
+              () => _requestCreateGroup(),
+              first: !messages),
           for (final (index, g) in joined.take(3).indexed)
             Padding(
                 padding: EdgeInsets.only(top: index == 0 ? 0 : KubusSpace.s13),
@@ -641,17 +694,24 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
         ]),
       if (events.isNotEmpty)
         section([
-          Text(l.desktopCommunityComingUp, style: type.subheading),
-          for (final ref in events.take(2))
+          if (comingFirst)
+            _onFieldLine(
+                Text(l.desktopCommunityComingUp, style: type.subheading))
+          else
+            Text(l.desktopCommunityComingUp, style: type.subheading),
+          for (final (index, ref) in events.take(2).indexed)
             Padding(
-                padding: const EdgeInsets.only(top: KubusSpace.s13),
+                padding: EdgeInsets.only(
+                    top: comingFirst && index == 0
+                        ? KubusSpace.s13 - (kMinInteractiveDimension - 44)
+                        : KubusSpace.s13),
                 child: Row(children: [
                   Expanded(
                       child: _railEntry(
                           ref.title!,
                           [
                             if (ref.startsAtHasTime)
-                              DateFormat.Hm().format(ref.startsAt!),
+                              KubusDateFormat.wallClock(context, ref.startsAt!),
                             if (ref.venue != null) ref.venue!
                           ].join(' · '),
                           () => CommunitySubjectNavigation.open(context,
@@ -724,7 +784,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
             section([
               _railHeading(l.desktopCommunityActiveCommunitiesTitle,
                   l.commonViewAll, () => _selectSection(2),
-                  gapAbove: sections.isNotEmpty),
+                  gapAbove: sections.isNotEmpty, first: sections.isEmpty),
               if (hub.groupsLoading)
                 _feedLoading(l.desktopCommunityLoadingGroupsLabel)
               else if (hub.groupsError != null)

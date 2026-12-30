@@ -21,6 +21,7 @@ import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../../utils/kubus_family_tokens.dart';
+import '../../../widgets/common/kubus_dialog_plate.dart';
 import '../../../widgets/common/kubus_flat_panel.dart';
 import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/common/subject_options_sheet.dart';
@@ -30,6 +31,7 @@ import '../../../widgets/inline_loading.dart';
 import '../../../widgets/navigation/kubus_island.dart';
 import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
+import '../../../utils/kubus_date_format.dart';
 import '../../../widgets/states/kubus_product_states.dart';
 import '../../../widgets/kubus_snackbar.dart';
 import '../../../widgets/common/kubus_account_watch.dart';
@@ -283,11 +285,7 @@ class _EventManagerState extends State<EventManager> {
   }) {
     final roles = KubusColorRoles.of(dialogContext);
     final type = KubusFamilyType.of(dialogContext);
-    return Dialog(
-      backgroundColor: roles.surface,
-      elevation: 0,
-      insetPadding: const EdgeInsets.all(KubusSpace.s21),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+    return KubusDialogPlate(
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: KubusSizes.dialogWidthMd,
@@ -451,11 +449,7 @@ class _EventManagerState extends State<EventManager> {
     required Color foregroundColor,
   }) {
     final type = KubusFamilyType.of(dialogContext);
-    return Dialog(
-      backgroundColor: roles.surface,
-      elevation: 0,
-      insetPadding: const EdgeInsets.all(KubusSpace.s21),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+    return KubusDialogPlate(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: KubusSizes.dialogWidthMd),
         child: KubusFlatPanel(
@@ -585,9 +579,9 @@ class _EventManagerState extends State<EventManager> {
       slivers: [
         SliverToBoxAdapter(
           child: _accountId == null
-              ? _signInState()
+              ? _signInState(scrolls: false)
               : unauthorized
-                  ? _signInState()
+                  ? _signInState(scrolls: false)
                   : LayoutBuilder(
                       builder: (context, _) => _buildRecordContent(
                         provider,
@@ -655,9 +649,10 @@ class _EventManagerState extends State<EventManager> {
         ));
   }
 
-  Widget _signInState() => KubusStateView(
+  Widget _signInState({bool scrolls = true}) => KubusStateView(
         kind: KubusFailureKind.authentication,
         onSignIn: _openSignIn,
+        scrolls: scrolls,
       );
 
   bool _isUnauthorized(Object? error) =>
@@ -1088,6 +1083,14 @@ class _EventManagerState extends State<EventManager> {
               softWrap: false,
               overflow: TextOverflow.visible,
             ),
+            Text(
+              DateFormat.MMM(l10n.localeName).format(date),
+              key: Key('event-manager-date-month-${event.id}'),
+              style: type.small.copyWith(color: colors.secondary),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.visible,
+            ),
           ],
         ),
       );
@@ -1197,10 +1200,7 @@ class _EventManagerState extends State<EventManager> {
     final schedule = event.startSchedule;
     final date = event.startWall;
     if (schedule == null || date == null || !schedule.hasTime) return '';
-    return MaterialLocalizations.of(context).formatTimeOfDay(
-      TimeOfDay.fromDateTime(date),
-      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-    );
+    return KubusDateFormat.wallClock(context, date);
   }
 
   String _statusLabel(KubusEvent event, AppLocalizations l10n) {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:art_kubus/config/config.dart';
@@ -5,10 +6,14 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/security/security_hub_screen.dart';
+import 'package:art_kubus/services/security/pin_management.dart';
+import 'package:art_kubus/services/settings_service.dart';
+import 'package:art_kubus/utils/wallet_utils.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/security/security_hub_view.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,17 +21,78 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/security_page_fixture.dart';
 
+class _HeldPinSetupWallet extends SecurityWallet {
+  _HeldPinSetupWallet() : super(biometrics: true);
+
+  final pinWriteStarted = Completer<void>();
+  final releasePinWrite = Completer<void>();
+  int biometricPrompts = 0;
+
+  @override
+  Future<void> setPin(String value) async {
+    if (!pinWriteStarted.isCompleted) pinWriteStarted.complete();
+    await releasePinWrite.future;
+    pin = true;
+    notifyListeners();
+  }
+
+  @override
+  Future<bool> matchesStoredPin(String value) async => pin;
+
+  @override
+  Future<bool> authenticateWithBiometrics({String? localizedReason}) async {
+    biometricPrompts += 1;
+    return true;
+  }
+}
+
+class _HeldPinReadWallet extends SecurityWallet {
+  _HeldPinReadWallet() : super(biometrics: true);
+
+  bool holdNextRead = false;
+  bool readStarted = false;
+  final releaseRead = Completer<void>();
+  int biometricPrompts = 0;
+
+  @override
+  Future<void> setPin(String pin) async => this.pin = true;
+
+  @override
+  Future<bool> matchesStoredPin(String pin) async => this.pin;
+
+  @override
+  Future<bool> hasPinOrThrow() async {
+    if (holdNextRead) {
+      holdNextRead = false;
+      readStarted = true;
+      await releaseRead.future;
+    }
+    return super.hasPinOrThrow();
+  }
+
+  @override
+  Future<bool> authenticateWithBiometrics({String? localizedReason}) async {
+    biometricPrompts += 1;
+    return true;
+  }
+}
+
+class _VerifiedGate extends SecurityGateProvider {
+  @override
+  Future<bool> requireSensitiveActionVerification() async => true;
+}
+
 /// The wallet's security page: one word, the one thing that is missing and the
 /// action that mends it, and three groups of ruled rows. Every value is made up.
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+  });
 
   Future<void> frames(WidgetTester tester) async {
-    for (var i = 0; i < 6; i++) {
-      await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)));
-      await tester.pump(const Duration(milliseconds: 300));
-    }
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
   }
 
   Future<List<String>> open(
@@ -37,6 +103,9 @@ void main() {
     double textScale = 1,
     SecurityHubMode mode = SecurityHubMode.manage,
     SecuritySignedIn? profile,
+    SecuritySection initialSection = SecuritySection.account,
+    SecurityGateProvider? gate,
+    bool deferInitialPumps = false,
   }) async {
     final prior = FlutterError.onError;
     final errors = await pumpProductSurface(
@@ -45,12 +114,13 @@ void main() {
       locale: locale,
       textScale: textScale,
       profileProvider: profile ?? SecuritySignedIn(),
+      deferInitialPumps: deferInitialPumps,
       extraProviders: [
         ChangeNotifierProvider<WalletProvider>.value(value: wallet),
         ChangeNotifierProvider<SecurityGateProvider>(
-            create: (_) => securityGate()),
+            create: (_) => gate ?? securityGate()),
       ],
-      child: SecurityHubScreen(mode: mode),
+      child: SecurityHubScreen(mode: mode, initialSection: initialSection),
     );
     await frames(tester);
     FlutterError.onError = prior;
@@ -171,6 +241,22 @@ void main() {
     expect(find.text(l10n.securityStateNotRead), findsWidgets);
   });
 
+  testWidgets(
+      'a wallet to be recovered has no phrase here, not "nothing to do"',
+      (tester) async {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    const size = Size(1440, 2400);
+    await open(tester, SecurityWallet(signer: false), size: size);
+    expect(find.text(l10n.mnemonicRevealNotFound), findsOneWidget);
+    expect(find.text(l10n.securityHubNoRecoveryPhraseActionRequired),
+        findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, SecurityWallet(), size: size);
+    expect(find.text(l10n.mnemonicRevealNotFound), findsNothing);
+    expect(find.text(l10n.securityHubNoRecoveryPhraseActionRequired),
+        findsOneWidget);
+  });
+
   testWidgets('an unread backup is never offered as a missing one',
       (tester) async {
     final l10n = lookupAppLocalizations(const Locale('en'));
@@ -197,6 +283,58 @@ void main() {
     expect(find.text(l10n.securityLeadNothingMissing), findsNothing);
   });
 
+  for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+    testWidgets(
+        'backup mismatch names the phrase wallet in Settings '
+        '(${locale.languageCode})', (tester) async {
+      const otherWallet = 'AnotherWallet22222222222222222222222';
+      final wallet = SecurityWallet()
+        ..createBackupFailure =
+            const WalletRecoveryPhraseWalletMismatchException(otherWallet);
+      // The provider that [open] builds disposes it.
+      final gate = _VerifiedGate();
+      final l10n = lookupAppLocalizations(locale);
+      await open(
+        tester,
+        wallet,
+        locale: locale,
+        initialSection: SecuritySection.wallet,
+        gate: gate,
+        deferInitialPumps: true,
+      );
+
+      final create = find.text(l10n.walletBackupProtectionCreateBackupAction);
+      await reach(tester, create);
+      expect(find.text(l10n.securityGroupWallet), findsOneWidget);
+      final createButton =
+          find.ancestor(of: create, matching: find.byType(TextButton));
+      expect(createButton, findsOneWidget);
+      expect(tester.widget<TextButton>(createButton).onPressed, isNotNull);
+      await tester.ensureVisible(createButton);
+      await tester.pump();
+      await tester.tap(createButton);
+      await frames(tester);
+      final fields = find.byType(TextFormField);
+      expect(fields, findsNWidgets(2));
+      await tester.enterText(fields.at(0), 'recovery-password-123');
+      await tester.enterText(fields.at(1), 'recovery-password-123');
+      await tester.tap(find.text(l10n.securityHubSaveEncryptedBackup));
+      await frames(tester);
+
+      expect(wallet.backupCreations, 1);
+      expect(
+        find.text(l10n.walletRecoveryPhraseBelongsToWallet(
+          WalletUtils.shortAddress(otherWallet),
+        )),
+        findsOneWidget,
+      );
+      expect(
+          find.text(l10n.walletBackupProtectionBackupSavedToast), findsNothing);
+    },
+        skip: !AppConfig.enableWeb3 ||
+            !AppConfig.isFeatureEnabled('encryptedWalletBackup'));
+  }
+
   testWidgets('a PIN without an account on the device locks nothing',
       (tester) async {
     final l10n = lookupAppLocalizations(const Locale('en'));
@@ -206,7 +344,8 @@ void main() {
       'autoLockSeconds': 300,
     });
     await open(tester, SecurityWallet(pin: true, backup: true),
-        size: const Size(1440, 2400));
+        size: const Size(1440, 2400),
+        profile: SecuritySignedIn(signedIn: false));
     expect(find.text(l10n.securityStateAutoLockOff), findsOneWidget);
   });
 
@@ -299,6 +438,161 @@ void main() {
     expect(find.text(l10n.settingsPinMismatchError), findsOneWidget);
     await tester.pump(const Duration(seconds: 6));
   });
+
+  testWidgets('Enable waits for a successful first PIN before biometrics',
+      (tester) async {
+    PinManagement.resetQueueForTesting();
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    final wallet = _HeldPinSetupWallet();
+    await open(tester, wallet, size: const Size(1440, 2400));
+    final enable = find.text(l10n.commonEnable);
+    await reach(tester, enable);
+    await tester.tap(enable);
+    await frames(tester);
+    final fields = find.descendant(
+        of: find.byType(KubusAlertDialog), matching: find.byType(TextField));
+    await tester.enterText(fields.first, '123456');
+    await tester.enterText(fields.last, '123456');
+    await tester.tap(find.text(l10n.securityHubSavePin));
+    await frames(tester);
+    for (var i = 0; i < 12 && !wallet.pinWriteStarted.isCompleted; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(wallet.pinWriteStarted.isCompleted, isTrue);
+    expect(wallet.biometricPrompts, 0);
+
+    wallet.releasePinWrite.complete();
+    for (var i = 0; i < 24 && wallet.biometricPrompts == 0; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    final prefs = await SharedPreferences.getInstance();
+    expect(wallet.biometricPrompts, 1);
+    expect(prefs.getBool('biometricAuth'), isTrue);
+    expect(prefs.getBool('useBiometricsOnUnlock'), isTrue);
+  });
+
+  testWidgets(
+      'Enable does not continue after the hub is popped during PIN read',
+      (tester) async {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    final wallet = _HeldPinReadWallet();
+    await open(tester, wallet, size: const Size(1440, 2400));
+    wallet.holdNextRead = true;
+    await tester.ensureVisible(find.text(l10n.commonEnable));
+    await tester.tap(find.text(l10n.commonEnable));
+    for (var i = 0; i < 12 && !wallet.readStarted; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(wallet.readStarted, isTrue);
+
+    await tester.pumpWidget(const SizedBox());
+    wallet.releaseRead.complete();
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('two Enable taps during the PIN read open one PIN sheet',
+      (tester) async {
+    PinManagement.resetQueueForTesting();
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    final wallet = _HeldPinReadWallet();
+    await open(tester, wallet, size: const Size(1440, 2400));
+    wallet.holdNextRead = true;
+    final enable = find.text(l10n.commonEnable);
+    await tester.ensureVisible(enable);
+    await tester.tap(enable);
+    for (var i = 0; i < 12 && !wallet.readStarted; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(wallet.readStarted, isTrue);
+
+    await tester.tap(enable);
+    await tester.pump();
+    wallet.releaseRead.complete();
+    await frames(tester);
+    expect(find.byType(KubusAlertDialog), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await frames(tester);
+    expect(find.byType(KubusAlertDialog), findsNothing);
+    expect(wallet.biometricPrompts, 0);
+  });
+
+  // Review 1I, 3: Enable and Skip answer one question, and each answer closes
+  // the page. Two answers would close the page under it too.
+  for (final first in const ['enable', 'skip']) {
+    testWidgets('required setup takes one answer, $first first',
+        (tester) async {
+      PinManagement.resetQueueForTesting();
+      final l10n = lookupAppLocalizations(const Locale('en'));
+      final wallet = _HeldPinReadWallet();
+      final prior = FlutterError.onError;
+      final errors = await pumpProductSurface(
+        tester,
+        size: const Size(390, 844),
+        profileProvider: SecuritySignedIn(),
+        extraProviders: [
+          ChangeNotifierProvider<WalletProvider>.value(value: wallet),
+          ChangeNotifierProvider<SecurityGateProvider>(
+              create: (_) => securityGate()),
+        ],
+        child: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const SecurityHubScreen(
+                        mode: SecurityHubMode.requiredSetup),
+                  ),
+                ),
+                child: const Text('the page below'),
+              ),
+            ),
+          ),
+        ),
+      );
+      FlutterError.onError = prior;
+      await tester.tap(find.text('the page below'));
+      await frames(tester);
+      await tester.enterText(find.byType(TextField).first, '123456');
+      await tester.enterText(find.byType(TextField).last, '123456');
+      await tester.tap(find.text(l10n.commonContinue));
+      await frames(tester);
+      final enable = find.text(l10n.securityHubEnableBiometrics);
+      final skip = find.text(l10n.commonSkipForNow);
+      expect(enable, findsOneWidget);
+      await tester.ensureVisible(enable);
+      await tester.pump();
+      // The words give way to a spinner, so the later taps go to the places.
+      final enableAt = tester.getCenter(enable);
+      final skipAt = tester.getCenter(skip);
+
+      wallet.holdNextRead = true;
+      await tester.tapAt(first == 'enable' ? enableAt : skipAt);
+      for (var i = 0; i < 12 && !wallet.readStarted; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(wallet.readStarted, isTrue);
+      await tester.tapAt(skipAt);
+      await tester.tapAt(enableAt);
+      await tester.tapAt(skipAt);
+      await tester.pump();
+      wallet.releaseRead.complete();
+      await frames(tester);
+      await frames(tester);
+
+      final settings = await SettingsService.loadSettings();
+      expect(wallet.biometricPrompts, first == 'enable' ? 1 : 0);
+      expect(settings.biometricAuth, first == 'enable');
+      expect(settings.biometricsDeclined, first == 'skip');
+      expect(find.byType(SecurityHubScreen), findsNothing);
+      expect(find.text('the page below'), findsOneWidget);
+      expect(errors, isEmpty);
+    });
+  }
 
   test('the page draws with family parts only', () {
     for (final path in const [

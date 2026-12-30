@@ -102,11 +102,12 @@ class UrlCoherenceObserver extends NavigatorObserver implements BrowserSteps {
 
   /// What Back closes before it leaves the page [address] names: the pages,
   /// sheets, dialogs and menus above it, and what is open inside each of them.
-  /// A record shown inside a page ([claimed]) is itself that page's top step.
-  int _stepsAbove(Route<dynamic>? address, {required bool claimed}) {
+  /// A record shown inside a page is itself a step of that page: above it are
+  /// only the pages the shell shows [over] it.
+  int _stepsAbove(Route<dynamic>? address, {required int? over}) {
     final from = address == null ? -1 : _stack.indexOf(address);
     if (from < 0) return 0;
-    var steps = claimed ? 0 : _entityUrls.openBackStepsOn(address!);
+    var steps = over ?? _entityUrls.openBackStepsOn(address!);
     for (var i = from + 1; i < _stack.length; i++) {
       steps += 1 + _entityUrls.openBackStepsOn(_stack[i]);
     }
@@ -116,14 +117,13 @@ class UrlCoherenceObserver extends NavigatorObserver implements BrowserSteps {
   @override
   int get openSteps {
     if (_topPageIsCovered) {
-      return _stepsAbove(_addressRoute, claimed: _addressClaimed);
+      return _stepsAbove(_addressRoute, over: _pagesOverAddress);
     }
     if (_entityUrls.pendingEntryUrl != null) return 0;
-    return _stepsAbove(_desiredRoute,
-        claimed: _entityUrls.visibleAddressRoute != null);
+    return _stepsAbove(_desiredRoute, over: _entityUrls.pagesOverAddress);
   }
 
-  bool _addressClaimed = false;
+  int? _pagesOverAddress;
 
   /// The steps of the last address that stay open under the page [next] names.
   int _stepsKeptUnder(Route<dynamic>? next) {
@@ -131,7 +131,7 @@ class UrlCoherenceObserver extends NavigatorObserver implements BrowserSteps {
     final to = next == null ? -1 : _stack.indexOf(next);
     if (from < 0 || to < from) return 0;
     if (to == from) return _entityUrls.openBackStepsOn(_stack[to]);
-    var steps = _addressClaimed ? 0 : _entityUrls.openBackStepsOn(_stack[from]);
+    var steps = _pagesOverAddress ?? _entityUrls.openBackStepsOn(_stack[from]);
     for (var i = from + 1; i < to; i++) {
       steps += 1 + _entityUrls.openBackStepsOn(_stack[i]);
     }
@@ -303,7 +303,7 @@ class UrlCoherenceObserver extends NavigatorObserver implements BrowserSteps {
     _syncAddress();
     _addressUrl = desiredUrl;
     _addressRoute = route;
-    _addressClaimed = _entityUrls.visibleAddressRoute != null;
+    _pagesOverAddress = _entityUrls.pagesOverAddress;
   }
 
   void _syncAddress() {

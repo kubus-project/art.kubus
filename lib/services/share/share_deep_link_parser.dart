@@ -185,8 +185,10 @@ class ShareDeepLinkCodec {
             canonicalType == AppRouteIntentType.exhibition &&
                 canonicalSegments.length >= 4 &&
                 canonicalSegments.length <= 5 &&
-                const <String>{'claim-ready', 'claim_ready'}
-                    .contains(canonicalSegments[3].trim().toLowerCase());
+                const <String>{
+                  'claim-ready',
+                  'claim_ready',
+                }.contains(canonicalSegments[3].trim().toLowerCase());
         if (canonicalSegments.length != 3 && !isClaimReadyTail) return null;
         final id = canonicalSegments[2].trim();
         if (id.isEmpty) return null;
@@ -508,6 +510,7 @@ class ShareDeepLinkCodec {
       case 'zbirateljski-predmeti':
         return AppRouteIntentType.nft;
       case 'institutions':
+      case 'i':
       case 'institucije':
         return AppRouteIntentType.institution;
       default:
@@ -534,7 +537,7 @@ class ShareDeepLinkCodec {
       case ShareEntityType.nft:
         return 'n';
       case ShareEntityType.institution:
-        return 'institutions';
+        return 'en/institutions';
     }
   }
 

@@ -60,6 +60,7 @@ class AuthMethodsPanel extends StatefulWidget {
     this.googleAuthOrigin = 'signin',
     this.onError,
     this.onSwitchToSignIn,
+    this.initialEmail,
     this.redirectRoute,
     this.redirectArguments,
     this.requirements = ProtectedActionRequirements.accountOnly,
@@ -87,7 +88,12 @@ class AuthMethodsPanel extends StatefulWidget {
   final bool requireUsernameForEmailRegistration;
   final String googleAuthOrigin;
   final ValueChanged<Object>? onError;
-  final VoidCallback? onSwitchToSignIn;
+
+  /// The person goes over to signing in, with the address they typed.
+  final ValueChanged<String>? onSwitchToSignIn;
+
+  /// An address typed elsewhere already: its form stands open with it.
+  final String? initialEmail;
 
   /// Auth method already chosen upstream (e.g. on the contextual activation
   /// sheet). When set, this panel enters that method's state directly on
@@ -225,6 +231,12 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
   @override
   void initState() {
     super.initState();
+    final typed = (widget.initialEmail ?? '').trim();
+    if (typed.isNotEmpty) {
+      _emailController.text = typed;
+      _showCompactEmailForm = true;
+      _showAlternativeMethods = true;
+    }
     final preferred = widget.preferredAuthMethod;
     if (preferred == null) return;
     switch (preferred) {
@@ -539,7 +551,14 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
               '')
           .toString()
           .trim();
-      if (widget.onEmailRegistrationCaptured != null) {
+      if (widget.onEmailRegistrationCaptured == null) {
+        try {
+          await OnboardingStateService.rememberRegistrationAddress(email);
+        } catch (_) {
+          // This address is only a local hint. The mailed link can ask which
+          // account to continue with if the preference store is unavailable.
+        }
+      } else {
         await widget.onEmailRegistrationCaptured!(
           AuthEmailRegistrationCapture(
             email: email,
@@ -762,7 +781,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
   void _navigateToSignIn() {
     _hideRegistrationPasswords();
     if (widget.onSwitchToSignIn != null) {
-      widget.onSwitchToSignIn!.call();
+      widget.onSwitchToSignIn!(_emailController.text.trim());
       return;
     }
     if (widget.signInBelow && Navigator.of(context).canPop()) {
@@ -1089,7 +1108,13 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
     );
 
     if (widget.embedded) {
-      return form;
+      return widget.onSwitchToSignIn == null || _postAuthActive
+          ? form
+          : AuthOtherForm(
+              form: form,
+              label: l10n.authHaveAccountSignIn,
+              onPressed: _busy ? null : _navigateToSignIn,
+            );
     }
 
     final shell = AuthEntryShell(

@@ -13,6 +13,7 @@ class SavedItemsRepository {
   })  : _api = api ?? BackendApiService(),
         _prefs = prefs {
     AccountIdentity.addListener(_handleAccountIdentityChanged);
+    AccountIdentity.addSessionStartListener(_handleAccountIdentityChanged);
   }
 
   static const _cacheKey = 'saved_items_v3_cache';
@@ -21,8 +22,12 @@ class SavedItemsRepository {
   final BackendApiService _api;
   SharedPreferences? _prefs;
   int _identityGeneration = 0;
+  String _observedAccountKey = AccountIdentity.accountKey.trim();
 
   void _handleAccountIdentityChanged() {
+    final currentAccountKey = AccountIdentity.accountKey.trim();
+    if (currentAccountKey == _observedAccountKey) return;
+    _observedAccountKey = currentAccountKey;
     _identityGeneration += 1;
   }
 
@@ -30,6 +35,7 @@ class SavedItemsRepository {
 
   void dispose() {
     AccountIdentity.removeListener(_handleAccountIdentityChanged);
+    AccountIdentity.removeSessionStartListener(_handleAccountIdentityChanged);
   }
 
   Future<SharedPreferences> get _preferences async =>
@@ -37,21 +43,51 @@ class SavedItemsRepository {
 
   Future<List<SavedItemRecord>> loadCachedItems() async {
     final prefs = await _preferences;
-    return _decodeRecords(prefs.getString(_cacheKey));
+    return _decodeRecords(
+      prefs.getString(_cacheKey),
+      AccountIdentity.accountKey.trim(),
+    );
   }
 
   Future<void> cacheItems(List<SavedItemRecord> items) async {
+    final ownerAccountKey = AccountIdentity.accountKey.trim();
+    final generation = _identityGeneration;
     final prefs = await _preferences;
+    if (!_isCurrentIdentity(generation) ||
+        AccountIdentity.accountKey.trim() != ownerAccountKey) {
+      return;
+    }
     await prefs.setString(
       _cacheKey,
-      jsonEncode(items.map((item) => item.toJson()).toList()),
+      jsonEncode(<String, Object>{
+        'ownerAccountKey': ownerAccountKey,
+        'items': items.map((item) => item.toJson()).toList(),
+      }),
     );
   }
 
   Future<void> clearCachedState() async {
     final prefs = await _preferences;
-    await prefs.remove(_cacheKey);
-    await prefs.remove(_outboxKey);
+    Object? failure;
+    for (final key in <String>[_cacheKey, _outboxKey]) {
+      try {
+        final removed = await prefs.remove(key);
+        if (key == _outboxKey && !removed) {
+          try {
+            await prefs.reload();
+          } catch (_) {}
+          failure ??= StateError('Saved item outbox cleanup was refused.');
+        }
+      } catch (error) {
+        if (key == _outboxKey) {
+          try {
+            await prefs.reload();
+          } catch (_) {}
+        }
+        failure ??= error;
+      }
+    }
+    if (failure != null) throw failure;
   }
 
   /// Whether a backend account session exists.
@@ -91,46 +127,97 @@ class SavedItemsRepository {
     SavedItemRecord item,
     int generation,
   ) async {
+    final ownerAccountKey = AccountIdentity.accountKey.trim();
+    if (!_isCurrentIdentity(generation)) {
+      throw StateError(
+        'Saved item mutation was cancelled by an account change.',
+      );
+    }
+    SavedItemRecord saved;
     try {
-      await _replayOutbox(generation);
-      if (!_isCurrentIdentity(generation)) return item;
-      final saved = await _api.saveSavedItem(item);
-      if (!_isCurrentIdentity(generation)) return item;
-      return saved;
+      saved = await _api.saveSavedItem(item);
     } catch (_) {
-      if (!_isCurrentIdentity(generation)) return item;
-      await _enqueue(_SavedMutationRecord.save(item), generation);
+      if (!_isCurrentIdentity(generation) ||
+          AccountIdentity.accountKey.trim() != ownerAccountKey) {
+        throw StateError(
+          'Saved item mutation was cancelled by an account change.',
+        );
+      }
+      await _enqueue(
+        _SavedMutationRecord.save(item, ownerAccountKey),
+        generation,
+      );
       return item;
     }
+    if (!_isCurrentIdentity(generation) ||
+        AccountIdentity.accountKey.trim() != ownerAccountKey) {
+      throw StateError(
+        'Saved item mutation was cancelled by an account change.',
+      );
+    }
+    await _forgetQueuedAfterSuccess(
+      item.type,
+      item.id,
+      ownerAccountKey,
+      generation,
+    );
+    return saved;
   }
 
   Future<void> unsave(SavedItemType type, String id) async {
     final generation = _identityGeneration;
-    try {
-      await _replayOutbox(generation);
-      if (!_isCurrentIdentity(generation)) return;
-      await _api.deleteSavedItem(type, id);
-      if (!_isCurrentIdentity(generation)) return;
-    } catch (_) {
-      if (!_isCurrentIdentity(generation)) return;
-      await _enqueue(_SavedMutationRecord.delete(type, id), generation);
+    final ownerAccountKey = AccountIdentity.accountKey.trim();
+    if (!_isCurrentIdentity(generation)) {
+      throw StateError(
+        'Saved item mutation was cancelled by an account change.',
+      );
     }
+    try {
+      await _api.deleteSavedItem(type, id);
+    } catch (_) {
+      if (!_isCurrentIdentity(generation) ||
+          AccountIdentity.accountKey.trim() != ownerAccountKey) {
+        throw StateError(
+          'Saved item mutation was cancelled by an account change.',
+        );
+      }
+      await _enqueue(
+        _SavedMutationRecord.delete(type, id, ownerAccountKey),
+        generation,
+      );
+      return;
+    }
+    if (!_isCurrentIdentity(generation) ||
+        AccountIdentity.accountKey.trim() != ownerAccountKey) {
+      throw StateError(
+        'Saved item mutation was cancelled by an account change.',
+      );
+    }
+    await _forgetQueuedAfterSuccess(type, id, ownerAccountKey, generation);
   }
 
   Future<void> replayPendingMutations() => _replayOutbox(_identityGeneration);
 
   Future<List<SavedItemRecord>> loadPendingSaves() async {
     final prefs = await _preferences;
+    final owner = AccountIdentity.accountKey.trim();
+    if (owner.isEmpty) return const <SavedItemRecord>[];
     return _decodeMutations(prefs.getString(_outboxKey))
-        .where((mutation) => !mutation.deleteOnly && mutation.item != null)
+        .where((mutation) =>
+            mutation.ownerAccountKey == owner &&
+            !mutation.deleteOnly &&
+            mutation.item != null)
         .map((mutation) => mutation.item!)
         .toList(growable: false);
   }
 
   Future<Set<String>> loadPendingDeleteKeys() async {
     final prefs = await _preferences;
+    final owner = AccountIdentity.accountKey.trim();
+    if (owner.isEmpty) return <String>{};
     return _decodeMutations(prefs.getString(_outboxKey))
-        .where((mutation) => mutation.deleteOnly)
+        .where((mutation) =>
+            mutation.ownerAccountKey == owner && mutation.deleteOnly)
         .map((mutation) => mutation.itemKey)
         .toSet();
   }
@@ -140,7 +227,6 @@ class SavedItemsRepository {
   ) async {
     final generation = _identityGeneration;
     try {
-      await _replayOutbox(generation);
       if (!_isCurrentIdentity(generation)) return const <String, bool>{};
       final status = await _api.getSavedBatchStatus(items);
       if (!_isCurrentIdentity(generation)) return const <String, bool>{};
@@ -150,67 +236,159 @@ class SavedItemsRepository {
     }
   }
 
-  Future<void> migrateLegacyItems(List<SavedItemRecord> items) async {
-    if (items.isEmpty) return;
-    final generation = _identityGeneration;
-    for (final item in items) {
-      if (!_isCurrentIdentity(generation)) return;
-      await _saveForGeneration(item, generation);
-      if (!_isCurrentIdentity(generation)) return;
+  Future<void> _enqueue(_SavedMutationRecord mutation, int generation) {
+    if (mutation.ownerAccountKey.isEmpty) {
+      return Future<void>.error(
+        StateError('A saved item cannot be queued without an account.'),
+      );
     }
-  }
-
-  Future<void> _enqueue(
-    _SavedMutationRecord mutation,
-    int generation,
-  ) async {
-    final prefs = await _preferences;
-    if (!_isCurrentIdentity(generation)) return;
-    final mutations = _decodeMutations(prefs.getString(_outboxKey));
-    mutations.removeWhere((entry) => entry.key == mutation.key);
-    mutations.add(mutation);
-    if (!_isCurrentIdentity(generation)) return;
-    await prefs.setString(
-      _outboxKey,
-      jsonEncode(mutations.map((entry) => entry.toJson()).toList()),
+    return _changeOutbox(
+      generation,
+      (outbox) => outbox
+        ..removeWhere((entry) =>
+            entry.ownerAccountKey == mutation.ownerAccountKey &&
+            entry.itemKey == mutation.itemKey)
+        ..add(mutation),
     );
   }
 
-  Future<void> _replayOutbox(int generation) async {
+  /// The server has the item's latest state: what still waits for it is older.
+  Future<void> _forgetQueued(
+    SavedItemType type,
+    String id,
+    String ownerAccountKey,
+    int generation,
+  ) =>
+      _changeOutbox(
+        generation,
+        (outbox) => outbox.removeWhere(
+          (entry) =>
+              entry.ownerAccountKey == ownerAccountKey &&
+              entry.type == type &&
+              entry.id == id,
+        ),
+      );
+
+  Future<void> _forgetQueuedAfterSuccess(
+    SavedItemType type,
+    String id,
+    String ownerAccountKey,
+    int generation,
+  ) async {
+    for (var attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        await _forgetQueued(type, id, ownerAccountKey, generation);
+        return;
+      } catch (_) {
+        // The server already completed the mutation. Try this cleanup once
+        // more and keep server success separate from local queue cleanup.
+      }
+    }
+  }
+
+  Future<void> _changeOutbox(
+    int generation,
+    void Function(List<_SavedMutationRecord> outbox) change,
+  ) async {
     final prefs = await _preferences;
     if (!_isCurrentIdentity(generation)) return;
+    // Read and written without a wait between, so a change queued by another
+    // call is never overwritten.
+    final stored = prefs.getString(_outboxKey) ?? '[]';
+    final outbox = _decodeMutations(stored);
+    change(outbox);
+    final next = jsonEncode(outbox.map((entry) => entry.toJson()).toList());
+    if (next == stored) return;
+    try {
+      final written = await prefs.setString(_outboxKey, next);
+      if (!written) {
+        throw StateError('Saved item mutation was not queued.');
+      }
+    } catch (_) {
+      try {
+        await prefs.reload();
+      } catch (_) {}
+      rethrow;
+    }
+  }
+
+  Future<void> _replayOutbox(int generation) async {
+    final owner = AccountIdentity.accountKey.trim();
+    final prefs = await _preferences;
+    if (!_isCurrentIdentity(generation) ||
+        AccountIdentity.accountKey.trim() != owner) {
+      return;
+    }
     final mutations = _decodeMutations(prefs.getString(_outboxKey));
     if (mutations.isEmpty) return;
 
-    final remaining = <_SavedMutationRecord>[];
-    for (final mutation in mutations) {
-      if (!_isCurrentIdentity(generation)) return;
+    final eligible = mutations
+        .where(
+            (mutation) => owner.isNotEmpty && mutation.ownerAccountKey == owner)
+        .toList(growable: false);
+    final stale = mutations.toSet()..removeAll(eligible);
+    if (stale.isNotEmpty) {
+      await _changeOutbox(
+        generation,
+        (outbox) => outbox.removeWhere(
+            (entry) => owner.isEmpty || entry.ownerAccountKey != owner),
+      );
+      if (!_isCurrentIdentity(generation) ||
+          AccountIdentity.accountKey.trim() != owner) {
+        return;
+      }
+    }
+
+    final sent = <String>{};
+    for (final mutation in eligible) {
+      if (!_isCurrentIdentity(generation) ||
+          AccountIdentity.accountKey.trim() != owner) {
+        return;
+      }
       try {
         if (mutation.deleteOnly) {
           await _api.deleteSavedItem(mutation.type, mutation.id);
         } else {
           await _api.saveSavedItem(mutation.item!);
         }
-        if (!_isCurrentIdentity(generation)) return;
+        if (!_isCurrentIdentity(generation) ||
+            AccountIdentity.accountKey.trim() != owner) {
+          return;
+        }
+        sent.add(jsonEncode(mutation.toJson()));
       } catch (_) {
-        if (!_isCurrentIdentity(generation)) return;
-        remaining.add(mutation);
+        if (!_isCurrentIdentity(generation) ||
+            AccountIdentity.accountKey.trim() != owner) {
+          return;
+        }
       }
     }
 
-    if (!_isCurrentIdentity(generation)) return;
-    await prefs.setString(
-      _outboxKey,
-      jsonEncode(remaining.map((entry) => entry.toJson()).toList()),
-    );
+    for (var attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        await _changeOutbox(
+          generation,
+          (outbox) => outbox.removeWhere((entry) =>
+              entry.ownerAccountKey == owner &&
+              sent.contains(jsonEncode(entry.toJson()))),
+        );
+        break;
+      } catch (_) {
+        // Sent mutations remain successful even if their cleanup is refused.
+      }
+    }
   }
 
-  List<SavedItemRecord> _decodeRecords(String? source) {
+  List<SavedItemRecord> _decodeRecords(String? source, String owner) {
     if ((source ?? '').trim().isEmpty) return const <SavedItemRecord>[];
     try {
       final decoded = jsonDecode(source!);
-      if (decoded is! List) return const <SavedItemRecord>[];
-      return decoded
+      if (decoded is! Map ||
+          decoded['ownerAccountKey'] != owner ||
+          decoded['items'] is! List) {
+        return const <SavedItemRecord>[];
+      }
+      return (decoded['items'] as List)
           .whereType<Map>()
           .map((entry) =>
               SavedItemRecord.fromJson(Map<String, dynamic>.from(entry)))
@@ -239,13 +417,13 @@ class SavedItemsRepository {
 }
 
 class _SavedMutationRecord {
-  _SavedMutationRecord.save(SavedItemRecord savedItem)
+  _SavedMutationRecord.save(SavedItemRecord savedItem, this.ownerAccountKey)
       : item = savedItem,
         type = savedItem.type,
         id = savedItem.id,
         deleteOnly = false;
 
-  _SavedMutationRecord.delete(this.type, this.id)
+  _SavedMutationRecord.delete(this.type, this.id, this.ownerAccountKey)
       : item = null,
         deleteOnly = true;
 
@@ -253,30 +431,33 @@ class _SavedMutationRecord {
   final bool deleteOnly;
   final SavedItemType type;
   final String id;
+  final String ownerAccountKey;
 
-  String get key => '${deleteOnly ? 'delete' : 'save'}:${type.storageKey}:$id';
   String get itemKey => '${type.storageKey}:$id';
 
   Map<String, dynamic> toJson() => {
         'action': deleteOnly ? 'delete' : 'save',
         'type': type.storageKey,
         'id': id,
+        'ownerAccountKey': ownerAccountKey,
         if (item != null) 'item': item!.toJson(),
       };
 
   static _SavedMutationRecord? fromJson(Map<String, dynamic> json) {
+    final ownerAccountKey = json['ownerAccountKey']?.toString().trim() ?? '';
     final action = json['action']?.toString();
     final itemPayload = json['item'];
     if (action == 'save' && itemPayload is Map) {
       return _SavedMutationRecord.save(
         SavedItemRecord.fromJson(Map<String, dynamic>.from(itemPayload)),
+        ownerAccountKey,
       );
     }
     if (action == 'delete') {
       final type = SavedItemTypeX.fromStorageKey(json['type']?.toString());
       final id = json['id']?.toString().trim() ?? '';
       if (type == null || id.isEmpty) return null;
-      return _SavedMutationRecord.delete(type, id);
+      return _SavedMutationRecord.delete(type, id, ownerAccountKey);
     }
     return null;
   }

@@ -24,7 +24,10 @@ class _FakeAccount implements AccountClosureApi {
   int get authSessionEpoch => epoch;
 
   @override
-  Future<int> deleteMyAccount({AccountClosureStageListener? onStage}) {
+  Future<int> deleteMyAccount({
+    AccountClosureStageListener? onStage,
+    AccountClosureReceiptListener? onReceipt,
+  }) {
     calls += 1;
     return run(this, onStage);
   }

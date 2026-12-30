@@ -83,6 +83,25 @@ class _PickedCover extends FilePicker with MockPlatformInterfaceMixin {
   }
 }
 
+class _CancelledCover extends FilePicker with MockPlatformInterfaceMixin {
+  @override
+  Future<FilePickerResult?> pickFiles({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    dynamic onFileLoading,
+    bool allowCompression = false,
+    int compressionQuality = 0,
+    bool allowMultiple = false,
+    bool withData = false,
+    bool withReadStream = false,
+    bool lockParentWindow = false,
+    bool readSequential = false,
+  }) async =>
+      null;
+}
+
 Future<void> _open(
   WidgetTester tester, {
   required ProfileProvider? profile,
@@ -189,6 +208,18 @@ bool _artistReadOnly(WidgetTester tester) => tester
     .readOnly;
 
 void main() {
+  testWidgets('cancelling the cover picker is silent', (tester) async {
+    await _open(tester, profile: null, submitted: []);
+    FilePicker.platform = _CancelledCover();
+    await tester.ensureVisible(find.text(_l10n.mapMarkerDialogUploadCover));
+    await tester.tap(find.text(_l10n.mapMarkerDialogUploadCover));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.text(_l10n.commonActionFailedToast), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('desktop create form keeps adding and offers the nearby record',
       (tester) async {
     var opens = 0;

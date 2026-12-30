@@ -1,3 +1,4 @@
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/utils/creator_display_format.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -43,7 +44,10 @@ void main() {
         username: null,
         wallet: '0x742d35Cc6634C0532925a3b844Bc9e7595f88941',
       );
-      expect(r.primary, '0x742d...8941');
+      expect(
+        r.primary,
+        AppConfig.web3Enabled ? '0x742d...8941' : 'Creator',
+      );
       expect(r.secondary, isNull);
     });
 

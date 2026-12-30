@@ -789,13 +789,20 @@ class KubusMapTaskProgressRow {
                     KubusSpace.s13 -
                     value.width));
         final stacked = beside.computeLineMetrics().length > 2;
+        final line = value.height;
         value.dispose();
         beside.dispose();
         return Row(
+          // The square, the name and the count stand on one line, the meter
+          // under it.
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // The category's colour is its 13 px square and the meter.
-            ColoredBox(
-                color: accent, child: const SizedBox.square(dimension: 13)),
+            Padding(
+              padding: EdgeInsets.only(top: math.max(0, (line - 13) / 2)),
+              child: ColoredBox(
+                  color: accent, child: const SizedBox.square(dimension: 13)),
+            ),
             const SizedBox(width: KubusSpace.s8),
             Expanded(
               child: Column(

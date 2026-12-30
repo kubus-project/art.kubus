@@ -411,6 +411,8 @@ class CollectiblesProvider with ChangeNotifier {
     required String collectibleId,
     required String price,
   }) async {
+    final actingAccountKey = AccountIdentity.accountKey;
+    final actingAccountEpoch = _accountEpoch;
     _setLoading(true);
 
     try {
@@ -456,7 +458,21 @@ class CollectiblesProvider with ChangeNotifier {
         throw Exception(_l10n.collectiblesListingUpdateFailed);
       }
 
+      if (actingAccountEpoch != _accountEpoch ||
+          actingAccountKey != AccountIdentity.accountKey) {
+        return;
+      }
+
+      final ownerWallet = collectible.ownerAddress;
+      _patchWalletCollectibleListing(
+        ownerWallet,
+        collectibleId,
+        listed: true,
+        price: parsed.toString(),
+      );
+
       notifyListeners();
+      await refreshWalletCollectibleIndex(ownerWallet, force: true);
     } catch (e) {
       _setError(_l10n.collectiblesListFailed(e));
       rethrow;
@@ -468,6 +484,8 @@ class CollectiblesProvider with ChangeNotifier {
   Future<void> removeCollectibleFromSale({
     required String collectibleId,
   }) async {
+    final actingAccountKey = AccountIdentity.accountKey;
+    final actingAccountEpoch = _accountEpoch;
     _setLoading(true);
 
     try {
@@ -494,13 +512,52 @@ class CollectiblesProvider with ChangeNotifier {
         throw Exception(_l10n.collectiblesListingUpdateFailed);
       }
 
+      if (actingAccountEpoch != _accountEpoch ||
+          actingAccountKey != AccountIdentity.accountKey) {
+        return;
+      }
+
+      final ownerWallet = collectible.ownerAddress;
+      _patchWalletCollectibleListing(
+        ownerWallet,
+        collectibleId,
+        listed: false,
+      );
+
       notifyListeners();
+      await refreshWalletCollectibleIndex(ownerWallet, force: true);
     } catch (e) {
       _setError(_l10n.collectiblesRemoveListingFailed(e));
       rethrow;
     } finally {
       _setLoading(false);
     }
+  }
+
+  void _patchWalletCollectibleListing(
+    String walletAddress,
+    String collectibleId, {
+    required bool listed,
+    String? price,
+  }) {
+    final normalizedWallet = _canonicalWallet(walletAddress);
+    final records = _walletCollectibleIndex[normalizedWallet];
+    if (normalizedWallet.isEmpty || records == null) return;
+
+    final listedAt = listed ? DateTime.now().toUtc().toIso8601String() : null;
+    _walletCollectibleIndex[normalizedWallet] = records.map((record) {
+      if (_resolveCollectibleIdFromIndexRecord(record) != collectibleId) {
+        return record;
+      }
+      return <String, dynamic>{
+        ...record,
+        'status': listed ? 'listed' : 'minted',
+        'currentListingPrice': price,
+        'current_listing_price': price,
+        'listedAt': listedAt,
+        'listed_at': listedAt,
+      };
+    }).toList(growable: false);
   }
 
   // Purchase collectible

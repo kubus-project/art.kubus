@@ -5,6 +5,8 @@ import '../main_app.dart';
 import '../screens/activity/advanced_analytics_screen.dart';
 import '../screens/moderation/my_reports_screen.dart';
 import '../screens/settings_entry_screen.dart';
+import '../screens/desktop/desktop_shell.dart';
+import 'creator_layout_hold.dart';
 import '../features/map/shared/map_entry_camera.dart';
 import '../services/share/share_deep_link_parser.dart';
 import '../services/share/share_types.dart';
@@ -47,6 +49,13 @@ class ShellRoutes {
     if (destination.kind == AppDestination.preparedScan) {
       return (destination.id?.length ?? 0) <= 128 ? destination : null;
     }
+    if (const {
+      '/wallet/backup',
+      '/connect-wallet',
+      '/import-wallet',
+    }.contains(uri.path)) {
+      return AppConfig.allowsDestination(destination) ? destination : null;
+    }
     // Only the page itself: `/rewards` and `/staking` are older names whose
     // own route answers them.
     if (uri.path == '/wallet') {
@@ -61,6 +70,7 @@ class ShellRoutes {
                 AppDestination.help,
                 AppDestination.marketplace,
                 AppDestination.governance,
+                AppDestination.node,
               }.contains(destination.kind)
           ? destination
           : null;
@@ -217,9 +227,24 @@ class ShellRoutes {
     // their canonical `/m/<id>` route identity.
     map: (_) => const ShellEntryScreen.map(),
     community: (_) => const ShellEntryScreen.community(),
-    analytics: (_) => const AdvancedAnalyticsScreen(
-          statType: 'views',
-          initialContext: AnalyticsExperienceContext.profile,
-        ),
+    analytics: (_) => const _AnalyticsRouteEntry(),
   };
+}
+
+/// A direct analytics URL uses the desktop shell at desktop widths, just like
+/// opening Figures from a profile. Phones keep the compact page route.
+class _AnalyticsRouteEntry extends StatelessWidget {
+  const _AnalyticsRouteEntry();
+
+  @override
+  Widget build(BuildContext context) => CreatorLayoutHold(
+        builder: (context, wide) {
+          final screen = const AdvancedAnalyticsScreen(
+            statType: 'views',
+            initialContext: AnalyticsExperienceContext.profile,
+          );
+          if (!wide) return screen;
+          return DesktopShell(initialScreen: screen);
+        },
+      );
 }

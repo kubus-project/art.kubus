@@ -22,6 +22,7 @@ import '../../widgets/creator/flat/unsaved_guard.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/legal_document_link_action.dart';
 import '../../widgets/navigation/kubus_family_header.dart';
+import '../../widgets/profile/family_page_measure.dart';
 import '../../widgets/public_entity_not_found_body.dart';
 import '../../widgets/spatial/walk/walk_stage.dart';
 import '../../widgets/spatial/walk/walk_viewport.dart';
@@ -133,7 +134,9 @@ class _PreparedScanScreenState extends State<PreparedScanScreen> {
     if (!stale && _scan.status == PreparedScanStatus.unavailable) {
       return Scaffold(
         backgroundColor: colors.ground,
-        body: const SafeArea(child: PublicEntityNotFoundBody()),
+        body: const SafeArea(
+          child: PublicEntityNotFoundBody(reserveCompactRail: true),
+        ),
       );
     }
     final body = stale ? const SizedBox.shrink() : _body(context, l);
@@ -144,28 +147,38 @@ class _PreparedScanScreenState extends State<PreparedScanScreen> {
         body: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.only(top: 21, bottom: 89),
-            child: grid.isDesktop
-                ? Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      SizedBox(width: grid.x(0)),
-                      SizedBox(width: grid.span(4), child: head),
-                      SizedBox(width: grid.x(4) - grid.x(0) - grid.span(4)),
-                      // The grid counts the window; beside the rail there is less.
-                      Flexible(
-                          child: SizedBox(width: grid.span(8), child: body)),
-                    ],
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      head,
-                      Padding(
-                        padding: EdgeInsets.symmetric(horizontal: grid.gutter),
-                        child: body,
+            child: FamilyPageMeasure(
+              child: grid.isDesktop
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        SizedBox(width: grid.titleX),
+                        SizedBox(width: grid.span(3), child: head),
+                        SizedBox(width: grid.gap),
+                        // The grid counts the window; beside the rail there is less.
+                        Flexible(
+                          child: SizedBox(width: grid.span(8), child: body),
+                        ),
+                      ],
+                    )
+                  : Padding(
+                      padding: EdgeInsets.only(
+                        left: KubusIslandScope.maybeOf(context)?.uprightInset ??
+                            0,
                       ),
-                    ],
-                  ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          head,
+                          Padding(
+                            padding:
+                                EdgeInsets.symmetric(horizontal: grid.gutter),
+                            child: body,
+                          ),
+                        ],
+                      ),
+                    ),
+            ),
           ),
         ),
       ),

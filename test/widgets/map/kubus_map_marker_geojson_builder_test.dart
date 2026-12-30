@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/widgets/map/kubus_map_marker_geojson_builder.dart';
 import 'package:art_kubus/widgets/map/kubus_map_marker_rendering.dart';
+import 'package:art_kubus/widgets/map_marker_style_config.dart';
 
 ArtMarker _marker(
   String id,
@@ -103,6 +104,88 @@ void main() {
     expect(again.map((stack) => stack.identityKey).toSet(),
         stacks.map((stack) => stack.identityKey).toSet(),
         reason: 'the order in which records arrive changes nothing');
+  });
+
+  test('count squares that would hide each other become one stack', () {
+    const zoom = 17.0;
+    final symbolWidth =
+        MapMarkerStyleConfig.symbolSquareWidthPx(zoom, pitched: true);
+    final crowdingRadius = symbolWidth * 0.7;
+    final worldSize = (512.0 * math.pow(2.0, zoom)).toDouble();
+    const latitude = 46.0524;
+    const longitude = 14.4973;
+
+    LatLng atMapPixel(double x, [double y = 0]) => LatLng(
+          latitude + y * 360 / worldSize * math.cos(latitude * math.pi / 180),
+          longitude + x * 360 / worldSize,
+        );
+
+    List<ArtMarker> twoStacks(double anchorGap) => <ArtMarker>[
+          _marker('a-anchor', atMapPixel(0)),
+          _marker('b-inner-a', atMapPixel(crowdingRadius * 0.49)),
+          _marker('c-anchor', atMapPixel(anchorGap)),
+          _marker('d-inner-b', atMapPixel(anchorGap - crowdingRadius * 0.49)),
+        ];
+
+    final hidden = kubusClusterMarkersByCrowding(
+      twoStacks(crowdingRadius * 1.01),
+      zoom,
+    );
+    expect(hidden, hasLength(1));
+    expect(hidden.single.markers, hasLength(4));
+
+    final clear = kubusClusterMarkersByCrowding(
+      twoStacks(crowdingRadius * 3),
+      zoom,
+    );
+    expect(clear.map((stack) => stack.markers.length), <int>[2, 2]);
+
+    // The tilted map brings stacks that stand north of each other closer.
+    List<ArtMarker> pairs(LatLng other) => <ArtMarker>[
+          for (final name in ['a', 'b']) ...[
+            _marker('here-$name', atMapPixel(0)),
+            _marker('there-$name', other),
+          ],
+        ];
+    final apart = symbolWidth * .8;
+    expect(
+        kubusClusterMarkersByCrowding(pairs(atMapPixel(apart)), zoom)
+            .map((stack) => stack.markers.length),
+        <int>[2, 2]);
+    for (final x in [0.0, symbolWidth * .5]) {
+      expect(kubusClusterMarkersByCrowding(pairs(atMapPixel(x, apart)), zoom),
+          hasLength(1),
+          reason: 'also when they stand beside and behind each other');
+    }
+
+    // A count of four digits is as wide as the whole drawing.
+    List<ArtMarker> crowds(int count, double gap) => <ArtMarker>[
+          for (var index = 0; index < count; index++) ...[
+            _marker('a-$index', atMapPixel(0)),
+            _marker('b-$index', atMapPixel(gap)),
+          ],
+        ];
+    final gap = symbolWidth * .9;
+    expect(kubusClusterMarkersByCrowding(crowds(40, gap), zoom), hasLength(2));
+    expect(
+        kubusClusterMarkersByCrowding(crowds(1000, gap), zoom), hasLength(1));
+
+    // The more colours lie beneath a count, the further right it stands.
+    List<ArtMarker> mixed(double other) => <ArtMarker>[
+          for (var index = 0; index < 1000; index++)
+            _marker('many-$index', atMapPixel(0),
+                type: const <ArtMarkerType>[
+                  ArtMarkerType.artwork,
+                  ArtMarkerType.streetArt,
+                  ArtMarkerType.event,
+                ][index % 3]),
+          for (final name in ['a', 'b'])
+            _marker('few-$name', atMapPixel(other)),
+        ];
+    expect(kubusClusterMarkersByCrowding(mixed(symbolWidth * .8), zoom),
+        hasLength(1));
+    expect(kubusClusterMarkersByCrowding(mixed(-symbolWidth * .8), zoom),
+        hasLength(2));
   });
 
   test('MGLC street crowd stays in the counted stack with all pager records',

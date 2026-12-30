@@ -83,6 +83,8 @@ void main() {
       await tester.tap(_glyph(glyph));
       expect(calls, contains(name));
     }
+    // The tooltip says what the button does, not the state it is in.
+    expect(find.byTooltip('Save'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

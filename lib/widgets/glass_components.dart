@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'dart:ui';
 import '../providers/glass_capabilities_provider.dart';
 import '../utils/design_tokens.dart';
+import 'common/kubus_scroll_edges.dart';
 import 'common/kubus_account_watch.dart';
 import 'common/kubus_offset_block.dart';
 import '../utils/kubus_family_tokens.dart';
@@ -737,9 +738,12 @@ class KubusAlertDialog extends StatelessWidget {
     final phone = media.size.width < KubusGrid.tabletFrom;
     final pad = phone ? KubusSpace.s21 : KubusSpace.s34;
     final hasActions = actions != null && actions!.isNotEmpty;
-    // With large text the title and stacked actions can be taller than the
-    // screen on their own, so everything scrolls together.
-    final scrollAll = scrollable || media.textScaler.scale(10) > 13;
+    // With large text, or in a very low window, the title and the actions can
+    // be taller than the screen on their own, so everything scrolls together.
+    // Otherwise both stay in view and only the content between them scrolls.
+    // The keyboard must not decide it: a field would lose its focus.
+    final scrollAll = media.textScaler.scale(10) > 13 ||
+        scrollable && media.size.height < 560;
 
     // The title names the dialog's route, so a screen reader says it when the
     // dialog opens, as Material's AlertDialog does. On iOS the focus lands on
@@ -783,13 +787,15 @@ class KubusAlertDialog extends StatelessWidget {
         ? null
         : Flexible(
             fit: FlexFit.loose,
-            child: SingleChildScrollView(
-              padding: contentPadding ??
-                  EdgeInsets.fromLTRB(pad, titleWidget == null ? pad : 0, pad,
-                      hasActions ? 0 : pad),
-              child: DefaultTextStyle.merge(
-                style: contentTextStyle ?? type.body,
-                child: content!,
+            child: KubusScrollEdges(
+              child: SingleChildScrollView(
+                padding: contentPadding ??
+                    EdgeInsets.fromLTRB(pad, titleWidget == null ? pad : 0, pad,
+                        hasActions ? 0 : pad),
+                child: DefaultTextStyle.merge(
+                  style: contentTextStyle ?? type.body,
+                  child: content!,
+                ),
               ),
             ),
           );

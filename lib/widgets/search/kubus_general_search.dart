@@ -5,12 +5,14 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/keyboard_inset_resolver.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_cached_image.dart';
 import '../common/kubus_offset_block.dart';
 import '../map_overlay_blocker.dart';
+import '../navigation/kubus_island.dart';
 import 'kubus_search_bar.dart';
 import 'kubus_search_controller.dart';
 import 'kubus_search_result.dart';
@@ -95,6 +97,14 @@ class _KubusGeneralSearchState extends State<KubusGeneralSearch> {
     widget.controller.updateFieldFocus(_fieldLink, _focusNode.hasFocus);
   }
 
+  /// The lower edge on the screen of the field drawn by [field].
+  static double? _bottomOf(BuildContext field) {
+    final box = field.mounted ? field.findRenderObject() : null;
+    return box is RenderBox && box.attached && box.hasSize
+        ? box.localToGlobal(box.size.bottomLeft(Offset.zero)).dy
+        : null;
+  }
+
   @override
   void dispose() {
     _unbindFocusNode();
@@ -112,8 +122,8 @@ class _KubusGeneralSearchState extends State<KubusGeneralSearch> {
         link: _fieldLink,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            widget.controller
-                .reportFieldWidth(_fieldLink, constraints.maxWidth);
+            widget.controller.reportFieldWidth(_fieldLink, constraints.maxWidth,
+                bottom: () => _bottomOf(context));
             return _buildField(context);
           },
         ),
@@ -225,6 +235,20 @@ class KubusSearchResultsOverlay extends StatelessWidget {
           return const SizedBox.shrink();
         }
         final media = MediaQuery.of(context);
+        final fieldBottom = controller.activeFieldBottom;
+        var room = media.size.height - media.viewInsets.bottom - KubusSpace.s89;
+        // On a phone the panel ends above the island, which leaves while the
+        // keyboard is up.
+        if (fieldBottom != null &&
+            media.size.width < KubusIslandMetrics.uprightFrom &&
+            !KeyboardInsetResolver.isKeyboardVisible(context)) {
+          room = math.min(
+              room,
+              media.size.height -
+                  KubusIslandMetrics.contentClearance(context) -
+                  fieldBottom -
+                  offset.dy);
+        }
         // As wide as its field; [maxWidth] only while the field is unmeasured.
         final wide = width ?? controller.activeFieldWidth ?? maxWidth;
         return Positioned.fill(
@@ -241,13 +265,7 @@ class KubusSearchResultsOverlay extends StatelessWidget {
                     constraints: BoxConstraints(
                       minWidth: wide,
                       maxWidth: wide,
-                      maxHeight: math.min(
-                          maxHeight,
-                          math.max(
-                              0,
-                              media.size.height -
-                                  media.viewInsets.bottom -
-                                  KubusSpace.s89)),
+                      maxHeight: math.min(maxHeight, math.max(0, room)),
                     ),
                     child: KubusOffsetBlock(
                       key:
@@ -304,7 +322,10 @@ class KubusSearchResultsOverlay extends StatelessWidget {
         padding: const EdgeInsets.all(KubusSpace.s21),
         children: [
           if (state.failed) ...[
-            KubusSearchFailure(retry: () => controller.retry(context)),
+            KubusSearchFailure(
+              partly: groups.isNotEmpty,
+              retry: () => controller.retry(context),
+            ),
             if (groups.isNotEmpty) const SizedBox(height: KubusSpace.s21),
           ],
           ...groups,

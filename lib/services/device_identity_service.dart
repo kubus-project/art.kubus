@@ -64,6 +64,24 @@ class DeviceIdentityService {
     } catch (_) {}
   }
 
+  /// For a delayed closure confirmation, forget only the iOS id captured by
+  /// that local operation. A later account or a replacement id stays intact.
+  Future<void> forgetIfCurrent(
+    String expectedId, {
+    bool Function()? isCurrent,
+  }) async {
+    if (_platform != 'ios' || expectedId.isEmpty) return;
+    try {
+      final current = await _secure
+          .read(key: storageKey, iOptions: _thisDeviceOnly)
+          .timeout(const Duration(seconds: 3));
+      if (current != expectedId || !(isCurrent?.call() ?? true)) return;
+      await _secure
+          .delete(key: storageKey, iOptions: _thisDeviceOnly)
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {}
+  }
+
   Future<String?> _readOrCreate() async {
     try {
       final prefs = await _preferences();

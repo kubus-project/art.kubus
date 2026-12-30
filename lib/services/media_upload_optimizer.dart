@@ -252,7 +252,9 @@ class MediaUploadOptimizer {
         kind: UploadCompressionKind.image,
       );
     }
-    if (_extension(request.fileName) == '.gif') {
+    if (_extension(request.fileName) == '.gif' ||
+        _hasAnimatedWebp(request.bytes) ||
+        _hasAnimatedPng(request.bytes)) {
       return UploadCompressionResultDto.skipped(
         request,
         'animated_image_exempt',
@@ -274,6 +276,55 @@ class MediaUploadOptimizer {
       skippedReason: 'image_not_smaller',
       contentType: _contentTypeForImage(request),
     );
+  }
+
+  bool _hasAnimatedWebp(Uint8List bytes) {
+    if (bytes.length < 30 ||
+        !_matchesAscii(bytes, 0, 'RIFF') ||
+        !_matchesAscii(bytes, 8, 'WEBP') ||
+        !_matchesAscii(bytes, 12, 'VP8X')) {
+      return false;
+    }
+    final data = ByteData.sublistView(bytes);
+    final riffSize = data.getUint32(4, Endian.little);
+    final chunkSize = data.getUint32(16, Endian.little);
+    if (riffSize < 22 ||
+        riffSize + 8 > bytes.length ||
+        chunkSize < 10 ||
+        chunkSize > riffSize - 12 ||
+        chunkSize > bytes.length - 20) {
+      return false;
+    }
+    return bytes[20] & 0x02 != 0;
+  }
+
+  bool _hasAnimatedPng(Uint8List bytes) {
+    const signature = <int>[137, 80, 78, 71, 13, 10, 26, 10];
+    if (bytes.length < signature.length + 12) return false;
+    for (var i = 0; i < signature.length; i++) {
+      if (bytes[i] != signature[i]) return false;
+    }
+
+    final data = ByteData.sublistView(bytes);
+    var offset = signature.length;
+    while (offset + 12 <= bytes.length) {
+      final chunkSize = data.getUint32(offset, Endian.big);
+      final chunkEnd = offset + 12 + chunkSize;
+      if (chunkEnd < offset || chunkEnd > bytes.length) return false;
+      final type = String.fromCharCodes(bytes.sublist(offset + 4, offset + 8));
+      if (type == 'IDAT') return false;
+      if (type == 'acTL') return chunkSize == 8;
+      offset = chunkEnd;
+    }
+    return false;
+  }
+
+  bool _matchesAscii(Uint8List bytes, int offset, String value) {
+    if (offset < 0 || bytes.length - offset < value.length) return false;
+    for (var i = 0; i < value.length; i++) {
+      if (bytes[offset + i] != value.codeUnitAt(i)) return false;
+    }
+    return true;
   }
 
   Future<UploadCompressionResultDto> _optimizeVideo(

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
@@ -8,6 +7,7 @@ import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_focus_ring.dart';
 import '../common/kubus_icon.dart';
 import 'message_grouping.dart';
+import '../../utils/kubus_date_format.dart';
 
 /// The parts of a conversation: day, bubble, quote, reactions and the options
 /// of one message. Own messages are ink, or carry the accent chosen in
@@ -62,8 +62,8 @@ String threadDayLabel(BuildContext context, DateTime at, {DateTime? now}) {
   if (days == 1) return l10n.messagesDayYesterday;
   final language = Localizations.localeOf(context).toLanguageTag();
   return local.year == today.year
-      ? DateFormat.MMMMd(language).format(local)
-      : DateFormat.yMMMMd(language).format(local);
+      ? KubusDateFormat.dMMMM(language).format(local)
+      : KubusDateFormat.dMMMMy(language).format(local);
 }
 
 class ThreadDayLabel extends StatelessWidget {
@@ -88,7 +88,8 @@ class ThreadDayLabel extends StatelessWidget {
   }
 }
 
-/// A square bubble. Its text and quote take the ground colour when it is mine.
+/// A square bubble that hugs its words, up to [width]. Its text and quote take
+/// the ground colour when it is mine.
 class ThreadBubble extends StatelessWidget {
   const ThreadBubble({
     super.key,
@@ -106,7 +107,7 @@ class ThreadBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: width,
+        constraints: BoxConstraints(maxWidth: width),
         padding: const EdgeInsets.all(KubusSpace.s13),
         decoration: BoxDecoration(
           color: ownFill ?? KubusFamilyColors.of(context).panel,

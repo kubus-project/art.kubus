@@ -1,10 +1,13 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/l10n/app_localizations_en.dart';
 import 'package:art_kubus/screens/auth/sign_in_screen.dart';
+import 'package:art_kubus/screens/web3/wallet/connectwallet_screen.dart';
 import 'package:art_kubus/widgets/auth_methods_panel.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/qa_font_loader.dart';
 
 Widget _buildHarness({
   required Widget child,
@@ -23,8 +26,22 @@ Widget _buildHarness({
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(QaFontLoader.ensureLoaded);
 
-  Future<void> openWalletEntryMenuIfNeeded(WidgetTester tester) async {
+  Future<void> advance(WidgetTester tester, {required bool settle}) async {
+    if (settle) {
+      await tester.pumpAndSettle();
+      return;
+    }
+    for (var index = 0; index < 6; index += 1) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<void> openWalletEntryMenuIfNeeded(
+    WidgetTester tester, {
+    bool settle = true,
+  }) async {
     final l10n = AppLocalizationsEn();
     final walletEntryLabels = <String>{
       l10n.authUseWalletInstead,
@@ -35,7 +52,7 @@ void main() {
       final button = find.text(label);
       if (button.evaluate().isNotEmpty) {
         await tester.tap(button.first);
-        await tester.pumpAndSettle();
+        await advance(tester, settle: settle);
         return;
       }
     }
@@ -43,7 +60,7 @@ void main() {
     final showOtherOptions = find.text(l10n.authShowOtherOptions);
     if (showOtherOptions.evaluate().isNotEmpty) {
       await tester.tap(showOtherOptions.first);
-      await tester.pumpAndSettle();
+      await advance(tester, settle: settle);
     }
 
     Finder? revealedWalletEntry;
@@ -56,7 +73,7 @@ void main() {
     }
     expect(revealedWalletEntry, isNotNull);
     await tester.tap(revealedWalletEntry!.first);
-    await tester.pumpAndSettle();
+    await advance(tester, settle: settle);
   }
 
   testWidgets(
@@ -103,5 +120,39 @@ void main() {
     expect(find.byType(LiquidGlassPanel), findsNothing);
     // The wallet step carries no pills (ruling after signin-8).
     expect(find.text(l10n.connectWalletAdvancedBadge), findsNothing);
+  });
+
+  testWidgets('embedded wallet choices offer other options at their left edge',
+      (tester) async {
+    tester.view.physicalSize = const Size(500, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _buildHarness(
+        child: const SignInScreen(embedded: true),
+        width: 500,
+      ),
+    );
+    await advance(tester, settle: false);
+    await openWalletEntryMenuIfNeeded(tester, settle: false);
+
+    final connectWallet = find.byType(ConnectWallet);
+    final l10n = AppLocalizations.of(tester.element(connectWallet))!;
+    final showOtherOptions = find.text(l10n.authShowOtherOptions);
+    final chooseTitle = find.text(l10n.connectWalletChooseTitle);
+    expect(connectWallet, findsOneWidget);
+    expect(showOtherOptions, findsOneWidget);
+    expect(chooseTitle, findsOneWidget);
+    expect(
+      find.descendant(
+        of: connectWallet,
+        matching: find.text(l10n.commonBack),
+      ),
+      findsNothing,
+    );
+    expect(
+      tester.getTopLeft(showOtherOptions).dx,
+      closeTo(tester.getTopLeft(chooseTitle).dx, 0.5),
+    );
   });
 }

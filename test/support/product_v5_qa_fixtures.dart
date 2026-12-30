@@ -60,11 +60,11 @@ SingleChildWidget qaNavigationWithVisits(List<String> screenKeys) =>
     );
 
 /// A shell scope that can pop, as inside the real desktop shell.
-Widget qaShellHost(Widget child) {
+Widget qaShellHost(Widget child, {ValueChanged<String>? onRoute}) {
   return DesktopShellScope(
     pushScreen: (_) {},
     popScreen: () {},
-    navigateToRoute: (_) {},
+    navigateToRoute: onRoute ?? (_) {},
     openNotifications: () {},
     openFunctionsPanel: (_, {content}) {},
     setFunctionsPanelContent: (_) {},

@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/community/community_post_text_limits.dart';
+import 'package:art_kubus/core/account_route_observer.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/community_interactions_provider.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/widgets/community/community_repost_flow.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/common/kubus_square_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -49,12 +52,16 @@ Future<void> _open(
   _ScriptedInteractions interactions, {
   CommunityPost? post,
   void Function(CommunityPost repost, String? content)? onSent,
+  NavigatorObserver? observer,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
       locale: const Locale('en'),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
+      navigatorObservers: observer == null
+          ? const <NavigatorObserver>[]
+          : <NavigatorObserver>[observer],
       home: ChangeNotifierProvider<CommunityInteractionsProvider>.value(
         value: interactions,
         child: Builder(
@@ -83,6 +90,8 @@ Finder _repostButton() =>
     find.byKey(const ValueKey<String>('community_composer_submit'));
 
 void main() {
+  setUp(AccountIdentity.resetForTesting);
+
   testWidgets('a posterless film in a repost draft shows the film glyph',
       (tester) async {
     final interactions = _ScriptedInteractions()
@@ -234,5 +243,72 @@ void main() {
     pending.complete(_repost(_post()));
     await tester.pumpAndSettle();
     expect(interactions.sends, 1);
+  });
+
+  testWidgets('leaving still asks about words after the session changes',
+      (tester) async {
+    final interactions = _ScriptedInteractions()
+      ..run = (post, content) async => _repost(post);
+    await _open(tester, interactions);
+    await tester.enterText(_repostField(), 'Keep these words.');
+    await tester.pump();
+    AccountIdentity.setAccountKey('account-a');
+    AccountIdentity.notifyListenersChanged();
+    await tester.pump();
+
+    final cancel = find.text(
+      AppLocalizations.of(tester.element(find.byType(Scaffold)))!.commonCancel,
+    );
+    await tester.tap(cancel.first);
+    await tester.pumpAndSettle();
+    expect(find.text('Keep these words.'), findsOneWidget);
+    expect(
+      find.text(AppLocalizations.of(tester.element(find.byType(Scaffold)))!
+          .communityComposerDiscardDraft),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('an outdated repost answer ends busy without an error',
+      (tester) async {
+    AccountIdentity.setAccountKey('account-a');
+    final pending = Completer<CommunityPost>();
+    final interactions = _ScriptedInteractions()
+      ..run = (_, __) => pending.future;
+    var sent = 0;
+    await _open(
+      tester,
+      interactions,
+      onSent: (_, __) => sent++,
+    );
+
+    await tester.tap(_repostButton());
+    await tester.pump();
+    expect(interactions.sends, 1);
+    AccountIdentity.setAccountKey('account-b');
+    AccountIdentity.notifyListenersChanged();
+    pending.complete(_repost(_post()));
+    await tester.pumpAndSettle();
+
+    final submit = tester.widget<KubusSquareButton>(_repostButton());
+    expect(submit.isLoading, isFalse);
+    expect(find.text('Keep these words.'), findsNothing);
+    expect(sent, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('another account takeover closes the repost sheet',
+      (tester) async {
+    AccountIdentity.setAccountKey('account-a');
+    final observer = AccountRouteObserver();
+    addTearDown(observer.dispose);
+    final interactions = _ScriptedInteractions()
+      ..run = (post, content) async => _repost(post);
+    await _open(tester, interactions, observer: observer);
+    expect(_repostButton(), findsOneWidget);
+
+    AccountIdentity.setAccountKey('account-b');
+    await tester.pumpAndSettle();
+    expect(_repostButton(), findsNothing);
   });
 }

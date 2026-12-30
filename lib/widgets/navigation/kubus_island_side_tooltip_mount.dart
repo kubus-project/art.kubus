@@ -545,7 +545,7 @@ class KubusIslandSideTooltipHostState extends State<KubusIslandSideTooltipHost>
       color: theme.brightness == Brightness.dark
           ? Colors.white.withValues(alpha: 0.9)
           : Colors.grey[700]!.withValues(alpha: 0.9),
-      borderRadius: const BorderRadius.all(Radius.circular(4)),
+      borderRadius: const BorderRadius.all(Radius.zero),
     );
     final textStyle = tooltipTheme.textStyle ?? defaultTextStyle;
     final padding = tooltipTheme.padding ??

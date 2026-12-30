@@ -69,10 +69,14 @@ export function attachPlaceLabels(map, platform = browser) {
     const left = waitingSince + patienceMs - Date.now();
     timer = setTimeout(settle, Math.max(0, Math.min(settleMs, left)));
   };
-  const sourceReady = event => {
-    if (event.sourceId === 'openmaptiles' && event.isSourceLoaded) schedule();
-  };
   const open = () => { opened = true; waitingSince = 0; schedule(); };
+  const sourceReady = event => {
+    if (event.sourceId !== 'openmaptiles' || !event.isSourceLoaded) return;
+    // MapLibre never reports 'load' while something repaints the style in every
+    // frame, as the pulse of the visitor's dot does. Then the first complete
+    // view opens the names; waiting for 'load' alone they stayed away for good.
+    if (opened) schedule(); else open();
+  };
   const onScreen = () => {
     const { clientWidth: width, clientHeight: height } = map.getContainer();
     const zoom = map.getZoom(), middle = map.getCenter().lng, found = new Map();

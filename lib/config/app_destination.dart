@@ -61,6 +61,7 @@ enum AppDestination {
   invites,
   help,
   wallet,
+  walletBackup,
   connectWallet,
   importWallet,
   marketplace,
@@ -74,6 +75,7 @@ enum AppDestination {
 
   bool get requiresWeb3 => switch (this) {
         wallet ||
+        walletBackup ||
         connectWallet ||
         importWallet ||
         marketplace ||
@@ -156,6 +158,9 @@ enum AppDestination {
       query['markerId'],
       query['marker_id']
     ]);
+    if (head == 'wallet' && second == 'backup' && parts.length == 2) {
+      return ResolvedDestination(walletBackup, uri: uri);
+    }
     ResolvedDestination at(AppDestination kind, [String? id, String? name]) {
       final publicType = switch (kind) {
         profile || marker || institution || collectible => kind.entityType,
@@ -197,7 +202,7 @@ enum AppDestination {
       case 'governance' || 'dao' || 'dao_hub':
         return at(governance);
       case 'web3':
-        return at(web3, null, '/web3');
+        return at(wallet);
       case 'mint':
         return at(collectible);
     }
@@ -274,7 +279,7 @@ enum AppDestination {
       'user' || 'profile' || 'profiles' || 'u' || 'profili' => profile,
       'event' || 'events' || 'e' || 'dogodki' => event,
       'exhibitions' || 'x' || 'razstave' => exhibition,
-      'institutions' || 'institucije' => institution,
+      'institutions' || 'institucije' || 'i' => institution,
       'm' || 'marker' || 'zemljevid' => marker,
       'map' when head == 'en' => marker,
       'collections' || 'collection' || 'c' || 'zbirke' => saved,

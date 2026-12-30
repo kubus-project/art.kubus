@@ -339,6 +339,19 @@ void main() {
       },
     );
 
+    test("skips the device wallet's profile when the session names no wallet",
+        () {
+      expect(
+        canSkipRedundantCriticalProfileLoad(
+          hasHydratedProfile: true,
+          hydratedWalletAddress: '',
+          routeWalletAddress: 'WalletB',
+          sessionNamesNoWallet: true,
+        ),
+        isTrue,
+      );
+    });
+
     test('does not skip when either wallet is null or empty', () {
       expect(
         canSkipRedundantCriticalProfileLoad(

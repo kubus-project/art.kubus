@@ -2,13 +2,41 @@ import 'package:flutter/foundation.dart';
 
 import '../config/config.dart';
 import '../models/street_art_claim.dart';
+import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
 
 class StreetArtClaimsProvider extends ChangeNotifier {
   StreetArtClaimsProvider({MarkerBackendApi? api})
-      : _api = api ?? BackendApiService();
+      : _api = api ?? BackendApiService() {
+    AccountIdentity.addListener(_handleAccountIdentityChanged);
+    AccountIdentity.addSessionStartListener(_handleAccountIdentityChanged);
+  }
 
   final MarkerBackendApi _api;
+  String _heldAccountKey = AccountIdentity.accountKey;
+  int _epoch = 0;
+  int get accountEpoch => _epoch;
+
+  // Two accounts without a wallet bind the same empty wallet, so the account
+  // itself is compared too.
+  void _handleAccountIdentityChanged() {
+    final previous = _heldAccountKey;
+    _heldAccountKey = AccountIdentity.accountKey;
+    if (previous.isEmpty || previous == _heldAccountKey) return;
+    _clear();
+    notifyListeners();
+  }
+
+  void _clear() {
+    _epoch += 1;
+    _initialized = false;
+    _claimsByMarkerId.clear();
+    _loadingByMarkerId.clear();
+    _submittingByMarkerId.clear();
+    _reviewingByClaimId.clear();
+    _errorByMarkerId.clear();
+    _inFlightLoads.clear();
+  }
 
   String? _boundWallet;
   bool _initialized = false;
@@ -27,6 +55,8 @@ class StreetArtClaimsProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    AccountIdentity.removeListener(_handleAccountIdentityChanged);
+    AccountIdentity.removeSessionStartListener(_handleAccountIdentityChanged);
     super.dispose();
   }
 
@@ -95,13 +125,7 @@ class StreetArtClaimsProvider extends ChangeNotifier {
       api.setPreferredWalletAddress(_boundWallet);
     }
 
-    _initialized = false;
-    _claimsByMarkerId.clear();
-    _loadingByMarkerId.clear();
-    _submittingByMarkerId.clear();
-    _reviewingByClaimId.clear();
-    _errorByMarkerId.clear();
-    _inFlightLoads.clear();
+    _clear();
 
     Future.microtask(notifyListeners);
   }
@@ -150,6 +174,7 @@ class StreetArtClaimsProvider extends ChangeNotifier {
     }
 
     Future<void> run() async {
+      final epoch = _epoch;
       _loadingByMarkerId[id] = true;
       _errorByMarkerId[id] = null;
       notifyListeners();
@@ -158,15 +183,19 @@ class StreetArtClaimsProvider extends ChangeNotifier {
         final claims = await _api
             .getStreetArtClaims(id)
             .timeout(const Duration(seconds: 20));
+        if (epoch != _epoch) return;
         _claimsByMarkerId[id] = claims;
       } catch (e) {
+        if (epoch != _epoch) return;
         _errorByMarkerId[id] = e.toString();
         if (kDebugMode) {
           debugPrint('StreetArtClaimsProvider.loadClaims failed: $e');
         }
       } finally {
-        _loadingByMarkerId[id] = false;
-        notifyListeners();
+        if (epoch == _epoch) {
+          _loadingByMarkerId[id] = false;
+          notifyListeners();
+        }
       }
     }
 
@@ -200,6 +229,7 @@ class StreetArtClaimsProvider extends ChangeNotifier {
     _errorByMarkerId[id] = null;
     notifyListeners();
 
+    final epoch = _epoch;
     try {
       final claim = await _api
           .submitStreetArtClaim(
@@ -209,21 +239,26 @@ class StreetArtClaimsProvider extends ChangeNotifier {
             claimantProfileName: claimantProfileName,
           )
           .timeout(const Duration(seconds: 20));
+      if (epoch != _epoch) return null;
 
       _upsertClaim(markerId: id, claim: claim, prepend: true);
       if (refresh) {
         await loadClaims(id, force: true);
+        if (epoch != _epoch) return null;
       }
       return claim;
     } catch (e) {
+      if (epoch != _epoch) return null;
       _errorByMarkerId[id] = e.toString();
       if (kDebugMode) {
         debugPrint('StreetArtClaimsProvider.submitClaim failed: $e');
       }
       return null;
     } finally {
-      _submittingByMarkerId[id] = false;
-      notifyListeners();
+      if (epoch == _epoch) {
+        _submittingByMarkerId[id] = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -246,6 +281,7 @@ class StreetArtClaimsProvider extends ChangeNotifier {
     _errorByMarkerId[id] = null;
     notifyListeners();
 
+    final epoch = _epoch;
     try {
       final claim = await _api
           .reviewStreetArtClaim(
@@ -255,23 +291,28 @@ class StreetArtClaimsProvider extends ChangeNotifier {
             note: note,
           )
           .timeout(const Duration(seconds: 20));
+      if (epoch != _epoch) return null;
 
       if (claim != null) {
         _upsertClaim(markerId: id, claim: claim);
       }
       if (refresh) {
         await loadClaims(id, force: true);
+        if (epoch != _epoch) return null;
       }
       return claim;
     } catch (e) {
+      if (epoch != _epoch) return null;
       _errorByMarkerId[id] = e.toString();
       if (kDebugMode) {
         debugPrint('StreetArtClaimsProvider.reviewClaim failed: $e');
       }
       return null;
     } finally {
-      _reviewingByClaimId[targetClaimId] = false;
-      notifyListeners();
+      if (epoch == _epoch) {
+        _reviewingByClaimId[targetClaimId] = false;
+        notifyListeners();
+      }
     }
   }
 
