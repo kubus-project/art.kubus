@@ -1573,7 +1573,7 @@ void main() {
       final ink =
           KubusColorRoles.of(tester.element(find.byType(CommunityScreen)))
               .foreground;
-      for (final glyph in <KubusGlyph>[KubusGlyph.bell, KubusGlyph.comment]) {
+      for (final glyph in <KubusGlyph>[KubusGlyph.bell, KubusGlyph.mail]) {
         final icon = find.byWidgetPredicate(
           (widget) => widget is KubusIcon && widget.glyph == glyph,
         );
@@ -1653,8 +1653,14 @@ void main() {
           matching: find.byType(KubusIdentityAvatar),
         );
         expect(avatar, findsOneWidget);
-        // The portrait is pressed as well: 44 on a phone.
-        expect(tester.getSize(avatar), const Size(44, 44));
+        // The whole line is one action, its portrait too: the room that is
+        // pressed is 44 on a phone, the picture in it keeps its own size.
+        final room = find
+            .byKey(const ValueKey<String>('community-feed-composer-portrait'));
+        expect(tester.getSize(room), const Size(44, 44));
+        expect(tester.getSize(avatar), const Size(34, 34));
+        expect(find.ancestor(of: room, matching: find.byType(KubusFlatTap)),
+            findsOneWidget);
         _expectSquareAvatar(tester, avatar);
         // A signed-in person lands on Following.
         expect(
@@ -6009,9 +6015,17 @@ void main() {
           (l.desktopCommunityActiveCommunitiesTitle, item(l.commonViewAll).last)
         ]) {
           final title = tester.getRect(item(heading));
+          // R75.2 (V3 point 3): at the right end of the heading's line where
+          // both fit, below the heading where they do not.
+          final spot = tester.getRect(action);
           expect(
-              tester.getTopLeft(action).dy, greaterThanOrEqualTo(title.bottom),
-              reason: heading);
+              spot.top >= title.bottom ||
+                  (spot.left >= title.right && spot.top < title.bottom),
+              isTrue,
+              reason: '$heading $title $spot');
+          if (heading == l.messagesTitle) {
+            expect(spot.top, lessThan(title.bottom), reason: heading);
+          }
           if (heading == l.desktopCommunityYourGroups) {
             expect(title.height, lessThan(48), reason: heading);
             expect(tester.getSize(action).height, lessThan(42));

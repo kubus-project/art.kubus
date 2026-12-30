@@ -134,7 +134,8 @@ class ArtworkWall extends StatefulWidget {
   /// Other walls keep the shared R42 falling-word geometry by default.
   final bool riseToRight;
 
-  /// Uses the profile drawing's centered rows and measured row-to-row steps.
+  /// Uses the profile drawing's equal 4:5 cells, centered rows and measured
+  /// row-to-row steps.
   final bool profileLayout;
 
   /// Told how many works are shown after "Show more", so a caller that resolves
@@ -288,9 +289,13 @@ class _ArtworkWallState extends State<ArtworkWall>
     // this column at least 700 px; below the page breakpoint it is capped at
     // 492 px inside the 534 px reading measure.
     final desktop = constraints.maxWidth >= 600;
-    final columns = MediaQuery.textScalerOf(context).scale(1) >= 1.5
+    var columns = MediaQuery.textScalerOf(context).scale(1) >= 1.5
         ? 1
         : profileColumnsFor(shown, desktop: desktop);
+    // R76.4: four beside each other only where four columns fit.
+    if (columns == 4 && shown > 4) {
+      columns = math.min(columns, ArtworkWall.columnsFor(constraints.maxWidth));
+    }
     final l10n = AppLocalizations.of(context)!;
     final availableWidth = constraints.maxWidth.isFinite
         ? constraints.maxWidth
@@ -315,6 +320,7 @@ class _ArtworkWallState extends State<ArtworkWall>
                 child: _WallTile(
                   item: widget.items[index],
                   width: tileWidth,
+                  ratio: 4 / 5,
                   selected: widget.selected?.contains(widget.items[index].id),
                 ),
               ),
@@ -612,8 +618,9 @@ class _WallTileState extends State<_WallTile> {
       width: widget.width,
       height: _height,
       fit: widget.ratio == null ? BoxFit.contain : BoxFit.cover,
-      // A narrower picture keeps the column's edge and stands on its caption.
-      alignment: Alignment.bottomLeft,
+      // A narrower picture keeps the column's edge and stands on its caption;
+      // one that fills its cell is cut evenly.
+      alignment: widget.ratio == null ? Alignment.bottomLeft : Alignment.center,
       decodeToDisplaySize: true,
       excludeFromSemantics: true,
       placeholderBuilder: (_) => ground,

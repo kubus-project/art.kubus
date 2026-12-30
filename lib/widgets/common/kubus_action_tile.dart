@@ -385,7 +385,7 @@ class KubusActionTile extends StatelessWidget {
                               color:
                                   accent.withValues(alpha: hovered ? 0.9 : 0),
                               borderRadius: const BorderRadius.horizontal(
-                                right: Radius.circular(2),
+                                right: Radius.zero,
                               ),
                             ),
                           ),

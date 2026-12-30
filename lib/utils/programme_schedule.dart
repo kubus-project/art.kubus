@@ -85,6 +85,7 @@ class ProgrammeScheduleProjection {
     required this.endTimeUsesUntil,
     required this.hasContradictoryEndpoints,
     required this.hasReliableEnd,
+    required this.hasStarted,
     required this.isEnded,
     required this.isCancelled,
     required this.spokenRange,
@@ -156,6 +157,9 @@ class ProgrammeScheduleProjection {
   final bool endTimeUsesUntil;
   final bool hasContradictoryEndpoints;
   final bool hasReliableEnd;
+
+  /// The first day, or the hour where one is known, has come.
+  final bool hasStarted;
   final bool isEnded;
   final bool isCancelled;
   final String? spokenRange;
@@ -328,6 +332,9 @@ class ProgrammeScheduleProjection {
           endPoint?.hasTime == true,
       hasContradictoryEndpoints: contradictory,
       hasReliableEnd: reliableEnd,
+      hasStarted: start != null &&
+          !contradictory &&
+          _hasStarted(start, startZone, startValue!, now),
       isEnded: ended,
       isCancelled: isCancelled,
       spokenRange: _spokenRange(
@@ -536,6 +543,25 @@ class ProgrammeScheduleProjection {
 
   /// Whether the end has passed. An end whose place on earth is unknown counts
   /// as past only once it is past in every time zone, whatever the device says.
+  static bool _hasStarted(
+    EventScheduleTime start,
+    tz.Location? zone,
+    DateTime displayValue,
+    DateTime now,
+  ) {
+    if (start.hasTime) {
+      final instant = _comparableInstant(start, zone);
+      if (instant != null) return !now.toUtc().isBefore(instant);
+    }
+    // Without a zone the reader's own clock and day decide.
+    return _compareCivil(
+          displayValue,
+          zone == null ? now.toLocal() : tz.TZDateTime.from(now, zone),
+          includeTime: start.hasTime,
+        ) <=
+        0;
+  }
+
   static bool _hasEnded(
     EventScheduleTime end,
     tz.Location? zone,

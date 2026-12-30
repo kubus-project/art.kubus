@@ -54,7 +54,7 @@ class PromotionCheckoutReturnScreen extends StatelessWidget {
                   const SizedBox(height: KubusSpace.s34),
                   KubusButton(
                     label: l10n.promotionCheckoutOpenAppButton,
-                    isFullWidth: true,
+                    isFullWidth: grid.isPhone,
                     backgroundColor: colors.ink,
                     foregroundColor: colors.ground,
                     onPressed: () => _openHome(context),

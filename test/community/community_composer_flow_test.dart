@@ -542,6 +542,25 @@ void main() {
         }
       }
 
+      if (surface == 'mobile') {
+        testWidgets('the own portrait beside the words writes a post too',
+            (tester) async {
+          final prior = FlutterError.onError;
+          await pumpProductSurface(
+            tester,
+            child: const CommunityScreen(),
+            size: const Size(390, 844),
+            signedInProfile: qaOwner(),
+          );
+          FlutterError.onError = prior;
+          await tester.tap(find.byKey(
+              const ValueKey<String>('community-feed-composer-portrait')));
+          await _settle(tester);
+          expect(_postPageTitle(), findsOneWidget);
+          await flush(tester);
+        });
+      }
+
       testWidgets('ten photos publish in order with one create request',
           (tester) async {
         await openComposer(tester, 10);

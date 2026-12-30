@@ -10,7 +10,7 @@ List<String> _emphasised(TextSpan root) {
     for (final child in root.children ?? const <InlineSpan>[])
       if (child is TextSpan &&
           child.style?.fontStyle == FontStyle.italic &&
-          child.style?.fontWeight == FontWeight.w700)
+          child.style?.fontWeight == FontWeight.w800)
         child.text ?? '',
   ];
 }
@@ -18,7 +18,7 @@ List<String> _emphasised(TextSpan root) {
 void main() {
   test('the English sentence keeps its words, with kubus in bold italic', () {
     final l10n = lookupAppLocalizations(const Locale('en'));
-    final span = PublicEntityNotFoundBody.messageSpan(
+    final span = PublicEntityNotFoundWords.messageSpan(
       l10n.publicEntityNotFoundMessage,
       const TextStyle(),
     );
@@ -32,7 +32,7 @@ void main() {
 
   test('the Slovene sentence keeps its words, with kubusu in bold italic', () {
     final l10n = lookupAppLocalizations(const Locale('sl'));
-    final span = PublicEntityNotFoundBody.messageSpan(
+    final span = PublicEntityNotFoundWords.messageSpan(
       l10n.publicEntityNotFoundMessage,
       const TextStyle(),
     );

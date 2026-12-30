@@ -17,6 +17,8 @@ import 'package:art_kubus/services/collab_api.dart';
 import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -126,6 +128,7 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           home: UnavailableEntityScaffold(
             reason: reason,
+            place: KubusPlace.map,
             onRetry: () {},
           ),
         );
@@ -178,10 +181,11 @@ void main() {
       tester.getRect(find.text(l10n.stateReadFailedSentence)).left,
       closeTo(21, 1),
     );
+    // One page that scrolls, with no second scroll view inside it.
     expect(
       find.descendant(
         of: find.byType(UnavailableEntityScaffold),
-        matching: find.byType(SingleChildScrollView),
+        matching: find.byType(Scrollable),
       ),
       findsOneWidget,
     );
@@ -191,31 +195,47 @@ void main() {
     expect(find.text('Share'), findsNothing);
   });
 
-  testWidgets('an embedded unavailable body shares its host scroll',
-      (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: SingleChildScrollView(
-        child: UnavailableEntityScaffold(
-          reason: UnavailableEntityReason.loadFailed,
-          embedded: true,
-          scrolls: false,
-          onRetry: () {},
-        ),
-      ),
-    ));
-
-    expect(find.byType(SingleChildScrollView), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byType(UnavailableEntityScaffold),
-        matching: find.byType(SingleChildScrollView),
-      ),
-      findsNothing,
-    );
-    expect(find.text('Retry').hitTestable(), findsOneWidget);
-  });
+  for (final (size, margin) in const [
+    (Size(390, 844), 21.0),
+    (Size(768, 1024), 40.0),
+    (Size(1440, 900), 40.0),
+  ]) {
+    testWidgets('gone and failed stand on the page\'s lines at ${size.width}',
+        (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final grid = KubusGrid.forWidth(size.width);
+      final l10n = lookupAppLocalizations(const Locale('en'));
+      final arrows = <Offset>{};
+      for (final reason in UnavailableEntityReason.values) {
+        await tester.pumpWidget(MaterialApp(
+          key: ValueKey(reason),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: UnavailableEntityScaffold(
+            reason: reason,
+            place: KubusPlace.map,
+            onRetry: () {},
+          ),
+        ));
+        await tester.pump();
+        final words = reason == UnavailableEntityReason.loadFailed
+            ? find.text(l10n.stateReadFailedTitle)
+            : find.text(l10n.activationActionTargetUnavailableToast);
+        expect(tester.getTopLeft(words).dx, closeTo(grid.readingX, .5));
+        final back = find.byTooltip(l10n.commonBack);
+        expect(back, findsOneWidget);
+        // The arrow stands on the margin; on wide pages its square does.
+        arrows.add(tester.getTopLeft(grid.isDesktop
+            ? back
+            : find.descendant(of: back, matching: find.byType(KubusIcon))));
+      }
+      // One place for Back, whatever is missing.
+      expect(arrows, hasLength(1));
+      expect(arrows.single.dx, closeTo(margin, .5));
+    });
+  }
 
   testWidgets('a missing exhibition is reported as unavailable',
       (tester) async {
@@ -291,6 +311,8 @@ void main() {
             )!;
             final action = find.text(
               status == 404 ? l10n.commonOpenMap : l10n.commonRetry,
+              // Under the title of a low window: reached by scrolling.
+              skipOffstage: false,
             );
             expect(action, findsOneWidget);
             final scrollable = find

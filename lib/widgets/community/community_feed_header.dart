@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_whole_words.dart';
 import '../common/kubus_flat_tap.dart';
 import '../common/kubus_reading_order.dart';
 import '../common/kubus_square_title.dart';
@@ -64,7 +65,7 @@ class CommunityFeedHeader extends StatefulWidget {
   final Widget? search;
 
   /// The signed-in person's 34 px avatar beside the composer line; a guest
-  /// gets a plain grey square.
+  /// has none, and the composer is a framed field instead.
   final Widget? composerAvatar;
 
   @override
@@ -137,6 +138,18 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
     return _measured[cacheKey] = widest.ceilToDouble() + 1 + _gap * 2;
   }
 
+  /// What the composer line needs so that no word of it breaks.
+  double _composerWidth(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(15);
+    final framed = widget.composerAvatar == null;
+    return _measured['composer\u0001${widget.composerLabel}\u0001$scale'
+        '\u0001$framed'] ??= kubusWidestWord(context, widget.composerLabel,
+                CommunityFeedComposerEntry.style(context))
+            .ceilToDouble() +
+        1 +
+        (framed ? 2 * KubusSpace.s13 : 44 + KubusSpacing.sm);
+  }
+
   Widget _sectionColumn(BuildContext context) => CommunityFeedSections(
       sections: widget.sections,
       selectedIndex: widget.selectedIndex,
@@ -162,7 +175,8 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
         final leftWidth = width - sectionsWidth - _gap;
         // The board's two columns need room for the title and the composer
         // line beside the sections; below that the parts stack.
-        final twoColumns = leftWidth >= _minLeftColumn;
+        final twoColumns =
+            leftWidth >= _minLeftColumn && leftWidth >= _composerWidth(context);
         Widget title(double maxWidth) => KubusSquareTitle(
               title: widget.title,
               slant: KubusSlant.falling,
@@ -450,21 +464,31 @@ class CommunityFeedComposerEntry extends StatelessWidget {
   final String composerLabel;
   final VoidCallback onComposer;
   final bool desktop;
+
+  static TextStyle style(BuildContext context, {bool desktop = false}) =>
+      KubusTypography.content(
+        fontSize: desktop ? 17 : 15,
+        fontWeight: FontWeight.w400,
+        height: 1.25,
+        color: KubusColorRoles.of(context).foregroundMuted,
+      );
+
   @override
   Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
+    // A guest has no portrait to say "write here": the field's frame does.
+    final framed = desktop || composerAvatar == null;
     return KubusFlatTap(
       onTap: onComposer,
       semanticLabel: composerLabel,
       child: Container(
-        decoration: desktop
+        decoration: framed
             ? BoxDecoration(
                 border: Border.fromBorderSide(KubusBorders.hairlineSide(context)
                     .copyWith(color: KubusFamilyColors.of(context).ink)),
               )
             : null,
         // Paint the border inside the field's inset.
-        padding: desktop
+        padding: framed
             ? EdgeInsets.symmetric(
                 horizontal:
                     (composerAvatar == null ? KubusSpace.s13 : KubusSpace.s8) -
@@ -479,19 +503,19 @@ class CommunityFeedComposerEntry extends StatelessWidget {
                 key: const ValueKey<String>('community-feed-composer-portrait'),
                 width: desktop ? 34 : 44,
                 height: desktop ? 34 : 44,
-                child: composerAvatar,
+                // The picture keeps its own size, so its role sign stands in
+                // its corner and not in the corner of this room.
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: composerAvatar,
+                ),
               ),
               SizedBox(width: desktop ? 13 : KubusSpacing.sm),
             ],
             Expanded(
               child: Text(
                 composerLabel,
-                style: KubusTypography.content(
-                  fontSize: desktop ? 17 : 15,
-                  fontWeight: FontWeight.w400,
-                  height: 1.25,
-                  color: roles.foregroundMuted,
-                ),
+                style: style(context, desktop: desktop),
               ),
             ),
           ],

@@ -329,20 +329,25 @@ class WalletStatusRow extends StatelessWidget {
       fontWeight: FontWeight.w700,
     );
     if (ruled) {
-      final facts = Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: <Widget>[
-          Flexible(flex: 3, child: Text(label, style: type.body)),
-          const SizedBox(width: KubusSpace.s13),
-          Flexible(
-            flex: 5,
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: valueStyle.copyWith(fontSize: type.smallStrong.fontSize),
+      // The name keeps its words whole, up to a little over half the row; a
+      // long value takes the rest, on as many lines as it needs.
+      final facts = LayoutBuilder(
+        builder: (context, box) => Row(
+          children: <Widget>[
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: box.maxWidth * 0.56),
+              child: Text(label, style: type.body),
             ),
-          ),
-        ],
+            const SizedBox(width: KubusSpace.s13),
+            Expanded(
+              child: Text(
+                value,
+                textAlign: TextAlign.end,
+                style: valueStyle.copyWith(fontSize: type.smallStrong.fontSize),
+              ),
+            ),
+          ],
+        ),
       );
       return Container(
         constraints: const BoxConstraints(minHeight: KubusSpace.s55),

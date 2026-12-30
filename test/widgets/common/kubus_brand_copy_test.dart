@@ -1,11 +1,16 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
+import 'package:art_kubus/widgets/common/kubus_flat_link.dart';
 import 'package:art_kubus/widgets/common/kubus_screen_header.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
+import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -149,6 +154,7 @@ void main() {
       supportedLocales: AppLocalizations.supportedLocales,
       home: UnavailableEntityScaffold(
         reason: UnavailableEntityReason.notFound,
+        place: KubusPlace.map,
         onRetry: () {},
       ),
     ));
@@ -199,6 +205,70 @@ void main() {
       if (plain.hasMatch(source)) offenders.add(entity.path);
     }
     expect(offenders, isEmpty);
+  });
+
+  test('no sentence of ours that names kubus is handed to a plain Text', () {
+    final named = <String>{};
+    for (final locale in ['en', 'sl']) {
+      final arb =
+          jsonDecode(File('lib/l10n/app_$locale.arb').readAsStringSync())
+              as Map<String, dynamic>;
+      for (final MapEntry(:key, :value) in arb.entries) {
+        if (key.startsWith('@') || value is! String) continue;
+        if (KubusFamilyBrandText.containsBrandToken(value)) named.add(key);
+      }
+    }
+    expect(named, contains('supportFaqQuestion1'));
+    // A notice styles its own words, see the test below.
+    final plain = RegExp(
+      r'(?<!content:\s{0,40})\bText\(\s*'
+      r'(?:_?l10n|l|AppLocalizations\.of\(context\)!?)\.'
+      '(${named.join('|')})\\b',
+    );
+    expect(plain.hasMatch('child: Text(l10n.supportFaqQuestion1)'), isTrue);
+    expect(plain.hasMatch('KubusFamilyBrandText(l10n.supportFaqQuestion1)'),
+        isFalse);
+    expect(
+      [
+        for (final file in Directory('lib').listSync(recursive: true))
+          if (file is File &&
+              file.path.endsWith('.dart') &&
+              !file.path.contains('l10n') &&
+              !file.path.contains('api_keys'))
+            for (final match in plain.allMatches(file.readAsStringSync()))
+              '${file.path}: ${match.group(1)}',
+      ],
+      isEmpty,
+    );
+  });
+
+  testWidgets('notices, buttons and links say kubus as every page does',
+      (tester) async {
+    const words = 'Pair kubus Node';
+    late BuildContext page;
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: Builder(builder: (context) {
+          page = context;
+          return Column(children: [
+            KubusButton(label: words, onPressed: () {}),
+            KubusFlatLink(label: words, onPressed: () {}),
+          ]);
+        }),
+      ),
+    ));
+    ScaffoldMessenger.of(page)
+        .showKubusSnackBar(const SnackBar(content: Text(words)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    final shown = find.text(words);
+    expect(shown, findsNWidgets(3));
+    for (final text in tester.widgetList<Text>(shown)) {
+      expect(
+          brandRuns(text.textSpan!).single.style?.fontStyle, FontStyle.italic);
+    }
   });
 
   test('record and people copy goes through the family brand renderer', () {

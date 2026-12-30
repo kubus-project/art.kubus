@@ -1811,7 +1811,7 @@ void main() {
                 'Skupnost',
                 'Domov',
                 'Profil',
-                'Umetniški studio',
+                'Atelje',
                 'Institucijsko središče',
                 'Node',
                 'Shranjeno',

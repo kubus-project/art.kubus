@@ -25,8 +25,8 @@ class ArtworkProvenanceSection extends StatelessWidget {
 
   final bool compact;
 
-  /// Compact only: the fields follow each other in one paragraph, for a fact
-  /// that already says "Photo".
+  /// Compact only: person, licence and archive in one line and the source
+  /// after it, for a fact that already says "Photo" (R48.3).
   final bool runOn;
 
   /// Whether the compact form has anything to say about this picture.
@@ -125,6 +125,10 @@ class ArtworkProvenanceSection extends StatelessWidget {
     final sameCreditPerson = creator != null &&
         credit != null &&
         _creditNamesCreator(credit, creator);
+    // What the credit adds to the person and licence already named.
+    final more = credit == null || sameCreditPerson
+        ? null
+        : _creditRest(credit, creator, license, source);
 
     if (compact) {
       final type = KubusFamilyType.of(context);
@@ -145,36 +149,74 @@ class ArtworkProvenanceSection extends StatelessWidget {
             ['https', 'http'].contains(uri.scheme);
       }
 
+      // The site is named, the address stays with the link.
+      Widget openLink(String address, {String label = ''}) => InkWell(
+          onTap: () async {
+            bool opened = false;
+            try {
+              opened = await launchUrl(Uri.parse(address),
+                  mode: LaunchMode.externalApplication);
+            } catch (_) {}
+            if (!opened && context.mounted) {
+              ScaffoldMessenger.of(context).showKubusSnackBar(
+                  SnackBar(content: Text(l10n.workOpenFailed)));
+            }
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Text(
+                [if (label.isNotEmpty) label, siteName(address)].join(' '),
+                semanticsLabel: l10n.workOpenExternal(address),
+                style: compactLinkStyle,
+              ),
+            ),
+          ));
+
       final combined =
           creator != null && source != null && !link(creator) && !link(source);
+      if (runOn) {
+        final said = [creator, source, license, more]
+            .whereType<String>()
+            .where((text) => !link(text));
+        return Wrap(
+          spacing: 13,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            for (final text in [
+              if (_clean(photo?['caption']) case final caption?) caption,
+              if (said.isNotEmpty) said.join(' \u00b7 '),
+              if (note != null) note,
+            ])
+              Text(text, style: compactStyle),
+            for (final address in {creator, source}
+                .whereType<String>()
+                .where((text) => link(text)))
+              openLink(address),
+          ],
+        );
+      }
       final fields = <(String, String)>[
         if (_clean(photo?['caption']) case final caption?) ('', caption),
         if (combined)
-          (
-            '',
-            runOn
-                ? '$creator \u00b7 $source'
-                : l10n.workPhotoVia(creator, source)
-          )
+          ('', l10n.workPhotoVia(creator, source))
         else ...[
           if (creator != null)
             (
               '',
               // A creator that is only a link stays a link, unless the credit
               // names the same one.
-              runOn || link(creator) && !sameCreditPerson
+              link(creator) && !sameCreditPerson
                   ? creator
                   : l10n.workPhotoBy(creator)
             ),
           if (source != null) (l10n.workPhotoSource, source)
         ],
         if (license != null) (l10n.workPhotoLicence, license),
-        if (credit != null &&
-            !sameCreditPerson &&
-            credit != creator &&
-            credit != license &&
-            credit != [creator, license].whereType<String>().join(' / '))
-          (l10n.workPhotoCredit, credit),
+        if (more != null) (l10n.workPhotoCredit, more),
         if (note != null) ('', note),
         // A licence always says what it covers. Without one, a plain credit of
         // the person already named needs no more.
@@ -184,47 +226,19 @@ class ArtworkProvenanceSection extends StatelessWidget {
                     !cover && (creator != null || source != null)))
           ('', l10n.workPhotoScope)
       ];
-      final lines = <Widget>[
-        for (final (label, value) in fields)
-          Padding(
-              padding: EdgeInsets.only(top: runOn ? 0 : 8),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (label, value) in fields)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
               child: link(value)
-                  ? InkWell(
-                      onTap: () async {
-                        bool opened = false;
-                        try {
-                          opened = await launchUrl(Uri.parse(value),
-                              mode: LaunchMode.externalApplication);
-                        } catch (_) {}
-                        if (!opened && context.mounted) {
-                          ScaffoldMessenger.of(context).showKubusSnackBar(
-                              SnackBar(content: Text(l10n.workOpenFailed)));
-                        }
-                      },
-                      child: ConstrainedBox(
-                        constraints:
-                            const BoxConstraints(minWidth: 44, minHeight: 44),
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          widthFactor: 1,
-                          heightFactor: 1,
-                          child: Text(
-                            [if (label.isNotEmpty) label, value].join(' '),
-                            semanticsLabel: l10n.workOpenExternal(value),
-                            style: compactLinkStyle,
-                          ),
-                        ),
-                      ))
+                  ? openLink(value, label: label)
                   : Text([if (label.isNotEmpty) label, value].join(' '),
-                      style: compactStyle))
-      ];
-      return runOn
-          ? Wrap(
-              spacing: 13,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: lines)
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start, children: lines);
+                      style: compactStyle),
+            ),
+        ],
+      );
     }
     if (creator == null &&
         license == null &&
@@ -323,20 +337,40 @@ class ArtworkProvenanceSection extends StatelessWidget {
             said == plain(lookupAppLocalizations(locale).workPhotoScope));
   }
 
-  bool _creditNamesCreator(String credit, String creator) {
-    final normalized = credit
-        .trim()
-        .replaceFirst(
-          RegExp(
-            r'^(?:credit\s+)?(?:photo|photography|fotografija|foto)(?:\s+(?:by|od))?\s*[:\-]?\s*',
-            caseSensitive: false,
-          ),
-          '',
-        )
-        .trim()
-        .toLowerCase();
-    return normalized == creator.trim().toLowerCase();
+  static final RegExp _creditPrefix = RegExp(
+    r'^(?:credit\s+)?(?:photo|photography|fotografija|foto)(?:\s+(?:by|od))?\s*[:\-]?\s*',
+    caseSensitive: false,
+  );
+
+  static bool _creditNamesCreator(String credit, String creator) =>
+      credit.trim().replaceFirst(_creditPrefix, '').trim().toLowerCase() ==
+      creator.trim().toLowerCase();
+
+  /// "Photo: Ana Novak / CC BY 2.0 (Wikimedia Commons)" beside its own person
+  /// and licence only adds the archive. A credit of any other form stays whole.
+  static String? _creditRest(
+      String credit, String? creator, String? license, String? source) {
+    var rest = credit.trim().replaceFirst(_creditPrefix, '').trim();
+    var took = false;
+    for (final said in [creator, license].whereType<String>()) {
+      final at = rest.toLowerCase().indexOf(said.toLowerCase());
+      if (at < 0) continue;
+      rest = rest.replaceRange(at, at + said.length, ' ');
+      took = true;
+    }
+    if (!took) return credit;
+    rest = rest
+        .replaceAll(RegExp(r'\s*[/|\u00b7,;]\s*(?=[/|\u00b7,;(]|$)'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .replaceAll(RegExp(r'^[\s/|\u00b7,;:.(\-]+|[\s/|\u00b7,;:.)\-]+$'), '');
+    return rest.isEmpty || rest.toLowerCase() == source?.toLowerCase()
+        ? null
+        : rest;
   }
+
+  /// "wikidata.org" for an address on it.
+  static String siteName(String address) =>
+      Uri.parse(address).host.replaceFirst(RegExp(r'^www\.'), '');
 
   String? _clean(Object? value) {
     if (value is! String || value.trim().isEmpty) return null;

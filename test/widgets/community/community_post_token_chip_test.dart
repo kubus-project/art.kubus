@@ -9,6 +9,34 @@ double contrast(Color a, Color b) {
 }
 
 void main() {
+  // V3 point 6: the gap follows the words; a short tag is as narrow as its
+  // word and is still pressed across 44 px.
+  testWidgets('a short flat tag is not widened and keeps its press room',
+      (tester) async {
+    var tapped = 0;
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(extensions: [KubusColorRoles.light]),
+      home: Scaffold(
+        body: Center(
+          child: Wrap(spacing: 12, children: [
+            for (final label in ['#a', '#b', '#muralpainting'])
+              CommunityPostTokenChip(
+                  flat: true, label: label, onTap: () => tapped++),
+          ]),
+        ),
+      ),
+    ));
+    Rect chip(int index) =>
+        tester.getRect(find.byType(CommunityPostTokenChip).at(index));
+    expect(chip(0).width, lessThan(44));
+    expect(chip(0).height, greaterThanOrEqualTo(44));
+    expect(chip(1).left - chip(0).right, 12);
+    // Beside the drawn word, on either side, still its own.
+    await tester.tapAt(Offset(chip(1).left - 3, chip(1).center.dy));
+    await tester.tapAt(Offset(chip(1).right + 3, chip(1).center.dy));
+    expect(tapped, 2);
+  });
+
   for (final roles in [KubusColorRoles.light, KubusColorRoles.dark]) {
     testWidgets('hashtag remains readable and navigable on ${roles.surface}',
         (tester) async {

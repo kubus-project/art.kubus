@@ -284,9 +284,18 @@ void main() {
               w.galleryUrl == null &&
               w.galleryIndex == index);
           for (final field in fields) {
+            // The site is named; its link says the whole address.
+            final address = field.startsWith('https://');
             expect(
                 find.descendant(
-                    of: section, matching: find.textContaining(field)),
+                    of: section,
+                    matching: address
+                        ? find.byWidgetPredicate((widget) =>
+                            widget is Text &&
+                            (widget.data ?? '')
+                                .endsWith(Uri.parse(field).host) &&
+                            widget.semanticsLabel!.contains(field))
+                        : find.textContaining(field)),
                 findsOneWidget);
           }
         } // Let the spatial history card's session lookup time out under the test binding.

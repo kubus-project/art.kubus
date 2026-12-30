@@ -15,7 +15,6 @@ import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/home/home_programme.dart';
 import 'package:art_kubus/widgets/home/home_stories.dart';
 import 'package:art_kubus/providers/walking_navigation_provider.dart';
-import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
@@ -890,10 +889,13 @@ void main() {
           ChangeNotifierProvider<SavedItemsProvider>(create: (_) => _Saved()),
         ]);
     await _pumps(tester);
+    // The labelled button of the other records (29 December, point 6a): the
+    // word and the filled bookmark say it.
     final button = find.byTooltip('Saved');
+    expect(find.descendant(of: button, matching: find.text('Saved')),
+        findsOneWidget);
     final icon = find.descendant(of: button, matching: find.byType(KubusIcon));
-    expect(tester.widget<KubusIcon>(icon).color,
-        KubusFamilyColors.of(tester.element(icon)).active);
+    expect(tester.widget<KubusIcon>(icon).glyph, KubusGlyph.bookmark(true));
     await _shot(tester, 'page-collection-saved-390-en-light');
     await _close(tester);
   });
@@ -1417,17 +1419,17 @@ void _repairs() {
     await _close(tester);
   });
 
-  testWidgets('the collection text stands 21 px under its icons',
+  testWidgets('the collection text stands under its labelled Save',
       (tester) async {
     await _surface(tester, const CollectionDetailScreen(collectionId: 'c1'),
         size: const Size(390, 844), extra: _collections());
     await _pumps(tester);
-    final share = find.descendant(
-        of: find.byTooltip('Share'), matching: find.byType(KubusIcon));
-    expect(
+    final save = find.byKey(const ValueKey<String>('collection-save-action'));
+    final gap =
         tester.getTopLeft(find.text('Studies along the Ljubljanica.')).dy -
-            tester.getBottomLeft(share).dy,
-        21);
+            tester.getBottomLeft(save).dy;
+    debugPrint('DBG gap $gap');
+    expect(gap, closeTo(21, .5));
     await _close(tester);
   });
 

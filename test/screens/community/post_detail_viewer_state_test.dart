@@ -579,6 +579,8 @@ void main() {
 
           final action = find.text(
             status == 404 ? l10n.commonOpenMap : l10n.commonRetry,
+            // Under the title of a low window: reached by scrolling.
+            skipOffstage: false,
           );
           expect(action, findsOneWidget);
           expect(find.byTooltip(l10n.commonBack), findsOneWidget);

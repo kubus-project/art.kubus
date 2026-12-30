@@ -338,6 +338,8 @@ void main() {
       find.byType(InstitutionLogoMark),
     );
     expect(mark.plain, isTrue);
+    // V1 point 10: every thumbnail is the same square, filled.
+    expect(mark.fill, isTrue);
     expect(mark.size, greaterThan(0));
   });
 

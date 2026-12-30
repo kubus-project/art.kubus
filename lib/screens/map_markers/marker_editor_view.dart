@@ -1694,7 +1694,6 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
           onStep: (_) {},
           hosted: widget.hosted,
           closeLabel: l10n.commonClose,
-          showClose: false,
           onBack: _closeNewMarkerEditor,
           children: <Widget>[
             Center(
@@ -1736,7 +1735,6 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
             onStep: (_) {},
             hosted: widget.hosted,
             closeLabel: l10n.commonClose,
-            showClose: false,
             reveal: _reveal,
             onBack: _requestClose,
             footer: widget.isNew

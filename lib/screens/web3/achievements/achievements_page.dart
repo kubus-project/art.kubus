@@ -285,6 +285,25 @@ class _AchievementsPageState extends State<AchievementsPage>
             ? math.max(0.0, 500 - grid.readingX)
             : 0.0;
 
+    final series = <Widget>[
+      if (signedOut) const _SignedOut(),
+      if (failed) ...[
+        KubusStateView(
+          kind: KubusFailureKind.network,
+          title: l10n.badgesLoadFailed,
+          onRetry: _refresh,
+          compact: true,
+        ),
+        const SizedBox(height: KubusSpace.s21),
+      ],
+      if (board == null && !failed && !signedOut)
+        const KubusSectionLoading(rows: 4, rowHeight: 89),
+      if (board != null) _series(board),
+    ];
+    // A tablet has one column: the series stand on the head's two edges, not
+    // at the reading third of the page.
+    final tablet = !grid.isDesktop && !grid.isPhone;
+
     return KubusPage(
       title: l10n.badgesTitle,
       place: KubusPlace.profile,
@@ -297,31 +316,18 @@ class _AchievementsPageState extends State<AchievementsPage>
               drawing: (room) => large(room, 31),
             )
           : null,
-      side: side,
+      side: [...side, if (tablet) ...series],
       slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.only(left: drawnInset),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (signedOut) const _SignedOut(),
-                if (failed) ...[
-                  KubusStateView(
-                    kind: KubusFailureKind.network,
-                    title: l10n.badgesLoadFailed,
-                    onRetry: _refresh,
-                    compact: true,
-                  ),
-                  const SizedBox(height: KubusSpace.s21),
-                ],
-                if (board == null && !failed && !signedOut)
-                  const KubusSectionLoading(rows: 4, rowHeight: 89),
-                if (board != null) _series(board),
-              ],
+        if (!tablet)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.only(left: drawnInset),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: series,
+              ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -332,6 +338,7 @@ class _AchievementsPageState extends State<AchievementsPage>
           final width = constraints.maxWidth;
           // Seven across on desktop keeps a little air between two long names.
           final gap = grid.isDesktop ? KubusSpace.s8 : KubusSpace.s13;
+          // A series of four stands in one row from the tablet up.
           final fit = badgeGridFit(
             context,
             badges: board.badges,
@@ -340,7 +347,7 @@ class _AchievementsPageState extends State<AchievementsPage>
                 ? 7
                 : grid.isPhone
                     ? 3
-                    : (width / 120).floor().clamp(3, 5),
+                    : 4,
             unit: grid.isDesktop ? 16 : 14.4,
             gap: gap,
           );

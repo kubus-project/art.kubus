@@ -447,6 +447,8 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
                   radius: 17,
                   allowFabricatedFallback: true,
                   fetchMissingAvatar: false,
+                  // The whole line is one action, the portrait too.
+                  enableProfileNavigation: false,
                   showStatusIndicator: false,
                   cornerRadiusFactor: 0,
                 ),
@@ -480,7 +482,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
                   tooltip: l10n.messagesTitle,
                   unreadCount: totalUnread,
                   icon: KubusIcon(
-                    KubusGlyph.comment,
+                    KubusGlyph.mail,
                     // Ink, as the bell: the mark alone says unread, in the
                     // active role (contract 4.1).
                     color: iconColor,

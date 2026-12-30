@@ -578,7 +578,7 @@ void main() {
     // Back floats on its offset block, clear of the edges.
     final back = tester.getRect(find.byKey(const Key('page_back')));
     expect(back.left, 21);
-    expect(back.top, 21);
+    expect(back.top, 34);
     expect(
         find.descendant(
             of: find.byKey(const Key('page_back')),

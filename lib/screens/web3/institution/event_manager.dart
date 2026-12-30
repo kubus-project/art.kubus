@@ -21,6 +21,7 @@ import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../../utils/kubus_family_tokens.dart';
+import '../../../widgets/common/kubus_dialog_plate.dart';
 import '../../../widgets/common/kubus_flat_panel.dart';
 import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/common/subject_options_sheet.dart';
@@ -283,11 +284,7 @@ class _EventManagerState extends State<EventManager> {
   }) {
     final roles = KubusColorRoles.of(dialogContext);
     final type = KubusFamilyType.of(dialogContext);
-    return Dialog(
-      backgroundColor: roles.surface,
-      elevation: 0,
-      insetPadding: const EdgeInsets.all(KubusSpace.s21),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+    return KubusDialogPlate(
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: KubusSizes.dialogWidthMd,
@@ -451,11 +448,7 @@ class _EventManagerState extends State<EventManager> {
     required Color foregroundColor,
   }) {
     final type = KubusFamilyType.of(dialogContext);
-    return Dialog(
-      backgroundColor: roles.surface,
-      elevation: 0,
-      insetPadding: const EdgeInsets.all(KubusSpace.s21),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+    return KubusDialogPlate(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: KubusSizes.dialogWidthMd),
         child: KubusFlatPanel(

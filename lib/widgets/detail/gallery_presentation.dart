@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:provider/provider.dart';
 
+import '../../features/map/detail/work_category_label.dart';
 import '../../l10n/app_localizations.dart';
+import '../../models/artwork.dart';
 import '../../models/gallery_presentation.dart';
 import '../../providers/gallery_controller.dart';
 import '../../providers/profile_provider.dart';
@@ -190,6 +192,16 @@ class _GalleryInherited extends InheritedNotifier<GalleryController> {
   final _GalleryMedia media;
 }
 
+/// "Installation, 2026": what the record states of a work's kind and year, and
+/// nothing where it states neither.
+String artworkKindYear(AppLocalizations l10n, Artwork? artwork) {
+  final kind = localizedArtworkWorkCategory(l10n: l10n, artwork: artwork);
+  return [
+    if (kind != null && kind.isNotEmpty && kind != l10n.commonArtwork) kind,
+    if (artwork?.recordedYear case final year?) year,
+  ].join(', ');
+}
+
 class GalleryPanel extends StatelessWidget {
   const GalleryPanel({
     super.key,
@@ -198,7 +210,7 @@ class GalleryPanel extends StatelessWidget {
     this.exhibitionDetail = false,
     this.worksWall = false,
     this.showWorksHeading = true,
-    this.worksCount,
+    this.ownWorks = false,
     this.topGap,
     this.onRetry,
     this.titleSquare,
@@ -224,8 +236,9 @@ class GalleryPanel extends StatelessWidget {
   /// the gallery's local leading space.
   final double? topGap;
 
-  /// A known profile count, shown beside the Works word.
-  final Widget? worksCount;
+  /// The works are the page's own person's: a caption says the kind and the
+  /// year, not the maker again.
+  final bool ownWorks;
 
   final Widget fallback;
 
@@ -239,7 +252,7 @@ class GalleryPanel extends StatelessWidget {
         exhibitionDetail: exhibitionDetail,
         worksWall: worksWall,
         showWorksHeading: false,
-        worksCount: worksCount,
+        ownWorks: ownWorks,
         topGap: topGap,
         onRetry: onRetry,
         titleSquare: titleSquare,
@@ -296,17 +309,8 @@ class GalleryPanel extends StatelessWidget {
               headingLevel: 2,
               slant: KubusSlant.falling,
               square: titleSquare,
-              overLowEnd: worksWall && (worksCount != null || editor != null)
-                  ? Wrap(
-                      alignment: WrapAlignment.end,
-                      spacing: KubusSpace.s8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        if (worksCount != null) worksCount!,
-                        if (editor != null)
-                          GalleryCurateButton(controller: controller),
-                      ],
-                    )
+              overLowEnd: worksWall && editor != null
+                  ? GalleryCurateButton(controller: controller)
                   : null,
               beside: !worksWall && editor != null
                   ? GalleryCurateButton(controller: controller)
@@ -398,11 +402,13 @@ class GalleryPanel extends StatelessWidget {
           layout: published.layout,
           artworkIds: published.artworkIds,
           media: media,
+          ownWorks: ownWorks,
         )
       : _GalleryGrid(
           key: ObjectKey(published),
           exhibitionDetail: exhibitionDetail,
           profileWall: worksWall,
+          ownWorks: ownWorks,
           layout: published.layout,
           artworkIds: published.artworkIds,
           media: media,
@@ -495,12 +501,14 @@ class _GalleryGrid extends StatefulWidget {
       required this.artworkIds,
       this.exhibitionDetail = false,
       this.profileWall = false,
+      this.ownWorks = false,
       required this.media});
 
   final GalleryLayout layout;
   final List<String> artworkIds;
   final bool exhibitionDetail;
   final bool profileWall;
+  final bool ownWorks;
   final _GalleryMedia media;
 
   @override
@@ -553,6 +561,7 @@ class _GalleryGridState extends State<_GalleryGrid> {
             key: ValueKey(ids[index]),
             exhibitionDetail: widget.exhibitionDetail,
             profileWall: widget.profileWall,
+            ownWorks: widget.ownWorks,
             inset: wall && layout.artworkSizes.isEmpty
                 ? columns > 2
                     ? index % columns * step
@@ -640,9 +649,11 @@ class _AutomaticWall extends StatefulWidget {
       {super.key,
       required this.layout,
       required this.artworkIds,
-      required this.media});
+      required this.media,
+      this.ownWorks = false});
 
   final GalleryLayout layout;
+  final bool ownWorks;
   final List<String> artworkIds;
   final _GalleryMedia media;
 
@@ -681,12 +692,15 @@ class _AutomaticWallState extends State<_AutomaticWall> {
       if (denied) continue;
       if (items.length < _limit) _ask(id);
       final artwork = detail?.artwork;
+      final l10n = AppLocalizations.of(context)!;
       items.add(artwork == null
           ? ArtworkWallItem(id: id, state: ArtworkWallState.pending)
           : ArtworkWallItem(
               id: id,
               title: artwork.title,
-              credit: artwork.artist,
+              credit: widget.ownWorks
+                  ? artworkKindYear(l10n, artwork)
+                  : artwork.artist,
               imageUrl: ArtworkMediaResolver.resolveCover(artwork: artwork),
               onOpen: () => openArtwork(context, artwork.id),
             ));
@@ -695,6 +709,7 @@ class _AutomaticWallState extends State<_AutomaticWall> {
     final record = RecordColumns.isRecordPage(context);
     return ArtworkWall(
       items: items,
+      profileLayout: !record,
       pageSize: _page,
       maxColumns: record ? 3 : null,
       tileRatio: record ? 4 / 5 : null,
@@ -716,10 +731,12 @@ class _GalleryTile extends StatefulWidget {
     required this.describe,
     required this.media,
     this.record = false,
+    this.ownWorks = false,
   });
 
   final String id;
   final bool record;
+  final bool ownWorks;
   final bool exhibitionDetail;
   final bool profileWall;
   final double inset;
@@ -748,6 +765,9 @@ class _GalleryTileState extends State<_GalleryTile> {
           return const SizedBox.shrink();
         }
         final artwork = details.artwork;
+        final maker = widget.ownWorks
+            ? artworkKindYear(AppLocalizations.of(context)!, artwork)
+            : artwork.artist.trim();
         // The server withholds a picture that may not be public.
         final cover = ArtworkMediaResolver.resolveCover(artwork: artwork);
         final theme = Theme.of(context);
@@ -812,9 +832,9 @@ class _GalleryTileState extends State<_GalleryTile> {
                         artwork.title,
                         style: family?.rowTitle ?? theme.textTheme.titleSmall,
                       ),
-                      if (artwork.artist.trim().isNotEmpty)
+                      if (maker.isNotEmpty)
                         KubusFamilyBrandText(
-                          artwork.artist,
+                          maker,
                           style: family?.small ?? theme.textTheme.bodySmall,
                         ),
                       if (widget.describe &&

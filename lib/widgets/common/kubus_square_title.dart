@@ -555,7 +555,7 @@ class RenderKubusSquareTitle extends RenderBox
     final half = math.max(0.0, (content - clear) / 2);
     // 48 px controls reach this far into the gutter, so that their drawings
     // stand on the gutter line.
-    final hang = math.min(clear, _config.gutter);
+    final hang = math.min(_controlInset, _config.gutter);
     final offsets = <RenderBox, Offset>{};
 
     // First everything above the word: it decides where the word starts.
@@ -744,7 +744,7 @@ class RenderKubusSquareTitle extends RenderBox
     const gap = KubusSpace.s13;
     final offsets = <RenderBox, Offset>{};
     final falling = _config.slant == KubusSlant.falling;
-    final hang = math.min(KubusTitleRamp.clearance, _config.gutter);
+    final hang = math.min(_controlInset, _config.gutter);
     var y = 0.0;
 
     final low = _one(_Slot.overLowEnd);

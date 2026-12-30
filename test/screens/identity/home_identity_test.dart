@@ -364,9 +364,9 @@ void main() {
             stats: stats,
             followingProvider: following);
         if (desktop) {
-          expect(find.byKey(const Key('desktop-home-greeting-fact')),
-              findsOneWidget,
-              reason: 'the desktop greeting keeps the artist fact');
+          expect(
+              find.byKey(const Key('desktop-home-greeting-fact')), findsNothing,
+              reason: 'the Studio cube names the role (V1 point 18)');
           expect(
               tester
                   .widget<HomeProgrammeChapter>(

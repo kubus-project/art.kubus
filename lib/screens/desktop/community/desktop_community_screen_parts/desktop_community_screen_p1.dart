@@ -741,7 +741,7 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
             if (list.loading)
               _feedLoading(l.desktopCommunityTagFeedLoadingPostsLabel(tag))
             else if (list.error != null)
-              _feedNotice(l.commonDidNotLoad, l.commonRetry, refresh)
+              HomeMessage(l.commonDidNotLoad, retry: refresh)
             else if (posts.isEmpty)
               _feedNotice(l.desktopCommunityTagFeedNoPostsFoundError(tag),
                   l.commonRefresh, refresh),

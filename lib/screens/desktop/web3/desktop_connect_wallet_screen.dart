@@ -3,6 +3,7 @@ import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../../utils/kubus_family_tokens.dart';
+import '../../../widgets/navigation/kubus_island.dart' show KubusIslandAware;
 import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
 import '../../web3/wallet/connectwallet_screen.dart';
@@ -12,7 +13,9 @@ import '../../web3/wallet/connectwallet_screen.dart';
 /// Instead of dropping the mobile full-screen [ConnectWallet] experience inside
 /// the desktop shell, this wraps the flow in its embedded mode and pairs it with
 /// a calm left-hand security/account explanation column on wide viewports.
-class DesktopConnectWalletScreen extends StatelessWidget with DesktopPageHead {
+class DesktopConnectWalletScreen extends StatelessWidget
+    with DesktopPageHead
+    implements KubusIslandAware {
   final int initialStep;
   final String? telemetryAuthFlow;
   final String? requiredWalletAddress;
@@ -59,7 +62,7 @@ class DesktopConnectWalletScreen extends StatelessWidget with DesktopPageHead {
 
     return KubusPage(
       title: l10n.connectWalletChooseTitle,
-      place: KubusPlace.home,
+      place: KubusPlace.wallet,
       shellMenu: true,
       island: false,
       side: <Widget>[explanation],

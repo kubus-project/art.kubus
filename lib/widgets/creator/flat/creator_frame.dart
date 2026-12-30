@@ -38,7 +38,6 @@ class CreatorFrame extends StatefulWidget {
     this.aside,
     this.footer,
     this.hosted = false,
-    this.showClose = true,
     this.onHelp,
     this.helpLabel,
     this.reveal = 0,
@@ -63,7 +62,6 @@ class CreatorFrame extends StatefulWidget {
   /// The creator stands inside another page's tab: that page owns Back and
   /// the island, and there is nothing to close.
   final bool hosted;
-  final bool showClose;
   final VoidCallback? onHelp;
   final String? helpLabel;
 
@@ -151,7 +149,8 @@ class _CreatorFrameState extends State<CreatorFrame> {
                       color: KubusFamilyColors.of(context).ink,
                     ),
                   ),
-                if (!widget.hosted && widget.showClose)
+                // On the first step Back already leaves the form.
+                if (!widget.hosted && current > 0)
                   IconButton(
                     key: const Key('creator_close'),
                     tooltip: widget.closeLabel,

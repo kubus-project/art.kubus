@@ -310,9 +310,8 @@ extension _Preferences on _SettingsScreenState {
           if (provider != null && email != null && provider.featureEnabled) ...[
             _Entry('email', l.settingsEmailPreferencesSectionTitle,
                 KubusGlyph.mail,
+                group: l.settingsEmailPreferencesSectionTitle,
                 body: () => _column([
-                      const SizedBox(height: 21),
-                      _heading(l.settingsEmailPreferencesSectionTitle),
                       Text(
                           wallet
                               ? l.settingsEmailPreferencesTransactionalNote
@@ -388,14 +387,12 @@ extension _Preferences on _SettingsScreenState {
                   email.activityPromotion,
                   (v) => email.copyWith(activityPromotion: v)),
             _Entry('mandatory', l.settingsEmailGroupEssential, KubusGlyph.mail,
-                body: () => _column([
-                      _heading(l.settingsEmailGroupEssential),
-                      Text(
-                          wallet
-                              ? l.settingsEmailGroupEssentialNote
-                              : l.settingsStoreEssentialNote,
-                          style: type.small)
-                    ])),
+                group: l.settingsEmailGroupEssential,
+                body: () => Text(
+                    wallet
+                        ? l.settingsEmailGroupEssentialNote
+                        : l.settingsStoreEssentialNote,
+                    style: type.small)),
             _toggle(
                 'CriticalAccountSecurity',
                 l.settingsEmailPreferencesCriticalAccountSecurityTitle,
@@ -416,11 +413,9 @@ extension _Preferences on _SettingsScreenState {
                 help: l.settingsEmailPreferencesTransactionalSubtitle),
           ],
           _Entry('app', l.settingsAppNotificationsSectionTitle, KubusGlyph.bell,
-              body: () => _column([
-                    _heading(l.settingsAppNotificationsSectionTitle),
-                    Text(l.settingsAppNotificationsSectionSubtitle,
-                        style: type.small)
-                  ])),
+              group: l.settingsAppNotificationsSectionTitle,
+              body: () => Text(l.settingsAppNotificationsSectionSubtitle,
+                  style: type.small)),
           _device,
           category(
               'enabled',

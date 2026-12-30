@@ -131,6 +131,7 @@ void main() {
       'profile, event or exhibition',
       UnavailableEntityScaffold(
         reason: UnavailableEntityReason.notFound,
+        place: KubusPlace.map,
         onRetry: () {},
       ),
       false,
@@ -239,10 +240,10 @@ void main() {
 
       final unavailable = find.byType(UnavailableEntityScaffold);
       expect(unavailable, findsOneWidget);
-      expect(tester.widget<UnavailableEntityScaffold>(unavailable).showAppBar,
-          isFalse);
+      // The record's answer is the whole page: one frame, never a page in one.
+      expect(find.byType(KubusPage), findsOneWidget);
       expect(
-        find.ancestor(of: unavailable, matching: find.byType(KubusPage)),
+        find.descendant(of: unavailable, matching: find.byType(KubusPage)),
         findsOneWidget,
       );
       expect(find.byTooltip('Back'), findsOneWidget);
@@ -279,10 +280,10 @@ void main() {
 
     final unavailable = find.byType(UnavailableEntityScaffold);
     expect(unavailable, findsOneWidget);
-    expect(tester.widget<UnavailableEntityScaffold>(unavailable).showAppBar,
-        isFalse);
+    // The record's answer is the whole page: one frame, never a page in one.
+    expect(find.byType(KubusPage), findsOneWidget);
     expect(
-      find.ancestor(of: unavailable, matching: find.byType(KubusPage)),
+      find.descendant(of: unavailable, matching: find.byType(KubusPage)),
       findsOneWidget,
     );
     expect(find.byTooltip('Back'), findsOneWidget);

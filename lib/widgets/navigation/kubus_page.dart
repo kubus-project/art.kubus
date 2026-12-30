@@ -13,6 +13,7 @@ import '../common/kubus_margin_scroll.dart';
 import '../common/kubus_offset_block.dart';
 import '../common/kubus_square_title.dart';
 import '../detail/record_columns.dart';
+import '../detail/record_opening.dart' show RecordOpeningGeometry;
 import 'kubus_family_header.dart';
 import 'kubus_island.dart';
 import 'kubus_island_mount.dart';
@@ -354,6 +355,11 @@ class KubusPage extends StatefulWidget {
     if (cover case final media?) {
       final beside =
           !coverFullWidth && (grid.isDesktop || coverBeside && !grid.isPhone);
+      // One place for Back on every page that opens with a picture.
+      final narrowRecord =
+          coverFullWidth && grid.width < RecordOpeningGeometry.desktopFrom;
+      final toolX = narrowRecord ? KubusSpace.s21 : grid.gutter;
+      final toolY = narrowRecord || grid.isPhone ? KubusSpace.s34 : grid.gutter;
       final hero = SliverToBoxAdapter(
         key: sideKey,
         child: Stack(
@@ -364,14 +370,14 @@ class KubusPage extends StatefulWidget {
               Semantics(label: title, image: true, child: media),
             if (back != null)
               PositionedDirectional(
-                start: grid.gutter,
-                top: grid.gutter,
+                start: toolX,
+                top: toolY,
                 child: back,
               ),
             if (actions != null)
               PositionedDirectional(
-                end: grid.gutter,
-                top: grid.gutter,
+                end: toolX,
+                top: toolY,
                 // Over a drawing on the phone the control has no block.
                 child: coverBeside && grid.isPhone
                     ? actions!
@@ -460,7 +466,8 @@ class KubusPage extends StatefulWidget {
     // So it has on a page that draws no word.
     final backOver = back != null && (!rising || !showTitle) && !grid.isDesktop
         ? Padding(
-            padding: EdgeInsets.only(left: grid.gutter - KubusSpace.s13),
+            // The arrow, not its 48 px target, stands on the gutter.
+            padding: EdgeInsets.only(left: grid.gutter - 12),
             child: Align(alignment: Alignment.centerLeft, child: back),
           )
         : null;

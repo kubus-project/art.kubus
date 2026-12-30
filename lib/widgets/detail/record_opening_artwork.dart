@@ -119,7 +119,8 @@ extension _ArtworkOpening on _RecordOpeningState {
       BuildContext context, double width, RecordOpeningGeometry geometry) {
     final hasPicture = _hasPicture;
     final gutter = math.min(21.0, width / 2).toDouble();
-    final largeSide = math.max(0, width - 2 * gutter).toDouble();
+    final largeSide =
+        _bareSide(width, gutter, under: widget.square == null ? 404 : 478);
     final beside = widget.phoneTextBesideSquare;
     final head = _headTools(
       context,
@@ -133,7 +134,7 @@ extension _ArtworkOpening on _RecordOpeningState {
         _toolsFirst(
           head == null
               ? null
-              : Positioned(top: gutter, right: gutter, child: head),
+              : Positioned(top: KubusSpace.s34, right: gutter, child: head),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,

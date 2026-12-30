@@ -241,32 +241,17 @@ class KubusSpacing {
 class KubusRadius {
   KubusRadius._();
 
-  /// 4.0 - Small inner elements
-  static const double xs = 4.0;
-
-  /// 8.0 - Buttons, Inputs
-  static const double sm = 8.0;
-
-  /// 12.0 - Cards, Dialogs standard
-  static const double md = 12.0;
-
-  /// 16.0 - Large Containers, bottom sheets
-  static const double lg = 16.0;
-
-  /// 24.0 - Pills, large rounded edges
-  static const double xl = 24.0;
-
-  /// PRODUCT control geometry: restrained corners for buttons and inputs.
-  static const double control = 4.0;
-
-  /// PRODUCT content surface geometry.
-  static const double surface = 8.0;
-
-  /// PRODUCT dialog and sheet geometry.
-  static const double sheet = 12.0;
-
-  /// Use only for controls whose shape is semantically pill-like.
-  static const double pill = 999.0;
+  // The family draws in squares: controls, pictures, cards and sheets have
+  // square corners (family contract, tokens). The names stay for their callers.
+  static const double xs = 0;
+  static const double sm = 0;
+  static const double md = 0;
+  static const double lg = 0;
+  static const double xl = 0;
+  static const double control = 0;
+  static const double surface = 0;
+  static const double sheet = 0;
+  static const double pill = 0;
 
   /// Returns a circular border radius for a given value
   static BorderRadius circular(double radius) => BorderRadius.circular(radius);

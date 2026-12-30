@@ -47,6 +47,7 @@ import '../widgets/wallet_custody_status_panel.dart';
 import '../widgets/wallet_backup_prompts.dart';
 import '../widgets/account_data_export_dialog.dart';
 import '../widgets/common/kubus_family_brand.dart';
+import '../widgets/common/kubus_offset_block.dart';
 import 'onboarding/onboarding_flow_screen.dart';
 import 'web3/wallet/connectwallet_screen.dart';
 import 'community/profile_edit_screen.dart';
@@ -81,6 +82,7 @@ import '../utils/kubus_date_format.dart';
 import 'settings/settings_check.dart';
 import '../widgets/creator/flat/creator_fields.dart';
 import '../widgets/common/kubus_stock_icon.dart';
+import '../widgets/common/kubus_whole_words.dart';
 
 part 'settings/settings_layout.dart';
 part 'settings/settings_catalog.dart';

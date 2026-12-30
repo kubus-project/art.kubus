@@ -117,7 +117,6 @@ class KubusActivityRow extends StatelessWidget {
                                           ),
                                           decoration: BoxDecoration(
                                             color: roles.active,
-                                            shape: BoxShape.circle,
                                           ),
                                         ),
                                     ],

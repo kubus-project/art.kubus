@@ -20,6 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/signed_in_profile.dart';
 import '../support/support_page_fixture.dart';
+import '../support/qa_font_loader.dart';
 
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 12; i++) {
@@ -122,13 +123,22 @@ void main() {
     expect(supportField('Subject'), findsOneWidget);
   });
 
-  testWidgets('labels leave the stair when a word cannot fit under a cube',
-      (tester) async {
-    await _pump(tester, size: const Size(1100, 800));
-    expect(_cube(SupportSection.faq), findsOneWidget);
-    expect(
-        find.byKey(const ValueKey<String>('support-link-faq')), findsOneWidget);
-  });
+  // V3 point 12: at every width the labels stay under their cubes.
+  for (final width in <double>[900, 1100, 1280]) {
+    for (final code in const ['en', 'sl']) {
+      testWidgets('labels stay under their cubes at $width ($code)',
+          (tester) async {
+        await tester.runAsync(QaFontLoader.ensureLoaded);
+        await _pump(tester,
+            size: Size(width.toDouble(), 800), locale: Locale(code));
+        for (final section in SupportSection.values) {
+          expect(_cube(section), findsOneWidget);
+          expect(find.byKey(ValueKey<String>('support-link-${section.name}')),
+              findsNothing);
+        }
+      });
+    }
+  }
 
   testWidgets('one question is open at a time', (tester) async {
     await _pump(tester);
@@ -233,9 +243,10 @@ void main() {
     await _pump(tester, support: support, tickets: [
       {'id': 't', 'subject': 'One', 'status': 'pending', 'kind': 'support'},
     ]);
-    expect(find.text('Your requests (1)'), findsNothing);
+    // Under its cube the count has its own line (V3 point 12: no list).
+    expect(find.text('Your requests\n(1)'), findsNothing);
     await _press(tester, _cube(SupportSection.requests));
     await _press(tester, find.byTooltip('Back'));
-    expect(find.text('Your requests (1)'), findsOneWidget);
+    expect(find.text('Your requests\n(1)'), findsOneWidget);
   });
 }

@@ -1407,7 +1407,7 @@ void main() {
 
   for (final width in const <double>[1024, 1280, 1440]) {
     testWidgets(
-        'successful empty public posts leave the collection at the reading edge at ${width.toInt()}',
+        'successful empty public posts keep their column beside the collection at ${width.toInt()}',
         (tester) async {
       final geometry = ProfileOpeningGeometry.desktop(width: width);
       await pumpProfileSurface(
@@ -1428,14 +1428,20 @@ void main() {
       )!;
       expect(
         _boardWord(l10n.userProfilePostsTitle),
-        findsNothing,
+        findsOneWidget,
       );
       final list = find.ancestor(
         of: find.text('Collection after empty posts'),
         matching: find.byType(ProfileRelationSection),
       );
       expect(list, findsOneWidget);
-      expect(tester.getRect(list).left, closeTo(geometry.contentLeft, 1));
+      // The posts column is there with its word and its short line, and the
+      // lists stand beside it on the same line (29 December, point 4).
+      expect(
+          tester.getRect(list).left, greaterThan(geometry.contentLeft + 100));
+      // The first heading of that column starts where the short line does.
+      expect(tester.getRect(find.text('Public art added')).top,
+          closeTo(tester.getRect(find.text('No posts yet.')).top, 4));
       expect(find.byType(ProfileDesktopBoard), findsOneWidget);
       expectNoUnexpectedRenderErrors();
     });
@@ -1464,7 +1470,7 @@ void main() {
       expect(find.text(l10n.profileNoPostsYetDescription), findsOneWidget);
       expect(
         _boardWord(l10n.userProfilePostsTitle),
-        findsNothing,
+        findsOneWidget,
       );
       expect(
         tester.getRect(find.text(l10n.profileNoPostsYetDescription)).left,
@@ -1612,7 +1618,7 @@ void main() {
       expect(find.text(l10n.profileNoPostsYetDescription), findsOneWidget);
       expect(
         _boardWord(l10n.userProfilePostsTitle),
-        findsNothing,
+        findsOneWidget,
       );
 
       final emptyBlock = tester.widget<ProfilePostsPreviewBlock>(

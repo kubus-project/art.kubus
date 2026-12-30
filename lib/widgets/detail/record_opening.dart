@@ -318,7 +318,12 @@ class RecordOpeningPhonePlace extends StatelessWidget {
     this.onOpenPlace,
     this.onOpenPlaceKey,
     this.mapAction,
+    this.asFact = false,
   });
+
+  /// In the table of facts the place is written like the other facts; beside
+  /// the square it is the quieter line under the time.
+  final bool asFact;
 
   final String label;
   final VoidCallback? onOpenPlace;
@@ -338,7 +343,9 @@ class RecordOpeningPhonePlace extends StatelessWidget {
           onOpenPlace == null
               ? Text(
                   value,
-                  style: type.small.copyWith(color: colors.secondary),
+                  style: asFact
+                      ? type.body.copyWith(color: colors.ink)
+                      : type.small.copyWith(color: colors.secondary),
                 )
               : TextButton(
                   key: onOpenPlaceKey,
@@ -347,7 +354,7 @@ class RecordOpeningPhonePlace extends StatelessWidget {
                     alignment: AlignmentDirectional.centerStart,
                     padding: EdgeInsets.zero,
                     minimumSize: const Size(44, 44),
-                    textStyle: type.small.copyWith(
+                    textStyle: (asFact ? type.body : type.small).copyWith(
                       decoration: TextDecoration.underline,
                     ),
                     foregroundColor: colors.active,
@@ -388,8 +395,11 @@ class RecordOpeningGeometry {
     final ratio = _safeRatio(aspectRatio);
     final scale = base.coverWidth / ProfileOpeningGeometry.masterWidth;
     // A narrower picture keeps the right edge of the wide one: an upright one
-    // starts beside the square, a nearly square one above it.
-    final pictureLeft = !artwork || ratio >= 1.2
+    // starts beside the square, a nearly square one above it. On a tablet
+    // those columns would leave a work smaller than on a phone, so there every
+    // work starts at the window's edge.
+    final tablet = width < KubusGrid.desktopFrom;
+    final pictureLeft = !artwork || tablet || ratio >= 1.2
         ? 0.0
         : ratio < .9
             ? base.contentLeft
@@ -398,14 +408,14 @@ class RecordOpeningGeometry {
     final pictureHeight = artwork
         ? math
             .min(pictureWidth / ratio,
-                ratio < .9 ? 720 * scale : double.infinity)
+                ratio < .9 ? pictureWidth * 3 / 2 : double.infinity)
             .toDouble()
         : base.coverHeight;
     final floor = math.max(506 * scale, pictureHeight).toDouble();
     final squareSize = base.plate;
     final squareTop = !artwork
         ? pictureHeight - squareSize / 2
-        : ratio < .9
+        : ratio < .9 && !tablet
             ? pictureHeight - squareSize
             : pictureHeight;
     return RecordOpeningGeometry._(
@@ -434,8 +444,11 @@ class RecordOpeningGeometry {
     );
     // R77: a record keeps its file's shape, held between 4:3 and 16:9; the
     // taller window of a profile is not used.
+    // A tall work is shown whole, 520 px high at most; it fills the width
+    // instead where that would leave less than the page's margin beside it.
+    final besideTall = (width - 520 * ratio) / 2;
     final pictureHeight = artwork
-        ? math.min(width / ratio, 520).toDouble()
+        ? (besideTall < KubusSpace.s21 ? width / ratio : 520.0)
         : width /
             ratio.clamp(ProfileOpeningGeometry.narrowestRatio,
                 ProfileOpeningGeometry.widestRatio);
@@ -676,7 +689,7 @@ class _RecordOpeningState extends State<RecordOpening> {
     final attempt = _attempt;
     final colors = KubusFamilyColors.of(context);
     if (picture.builder case final builder?) {
-      return KeyedSubtree(
+      return KubusRailPicture(
         key: const ValueKey<String>('record-opening-picture'),
         child: KeyedSubtree(
           key: ValueKey<int>(attempt),
@@ -707,16 +720,14 @@ class _RecordOpeningState extends State<RecordOpening> {
         child: GestureDetector(onTap: picture.onPressed, child: image),
       );
     }
-    return KeyedSubtree(
+    return KubusRailPicture(
       key: const ValueKey<String>('record-opening-picture'),
       child: image,
     );
   }
 
   Widget _openingPicture(BuildContext context, RecordOpeningGeometry geometry) {
-    if (_hasPicture) {
-      return KubusRailPicture(child: _picture(context, geometry));
-    }
+    if (_hasPicture) return _picture(context, geometry);
     return KeyedSubtree(
       key: const ValueKey<String>('record-opening-picture'),
       child: Semantics(
@@ -965,11 +976,27 @@ class _RecordOpeningState extends State<RecordOpening> {
     );
   }
 
+  double? _bareWidth;
+  double _bareHeight = 0;
+
+  /// The large square of a record without a photograph: as wide as the page,
+  /// but in a low window no larger than leaves the kind and the name above the
+  /// island. The first height at a width decides, so that a browser bar that
+  /// slides away does not move the page.
+  double _bareSide(double width, double gutter, {required double under}) {
+    if (_bareWidth != width) {
+      _bareWidth = width;
+      _bareHeight = MediaQuery.sizeOf(context).height;
+    }
+    final full = math.max(0.0, width - 2 * gutter);
+    return math.min(full, math.max(200.0, _bareHeight - under));
+  }
+
   Widget _phone(
       BuildContext context, double width, RecordOpeningGeometry geometry) {
     final hasPicture = _hasOpeningArt;
     final gutter = math.min(21.0, width / 2).toDouble();
-    final largeSide = math.max(0, width - 2 * gutter).toDouble();
+    final largeSide = _bareSide(width, gutter, under: 404);
     final largeTop = 103.0;
     final hasPhoneText = widget.phoneTextBesideSquare != null &&
         (hasPicture || widget.phoneBareFacts == null);
@@ -1054,9 +1081,9 @@ class _RecordOpeningState extends State<RecordOpening> {
                 ),
               ),
             if (head != null)
-              // In one line with Back, which stands at the page gutter.
+              // In one line with Back.
               Positioned(
-                top: gutter,
+                top: KubusSpace.s34,
                 right: gutter,
                 child: head,
               ),

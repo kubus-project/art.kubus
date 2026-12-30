@@ -286,13 +286,9 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
         list.error == null;
     final contributionIndex = math.min(3, posts.length);
 
-    Widget failure(Future<void> Function() retry) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(l.commonDidNotLoad,
-                style: KubusFamilyType.of(context).subheading),
-            _feedLink(l.commonRetry, () => unawaited(retry())),
-          ],
+    Widget failure(Future<void> Function() retry) => HomeMessage(
+          l.commonDidNotLoad,
+          retry: () => unawaited(retry()),
         );
 
     Widget status() {

@@ -777,51 +777,51 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
                   })));
       if (artwork == null ||
           !_isArtworkReadyForView(artwork, widget.artworkId)) {
-        final failed = _artworkError != null;
-        final content = frame(
-          (g, outer) => Padding(
-            padding: EdgeInsets.only(top: 144, left: outer, right: outer),
-            child: RecordColumns(
-              child: Semantics(
-                liveRegion: true,
-                child: _stack([
-                  if (_artworkLoading) ...[
-                    const InlineLoading(),
-                    const SizedBox(height: 13),
-                    Text(l10n.artDetailLoadingTitle)
-                  ] else
-                    UnavailableEntityScaffold(
-                      reason: failed
-                          ? UnavailableEntityReason.loadFailed
-                          : UnavailableEntityReason.notFound,
-                      onRetry: _loadArtworkDetails,
-                      embedded: true,
-                      scrolls: false,
-                    )
-                ]),
+        if (_artworkLoading) {
+          return PublicEntityTakeoverReady(
+            type: widget.publicEntityType,
+            entityId: widget.publicEntryId,
+            signalReady: false,
+            child: _withPhoneIsland(
+              context,
+              frame(
+                (g, outer) => Padding(
+                  padding: EdgeInsets.only(top: 144, left: outer, right: outer),
+                  child: RecordColumns(
+                    child: Semantics(
+                      liveRegion: true,
+                      child: _stack([
+                        const InlineLoading(),
+                        const SizedBox(height: 13),
+                        Text(l10n.artDetailLoadingTitle)
+                      ]),
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
-        );
-        final outcome = _artworkLoading
-            ? null
-            : failed
-                ? PublicEntityOutcome.failed
-                : PublicEntityOutcome.notFound;
+          );
+        }
+        final failed = _artworkError != null;
         return PublicEntityTakeoverReady(
           type: widget.publicEntityType,
           entityId: widget.publicEntryId,
           signalReady: false,
-          child: _withPhoneIsland(
-            context,
-            outcome == null
-                ? content
-                : PublicEntityTakeoverOutcome(
-                    type: widget.publicEntityType,
-                    entityId: widget.publicEntryId,
-                    outcome: outcome,
-                    child: content,
-                  ),
+          child: PublicEntityTakeoverOutcome(
+            type: widget.publicEntityType,
+            entityId: widget.publicEntryId,
+            outcome: failed
+                ? PublicEntityOutcome.failed
+                : PublicEntityOutcome.notFound,
+            child: UnavailableEntityScaffold(
+              reason: failed
+                  ? UnavailableEntityReason.loadFailed
+                  : UnavailableEntityReason.notFound,
+              onRetry: _loadArtworkDetails,
+              place: KubusPlace.map,
+              // The shell has the menu and Back; outside it the page has them.
+              embedded: widget.desktop && DesktopShellScope.of(context) != null,
+            ),
           ),
         );
       }

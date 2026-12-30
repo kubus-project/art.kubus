@@ -602,6 +602,7 @@ class HomeFollow extends StatelessWidget {
           people.add(KubusCubeItem.person(
             label: name,
             id: id,
+            keepsStartEdge: people.isEmpty && !KubusGrid.of(context).isDesktop,
             photo: HomeIdentityPortrait.fromIdentity(identity),
             onPressed: () => UserProfileNavigation.open(context, userId: id),
           ));
@@ -969,9 +970,6 @@ class _HomeFeedPost extends StatelessWidget {
               CommunityPostMediaCarousel(
                 key: ValueKey<String>('home-media-${post.id}'),
                 mediaUrls: media,
-                videoAlignment: MediaQuery.sizeOf(context).width >= 1440
-                    ? AlignmentDirectional.centerStart
-                    : Alignment.center,
                 stageAspectRatio: 1,
                 squareCorners: true,
                 onOpenMedia: (selection) => CommunityPostNavigation.openPost(

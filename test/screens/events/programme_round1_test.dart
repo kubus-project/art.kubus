@@ -1039,7 +1039,8 @@ void main() {
             expect(
                 tester.getSize(control).shortestSide, greaterThanOrEqualTo(44));
           }
-          expect(tester.getTopLeft(back), const Offset(21, 21));
+          expect(tester.getTopLeft(back), const Offset(21, 34));
+          expect(tester.getTopLeft(more).dy, 34);
           // Painting variables are checked before tear-downs run.
           debugNetworkImageHttpClientProvider = previousImageClient;
         });

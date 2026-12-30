@@ -91,6 +91,9 @@ class ContextualAuthGate {
         ProtectedActionRequirements.accountOnly,
     VoidCallback? onAuthJourneyStarted,
     bool returnToOrigin = false,
+
+    /// What the account is for here, in place of the general reason.
+    String? body,
   }) async {
     if (!Web3EntryGate.canResumeAuth(
       returnRoute,
@@ -150,6 +153,7 @@ class ContextualAuthGate {
         requirements: requirements,
         onAuthJourneyStarted: onAuthJourneyStarted,
         endPresentation: endPresentation,
+        body: body,
       );
     } finally {
       endPresentation();
@@ -177,6 +181,7 @@ class ContextualAuthGate {
     required ProtectedActionRequirements requirements,
     required VoidCallback? onAuthJourneyStarted,
     required VoidCallback endPresentation,
+    required String? body,
   }) async {
     StartupTrace.publicEntry('auth_gate_triggered',
         route: returnRoute, caller: sourceScreen ?? 'ContextualAuthGate');
@@ -277,7 +282,7 @@ class ContextualAuthGate {
       body: actionType == PendingActionType.addMarker &&
               requirements.requiresWallet
           ? AppLocalizations.of(context)!.mapAddPlaceGateWalletNote
-          : null,
+          : body,
     );
     if (!context.mounted) return false;
 

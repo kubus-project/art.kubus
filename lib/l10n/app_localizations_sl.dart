@@ -127,10 +127,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get homeBoardNoEvents => 'Za ta izbor ni dogodkov.';
 
   @override
-  String get homeBoardLabs => 'Laboratorij na omrežju devnet';
+  String get homeBoardLabs => 'Testno omrežje';
 
   @override
-  String get homeBoardLabsShort => 'Laboratorij, devnet';
+  String get homeBoardLabsShort => 'Testno omrežje';
 
   @override
   String get homeBoardCollect => 'Arhiviraj in zbiraj';
@@ -1635,9 +1635,6 @@ class AppLocalizationsSl extends AppLocalizations {
       'Po ustvarjanju lahko povabiš sodelavce na zaslonu podrobnosti razstave.';
 
   @override
-  String get exhibitionDetailInvitesTooltip => 'Vabila';
-
-  @override
   String get exhibitionDetailRefreshTooltip => 'Osveži';
 
   @override
@@ -2528,11 +2525,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get onboardingFlowWalletBackupIntroPasskeyLabel =>
-      'Zaščita s passkeyem';
+      'Zaščita s ključem za dostop';
 
   @override
   String get onboardingFlowWalletBackupIntroPasskeyBody =>
-      'V podprtih brskalnikih po ustvarjeni šifrirani kopiji dodaj passkey za še močnejšo zaščito.';
+      'V podprtih brskalnikih po ustvarjeni šifrirani kopiji dodaj ključ za dostop za še močnejšo zaščito.';
 
   @override
   String get onboardingFlowWalletBackupNoWallet =>
@@ -2658,24 +2655,27 @@ class AppLocalizationsSl extends AppLocalizations {
       'Šifrirana strežniška varnostna kopija je shranjena.';
 
   @override
-  String get onboardingFlowWalletBackupPasskeyDialogTitle => 'Dodaj passkey';
+  String get onboardingFlowWalletBackupPasskeyDialogTitle =>
+      'Dodaj ključ za dostop';
 
   @override
-  String get onboardingFlowWalletBackupPasskeyDialogLabel => 'Ime passkeya';
+  String get onboardingFlowWalletBackupPasskeyDialogLabel =>
+      'Ime ključa za dostop';
 
   @override
   String get onboardingFlowWalletBackupPasskeyDialogDescription =>
-      'Dodaj passkey za zaščito šifrirane strežniške varnostne kopije v tem brskalniku ali napravi.';
+      'Dodaj ključ za dostop, ki v tem brskalniku ali napravi zaščiti šifrirano strežniško varnostno kopijo.';
 
   @override
   String get onboardingFlowWalletBackupPasskeyDialogDefaultName => 'Ta naprava';
 
   @override
-  String get onboardingFlowWalletBackupPasskeyDialogAction => 'Dodaj passkey';
+  String get onboardingFlowWalletBackupPasskeyDialogAction =>
+      'Dodaj ključ za dostop';
 
   @override
   String onboardingFlowWalletBackupPasskeyAdded(Object passkeyName) {
-    return 'Passkey \"$passkeyName\" je dodan.';
+    return 'Ključ za dostop \"$passkeyName\" je dodan.';
   }
 
   @override
@@ -3331,7 +3331,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsBackupStatusPasskeyProtection =>
-      'Šifrirana strežniška varnostna kopija je zaščitena s passkeyem';
+      'Šifrirana strežniška varnostna kopija je zaščitena s ključem za dostop';
 
   @override
   String get settingsBackupStatusReadOnly =>
@@ -3944,19 +3944,19 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsEmailPreferencesActivityArtistHubTitle =>
-      'Aktivnost Artist Huba';
+      'Dejavnost ateljeja';
 
   @override
   String get settingsEmailPreferencesActivityArtistHubSubtitle =>
-      'Posodobitve funkcij in delovnih tokov Artist Huba';
+      'Novosti o tvojem ateljeju in tvojih delih';
 
   @override
   String get settingsEmailPreferencesActivityInstitutionHubTitle =>
-      'Aktivnost Institution Huba';
+      'Dejavnost institucijskega središča';
 
   @override
   String get settingsEmailPreferencesActivityInstitutionHubSubtitle =>
-      'Posodobitve funkcij in sodelovanj Institution Huba';
+      'Novosti o tvojem prostoru, programu in ekipi';
 
   @override
   String get settingsEmailPreferencesActivityPromotionTitle =>
@@ -4047,16 +4047,15 @@ class AppLocalizationsSl extends AppLocalizations {
       'Obvestila v aplikaciji za pregled upravljanja in odločitve platforme.';
 
   @override
-  String get settingsInAppNotificationsArtistHubTitle =>
-      'Obvestila Artist Huba';
+  String get settingsInAppNotificationsArtistHubTitle => 'Obvestila ateljeja';
 
   @override
   String get settingsInAppNotificationsArtistHubSubtitle =>
-      'Obvestila v aplikaciji za delovne tokove umetnikov in posodobitve studia.';
+      'Obvestila v aplikaciji o delu umetnikov in novostih v ateljeju.';
 
   @override
   String get settingsInAppNotificationsInstitutionHubTitle =>
-      'Obvestila Institution Huba';
+      'Obvestila institucijskega središča';
 
   @override
   String get settingsInAppNotificationsInstitutionHubSubtitle =>
@@ -4130,10 +4129,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get web3FeatureMarketplaceTitle => 'Digitalne izdaje';
 
   @override
-  String get web3FeatureArtistStudioTitle => 'Umetniški studio';
+  String get web3FeatureArtistStudioTitle => 'Atelje';
 
   @override
-  String get web3FeatureInstitutionHubTitle => 'Središče za institucije';
+  String get web3FeatureInstitutionHubTitle => 'Institucijsko središče';
 
   @override
   String get web3FeatureGovernanceTitle => 'Skupnostno upravljanje';
@@ -4297,7 +4296,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get web3ArtistStudioP5Description =>
-      'Tvoj studio je pripravljen. Naloži prvo umetnino ali ustvari AR označevalec in deli s skupnostjo.';
+      'Tvoj atelje je pripravljen. Naloži prvo umetnino ali ustvari AR označevalec in deli s skupnostjo.';
 
   @override
   String get web3ArtistStudioP5Feature1 => 'Naloži prvo umetnino';
@@ -4313,7 +4312,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get web3InstitutionHubP1Title =>
-      'Pozdravljamo te v središču za institucije';
+      'Pozdravljamo te v institucijskem središču';
 
   @override
   String get web3InstitutionHubP1Description =>
@@ -4429,7 +4428,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get institutionHubApprovedToolsMessage =>
-      'Cestitke! Institucijska orodja so odobrena.';
+      'Čestitke! Institucijska orodja so odobrena.';
 
   @override
   String get institutionHubRejectedResubmitMessage =>
@@ -4556,7 +4555,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get web3FeaturesP2Feature5 => 'Shranjuj priljubljene za pozneje';
 
   @override
-  String get web3FeaturesP3Title => 'Umetniški studio';
+  String get web3FeaturesP3Title => 'Atelje';
 
   @override
   String get web3FeaturesP3Description =>
@@ -4600,7 +4599,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get web3FeaturesP4Feature5 => 'Sooblikuj smernice skupnosti';
 
   @override
-  String get web3FeaturesP5Title => 'Središče za institucije';
+  String get web3FeaturesP5Title => 'Institucijsko središče';
 
   @override
   String get web3FeaturesP5Description =>
@@ -7197,6 +7196,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get walletHomeSafetySignLabel => 'Ta naprava lahko podpisuje';
 
   @override
+  String get walletHomeSafetySignNotYet => 'Še ne';
+
+  @override
   String get walletHomeSafetyBackupLabel => 'Varnostna kopija';
 
   @override
@@ -9402,7 +9404,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Sledi 4-koraknemu postopku za ustvarjanje AR umetnine:\n\n1. Naloži: Izberi sliko umetnine\n2. Podrobnosti: Vnesi naslov, opis in ceno\n3. Nastavitve: Nastavi lokacijo in funkcije\n4. Pregled: Potrdi in objavi umetnino';
 
   @override
-  String get artistStudioPageTitle => 'Studio';
+  String get artistStudioPageTitle => 'Atelje';
 
   @override
   String get artistStudioArStatLabel => 'v AR';
@@ -9466,10 +9468,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artistStudioUnlocksAfterDaoApprovalToast =>
-      'Studio za umetnike se odklene, ko je tvoja prijava odobrena.';
+      'Atelje se odklene, ko je tvoja prijava odobrena.';
 
   @override
-  String get artistStudioLockedTitle => 'Umetniški studio je zaklenjen';
+  String get artistStudioLockedTitle => 'Atelje je zaklenjen';
 
   @override
   String get artistStudioLockedDescription =>
@@ -9477,7 +9479,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get institutionHubLockedTitle =>
-      'Središče za institucije je zaklenjeno';
+      'Institucijsko središče je zaklenjeno';
 
   @override
   String get institutionHubLockedDescription =>
@@ -9607,7 +9609,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get desktopArtistStudioVerificationApprovedDescription =>
-      'Tvoj studio je preverjen';
+      'Tvoj atelje je preverjen';
 
   @override
   String get desktopArtistStudioVerificationPendingTitle => 'Pregled v teku';
@@ -9982,7 +9984,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Poveži denarnico, da vidiš svoje izdaje.';
 
   @override
-  String get marketplaceTrendingTab => 'Zadnje';
+  String get marketplaceTrendingTab => 'Najnovejše';
 
   @override
   String get marketplaceListNftForSaleTitle => 'Ponudi naprodaj';
@@ -11729,7 +11731,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get homeWeb3DaoSubtitle => 'Upravljanje in glasovanje';
 
   @override
-  String get homeWeb3ArtistTitle => 'Umetniški studio';
+  String get homeWeb3ArtistTitle => 'Atelje';
 
   @override
   String get homeWeb3ArtistSubtitle => 'Ustvarjaj in upravljaj';
@@ -11934,11 +11936,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get walletBackupProtectionPasskeyHeadline =>
-      'Šifrirana strežniška kopija, zaščitena s passkeyem, je nastavljena.';
+      'Šifrirana strežniška kopija, zaščitena s ključem za dostop, je nastavljena.';
 
   @override
   String get walletBackupProtectionPasskeyBody =>
-      'Ta šifrirana strežniška kopija je na spletu zaščitena s passkeyem. Obnovitveno geslo še vedno shrani ločeno od obnovitvene fraze.';
+      'Ta šifrirana strežniška kopija je na spletu zaščitena s ključem za dostop. Obnovitveno geslo še vedno shrani ločeno od obnovitvene fraze.';
 
   @override
   String get walletBackupProtectionReadOnlyHeadline =>
@@ -11990,17 +11992,17 @@ class AppLocalizationsSl extends AppLocalizations {
   String get walletSecurityExternalWalletLabel => 'Zunanja denarnica';
 
   @override
-  String get walletSecurityEncryptedBackupLabel => 'Šifrirana kopija';
+  String get walletSecurityEncryptedBackupLabel => 'Varnostna kopija';
 
   @override
-  String get walletSecurityPasskeyLabel => 'Passkey';
+  String get walletSecurityPasskeyLabel => 'Ključ za dostop';
 
   @override
   String get walletSecurityRecoveryNeededLabel => 'Obnova';
 
   @override
   String get walletSecurityBackendBackupClarifier =>
-      'Prijava z e-pošto ali Googlom lahko obnovi samo dostop do računa. Prenosi še vedno zahtevajo dostop do denarnice na tej napravi ali povezano zunanjo denarnico. Šifrirana kopija na strežniku podpira obnovitev in strežniku nikoli ne omogoči upravljanja tvoje denarnice.';
+      'Prijava z e-pošto ali Googlom lahko obnovi samo dostop do računa. Prenosi še vedno zahtevajo dostop do denarnice na tej napravi ali povezano zunanjo denarnico. Šifrirana kopija na našem strežniku ti pomaga pri obnovi; z njo ne moremo uporabljati tvoje denarnice.';
 
   @override
   String get walletSecuritySignedOutMethod => 'Brez prijave';
@@ -12040,16 +12042,16 @@ class AppLocalizationsSl extends AppLocalizations {
   String get walletSecurityUnknown => 'Neznano';
 
   @override
-  String get walletSecurityConnected => 'Povezano';
+  String get walletSecurityConnected => 'Povezana';
 
   @override
-  String get walletSecurityDisconnected => 'Ni povezano';
+  String get walletSecurityDisconnected => 'Ni povezana';
 
   @override
-  String get walletSecurityConfigured => 'Nastavljeno';
+  String get walletSecurityConfigured => 'Nastavljen';
 
   @override
-  String get walletSecurityNotConfigured => 'Ni nastavljeno';
+  String get walletSecurityNotConfigured => 'Ni nastavljen';
 
   @override
   String get walletSecurityLocalSignerReadyValue => 'Prisoten in pripravljen';
@@ -12184,7 +12186,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get walletBackupProtectionRestoreSignerDescription =>
-      'Obnovi možnost podpisovanja na tej napravi. Če je na voljo passkey, ga poskusimo najprej; obnovitveno geslo je nadomestna možnost.';
+      'Obnovi možnost podpisovanja na tej napravi. Če je na voljo ključ za dostop, ga poskusimo najprej; obnovitveno geslo je nadomestna možnost.';
 
   @override
   String get walletBackupProtectionRestoreSignerAction =>
@@ -12196,7 +12198,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get walletBackupProtectionSignerRestoredWithPasskeyToast =>
-      'Dostop do denarnice je obnovljen s passkeyjem.';
+      'Dostop do denarnice je obnovljen s ključem za dostop.';
 
   @override
   String get walletBackupProtectionSignerRestoredWithPasswordToast =>
@@ -12227,11 +12229,11 @@ class AppLocalizationsSl extends AppLocalizations {
       'Prikaži in kopiraj obnovitveno frazo';
 
   @override
-  String get walletBackupProtectionPasskeysTitle => 'Passkeyji';
+  String get walletBackupProtectionPasskeysTitle => 'Ključi za dostop';
 
   @override
   String get walletBackupProtectionPasskeysBody =>
-      'Na spletu passkey najprej poskusimo uporabiti za obnovo denarnice. Obnovitveno geslo ostane na voljo kot nadomestna možnost.';
+      'Na spletu denarnico najprej poskusimo obnoviti s ključem za dostop. Obnovitveno geslo ostane na voljo kot nadomestna možnost.';
 
   @override
   String get securityHubAccountSecurity => 'Varnost računa';
@@ -12444,8 +12446,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Ključ za dostop za prijavo v račun';
 
   @override
-  String get securityHubWalletRecoveryPasskey =>
-      'Passkey za obnovitev denarnice';
+  String get securityHubWalletRecoveryPasskey => 'Ključ za obnovo denarnice';
 
   @override
   String get securityHubEncryptedServerBackup => 'Šifrirana varnostna kopija';
@@ -12455,23 +12456,23 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get securityHubAddWalletRecoveryPasskey =>
-      'Dodaj passkey za obnovitev denarnice';
+      'Dodaj ključ za obnovo denarnice';
 
   @override
   String get securityHubManageWalletRecoveryPasskeys =>
-      'Upravljaj passkeyje za obnovitev denarnice';
+      'Upravljaj ključe za obnovo denarnice';
 
   @override
   String get securityHubRemoveWalletRecoveryPasskeyTitle =>
-      'Odstrani passkey za obnovitev denarnice?';
+      'Odstraniti ključ za obnovo denarnice?';
 
   @override
   String get securityHubWalletRecoveryPasskeyRemovedToast =>
-      'Passkey za obnovitev denarnice je odstranjen.';
+      'Ključ za obnovo denarnice je odstranjen.';
 
   @override
   String get securityHubWalletRecoveryPasskeyRemoveFailedToast =>
-      'Passkeyja za obnovitev denarnice ni bilo mogoče odstraniti. Poskusi znova.';
+      'Ključa za obnovo denarnice ni bilo mogoče odstraniti. Poskusi znova.';
 
   @override
   String get securityHubPasskeyAlreadyRegistered =>
@@ -12662,7 +12663,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get securityHubWalletRecoveryPasskeyDefaultName =>
-      'Passkey za obnovo denarnice';
+      'Ključ za obnovo denarnice';
 
   @override
   String get securityHubWalletRecoveryPasskeyDescription =>
@@ -12714,11 +12715,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get securityHubRemoveWalletRecoveryPasskeyBody =>
-      'Ta passkey za napravo ne bo več odklepal šifrirane kopije denarnice.';
+      'Ta ključ ne bo več odklepal šifrirane kopije denarnice.';
 
   @override
   String get securityHubRemoveRecoveryPasskeyAction =>
-      'Odstrani passkey za obnovo';
+      'Odstrani ključ za obnovo';
 
   @override
   String get securityHubRemoveAccountPasskeyBody =>
@@ -12746,7 +12747,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get securityHubSetUpLocalUnlockStepsDescription =>
-      'Pred nadaljevanjem nastavi lokalno odklepanje, passkeye in obnovo denarnice.';
+      'Pred nadaljevanjem nastavi lokalno odklepanje, ključe za dostop in obnovo denarnice.';
 
   @override
   String get securityHubSummaryDescription =>
@@ -12778,7 +12779,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get securityHubNoWalletRecoveryPasskeys =>
-      'Ni registriranih passkeyjev za obnovo denarnice.';
+      'Ni registriranih ključev za obnovo denarnice.';
 
   @override
   String get securityHubPinStaysOnDevice =>
@@ -12820,7 +12821,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String securityHubWalletRecoveryPasskeyAdded(Object passkeyName) {
-    return 'Passkey za obnovo denarnice \"$passkeyName\" je dodan.';
+    return 'Ključ za obnovo denarnice \"$passkeyName\" je dodan.';
   }
 
   @override
@@ -12895,11 +12896,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get walletRecoveryPasskeyFailedTitle =>
-      'Obnova s passkeyjem ni uspela';
+      'Obnova s ključem za dostop ni uspela';
 
   @override
   String get walletRecoveryPasskeyUnavailableTitle =>
-      'Obnova s passkeyjem ni na voljo';
+      'Obnova s ključem za dostop ni na voljo';
 
   @override
   String get walletRecoveryPasswordFailedTitle => 'Obnovitveno geslo ni uspelo';
@@ -12917,10 +12918,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get walletRecoveryPasskeyUnavailableDeviceDescription =>
-      'Passkey ni na voljo na tej napravi. Poskusi obnoviti dostop do denarnice z obnovitvenim geslom ali obnovitveno frazo.';
+      'Ključ za dostop na tej napravi ni na voljo. Poskusi obnoviti dostop do denarnice z obnovitvenim geslom ali obnovitveno frazo.';
 
   @override
-  String get walletRecoveryUsePasskeyAction => 'Uporabi passkey';
+  String get walletRecoveryUsePasskeyAction => 'Uporabi ključ za dostop';
 
   @override
   String get walletRecoveryUsePasswordAction => 'Uporabi obnovitveno geslo';
@@ -13009,28 +13010,29 @@ class AppLocalizationsSl extends AppLocalizations {
   String get walletRecoveryPhraseLabel => 'Obnovitvena fraza';
 
   @override
-  String get walletBackupProtectionAddPasskeyTitle => 'Dodaj passkey';
+  String get walletBackupProtectionAddPasskeyTitle => 'Dodaj ključ za dostop';
 
   @override
-  String get walletBackupProtectionPasskeyNameLabel => 'Ime passkeyja';
+  String get walletBackupProtectionPasskeyNameLabel => 'Ime ključa za dostop';
 
   @override
   String get walletBackupProtectionAddPasskeyDescription =>
-      'Passkeyju dodaj oznako za poznejše prepoznavanje naprave ali brskalnika.';
+      'Ključ poimenuj, da ga pozneje prepoznaš po napravi ali brskalniku.';
 
   @override
   String get walletBackupProtectionDefaultPasskeyName => 'Ta naprava';
 
   @override
-  String get walletBackupProtectionAddPasskeyAction => 'Dodaj passkey';
+  String get walletBackupProtectionAddPasskeyAction => 'Dodaj ključ za dostop';
 
   @override
   String walletBackupProtectionPasskeyAddedToast(Object passkey) {
-    return 'Passkey \"$passkey\" je dodan.';
+    return 'Ključ za dostop \"$passkey\" je dodan.';
   }
 
   @override
-  String get walletBackupProtectionStoredPasskeyLabel => 'Shranjeni passkey';
+  String get walletBackupProtectionStoredPasskeyLabel =>
+      'Shranjen ključ za dostop';
 
   @override
   String walletBackupProtectionPasskeyTransports(Object transports) {
@@ -13686,7 +13688,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get navigationScreenDaoHub => 'Skupnostno upravljanje';
 
   @override
-  String get navigationScreenArtistStudio => 'Umetniški studio';
+  String get navigationScreenArtistStudio => 'Atelje';
 
   @override
   String get navigationScreenInstitutionHub => 'Institucijsko središče';
@@ -15555,9 +15557,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get eventDetailInvitesLabel => 'Povabila';
 
   @override
-  String get eventDetailInvitesTooltip => 'Deli možnosti povabila';
-
-  @override
   String get eventDetailLinkedExhibitionsLabel => 'Povezane razstave';
 
   @override
@@ -15659,6 +15658,17 @@ class AppLocalizationsSl extends AppLocalizations {
   String exhibitionDetailHostedBy(Object name) {
     return 'Gostitelj: $name';
   }
+
+  @override
+  String recordOpensAt(String time) {
+    return 'Odprtje ob $time';
+  }
+
+  @override
+  String get recordOnView => 'Na ogled';
+
+  @override
+  String get institutionFollowDidNotLoad => 'Sledenja ni bilo mogoče naložiti.';
 
   @override
   String get recordFactStarts => 'Začetek';
@@ -16512,13 +16522,13 @@ class AppLocalizationsSl extends AppLocalizations {
   String get analyticsPresetArtistTitle => 'Analitika umetnika';
 
   @override
-  String get analyticsPresetArtistScopeLabel => 'Umetniški studio';
+  String get analyticsPresetArtistScopeLabel => 'Atelje';
 
   @override
   String get analyticsPresetInstitutionTitle => 'Analitika institucije';
 
   @override
-  String get analyticsPresetInstitutionScopeLabel => 'Središče institucije';
+  String get analyticsPresetInstitutionScopeLabel => 'Institucijsko središče';
 
   @override
   String get analyticsPresetPlatformTitle => 'Analitika platforme';
@@ -18967,7 +18977,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Odkrij lokalno umetnost, dokumentiraj, kar najdeš, in spoznaj ljudi, ki jo ustvarjajo.';
 
   @override
-  String get contributionJoin => 'Pridruži se art.kubus';
+  String get contributionJoin => 'Pridruži se platformi art.kubus';
 
   @override
   String get contributionDocument => 'Dokumentiraj umetnost v javnem prostoru';
@@ -19670,7 +19680,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get verificationArtistDetailApproved =>
-      'Si preverjen umetnik. Studio je pripravljen.';
+      'Si preverjen umetnik. Atelje je pripravljen.';
 
   @override
   String get verificationArtistDetailRejected =>
@@ -20676,10 +20686,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get islandGroupYours => 'Tvoje';
 
   @override
-  String get islandGroupLabs => 'Labs, devnet';
+  String get islandGroupLabs => 'Testno omrežje';
 
   @override
-  String get islandStudio => 'Umetniški studio';
+  String get islandStudio => 'Atelje';
 
   @override
   String get islandInstitution => 'Institucijsko središče';

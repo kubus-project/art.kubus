@@ -51,36 +51,6 @@ class PublicEntityNotFoundBody extends StatelessWidget {
   /// Off when a real enclosing scroll view owns vertical movement.
   final bool scrolls;
 
-  static final RegExp _brandWord = RegExp(
-    r'\bkubus(?:u)?\b',
-    caseSensitive: false,
-  );
-
-  /// The message as spans: the brand word in bold italic, the rest plain.
-  static TextSpan messageSpan(String text, TextStyle style) {
-    final spans = <InlineSpan>[];
-    var cursor = 0;
-    for (final match in _brandWord.allMatches(text)) {
-      if (match.start > cursor) {
-        spans.add(TextSpan(text: text.substring(cursor, match.start)));
-      }
-      spans.add(
-        TextSpan(
-          text: match.group(0),
-          style: const TextStyle(
-            fontWeight: FontWeight.w700,
-            fontStyle: FontStyle.italic,
-          ),
-        ),
-      );
-      cursor = match.end;
-    }
-    if (cursor < text.length) {
-      spans.add(TextSpan(text: text.substring(cursor)));
-    }
-    return TextSpan(style: style, children: spans);
-  }
-
   /// Inside the desktop shell there are no tabs to go back to: the shell
   /// opens the map itself.
   static void openMap(BuildContext context) {
@@ -95,49 +65,16 @@ class PublicEntityNotFoundBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final type = KubusFamilyType.of(context);
-    // The approved message is a heading and the sentence after it.
-    final message = l10n.publicEntityNotFoundMessage;
-    final cut = message.indexOf('. ') + 1;
-    // The rail's Back already leaves the page (R65).
-    final canGoBack = showBack &&
-        !KubusIslandScope.railHasBackOf(context) &&
-        DesktopShellScope.of(context) == null &&
-        (Navigator.maybeOf(context)?.canPop() ?? false);
-
-    final words = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          header: true,
-          headingLevel: 2,
-          child: Text.rich(
-            messageSpan(message.substring(0, cut), type.heading),
-          ),
-        ),
-        const SizedBox(height: KubusSpace.s8),
-        Text.rich(
-          messageSpan(sentence ?? message.substring(cut + 1), type.lede),
-        ),
-        const SizedBox(height: KubusSpace.s34),
-        Wrap(
-          spacing: KubusSpace.s13,
-          runSpacing: KubusSpace.s8,
-          children: [
-            KubusStateAction(
-              label: l10n.commonOpenMap,
-              onPressed: onOpenMap ?? () => openMap(context),
-            ),
-            if (canGoBack)
-              KubusStateAction(
-                label: l10n.commonBack,
-                primary: false,
-                onPressed: () => unawaited(Navigator.of(context).maybePop()),
-              ),
-          ],
-        ),
-      ],
+    final words = PublicEntityNotFoundWords(
+      sentence: sentence,
+      onOpenMap: onOpenMap,
+      // The rail's Back already leaves the page (R65).
+      onBack: showBack &&
+              !KubusIslandScope.railHasBackOf(context) &&
+              DesktopShellScope.of(context) == null &&
+              (Navigator.maybeOf(context)?.canPop() ?? false)
+          ? () => unawaited(Navigator.of(context).maybePop())
+          : null,
     );
 
     final page = Semantics(
@@ -253,6 +190,96 @@ class PublicEntityNotFoundBody extends StatelessWidget {
     return KubusAccountWatch(
       onChanged: reread == null ? null : (_, __) => reread(),
       child: page,
+    );
+  }
+}
+
+/// The heading, the sentence and the way on of a record that is gone.
+class PublicEntityNotFoundWords extends StatelessWidget {
+  const PublicEntityNotFoundWords({
+    super.key,
+    this.sentence,
+    this.onOpenMap,
+    this.onBack,
+  });
+
+  final String? sentence;
+  final VoidCallback? onOpenMap;
+
+  /// Offered beside the map where nothing else on the page leads back.
+  final VoidCallback? onBack;
+
+  static final RegExp _brandWord = RegExp(
+    r'\bkubus(?:u)?\b',
+    caseSensitive: false,
+  );
+
+  /// The message as spans: the brand word in bold italic, the rest plain.
+  static TextSpan messageSpan(String text, TextStyle style) {
+    final spans = <InlineSpan>[];
+    var cursor = 0;
+    for (final match in _brandWord.allMatches(text)) {
+      if (match.start > cursor) {
+        spans.add(TextSpan(text: text.substring(cursor, match.start)));
+      }
+      spans.add(
+        TextSpan(
+          text: match.group(0),
+          style: const TextStyle(
+            fontWeight: FontWeight.w800,
+            fontStyle: FontStyle.italic,
+          ),
+        ),
+      );
+      cursor = match.end;
+    }
+    if (cursor < text.length) {
+      spans.add(TextSpan(text: text.substring(cursor)));
+    }
+    return TextSpan(style: style, children: spans);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
+    // The approved message is a heading and the sentence after it.
+    final message = l10n.publicEntityNotFoundMessage;
+    final cut = message.indexOf('. ') + 1;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          headingLevel: 2,
+          child: Text.rich(
+            messageSpan(message.substring(0, cut), type.heading),
+          ),
+        ),
+        const SizedBox(height: KubusSpace.s8),
+        Text.rich(
+          messageSpan(sentence ?? message.substring(cut + 1), type.lede),
+        ),
+        const SizedBox(height: KubusSpace.s34),
+        Wrap(
+          spacing: KubusSpace.s13,
+          runSpacing: KubusSpace.s8,
+          children: [
+            KubusStateAction(
+              label: l10n.commonOpenMap,
+              onPressed:
+                  onOpenMap ?? () => PublicEntityNotFoundBody.openMap(context),
+            ),
+            if (onBack case final back?)
+              KubusStateAction(
+                label: l10n.commonBack,
+                primary: false,
+                onPressed: back,
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

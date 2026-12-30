@@ -135,15 +135,13 @@ class KubusMapFilterContent extends StatelessWidget {
                         if (!closing && countText != null) countText,
                         title,
                       ])
-                : SizedBox(
-                    height: 217,
-                    child: Stack(children: [
-                      title,
-                      if (!closing && countText != null)
-                        Positioned(top: 10, child: countText),
-                      if (shown != null)
-                        Positioned(top: 92, right: 0, child: shown)
-                    ]));
+                : Stack(clipBehavior: Clip.none, children: [
+                    title,
+                    if (!closing && countText != null)
+                      Positioned(top: 10, child: countText),
+                    if (shown != null)
+                      Positioned(top: 92, right: 0, child: shown)
+                  ]);
           }),
           if (onRetry != null)
             MapRequestFailure(retry: onRetry!, filters: true),

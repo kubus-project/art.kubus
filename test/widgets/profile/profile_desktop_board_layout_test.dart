@@ -218,4 +218,32 @@ void main() {
       },
     );
   }
+
+  testWidgets('the two headings of the last row stand on one line',
+      (tester) async {
+    await _pumpBoard(
+      tester,
+      width: 1440,
+      hasWorks: true,
+      works: _probe(_worksProbe),
+      posts: _probe(_postsProbe),
+      lists: _probe(_listsProbe),
+      // "View all" makes this heading's line as tall as a button.
+      badges: const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [Text('Badges'), SizedBox(height: 48)]),
+          SizedBox(height: 120),
+        ],
+      ),
+      account: const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [Text('Account'), SizedBox(height: 40)],
+      ),
+    );
+    expect(tester.getTopLeft(find.text('Account')).dy,
+        closeTo(tester.getTopLeft(find.text('Badges')).dy, .1));
+    expect(tester.getTopLeft(find.text('Account')).dx,
+        greaterThan(tester.getTopRight(find.text('Badges')).dx));
+  });
 }

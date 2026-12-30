@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:art_kubus/models/gallery_presentation.dart';
 import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
 import 'package:flutter/material.dart';
+import '../../../widgets/common/kubus_family_brand.dart';
 import '../../../widgets/profile/profile_cover_field.dart';
 import '../../../widgets/profile/profile_owner_roles.dart';
 import '../../../widgets/profile/profile_owner_identity.dart';
@@ -1225,7 +1226,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             DesktopSectionHeader(title: l10n.profilePerformanceSectionTitle),
             const SizedBox(height: KubusSpace.s13),
             if (items.isEmpty)
-              Text(
+              KubusFamilyBrandText(
                 l10n.homeNoStatsAvailableDescription,
                 style: KubusFamilyType.of(context).small,
               )

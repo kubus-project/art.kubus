@@ -160,7 +160,7 @@ class _TwoStepEntryPageState extends State<TwoStepEntryPage> {
                     ),
                   ),
                   PositionedDirectional(
-                    start: outside + grid.gutter - KubusSpace.s13,
+                    start: outside + grid.gutter - 12,
                     top: KubusSpace.s21,
                     child: IconButton(
                       key: const Key('page_back'),

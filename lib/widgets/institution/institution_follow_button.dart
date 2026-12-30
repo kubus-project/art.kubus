@@ -59,7 +59,7 @@ class InstitutionFollowButton extends StatelessWidget {
     }
     if (state == VenueFollowState.failed) {
       return ProgrammeLoadFailure(
-          message: l10n.stateReadFailedTitle,
+          message: l10n.institutionFollowDidNotLoad,
           onRetry: () => provider.refreshVenueFollow(account, institutionId));
     }
     final following = state == VenueFollowState.followed;

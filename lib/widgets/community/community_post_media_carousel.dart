@@ -134,7 +134,6 @@ class CommunityPostMediaCarousel extends StatefulWidget {
     this.indicatorsOverStage = false,
     this.failedPictureFallback,
     this.pictureAlignment = AlignmentDirectional.centerStart,
-    this.videoAlignment = Alignment.center,
   });
 
   final List<String> mediaUrls;
@@ -158,10 +157,9 @@ class CommunityPostMediaCarousel extends StatefulWidget {
   final bool indicatorsOverStage;
   final Widget? failedPictureFallback;
 
-  /// Where a picture stands that is shown whole and leaves part of its stage
-  /// empty: beside the words it belongs to.
+  /// Where a picture or a film stands that is shown whole and leaves part of
+  /// its stage empty: on the edge of the words it belongs to.
   final AlignmentGeometry pictureAlignment;
-  final AlignmentGeometry videoAlignment;
 
   /// Poster probes started since the last reset. Tests read it to prove that a
   /// layout which cannot show a poster never downloads one.
@@ -733,7 +731,7 @@ class _CommunityPostMediaCarouselState
         url: url,
         isActive: isActive,
         autoplay: autoplay,
-        videoAlignment: widget.videoAlignment,
+        videoAlignment: widget.pictureAlignment,
         onAspect: (aspect) =>
             _learnVideoAspect(url, aspect, _VideoAspectSource.player),
       );

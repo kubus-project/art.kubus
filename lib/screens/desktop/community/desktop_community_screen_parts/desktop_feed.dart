@@ -449,8 +449,29 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
       {bool refresh = false, bool gapAbove = false}) {
     final type = KubusFamilyType.of(context);
     return LayoutBuilder(builder: (context, box) {
+      // R75.2: the action stands at the end of the heading's own line, and
+      // goes under the words only when both do not fit.
+      double widthOf(String words, TextStyle style) {
+        final painter = TextPainter(
+          text: TextSpan(
+              text: words,
+              style: DefaultTextStyle.of(context).style.merge(style)),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        )..layout();
+        final width = painter.width;
+        painter.dispose();
+        return width;
+      }
+
+      final actionWidth = refresh
+          ? kMinInteractiveDimension
+          : math.max(kMinInteractiveDimension,
+              widthOf(label, KubusFamilyType.of(context).link));
       final stacked =
-          box.maxWidth < MediaQuery.textScalerOf(context).scale(260);
+          widthOf(text, type.subheading) + KubusSpace.s8 + actionWidth >
+              box.maxWidth;
       // A wide link uses 4 px of the existing gap on its free side. Keep
       // both labels centred on the original 44 px line and the rows in place.
       final reach = refresh || stacked ? 0.0 : kMinInteractiveDimension - 44;
@@ -475,10 +496,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
               : Row(children: [
                   Expanded(child: heading),
                   const SizedBox(width: KubusSpace.s8),
-                  ConstrainedBox(
-                      constraints:
-                          BoxConstraints(maxWidth: box.maxWidth * 0.42),
-                      child: action)
+                  action
                 ]));
     });
   }

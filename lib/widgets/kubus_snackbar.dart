@@ -6,6 +6,7 @@ import '../l10n/app_localizations.dart';
 import '../screens/desktop/desktop_shell_scope.dart';
 import '../utils/kubus_color_roles.dart';
 import '../utils/kubus_family_tokens.dart';
+import 'common/kubus_family_brand.dart';
 import 'common/kubus_offset_block.dart';
 import 'map_overlay_blocker.dart';
 import 'navigation/kubus_island.dart';
@@ -96,6 +97,17 @@ class KubusSnackBars {
     };
   }
 
+  /// A notice says the family name as every page does.
+  static Widget _worded(Widget content) => content is Text &&
+          KubusFamilyBrandText.containsBrandToken(content.data ?? '')
+      ? KubusFamilyBrandText(content.data!,
+          key: content.key,
+          style: content.style,
+          textAlign: content.textAlign,
+          maxLines: content.maxLines,
+          overflow: content.overflow)
+      : content;
+
   /// [persist] keeps the notice until it is swiped away or replaced. A notice
   /// with an action stays eight seconds, any other three to four.
   static SnackBar wrap(
@@ -118,7 +130,7 @@ class KubusSnackBars {
       tone: resolvedTone,
       action: snackBar.action,
       place: place,
-      child: snackBar.content,
+      child: _worded(snackBar.content),
     );
     if (standing != null) {
       content = _WhileTrue(condition: standing, child: content);

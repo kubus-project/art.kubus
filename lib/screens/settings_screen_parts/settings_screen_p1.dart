@@ -115,7 +115,7 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
                       child: const ExcludeSemantics(
                         child: InlineLoading(
                           height: 2,
-                          borderRadius: BorderRadius.all(Radius.circular(2)),
+                          borderRadius: BorderRadius.all(Radius.zero),
                         ),
                       ),
                     ),

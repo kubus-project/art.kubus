@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import '../../../widgets/common/kubus_copy.dart';
+import '../../../widgets/common/kubus_family_brand.dart';
 import '../../../widgets/inline_loading.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
@@ -344,7 +345,7 @@ class _WalletHomeState extends State<WalletHome>
         MenuItemButton(
           onPressed: () =>
               Navigator.of(context).pushNamed('/wallet/availability-node'),
-          child: Text(l10n.availabilityNodeNavTitle),
+          child: KubusFamilyBrandText(l10n.availabilityNodeNavTitle),
         ),
         MenuItemButton(
           onPressed: walletProvider.toggleBalanceVisibility,
@@ -390,6 +391,11 @@ class _WalletHomeState extends State<WalletHome>
     );
   }
 
+  bool _isTestNetwork(String network) {
+    final name = network.toLowerCase();
+    return name.contains('devnet') || name.contains('testnet');
+  }
+
   Widget _buildPhoneWalletContent({
     required String? walletAddress,
     required WalletProvider walletProvider,
@@ -403,8 +409,7 @@ class _WalletHomeState extends State<WalletHome>
     final l10n = AppLocalizations.of(context)!;
     final address = walletAddress?.trim() ?? '';
     final network = walletProvider.currentSolanaNetwork.trim();
-    final isTestNetwork = network.toLowerCase().contains('devnet') ||
-        network.toLowerCase().contains('testnet');
+    final isTestNetwork = _isTestNetwork(network);
     final items = _walletActionItems(
       l10n,
       walletProvider,
@@ -441,6 +446,8 @@ class _WalletHomeState extends State<WalletHome>
                     _buildWalletRecoveryNotice(roles),
                     const SizedBox(height: KubusSpace.s34),
                   ],
+                  // Send, Receive and Editions are on the first screen, above
+                  // the island; the other holdings follow them.
                   _buildWalletBalanceSummary(
                     kub8Balance: kub8Balance,
                     solBalance: solBalance,
@@ -449,11 +456,10 @@ class _WalletHomeState extends State<WalletHome>
                     scale: 1,
                     roles: roles,
                     numeralSizes: const <double>[89, 72, 55, 44, 34],
-                    amountStartGap: KubusSpace.s34,
+                    amountStartGap: KubusSpace.s21,
                     ruleHeight: 1,
+                    between: _buildPhoneActionStair(items),
                   ),
-                  const SizedBox(height: KubusSpace.s55),
-                  _buildPhoneActionStair(items),
                   const SizedBox(height: KubusSpace.s55),
                   _buildSafetyColumn(
                     authority: authority,
@@ -627,19 +633,28 @@ class _WalletHomeState extends State<WalletHome>
   Widget _buildWalletRecoveryNotice(KubusColorRoles roles) {
     final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
-    return Row(
+    // On one line while both fit; else the action starts its own.
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: KubusSpace.s13,
       children: <Widget>[
-        KubusIcon(
-          KubusGlyph.warning,
-          key: const Key('wallet_home_recovery_warning'),
-          color: roles.warningAction,
-        ),
-        const SizedBox(width: KubusSpace.s13),
-        Expanded(
-          child: Text(
-            l10n.walletSessionStateRecoveryNeeded,
-            style: type.body.copyWith(color: roles.foreground),
-          ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            KubusIcon(
+              KubusGlyph.warning,
+              key: const Key('wallet_home_recovery_warning'),
+              color: roles.warningAction,
+            ),
+            const SizedBox(width: KubusSpace.s13),
+            Flexible(
+              child: Text(
+                l10n.walletSessionStateRecoveryNeeded,
+                style: type.body.copyWith(color: roles.foreground),
+              ),
+            ),
+          ],
         ),
         HomeLink(
           l10n.walletHomeSecureWalletAction,
@@ -689,7 +704,10 @@ class _WalletHomeState extends State<WalletHome>
       if (network.isNotEmpty)
         WalletStatusRow(
           label: l10n.walletNetworkLabel,
-          value: network,
+          // The same words the head of the page says.
+          value: _isTestNetwork(network)
+              ? l10n.walletHomeTestNetworkLabel
+              : network,
           ruled: true,
         ),
       WalletCustodyStatusPanel(
@@ -852,8 +870,7 @@ class _WalletHomeState extends State<WalletHome>
     final l10n = AppLocalizations.of(context)!;
     final address = walletAddress?.trim() ?? '';
     final network = walletProvider.currentSolanaNetwork.trim();
-    final isTestNetwork = network.toLowerCase().contains('devnet') ||
-        network.toLowerCase().contains('testnet');
+    final isTestNetwork = _isTestNetwork(network);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -899,6 +916,77 @@ class _WalletHomeState extends State<WalletHome>
               KubusSpace.s21 -
               geometry.contentLeft,
         );
+        // Two rows of the same two columns, at the drawing's heights; with
+        // large text a row grows and the next one follows it.
+        Widget row(double top, Widget main, Widget side, {double? sideTop}) =>
+            Padding(
+              padding: EdgeInsets.only(
+                left: offset + geometry.contentLeft,
+                bottom: KubusSpace.s21 * scale,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Padding(
+                    padding: EdgeInsets.only(top: top),
+                    child: SizedBox(width: mainWidth, child: main),
+                  ),
+                  SizedBox(
+                    width:
+                        geometry.personLeft - geometry.contentLeft - mainWidth,
+                  ),
+                  Padding(
+                    padding: EdgeInsets.only(top: sideTop ?? top),
+                    child: SizedBox(width: sideWidth, child: side),
+                  ),
+                ],
+              ),
+            );
+        final columns = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            ConstrainedBox(
+              constraints: BoxConstraints(minHeight: 430 * scale),
+              child: row(
+                72 * scale,
+                _buildWalletBalanceSummary(
+                  kub8Balance: kub8Balance,
+                  solBalance: solBalance,
+                  editionAmount: editionAmount,
+                  mainWidth: mainWidth,
+                  scale: scale,
+                  roles: roles,
+                  headInset: headInset,
+                ),
+                _buildSafetyColumn(
+                  authority: authority,
+                  walletProvider: walletProvider,
+                  roles: roles,
+                  scale: scale,
+                ),
+                sideTop: 82 * scale,
+              ),
+            ),
+            row(
+              0,
+              SizedBox(
+                key: const Key('wallet_home_action_stair'),
+                child: KubusCubeStair(
+                  items: items,
+                  slant: KubusSlant.falling,
+                  columnWidth: 114 * scale,
+                  step: 122 * scale,
+                ),
+              ),
+              _buildLatelyColumn(
+                walletProvider: walletProvider,
+                transactions: transactions,
+                roles: roles,
+                scale: scale,
+              ),
+            ),
+          ],
+        );
         final belowDrawing = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
@@ -920,11 +1008,12 @@ class _WalletHomeState extends State<WalletHome>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  SizedBox(
-                    height: 835 * scale,
+                  ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: 835 * scale),
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: <Widget>[
+                        columns,
                         Positioned(
                           left: offset + geometry.plateLeft,
                           top: 34 * scale,
@@ -954,56 +1043,6 @@ class _WalletHomeState extends State<WalletHome>
                               style: KubusFamilyType.of(context).small,
                             ),
                           ),
-                        Positioned(
-                          left: offset + geometry.contentLeft,
-                          top: 72 * scale,
-                          width: mainWidth,
-                          child: _buildWalletBalanceSummary(
-                            kub8Balance: kub8Balance,
-                            solBalance: solBalance,
-                            editionAmount: editionAmount,
-                            mainWidth: mainWidth,
-                            scale: scale,
-                            roles: roles,
-                            headInset: headInset,
-                          ),
-                        ),
-                        Positioned(
-                          left: offset + geometry.contentLeft,
-                          top: 430 * scale,
-                          width: mainWidth,
-                          child: SizedBox(
-                            key: const Key('wallet_home_action_stair'),
-                            child: KubusCubeStair(
-                              items: items,
-                              slant: KubusSlant.falling,
-                              columnWidth: 114 * scale,
-                              step: 122 * scale,
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          left: offset + geometry.personLeft,
-                          top: 82 * scale,
-                          width: sideWidth,
-                          child: _buildSafetyColumn(
-                            authority: authority,
-                            walletProvider: walletProvider,
-                            roles: roles,
-                            scale: scale,
-                          ),
-                        ),
-                        Positioned(
-                          left: offset + geometry.personLeft,
-                          top: 430 * scale,
-                          width: sideWidth,
-                          child: _buildLatelyColumn(
-                            walletProvider: walletProvider,
-                            transactions: transactions,
-                            roles: roles,
-                            scale: scale,
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -1040,6 +1079,7 @@ class _WalletHomeState extends State<WalletHome>
     double? amountStartGap,
     double ruleHeight = 2,
     double headInset = 0,
+    Widget? between,
   }) {
     final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
@@ -1073,6 +1113,10 @@ class _WalletHomeState extends State<WalletHome>
           ),
         ),
         SizedBox(height: amountStartGap ?? 21 * scale),
+        if (between != null) ...<Widget>[
+          between,
+          const SizedBox(height: KubusSpace.s34),
+        ],
         _buildRule(roles, height: ruleHeight),
         _buildDesktopAmountRow(
           title: 'SOL',
@@ -1198,8 +1242,9 @@ class _WalletHomeState extends State<WalletHome>
             : l10n.walletSecuritySignerLocalReadyValue
         : authority.canRestoreFromEncryptedBackup
             ? l10n.walletSecuritySignerRestoreAvailableValue
+            // The warning above already says what is needed.
             : authority.recoveryNeeded
-                ? l10n.walletSessionStateRecoveryNeeded
+                ? l10n.walletHomeSafetySignNotYet
                 : authority.hasWalletIdentity
                     ? l10n.walletSessionSignerMissing
                     : l10n.walletSecurityUnknown;

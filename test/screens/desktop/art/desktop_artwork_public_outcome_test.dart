@@ -42,7 +42,7 @@ void main() {
 
     expect(takeover.isResolvedNotFound, isTrue);
     expect(takeover.isFailed, isFalse);
-    expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
+    expect(find.byType(PublicEntityNotFoundWords), findsOneWidget);
     expect(find.text(l10n.stateReadFailedTitle), findsNothing);
   });
 
@@ -83,7 +83,7 @@ void main() {
     expect(takeover.isResolvedNotFound, isFalse);
     expect(find.text(l10n.stateReadFailedTitle), findsOneWidget);
     expect(find.text(l10n.commonRetry), findsOneWidget);
-    expect(find.byType(PublicEntityNotFoundBody), findsNothing);
+    expect(find.byType(PublicEntityNotFoundWords), findsNothing);
   });
 
   testWidgets('a 404 when refreshing a cached artwork is a not-found takeover',

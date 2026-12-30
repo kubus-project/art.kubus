@@ -227,8 +227,10 @@ void main() {
         resolveWorkCategory(l10n: en, artwork: work, cachedMarkers: const []));
     expect(visible(_artwork(category: 'public_art', metadata: _verifiedBust)),
         ['bronze', 'Vienna']);
-    expect(visible(_artwork(category: 'public_art')), tags);
+    // One tag in two spellings is written once, without the underscore.
+    const once = ['public art', 'street art', 'bronze', 'Vienna'];
+    expect(visible(_artwork(category: 'public_art')), once);
     expect(
-        visible(_artwork(category: 'Painting', metadata: _verifiedBust)), tags);
+        visible(_artwork(category: 'Painting', metadata: _verifiedBust)), once);
   });
 }

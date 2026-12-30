@@ -91,7 +91,7 @@ class ProfileDesktopBoard extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    posts == null
+                    (posts ?? emptyPosts) == null
                         ? SizedBox(width: geometry.contentLeft)
                         : wordColumn(l10n.userProfilePostsTitle),
                     if ((posts ?? emptyPosts) case final shown?)
@@ -103,7 +103,7 @@ class ProfileDesktopBoard extends StatelessWidget {
                 ),
               );
             }
-          } else if (posts != null) {
+          } else if ((posts ?? emptyPosts) != null) {
             // Keep posts at the works width so the adjacent column stays free.
             final hasLists = lists != null;
             final sideSection = hasLists ? lists : badges;
@@ -121,7 +121,7 @@ class ProfileDesktopBoard extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          shiftedPosts(posts!, postWidth),
+                          shiftedPosts((posts ?? emptyPosts)!, postWidth),
                           if (!hasLists && account != null) ...[
                             const SizedBox(height: KubusSpace.s89),
                             account!,
@@ -136,7 +136,7 @@ class ProfileDesktopBoard extends StatelessWidget {
                 ),
               ),
             );
-          } else if (lists != null || emptyPosts != null) {
+          } else if (lists != null) {
             // With no post heading, the first available section starts at reading.
             sections.add(
               Padding(
@@ -151,23 +151,7 @@ class ProfileDesktopBoard extends StatelessWidget {
                       width: sideWidth,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (emptyPosts != null)
-                            shiftedPosts(emptyPosts!, sideWidth),
-                          if (emptyPosts != null && lists != null)
-                            const SizedBox(height: KubusSpace.s55),
-                          if (lists != null) lists!,
-                          if (lists == null && badges != null) ...[
-                            if (emptyPosts != null)
-                              const SizedBox(height: KubusSpace.s55),
-                            badges!,
-                          ],
-                          if (lists == null && account != null) ...[
-                            if (emptyPosts != null || badges != null)
-                              const SizedBox(height: KubusSpace.s89),
-                            account!,
-                          ],
-                        ],
+                        children: [lists!],
                       ),
                     ),
                   ],
@@ -208,7 +192,10 @@ class ProfileDesktopBoard extends StatelessWidget {
             sections.add(const SizedBox(height: KubusSpace.s89));
             sections.add(
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                // "View all" beside one heading makes its line taller; the two
+                // headings still stand on one line.
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
                 children: [
                   SizedBox(width: geometry.contentLeft),
                   SizedBox(

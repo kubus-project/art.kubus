@@ -1,7 +1,6 @@
 import 'package:art_kubus/models/gallery_presentation.dart';
 import 'package:art_kubus/providers/gallery_controller.dart';
 import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
-import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
@@ -30,7 +29,6 @@ import '../../providers/profile_provider.dart';
 import '../../providers/promotion_provider.dart';
 import '../../providers/saved_items_provider.dart';
 import '../../providers/public_entity_takeover_provider.dart';
-import '../../screens/collab/invites_inbox_screen.dart';
 import '../../screens/desktop/desktop_shell.dart';
 import '../../services/backend_api_service.dart'
     show BackendApiRequestException, BackendApiService;
@@ -350,19 +348,6 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     await context.read<SavedItemsProvider>().toggleExhibitionSaved(
           exhibition.id,
         );
-  }
-
-  void _openInvites() {
-    final l10n = AppLocalizations.of(context)!;
-    unawaited(
-      openInShell(
-        context,
-        page: const InvitesInboxScreen(embedded: true),
-        phonePage: const InvitesInboxScreen(),
-        phonePageOwnsIsland: true,
-        title: l10n.exhibitionDetailInvitesTooltip,
-      ),
-    );
   }
 
   Future<void> _togglePublish(Exhibition exhibition, bool publish) async {
@@ -1110,35 +1095,20 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     // A confirmed 404 also removes a stale preview or cached copy.
     if (_unavailableReason == UnavailableEntityReason.notFound ||
         _unavailableReason != null && exactExhibition == null) {
-      final unavailable = UnavailableEntityScaffold(
-        reason: _unavailableReason!,
-        embedded: true,
-        showAppBar: false,
-        scrolls: false,
-        onRetry: () {
-          setState(() => _unavailableReason = null);
-          unawaited(_load());
-        },
-      );
-      final unavailablePage = RecordColumns(
-        child: KubusPage(
-          title: l10n.commonExhibition,
-          place: KubusPlace.map,
-          embedded: hosted,
-          onBack: DesktopPagePresentation.maybeOf(context)?.onBack,
-          showTitle: false,
-          slivers: [
-            SliverToBoxAdapter(child: unavailable),
-          ],
-        ),
-      );
       return PublicEntityTakeoverOutcome(
         type: ShareEntityType.exhibition,
         entityId: widget.exhibitionId,
         outcome: _unavailableReason == UnavailableEntityReason.notFound
             ? PublicEntityOutcome.notFound
             : PublicEntityOutcome.failed,
-        child: FamilyPageMeasure(child: unavailablePage),
+        child: UnavailableEntityScaffold(
+          reason: _unavailableReason!,
+          place: KubusPlace.map,
+          onRetry: () {
+            setState(() => _unavailableReason = null);
+            unawaited(_load());
+          },
+        ),
       );
     }
     final ex = exactExhibition ??
@@ -1194,7 +1164,9 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
           );
           final inviteAction = KubusButton(
             key: const ValueKey<String>('exhibition-invite-action'),
-            onPressed: _openInvites,
+            // Inviting is sending this exhibition to somebody. The
+            // invitations one has received are a page of their own.
+            onPressed: exactExhibition == null ? null : () => _share(ex),
             label: l10n.recordOpeningInvite,
             glyph: KubusGlyph.mail,
             variant: KubusButtonVariant.secondary,
@@ -1255,12 +1227,11 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
           final artworksCard = GalleryPanel(
             exhibitionDetail: true,
             fallback: RecordChapter(
-              head: HomeHeading.panel(
-                l10n.exhibitionCreatorWorksStep,
-                trailing: Text(
-                  ex.artworkIds.length.toString(),
-                  style: KubusFamilyType.of(context).smallStrong,
-                ),
+              // The facts already say how many (R77.6).
+              head: KubusSquareTitle(
+                title: l10n.exhibitionCreatorWorksStep,
+                headingLevel: 2,
+                slant: KubusSlant.falling,
               ),
               body: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1291,11 +1262,13 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
           );
 
           final galleryPanels = orderedGallerySections(context, {
+            // The works come first (R77.6), unless a curated page says otherwise.
+            if (ex.artworkIds.isNotEmpty) 'artworks': artworksCard,
             if (provider.programEventsFor(ex.id).isNotEmpty ||
                 canManage ||
                 _programLoadFailed)
               'program': programCard,
-            if (ex.artworkIds.isNotEmpty || canManage) 'artworks': artworksCard,
+            if (ex.artworkIds.isEmpty && canManage) 'artworks': artworksCard,
           });
 
           // The panel applies its own gates; a visitor has no session.

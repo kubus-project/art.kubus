@@ -43,7 +43,7 @@ class CommunityComposerHandle extends StatelessWidget {
       margin: const EdgeInsets.symmetric(vertical: 12),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(3),
+        borderRadius: BorderRadius.zero,
       ),
     );
   }

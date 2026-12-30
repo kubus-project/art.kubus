@@ -6,6 +6,7 @@ import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_flat_tap.dart';
 import '../common/kubus_empty_state.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
@@ -237,12 +238,20 @@ class InboxRow extends StatelessWidget {
               bottom: 0,
               child: ColoredBox(color: colors.panel),
             ),
-          Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              onTap: onTap,
-              focusColor: roles.focus.withValues(alpha: 0.16),
-              child: row,
+          // Hover and press keep the selection's margin around the words.
+          KubusTintBleed(
+            extent: _selectionBleed,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                onTap: onTap,
+                focusColor: roles.focus.withValues(alpha: 0.16),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: _selectionBleed),
+                  child: row,
+                ),
+              ),
             ),
           ),
         ],

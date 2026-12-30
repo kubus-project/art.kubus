@@ -147,7 +147,6 @@ class KubusAvatarRoleBadge extends StatelessWidget {
                         key: const ValueKey<String>('profile-avatar-verified'),
                         decoration: BoxDecoration(
                           color: roles.success,
-                          shape: BoxShape.circle,
                           border: Border.all(
                             color: foreground,
                             width: KubusSizes.hairline,

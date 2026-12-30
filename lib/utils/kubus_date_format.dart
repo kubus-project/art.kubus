@@ -38,13 +38,22 @@ class KubusDateFormat {
   /// month of a date in the genitive, which the platform formatter does not.
   static String long(DateTime date, {required String locale}) {
     if (locale.startsWith('sl')) {
+      return '${dayMonth(date, locale: locale)} ${date.year}';
+    }
+    return DateFormat('d MMMM y', locale).format(date);
+  }
+
+  /// A day and its written-out month, as it stands after "do" or "od":
+  /// "26. januarja". Elsewhere the platform's own order, "January 26".
+  static String dayMonth(DateTime date, {required String locale}) {
+    if (locale.startsWith('sl')) {
       const months = <String>[
         'januarja', 'februarja', 'marca', 'aprila', 'maja', 'junija', //
         'julija', 'avgusta', 'septembra', 'oktobra', 'novembra', 'decembra',
       ];
-      return '${date.day}. ${months[date.month - 1]} ${date.year}';
+      return '${date.day}. ${months[date.month - 1]}';
     }
-    return DateFormat('d MMMM y', locale).format(date);
+    return DateFormat.MMMMd(locale).format(date);
   }
 
   static String dateTime(DateTime date, {required String locale}) =>

@@ -45,8 +45,14 @@ class ProgrammeSourceCredit extends StatelessWidget {
             uri: source.sourceUrl,
             linkKey: officialSourceKey,
           ),
-        if (source.datasetUrl != null)
-          ProgrammeCreditEntry(label: label!, uri: source.datasetUrl),
+        // The publisher is named once; its data set then stands by its site.
+        if (source.datasetUrl != null && source.datasetUrl != source.sourceUrl)
+          ProgrammeCreditEntry(
+            label: source.sourceUrl == null
+                ? label!
+                : source.datasetUrl!.host.replaceFirst(RegExp(r'^www\.'), ''),
+            uri: source.datasetUrl,
+          ),
         if (source.license != null)
           ProgrammeCreditEntry(label: source.license!, uri: source.licenseUrl),
         if (source.adaptedToEventFacts)

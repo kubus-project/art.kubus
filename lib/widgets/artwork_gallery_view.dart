@@ -280,7 +280,6 @@ class _ArtworkGalleryViewState extends State<ArtworkGalleryView>
                       horizontal: KubusSpacing.xs,
                     ),
                     decoration: BoxDecoration(
-                      shape: BoxShape.circle,
                       color: idx == _index
                           ? Theme.of(context).colorScheme.primary
                           : Theme.of(

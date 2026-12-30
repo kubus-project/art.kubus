@@ -1750,6 +1750,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       context,
       requirements: ProtectedActionRequirements.accountOnly,
       actionLabel: (l10n?.messagesTitle ?? 'messages').toLowerCase(),
+      body: l10n?.messagesGuestDescription,
       returnRoute: '/messages',
       returnArguments: arguments,
       sourceScreen: 'notification_direct_message',

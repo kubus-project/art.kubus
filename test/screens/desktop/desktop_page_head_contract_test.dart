@@ -15,7 +15,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-import 'package:art_kubus/widgets/detail/record_opening.dart';
 import 'package:art_kubus/widgets/community/community_composer_media_tray.dart';
 import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/services/share/share_deep_link_parser.dart';
@@ -1765,12 +1764,8 @@ void main() {
                   of: mapLabel,
                   matching: find.byType(KubusStateAction),
                 );
-                // The line on which the loaded page starts its text.
-                final reading = RecordOpeningGeometry.desktop(
-                  width: width,
-                  aspectRatio: 16 / 9,
-                  artwork: false,
-                ).contentLeft;
+                // The line on which every family page starts its text.
+                final reading = KubusGrid.forWidth(width).readingX;
                 expect(message.left, closeTo(reading, .6),
                     reason: '$width ${sample.name} message');
                 expect(map, findsOneWidget,

@@ -99,7 +99,7 @@ void main() {
       )!;
       expect(detailRequests, 1);
       expect(find.text(l10n.stateReadFailedTitle), findsOneWidget);
-      expect(find.byType(PublicEntityNotFoundBody), findsNothing);
+      expect(find.byType(PublicEntityNotFoundWords), findsNothing);
       expect(find.text(_institutionName), findsNothing);
 
       await tester.tap(find.text(l10n.commonRetry));
@@ -108,7 +108,7 @@ void main() {
       expect(detailRequests, 2);
       expect(find.text(_institutionName), findsOneWidget);
       expect(find.text(l10n.stateReadFailedTitle), findsNothing);
-      expect(find.byType(PublicEntityNotFoundBody), findsNothing);
+      expect(find.byType(PublicEntityNotFoundWords), findsNothing);
       expect(renderErrors, isEmpty);
     },
   );
@@ -145,7 +145,7 @@ void main() {
       tester.element(find.byType(InstitutionDetailScreen)),
     )!;
     expect(detailRequests, 1);
-    expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
+    expect(find.byType(PublicEntityNotFoundWords), findsOneWidget);
     expect(find.text(l10n.stateReadFailedTitle), findsNothing);
     expect(renderErrors, isEmpty);
   });

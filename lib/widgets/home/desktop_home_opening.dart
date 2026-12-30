@@ -114,7 +114,6 @@ class DesktopHomeOpening extends StatefulWidget {
     required this.onSearch,
     this.onAccount,
     this.name,
-    this.role,
     this.unread = 0,
     this.guest = false,
     this.lead,
@@ -131,7 +130,6 @@ class DesktopHomeOpening extends StatefulWidget {
 
   final String greeting;
   final String? name;
-  final String? role;
   final int unread;
   final List<KubusCubeItem> actions;
   final bool guest;
@@ -252,9 +250,8 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
     final greeting = name.isEmpty
         ? widget.greeting
         : l.homeBoardGreeting(widget.greeting, name);
-    final fact = widget.unread > 0
-        ? l.homeBoardUnread(widget.unread)
-        : widget.role?.trim();
+    // A role is named by its cube, not under the greeting as well.
+    final fact = widget.unread > 0 ? l.homeBoardUnread(widget.unread) : null;
     final label =
         [greeting, if (fact != null && fact.isNotEmpty) fact].join(', ');
     final content = Column(

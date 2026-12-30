@@ -631,7 +631,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 ? null
                 : resolveHomeHeaderDisplayName(
                     user: user, fallbackLabel: l.homeDefaultDisplayName),
-            role: role.isEmpty ? null : role,
             unread: unread,
             actions: openingStair,
             guest: user == null,
@@ -670,14 +669,41 @@ class _HomeScreenState extends State<HomeScreen> {
             web != null &&
             web.hasWalletIdentity &&
             wallet.isNotEmpty
-        ? HomeWallet(web.formatAddress(wallet, startChars: 4),
-            web.currentNetwork.toUpperCase(), () => _copyWalletAddress(wallet))
+        ? HomeWallet(
+            web.formatAddress(wallet, startChars: 4),
+            // The block it stands in already says "Test network".
+            web.currentNetwork.toLowerCase() == 'devnet'
+                ? ''
+                : web.currentNetwork.toUpperCase(),
+            () => _copyWalletAddress(wallet))
         : null;
     final labs = HomeLabs(
         connected: wallet.isNotEmpty && web?.hasWalletIdentity == true,
         onDao: () => _push(const GovernanceHub()),
         onMarketplace: () => _push(const Marketplace()),
-        onLocked: requireWallet);
+        onLocked: requireWallet,
+        wallet: walletLine);
+    // Desktop shows the platform's counts above; a guest is then not also
+    // told that there is nothing to count.
+    final platformCounted = desktop != null &&
+        !profile.isSignedIn &&
+        context.select<StatsProvider?, bool>((stats) =>
+            stats
+                ?.getSnapshot(
+                  entityType: 'platform',
+                  entityId: 'global',
+                  metrics: const [
+                    'artworks',
+                    'arEnabledArtworks',
+                    'posts',
+                    'groups'
+                  ],
+                  scope: 'public',
+                )
+                ?.counters
+                .values
+                .any((count) => count > 0) ??
+            false);
     final sections = <HomeSection>[];
     void section(String id, String label, Widget child) =>
         sections.add((id: id, label: label, child: child));
@@ -806,17 +832,19 @@ class _HomeScreenState extends State<HomeScreen> {
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: KubusSpace.s34,
-                    children: [metrics, feed])
+                    children: [if (!platformCounted) metrics, feed])
                 : HomeTabs(
                     stats: desktop != null
                         ? metrics
                         : PhoneHomeSummary(
-                            wallet: walletLine,
+                            // Without the block the wallet keeps its place.
+                            wallet: AppConfig.allowsDestination('web3')
+                                ? null
+                                : walletLine,
                             activity: activity,
                             metrics: metrics),
                     feed: feed),
-            falls: true,
-            centered: true));
+            falls: true));
     // Nothing ranked yet shows nothing.
     if (!allFailed &&
         groups.isEmpty &&
@@ -848,7 +876,8 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
 
-    if (desktop != null && walletLine != null) {
+    final walletAlone = !AppConfig.allowsDestination('web3');
+    if (desktop != null && walletLine != null && walletAlone) {
       section('wallet', l.navigationScreenWallet, HomeReading(walletLine));
     }
     if (desktop != null &&
@@ -857,16 +886,22 @@ class _HomeScreenState extends State<HomeScreen> {
       section(
           'labs',
           l.homeBoardLabs,
-          HomeReading(HomeInfrastructure(
-              node: AppConfig.isFeatureEnabled('availabilityNodes')
-                  ? () => _push(const KubusNodeScreen())
-                  : null,
-              editions: AppConfig.allowsDestination('marketplace')
-                  ? () => _action('marketplace')
-                  : null,
-              governance: AppConfig.allowsDestination('dao_hub')
-                  ? () => _action('dao_hub')
-                  : null)));
+          HomeReading(Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: KubusSpace.s13,
+              children: [
+                HomeInfrastructure(
+                    node: AppConfig.isFeatureEnabled('availabilityNodes')
+                        ? () => _push(const KubusNodeScreen())
+                        : null,
+                    editions: AppConfig.allowsDestination('marketplace')
+                        ? () => _action('marketplace')
+                        : null,
+                    governance: AppConfig.allowsDestination('dao_hub')
+                        ? () => _action('dao_hub')
+                        : null),
+                if (walletLine != null && !walletAlone) walletLine,
+              ])));
     } else if (AppConfig.allowsDestination('web3')) {
       section('labs', l.homeBoardLabs, HomeReading(labs));
     }

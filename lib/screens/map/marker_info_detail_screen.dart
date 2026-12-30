@@ -95,6 +95,8 @@ class MarkerInfoDetailScreen extends StatelessWidget {
         elevation: 0,
         scrolledUnderElevation: 0,
         automaticallyImplyLeading: false,
+        // The arrow stands on the page's margin.
+        leadingWidth: 2 * (KubusSpace.s21 - 12) + 48,
         leading: Navigator.of(context).canPop()
             ? IconButton(
                 tooltip: MaterialLocalizations.of(context).backButtonTooltip,

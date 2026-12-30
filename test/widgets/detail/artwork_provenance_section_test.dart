@@ -163,7 +163,9 @@ void main() {
       expect(
           find.text('These credits apply to the photograph.'), findsOneWidget);
       expect(find.textContaining('CC BY 4.0'), findsOneWidget);
-      final source = find.textContaining('https://photos.example/damjan');
+      // The site is named; the address stays with the link.
+      expect(find.textContaining('https://'), findsNothing);
+      final source = find.textContaining('photos.example');
       expect(source, findsOneWidget);
       final sourceTarget = find.ancestor(
         of: source,
@@ -172,6 +174,28 @@ void main() {
       expect(
           tester.getSize(sourceTarget.first).height, greaterThanOrEqualTo(44));
     }
+  });
+
+  testWidgets('beside the picture the credit is one line and a named link',
+      (tester) async {
+    final artwork = _artwork(metadata: {
+      'imageAuthor': 'Charlie from UK',
+      'imageLicense': 'CC BY 2.0',
+      'imageAttribution': 'Charlie from UK / CC BY 2.0 (Wikimedia Commons)',
+      'imageSourceUrl': 'https://www.wikidata.org/wiki/Q1',
+    }).copyWith(imageUrl: 'https://photos.example/cover.jpg');
+    await tester.pumpWidget(_app(ArtworkProvenanceSection(
+      artwork: artwork,
+      compact: true,
+      runOn: true,
+    )));
+
+    expect(
+        find.text('Charlie from UK \u00b7 CC BY 2.0 \u00b7 Wikimedia Commons'),
+        findsOneWidget);
+    expect(find.text('wikidata.org'), findsOneWidget);
+    expect(find.textContaining('https://'), findsNothing);
+    expect(find.text('These credits apply to the photograph.'), findsNothing);
   });
 
   testWidgets('8 the note is hidden only when it repeats the app or credit',

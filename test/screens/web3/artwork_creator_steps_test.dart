@@ -262,7 +262,9 @@ void main() {
     final events = _RouteEvents();
     final (drafts, id) = await open(tester, navigatorObservers: [events]);
     final creatorRoute = events.pushed.last;
-    await press(tester, find.byKey(const Key('creator_close')));
+    // On the first step Back leaves the form, so there is no second way out.
+    expect(find.byKey(const Key('creator_close')), findsNothing);
+    await press(tester, find.byKey(const Key('page_back')));
     expect(find.text('Leave without saving?'), findsNothing);
     expect(find.text('before'), findsOneWidget);
     expect(drafts.getDraft(id), isNull);
@@ -362,7 +364,7 @@ void main() {
     await tester.enterText(field(0), 'Field of Light');
     await tester.pump();
 
-    await press(tester, find.byKey(const Key('creator_close')));
+    await press(tester, find.byKey(const Key('page_back')));
     expect(find.text('Leave without saving?'), findsOneWidget);
     await press(tester, find.text('Keep editing'));
     expect(typed(tester, 0), 'Field of Light');

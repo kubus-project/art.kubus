@@ -154,7 +154,7 @@ void main() {
       expect(_stageHeight(tester), closeTo(600 * 9 / 16, 0.6));
     });
 
-    testWidgets('a tall clip can align its frame to the post text edge',
+    testWidgets('a tall clip stands on the edge of the words of its post',
         (tester) async {
       final platform = _installFake(const Size(1080, 1920));
       addTearDown(() => _restore(platform));
@@ -164,7 +164,6 @@ void main() {
           mediaUrls: [url],
           stageAspectRatio: 4 / 5,
           adaptVideoShape: false,
-          videoAlignment: AlignmentDirectional.centerStart,
         ),
         width: 360,
       ));

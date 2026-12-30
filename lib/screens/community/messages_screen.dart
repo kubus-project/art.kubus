@@ -23,6 +23,7 @@ import 'conversation_screen.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/user_activity_status_line.dart';
+import '../../widgets/common/kubus_dialog_plate.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_square_title.dart';
 import '../../widgets/states/kubus_product_states.dart';
@@ -2449,9 +2450,7 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
         ),
       );
     }
-    return Dialog(
-      backgroundColor: colors.ground,
-      shape: const RoundedRectangleBorder(),
+    return KubusDialogPlate(
       insetPadding: const EdgeInsets.all(KubusSpace.s34),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 554),

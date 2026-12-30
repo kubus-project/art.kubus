@@ -197,6 +197,10 @@ class CommunityPostCard extends StatelessWidget {
 
   static const double flatActionReach = 20;
 
+  /// A flat post is no wider than this; what stands under it on its own page
+  /// keeps the same column.
+  static const double flatColumnWidth = 560 + flatActionReach;
+
   /// The same reach on the post's own page, where no count target takes part
   /// of the space before the next icon.
   static const double detailActionReach = 21;
@@ -483,10 +487,6 @@ class CommunityPostCard extends StatelessWidget {
                       CommunityPostMediaCarousel(
                         key: ValueKey<String>('media-${post.id}'),
                         mediaUrls: communityPostMediaUrls(post),
-                        videoAlignment: homePanel &&
-                                MediaQuery.sizeOf(context).width >= 1440
-                            ? AlignmentDirectional.centerStart
-                            : Alignment.center,
                         stageAspectRatio: 4 / 5,
                         onOpenMedia: mediaOpeningFor(context, post),
                         initialIndex: initialMediaIndex,
@@ -568,10 +568,6 @@ class CommunityPostCard extends StatelessWidget {
                         squareCorners: homePanel,
                         key: ValueKey<String>('media-${post.id}'),
                         mediaUrls: communityPostMediaUrls(post),
-                        videoAlignment: homePanel &&
-                                MediaQuery.sizeOf(context).width >= 1440
-                            ? AlignmentDirectional.centerStart
-                            : Alignment.center,
                         stageAspectRatio:
                             groupFeed && constraints.maxWidth > 600
                                 ? 4 / 5
@@ -629,7 +625,7 @@ class CommunityPostCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.zero,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -665,9 +661,16 @@ class _OpenPostSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (flat) {
-      return KubusFlatTap.around(
-        onTap: onTap,
-        child: SizedBox(width: double.infinity, child: child),
+      // The tint keeps a margin around the words; the words do not move.
+      return KubusTintBleed(
+        extent: KubusSpace.s8,
+        child: KubusFlatTap.around(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s8),
+            child: SizedBox(width: double.infinity, child: child),
+          ),
+        ),
       );
     }
     return MouseRegion(

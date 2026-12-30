@@ -164,7 +164,8 @@ void main() {
         ),
         findsNothing,
       );
-      expect(find.text(l10n.walletHomeTestNetworkLabel), findsOneWidget);
+      // The head and the Network row use the same words (V3 point 11e).
+      expect(find.text(l10n.walletHomeTestNetworkLabel), findsNWidgets(2));
       expect(find.text(l10n.walletHomeEditionsAction), findsOneWidget);
       expect(find.text(l10n.walletHomeDigitalEditionsLabel), findsOneWidget);
       expect(find.byType(WalletCustodyStatusPanel), findsOneWidget);

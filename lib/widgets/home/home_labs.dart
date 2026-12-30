@@ -35,7 +35,11 @@ class HomeLabs extends StatelessWidget {
       required this.connected,
       required this.onDao,
       required this.onMarketplace,
-      required this.onLocked});
+      required this.onLocked,
+      this.wallet});
+
+  /// The wallet's address, which belongs to the test network.
+  final Widget? wallet;
   final bool connected;
   final VoidCallback onDao, onMarketplace, onLocked;
   @override
@@ -54,7 +58,8 @@ class HomeLabs extends StatelessWidget {
         HomeRow(
             HomeEntry(l.homeWeb3DaoTitle, connected ? onDao : onLocked,
                 glyph: KubusGlyph.community, detail: l.homeBoardProposals),
-            arrow: true)
+            arrow: true),
+      if (wallet != null && AppConfig.allowsDestination('web3')) wallet!
     ]);
   }
 }

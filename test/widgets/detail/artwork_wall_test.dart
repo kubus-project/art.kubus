@@ -273,4 +273,40 @@ void main() {
       expect(y(0), again);
     });
   }
+
+  testWidgets('a profile wall: equal 4:5 cells, each column 34 lower',
+      (tester) async {
+    await _pump(
+      tester,
+      ArtworkWall(items: _works(6), profileLayout: true),
+      width: 688,
+    );
+    Size cell(int i) => tester.getSize(find
+        .descendant(
+            of: find.byKey(ValueKey('wall:w$i')), matching: find.byType(Stack))
+        .first);
+    final width = (688 - 2 * 21) / 3;
+    for (var i = 0; i < 6; i++) {
+      expect(cell(i).width, closeTo(width, .5));
+      expect(cell(i).height, closeTo(width * 5 / 4, .5));
+    }
+    expect(_at(tester, 1).dy - _at(tester, 0).dy, closeTo(34, .5));
+    expect(_at(tester, 2).dy - _at(tester, 1).dy, closeTo(34, .5));
+  });
+
+  testWidgets('seven stand four and three only where four columns fit',
+      (tester) async {
+    await _pump(
+      tester,
+      ArtworkWall(items: _works(7), profileLayout: true),
+      width: 662,
+    );
+    expect(_at(tester, 3).dx, _at(tester, 0).dx);
+    await _pump(
+      tester,
+      ArtworkWall(items: _works(7), profileLayout: true),
+      width: 981,
+    );
+    expect(_at(tester, 3).dx, greaterThan(_at(tester, 2).dx));
+  });
 }

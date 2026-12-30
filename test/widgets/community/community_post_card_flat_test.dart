@@ -18,6 +18,7 @@ import 'package:art_kubus/widgets/community/community_video_autoplay.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:flutter/gestures.dart';
+import 'package:art_kubus/widgets/common/kubus_flat_tap.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -1355,15 +1356,22 @@ void main() {
     ) async {
       await _pump(tester, _post(tags: const ['a']));
       final tag = find.text('#a');
+      // V3 point 6: the press room no longer widens the tag.
+      final ink = tester.getRect(
+        find.ancestor(of: tag, matching: find.byType(InkWell)).first,
+      );
+      expect(ink.width, lessThan(44));
+      expect(tester.getTopLeft(tag).dx, 21);
+      final room = tester.renderObject(
+        find.ancestor(of: tag, matching: find.byType(KubusPressRoom)).first,
+      );
       expect(
         tester
-            .getSize(
-              find.ancestor(of: tag, matching: find.byType(InkWell)).first,
-            )
-            .width,
-        48,
+            .hitTestOnBinding(Offset(ink.left + 43, ink.center.dy))
+            .path
+            .map((entry) => entry.target),
+        contains(room),
       );
-      expect(tester.getTopLeft(tag).dx, 21);
     });
 
     testWidgets('Tab goes from the picture to Like, not to mouse arrows', (

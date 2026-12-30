@@ -6,6 +6,7 @@ import 'package:art_kubus/features/map/filters/map_filter_state.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/map/map_compass_needle.dart';
+import 'package:art_kubus/widgets/map/map_desktop_chrome.dart';
 import 'package:art_kubus/widgets/map/map_family_chrome.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -281,6 +282,27 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('Nothing on this part of the map.'), findsOneWidget);
     expect(find.text('Move the map or change the filters.'), findsOneWidget);
+    await done(tester);
+  });
+
+  testWidgets('a desktop map says that its places did not load, once',
+      (tester) async {
+    final state = await mount(tester, phone: false);
+    final notice = find.byType(MapDesktopReadFailed);
+    expect(notice, findsNothing);
+    state.debugSetMarkerReadForTest(failed: true);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(notice, findsOneWidget);
+    expect(find.text('The places did not load.'), findsOneWidget);
+    expect(find.text('Retry').hitTestable(), findsOneWidget);
+    final view = tester.view.physicalSize / tester.view.devicePixelRatio;
+    expect(tester.getRect(notice).bottom, view.height - MapDesktopFrame.edge);
+
+    // The open list says it itself.
+    state.debugOpenNearbyPanelForTest();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(notice, findsNothing);
+    expect(find.text('The places did not load.'), findsOneWidget);
     await done(tester);
   });
 

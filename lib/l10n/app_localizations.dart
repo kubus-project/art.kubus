@@ -309,13 +309,13 @@ abstract class AppLocalizations {
   /// No description provided for @homeBoardLabs.
   ///
   /// In en, this message translates to:
-  /// **'Labs, on devnet'**
+  /// **'Test network'**
   String get homeBoardLabs;
 
   /// No description provided for @homeBoardLabsShort.
   ///
   /// In en, this message translates to:
-  /// **'Labs, devnet'**
+  /// **'Test network'**
   String get homeBoardLabsShort;
 
   /// No description provided for @homeBoardCollect.
@@ -2810,12 +2810,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'After creating, you can invite collaborators from the exhibition detail screen.'**
   String get exhibitionCreatorCollabHint;
-
-  /// No description provided for @exhibitionDetailInvitesTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Invites'**
-  String get exhibitionDetailInvitesTooltip;
 
   /// No description provided for @exhibitionDetailRefreshTooltip.
   ///
@@ -6763,25 +6757,25 @@ abstract class AppLocalizations {
   /// No description provided for @settingsEmailPreferencesActivityArtistHubTitle.
   ///
   /// In en, this message translates to:
-  /// **'Artist Hub activity'**
+  /// **'Artist studio activity'**
   String get settingsEmailPreferencesActivityArtistHubTitle;
 
   /// No description provided for @settingsEmailPreferencesActivityArtistHubSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Updates from Artist Hub features and workflows'**
+  /// **'News about your studio and your works'**
   String get settingsEmailPreferencesActivityArtistHubSubtitle;
 
   /// No description provided for @settingsEmailPreferencesActivityInstitutionHubTitle.
   ///
   /// In en, this message translates to:
-  /// **'Institution Hub activity'**
+  /// **'Institution hub activity'**
   String get settingsEmailPreferencesActivityInstitutionHubTitle;
 
   /// No description provided for @settingsEmailPreferencesActivityInstitutionHubSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Updates from Institution Hub features and collaborations'**
+  /// **'News about your venue, its programme and your team'**
   String get settingsEmailPreferencesActivityInstitutionHubSubtitle;
 
   /// No description provided for @settingsEmailPreferencesActivityPromotionTitle.
@@ -6931,7 +6925,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsInAppNotificationsArtistHubTitle.
   ///
   /// In en, this message translates to:
-  /// **'Artist hub notifications'**
+  /// **'Artist studio notifications'**
   String get settingsInAppNotificationsArtistHubTitle;
 
   /// No description provided for @settingsInAppNotificationsArtistHubSubtitle.
@@ -8689,7 +8683,7 @@ abstract class AppLocalizations {
   /// No description provided for @mapMarkerSubjectTypeStreetArt.
   ///
   /// In en, this message translates to:
-  /// **'Street Art'**
+  /// **'Street art'**
   String get mapMarkerSubjectTypeStreetArt;
 
   /// No description provided for @mapMarkerSubjectTypeExhibition.
@@ -8731,7 +8725,7 @@ abstract class AppLocalizations {
   /// No description provided for @mapMarkerLayerStreetArt.
   ///
   /// In en, this message translates to:
-  /// **'Street Art'**
+  /// **'Street art'**
   String get mapMarkerLayerStreetArt;
 
   /// No description provided for @mapMarkerLayerInstitution.
@@ -9433,7 +9427,7 @@ abstract class AppLocalizations {
   /// No description provided for @mapMarkerTypeStreetArt.
   ///
   /// In en, this message translates to:
-  /// **'Street Art'**
+  /// **'Street art'**
   String get mapMarkerTypeStreetArt;
 
   /// No description provided for @mapSortNearest.
@@ -12285,6 +12279,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This device can sign'**
   String get walletHomeSafetySignLabel;
+
+  /// No description provided for @walletHomeSafetySignNotYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet'**
+  String get walletHomeSafetySignNotYet;
 
   /// No description provided for @walletHomeSafetyBackupLabel.
   ///
@@ -19368,7 +19368,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeRecentlyUsedLabel.
   ///
   /// In en, this message translates to:
-  /// **'Recently Used'**
+  /// **'Recently used'**
   String get homeRecentlyUsedLabel;
 
   /// No description provided for @homeQuickActionsEmptyDescription.
@@ -20388,7 +20388,7 @@ abstract class AppLocalizations {
   /// No description provided for @walletSecurityEncryptedBackupLabel.
   ///
   /// In en, this message translates to:
-  /// **'Encrypted backup'**
+  /// **'Backup copy'**
   String get walletSecurityEncryptedBackupLabel;
 
   /// No description provided for @walletSecurityPasskeyLabel.
@@ -20406,7 +20406,7 @@ abstract class AppLocalizations {
   /// No description provided for @walletSecurityBackendBackupClarifier.
   ///
   /// In en, this message translates to:
-  /// **'Email or Google sign-in can restore account access only. Transfers still require Wallet access on this device or a connected external wallet. Encrypted backend backup supports recovery and never gives the backend control of your wallet.'**
+  /// **'Email or Google sign-in can restore account access only. Transfers still require Wallet access on this device or a connected external wallet. An encrypted copy on our server helps you recover; it never lets us use your wallet.'**
   String get walletSecurityBackendBackupClarifier;
 
   /// No description provided for @walletSecuritySignedOutMethod.
@@ -24428,7 +24428,7 @@ abstract class AppLocalizations {
   /// No description provided for @userProfileAchievementCategoryStreetArt.
   ///
   /// In en, this message translates to:
-  /// **'Street Art'**
+  /// **'Street art'**
   String get userProfileAchievementCategoryStreetArt;
 
   /// No description provided for @daoHubStatYourVotingPowerLabel.
@@ -26345,12 +26345,6 @@ abstract class AppLocalizations {
   /// **'Invites'**
   String get eventDetailInvitesLabel;
 
-  /// No description provided for @eventDetailInvitesTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Share invite options'**
-  String get eventDetailInvitesTooltip;
-
   /// No description provided for @eventDetailLinkedExhibitionsLabel.
   ///
   /// In en, this message translates to:
@@ -26488,6 +26482,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Hosted by {name}'**
   String exhibitionDetailHostedBy(Object name);
+
+  /// No description provided for @recordOpensAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens at {time}'**
+  String recordOpensAt(String time);
+
+  /// No description provided for @recordOnView.
+  ///
+  /// In en, this message translates to:
+  /// **'On view'**
+  String get recordOnView;
+
+  /// No description provided for @institutionFollowDidNotLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow did not load.'**
+  String get institutionFollowDidNotLoad;
 
   /// No description provided for @recordFactStarts.
   ///
@@ -35032,7 +35044,7 @@ abstract class AppLocalizations {
   /// Heading in the open island: web3 features that run on the devnet test network only.
   ///
   /// In en, this message translates to:
-  /// **'Labs, devnet'**
+  /// **'Test network'**
   String get islandGroupLabs;
 
   /// Place in the open island.

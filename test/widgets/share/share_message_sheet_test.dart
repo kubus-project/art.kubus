@@ -6,6 +6,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_sheet.dart';
+import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:art_kubus/widgets/share/share_message_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -200,6 +201,37 @@ void main() {
     await tester.enterText(find.byType(TextFormField).first, 'visible');
     await pumpSearch(tester);
     await tester.tap(find.text('Visible name'));
+    await tester.pumpAndSettle();
+
+    expect(sentName, 'Visible name');
+    expect(sentWallet, 'RecipientWallet111111111111111111111111111');
+  });
+
+  testWidgets('a touch on the portrait sends like the rest of the row',
+      (tester) async {
+    String? sentName;
+    String? sentWallet;
+    useSearchClient((_) async => _searchResponse([
+          {
+            'id': 'recipient-id',
+            'displayName': 'Visible name',
+            'walletAddress': 'RecipientWallet111111111111111111111111111',
+          },
+        ]));
+    await openSheet(
+      tester,
+      onSend: (
+          {required recipientName,
+          required recipientWallet,
+          required message}) async {
+        sentName = recipientName;
+        sentWallet = recipientWallet;
+      },
+    );
+
+    await tester.enterText(find.byType(TextFormField).first, 'visible');
+    await pumpSearch(tester);
+    await tester.tap(find.byType(KubusIdentityAvatar));
     await tester.pumpAndSettle();
 
     expect(sentName, 'Visible name');

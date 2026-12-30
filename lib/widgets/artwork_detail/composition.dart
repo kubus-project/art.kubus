@@ -537,9 +537,9 @@ extension _Composition on _ArtworkDetailState {
                 label: l.workCollaborators,
                 selected: _expandedTeam,
                 onPressed: () => _update(() => _expandedTeam = !_expandedTeam),
-                child: HomeHeading.panel(
-                  l.workCollaborators,
-                  trailing: SizedBox.square(
+                child: Row(children: [
+                  Expanded(child: HomeHeading.panel(l.workCollaborators)),
+                  SizedBox.square(
                     dimension: 48,
                     child: Center(
                       child: KubusIcon(
@@ -548,7 +548,7 @@ extension _Composition on _ArtworkDetailState {
                       ),
                     ),
                   ),
-                )),
+                ])),
             if (_expandedTeam)
               CollaborationPanel(
                 key: ValueKey<Object?>((widget.artworkId, _session)),

@@ -306,7 +306,7 @@ void main() {
     await open(tester);
     await tester.enterText(find.byType(TextFormField).first, 'Night walk');
     await tester.pump();
-    await press(tester, key('creator_close'));
+    await press(tester, key('page_back'));
     expect(find.text('Leave without saving?'), findsOneWidget);
     await press(tester, find.text('Keep editing'));
     expect(find.text('Night walk'), findsOneWidget);
@@ -318,7 +318,7 @@ void main() {
 
   testWidgets('an untouched edit leaves without a question', (tester) async {
     await open(tester, event: KubusEvent.fromJson(_stored));
-    await press(tester, key('creator_close'));
+    await press(tester, key('page_back'));
     expect(find.text('before'), findsOneWidget);
   });
 

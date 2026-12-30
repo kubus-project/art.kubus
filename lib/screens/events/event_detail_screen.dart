@@ -26,7 +26,6 @@ import '../../providers/public_entity_takeover_provider.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../services/public_entity_load_outcome.dart';
 import '../../services/telemetry/telemetry_service.dart';
-import '../../screens/collab/invites_inbox_screen.dart';
 import '../../services/backend_api_service.dart'
     show BackendApiRequestException, BackendApiService;
 import '../../services/share/share_service.dart';
@@ -524,32 +523,6 @@ class _EventDetailScreenState extends State<EventDetailScreen>
         (_unavailableReason != null &&
             exactEvent == null &&
             !events.isDetailLoading)) {
-      final unavailable = UnavailableEntityScaffold(
-        reason: confirmedAbsent
-            ? UnavailableEntityReason.notFound
-            : _unavailableReason!,
-        embedded: hosted || isPublicEntityView,
-        showAppBar: !hosted && !isPublicEntityView,
-        scrolls: !(hosted || isPublicEntityView),
-        onRetry: () {
-          setState(() => _unavailableReason = null);
-          unawaited(_load());
-        },
-      );
-      final unavailablePage = hosted || isPublicEntityView
-          ? RecordColumns(
-              child: KubusPage(
-                title: l10n.mapMarkerSubjectTypeEvent,
-                place: KubusPlace.map,
-                embedded: hosted,
-                onBack: DesktopPagePresentation.maybeOf(context)?.onBack,
-                showTitle: false,
-                slivers: [
-                  SliverToBoxAdapter(child: unavailable),
-                ],
-              ),
-            )
-          : RecordColumns(child: unavailable);
       return PublicEntityTakeoverOutcome(
         type: ShareEntityType.event,
         entityId: widget.eventId,
@@ -558,7 +531,16 @@ class _EventDetailScreenState extends State<EventDetailScreen>
                     loadedEvent == null)
             ? PublicEntityOutcome.notFound
             : PublicEntityOutcome.failed,
-        child: FamilyPageMeasure(child: unavailablePage),
+        child: UnavailableEntityScaffold(
+          reason: confirmedAbsent
+              ? UnavailableEntityReason.notFound
+              : _unavailableReason!,
+          place: KubusPlace.map,
+          onRetry: () {
+            setState(() => _unavailableReason = null);
+            unawaited(_load());
+          },
+        ),
       );
     }
     final event = exactEvent ??
@@ -749,13 +731,9 @@ class _EventDetailScreenState extends State<EventDetailScreen>
           );
           final inviteAction = KubusButton(
             key: const ValueKey<String>('event-invite-action'),
-            onPressed: () => openInShell(
-              context,
-              page: const InvitesInboxScreen(embedded: true),
-              phonePage: const InvitesInboxScreen(),
-              phonePageOwnsIsland: true,
-              title: l10n.eventDetailInvitesTooltip,
-            ),
+            // Inviting is sending this event to somebody. The invitations one
+            // has received are a page of their own.
+            onPressed: exactEvent == null ? null : shareEvent,
             label: l10n.recordOpeningInvite,
             glyph: KubusGlyph.mail,
             variant: KubusButtonVariant.secondary,
@@ -1258,6 +1236,7 @@ class _PublicEventPlaceRow extends StatelessWidget {
       return RecordOpeningPhonePlace(
         key: const ValueKey<String>('public-event-place'),
         label: label,
+        asFact: !compact,
         onOpenPlace: openPlace,
         onOpenPlaceKey: const ValueKey<String>('event-open-venue'),
         mapAction: mapButton,

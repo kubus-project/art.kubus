@@ -125,10 +125,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeBoardNoEvents => 'No events for this choice.';
 
   @override
-  String get homeBoardLabs => 'Labs, on devnet';
+  String get homeBoardLabs => 'Test network';
 
   @override
-  String get homeBoardLabsShort => 'Labs, devnet';
+  String get homeBoardLabsShort => 'Test network';
 
   @override
   String get homeBoardCollect => 'Archive and collect';
@@ -1626,9 +1626,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get exhibitionCreatorCollabHint =>
       'After creating, you can invite collaborators from the exhibition detail screen.';
-
-  @override
-  String get exhibitionDetailInvitesTooltip => 'Invites';
 
   @override
   String get exhibitionDetailRefreshTooltip => 'Refresh';
@@ -3902,19 +3899,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsEmailPreferencesActivityArtistHubTitle =>
-      'Artist Hub activity';
+      'Artist studio activity';
 
   @override
   String get settingsEmailPreferencesActivityArtistHubSubtitle =>
-      'Updates from Artist Hub features and workflows';
+      'News about your studio and your works';
 
   @override
   String get settingsEmailPreferencesActivityInstitutionHubTitle =>
-      'Institution Hub activity';
+      'Institution hub activity';
 
   @override
   String get settingsEmailPreferencesActivityInstitutionHubSubtitle =>
-      'Updates from Institution Hub features and collaborations';
+      'News about your venue, its programme and your team';
 
   @override
   String get settingsEmailPreferencesActivityPromotionTitle =>
@@ -4005,7 +4002,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsInAppNotificationsArtistHubTitle =>
-      'Artist hub notifications';
+      'Artist studio notifications';
 
   @override
   String get settingsInAppNotificationsArtistHubSubtitle =>
@@ -4983,7 +4980,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapMarkerSubjectTypeArtwork => 'Artwork';
 
   @override
-  String get mapMarkerSubjectTypeStreetArt => 'Street Art';
+  String get mapMarkerSubjectTypeStreetArt => 'Street art';
 
   @override
   String get mapMarkerSubjectTypeExhibition => 'Exhibition';
@@ -5004,7 +5001,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapMarkerLayerArtwork => 'Artwork';
 
   @override
-  String get mapMarkerLayerStreetArt => 'Street Art';
+  String get mapMarkerLayerStreetArt => 'Street art';
 
   @override
   String get mapMarkerLayerInstitution => 'Institution';
@@ -5407,7 +5404,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapMarkerTypeMisc => 'Misc';
 
   @override
-  String get mapMarkerTypeStreetArt => 'Street Art';
+  String get mapMarkerTypeStreetArt => 'Street art';
 
   @override
   String get mapSortNearest => 'Nearest';
@@ -7121,6 +7118,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get walletHomeSafetySignLabel => 'This device can sign';
+
+  @override
+  String get walletHomeSafetySignNotYet => 'Not yet';
 
   @override
   String get walletHomeSafetyBackupLabel => 'Backup copy';
@@ -11261,7 +11261,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeQuickActionsTitle => 'Start here';
 
   @override
-  String get homeRecentlyUsedLabel => 'Recently Used';
+  String get homeRecentlyUsedLabel => 'Recently used';
 
   @override
   String get homeQuickActionsEmptyDescription =>
@@ -11840,7 +11840,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walletSecurityExternalWalletLabel => 'External wallet';
 
   @override
-  String get walletSecurityEncryptedBackupLabel => 'Encrypted backup';
+  String get walletSecurityEncryptedBackupLabel => 'Backup copy';
 
   @override
   String get walletSecurityPasskeyLabel => 'Passkey';
@@ -11850,7 +11850,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get walletSecurityBackendBackupClarifier =>
-      'Email or Google sign-in can restore account access only. Transfers still require Wallet access on this device or a connected external wallet. Encrypted backend backup supports recovery and never gives the backend control of your wallet.';
+      'Email or Google sign-in can restore account access only. Transfers still require Wallet access on this device or a connected external wallet. An encrypted copy on our server helps you recover; it never lets us use your wallet.';
 
   @override
   String get walletSecuritySignedOutMethod => 'Signed out';
@@ -14198,7 +14198,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get userProfileAchievementCategorySpecial => 'Special';
 
   @override
-  String get userProfileAchievementCategoryStreetArt => 'Street Art';
+  String get userProfileAchievementCategoryStreetArt => 'Street art';
 
   @override
   String get daoHubStatYourVotingPowerLabel => 'Your voting power';
@@ -15362,9 +15362,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventDetailInvitesLabel => 'Invites';
 
   @override
-  String get eventDetailInvitesTooltip => 'Share invite options';
-
-  @override
   String get eventDetailLinkedExhibitionsLabel => 'Linked exhibitions';
 
   @override
@@ -15466,6 +15463,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String exhibitionDetailHostedBy(Object name) {
     return 'Hosted by $name';
   }
+
+  @override
+  String recordOpensAt(String time) {
+    return 'Opens at $time';
+  }
+
+  @override
+  String get recordOnView => 'On view';
+
+  @override
+  String get institutionFollowDidNotLoad => 'Follow did not load.';
 
   @override
   String get recordFactStarts => 'Starts';
@@ -20439,7 +20447,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get islandGroupYours => 'Yours';
 
   @override
-  String get islandGroupLabs => 'Labs, devnet';
+  String get islandGroupLabs => 'Test network';
 
   @override
   String get islandStudio => 'Artist studio';

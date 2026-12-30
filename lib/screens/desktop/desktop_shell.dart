@@ -48,6 +48,17 @@ import '../auth/sign_in_screen.dart';
 import '../activity/saved_items_screen.dart';
 import '../art/ar_screen.dart';
 import '../collab/invites_inbox_screen.dart';
+import '../activity/advanced_analytics_screen.dart';
+import '../activity/advanced_stats_screen.dart';
+import '../art/art_detail_screen.dart';
+import '../art/collection_detail_screen.dart';
+import '../support_center_screen.dart';
+import '../web3/achievements/achievements_page.dart';
+import '../web3/wallet/connectwallet_screen.dart';
+import '../web3/wallet/wallet_backup_protection_screen.dart';
+import '../web3/wallet/wallet_home.dart';
+import 'art/desktop_artwork_detail_screen.dart';
+import 'web3/desktop_connect_wallet_screen.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_island_panel.dart';
 import '../../widgets/navigation/kubus_place.dart';
@@ -985,6 +996,39 @@ class _DesktopShellState extends State<DesktopShell> {
     _syncRefreshVisibility();
   }
 
+  /// The one table from a page over a place to the place it lights, for a page
+  /// that does not say it through [DesktopPageHead.desktopPlace]. It holds
+  /// however the page was reached, by a press or by its address, and matches
+  /// what the page's own island marks on a phone.
+  static KubusPlace? _placeOfPage(Widget? page) => switch (page) {
+        // Records stand on the map.
+        DesktopArtworkDetailScreen() ||
+        ArtDetailScreen() ||
+        CollectionDetailScreen() =>
+          KubusPlace.map,
+        MessagesScreen() ||
+        GroupFeedScreen() ||
+        PostDetailScreen() =>
+          KubusPlace.community,
+        // Updates belong to the bell.
+        HomeUpdatesScreen() => KubusPlace.notifications,
+        // What is one's own, and has no square of its own on the rail.
+        SupportCenterScreen() ||
+        AchievementsPage() ||
+        AdvancedStatsScreen() =>
+          KubusPlace.profile,
+        AdvancedAnalyticsScreen(:final initialContext) =>
+          initialContext == AnalyticsExperienceContext.community
+              ? KubusPlace.community
+              : KubusPlace.profile,
+        WalletHome() ||
+        ConnectWallet() ||
+        DesktopConnectWalletScreen() ||
+        WalletBackupProtectionScreen() =>
+          KubusPlace.wallet,
+        _ => null,
+      };
+
   /// Settings takes exclusive selection while it covers the previous place.
   Set<KubusPlace> _selectedPlaces() {
     if (_screenStack.lastOrNull?.screen is DesktopSettingsScreen) {
@@ -996,14 +1040,12 @@ class _DesktopShellState extends State<DesktopShell> {
         context.read<ProfileProvider>().isCurrentAccount(top.userId)) {
       return {KubusPlace.profile};
     }
-    final ownPlace = top is DesktopPageHead ? top.desktopPlace : null;
+    final ownPlace =
+        (top is DesktopPageHead ? top.desktopPlace : null) ?? _placeOfPage(top);
     if (ownPlace != null) return {ownPlace};
     // Only the place you are on is lit: not the tab it was opened from.
     if (_isSavedScreenActive()) return {KubusPlace.saved};
     if (_isInvitesScreenActive()) return {KubusPlace.invites};
-    if (_screenStack.lastOrNull?.screen is HomeUpdatesScreen) {
-      return {KubusPlace.notifications};
-    }
     final onProfile = desktopProfileIndex(
           _screenStack.map((entry) => entry.screen).toList(growable: false),
         ) >=

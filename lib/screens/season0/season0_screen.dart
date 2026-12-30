@@ -12,6 +12,7 @@ import '../../providers/themeprovider.dart';
 import '../../services/backend_api_service.dart';
 import '../web3/artist/artist_studio.dart';
 import '../web3/institution/institution_hub.dart';
+import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
 
 /// Season 0 landing screen for the Ljubljana beta launch.
@@ -54,7 +55,7 @@ class Season0Screen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            Text(
+            KubusFamilyBrandText(
               l10n.season0ScreenDescription,
               style: KubusTypography.inter(
                 fontSize: 15,

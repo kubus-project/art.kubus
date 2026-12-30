@@ -741,11 +741,8 @@ void main() {
       expect(caption, findsOneWidget);
       final left = tester.getRect(frame).left;
       final captionLeft = tester.getTopLeft(caption).dx;
-      if (width >= 1440) {
-        expect(left, closeTo(captionLeft, 1), reason: 'width $width');
-      } else {
-        expect(left, greaterThan(captionLeft + 1), reason: 'width $width');
-      }
+      // Films meet the text's edge at every wide width, as pictures do.
+      expect(left, closeTo(captionLeft, 1), reason: 'width $width');
       expect(tester.takeException(), isNull);
     }
   });

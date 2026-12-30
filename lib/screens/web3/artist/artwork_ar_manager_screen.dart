@@ -722,8 +722,6 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
               onStep: (_) {},
               onBack: () => Navigator.of(context).maybePop(),
               closeLabel: l10n.commonClose,
-              // One form without steps: Back is its only way out.
-              showClose: false,
               children: [content],
             ),
     );

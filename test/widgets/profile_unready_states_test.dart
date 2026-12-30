@@ -18,7 +18,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-/// Loading, failed and not found sit in one left-aligned reading column.
+/// The loading sign stands on the profile's own edge. What did not load or is
+/// gone is the page every kind of record has, on the family's reading edge.
 void main() {
   const id = 'ColumnProfileWallet11111111111111111111';
 
@@ -68,6 +69,17 @@ void main() {
     return load;
   }
 
+  /// A tablet's page has no column to give the shell's menu: its columns stand
+  /// in the room beside it.
+  double reading(double width, {bool inShell = false}) {
+    final beside = inShell && width < KubusGrid.desktopFrom
+        ? KubusIslandMetrics.uprightInset(width)
+        : 0.0;
+    return KubusGrid.outside(width) +
+        beside +
+        KubusGrid.forWidth(width - beside).readingX;
+  }
+
   Future<void> settle(WidgetTester tester) async {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
@@ -89,8 +101,7 @@ void main() {
 
       final title = find.text('This did not load.');
       expect(title, findsOneWidget);
-      expect(tester.getTopLeft(title).dx, closeTo(left, 1));
-      if (wide) expect(tester.getTopLeft(title).dy, closeTo(34, 0.5));
+      expect(tester.getTopLeft(title).dx, closeTo(reading(size.width), 1));
       // The family's failed read is one sentence and Retry, with no second
       // line under it.
       expect(find.text('Check the connection and try again.'), findsNothing);
@@ -98,7 +109,7 @@ void main() {
       expect(find.byIcon(Icons.link_off_outlined), findsNothing);
       // One head (R11): no "Profile" above the sentence.
       expect(find.text('Profile'), findsNothing);
-      expect(find.byType(KubusBackSquare), findsNothing);
+      expect(find.byTooltip('Back'), findsOneWidget);
       final style = tester.widget<Text>(title).textSpan!.style!;
       // The heading of every record that did not load.
       final heading = KubusFamilyType.of(tester.element(title)).heading;
@@ -115,8 +126,9 @@ void main() {
 
       final title = find.textContaining('no longer on', findRichText: true);
       expect(title, findsOneWidget);
-      expect(tester.getTopLeft(title).dx, closeTo(left, 1));
+      expect(tester.getTopLeft(title).dx, closeTo(reading(size.width), 1));
       expect(find.text('Open the map'), findsOneWidget);
+      expect(find.byTooltip('Back'), findsOneWidget);
       expect(find.text('Profile'), findsNothing);
       expect(find.text('Retry'), findsNothing);
       expect(find.byIcon(Icons.person_off_outlined), findsNothing);
@@ -128,8 +140,6 @@ void main() {
       await settle(tester);
       final context = tester.element(find.text('Open the map'));
       const back = Key('page_back');
-      expect(find.byType(KubusBackSquare), findsNothing);
-      expect(find.byKey(back), findsNothing);
       unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
           builder: (_) => wide
               ? const desktop.UserProfileScreen(userId: 'second-profile-wallet')
@@ -137,19 +147,18 @@ void main() {
                   userId: 'second-profile-wallet'))));
       await tester.pump();
       await settle(tester);
-      // Exactly one Back: the family square on the gutter line on desktop, the
-      // app bar's own on the phone.
-      expect(find.byType(KubusBackSquare), findsNothing);
-      expect(find.byKey(back), wide ? findsOneWidget : findsNothing);
-      expect(find.byType(BackButton), wide ? findsNothing : findsOneWidget);
+      // Exactly one Back while the next profile is read.
+      expect(find.byTooltip('Back'), findsOneWidget);
       if (wide) {
         final square = tester.getRect(find.byKey(back));
+        // From the desktop width the square stands on the gutter line, below
+        // it the arrow does: its target reaches out around it.
+        final grid = KubusGrid.forWidth(size.width);
         expect(
-            square.left, closeTo(KubusGrid.forWidth(size.width).gutter, 0.5));
+            square.left, closeTo(grid.gutter - (grid.isDesktop ? 0 : 12), 1));
         expect(square.top, closeTo(KubusFamilySquare.top, 0.5));
         expect(square.width, greaterThanOrEqualTo(44));
         expect(square.height, greaterThanOrEqualTo(44));
-        expect(find.byTooltip('Back'), findsOneWidget);
       }
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 5));
@@ -179,8 +188,8 @@ void main() {
   ]) {
     final (wide, width, left) = spec;
     testWidgets(
-        '${wide ? 'shell' : 'phone page'} $width: every state keeps the '
-        "profile's edge", (tester) async {
+        '${wide ? 'shell' : 'phone page'} $width: loading keeps the '
+        "profile's edge, what did not come the family's", (tester) async {
       for (final gone in [false, true]) {
         final load = await open(tester,
             wide: wide, size: Size(width, 900), inShell: wide);
@@ -193,7 +202,8 @@ void main() {
         final words = gone
             ? find.textContaining('no longer on', findRichText: true)
             : find.text('This did not load.');
-        expect(tester.getTopLeft(words).dx, closeTo(left, 1));
+        expect(tester.getTopLeft(words).dx,
+            closeTo(reading(width, inShell: wide), 1));
         if (wide) {
           for (final part in [
             words,

@@ -63,8 +63,12 @@ void main() {
             width: width, aspectRatio: ratio, artwork: true);
         expect(g.personLeft, closeTo(g.pictureRight + 21, .01));
         expect(g.pictureRight, closeTo((width - 40) * 899 / 1400, .01));
-        // Only an upright picture stands beside its square.
-        if (ratio < .9) {
+        // Only an upright picture stands beside its square, and only where the
+        // columns leave it larger than it is on a phone.
+        if (ratio < .9 && width < 1024) {
+          expect(g.pictureLeft, 0);
+          expect(g.squareTop, closeTo(g.pictureBottom, .01));
+        } else if (ratio < .9) {
           expect(g.pictureLeft, greaterThan(g.squareLeft + g.squareSize));
         } else {
           expect(g.squareTop, closeTo(g.pictureBottom, .01));
@@ -295,6 +299,39 @@ void main() {
       }
     });
   }
+
+  testWidgets('in a low phone window the large square leaves room for the name',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const page = MaterialApp(
+      home: Material(
+        child: SingleChildScrollView(
+          child: RecordOpening(
+            square: SizedBox.expand(),
+            kindLine: Text('Event'),
+            name: 'A walk',
+          ),
+        ),
+      ),
+    );
+    double side() => tester
+        .getSize(find.byKey(const ValueKey<String>('record-opening-square')))
+        .width;
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpWidget(page);
+    expect(side(), 348);
+    // The browser's bar comes and goes: the page does not jump.
+    tester.view.physicalSize = const Size(390, 700);
+    await tester.pump();
+    expect(side(), 348);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    tester.view.physicalSize = const Size(390, 664);
+    await tester.pumpWidget(page);
+    expect(side(), 260);
+    expect(tester.getBottomLeft(find.text('A walk')).dy, lessThan(664 - 90));
+  });
 
   testWidgets(
       'a phone page without a photograph names itself right under its square',

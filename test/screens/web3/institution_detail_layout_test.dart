@@ -18,6 +18,8 @@ import 'package:art_kubus/widgets/map/map_record_drawing.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/detail/record_opening.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -345,6 +347,8 @@ void main() {
           )!;
           final action = find.text(
             status == 404 ? l10n.commonOpenMap : l10n.commonRetry,
+            // Under the title of a low window: reached by scrolling.
+            skipOffstage: false,
           );
           expect(action, findsOneWidget);
           final scrollable = find
@@ -412,8 +416,23 @@ void main() {
       final loaded = await readLeft(size);
       final missing = await readLeft(size, failureStatus: 404);
       final failed = await readLeft(size, failureStatus: 503);
-      expect(missing, closeTo(loaded, 1), reason: 'missing at $width');
-      expect(failed, closeTo(loaded, 1), reason: 'failed at $width');
+      // What did not come stands on the edge of every family page. A loaded
+      // record has the edge of its own drawing from the tablet up.
+      final reading =
+          KubusGrid.outside(width) + KubusGrid.forWidth(width).readingX;
+      expect(missing, closeTo(reading, 1), reason: 'missing at $width');
+      expect(failed, closeTo(reading, 1), reason: 'failed at $width');
+      final drawn = switch (KubusGrid.forWidth(width)) {
+        KubusGrid(isPhone: true) => reading,
+        KubusGrid(isDesktop: true) => KubusGrid.outside(width) +
+            RecordOpeningGeometry.desktop(
+              width: width.clamp(0, KubusGrid.widest),
+              aspectRatio: 16 / 9,
+              artwork: false,
+            ).contentLeft,
+        _ => loaded,
+      };
+      expect(loaded, closeTo(drawn, 1), reason: 'loaded at $width');
       await PublicFallbackService().resetForTesting();
     }
   });

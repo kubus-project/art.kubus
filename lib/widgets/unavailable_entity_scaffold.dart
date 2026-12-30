@@ -1,8 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
+import '../providers/collab_provider.dart';
+import '../providers/main_tab_provider.dart';
+import '../providers/notification_provider.dart';
+import '../screens/desktop/desktop_shell_scope.dart';
 import '../utils/kubus_family_tokens.dart';
-import 'navigation/kubus_island.dart';
+import 'common/kubus_account_watch.dart';
+import 'navigation/kubus_page.dart';
+import 'navigation/kubus_place.dart';
 import 'public_entity_not_found_body.dart';
 import 'states/kubus_product_states.dart';
 
@@ -17,101 +24,96 @@ enum UnavailableEntityReason {
   loadFailed,
 }
 
-/// What a detail screen shows once its fetch has settled without an entity: an
-/// honest statement of why and a retry, instead of an empty page with Save and
-/// Share that look usable.
+/// The page of a record that is not there, the same for every kind of record:
+/// one Back, the word "Oops." where the record is gone, and the words on the
+/// page's reading edge, where every family page has them.
 class UnavailableEntityScaffold extends StatelessWidget {
   const UnavailableEntityScaffold({
     super.key,
     required this.reason,
     required this.onRetry,
+    required this.place,
     this.embedded = false,
-    this.showAppBar = true,
+    this.onBack,
     this.onOpenMap,
-    this.scrolls = true,
+    this.island = true,
   });
 
   final UnavailableEntityReason reason;
   final VoidCallback onRetry;
-  final bool embedded;
-  final bool showAppBar;
 
-  /// Off when a real enclosing scroll view owns vertical movement.
-  final bool scrolls;
+  /// The place the record belongs to: the one the island marks.
+  final KubusPlace place;
+
+  /// An enclosing panel has the menu and, unless [onBack] is given, Back.
+  final bool embedded;
+  final VoidCallback? onBack;
 
   /// Where a record that is gone leads; the map tab by default.
   final VoidCallback? onOpenMap;
 
+  /// Off where another bar stands at the bottom.
+  final bool island;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final Widget body;
-    if (reason == UnavailableEntityReason.notFound) {
-      body = PublicEntityNotFoundBody(
-        sentence: l10n.activationActionTargetUnavailableToast,
-        onOpenMap: onOpenMap,
-        onAccountChanged: onRetry,
-        showBack: !embedded && !showAppBar,
-        scrolls: scrolls,
-      );
-    } else {
-      final canBack = !embedded &&
-          !showAppBar &&
-          !KubusIslandScope.railHasBackOf(context) &&
-          (Navigator.maybeOf(context)?.canPop() ?? false);
-      body = Semantics(
-        liveRegion: true,
-        child: KubusStateSlot(
-          scrolls: scrolls,
-          child: KubusStateBody(
-            title: l10n.stateReadFailedTitle,
-            description: l10n.stateReadFailedSentence,
-            actions: [
-              KubusStateAction(
-                label: l10n.commonRetry,
-                onPressed: onRetry,
-              ),
-              if (canBack)
-                KubusStateAction(
-                  label: l10n.commonBack,
-                  primary: false,
-                  onPressed: () => Navigator.of(context).maybePop(),
+    final gone = reason == UnavailableEntityReason.notFound;
+    final hosted = DesktopPagePresentation.maybeOf(context);
+    final page = KubusPage(
+      title: l10n.goneTitle,
+      showTitle: gone,
+      place: place,
+      embedded: embedded || hosted != null,
+      onBack: onBack ?? hosted?.onBack,
+      island: island &&
+          context.read<MainTabProvider?>() != null &&
+          context.read<NotificationProvider?>() != null &&
+          context.read<CollabProvider?>() != null,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Builder(
+            builder: (context) => Semantics(
+              container: true,
+              liveRegion: true,
+              child: Align(
+                alignment: AlignmentDirectional.topStart,
+                heightFactor: 1,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: gone
+                      ? PublicEntityNotFoundWords(
+                          sentence: l10n.activationActionTargetUnavailableToast,
+                          onOpenMap: onOpenMap,
+                        )
+                      : Padding(
+                          // Under Back, as a title's content stands under it.
+                          padding: EdgeInsets.only(
+                            top: KubusGrid.of(context).isDesktop
+                                ? 0
+                                : KubusSpace.s34,
+                          ),
+                          child: KubusStateBody(
+                            title: l10n.stateReadFailedTitle,
+                            description: l10n.stateReadFailedSentence,
+                            actions: [
+                              KubusStateAction(
+                                label: l10n.commonRetry,
+                                onPressed: onRetry,
+                              ),
+                            ],
+                          ),
+                        ),
                 ),
-            ],
+              ),
+            ),
           ),
         ),
-      );
-    }
-    final Widget page;
-    if (embedded) {
-      page = body;
-    } else {
-      final ground = KubusFamilyColors.of(context).ground;
-      page = Scaffold(
-        backgroundColor: ground,
-        appBar: showAppBar
-            ? AppBar(
-                backgroundColor: ground,
-                surfaceTintColor: Colors.transparent,
-                elevation: 0,
-                scrolledUnderElevation: 0,
-              )
-            : null,
-        body: body,
-      );
-    }
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final available = constraints.hasBoundedWidth
-            ? constraints.maxWidth
-            : MediaQuery.sizeOf(context).width;
-        final width =
-            available < KubusGrid.widest ? available : KubusGrid.widest;
-        return Align(
-          alignment: AlignmentDirectional.topCenter,
-          child: SizedBox(width: width, child: page),
-        );
-      },
+      ],
     );
+    // It may be the new account's to see.
+    return gone
+        ? KubusAccountWatch(onChanged: (_, __) => onRetry(), child: page)
+        : page;
   }
 }

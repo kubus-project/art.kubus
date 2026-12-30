@@ -120,8 +120,11 @@ class _CommunityPostCaptionState extends State<CommunityPostCaption> {
                     _expanded
                         ? l10n.communityPostShowLess
                         : l10n.communityPostShowMore,
+                    // A text action by itself is underlined (R64).
                     style: effectiveStyle.copyWith(
                       color: linkColor,
+                      decoration: TextDecoration.underline,
+                      decorationColor: linkColor,
                       fontSize: widget.flat ? 15 : null,
                       fontWeight: FontWeight.w600,
                     ),

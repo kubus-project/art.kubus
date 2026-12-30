@@ -88,7 +88,8 @@ class ThreadDayLabel extends StatelessWidget {
   }
 }
 
-/// A square bubble. Its text and quote take the ground colour when it is mine.
+/// A square bubble that hugs its words, up to [width]. Its text and quote take
+/// the ground colour when it is mine.
 class ThreadBubble extends StatelessWidget {
   const ThreadBubble({
     super.key,
@@ -106,7 +107,7 @@ class ThreadBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: width,
+        constraints: BoxConstraints(maxWidth: width),
         padding: const EdgeInsets.all(KubusSpace.s13),
         decoration: BoxDecoration(
           color: ownFill ?? KubusFamilyColors.of(context).panel,

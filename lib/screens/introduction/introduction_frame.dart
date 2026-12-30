@@ -45,6 +45,8 @@ class IntroductionFrame extends StatelessWidget {
     this.desktopContentMaxWidth = double.infinity,
     this.desktopContentX,
     this.titleAside,
+    this.phoneHeadTop,
+    this.centredFrom,
   });
 
   final String title;
@@ -68,6 +70,14 @@ class IntroductionFrame extends StatelessWidget {
   /// profile portrait and its action.
   final Widget? titleAside;
 
+  /// Where the word's box starts on a phone, for a page without progress
+  /// squares that needs the room below.
+  final double Function(Size window)? phoneHeadTop;
+
+  /// The window height the desktop page was drawn for. In a higher window the
+  /// word and the content move down by half of the rest.
+  final double? centredFrom;
+
   @override
   Widget build(BuildContext context) => Material(
         type: MaterialType.transparency,
@@ -79,6 +89,10 @@ class IntroductionFrame extends StatelessWidget {
             final contentInset = contentX - grid.readingX;
             // The word keeps to the columns before the content.
             final titleRoom = math.min(420.0, contentX - 2 * 40);
+            final window = MediaQuery.sizeOf(context);
+            final lower = desktop && centredFrom != null
+                ? math.max(0.0, (window.height - centredFrom!) / 2)
+                : 0.0;
             final page = KubusPage(
               title: title,
               showTitle: !desktop,
@@ -86,7 +100,11 @@ class IntroductionFrame extends StatelessWidget {
               island: false,
               familyHandle: false,
               showBack: false,
-              headTop: desktop ? null : 158,
+              headTop: desktop
+                  ? null
+                  : window.width < KubusGrid.tabletFrom && phoneHeadTop != null
+                      ? phoneHeadTop!(window)
+                      : 158,
               splitFrom: desktop ? desktopFrom : null,
               beside: desktop ? null : titleAside,
               contentGap: desktop ? KubusSpace.s21 : KubusSpace.s34,
@@ -97,7 +115,7 @@ class IntroductionFrame extends StatelessWidget {
                     child: Padding(
                       padding: EdgeInsets.only(
                         left: desktop ? contentInset : 0,
-                        top: desktop ? desktopContentTop : 0,
+                        top: desktop ? desktopContentTop + lower : 0,
                       ),
                       child: ConstrainedBox(
                         constraints: BoxConstraints(
@@ -152,7 +170,7 @@ class IntroductionFrame extends StatelessWidget {
                 Positioned.fill(child: page),
                 Positioned(
                   left: 40,
-                  top: desktopTitleTop - (titleRamp?.drop ?? 0),
+                  top: desktopTitleTop + lower - (titleRamp?.drop ?? 0),
                   child: SizedBox(
                     width: titleRoom,
                     child: KubusSquareTitle(

@@ -421,15 +421,27 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     if (user == null) {
       // The lookup may have failed while the profile exists: offer a retry
       // instead of reporting it as not found.
-      return _unreadyPage(
-        UnavailableEntityScaffold(
-          reason: _profileController.criticalLoadFailedTransiently
-              ? UnavailableEntityReason.loadFailed
-              : UnavailableEntityReason.notFound,
-          onRetry: _retryCriticalLoad,
-          embedded: true,
-          showAppBar: false,
-        ),
+      final page = _holdProfileUrl(UnavailableEntityScaffold(
+        reason: _profileController.criticalLoadFailedTransiently
+            ? UnavailableEntityReason.loadFailed
+            : UnavailableEntityReason.notFound,
+        onRetry: _retryCriticalLoad,
+        place: KubusPlace.community,
+        embedded: DesktopShellScope.of(context) != null,
+        onBack: _pushed ? _handleBack : null,
+        island: !widget.publicPreview,
+      ));
+      if (!widget.publicPreview) return page;
+      // Public view keeps its way out.
+      return Stack(
+        children: [
+          Positioned.fill(child: page),
+          Positioned(
+            right: KubusGrid.outside(MediaQuery.sizeOf(context).width) + 40,
+            bottom: KubusSpace.s34,
+            child: ProfilePreviewBar(onExit: _handleBack),
+          ),
+        ],
       );
     }
 
@@ -721,6 +733,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     final fallback = ProfileArtworkWallSection(
       items: _artistArtworks,
       countLabel: countLabel,
+      ownWorks: !(user?.isInstitution ?? false),
+      totalCount: workCount,
+      onViewAll: facts.onWorks,
       isLoading: _profileController.isLoadingExtended,
       loadFailed: _profileController.worksLoadFailed,
       onRetry: _retryExtendedLoad,
@@ -735,9 +750,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       titleSquare: 8,
       hideWhenEmpty: true,
       topGap: 0,
-      worksCount: countLabel == null
-          ? null
-          : Text(countLabel, style: KubusFamilyType.of(context).small),
+      ownWorks: !(user?.isInstitution ?? false),
       onRetry: _profileController.worksLoadFailed ? _retryExtendedLoad : null,
       fallback: fallback,
     );
@@ -960,10 +973,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       UserProfileNavigation.isCurrentUser(context, widget.userId) ||
       UserProfileNavigation.isCurrentUser(context, user?.id);
 
+  bool get _pushed =>
+      !KubusIslandScope.railHasBackOf(context) &&
+      ((DesktopShellScope.of(context)?.canPop ?? false) ||
+          (ModalRoute.of(context)?.canPop ?? false));
+
   Widget _unreadyPage(Widget body) {
-    final pushed = !KubusIslandScope.railHasBackOf(context) &&
-        ((DesktopShellScope.of(context)?.canPop ?? false) ||
-            (ModalRoute.of(context)?.canPop ?? false));
+    final pushed = _pushed;
     final window = MediaQuery.sizeOf(context).width;
     final outside = KubusGrid.outside(window);
     final inset = KubusIslandScope.maybeOf(context)?.uprightInset ?? 0.0;

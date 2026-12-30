@@ -77,7 +77,6 @@ class CommunityPostTokenChip extends StatelessWidget {
         ),
       ),
     );
-    const minTarget = BoxConstraints(minHeight: 48, minWidth: 48);
     if (onTap == null) {
       return ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 48),
@@ -87,17 +86,19 @@ class CommunityPostTokenChip extends StatelessWidget {
         ),
       );
     }
-    return KubusFlatTap(
-      onTap: onTap!,
-      semanticLabel: label,
-      child: ConstrainedBox(
-        constraints: minTarget,
-        // A word narrower than its target starts at the target's edge, so the
-        // first one stands on the column's.
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          widthFactor: 1,
-          child: text,
+    // The word is as wide as it is, so the gap between tags follows the words;
+    // a short one is still pressed across 44 px.
+    return KubusPressRoom(
+      child: KubusFlatTap(
+        onTap: onTap!,
+        semanticLabel: label,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            widthFactor: 1,
+            child: text,
+          ),
         ),
       ),
     );

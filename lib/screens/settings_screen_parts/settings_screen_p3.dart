@@ -274,7 +274,7 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
               color: isIncoming
                   ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.1)
                   : Theme.of(context).colorScheme.error.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.zero,
             ),
             child: KubusStockIcon(
               isIncoming ? Icons.call_received : Icons.call_made,
@@ -425,7 +425,7 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
           ),
         ),
         content: SingleChildScrollView(
-          child: Text(
+          child: KubusFamilyBrandText(
             termsSummaryFor(l10n),
             style: KubusTypography.inter(
               height: 1.5,
@@ -460,7 +460,7 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
           ),
         ),
         content: SingleChildScrollView(
-          child: Text(
+          child: KubusFamilyBrandText(
             privacySummaryFor(l10n),
             style: KubusTypography.inter(
               height: 1.5,

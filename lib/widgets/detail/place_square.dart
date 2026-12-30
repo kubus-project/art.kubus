@@ -77,6 +77,7 @@ class _PlaceSquareState extends State<PlaceSquare> with RouteAware {
   static const double _isometricBearing = 18;
 
   final Object _leaseToken = Object();
+  ml.MapLibreMapController? _controller;
   ScrollPosition? _scrollPosition;
   PageRoute<dynamic>? _route;
   bool _afterFirstFrame = false;
@@ -219,6 +220,24 @@ class _PlaceSquareState extends State<PlaceSquare> with RouteAware {
     if (!_mapReady) setState(() => _mapReady = true);
   }
 
+  /// Streets and the river only, as drawn: names cut by a square this small
+  /// say nothing, and the place stands in words beside it.
+  Future<void> _showWithoutNames() async {
+    final controller = _controller;
+    try {
+      for (final id in await controller?.getLayerIds() ?? const <dynamic>[]) {
+        if (_nameLayer.hasMatch('$id')) {
+          await controller!.setLayerVisibility('$id', false);
+        }
+      }
+    } catch (_) {
+      // The map is shown with its names.
+    }
+    _onStyleLoaded();
+  }
+
+  static final _nameLayer = RegExp('^(roadname|watername|place)_');
+
   void _onStyleFailure(String _) {
     if (!mounted) return;
     setState(() {
@@ -243,8 +262,8 @@ class _PlaceSquareState extends State<PlaceSquare> with RouteAware {
       isDarkMode: isDark,
       styleAsset: tiles.mapStyleAsset(isDarkMode: isDark),
       attributionButtonPosition: ml.AttributionButtonPosition.bottomLeft,
-      onMapCreated: (_) {},
-      onStyleLoaded: _onStyleLoaded,
+      onMapCreated: (controller) => _controller = controller,
+      onStyleLoaded: () => unawaited(_showWithoutNames()),
       onStyleFailure: _onStyleFailure,
       rotateGesturesEnabled: false,
       scrollGesturesEnabled: false,

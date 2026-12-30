@@ -5,6 +5,8 @@ import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/public_entity_not_found_body.dart';
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -69,7 +71,7 @@ void main() {
       'a failed read',
       UnavailableEntityScaffold(
         reason: UnavailableEntityReason.loadFailed,
-        showAppBar: false,
+        place: KubusPlace.map,
         onRetry: () {},
       )
     ),
@@ -91,7 +93,11 @@ void main() {
         )));
         await tester.tap(find.text('go'));
         await tester.pumpAndSettle();
-        expect(find.text('Back'), rail ? findsNothing : findsOneWidget);
+        // The record's page has the arrow every page has.
+        final back = state is UnavailableEntityScaffold
+            ? find.byTooltip('Back')
+            : find.text('Back');
+        expect(back, rail ? findsNothing : findsOneWidget);
         if (rail && state is! UnavailableEntityScaffold) {
           expect(find.text('Open the map'), findsOneWidget);
         }
@@ -105,6 +111,7 @@ void main() {
     var opened = 0;
     await tester.pumpWidget(_app(UnavailableEntityScaffold(
       reason: UnavailableEntityReason.notFound,
+      place: KubusPlace.map,
       onRetry: () {},
       onOpenMap: () => opened++,
     )));
@@ -128,6 +135,7 @@ void main() {
     var retried = 0;
     await tester.pumpWidget(_app(UnavailableEntityScaffold(
       reason: UnavailableEntityReason.loadFailed,
+      place: KubusPlace.map,
       onRetry: () => retried++,
     )));
     expect(find.text('Event'), findsNothing);
@@ -136,19 +144,21 @@ void main() {
     expect(retried, 1);
   });
 
-  testWidgets('an embedded failed record uses the same state without a frame',
+  testWidgets('an embedded failed record leaves Back and menu to its host',
       (tester) async {
     view(tester, const Size(800, 900));
     await tester.pumpWidget(_app(Scaffold(
       body: UnavailableEntityScaffold(
         reason: UnavailableEntityReason.loadFailed,
+        place: KubusPlace.map,
         onRetry: () {},
         embedded: true,
       ),
     )));
 
     expect(find.byType(UnavailableEntityScaffold), findsOneWidget);
-    expect(find.byType(Scaffold), findsOneWidget);
+    expect(find.byTooltip('Back'), findsNothing);
+    expect(find.byType(KubusPhoneIsland), findsNothing);
     expect(find.text('This did not load.'), findsOneWidget);
     expect(find.text('The page may be available in a moment.'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);

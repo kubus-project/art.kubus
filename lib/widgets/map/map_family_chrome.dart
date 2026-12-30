@@ -7,6 +7,7 @@ import 'package:flutter/semantics.dart';
 import '../../features/map/shared/map_marker_read.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_whole_words.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_offset_block.dart';
 import '../common/kubus_pressable.dart';
@@ -327,8 +328,9 @@ class MapNearbyPeek extends StatelessWidget {
                                 constraints:
                                     const BoxConstraints(minHeight: 55),
                                 child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 13),
+                                    padding: EdgeInsets.symmetric(
+                                        horizontal: 13,
+                                        vertical: failed ? 8 : 0),
                                     child: Row(spacing: 13, children: [
                                       if (!compact)
                                         const KubusIcon(KubusGlyph.list),
@@ -385,18 +387,30 @@ class MapNearbyPeek extends StatelessWidget {
                                     padding: EdgeInsets.symmetric(
                                         horizontal: narrow ? 5 : 8,
                                         vertical: 3),
-                                    child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        spacing: 5,
-                                        children: [
-                                          if (!narrow)
-                                            KubusIcon(KubusGlyph.info,
-                                                size: 16, color: c.secondary),
-                                          Flexible(
-                                              child: Text(credits,
-                                                  style: type.small,
-                                                  textAlign: TextAlign.end)),
-                                        ]))))))),
+                                    child:
+                                        LayoutBuilder(builder: (context, room) {
+                                      // No word is cut in two: with large
+                                      // text on a small phone the sign stands
+                                      // alone, and the name is still read out.
+                                      final words = kubusWidestWord(context,
+                                                  credits, type.small) +
+                                              (narrow ? 0 : 16 + 5) <=
+                                          room.maxWidth;
+                                      return Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          spacing: 5,
+                                          children: [
+                                            if (!narrow || !words)
+                                              KubusIcon(KubusGlyph.info,
+                                                  size: 16, color: c.secondary),
+                                            if (words)
+                                              Flexible(
+                                                  child: Text(credits,
+                                                      style: type.small,
+                                                      textAlign:
+                                                          TextAlign.end)),
+                                          ]);
+                                    }))))))),
           ]);
         }));
   }

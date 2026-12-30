@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -585,14 +586,17 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
     AppLocalizations l10n, {
     required bool desktop,
   }) {
-    final showKiwi = Localizations.localeOf(context).languageCode == 'en' &&
-        _showAnimalsReady &&
-        SettingsService.showAnimals.value;
-    final message = showKiwi
+    // The cat belongs to every language (R78.4); only English names it.
+    final showKiwi = _showAnimalsReady && SettingsService.showAnimals.value;
+    final named =
+        showKiwi && Localizations.localeOf(context).languageCode == 'en';
+    final message = named
         ? '${l10n.savedItemsSummarySubtitleEmpty} ${l10n.savedKiwiLine}'
         : l10n.savedItemsSummarySubtitleEmpty;
     return KubusEmptyState(
       message: message,
+      // With no room for the drawing the sentence does not speak of the cat.
+      messageWithoutCube: l10n.savedItemsSummarySubtitleEmpty,
       actionLabel: l10n.homeIntroExploreMapAction,
       onAction: () => openMapDiscovery(context),
       decoration: showKiwi
@@ -823,8 +827,9 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
             imageUrl;
         programme = ProgrammeCoverKind.exhibition;
         if (exhibition?.endsAt case final ends?) {
-          fact = l10n.savedItemsFactUntil(
-              DateFormat.MMMMd(l10n.localeName).format(ends.toLocal()));
+          fact = l10n.savedItemsFactUntil(KubusDateFormat.dayMonth(
+              ends.toLocal(),
+              locale: l10n.localeName));
         } else if (exhibition?.startsAt case final starts?) {
           fact = DateFormat.MMMMd(l10n.localeName).format(starts.toLocal());
         }
@@ -1608,11 +1613,15 @@ class _SavedItemTile extends StatelessWidget {
     required this.onTap,
     required this.onRemove,
     this.savedAt,
+    this.dates,
   });
 
   final AppLocalizations l10n;
   final String title;
   final String subtitle;
+
+  /// The record's days, on lines of their own: they wrap and are never cut.
+  final String? dates;
   final Widget Function(double size) leadingBuilder;
   final VoidCallback onTap;
   final VoidCallback onRemove;
@@ -1625,12 +1634,14 @@ class _SavedItemTile extends StatelessWidget {
         savedAt == null ? null : l10n.savedItemsSavedAtLabel(savedAt!);
     final spoken = [
       if (subtitle.isNotEmpty) subtitle,
+      if (dates != null) dates,
       if (saved != null) saved,
     ].join(', ');
     final lines = [
       if (subtitle.isNotEmpty)
         Text(subtitle,
             maxLines: 2, overflow: TextOverflow.ellipsis, style: type.small),
+      if (dates case final days?) Text(days, style: type.small),
       if (saved != null) Text(saved, style: type.small),
     ];
     final remove = IconButton(
@@ -1803,12 +1814,17 @@ class _EventSavedTile extends StatelessWidget {
     );
     final eventTitle = (resolvedEvent?.title ?? '').trim();
     final title = eventTitle.isNotEmpty ? eventTitle : keptTitle;
-    final subtitle = _subtitle(context, resolvedEvent);
+    final days = resolvedEvent == null
+        ? null
+        : KubusDateFormat.range(resolvedEvent.startWall, resolvedEvent.endWall,
+            locale: l10n.localeName);
+    final subtitle = _subtitle(context, resolvedEvent, days);
 
     return _SavedItemTile(
       l10n: l10n,
       title: title,
       subtitle: subtitle,
+      dates: days,
       savedAt: _formatDay(l10n, record.savedAt),
       onTap: onTap,
       onRemove: onRemove,
@@ -1822,23 +1838,12 @@ class _EventSavedTile extends StatelessWidget {
     );
   }
 
-  String _subtitle(BuildContext context, KubusEvent? event) {
+  String _subtitle(BuildContext context, KubusEvent? event, String? days) {
     if (event == null) {
       return missing ?? '';
     }
-
-    final pieces = <String>[];
-    if ((event.locationName ?? '').trim().isNotEmpty) {
-      pieces.add(event.locationName!.trim());
-    }
-    final days = KubusDateFormat.range(event.startWall, event.endWall,
-        locale: l10n.localeName);
-    if (days != null) pieces.add(days);
-
-    if (pieces.isEmpty) {
-      return l10n.commonEvent;
-    }
-    return pieces.join(' • ');
+    final place = (event.locationName ?? '').trim();
+    return place.isEmpty && days == null ? l10n.commonEvent : place;
   }
 }
 
@@ -1917,12 +1922,17 @@ class _ExhibitionSavedTile extends StatelessWidget {
     final coverUrl = MediaUrlResolver.resolveDisplayUrl(exhibition?.coverUrl);
     final exhibitionTitle = (exhibition?.title ?? '').trim();
     final title = exhibitionTitle.isNotEmpty ? exhibitionTitle : keptTitle;
-    final subtitle = _subtitle(context, exhibition);
+    final days = exhibition == null
+        ? null
+        : KubusDateFormat.range(exhibition!.startWall, exhibition!.endWall,
+            locale: AppLocalizations.of(context)!.localeName);
+    final subtitle = _subtitle(context, exhibition, days);
 
     return _SavedItemTile(
       l10n: l10n,
       title: title,
       subtitle: subtitle,
+      dates: days,
       savedAt: _formatDay(l10n, record.savedAt),
       onTap: onTap,
       onRemove: onRemove,
@@ -1936,24 +1946,12 @@ class _ExhibitionSavedTile extends StatelessWidget {
     );
   }
 
-  String _subtitle(BuildContext context, Exhibition? exhibition) {
+  String _subtitle(BuildContext context, Exhibition? exhibition, String? days) {
     if (exhibition == null) {
       return missing ?? '';
     }
-
-    final pieces = <String>[];
-    if ((exhibition.locationName ?? '').trim().isNotEmpty) {
-      pieces.add(exhibition.locationName!.trim());
-    }
-
-    final days = KubusDateFormat.range(exhibition.startWall, exhibition.endWall,
-        locale: AppLocalizations.of(context)!.localeName);
-    if (days != null) pieces.add(days);
-
-    if (pieces.isEmpty) {
-      return l10n.commonExhibition;
-    }
-    return pieces.join(' • ');
+    final place = (exhibition.locationName ?? '').trim();
+    return place.isEmpty && days == null ? l10n.commonExhibition : place;
   }
 }
 
@@ -2098,6 +2096,7 @@ class _InstitutionSavedTile extends StatelessWidget {
           size: size,
           semanticLabel: title,
           plain: true,
+          fill: true,
           fallback: portrait,
         );
       },
@@ -2223,23 +2222,30 @@ class _SavedKiwiState extends State<_SavedKiwi> {
   }
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-        width: widget.width,
-        height: widget.height,
-        child: ExcludeSemantics(
-          child: Image.asset(
-            _eyesClosed
-                ? 'assets/gang/kiwi-blink.png'
-                : 'assets/gang/kiwi-sit.png',
-            width: widget.width,
-            height: widget.height,
-            // 8x on a wide page, 4x on a phone: whole pixels, no smoothing.
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.none,
-            gaplessPlayback: true,
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, room) {
+        // 8x on a wide page, 4x on a phone, less over a smaller cube: whole
+        // pixels of the 28 x 36 drawing, no smoothing.
+        final most = math.min(widget.width, room.maxWidth) / 28;
+        final high = math.min(widget.height, room.maxHeight) / 36;
+        final k = math.max(1, math.min(most, high).floor());
+        final width = 28.0 * k, height = 36.0 * k;
+        return SizedBox(
+          width: width,
+          height: height,
+          child: ExcludeSemantics(
+            child: Image.asset(
+              _eyesClosed
+                  ? 'assets/gang/kiwi-blink.png'
+                  : 'assets/gang/kiwi-sit.png',
+              width: width,
+              height: height,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.none,
+              gaplessPlayback: true,
+            ),
           ),
-        ),
-      );
+        );
+      });
 }
 
 Widget _placePortrait(String institutionId, double size) => AvatarWidget(

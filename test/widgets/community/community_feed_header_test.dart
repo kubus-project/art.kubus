@@ -121,6 +121,15 @@ void main() {
     }
   });
 
+  testWidgets('a guest composer is a framed field', (tester) async {
+    await _pump(tester, width: 390);
+    final field = find.descendant(
+      of: find.byType(CommunityFeedComposerEntry),
+      matching: find.byType(Container),
+    );
+    expect(tester.widget<Container>(field).decoration, isNotNull);
+  });
+
   testWidgets('a guest composer has no empty portrait square', (tester) async {
     await _pump(tester, width: 360);
 

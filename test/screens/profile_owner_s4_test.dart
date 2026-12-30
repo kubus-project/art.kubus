@@ -283,9 +283,9 @@ void main() {
             widget is KubusSquareTitle &&
             widget.title == l10n.userProfilePostsTitle,
       );
-      // A read that answered with nothing leaves the "Posts." column out; the
-      // short line stays and starts where pictures start.
-      expect(posts, findsNothing);
+      // The word stands over the short line too (29 December, point 4), and
+      // the line starts where pictures start.
+      expect(posts, findsOneWidget);
       final geometry = ProfileOpeningGeometry.desktop(width: 1440);
       expect(
         tester.getTopLeft(find.text(l10n.profileNoPostsYetDescription)).dx,

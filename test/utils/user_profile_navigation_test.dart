@@ -636,7 +636,7 @@ void main() {
       await refresh;
       await tester.pump();
       expect(profileReads, greaterThan(readsBeforeRefresh));
-      expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
+      expect(find.byType(PublicEntityNotFoundWords), findsOneWidget);
 
       if (surface == ProfileSurface.desktopPublicInShellStack) {
         await tester.tap(find.byKey(const Key('page_back')));

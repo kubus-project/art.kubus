@@ -8,6 +8,9 @@ import '../../community/community_interactions.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/art_marker.dart';
 import '../../providers/community_interactions_provider.dart';
+import '../../providers/profile_provider.dart';
+import '../../services/backend_api_service.dart'
+    show parseArtworkFromBackendJson;
 import '../../screens/community/profile_section_order.dart';
 import '../../utils/app_color_utils.dart';
 import '../../utils/kubus_color_roles.dart';
@@ -211,7 +214,9 @@ class ProfilePageBody extends StatelessWidget {
     }
     final hasWorks = gallery?.hasContent ?? (worksWidget != null);
     final publicArt =
-        sectionWidgets[ProfileSection.publicArt] ?? const <Widget>[];
+        (sectionWidgets[ProfileSection.publicArt] ?? const <Widget>[])
+            .skipWhile((item) => item is SizedBox)
+            .toList(growable: false);
     final workLists = workItems
         .where((item) => !identical(item, worksWidget))
         .toList(growable: false);
@@ -288,7 +293,7 @@ class ProfilePageBody extends StatelessWidget {
         verified: facts.user.isVerified,
         isPageTitle: true,
       ),
-      actions: relationshipActions ?? const SizedBox.shrink(),
+      actions: relationshipActions,
       bio: _profilePractice(context, facts),
       figures: facts.hasStatistics
           ? ProfileFactsStatistics(facts: facts, desktop: wide)
@@ -328,11 +333,14 @@ class ProfilePageBody extends StatelessWidget {
     );
     if (wide) return opening;
 
+    // The opening's margin: the sections below share its edges.
+    final margin = KubusGrid.forWidth(pageWidth).gutter;
+    final inset = EdgeInsets.symmetric(horizontal: margin);
     final phoneParts = <Widget>[opening];
     if (hasWorks && worksWidget != null) {
       phoneParts.add(
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+          padding: inset,
           child: worksWidget,
         ),
       );
@@ -345,7 +353,7 @@ class ProfilePageBody extends StatelessWidget {
         if (index > 0) phoneParts.add(const SizedBox(height: KubusSpace.s55));
         phoneParts.add(
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+            padding: inset,
             child: listParts[index],
           ),
         );
@@ -357,11 +365,11 @@ class ProfilePageBody extends StatelessWidget {
       }
       final width = math.max(
         0.0,
-        pageWidth - 2 * KubusSpace.s21,
+        pageWidth - 2 * margin,
       );
       phoneParts.add(
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+          padding: inset,
           child: ProfilePostsReach(
             width: width,
             child: activity.withLayout(
@@ -382,7 +390,7 @@ class ProfilePageBody extends StatelessWidget {
         }
         phoneParts.add(
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+            padding: inset,
             child: recognition[index],
           ),
         );
@@ -397,7 +405,7 @@ class ProfilePageBody extends StatelessWidget {
       phoneParts.add(const SizedBox(height: KubusSpace.s34));
       phoneParts.add(
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+          padding: inset,
           child: block,
         ),
       );
@@ -581,6 +589,7 @@ class ProfileArtworkWallSection extends StatelessWidget {
     this.onRetry,
     this.showHeading = true,
     this.onViewAll,
+    this.ownWorks,
   });
 
   final List<Map<String, dynamic>> items;
@@ -598,6 +607,11 @@ class ProfileArtworkWallSection extends StatelessWidget {
   final bool showHeading;
   final VoidCallback? onViewAll;
 
+  /// The works are the page's own person's: a caption says the kind and the
+  /// year, not the maker again. Not given: the authored wall of the signed-in
+  /// person's page (slanted word, no institution).
+  final bool? ownWorks;
+
   bool get hasContent => isLoading || loadFailed || items.isNotEmpty;
 
   ProfileArtworkWallSection withoutHeading() => ProfileArtworkWallSection(
@@ -613,11 +627,24 @@ class ProfileArtworkWallSection extends StatelessWidget {
         onRetry: onRetry,
         showHeading: false,
         onViewAll: onViewAll,
+        ownWorks: ownWorks,
       );
+
+  static String _kindYear(AppLocalizations l10n, Map<String, dynamic> item) {
+    try {
+      return artworkKindYear(l10n, parseArtworkFromBackendJson(item));
+    } catch (_) {
+      return '';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final own = ownWorks ??
+        (slantedTitle &&
+            !(context.watch<ProfileProvider?>()?.currentUser?.isInstitution ??
+                false));
     final wallItems = <ArtworkWallItem>[];
     final publicRows = <Widget>[];
     for (final item in items) {
@@ -640,7 +667,7 @@ class ProfileArtworkWallSection extends StatelessWidget {
         ArtworkWallItem(
           id: id,
           title: work.title,
-          credit: work.maker,
+          credit: own ? _kindYear(l10n, item) : work.maker,
           imageUrl: work.imageUrl,
           onOpen: () => onOpen(id),
         ),
@@ -720,6 +747,17 @@ class ProfileArtworkWallSection extends StatelessWidget {
       if (wallItems.isNotEmpty) ...[
         if (showHeading) const SizedBox(height: KubusSpace.s34),
         ArtworkWall(items: wallItems, profileLayout: true),
+      ],
+      // More works than are drawn here: the count stands in the way to them.
+      if (onViewAll != null &&
+          wallItems.isNotEmpty &&
+          (totalCount ?? 0) > wallItems.length) ...[
+        const SizedBox(height: KubusSpace.s21),
+        HomeLink(
+          '${l10n.commonViewAll} ($totalCount)',
+          onViewAll!,
+          start: true,
+        ),
       ],
     ];
     return Column(

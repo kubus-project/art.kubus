@@ -714,9 +714,11 @@ void main() {
           ),
         ),
       );
-      final date = DateFormat.MMMd('sl').format(DateTime(2099, 12, 18));
-      expect(find.text(date), findsOneWidget);
-      expect(find.textContaining('Test Museum'), findsOneWidget);
+      expect(find.text('18.'), findsOneWidget);
+      expect(find.text(DateFormat.MMM('sl').format(DateTime(2099, 12, 18))),
+          findsOneWidget);
+      // The place's own programme does not say the place's name again.
+      expect(find.textContaining('Test Museum'), findsNothing);
       expect(find.text('Prestavljen'), findsOneWidget);
       await tester.tap(find.text(_title));
       await tester.pump();
@@ -833,7 +835,9 @@ void main() {
     expect(find.text('Preverjeno prizorišče · Test Museum'), findsOneWidget);
     expect(find.text(_credit), findsOneWidget);
     expect(find.text('ODbL-1.0'), findsOneWidget);
-    expect(find.widgetWithText(TextButton, 'Museum programme'), findsOneWidget);
+    // The publisher is named once; its data set stands by its site.
+    expect(find.text('Museum programme'), findsNothing);
+    expect(find.widgetWithText(TextButton, 'museum.example'), findsOneWidget);
     expect(find.widgetWithText(TextButton, 'CC BY 4.0'), findsOneWidget);
     expect(
         find.text('Podatki so prirejeni za prikaz dogodka.'), findsOneWidget);
@@ -860,7 +864,7 @@ void main() {
     await center(source);
     await tester.tap(source);
     await tester.pump();
-    for (final label in ['Museum programme', 'CC BY 4.0']) {
+    for (final label in ['museum.example', 'CC BY 4.0']) {
       final link = find.widgetWithText(TextButton, label);
       await center(link);
       await tester.tap(link);

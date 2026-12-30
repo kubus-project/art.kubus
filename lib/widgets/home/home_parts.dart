@@ -652,8 +652,10 @@ class HomeRow extends StatelessWidget {
         }
         final label = KubusFamilyBrandText(entry.title,
             style: type.body.copyWith(height: 21 / 17));
-        final note =
-            KubusFamilyBrandText(entry.detail ?? '', style: type.small);
+        // Beside the title the note ends on the row's right edge, also wrapped.
+        final note = KubusFamilyBrandText(entry.detail ?? '',
+            style: type.small,
+            textAlign: compact ? TextAlign.start : TextAlign.end);
         final flush = !inset && entry.photo == null && entry.glyph == null;
         return KubusPressable(
             key: ValueKey<String>('entry:${entry.id ?? entry.title}'),
@@ -711,11 +713,10 @@ class HomeGrid extends StatelessWidget {
       this.count = 3,
       this.gap = KubusSpace.s13,
       this.minimum = 86,
-      this.columnStep = 0,
       this.rowGap = KubusSpace.s21});
   final List<Widget> children;
   final int count;
-  final double gap, minimum, rowGap, columnStep;
+  final double gap, minimum, rowGap;
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (_, box) {
         final n = ((box.maxWidth + gap) /
@@ -724,15 +725,7 @@ class HomeGrid extends StatelessWidget {
             .clamp(1, count);
         final width = (box.maxWidth - (n - 1) * gap) / n;
         return Wrap(spacing: gap, runSpacing: rowGap, children: [
-          for (final (i, child) in children.indexed)
-            SizedBox(
-                width: width,
-                child: columnStep == 0
-                    ? child
-                    : Padding(
-                        padding: EdgeInsets.only(top: (i % n) * columnStep),
-                        child: child,
-                      ))
+          for (final child in children) SizedBox(width: width, child: child)
         ]);
       });
 }
@@ -756,11 +749,19 @@ class _HomeGalleryState extends State<HomeGallery> {
     final wide = KubusGrid.of(context).isDesktop;
     final galleryGap = wide ? KubusSpace.s21 : KubusSpace.s13;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      HomeHeading(widget.title,
-          press: widget.items.length > 3
-              ? () => setState(() => all = !all)
-              : widget.more,
-          action: all ? AppLocalizations.of(context)!.commonClose : null),
+      // With or without "All" the heading has the link's height, so lists
+      // beside each other start on one line.
+      ConstrainedBox(
+          constraints: BoxConstraints(minHeight: widget.compact ? 44 : 0),
+          child: Row(children: [
+            Expanded(
+                child: HomeHeading(widget.title,
+                    press: widget.items.length > 3
+                        ? () => setState(() => all = !all)
+                        : widget.more,
+                    action:
+                        all ? AppLocalizations.of(context)!.commonClose : null))
+          ])),
       const SizedBox(height: KubusSpace.s8),
       if (widget.compact)
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -809,8 +810,14 @@ class _HomeGalleryState extends State<HomeGallery> {
                               : item.photo ?? const HomePhoto(null)),
                       const SizedBox(height: KubusSpace.s8),
                       KubusFamilyBrandText(item.title, style: type.smallStrong),
-                      if (item.detail != null)
-                        KubusFamilyBrandText(item.detail!, style: type.small)
+                      if (item.detail case final detail?)
+                        // A handle is one word: it is cut, never broken.
+                        KubusFamilyBrandText(detail,
+                            style: type.small,
+                            maxLines: detail.startsWith('@') ? 1 : null,
+                            overflow: detail.startsWith('@')
+                                ? TextOverflow.ellipsis
+                                : null)
                     ]))
         ]),
     ]);

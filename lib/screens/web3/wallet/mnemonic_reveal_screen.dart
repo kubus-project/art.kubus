@@ -35,7 +35,7 @@ class MnemonicRevealScreen extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     return KubusPage(
       title: l10n.mnemonicRevealPageTitle,
-      place: KubusPlace.home,
+      place: KubusPlace.wallet,
       island: false,
       onBack: () => onShellExit != null
           ? onShellExit!(false)

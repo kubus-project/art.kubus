@@ -248,6 +248,25 @@ void main() {
     expect(find.text('Over, with end'), findsNothing);
   });
 
+  testWidgets('a row does not repeat the venue whose page this is',
+      (tester) async {
+    _install(events: [
+      {
+        ...event('own', 'In the house', DateTime.utc(2099, 12, 10, 12),
+            timeZone: 'Europe/Ljubljana', locationName: 'Great hall'),
+        'venue': {'id': _id, 'name': 'Moderna galerija'},
+      },
+      {
+        ...event('own2', 'Also in the house', DateTime.utc(2099, 12, 10, 12),
+            timeZone: 'Europe/Ljubljana', locationName: 'Moderna galerija'),
+        'venue': {'id': _id, 'name': 'Moderna galerija'},
+      },
+    ]);
+    expect(await _pump(tester), isEmpty);
+    expect(find.textContaining('Moderna galerija'), findsNothing);
+    expect(find.textContaining('\u00b7 Great hall'), findsOneWidget);
+  });
+
   testWidgets('a day-only event speaks its date once, after the title',
       (tester) async {
     _install(events: [
@@ -305,6 +324,7 @@ void main() {
       final localDay = DateTime(2100, 1, 1);
       final weekday = DateFormat.E(locale.toString()).format(localDay);
       final monthDay = DateFormat.MMMd(locale.toString()).format(localDay);
+      final month = DateFormat.MMM(locale.toString()).format(localDay);
       final time = MaterialLocalizations.of(eventContext).formatTimeOfDay(
         const TimeOfDay(hour: 0, minute: 30),
         alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(eventContext),
@@ -314,16 +334,19 @@ void main() {
       expect(
         find.descendant(
           of: midnightRow,
-          matching: find.text('$time · City Gallery'),
+          matching: find.text('$weekday $time · City Gallery'),
         ),
         findsOneWidget,
       );
+      // The number stands large over its month.
       expect(
-        find.descendant(of: midnightRow, matching: find.text(weekday)),
+        find.descendant(
+            of: midnightRow,
+            matching: find.text(locale.languageCode == 'sl' ? '1.' : '1')),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: midnightRow, matching: find.text(monthDay)),
+        find.descendant(of: midnightRow, matching: find.text(month)),
         findsOneWidget,
       );
       expect(

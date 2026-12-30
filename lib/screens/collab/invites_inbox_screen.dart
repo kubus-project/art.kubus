@@ -13,6 +13,7 @@ import '../../utils/creator_shell_navigation.dart';
 import '../../utils/profile_handle.dart';
 import '../art/collection_detail_screen.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
+import '../../widgets/common/kubus_flat_link.dart';
 import '../../widgets/common/kubus_personal_page.dart';
 import '../../widgets/common/kubus_empty_state.dart';
 import '../../widgets/home/home_parts.dart';
@@ -97,7 +98,7 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen>
 
     final children = <Widget>[
       // An empty page says one sentence, so the intro waits for invitations.
-      if (!widget.embedded && invites.isNotEmpty) ...[
+      if (invites.isNotEmpty) ...[
         Text(l10n.collabInboxIntro, style: type.body),
         const SizedBox(height: KubusSpace.s34),
       ],
@@ -382,6 +383,7 @@ class InviteRow extends StatelessWidget {
           Wrap(
             spacing: KubusSpace.s8,
             runSpacing: KubusSpace.s8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               KubusButton(
                 onPressed: isBusy ? null : onAccept,
@@ -395,11 +397,12 @@ class InviteRow extends StatelessWidget {
                 form: true,
                 variant: KubusButtonVariant.secondary,
               ),
-              KubusButton(
+              // A text action is underlined (R64); where it starts a line
+              // it stands on the edge.
+              KubusFlatLink(
                 onPressed: onOpen,
                 label: l10n.commonView,
-                form: true,
-                variant: KubusButtonVariant.quiet,
+                padding: EdgeInsets.zero,
               ),
             ],
           ),

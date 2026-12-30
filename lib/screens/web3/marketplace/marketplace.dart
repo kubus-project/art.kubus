@@ -146,8 +146,9 @@ class _MarketplaceState extends State<Marketplace>
     final collectibles = context.watch<CollectiblesProvider>();
     final capabilities = _capabilities();
     final network = wallet.currentSolanaNetwork.trim().toLowerCase();
-    final isTestNetwork = capabilities.hasWalletIdentity &&
-        (network.contains('devnet') || network.contains('testnet'));
+    // Said to everyone, with a wallet or without (R80.2).
+    final isTestNetwork =
+        network.contains('devnet') || network.contains('testnet');
     final browsing = _section != _mine;
     // Nothing to search, to filter or to sort.
     final canFilter = browsing && _browsed(collectibles).isNotEmpty;

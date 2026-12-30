@@ -261,7 +261,7 @@ void main() {
     // capsule under the map search field. It now shares the search field's
     // header token.
     expect(KubusMapMetrics.headerSurfaceRadius, KubusRadius.sm);
-    expect(KubusRadius.sm, 8.0);
+    expect(KubusRadius.sm, 0);
 
     await tester.pumpWidget(
       MaterialApp(

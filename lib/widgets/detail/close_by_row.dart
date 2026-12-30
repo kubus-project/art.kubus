@@ -17,23 +17,27 @@ import '../../services/backend_api_service.dart';
 import '../../services/block_list_service.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../common/artwork_wall.dart';
 import '../common/kubus_cached_image.dart';
 import '../common/kubus_flat_link.dart';
 import '../common/kubus_flat_tap.dart';
+import '../common/kubus_square_title.dart';
 import '../map/map_record_drawing.dart';
+import 'record_columns.dart';
 
 typedef CloseByMarkerReader = Future<List<ArtMarker>> Function(LatLng center);
 typedef CloseByBlockedReader = Future<Set<String>> Function();
 
 /// The artwork records closest to the place, from one bounded marker read.
 /// A successful empty answer removes the whole section; a failed answer keeps
-/// only its sentence and Retry action.
+/// its heading with the sentence and Retry under it.
 class CloseByRow extends StatefulWidget {
   const CloseByRow({
     super.key,
     required this.artworkId,
     required this.place,
     required this.onOpenWork,
+    this.wall = false,
     this.readNearby,
     this.readBlockedAuthors,
   });
@@ -41,8 +45,13 @@ class CloseByRow extends StatefulWidget {
   static const double radiusKm = KubusMapFilterState.defaultNearMeRadiusKm;
   static const int serverLimit = 80;
 
+  /// The work the page is about, or empty.
   final String artworkId;
   final LatLng place;
+
+  /// Under a post: a chapter of its own, the works as the family's stepped
+  /// wall under "More.".
+  final bool wall;
 
   /// Opens one of the works; the page decides how it navigates.
   final ValueChanged<String> onOpenWork;
@@ -155,10 +164,10 @@ class _CloseByRowState extends State<CloseByRow> {
       }
 
       final workId = (marker.artworkId ?? marker.subjectId ?? '').trim();
+      final own = widget.artworkId;
       if (workId.isEmpty ||
-          workId == widget.artworkId ||
-          marker.id == widget.artworkId ||
-          marker.subjectId == widget.artworkId) {
+          own.isNotEmpty &&
+              (workId == own || marker.id == own || marker.subjectId == own)) {
         continue;
       }
 
@@ -205,11 +214,33 @@ class _CloseByRowState extends State<CloseByRow> {
   Widget build(BuildContext context) {
     if (!_answered) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context)!;
+    final heading = Semantics(
+      header: true,
+      child: Text(l10n.artworkCloseByTitle,
+          style: KubusFamilyType.of(context).section),
+    );
+    Widget chapter(Widget body) => Padding(
+          // It ends the page.
+          padding: const EdgeInsets.only(bottom: KubusSpace.s55),
+          child: RecordChapter(
+            head: KubusSquareTitle(
+              title: l10n.commonMore,
+              headingLevel: 2,
+              slant: KubusSlant.falling,
+            ),
+            body: body,
+          ),
+        );
     if (_failed) {
-      return Column(
+      final failure = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // The heading says what is missing (R81.3).
+          if (!widget.wall) ...[
+            heading,
+            const SizedBox(height: KubusSpace.s8),
+          ],
           Text(l10n.commonDidNotLoad, style: KubusFamilyType.of(context).small),
           KubusFlatLink(
             label: l10n.commonRetry,
@@ -217,18 +248,32 @@ class _CloseByRowState extends State<CloseByRow> {
           ),
         ],
       );
+      return widget.wall ? chapter(failure) : failure;
     }
     if (_works.isEmpty) return const SizedBox.shrink();
+    if (widget.wall) {
+      return chapter(ArtworkWall(
+        maxColumns: 3,
+        tileRatio: 313 / 391,
+        step: KubusSpace.s34,
+        items: [
+          for (final work in _works)
+            ArtworkWallItem(
+              id: work.id,
+              title: work.title,
+              credit: work.summary(l10n),
+              imageUrl: work.coverUrl,
+              onOpen: () => widget.onOpenWork(work.id),
+            ),
+        ],
+      ));
+    }
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          header: true,
-          child: Text(l10n.artworkCloseByTitle,
-              style: KubusFamilyType.of(context).section),
-        ),
+        heading,
         const SizedBox(height: KubusSpace.s13),
         LayoutBuilder(
           builder: (context, constraints) {
@@ -292,6 +337,42 @@ class _CloseByWork {
   final ArtMarker marker;
   final Artwork? artwork;
   final double metres;
+
+  String get title => artwork?.title.trim().isNotEmpty == true
+      ? artwork!.title.trim()
+      : (marker.subjectTitle?.trim().isNotEmpty == true
+          ? marker.subjectTitle!.trim()
+          : marker.name.trim());
+
+  /// "Mosaic \u00b7 120 m".
+  String summary(AppLocalizations l10n) {
+    final category = artwork?.category.trim().isNotEmpty == true
+        ? artwork!.category.trim()
+        : (marker.subjectCategory?.trim().isNotEmpty == true
+            ? marker.subjectCategory!.trim()
+            : marker.category.trim());
+    final categoryLabel = category.toLowerCase() == 'mosaic'
+        ? l10n.markerWorkMosaic
+        : localizedArtworkWorkCategory(
+              l10n: l10n,
+              artwork: artwork,
+              marker: marker,
+            ) ??
+            mapCategoryLabel(l10n, category);
+    final distance = CloseByRow.formatDistance(metres, l10n.localeName);
+    return <String>[
+      if (categoryLabel.trim().isNotEmpty) categoryLabel.trim(),
+      if (distance.isNotEmpty) distance,
+    ].join(' \u00b7 ');
+  }
+
+  String? get coverUrl => artwork?.canUsePublicMedia == false
+      ? null
+      : ArtworkMediaResolver.resolveCover(
+          artwork: artwork,
+          metadata: marker.metadata,
+          maxWidth: 626,
+        );
 }
 
 class _CloseByItemView extends StatelessWidget {
@@ -303,37 +384,8 @@ class _CloseByItemView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final artwork = work.artwork;
-    final title = artwork?.title.trim().isNotEmpty == true
-        ? artwork!.title.trim()
-        : (work.marker.subjectTitle?.trim().isNotEmpty == true
-            ? work.marker.subjectTitle!.trim()
-            : work.marker.name.trim());
-    final category = artwork?.category.trim().isNotEmpty == true
-        ? artwork!.category.trim()
-        : (work.marker.subjectCategory?.trim().isNotEmpty == true
-            ? work.marker.subjectCategory!.trim()
-            : work.marker.category.trim());
-    final categoryLabel = category.toLowerCase() == 'mosaic'
-        ? l10n.markerWorkMosaic
-        : localizedArtworkWorkCategory(
-              l10n: l10n,
-              artwork: artwork,
-              marker: work.marker,
-            ) ??
-            mapCategoryLabel(l10n, category);
-    final distance = CloseByRow.formatDistance(work.metres, l10n.localeName);
-    final summary = <String>[
-      if (categoryLabel.trim().isNotEmpty) categoryLabel.trim(),
-      if (distance.isNotEmpty) distance,
-    ].join(' · ');
-    final coverUrl = artwork?.canUsePublicMedia == false
-        ? null
-        : ArtworkMediaResolver.resolveCover(
-            artwork: artwork,
-            metadata: work.marker.metadata,
-            maxWidth: 626,
-          );
+    final summary = work.summary(l10n);
+    final coverUrl = work.coverUrl;
 
     return KubusFlatTap(
       key: Key('close-by-work-${work.id}'),
@@ -365,7 +417,7 @@ class _CloseByItemView extends StatelessWidget {
                   ),
           ),
           const SizedBox(height: KubusSpace.s8),
-          Text(title, style: KubusFamilyType.of(context).rowTitle),
+          Text(work.title, style: KubusFamilyType.of(context).rowTitle),
           if (summary.isNotEmpty)
             Text(summary, style: KubusFamilyType.of(context).small),
         ],

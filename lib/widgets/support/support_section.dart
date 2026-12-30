@@ -7,6 +7,7 @@ import '../../config/config.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/support_links.dart';
+import '../common/kubus_dialog_plate.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../home/home_parts.dart';
@@ -72,9 +73,7 @@ class SupportSectionCard extends StatelessWidget {
     final type = KubusFamilyType.of(context);
     showDialog<void>(
         context: context,
-        builder: (ctx) => Dialog(
-            backgroundColor: KubusFamilyColors.of(ctx).ground,
-            insetPadding: const EdgeInsets.all(KubusSpace.s21),
+        builder: (ctx) => KubusDialogPlate(
             child: SingleChildScrollView(
                 padding: const EdgeInsets.all(KubusSpace.s21),
                 child: Column(

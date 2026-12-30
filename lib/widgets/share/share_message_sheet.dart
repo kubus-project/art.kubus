@@ -256,6 +256,8 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
         isVerified: statedRoles.isVerified,
         radius: 22,
         allowFabricatedFallback: false,
+        // The whole row sends; the portrait does not lead away from it.
+        enableProfileNavigation: false,
       ),
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

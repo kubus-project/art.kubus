@@ -71,7 +71,7 @@ class _ExpandableDetailTextState extends State<ExpandableDetailText> {
           style: style,
           textAlign: widget.textAlign,
           maxLines: _expanded ? null : widget.collapsedMaxLines,
-          overflow: _expanded ? null : TextOverflow.clip,
+          overflow: _expanded ? null : TextOverflow.ellipsis,
         );
 
         return Column(

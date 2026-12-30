@@ -875,7 +875,7 @@ class _ConnectWalletState extends State<ConnectWallet>
               Padding(
                 // The mark stands on the flow's own edge, not its target.
                 padding: EdgeInsetsDirectional.only(
-                  start: _sideInset - KubusSpace.s13,
+                  start: _sideInset - 12,
                 ),
                 child: Align(
                   alignment: AlignmentDirectional.centerStart,
@@ -897,7 +897,7 @@ class _ConnectWalletState extends State<ConnectWallet>
 
     return KubusPage(
       title: l10n.connectWalletChooseTitle,
-      place: KubusPlace.home,
+      place: KubusPlace.wallet,
       island: true,
       showBack: !hosted,
       onBack: _handlePrimaryBackOrClose,
@@ -1839,7 +1839,7 @@ class _ConnectWalletState extends State<ConnectWallet>
             children: [
               Text(l10n.connectWalletWalletConnectTitle, style: type.heading),
               const SizedBox(height: KubusSpace.s13),
-              Text(l10n.connectWalletWalletConnectDescription,
+              KubusFamilyBrandText(l10n.connectWalletWalletConnectDescription,
                   style: type.body),
               if (!kIsWeb) ...[
                 const SizedBox(height: KubusSpace.s21),

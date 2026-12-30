@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -39,6 +41,12 @@ class HomeHeader extends StatelessWidget {
   final int unread;
   final VoidCallback account, search, notifications, settings;
 
+  /// The portrait knows its size here, and with it the size of its role sign.
+  Widget? _photoIn(double size) => switch (photo) {
+        final HomeIdentityPortrait portrait => portrait.withRadius(size / 2),
+        final other => other,
+      };
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
@@ -56,7 +64,7 @@ class HomeHeader extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 48),
             child: Row(children: [
               if (!wide && photo != null) ...[
-                SizedBox.square(dimension: 34, child: photo),
+                SizedBox.square(dimension: 34, child: _photoIn(34)),
                 const SizedBox(width: KubusSpace.s13),
               ],
               Expanded(
@@ -67,7 +75,7 @@ class HomeHeader extends StatelessWidget {
                       textAlign: wide ? TextAlign.end : TextAlign.start)),
               if (wide && photo != null) ...[
                 const SizedBox(width: KubusSpace.s13),
-                SizedBox.square(dimension: 48, child: photo)
+                SizedBox.square(dimension: 48, child: _photoIn(48))
               ]
             ])));
     final actions = [
@@ -180,8 +188,11 @@ class HomeWallet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
-    final label =
-        AppLocalizations.of(context)!.homeBoardWallet(address, network);
+    final l = AppLocalizations.of(context)!;
+    final label = [
+      l.navigationScreenWallet,
+      network.isEmpty ? address : l.homeBoardWallet(address, network)
+    ].join(' · ');
     return Align(
         alignment: Alignment.centerLeft,
         child: KubusPressable(
@@ -208,7 +219,6 @@ class HomeChapter extends StatelessWidget {
       this.falls = false,
       this.stair = const [],
       this.link,
-      this.centered = false,
       this.columns = 8,
       this.opens = false,
       this.headingFocusNode});
@@ -218,10 +228,48 @@ class HomeChapter extends StatelessWidget {
   final bool opens;
   final String title;
   final Widget child;
-  final bool falls, centered;
+  final bool falls;
   final List<KubusCubeItem> stair;
   final Widget? link;
   final FocusNode? headingFocusNode;
+
+  /// How far the highest square of the word stands under the chapter's top.
+  /// Zero under a stair, whose cubes are the top of the title.
+  double _wordInkTop(BuildContext context, KubusGrid grid) {
+    if (stair.isNotEmpty) return 0;
+    final slant = falls ? KubusSlant.falling : KubusSlant.rising;
+    final ramp = KubusSquareTitle.rampOf(context, title,
+        slant: slant, room: grid.span(_homeTitleColumnSpan));
+    if (ramp == null) return 0;
+    final word = TextPainter(
+      text: TextSpan(
+          text: title,
+          style: TextStyle(
+              fontFamily: 'kubus squares',
+              fontSize: ramp.fontSize,
+              height: 104 / 96,
+              leadingDistribution: TextLeadingDistribution.even,
+              letterSpacing: 0)),
+      textScaler: TextScaler.noScaling,
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    var top = double.infinity;
+    for (var i = 0; i < title.length; i++) {
+      for (final box in word.getBoxesForSelection(
+          TextSelection(baseOffset: i, extentOffset: i + 1))) {
+        // Each letter is highest at the side nearer the word's high end. The
+        // last square of a letter's box is empty.
+        final x = falls ? box.left : box.right - ramp.square;
+        final fall = KubusTitleRamp.slope * x.clamp(0, ramp.end);
+        final y = ramp.letterTop(title[i]) + (falls ? fall : ramp.drop - fall);
+        if (y < top) top = y;
+      }
+    }
+    word.dispose();
+    return top.isFinite ? math.max(0, ramp.overshoot + top) : 0;
+  }
+
   @override
   Widget build(BuildContext context) {
     final grid = KubusGrid.of(context);
@@ -239,25 +287,25 @@ class HomeChapter extends StatelessWidget {
     if (grid.isDesktop) {
       return Padding(
           padding: EdgeInsets.only(left: grid.titleX, right: grid.gutter),
-          child: Row(
-              crossAxisAlignment: centered
-                  ? CrossAxisAlignment.center
-                  : CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                    width: grid.span(_homeTitleColumnSpan),
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [word, if (link != null) link!])),
-                SizedBox(width: grid.gap),
-                Expanded(
-                    child: Align(
-                        alignment: Alignment.topLeft,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(
+                width: grid.span(_homeTitleColumnSpan),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [word, if (link != null) link!])),
+            SizedBox(width: grid.gap),
+            Expanded(
+                child: Align(
+                    alignment: Alignment.topLeft,
+                    child: Padding(
+                        // The words never stand higher than their title.
+                        padding:
+                            EdgeInsets.only(top: _wordInkTop(context, grid)),
                         child: ConstrainedBox(
                             constraints:
                                 BoxConstraints(maxWidth: grid.span(columns)),
-                            child: child)))
-              ]));
+                            child: child))))
+          ]));
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       word,
@@ -682,9 +730,6 @@ class _HomeFlowState extends State<HomeFlow> {
                 : HomeReading(HomeGrid(children,
                     count: 2,
                     minimum: 340,
-                    // Offset the second heading by one portrait row. A
-                    // single column returns to the ordinary reading order.
-                    columnStep: KubusSpace.s55,
                     gap: KubusSpace.s21,
                     rowGap: KubusSpace.s34)));
             index = end;
@@ -894,10 +939,7 @@ class _ArrangeState extends State<_Arrange> {
 
 class PhoneHomeSummary extends StatelessWidget {
   const PhoneHomeSummary(
-      {super.key,
-      required this.wallet,
-      required this.activity,
-      required this.metrics});
+      {super.key, this.wallet, required this.activity, required this.metrics});
   final Widget? wallet;
 
   /// Null with no activity: the block is left out with its gap.

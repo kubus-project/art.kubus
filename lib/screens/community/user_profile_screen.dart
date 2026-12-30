@@ -591,8 +591,23 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         ),
       );
 
-  Widget _buildProfileWithGallery(BuildContext context) =>
-      _withPhoneIsland(context, _buildProfilePage(context));
+  Widget _buildProfileWithGallery(BuildContext context) {
+    if (isLoading || user != null) {
+      return _withPhoneIsland(context, _buildProfilePage(context));
+    }
+    // The lookup may have failed while the profile exists: offer a retry
+    // instead of reporting it as gone.
+    final page = _holdProfileUrl(UnavailableEntityScaffold(
+      reason: _profileController.criticalLoadFailedTransiently
+          ? UnavailableEntityReason.loadFailed
+          : UnavailableEntityReason.notFound,
+      onRetry: _retryCriticalLoad,
+      place: KubusPlace.community,
+      island: !widget.publicPreview,
+    ));
+    // Public view keeps its way out.
+    return widget.publicPreview ? _withPhoneIsland(context, page) : page;
+  }
 
   Widget _withPhoneIsland(BuildContext context, Widget child) {
     return KubusPhoneDetailFrame(
@@ -620,23 +635,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         type: 'profile',
         id: widget.userId,
       );
-      // The lookup may have failed while the profile exists: offer a retry
-      // instead of reporting it as gone.
       return _unreadyPage(
         canonical: canonical,
-        body: isLoading
-            ? const KubusPageLoading.reading()
-            : _profileController.criticalLoadFailedTransiently
-                ? UnavailableEntityScaffold(
-                    reason: UnavailableEntityReason.loadFailed,
-                    onRetry: _retryCriticalLoad,
-                    embedded: true,
-                  )
-                : UnavailableEntityScaffold(
-                    reason: UnavailableEntityReason.notFound,
-                    onRetry: _retryCriticalLoad,
-                    embedded: true,
-                  ),
+        body: const KubusPageLoading.reading(),
       );
     }
 
@@ -1001,6 +1002,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     final fallback = ProfileArtworkWallSection(
       items: _artistArtworks,
       countLabel: countLabel,
+      ownWorks: !(user?.isInstitution ?? false),
+      totalCount: workCount,
+      onViewAll: facts.onWorks,
       isLoading: _profileController.isLoadingExtended,
       loadFailed: _profileController.worksLoadFailed,
       onRetry: _retryExtendedLoad,
@@ -1011,9 +1015,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       titleSquare: 8,
       hideWhenEmpty: true,
       topGap: 0,
-      worksCount: countLabel == null
-          ? null
-          : Text(countLabel, style: KubusFamilyType.of(context).small),
+      ownWorks: !(user?.isInstitution ?? false),
       onRetry: _profileController.worksLoadFailed ? _retryExtendedLoad : null,
       fallback: fallback,
     );

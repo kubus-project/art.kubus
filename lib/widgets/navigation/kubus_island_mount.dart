@@ -23,9 +23,19 @@ class KubusPhoneIsland extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The bar holds the five places. What is one's own and not among them
+    // (the island opened lists it) lights Profile here.
+    final barPlace = switch (current) {
+      KubusPlace.saved ||
+      KubusPlace.invites ||
+      KubusPlace.settings ||
+      KubusPlace.wallet =>
+        KubusPlace.profile,
+      _ => current,
+    };
     final entries = watchKubusIslandEntries(
       context,
-      selected: {current},
+      selected: {barPlace},
       desktop: false,
     );
 

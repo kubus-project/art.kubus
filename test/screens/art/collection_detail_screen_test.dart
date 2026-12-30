@@ -146,15 +146,75 @@ void main() {
         .app(const CollectionDetailScreen(collectionId: 'collection-1')));
     await tester.pumpAndSettle();
 
-    final picture = tester.getRect(find.byType(HomePhoto));
+    final picture = tester
+        .getRect(find.byKey(const ValueKey<String>('record-opening-picture')));
     final name = tester.getRect(find.text('Public collection'));
-    expect(picture.left, closeTo(21, .5));
-    expect(picture.width, closeTo(348, .5));
-    expect(picture.height, closeTo(196, .5));
+    final save = tester
+        .getRect(find.byKey(const ValueKey<String>('collection-save-action')));
+    expect(picture.left, 0);
+    expect(picture.width, closeTo(390, .5));
+    expect(picture.top, 0);
     expect(name.top, greaterThan(picture.bottom));
-    expect(name.left, picture.left);
-    expect(tester.getRect(find.byTooltip('Save')).center.dx - 12,
-        closeTo(picture.left, .5));
+    expect(name.left, closeTo(21, .5));
+    // Save is the labelled button of the other records.
+    expect(find.text('Save'), findsOneWidget);
+    expect(save.left, closeTo(21, .5));
+    expect(save.width, closeTo(348, .5));
+  });
+
+  for (final (label, size, at) in const [
+    ('phone', Size(390, 1600), Offset(21, 34)),
+    ('tablet', Size(768, 1600), Offset(40, 40)),
+  ]) {
+    testWidgets('on a $label Back stands over the picture, at the margin',
+        (tester) async {
+      final harness = _CollectionHarness(works: const [
+        {'id': 'w1', 'title': 'First work'},
+      ]);
+      addTearDown(harness.dispose);
+      _view(tester, size);
+      await tester.pumpWidget(harness.app(Builder(
+          builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const CollectionDetailScreen(
+                      collectionId: 'collection-1'))),
+              child: const Text('open')))));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      final back = tester.getRect(find.byType(KubusBackSquare));
+      final picture = tester.getRect(
+          find.byKey(const ValueKey<String>('record-opening-picture')));
+      expect(picture.top, 0);
+      expect(picture.left, 0);
+      expect(back.topLeft, at);
+      expect(back.size, const Size(48, 48));
+      expect(find.byKey(const ValueKey<String>('collection-save-action')),
+          findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a work credits its maker by name, as the head does',
+      (tester) async {
+    final harness = _CollectionHarness(
+        seed: false,
+        answer: Future.value(const {
+          'id': 'collection-1',
+          'name': 'Public collection',
+          'walletAddress': 'owner-wallet-address',
+          'owner': {'displayName': 'Maja Novak', 'username': 'maja_novak'},
+          'artworkCount': 1,
+          'artworks': [
+            {'id': 'w1', 'title': 'Passage', 'artistName': '@maja_novak'},
+          ],
+        }));
+    addTearDown(harness.dispose);
+    _view(tester, const Size(390, 2000));
+    await tester.pumpWidget(harness
+        .app(const CollectionDetailScreen(collectionId: 'collection-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Maja Novak'), findsNWidgets(2));
+    expect(find.text('@maja_novak'), findsNothing);
   });
 
   testWidgets('desktop collection opening and wall follow the drawing',
@@ -360,7 +420,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(observer.pushes, pushesBeforeProfile + 1);
-    expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
+    expect(find.byType(PublicEntityNotFoundWords), findsOneWidget);
     expect(backend.searchReads, 1);
     expect(backend.profileReads, 0,
         reason: 'a partial username result cannot open another profile');
@@ -478,7 +538,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(observer.pushes, pushesBeforeProfile + 1);
-    expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
+    expect(find.byType(PublicEntityNotFoundWords), findsOneWidget);
     expect(backend.searchReads, 1);
     expect(backend.profileReads, 0,
         reason: 'a partial username result cannot open another profile');
@@ -686,7 +746,9 @@ void main() {
     // The word falls: the left picture of a pair stands lower.
     expect(first.dy, greaterThan(second.dy));
     expect(third.dy, greaterThan(first.dy));
-    expect(find.byType(ArtworkCoverFallback), findsNWidgets(4));
+    expect(find.byType(ArtworkCoverFallback), findsNWidgets(3));
+    // The opening draws its own picture, like the other records (V2, 6d).
+    expect(find.byType(ArtworkWallDrawing), findsOneWidget);
     expect(find.text('Maja Novak'), findsOneWidget);
     final inert = tester.widget<KubusPressable>(find.ancestor(
         of: find.text('No address'), matching: find.byType(KubusPressable)));
@@ -807,7 +869,7 @@ void main() {
     expect(harness.takeover.isFailed, isFalse);
     // A removed collection shows the owner's copy, not the failed-to-load text, and no retry (ruling 27).
     final l10n = lookupAppLocalizations(const Locale('en'));
-    expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
+    expect(find.byType(PublicEntityNotFoundWords), findsOneWidget);
     expect(find.text(l10n.collectionDetailLoadFailedMessage), findsNothing);
     expect(find.text(l10n.commonRetry), findsNothing);
   });
@@ -838,7 +900,7 @@ void main() {
     expect(harness.takeover.isFailed, isTrue);
     expect(harness.takeover.isResolvedNotFound, isFalse);
     final l10n = lookupAppLocalizations(const Locale('en'));
-    expect(find.byType(PublicEntityNotFoundBody), findsNothing);
+    expect(find.byType(PublicEntityNotFoundWords), findsNothing);
     expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
     expect(find.text(l10n.commonRetry), findsWidgets);
   });
@@ -950,7 +1012,7 @@ void _review() {
             loadError: const BackendApiRequestException(
                 statusCode: 404, path: '/api/collections/collection-1'),
             seed: true));
-    expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
+    expect(find.byType(PublicEntityNotFoundWords), findsOneWidget);
     expect(find.text('Public collection'), findsNothing);
     expect(find.text(l10n.commonRetry), findsNothing);
   });
@@ -964,7 +1026,7 @@ void _review() {
               loadError: const BackendApiRequestException(
                   statusCode: 403, path: '/api/collections/collection-1'),
               seed: cached));
-      expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
+      expect(find.byType(PublicEntityNotFoundWords), findsOneWidget);
       expect(find.text('Public collection'), findsNothing);
       expect(find.text(l10n.commonRetry), findsNothing);
       expect(find.text(l10n.commonDidNotLoad), findsNothing);
@@ -1075,6 +1137,8 @@ void _review() {
           )!;
           final action = find.text(
             status == 404 ? l10n.commonOpenMap : l10n.commonRetry,
+            // Under the title of a low window: reached by scrolling.
+            skipOffstage: false,
           );
           expect(action, findsOneWidget);
           final scrollable = find

@@ -670,7 +670,7 @@ void main() {
     expect(find.byType(PageView), findsNothing);
     final l10n =
         AppLocalizations.of(tester.element(find.byType(OnboardingFlowScreen)))!;
-    expect(find.text(l10n.introHelloHeadline), findsOneWidget);
+    expect(findHelloHeadline(l10n.introHelloHeadline), findsOneWidget);
     expect(find.text(l10n.introHelloMakeAccount), findsWidgets);
     expect(find.text(l10n.introHelloLookAround), findsWidgets);
     expect(find.text(l10n.introHelloExistingAccount), findsOneWidget);
@@ -1518,7 +1518,7 @@ void main() {
     final discoverArtButton = find.text(l10n.introHelloLookAround);
     expect(createAccountButton, findsWidgets);
     expect(discoverArtButton, findsWidgets);
-    expect(find.text(l10n.introHelloHeadline), findsOneWidget);
+    expect(findHelloHeadline(l10n.introHelloHeadline), findsOneWidget);
   });
 
   testWidgets('guest branch opens Allow with optional permissions',
@@ -1666,7 +1666,7 @@ void main() {
     await tester.tap(find.byTooltip(l10n.commonBack));
     await tester.pumpAndSettle();
 
-    expect(find.text(l10n.introHelloHeadline), findsOneWidget);
+    expect(findHelloHeadline(l10n.introHelloHeadline), findsOneWidget);
     expect(find.text(l10n.introHelloMakeAccount), findsWidgets);
   });
 
@@ -2216,7 +2216,7 @@ void main() {
 
     final l10n = _flowL10n(tester);
     final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
-    expect(find.text(l10n.introHelloHeadline), findsOneWidget);
+    expect(findHelloHeadline(l10n.introHelloHeadline), findsOneWidget);
     await tester.tap(find.text(l10n.introHelloMakeAccount).first);
     await _pumpUntilFound(
         tester, findIntroductionTitle(l10n.introNewAccountTitle));

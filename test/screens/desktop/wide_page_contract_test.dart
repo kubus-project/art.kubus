@@ -24,6 +24,7 @@ import 'package:art_kubus/widgets/states/kubus_product_states.dart';
 import 'package:art_kubus/widgets/profile/family_page_measure.dart';
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -149,6 +150,7 @@ void main() {
       FamilyPageMeasure(
         child: UnavailableEntityScaffold(
           reason: UnavailableEntityReason.loadFailed,
+          place: KubusPlace.map,
           onRetry: () {},
         ),
       ),

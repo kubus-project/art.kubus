@@ -30,7 +30,6 @@ import 'package:art_kubus/widgets/common/kubus_whole_words.dart';
 import 'package:art_kubus/widgets/detail/place_square.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
-import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:art_kubus/widgets/states/kubus_product_states.dart';
@@ -277,7 +276,12 @@ void main() {
 
       expect(find.textContaining('Promoted source'), findsOneWidget);
       expect(find.textContaining('CC0'), findsOneWidget);
-      expect(find.textContaining('https://source.example.test/promoted'),
+      // The source is a named link, never its bare address.
+      expect(find.textContaining('https://source.example.test'), findsNothing);
+      expect(
+          find.descendant(
+              of: find.byKey(const Key('work-credit')),
+              matching: find.text('source.example.test')),
           findsOneWidget);
       expect(find.textContaining('Gallery source', skipOffstage: false),
           findsOneWidget);
@@ -305,8 +309,8 @@ void main() {
       expect(
           find.descendant(
               of: viewer,
-              matching:
-                  find.textContaining('https://source.example.test/gallery')),
+              matching: find.bySemanticsLabel(
+                  RegExp('https://source.example.test/gallery'))),
           findsOneWidget);
       closeTop(tester);
       await tester.pump(const Duration(milliseconds: 350));
@@ -769,12 +773,12 @@ void main() {
     });
     testWidgets('options stand where they are drawn $size', (tester) async {
       await showWork(tester, size);
-      // The options stand where the event page has them.
+      // The options stand where the event page has them, level with Back.
       expect(
           tester.getRect(part('more')),
           desktop
               ? const Rect.fromLTWH(1352, 34, 48, 48)
-              : const Rect.fromLTWH(321, 21, 48, 48));
+              : const Rect.fromLTWH(321, 34, 48, 48));
       expect(
           find.ancestor(
               of: part('more'), matching: find.byType(KubusOffsetBlock)),
@@ -788,8 +792,7 @@ void main() {
       expect(moved, lessThan(-100));
       // As on the event page, the options belong to the opening and move
       // with it.
-      expect(tester.getTopLeft(part('more')).dy,
-          closeTo((desktop ? 34 : 21) + moved, .01));
+      expect(tester.getTopLeft(part('more')).dy, closeTo(34 + moved, .01));
     });
     testWidgets('a screen reader meets Back and the options first $size',
         (tester) async {
@@ -2067,7 +2070,7 @@ void main() {
           matching: find.byType(KubusFamilyBrandText),
         );
         final chevron = find.descendant(
-          of: heading,
+          of: section,
           matching: find.byWidgetPredicate(
             (widget) =>
                 widget is KubusIcon && widget.glyph == KubusGlyph.chevron,
@@ -2096,7 +2099,7 @@ void main() {
         final headingRect = tester.getRect(heading);
         final availableForWord = controlRect.top >= titleRect.bottom
             ? headingRect.width
-            : controlRect.left - headingRect.left - KubusSpace.s13;
+            : controlRect.left - headingRect.left;
         expect(style.fontSize, greaterThanOrEqualTo(15));
         expect(
           kubusWidestWord(context, l10n.workCollaborators, style),

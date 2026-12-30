@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -244,6 +245,77 @@ void main() {
     }
   });
 
+  for (final size in const [
+    Size(1100, 834),
+    Size(1440, 900),
+    Size(2000, 900)
+  ]) {
+    testWidgets('with large text nothing stands over another part at $size',
+        (tester) async {
+      await tester.runAsync(QaFontLoader.ensureLoaded);
+      Token token(String symbol, String name) => Token(
+            id: 'spl_$symbol',
+            name: name,
+            symbol: symbol,
+            type: TokenType.erc20,
+            balance: 124.5,
+            value: 0,
+            changePercentage: 0,
+            contractAddress: 'mint-$symbol',
+            decimals: 6,
+            network: 'Solana',
+          );
+      final wallet = _WalletHomeProvider(
+        walletAuthority: _readyAuthority(),
+        tokens: [token('KUB8', 'kubus'), token('SOL', 'Solana')],
+        transactions: [
+          for (var i = 0; i < 4; i++)
+            WalletTransaction(
+              id: 'receive-$i',
+              signature: 'signature-$i',
+              type: TransactionType.receive,
+              status: TransactionStatus.confirmed,
+              direction: WalletTransactionDirection.incoming,
+              token: 'KUB8',
+              amount: 2,
+              timestamp: DateTime(2026, 12, 20 - i),
+            ),
+        ],
+      );
+      final previousOnError = FlutterError.onError;
+      final errors = await _pumped(() => pumpProductSurface(
+            tester,
+            child: const WalletHome(),
+            size: size,
+            textScale: 2,
+            extraProviders: <SingleChildWidget>[
+              ChangeNotifierProvider<WalletProvider>.value(value: wallet),
+            ],
+          ));
+      FlutterError.onError = previousOnError;
+      await tester.pump(const Duration(seconds: 1));
+      expect(errors, isEmpty);
+      final lines = <(String, Rect)>[
+        for (final element in find
+            .descendant(
+                of: find.byType(WalletHome), matching: find.byType(RichText))
+            .evaluate())
+          if ((element.widget as RichText).text.toPlainText().trim().isNotEmpty)
+            (
+              (element.widget as RichText).text.toPlainText(),
+              tester.getRect(find.byWidget(element.widget)).deflate(1),
+            ),
+      ];
+      expect(lines.length, greaterThan(8));
+      for (var i = 0; i < lines.length; i++) {
+        for (var j = i + 1; j < lines.length; j++) {
+          expect(lines[i].$2.overlaps(lines[j].$2), isFalse,
+              reason: '${lines[i]} and ${lines[j]}');
+        }
+      }
+    });
+  }
+
   testWidgets('loaded wallet frames at the drawn sizes', (tester) async {
     await tester.runAsync(QaFontLoader.ensureLoaded);
     final folder = Platform.environment['KUBUS_P23_FRAMES'];
@@ -453,13 +525,14 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.byType(KubusPage), findsOneWidget);
         expect(find.byTooltip(l10n.commonMore), findsOneWidget);
-        expect(find.text(l10n.walletHomeTestNetworkLabel), findsOneWidget);
+        // The head and the Network row use the same words (V3 point 11e).
+        expect(find.text(l10n.walletHomeTestNetworkLabel), findsNWidgets(2));
         expect(
           tester.getTopLeft(find.byTooltip(l10n.commonMore)).dy,
           lessThan(
             tester
                 .getTopLeft(
-                  find.text(l10n.walletHomeTestNetworkLabel),
+                  find.text(l10n.walletHomeTestNetworkLabel).first,
                 )
                 .dy,
           ),
@@ -716,6 +789,41 @@ void main() {
     await tester.tap(find.text(l10n.authConnectWalletButton));
     await tester.pump();
     expect(routes.replacements, before + 1);
+  });
+
+  // V3 point 11: with the warning standing, Send, Receive and Editions are
+  // still on the first screen, clear of the island.
+  testWidgets('phone wallet actions stand above the island on arrival',
+      (tester) async {
+    final wallet = _WalletHomeProvider(
+      walletAuthority: _readyAuthority(
+        canSign: false,
+        hasBackup: false,
+        recoveryNeeded: true,
+      ),
+    );
+    await _pumped(() => pumpProductSurface(
+          tester,
+          child: const WalletHome(),
+          size: const Size(390, 844),
+          extraProviders: <SingleChildWidget>[
+            ChangeNotifierProvider<WalletProvider>.value(value: wallet),
+          ],
+        ));
+    final l10n = AppLocalizations.of(tester.element(find.byType(WalletHome)))!;
+    final stair = tester.getRect(
+      find.byKey(const Key('wallet_home_action_stair')),
+    );
+    expect(
+      stair.bottom,
+      lessThanOrEqualTo(tester.getRect(find.byType(KubusIsland)).top),
+    );
+    // The signing row says "not yet"; the warning alone says recovery.
+    expect(find.text(l10n.walletSessionStateRecoveryNeeded), findsOneWidget);
+    expect(find.text(l10n.walletHomeSafetySignNotYet), findsOneWidget);
+    // The network row says the words the head says.
+    expect(find.text(l10n.walletHomeTestNetworkLabel), findsNWidgets(2));
+    expect(find.text('devnet'), findsNothing);
   });
 
   testWidgets('production network has no test-network label', (tester) async {

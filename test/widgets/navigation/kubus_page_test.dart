@@ -3,6 +3,7 @@ import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/main_tab_provider.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
@@ -70,6 +71,14 @@ void main() {
           final slant = tester.widget<KubusSquareTitle>(title).slant;
           expect(slant, isTab ? KubusSlant.falling : KubusSlant.rising);
           expect(back, isTab ? findsNothing : findsOneWidget);
+          if (!isTab) {
+            // The arrow stands on the margin, its 48 px target around it.
+            final arrow = tester.getRect(
+                find.descendant(of: back, matching: find.byType(KubusIcon)));
+            expect(arrow.left, 21);
+            expect(arrow.center.dy, 45);
+            expect(tester.getSize(back), const Size.square(48));
+          }
           final content = tester.getRect(first());
           expect(content.left, 21);
           expect(content.right, width - 21);
@@ -92,6 +101,30 @@ void main() {
         });
       }
     }
+  }
+
+  for (final (width, at) in const [
+    (390.0, Offset(21, 34)),
+    (700.0, Offset(21, 34)),
+    (834.0, Offset(40, 40)),
+  ]) {
+    testWidgets('over a record picture Back has one place at $width',
+        (tester) async {
+      await pumpWithIsland(
+        tester,
+        KubusPage(
+          title: 'A record',
+          place: KubusPlace.map,
+          onBack: () {},
+          coverFullWidth: true,
+          coverHasPhoto: true,
+          cover: const SizedBox(height: 300),
+          slivers: _rows(3),
+        ),
+        size: Size(width, 900),
+      );
+      expect(tester.getTopLeft(back), at);
+    });
   }
 
   testWidgets('Back on a page that stands alone leads into the app',

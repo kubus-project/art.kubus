@@ -20,6 +20,7 @@ import '../../../utils/programme_schedule.dart';
 import '../../../widgets/common/kubus_square_title.dart';
 import '../../../widgets/detail/record_columns.dart';
 import '../../../widgets/common/kubus_icon.dart';
+import '../../../widgets/common/kubus_ink_numeral.dart';
 import '../../../widgets/common/programme_cover_fallback.dart';
 import '../../../widgets/common/programme_load_failure.dart';
 import '../../../widgets/common/programme_relation_row.dart';
@@ -34,11 +35,15 @@ class VenueProgramme extends StatefulWidget {
   const VenueProgramme({
     super.key,
     required this.institutionId,
+    this.venueName,
     this.shows = true,
     this.events = true,
   });
 
   final String institutionId;
+
+  /// The page's own name: a row does not repeat it.
+  final String? venueName;
   final bool shows;
   final bool events;
 
@@ -274,12 +279,20 @@ class _VenueProgrammeState extends State<VenueProgramme> {
             headingLevel: 2,
             child: Text(title, style: type.subheading),
           ),
-          const SizedBox(height: KubusSpace.s21),
+          const SizedBox(height: KubusSpace.s13),
         ],
-        for (var index = 0; index < rows.length; index++) ...[
-          if (index > 0) const SizedBox(height: KubusSpace.s21),
-          rows[index],
-        ],
+        for (final row in rows)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(
+                top: BorderSide(color: KubusFamilyColors.of(context).offset),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: KubusSpace.s13),
+              child: row,
+            ),
+          ),
       ],
     );
   }
@@ -325,6 +338,10 @@ class _VenueProgrammeState extends State<VenueProgramme> {
     );
   }
 
+  bool _isThisVenue(KubusEvent event, String name) =>
+      event.venue?.id == widget.institutionId && name == event.venue?.name ||
+      name.toLowerCase() == widget.venueName?.trim().toLowerCase();
+
   Widget _eventRow(
     BuildContext context,
     KubusEvent event, {
@@ -355,17 +372,32 @@ class _VenueProgrammeState extends State<VenueProgramme> {
     final start = schedule.start;
     final date = start?.displayValue;
     final time = start?.hasTime == true && !onNow ? start?.timeLabel : null;
-    final place = event.venue?.name ?? event.locationName?.trim() ?? '';
+    final named = [event.venue?.name, event.locationName]
+        .map((name) => name?.trim() ?? '')
+        .firstWhere((name) => name.isNotEmpty && !_isThisVenue(event, name),
+            orElse: () => '');
     // R48.5: nothing is written for an ordinary future event.
     final status = event.scheduleStatus == 'scheduled'
         ? ''
         : l10n.eventScheduleStatus(event.scheduleStatus ?? '');
-    final lines = [
-      if (showKind && place.isEmpty) l10n.mapMarkerSubjectTypeEvent,
-      if (time != null || place.isNotEmpty)
-        [if (time != null) time, if (place.isNotEmpty) place].join(' \u00b7 '),
-      if (status.isNotEmpty) status,
-    ];
+    // The day column shows the number and the month; the weekday belongs to
+    // the hour.
+    final weekday =
+        date == null || onNow ? null : DateFormat.E(localeName).format(date);
+    List<String> facts({required bool written}) {
+      final at = [
+        if (written && weekday != null) weekday,
+        if (time != null) time,
+      ].join(' ');
+      return [
+        if (showKind && named.isEmpty) l10n.mapMarkerSubjectTypeEvent,
+        if (at.isNotEmpty || named.isNotEmpty)
+          [if (at.isNotEmpty) at, if (named.isNotEmpty) named].join(' \u00b7 '),
+        if (status.isNotEmpty) status,
+      ];
+    }
+
+    final lines = facts(written: true);
     return ProgrammeRelationRow(
       key: ValueKey('institution-programme-event-${event.id}'),
       leading: date == null
@@ -373,9 +405,15 @@ class _VenueProgrammeState extends State<VenueProgramme> {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(DateFormat.E(localeName).format(date), style: type.small),
-                Text(DateFormat.MMMd(localeName).format(date),
-                    style: type.smallStrong),
+                KubusInkNumeral(
+                  start!.numericDayLabel,
+                  style: type.numeral.copyWith(
+                    height: 1,
+                    fontWeight: FontWeight.w200,
+                  ),
+                ),
+                Text(DateFormat.MMM(localeName).format(date),
+                    style: type.small),
               ],
             ),
       title: event.title,
@@ -385,6 +423,7 @@ class _VenueProgrammeState extends State<VenueProgramme> {
               '${DateFormat.MMMd(localeName).format(date)}',
       kind: KubusEntityKind.event,
       lines: lines.isEmpty ? [l10n.mapMarkerSubjectTypeEvent] : lines,
+      spokenLines: facts(written: false),
       showKind: showKind,
       onOpen: () => unawaited(
         CreatorShellNavigation.openEventDetailWorkspace(

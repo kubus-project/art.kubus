@@ -27,6 +27,7 @@ import '../../../services/account_identity.dart';
 import '../../../services/solana_wallet_service.dart';
 import '../../../services/external_wallet_signer_service.dart';
 import '../../../utils/wallet_action_guard.dart';
+import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'qr_scanner_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 
@@ -561,7 +562,7 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Expanded(
-          child: Text(
+          child: KubusFamilyBrandText(
             label,
             style: isTotal ? family.rowTitle : family.small,
           ),

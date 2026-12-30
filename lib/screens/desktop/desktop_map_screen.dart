@@ -3982,29 +3982,60 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
 
                     if (_walkingIntent != null)
                       _buildWalkingNavigationOverlay(frame, show: route),
-                    if (!_isCreateMarkerPanelOpen &&
-                        !showMarkerPreview &&
-                        viewportWidth > 980)
-                      Positioned(
-                        left: frame.left +
-                            (leftBusy ? contextPanelWidth + 21 : 0),
-                        bottom: KubusMapMetrics.desktopChromeInset +
-                            KubusHeaderMetrics.actionHitArea +
-                            KubusSpacing.sm,
-                        // Blocked like the other chrome over the platform view.
-                        child: MapOverlayBlocker(
-                          child: const SizedBox(
-                            width: 360,
-                            child: KubusActivationPromptCard(maxWidth: 360),
-                          ),
-                        ),
-                      ),
+                    if (!_isCreateMarkerPanelOpen && !showMarkerPreview)
+                      ValueListenableBuilder<MapMarkerRead>(
+                          valueListenable: _markerRead,
+                          builder: (context, read, _) {
+                            // The open list and the filters say it themselves.
+                            final failed = read == MapMarkerRead.failed &&
+                                !_isNearbyPanelOpen &&
+                                !_showFiltersPanel;
+                            return Positioned(
+                                left: frame.left +
+                                    (leftBusy ? contextPanelWidth + 21 : 0),
+                                bottom: failed
+                                    ? MapDesktopFrame.edge
+                                    : KubusMapMetrics.desktopChromeInset +
+                                        KubusHeaderMetrics.actionHitArea +
+                                        KubusSpacing.sm,
+                                child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      // Blocked like the other chrome over
+                                      // the platform view.
+                                      if (viewportWidth > 980)
+                                        const MapOverlayBlocker(
+                                            child: SizedBox(
+                                                width: 360,
+                                                child:
+                                                    KubusActivationPromptCard(
+                                                        maxWidth: 360))),
+                                      if (failed) ...[
+                                        const SizedBox(height: 21),
+                                        MapDesktopReadFailed(
+                                            retry: () =>
+                                                unawaited(_retryNearby())),
+                                      ],
+                                    ]));
+                          }),
                     if (showDiscoveryChrome && !showMarkerPreview)
                       Positioned(
                           bottom: 95,
+                          // Open, the path is as tall as what the tools leave
+                          // free at 900. On a lower window, or with larger
+                          // text, it opens beside them.
                           right: _isCreateMarkerPanelOpen
                               ? contextPanelWidth + 40
-                              : 40,
+                              : _isDiscoveryExpanded &&
+                                      (MediaQuery.sizeOf(context).height <
+                                              900 ||
+                                          MediaQuery.textScalerOf(context)
+                                                  .scale(10) >
+                                              10)
+                                  ? 40 + 48 + 21
+                                  : 40,
                           width: 324,
                           child: Consumer<TaskProvider>(
                               builder: (context, provider, _) => provider

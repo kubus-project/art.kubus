@@ -27,7 +27,6 @@ Widget _page(double width, {required String title}) {
       child: DesktopHomeOpening(
         greeting: 'Dober večer',
         name: 'Izmišljena galerija Trubarjeva',
-        role: 'Atelje',
         onAccount: () {},
         onSearch: () {},
         actions: <KubusCubeItem>[
@@ -118,9 +117,9 @@ void main() {
         // The picture ends with the column, however long the column is.
         expect(photo.bottom, closeTo(button.bottom, 6));
 
-        final fact = tester
-            .widget<Text>(find.byKey(const Key('desktop-home-greeting-fact')));
-        expect(fact.style!.fontSize, greaterThanOrEqualTo(15));
+        // V1 point 18: the cube names the role; nothing repeats it above.
+        expect(
+            find.byKey(const Key('desktop-home-greeting-fact')), findsNothing);
 
         final week = tester.getRect(find.byType(KubusSquareTitle));
         expect(week.left,

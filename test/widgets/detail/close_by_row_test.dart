@@ -2,6 +2,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/block_list_service.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/detail/close_by_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,6 +53,54 @@ void main() {
     }
   });
 
+  testWidgets('R78: under a post the works are a wall of their own chapter',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final works in [
+      [
+        for (final id in ['a', 'b', 'c'])
+          _marker(id: 'near-$id', category: 'Mosaic')
+      ],
+      const <ArtMarker>[],
+    ]) {
+      await tester.pumpWidget(_app(
+        SingleChildScrollView(
+          child: CloseByRow(
+            wall: true,
+            artworkId: '',
+            place: const LatLng(0, 0),
+            onOpenWork: opened.add,
+            readNearby: (_) async => works,
+            readBlockedAuthors: () async => <String>{},
+          ),
+        ),
+      ));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      final shown = works.isNotEmpty;
+      expect(
+          find.byType(KubusSquareTitle), shown ? findsOneWidget : findsNothing);
+      expect(find.text('Mosaic \u00b7 111 m'),
+          shown ? findsNWidgets(3) : findsNothing);
+      if (shown) {
+        double top(int column) => tester
+            .getTopLeft(find
+                .descendant(
+                    of: find
+                        .byKey(ValueKey<String>('artwork-wall-column-$column')),
+                    matching: find.byType(Column))
+                .first)
+            .dy;
+        expect(top(1) - top(0), 34);
+        expect(top(2) - top(1), 34);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
   testWidgets('R77: a work without a kind of its own is an Artwork',
       (tester) async {
     await tester.pumpWidget(_app(
@@ -88,8 +137,7 @@ void main() {
     expect(find.text(l10n.commonDidNotLoad), findsNothing);
   });
 
-  testWidgets(
-      'R77: failure shows only the sentence and Retry; retry reads again',
+  testWidgets('R81: a failure keeps the heading over Retry; retry reads again',
       (tester) async {
     var requests = 0;
     await tester.pumpWidget(_app(
@@ -110,7 +158,7 @@ void main() {
     final l10n = AppLocalizations.of(tester.element(find.byType(CloseByRow)))!;
     expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
     expect(find.text(l10n.commonRetry), findsOneWidget);
-    expect(find.text(l10n.artworkCloseByTitle), findsNothing);
+    expect(find.text(l10n.artworkCloseByTitle), findsOneWidget);
 
     await tester.tap(find.text(l10n.commonRetry));
     await tester.pump();
@@ -143,7 +191,7 @@ void main() {
     await tester.pump();
     final l10n = AppLocalizations.of(tester.element(find.byType(CloseByRow)))!;
     expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
-    expect(find.text(l10n.artworkCloseByTitle), findsNothing);
+    expect(find.text('Blocked work'), findsNothing);
 
     // Retry starts where the sentence starts.
     expect(tester.getTopLeft(find.text(l10n.commonRetry)).dx,

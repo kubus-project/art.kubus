@@ -76,7 +76,7 @@ class ProfileOpening extends StatefulWidget {
     required this.coverImageUrl,
     required this.portraitBuilder,
     required this.identity,
-    required this.actions,
+    this.actions,
     required this.bio,
     required this.figures,
     this.word,
@@ -94,7 +94,9 @@ class ProfileOpening extends StatefulWidget {
   /// and needs its own paper around it.
   final Widget Function(double side, {required bool onCover}) portraitBuilder;
   final ProfileOpeningIdentity identity;
-  final Widget actions;
+
+  /// Null on a page without any: its gap goes with it.
+  final Widget? actions;
   final Widget bio;
   final Widget figures;
 
@@ -219,10 +221,15 @@ class _ProfileOpeningState extends State<ProfileOpening> {
         ),
       );
 
-  Widget _actions() => KeyedSubtree(
-        key: const ValueKey<String>('profile-opening-actions'),
-        child: widget.actions,
-      );
+  List<Widget> _actionsAfter(double gap) => [
+        if (widget.actions case final actions?) ...[
+          SizedBox(height: gap),
+          KeyedSubtree(
+            key: const ValueKey<String>('profile-opening-actions'),
+            child: actions,
+          ),
+        ],
+      ];
 
   /// The descender space under the figures' labels: their baseline stands on
   /// the cover's lower edge.
@@ -339,16 +346,89 @@ class _ProfileOpeningState extends State<ProfileOpening> {
     );
   }
 
+  /// The desktop's two columns at the page margin: the portrait takes the left
+  /// half (at most 438), the person stands beside it.
+  Widget _tablet(
+    BuildContext context,
+    double width,
+    double margin,
+    double toolsTop,
+    Widget? back,
+  ) {
+    final side = math.min(438.0, (width - 2 * margin - KubusSpace.s21) / 2);
+    final top = toolsTop + 48 + KubusSpace.s21;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: margin + side,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    height: top + side,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        ProfileLargePortrait(
+                          key: const ValueKey<String>(
+                            'profile-opening-large-portrait',
+                          ),
+                          side: side,
+                          left: margin,
+                          top: top,
+                          child: widget.portraitBuilder(side, onCover: false),
+                        ),
+                        if (back != null)
+                          Positioned(left: margin, top: toolsTop, child: back),
+                      ],
+                    ),
+                  ),
+                  if (widget.addCover case final addCover?)
+                    Padding(
+                      padding: EdgeInsets.only(
+                        left: margin,
+                        top: KubusSpace.s13,
+                      ),
+                      child: addCover,
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: KubusSpace.s21),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(right: margin),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: top + side),
+                  child: _personColumn(context, toolsTop: toolsTop),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: KubusSpace.s55),
+      ],
+    );
+  }
+
   /// Three parts, so the spare height stands in equal parts above the name and
   /// under the actions, and the figures hold the cover's lower edge.
-  Widget _personColumn(BuildContext context) => Column(
+  Widget _personColumn(
+    BuildContext context, {
+    double toolsTop = KubusSpace.s34,
+  }) =>
+      Column(
         key: const ValueKey<String>('profile-opening-person-column'),
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.only(top: KubusSpace.s34),
+            padding: EdgeInsets.only(top: toolsTop),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
               child: Align(
@@ -384,8 +464,7 @@ class _ProfileOpeningState extends State<ProfileOpening> {
           widget.identity.nameText(context, side / scale < 225 ? 24 : 44),
           const SizedBox(height: KubusSpace.s8),
           widget.identity.meta(context),
-          const SizedBox(height: KubusSpace.s13),
-          _actions(),
+          ..._actionsAfter(KubusSpace.s13),
         ],
       );
     }
@@ -416,8 +495,7 @@ class _ProfileOpeningState extends State<ProfileOpening> {
           widget.identity.nameText(context, 24),
           const SizedBox(height: KubusSpace.s8),
           widget.identity.meta(context),
-          const SizedBox(height: KubusSpace.s13),
-          _actions(),
+          ..._actionsAfter(KubusSpace.s13),
         ],
       );
     }
@@ -430,7 +508,7 @@ class _ProfileOpeningState extends State<ProfileOpening> {
         widget.identity.nameText(context, nameWidth / scale < 225 ? 24 : 34),
         const SizedBox(height: KubusSpace.s8),
         widget.identity.meta(context),
-        if (beside) ...[const SizedBox(height: KubusSpace.s13), _actions()],
+        if (beside) ..._actionsAfter(KubusSpace.s13),
       ],
     );
     return Column(
@@ -449,7 +527,7 @@ class _ProfileOpeningState extends State<ProfileOpening> {
             Expanded(child: name),
           ],
         ),
-        if (!beside) ...[const SizedBox(height: KubusSpace.s13), _actions()],
+        if (!beside) ..._actionsAfter(KubusSpace.s13),
       ],
     );
   }
@@ -492,12 +570,14 @@ class _ProfileOpeningState extends State<ProfileOpening> {
         final width = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : MediaQuery.sizeOf(context).width;
+        // The page's own margin: 21 on a phone, 40 on a tablet.
+        final gutter = KubusGrid.forWidth(width).gutter;
         final geometry = ProfileOpeningGeometry.phone(
           width: width,
+          gutter: gutter,
           coverRatio:
               _hasCover ? _coverRatio : ProfileOpeningGeometry.widestRatio,
         );
-        const gutter = KubusSpace.s21;
         final word = widget.word;
         final besideLeft = geometry.plateLeft + geometry.plate + KubusSpace.s13;
         final besideRoom = math.max(0.0, width - gutter - besideLeft);
@@ -507,6 +587,15 @@ class _ProfileOpeningState extends State<ProfileOpening> {
         );
         final tools = widget.tools?.call(onCover: _onPhotograph);
         final back = widget.back?.call(onCover: _onPhotograph);
+
+        // A tablet without a cover takes the desktop's composition: a portrait
+        // over the whole width would be all there is to see.
+        if (!_hasCover &&
+            width >= KubusGrid.tabletFrom &&
+            width < KubusGrid.desktopFrom &&
+            MediaQuery.textScalerOf(context).scale(1) < 1.5) {
+          return _tablet(context, width, gutter, toolsTop, back);
+        }
 
         // The name stands beside the portrait while it fits there in a few
         // lines, else it opens the text under it.
@@ -576,7 +665,7 @@ class _ProfileOpeningState extends State<ProfileOpening> {
               const SizedBox(height: KubusSpace.s34),
               if (word != null)
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: gutter),
+                  padding: EdgeInsets.symmetric(horizontal: gutter),
                   child: _wordAndCover(context, word, side),
                 ),
             ],
@@ -618,7 +707,7 @@ class _ProfileOpeningState extends State<ProfileOpening> {
             ),
             Padding(
               key: const ValueKey<String>('profile-opening-content'),
-              padding: const EdgeInsets.symmetric(horizontal: gutter),
+              padding: EdgeInsets.symmetric(horizontal: gutter),
               child: Column(
                 key: const ValueKey<String>('profile-opening-phone-head'),
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -628,8 +717,7 @@ class _ProfileOpeningState extends State<ProfileOpening> {
                     const SizedBox(height: KubusSpace.s8),
                   ],
                   widget.identity.meta(context),
-                  const SizedBox(height: KubusSpace.s21),
-                  _actions(),
+                  ..._actionsAfter(KubusSpace.s21),
                   const SizedBox(height: KubusSpace.s21),
                   widget.bio,
                   const SizedBox(height: KubusSpace.s34),

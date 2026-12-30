@@ -100,7 +100,9 @@ void main() {
     // Own messages are ink on the right, the other's the neutral panel.
     final mine = tester.getRect(_key('thread_bubble_m3'));
     final other = tester.getRect(_key('thread_bubble_m4'));
-    expect(mine.width, 268);
+    // V3 point 9: a bubble hugs its words, up to 268.
+    expect(mine.width, lessThan(268));
+    expect(other.width, lessThan(268));
     expect(mine.right, 369);
     expect(other.left, 21);
     Color fill(String id) => (tester
@@ -144,9 +146,27 @@ void main() {
     expect(tester.getRect(_key('thread_avatar')).top, 40);
     expect(tester.getRect(_key('thread_avatar')).left, 0);
     expect(tester.getRect(_key('thread_bubble_m4')).left, 0);
-    expect(tester.getRect(_key('thread_bubble_m4')).width, 440);
+    // V3 point 9: 'Friday at 19:30 works.' takes its own width, not 440.
+    expect(tester.getRect(_key('thread_bubble_m4')).width, lessThan(300));
     expect(tester.getRect(_key('thread_send')).bottom, 900 - 40);
     expect(find.byTooltip('Back'), findsNothing);
+    await _close(tester);
+  });
+
+  testWidgets('a long message stops at the column width, a short one hugs',
+      (tester) async {
+    final chat = ThreadChat(thread: <ChatMessage>[
+      threadMessage('m1', 'Ok.', wallet: threadOther, minute: 1),
+      threadMessage(
+          'm2',
+          'I bring the two large sheets, the paste, the short ladder and '
+              'something to drink for everyone at the wall.',
+          wallet: threadOther,
+          minute: 20),
+    ]);
+    await _pump(tester, chat);
+    expect(tester.getRect(_key('thread_bubble_m2')).width, 268);
+    expect(tester.getRect(_key('thread_bubble_m1')).width, lessThan(90));
     await _close(tester);
   });
 

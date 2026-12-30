@@ -13,6 +13,7 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/achievement/badge_board.dart';
+import 'package:art_kubus/widgets/achievement/badge_cell.dart';
 import 'package:art_kubus/widgets/achievement/badge_copy.dart';
 import 'package:art_kubus/widgets/achievement/badge_detail.dart';
 import 'package:art_kubus/widgets/achievement/badge_drawing.dart';
@@ -192,6 +193,30 @@ void main() {
     expect(tester.getTopLeft(_cell('art_master')).dy,
         greaterThan(tester.getTopLeft(_cell('art_explorer')).dy));
   });
+
+  for (final width in const [768.0, 834.0]) {
+    testWidgets('a tablet ($width): four in one row on the head\'s edges',
+        (tester) async {
+      await _pump(tester, _drawn(), size: Size(width, 3200));
+      final series =
+          tester.getRect(find.byKey(const Key('badge_series_discovery')));
+      final earned = tester.getRect(find.byKey(const Key('badges_earned')));
+      expect(series.left, closeTo(40, .5));
+      expect(series.right, closeTo(width - 40, .5));
+      expect(earned.right, lessThan(width));
+      final cells = find.descendant(
+        of: find.byKey(const Key('badge_series_discovery')),
+        matching: find.byWidgetPredicate((w) => w is BadgeCell),
+      );
+      final tops = [
+        for (var i = 0; i < cells.evaluate().length; i++)
+          tester.getTopLeft(cells.at(i)).dy,
+      ];
+      expect(tops.length, greaterThanOrEqualTo(4));
+      expect(tops.where((top) => top == tops.first), hasLength(4));
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('nothing earned: the first badge of Found, Start here',
       (tester) async {

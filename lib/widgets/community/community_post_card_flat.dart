@@ -22,7 +22,7 @@ class _FlatPostCard extends StatelessWidget {
 
   /// The widest a post grows. Above this (a tablet-width phone Feed) the post
   /// stays a column in the middle (on desktop, at the start) instead of stretching its media.
-  static const double maxWidth = 560 + CommunityPostCard.flatActionReach;
+  static const double maxWidth = CommunityPostCard.flatColumnWidth;
 
   /// Up to this column width the stage is the board's 4:5 portrait; a wider
   /// column uses a square stage so the art never grows taller than it is wide.
@@ -1185,25 +1185,29 @@ class _FlatPostMetadata extends StatelessWidget {
         if (post.tags.isNotEmpty || post.mentions.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: KubusSpacing.xs),
-            child: Wrap(
-              spacing: KubusSpacing.sm,
-              runSpacing: KubusSpacing.xs,
-              children: [
-                for (final tag in post.tags)
-                  CommunityPostTokenChip(
-                    flat: true,
-                    label: '#$tag',
-                    onTap: onTagTap == null ? null : () => onTagTap!(tag),
-                  ),
-                for (final mention in post.mentions)
-                  CommunityPostTokenChip(
-                    flat: true,
-                    label: '@$mention',
-                    onTap: onMentionTap == null
-                        ? null
-                        : () => onMentionTap!(mention),
-                  ),
-              ],
+            // The full line, so the last tag keeps its press room.
+            child: SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                spacing: KubusSpacing.sm,
+                runSpacing: KubusSpacing.xs,
+                children: [
+                  for (final tag in post.tags)
+                    CommunityPostTokenChip(
+                      flat: true,
+                      label: '#$tag',
+                      onTap: onTagTap == null ? null : () => onTagTap!(tag),
+                    ),
+                  for (final mention in post.mentions)
+                    CommunityPostTokenChip(
+                      flat: true,
+                      label: '@$mention',
+                      onTap: onMentionTap == null
+                          ? null
+                          : () => onMentionTap!(mention),
+                    ),
+                ],
+              ),
             ),
           ),
         for (final preview in subjectPreviews)

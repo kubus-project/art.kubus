@@ -77,7 +77,7 @@ void main() {
     );
     FlutterError.onError = prior;
     await tester.pumpAndSettle();
-    expect(find.text('This did not load.'), findsOneWidget);
+    expect(find.text('Follow did not load.'), findsOneWidget);
     expect(find.textContaining('Follow venue'), findsNothing);
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();

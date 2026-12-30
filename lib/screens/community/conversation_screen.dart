@@ -1732,7 +1732,7 @@ class _ConversationScreenState extends State<ConversationScreen>
             Padding(
               padding: EdgeInsets.only(
                 top: headTop,
-                left: isEmbedded ? 0 : KubusSpace.s8,
+                left: isEmbedded ? 0 : 9,
                 right: isEmbedded ? math.max(0, gutter - 12) : 9,
               ),
               child: SizedBox(
@@ -1752,7 +1752,8 @@ class _ConversationScreenState extends State<ConversationScreen>
                         onPressed: widget.onClose ??
                             () => Navigator.of(context).maybePop(),
                       ),
-                      const SizedBox(width: KubusSpace.s13),
+                      // The portrait starts one control after the margin.
+                      const SizedBox(width: 12),
                     ],
                     Expanded(child: _buildHeaderTitle()),
                     ..._buildHeaderActions(),
@@ -2879,44 +2880,63 @@ class _ConversationScreenState extends State<ConversationScreen>
                   ],
                 ),
               ),
-            KubusFocusRing(
-              borderRadius: BorderRadius.zero,
-              // Enter and the context-menu key do what a long press does.
-              child: Focus(
-                onKeyEvent: (node, event) {
-                  final opens = event is KeyDownEvent &&
-                      node.hasPrimaryFocus &&
-                      (event.logicalKey == LogicalKeyboardKey.enter ||
-                          event.logicalKey == LogicalKeyboardKey.numpadEnter ||
-                          event.logicalKey == LogicalKeyboardKey.contextMenu);
-                  if (!opens) return KeyEventResult.ignored;
-                  _showMessageOptions(message);
-                  return KeyEventResult.handled;
-                },
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment:
-                      isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-                  children: [
-                    if (semanticBubble != null) semanticBubble,
-                    if (hasAttachment) ...[
-                      if (hasBubble) const SizedBox(height: KubusSpace.s8),
-                      SizedBox(
-                        width: width,
-                        child: _buildAttachmentBubble(attachment),
-                      ),
-                    ],
-                  ],
+            // The reactions and the time stand on the bubble's own edges,
+            // however narrow it is.
+            _hugged(
+              hug: !hasAttachment,
+              width: width,
+              isMe: isMe,
+              children: [
+                KubusFocusRing(
+                  borderRadius: BorderRadius.zero,
+                  // Enter and the context-menu key do what a long press does.
+                  child: Focus(
+                    onKeyEvent: (node, event) {
+                      final opens = event is KeyDownEvent &&
+                          node.hasPrimaryFocus &&
+                          (event.logicalKey == LogicalKeyboardKey.enter ||
+                              event.logicalKey ==
+                                  LogicalKeyboardKey.numpadEnter ||
+                              event.logicalKey ==
+                                  LogicalKeyboardKey.contextMenu);
+                      if (!opens) return KeyEventResult.ignored;
+                      _showMessageOptions(message);
+                      return KeyEventResult.handled;
+                    },
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: isMe
+                          ? CrossAxisAlignment.end
+                          : CrossAxisAlignment.start,
+                      children: [
+                        if (semanticBubble != null) semanticBubble,
+                        if (hasAttachment) ...[
+                          if (hasBubble) const SizedBox(height: KubusSpace.s8),
+                          SizedBox(
+                            width: width,
+                            child: _buildAttachmentBubble(attachment),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
-              ),
+                if (message.reactions.isNotEmpty) ...[
+                  const SizedBox(height: KubusSpace.s8),
+                  _sized(
+                    hasAttachment ? width : null,
+                    _buildMessageReactions(message, isMe),
+                  ),
+                ],
+                if (!unsent && showReceipt) ...[
+                  const SizedBox(height: KubusSpacing.xs + 1),
+                  _sized(
+                    hasAttachment ? width : null,
+                    _buildMessageMeta(message, isMe, showTime: groupEnd),
+                  ),
+                ],
+              ],
             ),
-            if (message.reactions.isNotEmpty) ...[
-              const SizedBox(height: KubusSpace.s8),
-              SizedBox(
-                width: width,
-                child: _buildMessageReactions(message, isMe),
-              ),
-            ],
             if (unsent)
               TextButton(
                 key: Key('thread_retry_${message.id}'),
@@ -2929,18 +2949,36 @@ class _ConversationScreenState extends State<ConversationScreen>
                 child: Text(AppLocalizations.of(context)!.messagesNotSentRetry,
                     style: type.link),
               )
-            else if (showReceipt) ...[
-              const SizedBox(height: KubusSpacing.xs + 1),
-              SizedBox(
-                width: width,
-                child: _buildMessageMeta(message, isMe, showTime: groupEnd),
-              ),
-            ],
           ],
         ),
       ),
     );
   }
+
+  /// One message's bubble with what stands under it. A bubble with an
+  /// attachment keeps the column's width; words alone take their own.
+  Widget _hugged({
+    required bool hug,
+    required double width,
+    required bool isMe,
+    required List<Widget> children,
+  }) {
+    Widget column(CrossAxisAlignment alignment) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: alignment,
+          children: children,
+        );
+    if (!hug) {
+      return column(isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start);
+    }
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: width),
+      child: IntrinsicWidth(child: column(CrossAxisAlignment.stretch)),
+    );
+  }
+
+  Widget _sized(double? width, Widget child) =>
+      width == null ? child : SizedBox(width: width, child: child);
 
   /// Selectable for a mouse; for touch a long press on the words opens the
   /// options instead. The right button opens them in both.
@@ -3606,6 +3644,8 @@ class _AddMemberDialogState extends State<_AddMemberDialog> {
                                           : rawUsername,
                                       radius: KubusSpace.s21,
                                       allowFabricatedFallback: false,
+                                      // The whole row chooses the person.
+                                      enableProfileNavigation: false,
                                     ),
                                     const SizedBox(width: KubusSpace.s13),
                                     Expanded(

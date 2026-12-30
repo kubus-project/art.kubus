@@ -402,6 +402,13 @@ List<Widget> introductionPageFixtures(String locale) {
 }
 
 /// Introduction page titles are painted by [KubusSquareTitle], not Text.
+/// The first page sets its headline one thought to a line where it fits.
+Finder findHelloHeadline(String headline) => find.byWidgetPredicate(
+      (widget) =>
+          widget is Text && widget.data?.replaceAll('\n', ' ') == headline,
+      description: 'first page headline "$headline"',
+    );
+
 Finder findIntroductionTitle(String title) => find.byWidgetPredicate(
       (widget) => widget is KubusSquareTitle && widget.title == title,
       description: 'introduction title "$title"',

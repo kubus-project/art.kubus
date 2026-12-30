@@ -703,10 +703,10 @@ void main() {
               Future.value(const PublicEntityNotFound()),
         ));
         await _settle(tester);
-        expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
+        expect(find.byType(PublicEntityNotFoundWords), findsOneWidget);
         await tester.tap(find.text('Open the map'));
         await _settle(tester);
-        expect(find.byType(PublicEntityNotFoundBody), findsNothing);
+        expect(find.byType(PublicEntityNotFoundWords), findsNothing);
         expect(find.byType(SavedItemsScreen), findsNothing);
         expect(find.byType(DesktopMapScreen), findsOneWidget);
         expect(find.byType(Dialog), findsNothing);

@@ -15,9 +15,13 @@ class KubusEmptyState extends StatefulWidget {
     this.actionLabel,
     this.onAction,
     this.decoration,
+    this.messageWithoutCube,
   });
 
   final String message;
+
+  /// Said instead where the page has no room for the drawing [message] names.
+  final String? messageWithoutCube;
 
   /// Both null where nothing can be done from here.
   final String? actionLabel;
@@ -33,6 +37,12 @@ class KubusEmptyState extends StatefulWidget {
   /// The action beside the cube on a wide page.
   static const double actionWidth = 234;
 
+  /// From this window width the cube stands beside the words.
+  static const double besideFrom = 1000;
+
+  /// The smallest cube worth drawing.
+  static const double smallestCube = 89;
+
   @override
   State<KubusEmptyState> createState() => _KubusEmptyStateState();
 }
@@ -41,9 +51,17 @@ class _KubusEmptyStateState extends State<KubusEmptyState> {
   final _rootKey = GlobalKey();
   final _copyKey = GlobalKey();
   bool _measureScheduled = false;
-  double? _phoneCubeSize;
+  double? _cubeLimit;
+  bool _tight = false;
 
-  void _measurePhoneSpace(BuildContext context) {
+  /// The height of the words with the full sentence, so that the shorter one
+  /// does not make room for the cube again.
+  double _copyHeight = 0;
+  String? _copyOf;
+
+  /// Takes what the window leaves over the words, so that the sentence and the
+  /// button stand free on arrival.
+  void _measureSpace(BuildContext context, {required bool beside}) {
     if (_measureScheduled) return;
     _measureScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -57,18 +75,38 @@ class _KubusEmptyStateState extends State<KubusEmptyState> {
           !copy.hasSize) {
         return;
       }
+      final window = MediaQuery.sizeOf(context);
+      final phone = window.width < KubusGrid.tabletFrom;
       final rootTop = root.localToGlobal(Offset.zero).dy;
-      final bottom = MediaQuery.sizeOf(context).height -
-          KubusIslandMetrics.contentClearance(context);
-      final topPadding = KubusSpace.s34;
-      final drawingGap = KubusSpace.s34;
-      final available =
-          bottom - rootTop - topPadding - drawingGap - copy.size.height;
-      final next = available < 89
-          ? 0.0
-          : available.clamp(89.0, KubusEmptyState.phoneCube).toDouble();
-      if (_phoneCubeSize == null || (_phoneCubeSize! - next).abs() >= 0.5) {
-        setState(() => _phoneCubeSize = next);
+      final bottom = window.height -
+          (window.width < KubusGrid.desktopFrom
+              ? KubusIslandMetrics.contentClearance(context)
+              : KubusSpace.s34);
+      final copyKey = '${widget.message} ${window.width}';
+      if (_copyOf != copyKey) {
+        _copyOf = copyKey;
+        _copyHeight = 0;
+      }
+      _copyHeight = math.max(_copyHeight, copy.size.height);
+      final wide = window.width >= KubusGrid.desktopFrom;
+      double room(double top, double gap) =>
+          bottom - rootTop - top - (beside ? 0 : gap + _copyHeight);
+      var tight = false;
+      var available = room(
+          wide ? KubusSpace.s89 + KubusSpace.s13 : KubusSpace.s34,
+          KubusSpace.s34);
+      if (phone && available < KubusEmptyState.smallestCube) {
+        tight = true;
+        available = room(KubusSpace.s13, KubusSpace.s13);
+      }
+      final next = available < KubusEmptyState.smallestCube ? 0.0 : available;
+      if (_cubeLimit == null ||
+          _tight != tight ||
+          (_cubeLimit! - next).abs() >= 0.5) {
+        setState(() {
+          _cubeLimit = next;
+          _tight = tight;
+        });
       }
     });
   }
@@ -78,19 +116,30 @@ class _KubusEmptyStateState extends State<KubusEmptyState> {
         builder: (context, constraints) {
           // The window decides: beside the rail a page is handed less than it.
           final view = View.of(context);
-          final desktop = view.physicalSize.width / view.devicePixelRatio >=
-              KubusGrid.desktopFrom;
+          final window = view.physicalSize.width / view.devicePixelRatio;
+          final desktop = window >= KubusGrid.desktopFrom;
+          final large = window >= KubusEmptyState.besideFrom;
           final media = MediaQuery.of(context);
           final scale = media.textScaler.scale(1);
-          final message = widget.message;
           final actionLabel = widget.actionLabel;
           final onAction = widget.onAction;
           final decoration = widget.decoration;
-          final cubeSize = desktop
-              ? KubusEmptyState.desktopCube
-              : (_phoneCubeSize ?? KubusEmptyState.phoneCube);
-          if (!desktop) _measurePhoneSpace(context);
-          final beside = desktop && constraints.maxWidth >= 800 && scale < 1.5;
+          final beside = large && constraints.maxWidth >= 560 && scale < 1.5;
+          final drawn =
+              large ? KubusEmptyState.desktopCube : KubusEmptyState.phoneCube;
+          // Beside the words the drawing leaves them 260 px.
+          final most = beside
+              ? (constraints.maxWidth - 260 - KubusSpace.s55 - KubusSpace.s8) *
+                  2.12 /
+                  1.7320508
+              : constraints.maxWidth;
+          final cubeSize = math.min(drawn, math.min(most, _cubeLimit ?? drawn));
+          _measureSpace(context, beside: beside);
+          final message = cubeSize > 0
+              ? widget.message
+              : widget.messageWithoutCube ?? widget.message;
+          // Full width only on a phone.
+          final compact = window >= KubusGrid.tabletFrom;
           final colors = KubusFamilyColors.of(context);
           final inkWidth = cubeSize * math.sqrt(3) / 2.12;
           final cube = SizedBox.square(
@@ -108,11 +157,19 @@ class _KubusEmptyStateState extends State<KubusEmptyState> {
                 if (decoration != null)
                   // Its feet stand on the cube's top face.
                   Positioned(
-                    left: desktop ? KubusSpace.s8 * 2 : 0,
+                    left: large ? KubusSpace.s8 * 2 : 0,
                     right: 0,
-                    bottom: cubeSize / 2 +
-                        (desktop ? KubusSpace.s21 : KubusSpace.s8),
-                    child: ExcludeSemantics(child: Center(child: decoration)),
+                    bottom:
+                        cubeSize / 2 + (large ? KubusSpace.s21 : KubusSpace.s8),
+                    child: ExcludeSemantics(
+                        child: Center(
+                            child: ConstrainedBox(
+                                // As the drawing has it: the cat two thirds
+                                // of the cube, less on a smaller one.
+                                constraints: BoxConstraints(
+                                    maxWidth: cubeSize,
+                                    maxHeight: cubeSize * 288 / 437),
+                                child: decoration))),
                   ),
               ],
             ),
@@ -139,7 +196,7 @@ class _KubusEmptyStateState extends State<KubusEmptyState> {
               ),
               if (action != null) ...[
                 const SizedBox(height: KubusSpace.s21),
-                beside
+                compact
                     ? SizedBox(
                         width: KubusEmptyState.actionWidth, child: action)
                     : action,
@@ -149,8 +206,11 @@ class _KubusEmptyStateState extends State<KubusEmptyState> {
           return Padding(
             key: _rootKey,
             padding: EdgeInsets.only(
-                top:
-                    desktop ? KubusSpace.s89 + KubusSpace.s13 : KubusSpace.s34),
+                top: desktop
+                    ? KubusSpace.s89 + KubusSpace.s13
+                    : _tight
+                        ? KubusSpace.s13
+                        : KubusSpace.s34),
             child: beside
                 ? Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
@@ -176,10 +236,20 @@ class _KubusEmptyStateState extends State<KubusEmptyState> {
                     ],
                   )
                 : Column(
+                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (cubeSize > 0) Center(child: cube),
-                      if (cubeSize > 0) const SizedBox(height: KubusSpace.s34),
+                      // The room is measured after the first frame: until then
+                      // a large drawing gives way instead of overflowing.
+                      if (cubeSize > 0)
+                        Flexible(
+                            child: Center(
+                                heightFactor: 1,
+                                child: FittedBox(
+                                    fit: BoxFit.scaleDown, child: cube))),
+                      if (cubeSize > 0)
+                        SizedBox(
+                            height: _tight ? KubusSpace.s13 : KubusSpace.s34),
                       copy,
                     ],
                   ),

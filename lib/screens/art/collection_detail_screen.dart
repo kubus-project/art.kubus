@@ -48,10 +48,6 @@ import '../../config/config.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 
-/// The shape of the cover on a phone and across the desktop reading columns.
-const double _phoneCover = 348 / 196;
-const double _wideCover = 899.67 / 405;
-
 /// One collection: its cover and name, what can be done with it, and its works.
 class CollectionDetailScreen extends StatefulWidget
     with DesktopPageHead
@@ -267,37 +263,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) {
-          final media = MediaQuery.of(context);
-          final pageWidth = math.min(constraints.maxWidth, KubusGrid.widest);
-          _windowMargin = (constraints.maxWidth - pageWidth) / 2;
-          final upright = KubusIslandScope.maybeOf(context)?.uprightInset ?? 0;
-          // As a family page: on desktop the columns already leave the rail room.
-          final left = KubusGrid.forWidth(pageWidth).isDesktop ? 0.0 : upright;
-          final phoneIsland = !widget.embedded &&
-              media.size.width < KubusIslandMetrics.uprightFrom &&
-              upright == 0;
-          return MediaQuery(
-            data: media.copyWith(
-              size: Size(pageWidth - left, media.size.height),
-            ),
-            child: Scaffold(
-              backgroundColor: KubusFamilyColors.of(context).ground,
-              extendBody: true,
-              bottomNavigationBar: phoneIsland
-                  ? const KubusPhoneIsland(current: KubusPlace.home)
-                  : null,
-              body: Padding(
-                padding: EdgeInsets.only(left: left),
-                child: Builder(builder: _page),
-              ),
-            ),
-          );
-        },
-      );
-
-  Widget _page(BuildContext context) {
+  Widget build(BuildContext context) {
     final provider = context.watch<CollectionsProvider>();
     final cached = provider.getCollectionById(widget.collectionId);
     // Only the record that was asked for; never one made up in its place.
@@ -317,6 +283,69 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       });
     }
 
+    // The API's 404 or 410 is a definitive not-found (contract 7.5), also for
+    // a record still remembered: the owner's copy, with no retry (ruling 27).
+    // Anything else keeps Retry.
+    final gone = provider.isNotFound(widget.collectionId);
+    if ((collection == null || gone) &&
+        !loading &&
+        (_answered || (error ?? '').isNotEmpty)) {
+      return PublicEntityTakeoverOutcome(
+        type: ShareEntityType.collection,
+        entityId: widget.collectionId,
+        outcome:
+            gone ? PublicEntityOutcome.notFound : PublicEntityOutcome.failed,
+        child: UnavailableEntityScaffold(
+          reason: gone
+              ? UnavailableEntityReason.notFound
+              : UnavailableEntityReason.loadFailed,
+          onRetry: _reload,
+          place: KubusPlace.map,
+          embedded: widget.embedded,
+          // A page that can be left keeps its own arrow outside the shell.
+          onBack: widget.embedded &&
+                  DesktopShellScope.of(context) == null &&
+                  Navigator.canPop(context)
+              ? () => unawaited(Navigator.of(context).maybePop())
+              : null,
+        ),
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final media = MediaQuery.of(context);
+        final pageWidth = math.min(constraints.maxWidth, KubusGrid.widest);
+        _windowMargin = (constraints.maxWidth - pageWidth) / 2;
+        final upright = KubusIslandScope.maybeOf(context)?.uprightInset ?? 0;
+        // As a family page: on desktop the columns already leave the rail room.
+        final left = KubusGrid.forWidth(pageWidth).isDesktop ? 0.0 : upright;
+        final phoneIsland = !widget.embedded &&
+            media.size.width < KubusIslandMetrics.uprightFrom &&
+            upright == 0;
+        return MediaQuery(
+          data: media.copyWith(
+            size: Size(pageWidth - left, media.size.height),
+          ),
+          child: Scaffold(
+            backgroundColor: KubusFamilyColors.of(context).ground,
+            extendBody: true,
+            bottomNavigationBar: phoneIsland
+                ? const KubusPhoneIsland(current: KubusPlace.map)
+                : null,
+            body: Padding(
+              padding: EdgeInsets.only(left: left),
+              child: Builder(builder: (context) => _page(context, collection)),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _page(BuildContext context, CollectionRecord? collection) {
+    final provider = context.read<CollectionsProvider>();
+    final loading = provider.isLoading(widget.collectionId);
+    final error = provider.errorFor(widget.collectionId);
     final grid = KubusGrid.of(context);
     final presentation = DesktopPagePresentation.maybeOf(context);
     final shell = DesktopShellScope.of(context);
@@ -330,14 +359,16 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     final back = KubusIslandScope.railHasBackOf(context) ? null : onBack;
     final backBeside = grid.isDesktop;
 
-    Widget frame(List<Widget> children, {bool desktopAtTop = false}) {
+    // [picture] is set for a record whose opening starts at the window's top:
+    // true where its picture is a photograph.
+    Widget frame(List<Widget> children, {bool? picture}) {
       final media = MediaQuery.of(context);
       final list = ListView(
         padding: EdgeInsets.only(
           left: _windowMargin,
           right: _windowMargin,
           top: media.padding.top +
-              (desktopAtTop
+              (picture != null
                   ? 0
                   : back != null && !backBeside
                       ? KubusSpace.s34
@@ -347,7 +378,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
           bottom: media.padding.bottom + KubusSpace.s89,
         ),
         children: [
-          if (back != null && !backBeside) ...[
+          if (back != null && !backBeside && picture == null) ...[
             Padding(
               padding: EdgeInsets.only(left: grid.gutter),
               child: Align(
@@ -359,59 +390,30 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
           ...children,
         ],
       );
-      if (back == null || !backBeside) return list;
+      if (back == null || !backBeside && picture == null) return list;
+      // Where the other records have it: 56 wide on the desktop, else 48
+      // square at the page margin.
       return Stack(children: [
         Positioned.fill(child: list),
         Positioned(
           left: _windowMargin + grid.gutter,
-          top: media.padding.top + KubusFamilySquare.top,
-          child: KubusBackSquare(onPressed: back),
+          // The profile's height on a phone, clear of the status bar.
+          top: grid.isPhone
+              ? math.max(KubusSpace.s34, media.padding.top + KubusSpace.s8)
+              : media.padding.top + KubusFamilySquare.top,
+          child: grid.isDesktop
+              ? KubusBackSquare(onPressed: back)
+              : KubusBackSquare(
+                  onPressed: back,
+                  block: picture ?? false,
+                  size: const Size.square(48),
+                ),
         ),
       ]);
     }
 
-    // The API's 404 or 410 is a definitive not-found (contract 7.5), also for
-    // a record still remembered: the owner's copy, with no retry (ruling 27).
-    // Anything else keeps Retry.
-    final gone = provider.isNotFound(widget.collectionId);
-    if (collection == null || gone) {
-      if (loading || (!_answered && (error ?? '').isEmpty)) {
-        return frame(const [HomeReading(KubusSearchLoading())]);
-      }
-      if (gone) {
-        return PublicEntityTakeoverOutcome(
-          type: ShareEntityType.collection,
-          entityId: widget.collectionId,
-          outcome: PublicEntityOutcome.notFound,
-          child: frame([
-            RecordColumns(
-              contentEdge: grid.isDesktop ? null : grid.readingX,
-              child: UnavailableEntityScaffold(
-                reason: UnavailableEntityReason.notFound,
-                onRetry: _reload,
-                embedded: true,
-                scrolls: false,
-              ),
-            )
-          ]),
-        );
-      }
-      return PublicEntityTakeoverOutcome(
-        type: ShareEntityType.collection,
-        entityId: widget.collectionId,
-        outcome: PublicEntityOutcome.failed,
-        child: frame([
-          RecordColumns(
-            contentEdge: grid.isDesktop ? null : grid.readingX,
-            child: UnavailableEntityScaffold(
-              reason: UnavailableEntityReason.loadFailed,
-              onRetry: _reload,
-              embedded: true,
-              scrolls: false,
-            ),
-          ),
-        ]),
-      );
+    if (collection == null || provider.isNotFound(widget.collectionId)) {
+      return frame(const [HomeReading(KubusSearchLoading())]);
     }
 
     return PublicEntityTakeoverReady(
@@ -422,129 +424,8 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
           _record(context, collection,
               failed: (error ?? '').isNotEmpty && !loading,
               reading: loading || !_answered),
-          desktopAtTop: grid.isDesktop),
+          picture: _coverUrl(collection) != null),
     );
-  }
-
-  List<Widget> _record(BuildContext context, CollectionRecord collection,
-      {required bool failed, required bool reading}) {
-    final l10n = AppLocalizations.of(context)!;
-    final grid = KubusGrid.of(context);
-    final type = KubusFamilyType.of(context);
-    final colors = KubusFamilyColors.of(context);
-    final savedItems = context.watch<SavedItemsProvider>();
-    final saved = savedItems.isCollectionSaved(collection.id);
-    // Owner affordances belong to the signed-in account only.
-    final canEdit = context
-        .watch<ProfileProvider>()
-        .isCurrentAccount(collection.walletAddress);
-    final name = collection.name.isNotEmpty
-        ? collection.name
-        : l10n.userProfileCollectionFallbackTitle;
-    final description = (collection.description ?? '').trim();
-
-    if (grid.isDesktop) {
-      return _desktopRecord(
-        context,
-        collection,
-        name: name,
-        description: description,
-        saved: saved,
-        canEdit: canEdit,
-        failed: failed,
-        reading: reading,
-      );
-    }
-
-    final maker = _maker(context, collection);
-    Widget action(KubusGlyph glyph, String tooltip, VoidCallback press,
-            {Color? color}) =>
-        IconButton(
-          tooltip: tooltip,
-          onPressed: press,
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          icon: KubusIcon(glyph, color: color ?? colors.ink),
-        );
-
-    return [
-      HomeReading(AspectRatio(
-        aspectRatio: grid.isDesktop ? _wideCover : _phoneCover,
-        child: HomePhoto(collection.thumbnailUrl,
-            recordId: collection.id, artwork: true),
-      )),
-      const SizedBox(height: KubusSpace.s21),
-      HomeReading(Row(children: [
-        ColoredBox(
-            color: colors.active, child: const SizedBox.square(dimension: 13)),
-        const SizedBox(width: KubusSpace.s8),
-        Flexible(child: Text(l10n.commonCollection, style: type.smallStrong)),
-      ])),
-      const SizedBox(height: KubusSpace.s13),
-      HomeReading(Text(name, style: type.objectTitle)),
-      // The link's 44 px target already keeps the words 13 px off the name.
-      if (maker != null)
-        HomeReading(
-            Align(alignment: AlignmentDirectional.centerStart, child: maker))
-      else
-        const SizedBox(height: KubusSpace.s13),
-      // The icons' ink stands on the content edges; the targets reach past it.
-      Padding(
-        padding:
-            EdgeInsets.only(left: grid.readingX - 12, right: grid.gutter - 12),
-        child: Row(children: [
-          action(
-              KubusGlyph.bookmark(saved),
-              saved ? l10n.commonSavedToast : l10n.commonSave,
-              () => unawaited(_toggleCollectionSaved(collection)),
-              color: saved ? colors.active : null),
-          const SizedBox(width: KubusSpace.s13),
-          action(KubusGlyph.share, l10n.commonShare,
-              () => _shareCollection(collection, name)),
-          const Spacer(),
-          _menu(collection, name, canEdit: canEdit),
-        ]),
-      ),
-      if (description.isNotEmpty) ...[
-        // 21 px under the icons' ink: their targets reach 12 px below it.
-        const SizedBox(height: KubusSpace.s21 - 12),
-        HomeReading(KubusFamilyBrandText(description, style: type.body)),
-      ],
-      if (AppConfig.isFeatureEnabled('collabInvites')) ...[
-        GapAboveIfAny(
-          gap: KubusSpace.s34,
-          child: HomeReading(CollaborationPanel(
-            entityType: 'collections',
-            entityId: widget.collectionId,
-            myRole: canEdit ? 'owner' : null,
-          )),
-        ),
-      ],
-      if (failed) ...[
-        const SizedBox(height: KubusSpace.s21),
-        HomeReading(Wrap(
-          spacing: KubusSpace.s13,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(l10n.commonDidNotLoad, style: type.small),
-            HomeLink(l10n.commonRetry, _reload),
-          ],
-        )),
-      ],
-      // "No artworks yet" only after the works were read. A failed read leaves
-      // the block to the line above.
-      if (collection.artworks.isNotEmpty || !failed) ...[
-        const SizedBox(height: KubusSpace.s55),
-        HomeChapter(
-          l10n.exhibitionCreatorWorksStep,
-          collection.artworks.isNotEmpty
-              ? _works(context, collection.artworks)
-              : reading
-                  ? const KubusSearchLoading()
-                  : Text(l10n.collectionDetailNoArtworksYet, style: type.body),
-          falls: true,
-        ),
-      ],
-    ];
   }
 
   /// Who made the collection, on one line under its name. The server names the
@@ -594,44 +475,61 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     );
   }
 
-  List<Widget> _desktopRecord(
-    BuildContext context,
-    CollectionRecord collection, {
-    required String name,
-    required String description,
-    required bool saved,
-    required bool canEdit,
-    required bool failed,
-    required bool reading,
-  }) {
+  String? _coverUrl(CollectionRecord collection) =>
+      MediaUrlResolver.resolveDisplayUrl(collection.thumbnailUrl) ??
+      MediaUrlResolver.firstDisplayUrl(
+        collection.artworks
+            .take(1)
+            .expand((work) => <String?>[work.imageUrl, work.imageCid])
+            .toList(growable: false),
+        maxWidth: MediaUrlResolver.cardMaxWidth,
+      );
+
+  /// The opening of the other records (artwork, event, institution) at every
+  /// width, with the works under it.
+  List<Widget> _record(BuildContext context, CollectionRecord collection,
+      {required bool failed, required bool reading}) {
     final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
+    final saved =
+        context.watch<SavedItemsProvider>().isCollectionSaved(collection.id);
+    // Owner affordances belong to the signed-in account only.
+    final canEdit = context
+        .watch<ProfileProvider>()
+        .isCurrentAccount(collection.walletAddress);
+    final name = collection.name.isNotEmpty
+        ? collection.name
+        : l10n.userProfileCollectionFallbackTitle;
+    final description = (collection.description ?? '').trim();
     final maker = _maker(context, collection);
     // A record opened from its public preview may carry no count: none is a
     // number only once the collection itself has answered.
     final countKnown = collection.artworkCount > 0 || (!reading && !failed);
-    final coverUrl =
-        MediaUrlResolver.resolveDisplayUrl(collection.thumbnailUrl) ??
-            MediaUrlResolver.firstDisplayUrl(
-              collection.artworks
-                  .take(1)
-                  .expand((work) => <String?>[work.imageUrl, work.imageCid])
-                  .toList(growable: false),
-              maxWidth: MediaUrlResolver.cardMaxWidth,
-            );
+    final coverUrl = _coverUrl(collection);
 
     return [
       RecordColumns(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final geometry = RecordOpeningGeometry.desktop(
-              width: constraints.maxWidth,
-              aspectRatio: 899 / 599,
-              artwork: false,
-            );
+            // Two columns from the width the opening takes them.
+            final opened =
+                constraints.maxWidth >= RecordOpeningGeometry.desktopFrom;
+            final geometry = opened
+                ? RecordOpeningGeometry.desktop(
+                    width: constraints.maxWidth,
+                    aspectRatio: 899 / 599,
+                    artwork: false,
+                  )
+                : RecordOpeningGeometry.phone(
+                    width: constraints.maxWidth,
+                    aspectRatio: 899 / 599,
+                    artwork: false,
+                  );
             final scale = geometry.squareSize / 254;
-            final columns = RecordColumns.maybeOf(context)!;
+            // The kind line is words: it shrinks only beside a picture column.
+            final lineScale = opened ? scale : 1.0;
+            final columns = RecordColumns.maybeOf(context);
             final localizedCount = l10n.homeBoardWorks(collection.artworkCount);
             final worksBody = collection.artworks.isNotEmpty
                 ? ArtworkWall(
@@ -658,7 +556,11 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                                     work.id,
                                     source: 'collection_detail',
                                   ),
-                          below: CollectionArtworkCredit(artwork: work),
+                          below: CollectionArtworkCredit(
+                            artwork: work,
+                            ownerName: collection.ownerName,
+                            ownerUsername: collection.ownerUsername,
+                          ),
                         ),
                     ],
                   )
@@ -676,7 +578,8 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
               return Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: SizedBox(
-                  width: 234 * scale,
+                  width:
+                      opened ? math.max(144.0, 234 * scale) : double.infinity,
                   child: Tooltip(
                     message: label,
                     child: Semantics(
@@ -725,15 +628,17 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                       label: localizedCount,
                       scale: scale,
                     )
-                  : null,
+                  : opened
+                      ? null
+                      : const SizedBox.shrink(),
               kindLine: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   ColoredBox(
                     color: colors.active,
-                    child: SizedBox.square(dimension: 13 * scale),
+                    child: SizedBox.square(dimension: 13 * lineScale),
                   ),
-                  SizedBox(width: KubusSpace.s8 * scale),
+                  SizedBox(width: KubusSpace.s8 * lineScale),
                   Flexible(
                     child: Text(
                       l10n.commonCollection,
@@ -780,7 +685,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                     ),
                     // No room is kept where the panel has nothing to show.
                     child: GapAboveIfAny(
-                      gap: KubusSpace.s34 * scale,
+                      gap: KubusSpace.s34 * lineScale,
                       child: CollaborationPanel(
                         entityType: 'collections',
                         entityId: collection.id,
@@ -789,29 +694,48 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                     ),
                   ),
                 ],
-                // The wall starts 55 under the picture; the opening ends 5
-                // under it.
-                SizedBox(height: (KubusSpace.s34 + 2 * KubusSpace.s8) * scale),
+                // "No artworks yet" only after the works were read. A failed
+                // read leaves the block to the line above.
                 if (collection.artworks.isNotEmpty || !failed)
-                  Padding(
-                    padding:
-                        EdgeInsetsDirectional.only(start: columns.wordLeft),
-                    child: RecordChapter(
-                      head: KubusSquareTitle(
-                        title: l10n.exhibitionCreatorWorksStep,
-                        headingLevel: 2,
-                        slant: KubusSlant.falling,
-                        square: 13,
-                        contentGap: 0,
-                      ),
-                      body: Padding(
-                        padding: EdgeInsetsDirectional.only(
-                          end: geometry.endMargin,
+                  if (columns == null || !opened) ...[
+                    const SizedBox(height: KubusSpace.s55),
+                    HomeChapter(
+                      l10n.exhibitionCreatorWorksStep,
+                      collection.artworks.isNotEmpty
+                          ? _works(context, collection)
+                          : reading
+                              ? const KubusSearchLoading()
+                              : Text(
+                                  l10n.collectionDetailNoArtworksYet,
+                                  style: type.body,
+                                ),
+                      falls: true,
+                    ),
+                  ] else ...[
+                    // The wall starts 55 under the picture; the opening ends 5
+                    // under it.
+                    SizedBox(
+                        height: (KubusSpace.s34 + 2 * KubusSpace.s8) * scale),
+                    Padding(
+                      padding:
+                          EdgeInsetsDirectional.only(start: columns.wordLeft),
+                      child: RecordChapter(
+                        head: KubusSquareTitle(
+                          title: l10n.exhibitionCreatorWorksStep,
+                          headingLevel: 2,
+                          slant: KubusSlant.falling,
+                          square: 13,
+                          contentGap: 0,
                         ),
-                        child: worksBody,
+                        body: Padding(
+                          padding: EdgeInsetsDirectional.only(
+                            end: geometry.endMargin,
+                          ),
+                          child: worksBody,
+                        ),
                       ),
                     ),
-                  ),
+                  ],
               ],
             );
           },
@@ -822,8 +746,9 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
 
   /// The works in the record's order, on the family's stair of pictures.
   // The phone keeps its existing whole-row presentation.
-  Widget _works(BuildContext context, List<CollectionArtworkRecord> works) {
+  Widget _works(BuildContext context, CollectionRecord collection) {
     final l10n = AppLocalizations.of(context)!;
+    final works = collection.artworks;
     return HomeNear(
       [
         for (final work in works)
@@ -844,7 +769,11 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       ],
       all: true,
       falls: true,
-      below: (index) => CollectionArtworkCredit(artwork: works[index]),
+      below: (index) => CollectionArtworkCredit(
+        artwork: works[index],
+        ownerName: collection.ownerName,
+        ownerUsername: collection.ownerUsername,
+      ),
     );
   }
 }
@@ -894,7 +823,7 @@ class _CollectionWorkCountSquare extends StatelessWidget {
                 child: Text(
                   word,
                   maxLines: 1,
-                  style: type.lede.copyWith(fontSize: 21 * scale),
+                  style: type.lede.copyWith(fontSize: math.max(15, 21 * scale)),
                 ),
               ),
             ],
@@ -907,13 +836,39 @@ class _CollectionWorkCountSquare extends StatelessWidget {
 
 /// Shows the artwork's recorded credit, linking only its explicit attribution.
 class CollectionArtworkCredit extends StatelessWidget {
-  const CollectionArtworkCredit({super.key, required this.artwork});
+  const CollectionArtworkCredit({
+    super.key,
+    required this.artwork,
+    this.ownerName,
+    this.ownerUsername,
+  });
 
   final CollectionArtworkRecord artwork;
 
+  /// The collection's maker, whose name the head already says.
+  final String? ownerName;
+  final String? ownerUsername;
+
+  /// The name first; a handle only where no name is known.
+  String? get _credit {
+    final recorded = artwork.artistName?.trim();
+    if (recorded == null) return null;
+    final handle = recorded.replaceFirst('@', '').toLowerCase();
+    for (final (username, name) in [
+      (artwork.authorProfile?.username, artwork.authorProfile?.displayName),
+      (ownerUsername, ownerName),
+    ]) {
+      if (username?.trim().toLowerCase() == handle &&
+          (name?.trim().isNotEmpty ?? false)) {
+        return name!.trim();
+      }
+    }
+    return recorded;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final credit = artwork.artistName?.trim();
+    final credit = _credit;
     if (!isRecordedArtistName(credit)) return const SizedBox.shrink();
     final author = artwork.authorProfile;
     final type = KubusFamilyType.of(context);

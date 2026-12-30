@@ -6,6 +6,7 @@ import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import '../../l10n/app_localizations.dart';
+import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/profile/profile_cover_field.dart';
 import '../../widgets/profile/profile_owner_roles.dart';
 import '../../widgets/profile/profile_owner_identity.dart';
@@ -1353,7 +1354,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               const SizedBox(height: KubusSpace.s13),
               if (items.isEmpty)
-                Text(
+                KubusFamilyBrandText(
                   l10n.homeNoStatsAvailableDescription,
                   style: KubusFamilyType.of(context).small,
                 )

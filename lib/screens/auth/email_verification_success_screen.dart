@@ -600,7 +600,7 @@ class _EmailVerificationSuccessScreenState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.autoContinue) ...[
-            InlineLoading(height: 4, borderRadius: BorderRadius.circular(2)),
+            InlineLoading(height: 4, borderRadius: BorderRadius.zero),
             const SizedBox(height: KubusSpace.s21),
           ],
           if (_error != null) ...[

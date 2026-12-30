@@ -256,6 +256,13 @@ void main() {
     }
   }
 
+  testWidgets('a person without a wallet is told of the test network too',
+      (tester) async {
+    await _open(tester, connected: false);
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(find.text(l10n.walletHomeTestNetworkLabel), findsOneWidget);
+  });
+
   testWidgets('the sheet offers, and the offer asks for a price',
       (tester) async {
     await _open(tester);

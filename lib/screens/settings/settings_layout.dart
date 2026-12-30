@@ -191,12 +191,23 @@ extension _SettingsLayout on _SettingsScreenState {
             selected: selected));
   }
 
+  /// Who this is, and the line under the name.
+  (String, String) _identityWords(ProfileProvider profile) => profile.isSignedIn
+      ? (profile.currentUser?.displayName ?? l.settingsPageMe, l.settingsPageMe)
+      : (l.settingsPageGuest, l.settingsPageDevice);
+
+  bool _identityFits(double width) {
+    final (name, line) = _identityWords(context.watch<ProfileProvider>());
+    final room = width - 44 - 13;
+    return kubusWidestWord(context, name, type.rowTitle) <= room &&
+        kubusWidestWord(context, line, type.small) <= room;
+  }
+
   Widget _identity() {
     final profile = context.watch<ProfileProvider>();
     final user = profile.currentUser;
     final guest = !profile.isSignedIn;
-    final name =
-        guest ? l.settingsPageGuest : user?.displayName ?? l.settingsPageMe;
+    final (name, line) = _identityWords(profile);
     return _target(
       ConstrainedBox(
           key: const Key("settings_identity"),
@@ -229,8 +240,7 @@ extension _SettingsLayout on _SettingsScreenState {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: type.rowTitle),
-                  Text(guest ? l.settingsPageDevice : l.settingsPageMe,
-                      style: type.small)
+                  Text(line, style: type.small)
                 ]))
           ])),
       guest ? null : () => _go('profile'),
@@ -378,35 +388,41 @@ extension _SettingsLayout on _SettingsScreenState {
                         .contains(query))
                 .toList();
             return Dialog(
-                backgroundColor: colors.ground,
+                backgroundColor: Colors.transparent,
+                elevation: 0,
                 shape: const RoundedRectangleBorder(),
                 insetPadding: const EdgeInsets.all(21),
                 child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 532),
-                    child: Padding(
-                        padding: const EdgeInsets.all(21),
-                        child: _column([
-                          TextField(
-                              autofocus: true,
-                              decoration: InputDecoration(
-                                  hintText: l.settingsPageSearch,
-                                  suffixIcon: IconButton(
-                                      tooltip: l.commonClose,
-                                      onPressed: () => Navigator.pop(ctx),
-                                      icon: const KubusIcon(KubusGlyph.close))),
-                              onChanged: (v) =>
-                                  update(() => query = _plain(v.trim()))),
-                          Flexible(
-                              child: results.isEmpty
-                                  ? Text(l.commonNoResultsFound)
-                                  : ListView.builder(
-                                      shrinkWrap: true,
-                                      itemCount: results.length,
-                                      itemBuilder: (_, i) => _row(
-                                          results[i].$3,
-                                          () =>
-                                              Navigator.pop(ctx, results[i]))))
-                        ]))));
+                    child: KubusOffsetBlock(
+                        child: Material(
+                            type: MaterialType.transparency,
+                            child: Padding(
+                                padding: const EdgeInsets.all(21),
+                                child: _column([
+                                  TextField(
+                                      autofocus: true,
+                                      decoration: InputDecoration(
+                                          hintText: l.settingsPageSearch,
+                                          suffixIcon: IconButton(
+                                              tooltip: l.commonClose,
+                                              onPressed: () =>
+                                                  Navigator.pop(ctx),
+                                              icon: const KubusIcon(
+                                                  KubusGlyph.close))),
+                                      onChanged: (v) => update(
+                                          () => query = _plain(v.trim()))),
+                                  Flexible(
+                                      child: results.isEmpty
+                                          ? Text(l.commonNoResultsFound)
+                                          : ListView.builder(
+                                              shrinkWrap: true,
+                                              itemCount: results.length,
+                                              itemBuilder: (_, i) => _row(
+                                                  results[i].$3,
+                                                  () => Navigator.pop(
+                                                      ctx, results[i]))))
+                                ]))))));
           });
         });
     if (!_stillCurrent(generation) || hit == null) return;
@@ -437,7 +453,8 @@ extension _SettingsLayout on _SettingsScreenState {
             final inset = widget.embeddedInShell && !wide
                 ? KubusIslandScope.maybeOf(context)?.uprightInset ?? 0.0
                 : 0.0;
-            final width = math.min(wide ? 1440.0 : 560.0, box.maxWidth - inset);
+            final room = box.maxWidth - inset;
+            final width = wide ? math.min(KubusGrid.widest, room) : room;
             final guest = !context.watch<ProfileProvider>().isSignedIn;
             // After a resize the step follows what is on screen.
             final open = !wide && _openPage(groups) != null;
@@ -514,23 +531,29 @@ extension _SettingsLayout on _SettingsScreenState {
       _ => page!.title
     };
     final root = [...?you?.items, ...groups.where((e) => e != you)];
+    // The page's own columns: on a tablet the rows start on the reading edge
+    // and Back keeps the margin every page has.
+    final grid = KubusGrid.forWidth(math.min(width, KubusGrid.desktopFrom - 1));
+    final gutter = grid.gutter;
     final small = width < 374 && l.localeName == 'sl';
     final square = small ? 7.0 : 8.0;
     final ramp = KubusSquareTitle.rampOf(context, title,
-        slant: KubusSlant.rising, room: width - 42, square: square);
-    final idX = width / 2 + 6.5;
+        slant: KubusSlant.rising, room: width - 2 * gutter, square: square);
+    final idX = grid.isPhone ? math.min(width, 560) / 2 + 6.5 : grid.readingX;
     final short = ramp == null || ramp.end < 154;
+    // Beside the word only while no word of the person's lines has to break.
+    final beside = !short && _identityFits(width - idX - gutter);
     // A word that climbs as far as Search and ends in a tall letter would touch
     // it: such a word starts lower.
     final down = !short &&
-            21 + ramp.end > width - 45 &&
+            gutter + ramp.end > width - gutter - 24 &&
             RegExp(r'[bdfhkltčšž]$').hasMatch(title)
         ? 34.0
         : 0.0;
     final idY = short
         ? 0.0
         : down +
-            (ramp.lowest - (idX - 21) * KubusTitleRamp.slope + 21)
+            (ramp.lowest - (idX - gutter) * KubusTitleRamp.slope + 21)
                 .ceilToDouble();
     // The slanted word is not a whole number of pixels high. What stands under
     // it starts on a whole pixel, so that icons and squares stay crisp.
@@ -541,25 +564,28 @@ extension _SettingsLayout on _SettingsScreenState {
         child: _column([
           Stack(children: [
             Padding(
-                padding: EdgeInsets.fromLTRB(21, short ? 61 : down, 21, 0),
+                padding:
+                    EdgeInsets.fromLTRB(gutter, short ? 61 : down, gutter, 0),
                 child: KubusSquareTitle(
                     title: title, square: square, contentGap: 0)),
-            if (!short)
+            if (beside)
               Padding(
-                  padding: EdgeInsets.only(left: idX, right: 21, top: idY),
+                  padding: EdgeInsets.only(left: idX, right: gutter, top: idY),
                   child: _identity()),
             if (!widget.embeddedInShell)
-              Positioned(top: 0, left: 9, child: back),
+              Positioned(top: 0, left: gutter - 12, child: back),
             Positioned(
-                top: 0, right: 9, child: SizedBox(width: 48, child: search)),
+                top: 0,
+                right: gutter - 12,
+                child: SizedBox(width: 48, child: search)),
           ]),
-          if (short)
+          if (!beside)
             Padding(
-                padding: const EdgeInsets.fromLTRB(21, 13, 21, 0),
+                padding: EdgeInsets.fromLTRB(grid.readingX, 13, gutter, 0),
                 child: _identity()),
           SizedBox(height: 34 + high.ceilToDouble() - high),
           Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 21),
+              padding: EdgeInsets.only(left: grid.readingX, right: gutter),
               child: _column([
                 if (page == null) ...[
                   if (guest) ...[
