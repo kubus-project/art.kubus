@@ -346,8 +346,16 @@ extension _Conversation on _ArtworkDetailState {
                 _action(context, 'like-${comment.id}', KubusGlyph.heart(liked),
                     liked ? l10n.commentUnlikeTooltip : l10n.commentLikeTooltip,
                     () async {
-                  if (await _auth(l10n.workSignInForLike) && mounted) {
+                  if (!await _auth(l10n.workSignInForLike) || !mounted) return;
+                  final session = _capturePageSession();
+                  final messenger = ScaffoldMessenger.of(context);
+                  try {
                     await provider.toggleCommentLike(artwork.id, comment.id);
+                  } catch (_) {
+                    if (!mounted || !_pageSessionStillHolds(session)) return;
+                    messenger.showKubusSnackBar(SnackBar(
+                        content:
+                            Text(l10n.postDetailUpdateCommentLikeFailedToast)));
                   }
                 },
                     active: liked,

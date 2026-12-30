@@ -377,14 +377,12 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
   Future<void> _loadArtFeed({
     bool force = false,
     bool promptForLocation = false,
-  }) async {
-    final discovery = context.read<CommunityArtDiscoveryProvider>();
-    if (!force && (discovery.loaded || discovery.loading)) return;
-    await discovery.refresh(
-      buildLiveArtDiscoverySources(context),
-      promptForLocation: promptForLocation,
-    );
-  }
+  }) =>
+      refreshArtDiscovery(
+        context,
+        force: force,
+        promptForLocation: promptForLocation,
+      );
 
   void _enrichTrendingTopicsFromFeedCounts() {
     if (!mounted) return;

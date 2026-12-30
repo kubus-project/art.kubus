@@ -1,6 +1,8 @@
 import 'package:art_kubus/screens/activity/advanced_analytics_screen.dart';
 import 'package:art_kubus/screens/art/collection_detail_screen.dart';
+import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
+import 'package:art_kubus/screens/community/profile_posts_screen.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/screens/desktop/art/desktop_artwork_detail_screen.dart';
 import 'package:art_kubus/screens/home_updates_screen.dart';
@@ -18,6 +20,19 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
+
+const _own = '00000000-0000-4000-8000-000000000001';
+final _me = UserProfile(
+  id: _own,
+  userId: _own,
+  walletAddress: '',
+  username: 'me',
+  displayName: 'Me',
+  bio: '',
+  avatar: '',
+  createdAt: DateTime(2026),
+  updatedAt: DateTime(2026),
+);
 
 void main() {
   for (final (name, page, place) in const <(String, Widget, KubusPlace)>[
@@ -50,6 +65,17 @@ void main() {
     ('messages', MessagesScreen(), KubusPlace.community),
     ('post', PostDetailScreen(postId: 'post-1'), KubusPlace.community),
     ('updates', HomeUpdatesScreen(), KubusPlace.notifications),
+    (
+      'posts of a person',
+      ProfilePostsScreen(userId: 'ana'),
+      KubusPlace.community
+    ),
+    ('own posts', ProfilePostsScreen(userId: _own), KubusPlace.profile),
+    (
+      'own posts as others see them',
+      ProfilePostsScreen(userId: _own, publicOnly: true),
+      KubusPlace.profile
+    ),
   ]) {
     testWidgets('16 the rail marks ${place.name} over the $name page',
         (tester) async {
@@ -61,6 +87,7 @@ void main() {
         tester,
         size: const Size(1440, 900),
         extraProviders: [ChangeNotifierProvider.value(value: links)],
+        signedInProfile: name.startsWith('own') ? _me : null,
         child: const DesktopShell(),
       );
       var scope =

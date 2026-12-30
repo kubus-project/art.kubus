@@ -17,6 +17,7 @@ import 'package:art_kubus/widgets/home/home_flow.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/home/home_stories.dart';
+import 'package:art_kubus/widgets/common/kubus_dropdown.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsData;
 import 'package:flutter_test/flutter_test.dart';
@@ -1322,9 +1323,9 @@ void main() {
       final heading = tester.widget<HomeHeading>(find.byType(HomeHeading));
       expect(heading.title, l10n.homeRailEventsTitle);
       expect(heading.press, isNull);
-      expect(heading.trailing, isA<DropdownButton<HomeFollowingEventPeriod>>());
-      expect(find.byType(DropdownButton<HomeFollowingEventPeriod>),
-          findsOneWidget);
+      expect(heading.trailing, isA<KubusDropdown<HomeFollowingEventPeriod>>());
+      expect(
+          find.byType(KubusDropdown<HomeFollowingEventPeriod>), findsOneWidget);
 
       final all = find.byType(HomeLink);
       expect(all, findsOneWidget);
@@ -1362,9 +1363,9 @@ void main() {
       expect(headings.first.press, isNotNull);
       expect(headings.last.press, isNull);
       expect(headings.last.trailing,
-          isA<DropdownButton<HomeFollowingEventPeriod>>());
-      expect(find.byType(DropdownButton<HomeFollowingEventPeriod>),
-          findsOneWidget);
+          isA<KubusDropdown<HomeFollowingEventPeriod>>());
+      expect(
+          find.byType(KubusDropdown<HomeFollowingEventPeriod>), findsOneWidget);
       expect(find.byType(HomeLink), findsOneWidget);
       expect(
           find.text(_l10n(tester, HomeFollowingSection).mapFilterAll,

@@ -31688,7 +31688,7 @@ abstract class AppLocalizations {
   /// The exact line a problem report adds.
   ///
   /// In en, this message translates to:
-  /// **'Optional. Adds this line to your report: Platform (consented): {platform}'**
+  /// **'Optional. Adds this line to your report: Platform: {platform}'**
   String supportBugPlatformHint(String platform);
 
   /// No description provided for @supportRequestSentToast.

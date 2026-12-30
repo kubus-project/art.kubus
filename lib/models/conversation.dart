@@ -3,12 +3,14 @@ import 'dart:convert';
 class ConversationMemberProfile {
   final String? userId;
   final String wallet;
+  final String? username;
   final String? displayName;
   final String? avatarUrl;
 
   const ConversationMemberProfile({
     required this.wallet,
     this.userId,
+    this.username,
     this.displayName,
     this.avatarUrl,
   });
@@ -26,6 +28,7 @@ class ConversationMemberProfile {
     return ConversationMemberProfile(
       userId: userId.isEmpty ? null : userId,
       wallet: wallet,
+      username: map['username'] as String?,
       displayName: displayName,
       avatarUrl: avatar,
     );

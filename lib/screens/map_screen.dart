@@ -832,6 +832,10 @@ class _MapScreenState extends State<MapScreen>
         !AppConfig.isFeatureEnabled('mapWalkingNavigation')) {
       return;
     }
+    _askedForPlace = _askedForPlace ||
+        walking != null ||
+        request.target.hasIdentity ||
+        request.target.preferredPosition != null;
     _mapTargetCoordinator.cancel();
     _yieldFollowToDeliberateCamera();
     _initialLocaleViewportApplied = true;
@@ -1832,6 +1836,7 @@ class _MapScreenState extends State<MapScreen>
     // A direct target must remain the only foreground task until its exact
     // marker card is visible. The tutorial remains manually launchable.
     if (_hasInitialDirectTarget) return;
+    if (_askedForPlace) return;
     if (_mapTutorialStartScheduled) return;
     if (_mapTutorialCoordinator.visible) return;
     if (_mapTutorialStartAttempts >= _maxMapTutorialStartAttempts) return;
@@ -1884,9 +1889,14 @@ class _MapScreenState extends State<MapScreen>
       // Guest-first: bindings are configured (so the tutorial stays launchable),
       // but we don't auto-pop it for cold visitors who came to explore.
       if (await GuestSessionService.isGuestActive()) return;
+      if (_askedForPlace || !_isMapTutorialOwnerActive(generation)) return;
       unawaited(_mapTutorialCoordinator.maybeStart());
     });
   }
+
+  /// The shell handed this map a place somebody asked for: that place is what
+  /// they came to see, so the first tour waits for the next time.
+  bool _askedForPlace = false;
 
   bool get _hasInitialDirectTarget => <String?>[
         widget.initialMarkerId,
@@ -3100,6 +3110,7 @@ class _MapScreenState extends State<MapScreen>
     if (provider == null) return;
     final claim = provider.claimPending();
     if (claim == null || claim.token == _mapDeepLinkClaim?.token) return;
+    _askedForPlace = true;
     _mapDeepLinkClaim = claim;
     unawaited(_mapTargetCoordinator.submit(claim.intent));
   }

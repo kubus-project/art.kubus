@@ -1395,6 +1395,17 @@ void main() {
       expect(part('scope'), findsNothing);
       expect(find.textContaining('Mique Multipraktik'), findsOneWidget);
     });
+    testWidgets('a like of a comment that did not arrive says so $size',
+        (tester) async {
+      final p = await showWork(tester, size);
+      p.failReact = true;
+      await press(tester, 'like-first');
+      await tester.pump(const Duration(milliseconds: 400));
+      final l10n = AppLocalizations.of(tester.element(part('name')))!;
+      expect(p.calls, contains('react:first'));
+      expect(find.text(l10n.postDetailUpdateCommentLikeFailedToast),
+          findsOneWidget);
+    });
     testWidgets('name ladder and gallery cardinality $size', (tester) async {
       for (final (n, name) in [
         'Vrt na zidu',
@@ -1984,7 +1995,7 @@ void main() {
   }
   for (final size in const <Size>[Size(768, 1400), Size(1440, 1200)]) {
     testWidgets(
-        'a signed-in nonmanager gets no empty collaboration section $size',
+        'a signed-in nonmanager is told when nobody else is there $size',
         (tester) async {
       if (!AppConfig.isFeatureEnabled('collabInvites')) return;
       final provider = SampleProvider()..collaborators = const <CollabMember>[];
@@ -1994,18 +2005,21 @@ void main() {
         tester.element(find.byKey(const Key('work-name'))),
       )!;
 
-      // The list is read when the section is opened; a successful empty answer
-      // then takes the whole section away.
+      // The list is read when the section is opened. A pressed row answers:
+      // it stays and says that nobody is there, without a tool to add people.
       expect(find.byKey(const Key('work-team')), findsOneWidget);
       await press(tester, 'team');
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
 
       expect(provider.calls, contains('members:artworks:$artworkKey'));
-      expect(find.byKey(const Key('work-team')), findsNothing);
+      expect(find.byKey(const Key('work-team')), findsOneWidget);
       expect(find.text(l10n.collectionSettingsCollaboration), findsNothing);
-      expect(find.text(l10n.collabPanelNoCollaborators), findsNothing);
+      expect(find.text(l10n.collabPanelNoCollaborators), findsOneWidget);
+      expect(find.text(l10n.collabPanelInviteTitle), findsNothing);
       expect(find.byTooltip(l10n.commonRefresh), findsNothing);
+      await press(tester, 'team');
+      expect(find.text(l10n.collabPanelNoCollaborators), findsNothing);
       expect(tester.takeException(), isNull);
     }, skip: !AppConfig.isFeatureEnabled('collabInvites'));
   }
@@ -2029,14 +2043,14 @@ void main() {
     }
 
     // A new viewer finds the section closed; opened, it is read for them and
-    // an empty answer takes it away.
+    // an empty answer is said.
     Future<void> opensAndGoes(String who) async {
       final before = reads();
       expect(part('team'), findsOneWidget, reason: who);
       await press(tester, 'team');
       await settle();
       expect(reads(), greaterThan(before), reason: who);
-      expect(part('team'), findsNothing, reason: who);
+      expect(part('team-empty'), findsOneWidget, reason: who);
     }
 
     Future<void> becomes(String account, String wallet,
@@ -2063,7 +2077,7 @@ void main() {
         .copyWith(walletAddress: 'hydrated-owner'));
     await settle();
     expect(reads(), greaterThan(beforeOwner));
-    expect(part('team'), findsNothing);
+    expect(part('team-empty'), findsOneWidget);
     provider.addOrUpdateArtwork(provider
         .getArtworkById(artworkKey)!
         .copyWith(walletAddress: 'fixture-owner'));

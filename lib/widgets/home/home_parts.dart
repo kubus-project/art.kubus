@@ -8,6 +8,7 @@ import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/artwork_cover_fallback.dart';
 import '../common/programme_cover_fallback.dart';
+import '../common/kubus_dropdown.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_pressable.dart';
 import '../common/kubus_whole_words.dart';
@@ -329,9 +330,9 @@ double _homeTrailingWidth(
     return _homeTextWidth(context, trailing.data ?? '',
         DefaultTextStyle.of(context).style.merge(trailing.style), sectionWidth);
   }
-  if (trailing is DropdownButton) {
+  if (trailing is KubusDropdown) {
     String? selectedLabel;
-    final items = trailing.items ?? const [];
+    final items = trailing.items;
     final selectedBuilder = trailing.selectedItemBuilder;
     if (selectedBuilder != null) {
       final value = trailing.value;

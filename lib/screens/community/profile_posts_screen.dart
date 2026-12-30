@@ -249,7 +249,7 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
       child: CommunityMediaViewport(
         child: KubusPage(
           title: l10n.userProfilePostsTitle,
-          place: !widget.publicOnly && profile.isCurrentAccount(widget.userId)
+          place: profile.isCurrentAccount(widget.userId)
               ? KubusPlace.profile
               : KubusPlace.community,
           embedded: embedded,

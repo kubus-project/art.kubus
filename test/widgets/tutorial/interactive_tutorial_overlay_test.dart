@@ -769,6 +769,56 @@ void main() {
     expect(targetTapCount, 0);
   });
 
+  testWidgets('the ring follows a target that is still arriving',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.reset);
+    final targetKey = GlobalKey();
+    final arrived = ValueNotifier<bool>(false);
+    addTearDown(arrived.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Stack(children: [
+          ValueListenableBuilder<bool>(
+            valueListenable: arrived,
+            builder: (_, here, child) => AnimatedPositioned(
+              duration: const Duration(milliseconds: 300),
+              left: here ? 300 : 700,
+              top: 200,
+              child: child!,
+            ),
+            child: SizedBox(key: targetKey, width: 80, height: 40),
+          ),
+          InteractiveTutorialOverlay(
+            steps: [
+              TutorialStepDefinition(
+                  targetKey: targetKey,
+                  title: 'Step',
+                  body: 'Body',
+                  onTargetTap: () {}),
+            ],
+            currentIndex: 0,
+            onNext: () {},
+            onBack: () {},
+            onSkip: () {},
+            skipLabel: 'Skip',
+            backLabel: 'Back',
+            nextLabel: 'Next',
+            doneLabel: 'Done',
+          ),
+        ]),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final ring = find.byKey(InteractiveTutorialOverlay.highlightTapRegionKey);
+    expect(tester.getCenter(ring), tester.getCenter(find.byKey(targetKey)));
+    arrived.value = true;
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.byKey(targetKey)), const Offset(300, 200));
+    expect(tester.getCenter(ring), tester.getCenter(find.byKey(targetKey)));
+  });
+
   testWidgets('a card about the whole page stands above the row at its foot',
       (tester) async {
     tester.view.devicePixelRatio = 1;

@@ -5,7 +5,10 @@ import '../widgets/home/home_labs.dart';
 import '../providers/artwork_provider.dart';
 import '../providers/home_following_provider.dart';
 import '../providers/walking_navigation_provider.dart';
+import '../services/walking_location_service.dart';
+import '../features/map/navigation/walking_navigation_models.dart';
 import '../features/map/session/kubus_map_session_memory.dart';
+import '../features/map/shared/map_recenter_feedback.dart';
 import '../utils/artwork_media_resolver.dart';
 
 import 'package:flutter/foundation.dart';
@@ -1194,6 +1197,24 @@ class _HomeNearChapterState extends State<_HomeNearChapter> {
   final _nearby = HomeNearbyDemand();
   final _location = HomeNearbyLocation();
 
+  /// Pressed: without a position the reason is said, as on the map.
+  Future<void> _useLocation(void Function() settled) async {
+    final answer = _location.resolve(settled, prompt: true);
+    setState(() {});
+    await answer;
+    if (!mounted || !_location.attempted || _location.position != null) return;
+    MapRecenterFeedback.showUnavailable(
+      context,
+      status: _location.refusal ??
+          WalkingLocationAccessStatus.liveLocationUnavailable,
+      api: GeolocatorWalkingLocationService.shared,
+      onRetry: () {
+        if (mounted) unawaited(_useLocation(settled));
+      },
+      forMap: false,
+    );
+  }
+
   @override
   void dispose() {
     _nearby.dispose();
@@ -1283,10 +1304,7 @@ class _HomeNearChapterState extends State<_HomeNearChapter> {
                         : HomeMessage(l.homeNearChooseArea,
                             action: HomeLink(
                                 l.communityArtDiscoveryUseMyLocation,
-                                () => setState(() {
-                                      unawaited(_location.resolve(settled,
-                                          prompt: true));
-                                    }),
+                                () => unawaited(_useLocation(settled)),
                                 ink: !KubusGrid.of(context).isDesktop))
                     : _location.loading || _nearby.loading
                         ? HomeMessage(l.homeNearLoading)

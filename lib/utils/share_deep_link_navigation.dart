@@ -43,6 +43,10 @@ class ShareDeepLinkNavigation {
           'ShareDeepLinkNavigation.open: ${target.type} id=${target.id}');
     }
 
+    // A link from outside the app gets a sensible place beneath it. Something
+    // opened inside the app stands on the page it was opened from, so Back
+    // returns there. Markers always live on the map.
+    final entersApp = fromOutside || !ensureShell;
     final publicEntryRoute = _publicEntryRouteName(context, target);
     final desktopScope = DesktopShellScope.of(context);
 
@@ -51,14 +55,11 @@ class ShareDeepLinkNavigation {
       if (kDebugMode) {
         debugPrint('ShareDeepLinkNavigation.open: using DesktopShellScope');
       }
-      await _openInDesktopShell(desktopScope, context, target);
+      await _openInDesktopShell(desktopScope, context, target,
+          entersApp: entersApp);
       return;
     }
 
-    // Phone and tablet: a link from outside the app gets a sensible tab beneath
-    // it. Something opened inside the app stands on the tab it was opened from,
-    // so Back returns there. Markers always live on the map.
-    final entersApp = fromOutside || !ensureShell;
     MainTabProvider? tabs;
     MapDeepLinkProvider? mapIntents;
     try {
@@ -253,14 +254,19 @@ class ShareDeepLinkNavigation {
   static Future<void> _openInDesktopShell(
     DesktopShellScope scope,
     BuildContext context,
-    ShareDeepLinkTarget target,
-  ) async {
+    ShareDeepLinkTarget target, {
+    required bool entersApp,
+  }) async {
+    void beneath(String route) {
+      if (entersApp) scope.navigateToRoute(route);
+    }
+
     final l10n = AppLocalizations.of(context);
     String titleFor(String fallback, String? localized) =>
         localized ?? fallback;
     switch (target.type) {
       case ShareEntityType.post:
-        scope.navigateToRoute('/community');
+        beneath('/community');
         scope.pushScreen(
           DesktopSubScreen(
             title: titleFor('Post', l10n?.commonPost),
@@ -278,7 +284,7 @@ class ShareDeepLinkNavigation {
         );
         return;
       case ShareEntityType.profile:
-        scope.navigateToRoute('/community');
+        beneath('/community');
         await UserProfileNavigation.open(
           context,
           userId: target.id,
@@ -287,7 +293,7 @@ class ShareDeepLinkNavigation {
         );
         return;
       case ShareEntityType.event:
-        scope.navigateToRoute('/home');
+        beneath('/home');
         scope.pushScreen(
           DesktopSubScreen(
             title: titleFor('Event', l10n?.commonEvent),
@@ -296,7 +302,7 @@ class ShareDeepLinkNavigation {
         );
         return;
       case ShareEntityType.exhibition:
-        scope.navigateToRoute('/home');
+        beneath('/home');
         scope.pushScreen(
           DesktopSubScreen(
             title: titleFor('Exhibition', l10n?.commonExhibition),
@@ -312,7 +318,7 @@ class ShareDeepLinkNavigation {
         );
         return;
       case ShareEntityType.collection:
-        scope.navigateToRoute('/home');
+        beneath('/home');
         scope.pushScreen(
           DesktopSubScreen(
             title: titleFor('Collection', l10n?.commonCollection),
@@ -328,7 +334,7 @@ class ShareDeepLinkNavigation {
             source: 'share_deep_link', publicEntityType: ShareEntityType.nft);
         return;
       case ShareEntityType.institution:
-        scope.navigateToRoute('/home');
+        beneath('/home');
         await _openInstitution(
           context,
           target.id,

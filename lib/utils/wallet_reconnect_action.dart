@@ -40,7 +40,16 @@ class WalletReconnectAction {
 
     if (outcome == ManagedWalletReconnectOutcome.manualConnectRequired) {
       messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.walletReconnectManualRequiredToast)),
+        SnackBar(
+          content: Text(l10n.walletReconnectManualRequiredToast),
+          // The sentence says what to do, and this is where it is done.
+          action: SnackBarAction(
+            label: l10n.authConnectWalletButton,
+            onPressed: () {
+              if (context.mounted) openConnectWallet(context);
+            },
+          ),
+        ),
         tone: KubusSnackBarTone.warning,
       );
       return;

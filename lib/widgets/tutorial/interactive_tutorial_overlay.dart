@@ -107,7 +107,28 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback(_followTarget);
   }
+
+  /// The page under the tour may still be arriving when a step is measured:
+  /// after every frame drawn anyway the ring goes where its target stands.
+  void _followTarget(Duration _) {
+    if (!mounted) return;
+    final steps = widget.steps;
+    final index = widget.currentIndex;
+    final drawn = _lastValidTargetRectGlobal;
+    if (drawn != null && index >= 0 && index < steps.length) {
+      final now = _targetRectGlobal(steps[index], quiet: true);
+      if (now != null && !_sameRect(now, drawn)) setState(() {});
+    }
+    WidgetsBinding.instance.addPostFrameCallback(_followTarget);
+  }
+
+  bool _sameRect(Rect a, Rect b) =>
+      (a.left - b.left).abs() < .5 &&
+      (a.top - b.top).abs() < .5 &&
+      (a.right - b.right).abs() < .5 &&
+      (a.bottom - b.bottom).abs() < .5;
 
   @override
   void didUpdateWidget(covariant InteractiveTutorialOverlay oldWidget) {
@@ -181,7 +202,7 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
     return true;
   }
 
-  Rect? _targetRectGlobal(TutorialStepDefinition step) {
+  Rect? _targetRectGlobal(TutorialStepDefinition step, {bool quiet = false}) {
     final key = step.targetKey;
     if (key == null) {
       _debugLog('targetRect: no targetKey step="${step.title}"');
@@ -236,7 +257,9 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
         _debugLog('targetRect: unusable rect=$rect step="${step.title}"');
         return null;
       }
-      _debugLog('targetRect: valid global=$rect step="${step.title}"');
+      if (!quiet) {
+        _debugLog('targetRect: valid global=$rect step="${step.title}"');
+      }
       return rect;
     } catch (error) {
       // Web can briefly surface detached/invalid transforms during layout.

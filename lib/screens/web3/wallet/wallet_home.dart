@@ -718,7 +718,8 @@ class _WalletHomeState extends State<WalletHome>
         // Reconnect, above, restores it as well.
         onRestoreSigner:
             readOnly ? null : () => _handleReadOnlyReconnect(walletProvider),
-        onConnectExternalWallet: () => openConnectWallet(context),
+        onConnectExternalWallet: () =>
+            openConnectWallet(context, external: true),
         notice: readOnly
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1730,23 +1731,43 @@ class _WalletHomeState extends State<WalletHome>
     final l10n = AppLocalizations.of(context)!;
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     if (!walletProvider.holdingsAreCurrent) return;
-    final transactions = walletProvider.getRecentTransactions(limit: 200);
 
     showKubusSheet<void>(
       context: context,
       title: l10n.settingsTransactionHistoryDialogTitle,
-      builder: (_) => transactions.isEmpty
-          ? HomeMessage(l10n.settingsNoTransactionsDescription)
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                for (final transaction in transactions)
-                  WalletTransactionCard(
-                    transaction: transaction,
-                    margin: EdgeInsets.zero,
-                  ),
-              ],
-            ),
+      builder: (_) => ListenableBuilder(
+        listenable: walletProvider,
+        builder: (context, _) {
+          final transactions = walletProvider.holdingsAreCurrent
+              ? walletProvider.getRecentTransactions(limit: 200)
+              : const <WalletTransaction>[];
+          final failed = walletProvider.holdingsReadFailed ||
+              walletProvider.lastError != null;
+          if (transactions.isEmpty) {
+            // A list that could not be read is not an empty one.
+            if (walletProvider.isLoading) {
+              return HomeMessage(l10n.commonLoading);
+            }
+            if (failed) {
+              return HomeMessage(
+                l10n.commonDidNotLoad,
+                retry: () => unawaited(_refresh(walletProvider)),
+              );
+            }
+            return HomeMessage(l10n.settingsNoTransactionsDescription);
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              for (final transaction in transactions)
+                WalletTransactionCard(
+                  transaction: transaction,
+                  margin: EdgeInsets.zero,
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
 }

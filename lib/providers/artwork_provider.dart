@@ -1488,6 +1488,7 @@ class ArtworkProvider extends ChangeNotifier {
       }
     } catch (e) {
       _setError('Failed to toggle comment like: $e');
+      rethrow;
     }
   }
 

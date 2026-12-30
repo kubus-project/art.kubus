@@ -4,7 +4,11 @@ import 'dart:ui' as ui;
 
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/config/app_destination.dart';
 import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/screens/desktop/web3/desktop_connect_wallet_screen.dart';
+import 'package:art_kubus/screens/web3/wallet/connectwallet_screen.dart';
+import 'package:art_kubus/utils/activity_navigation.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/wallet.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
@@ -960,5 +964,98 @@ void main() {
       find.byKey(const ValueKey<String>('entry:old-receive')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('all activity says a failed read, never an empty history',
+      (tester) async {
+    final wallet = _WalletHomeProvider(
+      walletAuthority: _readyAuthority(),
+      loadError: 'private error text must never appear',
+    );
+    await _pumped(() => pumpProductSurface(
+          tester,
+          child: const WalletHome(),
+          size: const Size(1440, 980),
+          extraProviders: <SingleChildWidget>[
+            ChangeNotifierProvider<WalletProvider>.value(value: wallet),
+          ],
+        ));
+    final l10n = AppLocalizations.of(tester.element(find.byType(WalletHome)))!;
+    await tester.tap(find.text(l10n.walletHomeAllActivity));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet).evaluate().isNotEmpty
+        ? find.byType(BottomSheet)
+        : find.byType(Dialog);
+    Finder inSheet(String text) => find.descendant(
+        of: sheet, matching: find.text(text, findRichText: true));
+    expect(inSheet(l10n.settingsNoTransactionsDescription), findsNothing);
+    expect(inSheet(l10n.commonDidNotLoad), findsOneWidget);
+    final before = wallet.refreshCount;
+    await tester.tap(inSheet(l10n.commonRetry));
+    await tester.pump();
+    expect(wallet.refreshCount, before + 1);
+    // The editions are read again with it.
+    await tester.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('"Connect external wallet" opens the external wallets',
+      (tester) async {
+    final wallet = _WalletHomeProvider(
+      walletAuthority: _readyAuthority(canSign: false),
+    );
+    final opened = <String?>[];
+    await _pumped(() => pumpProductSurface(
+          tester,
+          child: Builder(
+            builder: (context) => Navigator(
+              onGenerateRoute: (settings) {
+                if (settings.name != '/') opened.add(settings.name);
+                return MaterialPageRoute<void>(
+                  settings: settings,
+                  builder: (_) => settings.name == '/'
+                      ? const WalletHome()
+                      : const SizedBox(),
+                );
+              },
+            ),
+          ),
+          size: const Size(390, 2400),
+          extraProviders: <SingleChildWidget>[
+            ChangeNotifierProvider<WalletProvider>.value(value: wallet),
+          ],
+        ));
+    final l10n = AppLocalizations.of(tester.element(find.byType(WalletHome)))!;
+    final link = find.text(l10n.walletSecurityConnectExternalAction);
+    await tester.ensureVisible(link);
+    await tester.pump();
+    await tester.tap(link);
+    await tester.pumpAndSettle();
+    expect(opened, ['/connect-wallet?step=external']);
+  });
+
+  testWidgets('the address of the external wallets opens on that step',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final size in const <Size>[Size(390, 844), Size(1440, 900)]) {
+      tester.view.physicalSize = size;
+      late BuildContext context;
+      await tester.pumpWidget(MaterialApp(
+        key: ValueKey(size),
+        home: Builder(builder: (inner) {
+          context = inner;
+          return const SizedBox();
+        }),
+      ));
+      int step(String address) => switch (ActivityNavigation.screenFor(
+              context, AppDestination.resolve(address))) {
+            final DesktopConnectWalletScreen page => page.initialStep,
+            final ConnectWallet page => page.initialStep,
+            final other => throw StateError('$other'),
+          };
+      expect(step('/connect-wallet?step=external'), 3, reason: '$size');
+      expect(step('/connect-wallet'), 0, reason: '$size');
+      expect(step('/import-wallet'), 1, reason: '$size');
+    }
   });
 }

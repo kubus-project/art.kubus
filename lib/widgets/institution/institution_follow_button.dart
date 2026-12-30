@@ -6,9 +6,11 @@ import '../../providers/profile_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../providers/institution_provider.dart';
+import '../common/kubus_account_watch.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_square_button.dart';
 import '../common/programme_load_failure.dart';
+import '../kubus_snackbar.dart';
 
 /// Venue subscriptions never use the linked account's follow or saved status.
 class InstitutionFollowButton extends StatelessWidget {
@@ -68,8 +70,16 @@ class InstitutionFollowButton extends StatelessWidget {
       outlined: true,
       onPressed: busy
           ? null
-          : () => provider.refreshVenueFollow(account, institutionId,
-              following: !following),
+          : () async {
+              final messenger = ScaffoldMessenger.maybeOf(context);
+              final sameAccount = kubusSameAccount(context);
+              final arrived = await provider.refreshVenueFollow(
+                  account, institutionId,
+                  following: !following);
+              if (arrived || !sameAccount()) return;
+              messenger?.showKubusSnackBar(SnackBar(
+                  content: Text(l10n.userProfileFollowUpdateFailedToast)));
+            },
       icon: following ? KubusGlyph.check : KubusGlyph.institution,
       label: busy
           ? l10n.commonLoading

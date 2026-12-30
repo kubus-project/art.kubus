@@ -4,7 +4,9 @@ import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../features/map/navigation/walking_navigation_models.dart';
 import '../features/map/session/kubus_map_session_memory.dart';
+import '../features/map/shared/map_recenter_feedback.dart';
 import '../models/exhibition.dart';
 import '../providers/artwork_provider.dart';
 import '../providers/community_art_discovery_provider.dart';
@@ -25,7 +27,10 @@ const String _savedLngKey = 'art_discovery_last_lng';
 ///
 /// Everything it reads from the widget tree is captured here, before the first
 /// await, so the returned callbacks never touch a [BuildContext] later.
-ArtDiscoverySources buildLiveArtDiscoverySources(BuildContext context) {
+ArtDiscoverySources buildLiveArtDiscoverySources(
+  BuildContext context, {
+  void Function(WalkingLocationAccessStatus status)? locationRefused,
+}) {
   final api = BackendApiService();
   final artworks = context.read<ArtworkProvider>();
   final saved = context.read<SavedItemsProvider>();
@@ -103,17 +108,60 @@ ArtDiscoverySources buildLiveArtDiscoverySources(BuildContext context) {
         source: ArtDiscoveryLocationSource.mapCenter,
       );
     },
-    deviceLocation: ({required bool prompt}) => _deviceLocation(prompt: prompt),
+    deviceLocation: ({required bool prompt}) =>
+        _deviceLocation(prompt: prompt, refused: locationRefused),
     savedLocation: _savedLocation,
     saveLocation: _saveLocation,
   );
 }
 
-Future<ArtDiscoveryLocation?> _deviceLocation({required bool prompt}) async {
+/// Reads the Art tab, on phones and wide windows alike. A location that was
+/// asked for and not given never empties the tab; the reason is said, as on
+/// the map.
+Future<void> refreshArtDiscovery(
+  BuildContext context, {
+  bool force = false,
+  bool promptForLocation = false,
+}) async {
+  final discovery = context.read<CommunityArtDiscoveryProvider>();
+  if (!force && (discovery.loaded || discovery.loading)) return;
+  WalkingLocationAccessStatus? refused;
+  await discovery.refresh(
+    buildLiveArtDiscoverySources(
+      context,
+      locationRefused: (status) => refused = status,
+    ),
+    promptForLocation: promptForLocation,
+  );
+  final status = refused;
+  if (!promptForLocation || status == null || !context.mounted) return;
+  MapRecenterFeedback.showUnavailable(
+    context,
+    status: status,
+    api: GeolocatorWalkingLocationService.shared,
+    onRetry: () {
+      if (!context.mounted) return;
+      unawaited(refreshArtDiscovery(
+        context,
+        force: true,
+        promptForLocation: true,
+      ));
+    },
+    forMap: false,
+  );
+}
+
+Future<ArtDiscoveryLocation?> _deviceLocation({
+  required bool prompt,
+  void Function(WalkingLocationAccessStatus status)? refused,
+}) async {
   try {
     final result = await GeolocatorWalkingLocationService.shared
         .acquireLiveFix(requestPermission: prompt);
-    if (!result.isAvailable) return null;
+    if (!result.isAvailable) {
+      refused?.call(result.status);
+      return null;
+    }
     final position = result.fix!.position;
     return ArtDiscoveryLocation(
       latitude: position.latitude,
@@ -121,6 +169,7 @@ Future<ArtDiscoveryLocation?> _deviceLocation({required bool prompt}) async {
       source: ArtDiscoveryLocationSource.device,
     );
   } catch (_) {
+    refused?.call(WalkingLocationAccessStatus.liveLocationUnavailable);
     return null;
   }
 }

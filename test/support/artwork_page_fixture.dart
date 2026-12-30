@@ -247,9 +247,11 @@ class SampleProvider extends ArtworkProvider {
     await saveBarrier?.future;
   }
 
+  bool failReact = false;
   @override
   Future<void> toggleCommentLike(String artworkId, String commentId) async {
     calls.add('react:$commentId');
+    if (failReact) throw StateError('not sent');
   }
 
   @override

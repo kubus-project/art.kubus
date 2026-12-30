@@ -21,6 +21,7 @@ import '../../utils/artwork_authorship.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/restoring_scroll_controller.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/kubus_icon.dart';
@@ -78,6 +79,7 @@ class CollectionDetailScreen extends StatefulWidget
 
 class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
   double _windowMargin = 0;
+  final _scroll = RestoringScrollController();
   final Set<String> _deleteDialogOpenCollectionIds = <String>{};
   final Set<String> _deleteInFlightCollectionIds = <String>{};
 
@@ -86,6 +88,12 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
 
   /// The provider's account when it was last asked.
   int _askedFor = 0;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -375,6 +383,8 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     Widget frame(List<Widget> children, {bool? picture}) {
       final media = MediaQuery.of(context);
       final list = ListView(
+        key: const PageStorageKey<String>('collection'),
+        controller: _scroll,
         padding: EdgeInsets.only(
           left: _windowMargin,
           right: _windowMargin,

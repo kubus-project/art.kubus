@@ -72,6 +72,20 @@ void main() {
             of: find.byType(HomeProgramme), matching: find.text('On the map')),
         findsOneWidget);
     expect(find.text('On the map'), findsOneWidget);
+
+    // Pressed where the device gives no location, the button says so.
+    const refused =
+        'Unable to determine your location. Turn on location or search for a '
+        'place.';
+    expect(find.text(refused), findsNothing);
+    await tester.tap(find.text('Use my location'));
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(find.text(refused), findsOneWidget);
+    expect(find.text('Use my location'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 30));
   });

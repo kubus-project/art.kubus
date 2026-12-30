@@ -489,7 +489,7 @@ class _SupportCenterScreenState extends State<SupportCenterScreen>
       ])
         if (input.text.text.trim().isNotEmpty)
           '$heading:\n${input.text.text.trim()}',
-      if (_includePlatform) 'Platform (consented): $platform',
+      if (_includePlatform) 'Platform: $platform',
     ].join('\n\n');
   }
 

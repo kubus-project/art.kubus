@@ -685,17 +685,22 @@ void main() {
     final initialRevision =
         ProfilePackageMutationTracker.followingRevision.value;
     contradictWrite = true;
-    await institutionProvider.refreshVenueFollow(_accountA, _venue,
-        following: true);
+    // A change that did not arrive is reported and leaves what was known.
+    expect(
+        await institutionProvider.refreshVenueFollow(_accountA, _venue,
+            following: true),
+        isFalse);
     expect(institutionProvider.venueFollowState(_accountA, _venue),
-        VenueFollowState.failed);
+        VenueFollowState.notFollowed);
     expect(
         ProfilePackageMutationTracker.followingRevision.value, initialRevision);
     expect(provider.posts.status, HomeFollowingStatus.empty);
     expect(provider.events.status, HomeFollowingStatus.empty);
     contradictWrite = false;
-    await institutionProvider.refreshVenueFollow(_accountA, _venue,
-        following: true);
+    expect(
+        await institutionProvider.refreshVenueFollow(_accountA, _venue,
+            following: true),
+        isTrue);
     expect(institutionProvider.venueFollowState(_accountA, _venue),
         VenueFollowState.followed);
     await _when(

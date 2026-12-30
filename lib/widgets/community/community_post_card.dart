@@ -75,6 +75,7 @@ class CommunityPostCard extends StatelessWidget {
     this.flatFeed = false,
     this.desktopFeed = false,
     this.profileRow = false,
+    this.headOpensAuthor = false,
     this.desktopPostDetail = false,
     this.externalPostRail = false,
     this.desktopPostOpening = false,
@@ -198,6 +199,10 @@ class CommunityPostCard extends StatelessWidget {
   /// and the five actions spread over the column. A quoted post keeps its
   /// author's portrait.
   final bool profileRow;
+
+  /// A [profileRow] in a list of several people: its head opens the author, as
+  /// in every feed. On the author's own page it opens the post.
+  final bool headOpensAuthor;
 
   static const double flatActionReach = 20;
 

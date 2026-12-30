@@ -7770,7 +7770,7 @@
   "supportBugExpectedLabel": "Pričakovano delovanje",
   "supportBugActualLabel": "Dejansko delovanje",
   "supportBugPlatformLabel": "Vključi platformo naprave",
-  "supportBugPlatformHint": "Neobvezno. V prijavo doda to vrstico: Platform (consented): {platform}",
+  "supportBugPlatformHint": "Neobvezno. V prijavo doda to vrstico: Platform: {platform}",
   "supportRequestSentToast": "Zahtevek je poslan podpori.",
   "supportBugSentToast": "Prijava napake je poslana. Hvala.",
   "supportRequestsEmpty": "Zahtevkov še ni.",

@@ -56,6 +56,7 @@ import '../../utils/artwork_navigation.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_entity_semantics.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/restoring_scroll_controller.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../../utils/wallet_action_guard.dart';
 import '../artwork_author_line.dart';
@@ -591,7 +592,7 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
       _restoreKeptRecordComment();
       _takeUnsaidFailure(_memory);
     });
-    _scrollController = ScrollController();
+    _scrollController = RestoringScrollController();
     // Defer context-dependent work until after the first frame so inherited
     // widgets (localizations/theme) are available.
     WidgetsBinding.instance.addPostFrameCallback((_) async {

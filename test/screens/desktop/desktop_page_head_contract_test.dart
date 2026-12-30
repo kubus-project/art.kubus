@@ -83,6 +83,7 @@ import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
 import 'package:art_kubus/screens/events/exhibition_list_screen.dart';
 import 'package:art_kubus/screens/map_markers/manage_markers_screen.dart';
+import 'package:art_kubus/screens/web3/artist/artist_studio.dart';
 import 'package:art_kubus/screens/web3/achievements/achievements_page.dart';
 import 'package:art_kubus/screens/web3/artist/artist_analytics.dart';
 import 'package:art_kubus/screens/web3/artist/artwork_ar_manager_screen.dart';
@@ -2642,7 +2643,8 @@ void main() {
         await openComposer(tester, l);
         await addPicture(tester, l);
         unawaited(ShareDeepLinkNavigation.open(_desktopShellContext(tester),
-            ShareDeepLinkTarget(type: type, id: _institutionRecord)));
+            ShareDeepLinkTarget(type: type, id: _institutionRecord),
+            fromOutside: true));
         await _settle(tester);
         expect(find.text(leaveBody), findsOneWidget);
         await tapAndSettle(tester, find.text(l.creatorLeave));
@@ -3356,6 +3358,51 @@ void main() {
     await _settle(tester);
     try {
       expect(find.byTooltip('Back'), findsOneWidget);
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
+  testWidgets('Studio opens Invites and Settings as the places they are',
+      (tester) async {
+    try {
+      await _openInRealShell(tester, const ArtistStudio(embedded: true),
+          signedIn: true);
+      for (final (key, title, place) in [
+        ('studio-invites', 'Invites', KubusPlace.invites),
+        ('studio-settings', 'Settings', KubusPlace.settings),
+      ]) {
+        final control = find.byKey(ValueKey<String>(key));
+        await tester.ensureVisible(control);
+        await tester.pump();
+        await tester.tap(control);
+        await _settle(tester);
+        _oneRailBack(tester, reason: title);
+        expect(
+            find.byWidgetPredicate(
+                (w) => w is KubusSquareTitle && w.title == title),
+            findsOneWidget,
+            reason: title);
+        // The phone's island is not there beside the upright menu.
+        expect(
+            find.byType(KubusIsland).evaluate().length,
+            find
+                .descendant(
+                    of: find.byType(KubusUprightIslands),
+                    matching: find.byType(KubusIsland))
+                .evaluate()
+                .length,
+            reason: title);
+        expect(
+            tester
+                .widget<KubusUprightIslands>(find.byType(KubusUprightIslands))
+                .selected,
+            {place},
+            reason: title);
+        await tester.tap(find.byTooltip('Back'));
+        await _settle(tester);
+        expect(control, findsOneWidget, reason: title);
+      }
     } finally {
       await _dispose(tester);
     }

@@ -26,6 +26,7 @@ import '../../services/contextual_auth_gate.dart';
 import '../../services/telemetry/telemetry_service.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/restoring_scroll_controller.dart';
 import '../../widgets/common/kubus_margin_scroll.dart';
 import '../../features/web3/web3_entry_gate.dart';
 import 'desktop_home_screen.dart';
@@ -34,6 +35,7 @@ import 'community/desktop_community_screen.dart';
 import 'community/desktop_user_profile_screen.dart' as desktop_profile;
 import '../community/group_feed_screen.dart';
 import '../community/post_detail_screen.dart';
+import '../community/profile_posts_screen.dart';
 import 'web3/desktop_marketplace_screen.dart';
 import '../node/kubus_node_screen.dart';
 import 'web3/desktop_wallet_screen.dart';
@@ -285,13 +287,17 @@ class _DesktopHomeSlotState extends State<DesktopHomeSlot> {
 }
 
 class _DesktopShellEntry {
-  _DesktopShellEntry(this.screen);
+  _DesktopShellEntry(this.screen, {required this.openedByAddress});
 
   Widget screen;
 
+  /// The record the app was entered with. Its browser entry was not made by the
+  /// shell, and it keeps its public view while it is open.
+  bool openedByAddress;
+
   /// Scroll offsets of this visit: a page under a pushed one is rebuilt on
   /// Back, and a page opened again starts at the top.
-  final storage = PageStorageBucket();
+  final storage = PageVisitBucket();
 }
 
 class _DesktopShellState extends State<DesktopShell> {
@@ -307,6 +313,10 @@ class _DesktopShellState extends State<DesktopShell> {
   /// Whether a photograph lies under the rail's top square.
   final KubusRailGround _railGround = KubusRailGround();
   final List<Object> _backSteps = [];
+
+  /// The visit to the routed page: it too is built again on Back.
+  PageVisitBucket _routedVisit = PageVisitBucket();
+  String? _visitedRoute;
 
   bool get _hasLeftFirstPlace =>
       _firstRoute != null && _activeRoute != _firstRoute;
@@ -623,7 +633,6 @@ class _DesktopShellState extends State<DesktopShell> {
   bool _pendingRouteCorrection = false;
   bool _pendingProfileHydration = false;
   bool _sessionProfileHydrationAttempted = false;
-  PublicEntityTakeoverTarget? _publicEntityViewTarget;
   bool _dispatchingInitialCanonicalEntry = false;
   String? _openingPublicEntrySignature;
   bool? _lastCommunityViewActive;
@@ -706,14 +715,12 @@ class _DesktopShellState extends State<DesktopShell> {
           ? ShellRouteNavigation.canonicalForward
           : ShellRouteNavigation.forward,
     );
-    final shellEntry = _DesktopShellEntry(screen);
+    final shellEntry = _DesktopShellEntry(
+      screen,
+      openedByAddress: _dispatchingInitialCanonicalEntry,
+    );
     _history.add(_newHistoryEntry(shellEntry));
-    setState(() {
-      _screenStack.add(shellEntry);
-      if (!_dispatchingInitialCanonicalEntry) {
-        _publicEntityViewTarget = null;
-      }
-    });
+    setState(() => _screenStack.add(shellEntry));
     _syncTelemetry();
     _syncRefreshVisibility();
   }
@@ -746,10 +753,9 @@ class _DesktopShellState extends State<DesktopShell> {
       ShellRouteNavigation.forward,
     );
     setState(() {
-      shellEntry.screen = screen;
-      if (!_dispatchingInitialCanonicalEntry) {
-        _publicEntityViewTarget = null;
-      }
+      shellEntry
+        ..screen = screen
+        ..openedByAddress = _dispatchingInitialCanonicalEntry;
     });
     _syncTelemetry();
     _syncRefreshVisibility();
@@ -760,9 +766,11 @@ class _DesktopShellState extends State<DesktopShell> {
     if (_screenStack.isNotEmpty) {
       final shellEntry = _screenStack.last;
       // Under the last shell page stands the routed page, whose history entry
-      // is not a shell page's. Reported as a shell Back, the web router would
-      // rebuild it from its address and lose its section and scroll.
-      if (_screenStack.length > 1) {
+      // is not a shell page's, and neither is that of the record the app was
+      // entered with. Reported as a shell Back, the web router would rebuild
+      // the page from its address and lose its section and scroll.
+      if (_screenStack.length > 1 &&
+          !_screenStack[_screenStack.length - 2].openedByAddress) {
         PublicEntryNavigation.instance.recordShellRouteNavigation(
           ShellRouteNavigation.back,
         );
@@ -774,7 +782,6 @@ class _DesktopShellState extends State<DesktopShell> {
       setState(() {
         _history.removeLast().remove();
         _screenStack.removeLast();
-        _publicEntityViewTarget = null;
       });
       _syncTelemetry();
       _syncRefreshVisibility();
@@ -787,15 +794,11 @@ class _DesktopShellState extends State<DesktopShell> {
       (entry) => identical(entry, identity),
     );
     if (index < 0) return false;
-    final wasTop = index == _screenStack.length - 1;
     final entry = _screenStack[index];
     PublicEntryNavigation.instance.retireShellItem(entry);
     _backHandlers.remove(entry);
     _history.removeAt(index).remove();
-    setState(() {
-      _screenStack.removeAt(index);
-      if (wasTop) _publicEntityViewTarget = null;
-    });
+    setState(() => _screenStack.removeAt(index));
     _syncTelemetry();
     _syncRefreshVisibility();
     return true;
@@ -829,9 +832,6 @@ class _DesktopShellState extends State<DesktopShell> {
     setState(() {
       _activeRoute = route;
       _clearScreens();
-      if (!_dispatchingInitialCanonicalEntry) {
-        _publicEntityViewTarget = null;
-      }
     });
     _syncTelemetry();
     _syncRefreshVisibility();
@@ -870,7 +870,6 @@ class _DesktopShellState extends State<DesktopShell> {
     setState(() {
       _functionsPanel = panel;
       _functionsPanelContent = nextContent;
-      _publicEntityViewTarget = null;
     });
     _syncRefreshVisibility();
   }
@@ -986,7 +985,6 @@ class _DesktopShellState extends State<DesktopShell> {
     setState(() {
       _activeRoute = route;
       _clearScreens();
-      _publicEntityViewTarget = null;
     });
     _syncTelemetry();
     _syncRefreshVisibility();
@@ -1020,9 +1018,14 @@ class _DesktopShellState extends State<DesktopShell> {
       return {KubusPlace.settings};
     }
     final top = DesktopShellFrame.hostedPage(_screenStack.lastOrNull?.screen);
-    // One's own public page belongs to Profile, as it does on the phone.
-    if (top is desktop_profile.UserProfileScreen &&
-        context.read<ProfileProvider>().isCurrentAccount(top.userId)) {
+    // One's own page and posts belong to Profile, as they do on the phone.
+    final person = switch (top) {
+      desktop_profile.UserProfileScreen(:final userId) => userId,
+      ProfilePostsScreen(:final userId) => userId,
+      _ => null,
+    };
+    if (person != null &&
+        context.read<ProfileProvider>().isCurrentAccount(person)) {
       return {KubusPlace.profile};
     }
     final ownPlace =
@@ -1312,8 +1315,7 @@ class _DesktopShellState extends State<DesktopShell> {
           setFunctionsPanelContent: _setFunctionsPanelContent,
           closeFunctionsPanel: _closeFunctionsPanel,
           canPop: _screenStack.isNotEmpty,
-          isPublicEntityView:
-              _publicEntityViewTarget != null && _screenStack.isNotEmpty,
+          isPublicEntityView: _screenStack.lastOrNull?.openedByAddress ?? false,
           child: ScaffoldMessenger(
             child: Builder(
               builder: (shellContext) {
@@ -1612,6 +1614,10 @@ class _DesktopShellState extends State<DesktopShell> {
     }
 
     final webMapRoute = kIsWeb && routeScreen is DesktopMapScreen;
+    if (_visitedRoute != _activeRoute) {
+      _visitedRoute = _activeRoute;
+      _routedVisit = PageVisitBucket();
+    }
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
@@ -1622,7 +1628,10 @@ class _DesktopShellState extends State<DesktopShell> {
               ? const SizedBox.shrink()
               : _clearOfIsland(
                   shellContext,
-                  routeScreen,
+                  // The feed keeps its place between visits as well.
+                  _activeRoute == '/community'
+                      ? routeScreen
+                      : PageStorage(bucket: _routedVisit, child: routeScreen),
                   railHasBack: _routeStep != null,
                   setRailStep: _setRailStep,
                 ),
@@ -1756,22 +1765,17 @@ class _DesktopShellState extends State<DesktopShell> {
               requestedTarget: target,
             );
         if (dispatchedCanonical && seededTarget != null) {
-          setState(() {
-            _publicEntityViewTarget = seededTarget;
-          });
           _dispatchingInitialCanonicalEntry = true;
         }
 
-        await ShareDeepLinkNavigation.open(shellContext, target);
+        // The pending link is the address the app was entered with.
+        await ShareDeepLinkNavigation.open(shellContext, target,
+            fromOutside: true);
       } finally {
         if (dispatchedCanonical) _dispatchingInitialCanonicalEntry = false;
         if (_openingPublicEntrySignature == signature) {
           _openingPublicEntrySignature = null;
-          if (mounted && _screenStack.isEmpty) {
-            setState(() {
-              if (dispatchedCanonical) _publicEntityViewTarget = null;
-            });
-          }
+          if (mounted && _screenStack.isEmpty) setState(() {});
         }
       }
     });

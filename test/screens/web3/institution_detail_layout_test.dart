@@ -724,9 +724,20 @@ void main() {
     expect(launcher.launches, hasLength(1));
     expect(launcher.launches.single.$1, 'https://example.test');
 
+    // Directions are offered here; the map has a link of its own.
     await tester.tap(
       find.byKey(const ValueKey<String>('institution-directions-action')),
     );
+    await tester.pumpAndSettle();
+    expect(mapDeepLinks.calls, 0);
+    final googleMaps =
+        find.byKey(const ValueKey('navigation-option-googleMaps'));
+    expect(googleMaps, findsOneWidget);
+    Navigator.of(tester.element(googleMaps)).pop();
+    await tester.pumpAndSettle();
+    expect(googleMaps, findsNothing);
+
+    await tester.tap(find.byKey(_mapKey));
     await tester.pump();
     expect(mapDeepLinks.calls, 1);
     expect(routes, ['/explore']);

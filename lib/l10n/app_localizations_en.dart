@@ -18496,7 +18496,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String supportBugPlatformHint(String platform) {
-    return 'Optional. Adds this line to your report: Platform (consented): $platform';
+    return 'Optional. Adds this line to your report: Platform: $platform';
   }
 
   @override

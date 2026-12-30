@@ -15,7 +15,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_sheet.dart';
-import '../common/kubus_icon.dart';
+import '../common/kubus_dropdown.dart';
 import '../common/kubus_flat_link.dart';
 import '../common/kubus_problem_line.dart';
 import '../creator/flat/creator_fields.dart';
@@ -267,14 +267,11 @@ class InstitutionSelector extends StatelessWidget {
     if (memberships.length < 2) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context)!;
     final selected = provider.selectedMembership;
-    return DropdownButtonFormField<String>(
+    return KubusDropdownField<String>(
       key: const ValueKey('institution-selector'),
       initialValue: selected?.institutionId,
-      isExpanded: true,
-      icon: const KubusIcon(KubusGlyph.chevron),
       // Two lines: as tall as its words.
-      isDense: false,
-      itemHeight: null,
+      wraps: true,
       decoration:
           InputDecoration(labelText: l10n.verificationInstitutionActingFor),
       items: [

@@ -10,6 +10,11 @@ import 'package:flutter/rendering.dart';
 class RestoringScrollController extends ScrollController {
   RestoringScrollController({super.debugLabel});
 
+  /// Whether the page at [context] is built again when the visitor comes back
+  /// to it, so that it has to remember where it stood.
+  static bool isNeededAt(BuildContext context) =>
+      PageStorage.maybeOf(context) is PageVisitBucket;
+
   @override
   ScrollPosition createScrollPosition(
     ScrollPhysics physics,
@@ -25,6 +30,11 @@ class RestoringScrollController extends ScrollController {
         debugLabel: debugLabel,
       );
 }
+
+/// What one visit to a page of the wide shell remembers. The shell builds a page
+/// again on Back; the same page opened anew is another visit and starts at the
+/// top.
+class PageVisitBucket extends PageStorageBucket {}
 
 class _RestoringPosition extends ScrollPositionWithSingleContext {
   _RestoringPosition({

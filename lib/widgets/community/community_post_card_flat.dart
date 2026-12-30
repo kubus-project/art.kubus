@@ -632,7 +632,7 @@ class _FlatPostHeader extends StatelessWidget {
           child: _FlatPostAuthor(
               post: post,
               // On their own profile the head of a post opens the post.
-              onTap: card.profileRow
+              onTap: card.profileRow && !card.headOpensAuthor
                   ? () => card.onOpenPostDetail(post)
                   : openAuthorProfile,
               desktop: card.desktopFeed ||

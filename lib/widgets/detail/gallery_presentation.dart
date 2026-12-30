@@ -29,6 +29,7 @@ import '../../widgets/common/kubus_account_watch.dart';
 import '../creator/flat/creator_fields.dart';
 import 'record_columns.dart';
 import '../common/kubus_stock_icon.dart';
+import '../common/kubus_dropdown.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_check_square.dart';
 import '../common/kubus_pressable.dart';
@@ -972,11 +973,9 @@ class _GalleryEditor extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: KubusSpacing.md),
-            DropdownButtonFormField<GalleryMode>(
+            KubusDropdownField<GalleryMode>(
               key: ValueKey(layout.mode),
               initialValue: layout.mode,
-              isExpanded: true,
-              icon: const KubusIcon(KubusGlyph.chevron),
               decoration: InputDecoration(labelText: l10n.galleryModeLabel),
               items: [
                 for (final mode in GalleryMode.values)

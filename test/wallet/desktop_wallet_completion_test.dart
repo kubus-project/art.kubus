@@ -11,6 +11,7 @@ import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_wallet_screen.dart';
 import 'package:art_kubus/widgets/wallet_custody_status_panel.dart';
+import 'package:art_kubus/widgets/common/kubus_dropdown.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -155,12 +156,10 @@ void main() {
       expect(
         find.byWidgetPredicate(
           (widget) =>
-              widget is DropdownButton<String> &&
-              widget.items?.any(
-                    (item) =>
-                        item.value == 'mainnet' || item.value == 'testnet',
-                  ) ==
-                  true,
+              widget is KubusDropdown<String> &&
+              widget.items.any(
+                (item) => item.value == 'mainnet' || item.value == 'testnet',
+              ),
         ),
         findsNothing,
       );

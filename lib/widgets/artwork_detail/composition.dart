@@ -590,7 +590,7 @@ extension _Composition on _ArtworkDetailState {
         _conversation(a, provider, signed, reading)
       ),
       (gap, words(_figures(a))),
-      if (team && (owner || !_teamReadEmpty))
+      if (team)
         (
           gap,
           words(_stack([
@@ -611,7 +611,11 @@ extension _Composition on _ArtworkDetailState {
                     ),
                   ),
                 ])),
-            if (_expandedTeam)
+            if (_expandedTeam && _teamReadEmpty && !owner)
+              Text(l.collabPanelNoCollaborators,
+                  key: const Key('work-team-empty'),
+                  style: KubusFamilyType.of(context).small)
+            else if (_expandedTeam)
               CollaborationPanel(
                 key: ValueKey<Object?>((widget.artworkId, _session)),
                 onOwnedRouteOpened: _ownedSurfaces.trackRoute,

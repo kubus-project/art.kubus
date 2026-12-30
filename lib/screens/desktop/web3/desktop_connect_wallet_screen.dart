@@ -16,15 +16,27 @@ import '../../web3/wallet/connectwallet_screen.dart';
 /// else at its own address. The page underneath stays, so closing the step
 /// always leads back to it. A page with unsaved input would ask to be left
 /// before another page of the app, so there the step stands over the app.
-void openConnectWallet(BuildContext context, {bool import = false}) {
+void openConnectWallet(
+  BuildContext context, {
+  bool import = false,
+  bool external = false,
+}) {
   if (!Web3EntryGate.enabled) return;
   final shell = DesktopShellScope.of(context);
   if (shell != null && !CreatorUnsavedGuard.blocks(ModalRoute.of(context))) {
-    shell.pushScreen(DesktopConnectWalletScreen(initialStep: import ? 1 : 0));
+    shell.pushScreen(DesktopConnectWalletScreen(
+        initialStep: import
+            ? 1
+            : external
+                ? 3
+                : 0));
     return;
   }
-  unawaited(Navigator.of(context)
-      .pushNamed(import ? '/import-wallet' : '/connect-wallet'));
+  unawaited(Navigator.of(context).pushNamed(import
+      ? '/import-wallet'
+      : external
+          ? '/connect-wallet?step=external'
+          : '/connect-wallet'));
 }
 
 /// Desktop composition for the shared wallet connect/create/import flow.

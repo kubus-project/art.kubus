@@ -4,6 +4,7 @@ import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'package:art_kubus/widgets/common/kubus_whole_words.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
+import 'package:art_kubus/widgets/common/kubus_dropdown.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -100,11 +101,9 @@ void main() {
             width: 280,
             child: HomeHeading.panel(
               'Events',
-              trailing: DropdownButton<String>(
+              trailing: KubusDropdown<String>(
                 value: label,
-                isExpanded: true,
                 icon: const SizedBox.shrink(),
-                underline: const SizedBox.shrink(),
                 selectedItemBuilder: (_) => const [
                   HomeChoiceLabel(label, selected: true, disclosure: true),
                 ],
@@ -119,7 +118,7 @@ void main() {
       ),
     ));
 
-    final menu = find.byType(DropdownButton<String>);
+    final menu = find.byType(KubusDropdown<String>);
     expect(menu, findsOneWidget);
     expect(tester.getSize(menu).width, greaterThan(48));
     expect(find.text(label), findsOneWidget);
@@ -162,11 +161,9 @@ void main() {
                       ),
                       HomeHeading.panel(
                         'Events',
-                        trailing: DropdownButton<String>(
+                        trailing: KubusDropdown<String>(
                           value: period,
-                          isExpanded: true,
                           icon: const SizedBox.shrink(),
-                          underline: const SizedBox.shrink(),
                           selectedItemBuilder: (_) => [
                             HomeChoiceLabel(
                               period,

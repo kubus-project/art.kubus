@@ -22,6 +22,7 @@ import '../../utils/profile_identity_navigation.dart';
 import '../../utils/share_deep_link_navigation.dart';
 import '../common/kubus_flat_tap.dart';
 import '../common/kubus_family_brand.dart';
+import '../common/kubus_dropdown.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_whole_words.dart';
 import '../common/programme_cover_fallback.dart';
@@ -596,6 +597,7 @@ class _PostsColumn extends StatelessWidget {
                     width: math.min(box.maxWidth, _postWidth),
                     child: CommunityPostCard(
                       profileRow: true,
+                      headOpensAuthor: true,
                       post: post,
                       accentColor: row.watch<ThemeProvider>().accentColor,
                       onOpenPostDetail: (item) => _openPost(context, item),
@@ -858,8 +860,8 @@ class _EventsColumn extends StatelessWidget {
           // Keep the popup owned by the list route during account changes.
           trailing: onPeriod == null
               ? null
-              : DropdownButton<HomeFollowingEventPeriod>(
-                  underline: const SizedBox.shrink(),
+              : KubusDropdown<HomeFollowingEventPeriod>(
+                  wraps: true,
                   icon: const SizedBox.shrink(),
                   selectedItemBuilder: (context) => [
                     for (final choice in _periodChoices)
@@ -870,13 +872,10 @@ class _EventsColumn extends StatelessWidget {
                       ),
                   ],
                   style: KubusFamilyType.of(context).control,
-                  dropdownColor: KubusFamilyColors.of(context).ground,
-                  itemHeight: null,
                   menuWidth:
                       MediaQuery.textScalerOf(context).scale(KubusSpace.s144),
                   key: const ValueKey<String>('following-event-period'),
                   value: period,
-                  isExpanded: true,
                   onChanged: (value) {
                     if (value != null) onPeriod!(value);
                   },

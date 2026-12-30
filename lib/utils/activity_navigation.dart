@@ -149,16 +149,19 @@ class ActivityNavigation {
       BuildContext context, ResolvedDestination destination) {
     final id = destination.id;
     final kind = destination.kind;
+    final walletStep = kind == AppDestination.importWallet
+        ? 1
+        : destination.uri.queryParameters['step'] == 'external'
+            ? 3
+            : 0;
     return switch (kind) {
       AppDestination.ordinary => null,
       AppDestination.node => const KubusNodeScreen(),
       AppDestination.connectWallet ||
       AppDestination.importWallet =>
         DesktopBreakpoints.isDesktop(context)
-            ? DesktopConnectWalletScreen(
-                initialStep: kind == AppDestination.importWallet ? 1 : 0)
-            : ConnectWallet(
-                initialStep: kind == AppDestination.importWallet ? 1 : 0),
+            ? DesktopConnectWalletScreen(initialStep: walletStep)
+            : ConnectWallet(initialStep: walletStep),
       AppDestination.wallet => const WalletHome(),
       AppDestination.walletBackup => const WalletBackupProtectionScreen(),
       AppDestination.marketplace ||

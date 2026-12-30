@@ -19,6 +19,7 @@ import '../utils/kubus_family_tokens.dart';
 import '../utils/wallet_utils.dart';
 import '../utils/user_profile_navigation.dart';
 import 'common/kubus_account_watch.dart';
+import 'common/kubus_dropdown.dart';
 import 'common/kubus_icon.dart';
 import 'creator/flat/creator_fields.dart';
 import 'creator/flat/creator_list_row.dart';
@@ -1057,42 +1058,37 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
                     child: Padding(
                       padding:
                           const EdgeInsets.symmetric(horizontal: KubusSpace.s8),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          key: ValueKey<String>('memberRole:${member.userId}'),
-                          // Closed, the menu keeps to its box and a long role ends
-                          // in an ellipsis. Opened, it grows with the text size so
-                          // that every role can be read in full.
-                          isExpanded: true,
-                          icon: const KubusIcon(KubusGlyph.chevron, size: 18),
-                          menuWidth: math.min(
-                            MediaQuery.textScalerOf(context).scale(150),
-                            MediaQuery.sizeOf(context).width -
-                                2 * KubusSpacing.md,
-                          ),
-                          style: type.body,
-                          dropdownColor: colors.ground,
-                          borderRadius: BorderRadius.zero,
-                          // A role this list does not offer is named, never
-                          // blank.
-                          value: _assignableRoles.contains(currentRole)
-                              ? currentRole
-                              : null,
-                          hint: _closedRole(member.role),
-                          selectedItemBuilder: (_) => [
-                            for (final role in _assignableRoles)
-                              _closedRole(role),
-                          ],
-                          items: [
-                            for (final role in _assignableRoles)
-                              DropdownMenuItem(
-                                  value: role, child: Text(_roleLabel(role))),
-                          ],
-                          onChanged: (v) {
-                            if (v == null || v == currentRole) return;
-                            unawaited(_updateMemberRole(member, v));
-                          },
+                      child: KubusDropdown<String>(
+                        key: ValueKey<String>('memberRole:${member.userId}'),
+                        // Closed, the menu keeps to its box and a long role ends
+                        // in an ellipsis. Opened, it grows with the text size so
+                        // that every role can be read in full.
+                        icon: const KubusIcon(KubusGlyph.chevron, size: 18),
+                        menuWidth: math.min(
+                          MediaQuery.textScalerOf(context).scale(150),
+                          MediaQuery.sizeOf(context).width -
+                              2 * KubusSpacing.md,
                         ),
+                        style: type.body,
+                        // A role this list does not offer is named, never
+                        // blank.
+                        value: _assignableRoles.contains(currentRole)
+                            ? currentRole
+                            : null,
+                        hint: _closedRole(member.role),
+                        selectedItemBuilder: (_) => [
+                          for (final role in _assignableRoles)
+                            _closedRole(role),
+                        ],
+                        items: [
+                          for (final role in _assignableRoles)
+                            DropdownMenuItem(
+                                value: role, child: Text(_roleLabel(role))),
+                        ],
+                        onChanged: (v) {
+                          if (v == null || v == currentRole) return;
+                          unawaited(_updateMemberRole(member, v));
+                        },
                       ),
                     ),
                   ),

@@ -8014,7 +8014,7 @@
   "supportBugExpectedLabel": "Expected behaviour",
   "supportBugActualLabel": "Actual behaviour",
   "supportBugPlatformLabel": "Include device platform",
-  "supportBugPlatformHint": "Optional. Adds this line to your report: Platform (consented): {platform}",
+  "supportBugPlatformHint": "Optional. Adds this line to your report: Platform: {platform}",
   "@supportBugPlatformHint": {
     "description": "The exact line a problem report adds.",
     "placeholders": {

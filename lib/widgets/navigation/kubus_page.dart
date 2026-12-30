@@ -7,6 +7,7 @@ import '../../core/shell_routes.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/keyboard_inset_resolver.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/restoring_scroll_controller.dart';
 import '../common/kubus_cube.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_margin_scroll.dart';
@@ -233,6 +234,8 @@ class KubusPage extends StatefulWidget {
     GlobalKey pageKey,
     GlobalKey contentKey,
     GlobalKey sideKey,
+    ScrollController? controller,
+    Key? scrollKey,
   ) {
     final media = MediaQuery.of(context);
     final uprightInset = KubusIslandScope.maybeOf(context)?.uprightInset ?? 0;
@@ -268,6 +271,8 @@ class KubusPage extends StatefulWidget {
       grid,
       contentKey: contentKey,
       sideKey: sideKey,
+      controller: controller,
+      scrollKey: scrollKey,
       top: (headAtWindowEdge ? 0 : media.padding.top) +
           (headTop ??
               (headAtWindowEdge
@@ -361,6 +366,8 @@ class KubusPage extends StatefulWidget {
     KubusGrid grid, {
     required GlobalKey contentKey,
     required GlobalKey sideKey,
+    required ScrollController? controller,
+    required Key? scrollKey,
     required double top,
     required double readingX,
     required double bottom,
@@ -425,6 +432,7 @@ class KubusPage extends StatefulWidget {
         top: !headAtWindowEdge && !toEdge,
         bottom: false,
         child: CustomScrollView(
+          key: scrollKey,
           controller: controller,
           slivers: [
             if (beside)
@@ -560,6 +568,7 @@ class KubusPage extends StatefulWidget {
           ),
           Expanded(
             child: CustomScrollView(
+              key: scrollKey,
               controller: controller,
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
@@ -574,6 +583,7 @@ class KubusPage extends StatefulWidget {
     }
     if (split) {
       return CustomScrollView(
+        key: scrollKey,
         controller: controller,
         physics: physics,
         slivers: [
@@ -592,6 +602,7 @@ class KubusPage extends StatefulWidget {
       );
     }
     return CustomScrollView(
+      key: scrollKey,
       controller: controller,
       physics: physics,
       slivers: [
@@ -614,12 +625,38 @@ class KubusPage extends StatefulWidget {
 
 class _KubusPageState extends State<KubusPage> {
   // The reading column moves into a different sliver group at 1024.
-  final _page = GlobalKey();
+  final _frame = GlobalKey();
   final _content = GlobalKey();
   final _side = GlobalKey();
 
+  /// Only for a page the wide shell builds again on Back: it returns to where
+  /// it stood, also when its content arrives late.
+  RestoringScrollController? _kept;
+
   @override
-  Widget build(BuildContext context) => KubusOverShell(
+  void dispose() {
+    _kept?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final own = widget.controller;
+    final keeps = (own == null || own is RestoringScrollController) &&
+        RestoringScrollController.isNeededAt(context);
+    return _page(
+      context,
+      own ?? (keeps ? _kept ??= RestoringScrollController() : null),
+      keeps ? PageStorageKey<String>('kubus-page:${widget.title}') : null,
+    );
+  }
+
+  Widget _page(
+    BuildContext context,
+    ScrollController? controller,
+    Key? scrollKey,
+  ) =>
+      KubusOverShell(
         enabled: !widget.embedded &&
             widget.appBar == null &&
             (widget.island || widget.shellMenu),
@@ -631,8 +668,8 @@ class _KubusPageState extends State<KubusPage> {
                 : () => widget._goBack(context),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            Widget page(BoxConstraints box) =>
-                widget._build(context, box, _page, _content, _side);
+            Widget page(BoxConstraints box) => widget._build(
+                context, box, _frame, _content, _side, controller, scrollKey);
             // A page with a picture centres its own columns.
             if (constraints.maxWidth <= KubusGrid.widest ||
                 widget.cover != null) {

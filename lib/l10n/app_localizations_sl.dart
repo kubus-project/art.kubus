@@ -18728,7 +18728,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String supportBugPlatformHint(String platform) {
-    return 'Neobvezno. V prijavo doda to vrstico: Platform (consented): $platform';
+    return 'Neobvezno. V prijavo doda to vrstico: Platform: $platform';
   }
 
   @override

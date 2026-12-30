@@ -357,12 +357,12 @@ void main() {
       expect(_pushedScreen, isA<DesktopSubScreen>());
       final subScreen = _pushedScreen! as DesktopSubScreen;
       if (event) {
-        expect(_shellRoute, '/home');
         expect((subScreen.child as EventDetailScreen).eventId, _eventId);
       } else {
-        // Packet N-back-origin owns route restoration for all Home rows.
         expect((subScreen.child as PostDetailScreen).postId, _postId);
       }
+      expect(_shellRoute, isNull,
+          reason: 'the page stands on Home, so Back returns to it');
     });
   }
 
@@ -461,6 +461,13 @@ void main() {
       expect(child, isA<PostDetailScreen>(), reason: action.name);
       expect((child as PostDetailScreen).initialAction, action);
     }
+    // The list mixes many people: a head opens its author, the words the post.
+    _pushedScreen = null;
+    await tester.tap(find.text('Post author'));
+    expect((_pushedScreen! as desktop.UserProfileScreen).userId, _account);
+    _pushedScreen = null;
+    await tester.tap(find.text('Post navigation fixture'));
+    expect((_pushedScreen! as DesktopSubScreen).child, isA<PostDetailScreen>());
     expect(_shellRoute, isNull,
         reason: 'post actions add shell subscreens without changing routes');
     // The author's page is read ahead a moment after the row shows.

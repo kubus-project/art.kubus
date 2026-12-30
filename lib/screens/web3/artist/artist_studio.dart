@@ -657,14 +657,9 @@ class _ArtistStudioState extends State<ArtistStudio> {
   }
 
   void _openInvites() {
-    final title = AppLocalizations.of(context)!
-        .desktopArtistStudioQuickActionInvitesTitle;
-    final shell = DesktopShellScope.of(context);
-    if (shell != null) {
-      shell.pushSubScreen(
-        title: title,
-        child: const InvitesInboxScreen(),
-      );
+    final openPlace = DesktopShellScope.of(context)?.openPlace;
+    if (openPlace != null) {
+      openPlace(KubusPlace.invites);
       return;
     }
     Navigator.of(context).push<void>(
@@ -684,13 +679,9 @@ class _ArtistStudioState extends State<ArtistStudio> {
   }
 
   void _openSettings() {
-    final l10n = AppLocalizations.of(context)!;
-    final shell = DesktopShellScope.of(context);
-    if (shell != null) {
-      shell.pushSubScreen(
-        title: l10n.settingsTitle,
-        child: const DesktopSettingsScreen(embeddedInShell: true),
-      );
+    final openPlace = DesktopShellScope.of(context)?.openPlace;
+    if (openPlace != null) {
+      openPlace(KubusPlace.settings);
       return;
     }
     final desktop = DesktopBreakpoints.isDesktop(context);

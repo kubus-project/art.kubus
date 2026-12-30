@@ -1114,6 +1114,15 @@ class _ArtworkCommentsExpandableCardState
       returnRoute: '/a/${Uri.encodeComponent(widget.artwork.id)}',
     );
     if (!authenticated || !mounted) return;
-    await provider.toggleCommentLike(widget.artwork.id, commentId);
+    final messenger = ScaffoldMessenger.of(context);
+    final accountStillHeld = kubusSameAccount(context);
+    try {
+      await provider.toggleCommentLike(widget.artwork.id, commentId);
+    } catch (_) {
+      if (!mounted || !accountStillHeld()) return;
+      messenger.showKubusSnackBar(
+        SnackBar(content: Text(l10n.postDetailUpdateCommentLikeFailedToast)),
+      );
+    }
   }
 }

@@ -33,6 +33,7 @@ import '../../../utils/kubus_entity_semantics.dart';
 import '../../../utils/institution_navigation.dart';
 import '../../../utils/media_url_resolver.dart';
 import '../../../utils/map_coordinate_rules.dart';
+import '../../../utils/map_destination_actions.dart';
 import '../../../utils/map_navigation.dart';
 import '../../../utils/profile_handle.dart';
 import '../../../utils/institution_saved_action.dart';
@@ -1011,20 +1012,40 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
       label: address,
       mapAction: phoneMap,
     );
+    final addressText = address.isEmpty
+        ? null
+        : Text(
+            address,
+            key: const ValueKey<String>('institution-address'),
+            style: type.body,
+          );
+    // From a tablet up the way to the map stands beside the address, as it
+    // does on an exhibition; larger letters need more room for both.
+    final mapBeside = addressText != null &&
+        phoneMap != null &&
+        MediaQuery.sizeOf(context).width >
+            110 * MediaQuery.textScalerOf(context).scale(10);
     Widget lineUnderName(bool photoOnShow, {bool phone = true}) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
             if (logo != null) logo,
-            if (address.isNotEmpty && !photoOnShow)
-              Text(
-                address,
-                key: const ValueKey<String>('institution-address'),
-                style: type.body,
-              ),
-            // On a phone the way to the map stands with the address; beside a
-            // photograph both stand at the square.
-            if (phone && !photoOnShow && phoneMap != null) phoneMap,
+            if (!phone && mapBeside)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Flexible(child: addressText),
+                  const SizedBox(width: KubusSpace.s21),
+                  phoneMap,
+                ],
+              )
+            else if (!photoOnShow) ...[
+              if (addressText != null) addressText,
+              // On a phone the way to the map stands with the address; beside
+              // a photograph both stand at the square.
+              if (phoneMap != null) phoneMap,
+            ],
             if (disciplines.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: KubusSpace.s8),
@@ -1282,7 +1303,11 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
     final directions = hasMap
         ? KubusButton(
             key: const ValueKey<String>('institution-directions-action'),
-            onPressed: () => _openInstitutionOnMap(institution),
+            onPressed: () => unawaited(MapDestination(
+              id: institution.id,
+              title: institution.name,
+              position: LatLng(institution.latitude, institution.longitude),
+            ).showNavigationOptions(context)),
             label: l10n.commonGetDirections,
             glyph: KubusGlyph.directions,
             isFullWidth: true,

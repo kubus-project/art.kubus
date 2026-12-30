@@ -282,6 +282,8 @@ class ChatProvider extends ChangeNotifier {
           'wallet_address': wallet,
           'wallet': wallet,
           'walletAddress': wallet,
+          if ((profile.username ?? '').trim().isNotEmpty)
+            'username': profile.username!.trim(),
           'displayName': profile.displayName,
           'display_name': profile.displayName,
           'name': profile.displayName,
@@ -303,6 +305,9 @@ class ChatProvider extends ChangeNotifier {
           }
           if ((existingName.isEmpty || existingName == existing.id) &&
               newUser.name.isNotEmpty) {
+            shouldReplace = true;
+          }
+          if (existing.username.isEmpty && newUser.username.isNotEmpty) {
             shouldReplace = true;
           }
         }
@@ -350,16 +355,12 @@ class ChatProvider extends ChangeNotifier {
         (profile.displayName != null && profile.displayName!.trim().isNotEmpty)
             ? profile.displayName!.trim()
             : wallet;
-    final sanitized =
-        displayName.replaceAll(RegExp(r'[^a-zA-Z0-9_\s]'), '').trim();
-    final usernameSeed = sanitized.replaceAll(RegExp(r'\s+'), '').toLowerCase();
-    final fallbackUsername = usernameSeed.isNotEmpty
-        ? usernameSeed
-        : (wallet.length > 8 ? wallet.substring(0, 8) : wallet);
     return User(
       id: wallet,
       name: displayName,
-      username: '@$fallbackUsername',
+      // Only the handle the server gave: one made from the name could be
+      // somebody else's.
+      username: profile.username?.trim() ?? '',
       bio: '',
       profileImageUrl: profile.avatarUrl,
       followersCount: 0,
@@ -843,6 +844,7 @@ class ChatProvider extends ChangeNotifier {
       add(
         profile.wallet,
         displayName: profile.displayName,
+        username: profile.username,
         avatarUrl: profile.avatarUrl,
       );
     }
@@ -851,6 +853,7 @@ class ChatProvider extends ChangeNotifier {
       add(
         counterpart.wallet,
         displayName: counterpart.displayName,
+        username: counterpart.username,
         avatarUrl: counterpart.avatarUrl,
       );
     }
