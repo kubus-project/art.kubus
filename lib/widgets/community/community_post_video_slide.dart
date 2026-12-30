@@ -654,7 +654,7 @@ class _CommunityPostVideoSlideState extends State<CommunityPostVideoSlide>
     // otherwise: the play button says what it is.
     final still = KubusTapArea(
       behavior: HitTestBehavior.opaque,
-      onTap: _failed ? null : _startPlayback,
+      onTap: _failed || _initializing ? null : _startPlayback,
       child: _CommunityVideoStill(
         posterUrl: _failed ? null : _posterDisplayUrl(),
         alignment: widget.videoAlignment,

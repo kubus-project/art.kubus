@@ -3,11 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:pointer_interceptor/pointer_interceptor.dart';
 
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_offset_block.dart';
+import '../common/kubus_pointer_shield.dart';
 import '../common/kubus_square_button.dart';
 import '../home/home_parts.dart';
 import '../navigation/kubus_island.dart';
@@ -492,7 +492,7 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
         return SizedBox.expand(
           key: InteractiveTutorialOverlay.overlayRootKey,
           // The guide lies over the map, which would take its taps on the web.
-          child: PointerInterceptor(
+          child: KubusPointerShield(
               intercepting: kIsWeb,
               child: Stack(
                 clipBehavior: Clip.none,

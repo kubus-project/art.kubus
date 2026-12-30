@@ -28,6 +28,15 @@ void main() {
         KubusDropdown<String>(items: items, value: 'b', onChanged: (_) {}));
     expect(tester.getSize(find.byType(KubusDropdown<String>)),
         const Size(240, 48));
+    // Keyboard focus must not cover the words.
+    expect(
+        tester
+            .widget<InkWell>(find.descendant(
+                of: find.byType(KubusDropdown<String>),
+                matching: find.byType(InkWell)))
+            .focusColor!
+            .a,
+        lessThan(0.3));
     await tester.tap(find.text('Second'));
     await tester.pumpAndSettle();
 

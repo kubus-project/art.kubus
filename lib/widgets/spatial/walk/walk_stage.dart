@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:provider/provider.dart';
 
 import '../../../l10n/app_localizations.dart';
@@ -19,6 +18,7 @@ import '../../../utils/kubus_date_format.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../common/kubus_icon.dart';
 import '../../common/kubus_offset_block.dart';
+import '../../common/kubus_pointer_shield.dart';
 import '../../common/kubus_pressable.dart';
 import '../../common/kubus_tap_area.dart';
 import '../../map/map_family_chrome.dart';
@@ -442,7 +442,7 @@ class _WalkStageFrameState extends State<WalkStageFrame> {
     setState(() => _asking = true);
     final answer = await showDialog<bool>(
       context: context,
-      builder: (dialog) => PointerInterceptor(
+      builder: (dialog) => KubusPointerShield(
         child: AlertDialog(
           title: Text(l.walkFinestQuestionTitle),
           content: Text(variant.sizeBytes > 0
@@ -704,7 +704,7 @@ class _WalkStageFrameState extends State<WalkStageFrame> {
                 // them again.
                 if (ready && !_interactive)
                   Positioned.fill(
-                    child: PointerInterceptor(
+                    child: KubusPointerShield(
                       child: KubusTapArea(
                         key: const Key('walk-resume'),
                         behavior: HitTestBehavior.opaque,
@@ -997,7 +997,7 @@ class _Squares extends StatelessWidget {
   final bool row;
 
   @override
-  Widget build(BuildContext context) => PointerInterceptor(
+  Widget build(BuildContext context) => KubusPointerShield(
         child: KubusOffsetBlock(
           depth: _offset,
           child: Flex(

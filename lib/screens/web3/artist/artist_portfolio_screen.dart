@@ -433,6 +433,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
         InkWell(
           key: const ValueKey('studio-portfolio-retry'),
           onTap: () => unawaited(provider.refresh(force: true)),
+          focusColor: colors.active.withValues(alpha: 0.16),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
             child: Align(
@@ -466,6 +467,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
         onTap: status.isLoadingMore
             ? null
             : () => unawaited(provider.loadMore(section)),
+        focusColor: colors.active.withValues(alpha: 0.16),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
           child: Align(
