@@ -1268,7 +1268,7 @@
   "desktopSettingsLocationHint": "City, Country",
   "desktopSettingsViewWalletButton": "View wallet",
   "desktopSettingsDisconnectWalletDialogTitle": "Disconnect wallet",
-  "desktopSettingsDisconnectWalletDialogBody": "Disconnect your wallet from this device? You can reconnect anytime.",
+  "desktopSettingsDisconnectWalletDialogBody": "Disconnect your wallet from this device? You can reconnect it anytime with its recovery phrase or your wallet app.",
   "desktopSettingsWalletDisconnectedToast": "Wallet disconnected",
   "desktopSettingsDisconnectButton": "Disconnect",
   "desktopSettingsExportingDataToast": "Exporting data…",
@@ -1377,6 +1377,7 @@
   "walletActionSignInRequiredToast": "Sign in to continue.",
   "walletActionConnectWalletRequiredToast": "Connect a wallet to continue with this wallet-linked action.",
   "walletActionAccountShellNeedsWalletToast": "Your account is signed in without a wallet. Connect one to continue with this action.",
+  "walletActionOtherWalletToast": "The wallet on this device is not the wallet of your account. Restore your account wallet first.",
   "walletActionEncryptedBackupRestoreToast": "An encrypted backup is available. Restore wallet access on this device before continuing.",
   "walletActionRecoveryNeededToast": "Reconnect your wallet or import your recovery phrase on this device before continuing.",
   "walletActionReadOnlyReconnectToast": "Reconnect with your wallet provider or import your recovery phrase on this device before continuing.",
@@ -2942,12 +2943,12 @@
   "connectWalletLinkExistingTitle": "Link existing wallet",
   "connectWalletAdvancedBadge": "Advanced",
   "connectWalletImportTitle": "Import wallet",
-  "connectWalletImportDescription": "Enter the 12-word recovery phrase to restore a wallet from another device and reconnect your art.kubus account.",
-  "connectWalletImportHint": "Enter 12 words separated by spaces",
+  "connectWalletImportDescription": "Enter the 12- or 24-word recovery phrase to restore a wallet from another device and reconnect your account.",
+  "connectWalletImportHint": "Enter 12 or 24 words separated by spaces",
   "connectWalletImportWarning": "Never share your recovery phrase. Anyone with it can take control of your wallet and the access tied to it.",
   "connectWalletImportButton": "Import wallet",
   "connectWalletImportEmptyMnemonicError": "Please enter your recovery phrase",
-  "connectWalletImportInvalidMnemonicWordCountError": "Expected 12 words, got {count}.",
+  "connectWalletImportInvalidMnemonicWordCountError": "Expected 12 or 24 words, got {count}.",
   "@connectWalletImportInvalidMnemonicWordCountError": {
     "placeholders": {
       "count": {}
@@ -2971,6 +2972,7 @@
   "connectWalletCreateAlreadyHaveWalletLink": "Import it",
   "connectWalletCreateSuccessToast": "Wallet created and profile set up.",
   "connectWalletCreateFailedToast": "Failed to create wallet. Please try again.",
+  "connectWalletSignOutFirst": "To use another wallet, sign out first.",
   "connectWalletMnemonicDialogTitle": "Save your recovery phrase",
   "connectWalletMnemonicDialogWarning": "Write this down and keep it safe!",
   "connectWalletMnemonicDialogConfirmPrompt": "Confirm by typing your recovery phrase:",
@@ -3373,13 +3375,16 @@
   "receiveTokenTitle": "Receive tokens",
   "receiveTokenSelectTokenTitle": "Select token to receive",
   "receiveTokenBalanceLabel": "Bal. {amount}",
+  "receiveTokenBalanceDidNotLoad": "Your wallet balance did not load.",
+  "receiveTokenListDidNotLoad": "Your token list did not load.",
+  "receiveTokenActivityDidNotLoad": "Your transaction history did not load.",
   "@receiveTokenBalanceLabel": {
     "placeholders": {
       "amount": {}
     }
   },
   "receiveTokenQrError": "QR error\nGeneration failed",
-  "receiveTokenQrRequiresWallet": "Create or import a wallet\nto generate a QR code",
+  "receiveTokenQrRequiresWallet": "Create or import a wallet to generate a QR code.",
   "receiveTokenScanToSend": "Scan to send {token}",
   "@receiveTokenScanToSend": {
     "placeholders": {
@@ -5073,9 +5078,9 @@
   "season0PointsLabel": "KUB8 recognition",
   "season0PointsTooltip": "Off-chain progress points",
   "season0OnChainNote": "On-chain features available on dev-net for now",
-  "mnemonicRevealPageTitle": "Your words",
+  "mnemonicRevealPageTitle": "Recovery phrase",
   "mnemonicRevealTitle": "Reveal Recovery Phrase",
-  "mnemonicRevealPrivacyWarning": "Your recovery phrase (keep it private)",
+  "mnemonicRevealPrivacyWarning": "Keep this recovery phrase private",
   "mnemonicRevealBiometricUnavailable": "Biometric unlock unavailable. Enter PIN to reveal your recovery phrase.",
   "mnemonicRevealPinError": "PIN must be at least 4 digits",
   "mnemonicRevealPinLockedError": "PIN locked for {seconds} seconds",
@@ -5094,9 +5099,27 @@
   "mnemonicRevealIncorrectPinError": "Incorrect PIN",
   "mnemonicRevealCopiedToast": "Mnemonic copied to clipboard",
   "mnemonicRevealShowButton": "Show",
+  "mnemonicRevealNotFound": "We did not find a recovery phrase on this device.",
+  "mnemonicRevealForWallet": "This phrase opens wallet {address}.",
+  "@mnemonicRevealForWallet": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mnemonicRevealShowOtherWallet": "Show the phrase of wallet {address}",
+  "@mnemonicRevealShowOtherWallet": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
   "mnemonicRevealEnterPinDialogTitle": "Enter PIN",
   "walletBackupConfirmAction": "I backed it up safely",
   "walletBackupMarkedCompleteToast": "Recovery phrase backup marked as complete.",
+  "walletBackupNotSavedToast": "Recovery phrase backup was not saved. Try again.",
   "walletBackupProtectionNoWalletHeadline": "No wallet is connected on this device yet.",
   "walletBackupProtectionNoWalletBody": "Connect a wallet on this device before managing backup protection.",
   "walletBackupProtectionCheckingHeadline": "Checking wallet status…",
@@ -5500,14 +5523,53 @@
   "walletRecoveryPasskeyUnavailableTitle": "Passkey recovery unavailable",
   "walletRecoveryPasswordFailedTitle": "Recovery password failed",
   "walletRecoveryNoBackupTitle": "No encrypted backup found",
+  "walletRecoveryBackupLookupFailed": "The encrypted backup could not be checked. You can still import the recovery phrase or continue without a wallet.",
   "walletRecoveryFallbackDescription": "Choose another way to restore wallet signing on this device.",
   "walletRecoveryPasskeyUnavailableDeviceDescription": "Passkey recovery is unavailable on this device. Use the recovery password or recovery phrase to restore wallet access.",
+  "walletRecoveryUsePasskeyAction": "Use a passkey",
   "walletRecoveryUsePasswordAction": "Use recovery password",
   "walletRecoveryImportPhraseAction": "Import recovery phrase",
   "walletRecoveryContinueReadOnlyAction": "Continue without wallet",
   "walletRecoveryReadOnlyDescription": "You can still browse your account, but wallet actions will stay locked until you restore the signer.",
   "walletRecoveryPhraseMustMatchDescription": "The imported recovery phrase must match your account wallet.",
   "walletRecoveryPhraseOtherWalletDescription": "This recovery phrase belongs to a different wallet.",
+  "walletRecoveryPhraseOtherWalletTitle": "Recovery phrase",
+  "walletRecoveryPhraseOtherWalletNotice": "This phrase opens wallet {address}. On a shared device, continue only if you recognise it as yours.",
+  "@walletRecoveryPhraseOtherWalletNotice": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "walletRecoveryPhraseWalletUnknown": "We could not confirm which wallet this phrase opens. Try again before marking it saved.",
+  "walletRecoveryPhraseBelongsToWallet": "The recovery phrase on this device belongs to wallet {address}, not to the wallet of this account.",
+  "@walletRecoveryPhraseBelongsToWallet": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "walletRecoveryPhraseSecureStorageFailed": "This device could not store the recovery phrase safely. Try again or use another device.",
+  "walletCreationRecoveryPhraseStorageFailed": "This device could not store your recovery phrase. Write it down now. Without it you cannot open this wallet after you close the app.",
+  "walletImportRecoveryPhraseStorageFailed": "The wallet is open, but this device could not store its recovery phrase. After you close the app you will need to import it again.",
+  "walletPhraseLossWarningTitle": "Without its phrase this wallet is lost",
+  "walletPhraseLossUnknownBody": "We could not check the recovery phrase on this device, so we cannot tell whether it is saved. This step deletes it. Without the phrase the wallet is lost.",
+  "walletPhraseLossWarningBody": "We do not know whether you have the phrase for wallet {address} saved anywhere else. If you continue, we will delete it from this device. Without it, you could lose access to the wallet.",
+  "@walletPhraseLossWarningBody": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "walletPhraseLossSaveAction": "Save recovery phrase",
+  "walletPhraseLossUnlockFirst": "To save the phrase, unlock the app first. You then find it in Settings.",
+  "walletPhraseLossContinueAction": "Continue without saving",
+  "walletPhraseLossConfirmTitle": "Delete this recovery phrase?",
+  "walletPhraseLossConfirmBody": "Without it the wallet cannot be recovered. This cannot be undone.",
+  "walletPhraseLossDeleteAction": "Delete phrase",
   "walletRecoveryPhraseLabel": "Recovery phrase",
   "walletBackupProtectionAddPasskeyTitle": "Add a passkey",
   "walletBackupProtectionPasskeyNameLabel": "Passkey name",
@@ -6802,6 +6864,7 @@
   "walletSetupDisabledError": "Wallet connection is disabled right now.",
   "walletSetupSessionMissingError": "Your account session could not be confirmed. Go back to the account step and sign in again — do not create a new account.",
   "walletSetupGenericLinkError": "We could not confirm whether this wallet was linked. Check your account wallet status before trying again.",
+  "walletSetupUnsavedPhraseError": "This device holds the phrase for another wallet. Save it in Settings first.",
   "walletSetupStatusLoginAccount": "Login account",
   "walletSetupStatusAccountId": "Account ID {id}",
   "@walletSetupStatusAccountId": {

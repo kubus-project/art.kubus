@@ -1,0 +1,203 @@
+import 'dart:async';
+
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/app_refresh_provider.dart';
+import 'package:art_kubus/providers/availability_operator_provider.dart';
+import 'package:art_kubus/providers/collab_provider.dart';
+import 'package:art_kubus/providers/kubus_node_provider.dart';
+import 'package:art_kubus/providers/main_tab_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/recent_activity_provider.dart';
+import 'package:art_kubus/providers/themeprovider.dart';
+import 'package:art_kubus/providers/wallet_provider.dart';
+import 'package:art_kubus/screens/settings/availability_node_operator_screen.dart';
+import 'package:art_kubus/widgets/node/node_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const _walletAddress = 'wallet123wallet123wallet123wallet123';
+
+class _Wallet extends WalletProvider {
+  _Wallet({required this.accountWallet}) : super(deferInit: true);
+
+  final Future<String?> Function() accountWallet;
+  int accountWalletReads = 0;
+  int sessionChecks = 0;
+
+  @override
+  String? get currentWalletAddress => _walletAddress;
+
+  @override
+  Future<String?> readAccountWallet() {
+    accountWalletReads++;
+    return accountWallet();
+  }
+
+  @override
+  Future<bool> ensureBackendSessionForActiveSigner({
+    String? walletAddress,
+    int? expectedAuthEpoch,
+    bool allowUnauthenticatedSignIn = false,
+  }) async {
+    sessionChecks++;
+    return true;
+  }
+}
+
+class _Profile extends ProfileProvider {
+  final UserProfile _user = UserProfile(
+    id: 'owner',
+    userId: 'owner',
+    walletAddress: _walletAddress,
+    username: 'owner',
+    displayName: 'Owner',
+    bio: '',
+    avatar: '',
+    createdAt: DateTime(2026),
+    updatedAt: DateTime(2026),
+  );
+
+  @override
+  UserProfile? get currentUser => _user;
+
+  @override
+  bool get isSignedIn => true;
+}
+
+class _Operator extends AvailabilityOperatorProvider {
+  int creates = 0;
+
+  @override
+  Future<void> loadTokens({required String walletAddress}) async {}
+
+  @override
+  Future<CreatedAvailabilityOperatorToken> createToken({
+    required String label,
+    required String walletAddress,
+    required int expiresInDays,
+  }) async {
+    creates++;
+    if (creates == 1) throw StateError('first request refused');
+    return const CreatedAvailabilityOperatorToken(
+      token: 'kubus_node_test_token',
+      record: AvailabilityOperatorTokenRecord(
+        id: 'token-1',
+        label: 'Operator token',
+        walletAddress: _walletAddress,
+        tokenPrefix: 'kubus_node_test',
+        scopes: <String>['node:read'],
+        status: 'active',
+      ),
+    );
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('one submit at a time through the result dialog and retry',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues(const <String, Object>{});
+
+    final lookupStarted = Completer<void>();
+    final releaseLookup = Completer<String?>();
+    final wallet = _Wallet(accountWallet: () {
+      if (!lookupStarted.isCompleted) lookupStarted.complete();
+      return releaseLookup.future;
+    });
+    final operator = _Operator();
+    final profile = _Profile();
+    addTearDown(wallet.dispose);
+    addTearDown(operator.dispose);
+    addTearDown(profile.dispose);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<WalletProvider>.value(value: wallet),
+          ChangeNotifierProvider<ProfileProvider>.value(value: profile),
+          ChangeNotifierProvider<AvailabilityOperatorProvider>.value(
+              value: operator),
+          ChangeNotifierProvider(create: (_) => KubusNodeProvider()),
+          ChangeNotifierProvider(create: (_) => ThemeProvider()),
+          ChangeNotifierProvider(create: (_) => NotificationProvider()),
+          ChangeNotifierProvider(create: (_) => CollabProvider()),
+          ChangeNotifierProvider(create: (_) => AppRefreshProvider()),
+          ChangeNotifierProvider(create: (_) => RecentActivityProvider()),
+          ChangeNotifierProvider(create: (_) => MainTabProvider()),
+        ],
+        child: const MaterialApp(
+          locale: Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: AvailabilityNodeOperatorScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(AvailabilityNodeOperatorScreen)),
+    )!;
+    final setup = find.text(l10n.kubusNodeSecuritySetup);
+    await tester.ensureVisible(setup);
+    await tester.tap(setup);
+    await tester.pumpAndSettle();
+    final advanced = find.text(l10n.kubusNodeAdvancedOperatorSetup);
+    await tester.ensureVisible(advanced);
+    await tester.tap(advanced);
+    await tester.pumpAndSettle();
+    final createNodeButton = find.byKey(
+      const ValueKey<String>('availability-node-create'),
+    );
+    final create = find.descendant(
+      of: createNodeButton,
+      matching: find.byType(TextButton),
+    );
+
+    await tester.ensureVisible(create);
+    await tester.tap(create);
+    // Both taps reach the same pre-frame button. The synchronous guard in its
+    // callback must prevent a second wallet lookup.
+    await tester.tap(create);
+    await tester.pump();
+    expect(lookupStarted.isCompleted, isTrue);
+    expect(wallet.accountWalletReads, 1);
+    expect(operator.creates, 0);
+    expect(tester.widget<NodeButton>(createNodeButton).busy, isTrue);
+    expect(tester.widget<NodeButton>(createNodeButton).onPressed, isNull);
+
+    releaseLookup.complete(_walletAddress);
+    await tester.pumpAndSettle();
+    expect(operator.creates, 1);
+    expect(find.textContaining(l10n.availabilityNodeCreateFailedToast),
+        findsOneWidget);
+    expect(tester.widget<NodeButton>(createNodeButton).busy, isFalse);
+    expect(tester.widget<NodeButton>(createNodeButton).onPressed, isNotNull);
+
+    await tester.tap(create);
+    // The button stays busy behind the result, so nothing here ever settles.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(wallet.accountWalletReads, 2);
+    expect(wallet.sessionChecks, 2);
+    expect(operator.creates, 2);
+    expect(find.text(l10n.availabilityNodeCreatedTitle), findsOneWidget);
+    expect(tester.widget<NodeButton>(createNodeButton).busy, isTrue);
+    expect(tester.widget<NodeButton>(createNodeButton).onPressed, isNull);
+
+    await tester.tap(find.text(l10n.availabilityNodeCopySnippetButton));
+    await tester.pumpAndSettle();
+    expect(operator.creates, 2);
+    expect(find.text(l10n.availabilityNodeCreatedTitle), findsNothing);
+    expect(tester.widget<NodeButton>(createNodeButton).busy, isFalse);
+    expect(tester.widget<NodeButton>(createNodeButton).onPressed, isNotNull);
+  });
+}

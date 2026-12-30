@@ -111,7 +111,7 @@ class AppBootstrapService {
     await _runTask('wallet_init', walletProvider.initialize);
     await _runTask('app_mode', appModeProvider.initialize);
 
-    final resolvedWallet = (walletAddress ?? '').trim().isNotEmpty
+    var startWallet = (walletAddress ?? '').trim().isNotEmpty
         ? walletAddress!.trim()
         : walletProvider.currentWalletAddress;
 
@@ -123,8 +123,11 @@ class AppBootstrapService {
           allowRefresh: false,
           loadWalletData: false,
         );
+        // The account's own wallet, not the one the device started with.
+        startWallet = walletProvider.currentWalletAddress;
       }
     });
+    final resolvedWallet = startWallet;
 
     final shouldLoadWeb3 = AppConfig.enableWeb3;
     final shouldLoadCommunity = AppConfig.enableUserProfiles;

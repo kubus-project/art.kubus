@@ -488,6 +488,14 @@ class _GovernanceHubState extends State<GovernanceHub> {
       returnRoute: '/governance',
     );
     if (!mounted || !canProceed) return;
+    if (!await WalletActionGuard.ensureAccountWallet(
+      context: context,
+      walletProvider: walletProvider,
+      returnRoute: '/governance',
+    )) {
+      return;
+    }
+    if (!mounted) return;
 
     setState(() => _delegationFailed = false);
     try {
@@ -543,6 +551,14 @@ class _GovernanceHubState extends State<GovernanceHub> {
     if (!mounted || !canProceed) {
       return;
     }
+    if (!await WalletActionGuard.ensureAccountWallet(
+      context: context,
+      walletProvider: walletProvider,
+      returnRoute: '/governance',
+    )) {
+      return;
+    }
+    if (!mounted) return;
 
     final wallet =
         (walletProvider.currentWalletAddress ?? web3Provider.walletAddress)

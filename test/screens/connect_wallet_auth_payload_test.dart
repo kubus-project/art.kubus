@@ -47,6 +47,7 @@ class _SecondStepWallet extends WalletProvider {
   Future<bool> ensureBackendSessionForActiveSigner({
     String? walletAddress,
     int? expectedAuthEpoch,
+    bool allowUnauthenticatedSignIn = false,
   }) async {
     signIns++;
     held = true;
@@ -79,6 +80,7 @@ class _DirectSigner extends WalletProvider {
   Future<bool> ensureBackendSessionForActiveSigner({
     String? walletAddress,
     int? expectedAuthEpoch,
+    bool allowUnauthenticatedSignIn = false,
   }) async {
     await BackendApiService().loginWithWallet(
         walletAddress: 'wallet-made-up', signature: 's', message: 'm');

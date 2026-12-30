@@ -9,7 +9,9 @@ import '../l10n/app_localizations.dart';
 import '../providers/security_gate_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../services/pin_hashing.dart';
+import '../utils/kubus_color_roles.dart';
 import '../utils/kubus_family_tokens.dart';
+import '../utils/wallet_utils.dart';
 import 'common/kubus_flat_link.dart';
 import 'common/kubus_problem_line.dart';
 import 'forms/kubus_form.dart';
@@ -154,6 +156,73 @@ class _SecurityLockOverlayState extends State<_SecurityLockOverlay> {
   int _lockoutRemainingSeconds = 0;
   bool _autoBiometricAttempted = false;
   String? _error;
+
+  /// The question before signing out deletes a phrase that may not be saved.
+  /// It is drawn in here: the lock lies above the navigator, where no dialog
+  /// opens, and shows no phrase itself.
+  CachedMnemonicDeletionRisk? _phraseAtRisk;
+  bool _deletionAsked = false;
+  bool _checkingPhrase = false;
+
+  Future<void> _logOut(SecurityGateProvider gate) async {
+    if (_checkingPhrase) return;
+    _checkingPhrase = true;
+    final risk =
+        await context.read<WalletProvider>().getCachedMnemonicDeletionRisk();
+    _checkingPhrase = false;
+    if (!mounted || gate.isBusy) return;
+    if (!risk.mayBeLost) return gate.logout();
+    setState(() {
+      _phraseAtRisk = risk;
+      _deletionAsked = false;
+    });
+  }
+
+  List<Widget> _phraseQuestion(SecurityGateProvider gate) {
+    final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
+    final address = WalletUtils.shortAddress(_phraseAtRisk!.walletAddress);
+    return [
+      Text(
+        _deletionAsked
+            ? l10n.walletPhraseLossConfirmTitle
+            : l10n.walletPhraseLossWarningTitle,
+        style: type.heading,
+      ),
+      const SizedBox(height: KubusSpace.s13),
+      Text(
+        _deletionAsked
+            ? l10n.walletPhraseLossConfirmBody
+            : address.isEmpty
+                ? l10n.walletPhraseLossUnknownBody
+                : l10n.walletPhraseLossWarningBody(address),
+        style: type.body,
+      ),
+      if (!_deletionAsked) ...[
+        const SizedBox(height: KubusSpace.s13),
+        Text(l10n.walletPhraseLossUnlockFirst, style: type.body),
+      ],
+      const SizedBox(height: KubusSpace.s21),
+      KubusButton(
+        onPressed: () => setState(() => _phraseAtRisk = null),
+        label: _deletionAsked ? l10n.commonCancel : l10n.commonUnlock,
+        isFullWidth: true,
+        form: true,
+      ),
+      const SizedBox(height: KubusSpace.s13),
+      KubusFlatLink(
+        onPressed: gate.isBusy
+            ? null
+            : _deletionAsked
+                ? () => unawaited(gate.logout())
+                : () => setState(() => _deletionAsked = true),
+        label: _deletionAsked
+            ? l10n.walletPhraseLossDeleteAction
+            : l10n.walletPhraseLossContinueAction,
+        color: KubusColorRoles.of(context).destructive,
+      ),
+    ];
+  }
 
   @override
   void initState() {
@@ -341,118 +410,126 @@ class _SecurityLockOverlayState extends State<_SecurityLockOverlay> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(title, style: type.heading),
-                        const SizedBox(height: KubusSpace.s13),
-                        Text(message, style: type.body),
-                        if (_error != null) ...[
-                          const SizedBox(height: KubusSpace.s21),
-                          KubusProblemLine(_error!),
-                        ],
-                        const SizedBox(height: KubusSpace.s21),
-                        FutureBuilder<bool>(
-                          future: _canShowBiometrics(gate),
-                          builder: (context, snapshot) {
-                            if (snapshot.data != true) {
-                              return const SizedBox.shrink();
-                            }
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Align(
-                                        alignment:
-                                            AlignmentDirectional.centerStart,
-                                        child: KubusFlatLink(
-                                          label:
-                                              l10n.settingsBiometricTileTitle,
-                                          onPressed: gate.isBusy
-                                              ? null
-                                              : _handleBiometric,
+                      children: _phraseAtRisk != null
+                          ? _phraseQuestion(gate)
+                          : [
+                              Text(title, style: type.heading),
+                              const SizedBox(height: KubusSpace.s13),
+                              Text(message, style: type.body),
+                              if (_error != null) ...[
+                                const SizedBox(height: KubusSpace.s21),
+                                KubusProblemLine(_error!),
+                              ],
+                              const SizedBox(height: KubusSpace.s21),
+                              FutureBuilder<bool>(
+                                future: _canShowBiometrics(gate),
+                                builder: (context, snapshot) {
+                                  if (snapshot.data != true) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Align(
+                                              alignment: AlignmentDirectional
+                                                  .centerStart,
+                                              child: KubusFlatLink(
+                                                label: l10n
+                                                    .settingsBiometricTileTitle,
+                                                onPressed: gate.isBusy
+                                                    ? null
+                                                    : _handleBiometric,
+                                              ),
+                                            ),
+                                          ),
+                                          if (gate.isBusy)
+                                            const SizedBox(
+                                              width: 18,
+                                              height: 18,
+                                              child: InlineLoading(tileSize: 4),
+                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: KubusSpace.s13),
+                                    ],
+                                  );
+                                },
+                              ),
+                              FutureBuilder<bool>(
+                                future: context
+                                    .read<WalletProvider>()
+                                    .hasPinOrThrow(),
+                                builder: (context, snapshot) {
+                                  // A store that cannot be read must not hide the PIN
+                                  // entry. Let the unlock attempt report the failure.
+                                  final hasPin = snapshot.hasError ||
+                                      snapshot.data == true;
+                                  if (!hasPin) return const SizedBox.shrink();
+                                  return Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Text(
+                                        l10n.commonPinLabel,
+                                        style: type.smallStrong,
+                                      ),
+                                      const SizedBox(height: KubusSpace.s8),
+                                      TextField(
+                                        controller: _pinController,
+                                        keyboardType: TextInputType.number,
+                                        obscureText: true,
+                                        enabled: !gate.isBusy,
+                                        style: kubusFlatFieldTextStyle(context),
+                                        decoration: kubusFlatFieldDecoration(
+                                          context,
                                         ),
+                                        onSubmitted: (_) => _handlePin(),
                                       ),
+                                      const SizedBox(height: KubusSpace.s13),
+                                      KubusButton(
+                                        onPressed:
+                                            gate.isBusy ? null : _handlePin,
+                                        isLoading: gate.isBusy,
+                                        label: l10n.commonUnlock,
+                                        isFullWidth: true,
+                                        form: true,
+                                      ),
+                                      const SizedBox(height: KubusSpace.s13),
+                                    ],
+                                  );
+                                },
+                              ),
+                              Wrap(
+                                spacing: KubusSpace.s13,
+                                runSpacing: KubusSpace.s8,
+                                children: [
+                                  if (showCancel)
+                                    KubusFlatLink(
+                                      onPressed: gate.isBusy
+                                          ? null
+                                          : () => gate.cancel(),
+                                      label: l10n.commonCancel,
                                     ),
-                                    if (gate.isBusy)
-                                      const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: InlineLoading(tileSize: 4),
-                                      ),
-                                  ],
-                                ),
-                                const SizedBox(height: KubusSpace.s13),
-                              ],
-                            );
-                          },
-                        ),
-                        FutureBuilder<bool>(
-                          future:
-                              context.read<WalletProvider>().hasPinOrThrow(),
-                          builder: (context, snapshot) {
-                            // A store that cannot be read must not hide the PIN
-                            // entry. Let the unlock attempt report the failure.
-                            final hasPin =
-                                snapshot.hasError || snapshot.data == true;
-                            if (!hasPin) return const SizedBox.shrink();
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(
-                                  l10n.commonPinLabel,
-                                  style: type.smallStrong,
-                                ),
-                                const SizedBox(height: KubusSpace.s8),
-                                TextField(
-                                  controller: _pinController,
-                                  keyboardType: TextInputType.number,
-                                  obscureText: true,
-                                  enabled: !gate.isBusy,
-                                  style: kubusFlatFieldTextStyle(context),
-                                  decoration: kubusFlatFieldDecoration(
-                                    context,
+                                  if (showSignIn)
+                                    KubusFlatLink(
+                                      onPressed: gate.isBusy
+                                          ? null
+                                          : () => gate.unlockWithSignIn(),
+                                      label: l10n.commonSignIn,
+                                    ),
+                                  KubusFlatLink(
+                                    onPressed: gate.isBusy
+                                        ? null
+                                        : () => unawaited(_logOut(gate)),
+                                    label: l10n.settingsLogoutButton,
                                   ),
-                                  onSubmitted: (_) => _handlePin(),
-                                ),
-                                const SizedBox(height: KubusSpace.s13),
-                                KubusButton(
-                                  onPressed: gate.isBusy ? null : _handlePin,
-                                  isLoading: gate.isBusy,
-                                  label: l10n.commonUnlock,
-                                  isFullWidth: true,
-                                  form: true,
-                                ),
-                                const SizedBox(height: KubusSpace.s13),
-                              ],
-                            );
-                          },
-                        ),
-                        Wrap(
-                          spacing: KubusSpace.s13,
-                          runSpacing: KubusSpace.s8,
-                          children: [
-                            if (showCancel)
-                              KubusFlatLink(
-                                onPressed:
-                                    gate.isBusy ? null : () => gate.cancel(),
-                                label: l10n.commonCancel,
+                                ],
                               ),
-                            if (showSignIn)
-                              KubusFlatLink(
-                                onPressed: gate.isBusy
-                                    ? null
-                                    : () => gate.unlockWithSignIn(),
-                                label: l10n.commonSignIn,
-                              ),
-                            KubusFlatLink(
-                              onPressed:
-                                  gate.isBusy ? null : () => gate.logout(),
-                              label: l10n.settingsLogoutButton,
-                            ),
-                          ],
-                        ),
-                      ],
+                            ],
                     ),
                   ),
                 ),

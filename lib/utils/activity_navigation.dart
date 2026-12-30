@@ -15,6 +15,7 @@ import '../screens/events/exhibition_detail_screen.dart';
 import '../screens/events/exhibition_list_screen.dart';
 import '../screens/web3/dao/governance_hub.dart';
 import '../screens/web3/wallet/connectwallet_screen.dart';
+import '../screens/web3/wallet/wallet_backup_protection_screen.dart';
 import '../features/map/shared/map_screen_shared_helpers.dart';
 import '../models/recent_activity.dart';
 import '../screens/node/kubus_node_screen.dart';
@@ -115,7 +116,10 @@ class ActivityNavigation {
       // These draw their own head: a second one over it is one too many.
       if (screen is MessagesScreen ||
           screen is SupportCenterScreen ||
-          screen is AchievementsPage) {
+          screen is AchievementsPage ||
+          screen is ConnectWallet ||
+          screen is DesktopConnectWalletScreen ||
+          screen is WalletBackupProtectionScreen) {
         shell.pushScreen(screen);
         return true;
       }
@@ -153,6 +157,7 @@ class ActivityNavigation {
             : ConnectWallet(
                 initialStep: kind == AppDestination.importWallet ? 1 : 0),
       AppDestination.wallet => const WalletHome(),
+      AppDestination.walletBackup => const WalletBackupProtectionScreen(),
       AppDestination.marketplace ||
       AppDestination.collectible =>
         const Marketplace(),

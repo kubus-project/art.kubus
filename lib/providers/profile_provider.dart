@@ -166,7 +166,11 @@ class ProfileProvider extends foundation.ChangeNotifier {
     final hasAccountProfile = _currentUser?.accountId != null;
 
     if (hasAccountProfile) {
+      // Only the session's own wallet: one that merely lies on this device is
+      // not the account's yet.
       if (nextWallet.isNotEmpty &&
+          WalletUtils.equals(
+              nextWallet, BackendApiService().authWalletAddress) &&
           (_currentUser?.walletAddress.trim().isEmpty ?? true)) {
         _currentUser = _currentUser?.copyWith(walletAddress: nextWallet);
       }
@@ -883,13 +887,15 @@ class ProfileProvider extends foundation.ChangeNotifier {
       } catch (_) {}
       if (!isCurrentSession()) return;
     }
-    if (walletAddress != null && walletAddress.isNotEmpty) {
+    if (walletAddress != null &&
+        walletAddress.isNotEmpty &&
+        !BackendApiService().sessionNamesNoWallet) {
       await loadProfile(walletAddress);
       if (!isCurrentSession()) return;
       // Load additional stats from backend
       await _loadBackendStats(walletAddress, isCurrent: isCurrentSession);
     } else if (BackendApiService().hasAuthSession) {
-      // A restored email or Google session has no wallet; restore it from the
+      // A restored email or Google session names no wallet; restore it from the
       // token so the account screens (and Edit profile) are reachable.
       try {
         await loadAuthenticatedProfile();

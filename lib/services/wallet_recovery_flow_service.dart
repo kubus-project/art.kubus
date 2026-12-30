@@ -1,9 +1,12 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../config/config.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/security_gate_provider.dart';
 import '../providers/wallet_provider.dart';
+import 'encrypted_wallet_backup_service.dart';
+import 'wallet_backup_passkey_service.dart';
 import 'account_cache_store.dart';
 import '../utils/wallet_utils.dart';
 import '../widgets/common/kubus_account_watch.dart';
@@ -63,6 +66,7 @@ class WalletRecoveryFlowService {
     required WalletProvider walletProvider,
     required SecurityGateProvider securityGateProvider,
     required WalletRecoveryOrigin origin,
+    @visibleForTesting Future<bool> Function()? passkeySupportCheckForTesting,
   }) async {
     final targetWallet = walletAddress.trim();
     if (targetWallet.isEmpty) {
@@ -161,10 +165,16 @@ class WalletRecoveryFlowService {
       );
     }
 
-    final backup = await walletProvider.getEncryptedWalletBackup(
-      walletAddress: targetWallet,
-      refresh: true,
-    );
+    EncryptedWalletBackupDefinition? backup;
+    var backupLookupFailed = false;
+    try {
+      backup = await walletProvider.getEncryptedWalletBackup(
+        walletAddress: targetWallet,
+        refresh: true,
+      );
+    } catch (_) {
+      backupLookupFailed = true;
+    }
     if (!context.mounted || !accountHeld()) {
       return WalletRecoveryResult(
         kind: WalletRecoveryResultKind.cancelled,
@@ -173,62 +183,28 @@ class WalletRecoveryFlowService {
     }
 
     Object? lastError;
-    var fallbackKind = backup == null
-        ? WalletRecoveryResultKind.noBackupAvailable
-        : WalletRecoveryResultKind.mnemonicRequired;
+    var fallbackKind = backupLookupFailed
+        ? WalletRecoveryResultKind.failed
+        : backup == null
+            ? WalletRecoveryResultKind.noBackupAvailable
+            : WalletRecoveryResultKind.mnemonicRequired;
     var fallbackTitle = _fallbackTitle(context, fallbackKind);
-    var fallbackDescription = _fallbackDescription(context);
+    var fallbackDescription = backupLookupFailed
+        ? AppLocalizations.of(context)!.walletRecoveryBackupLookupFailed
+        : _fallbackDescription(context);
 
-    if (backup != null && backup.passkeys.isNotEmpty) {
-      try {
-        final restored =
-            await walletProvider.restoreSignerFromEncryptedWalletBackupPasskey(
+    var passkeyChoiceAvailable = kIsWeb &&
+        AppConfig.isFeatureEnabled('walletBackupPasskeyWeb') &&
+        backup != null &&
+        backup.passkeys.isNotEmpty;
+    if (passkeyChoiceAvailable) {
+      passkeyChoiceAvailable = await (passkeySupportCheckForTesting ??
+          isWalletBackupPasskeySupported)();
+      if (!context.mounted || !accountHeld()) {
+        return WalletRecoveryResult(
+          kind: WalletRecoveryResultKind.cancelled,
           walletAddress: targetWallet,
-          accountScope: accountScope,
-          sessionStillValid: accountHeld,
         );
-        if (!context.mounted || !accountHeld()) {
-          return WalletRecoveryResult(
-            kind: WalletRecoveryResultKind.cancelled,
-            walletAddress: targetWallet,
-          );
-        }
-        if (restored && signerReady()) {
-          return WalletRecoveryResult(
-            kind: WalletRecoveryResultKind.restored,
-            walletAddress: targetWallet,
-            restoreMethod: WalletRecoveryRestoreMethod.passkey,
-          );
-        }
-        if (!context.mounted || !accountHeld()) {
-          return WalletRecoveryResult(
-            kind: WalletRecoveryResultKind.cancelled,
-            walletAddress: targetWallet,
-          );
-        }
-        fallbackKind = WalletRecoveryResultKind.passkeyUnavailable;
-        fallbackTitle = _fallbackTitle(context, fallbackKind);
-        fallbackDescription = _passkeyUnavailableDescription(context);
-      } catch (error) {
-        lastError = error;
-        if (!context.mounted || !accountHeld()) {
-          return WalletRecoveryResult(
-            kind: WalletRecoveryResultKind.cancelled,
-            walletAddress: targetWallet,
-            error: lastError,
-          );
-        }
-        final errorText = error.toString().toLowerCase();
-        final unavailable = errorText.contains('not available') ||
-            errorText.contains('unavailable') ||
-            errorText.contains('prf');
-        fallbackKind = unavailable
-            ? WalletRecoveryResultKind.passkeyUnavailable
-            : WalletRecoveryResultKind.passkeyFailed;
-        fallbackTitle = _fallbackTitle(context, fallbackKind);
-        if (unavailable) {
-          fallbackDescription = _passkeyUnavailableDescription(context);
-        }
       }
     }
 
@@ -244,6 +220,7 @@ class WalletRecoveryFlowService {
         context: context,
         title: fallbackTitle,
         description: fallbackDescription,
+        showPasskey: passkeyChoiceAvailable,
         showRecoveryPassword: backup != null,
         showRecoveryPhrase: true,
         showReadOnly: _readOnlyAllowed(origin),
@@ -266,7 +243,77 @@ class WalletRecoveryFlowService {
       }
 
       switch (choice) {
+        case WalletRecoveryFallbackChoice.passkey:
+          if (!await showRecoveryPhraseDeletionConfirmation(
+                context,
+                walletProvider,
+                replacedBy: targetWallet,
+              ) ||
+              !context.mounted ||
+              !accountHeld()) {
+            return WalletRecoveryResult(
+              kind: WalletRecoveryResultKind.cancelled,
+              walletAddress: targetWallet,
+            );
+          }
+          try {
+            final restored = await walletProvider
+                .restoreSignerFromEncryptedWalletBackupPasskey(
+              walletAddress: targetWallet,
+              accountScope: accountScope,
+              sessionStillValid: accountHeld,
+            );
+            if (!context.mounted || !accountHeld()) {
+              return WalletRecoveryResult(
+                kind: WalletRecoveryResultKind.cancelled,
+                walletAddress: targetWallet,
+              );
+            }
+            if (restored && signerReady()) {
+              _showPhraseStorageWarning(context, walletProvider);
+              return WalletRecoveryResult(
+                kind: WalletRecoveryResultKind.restored,
+                walletAddress: targetWallet,
+                restoreMethod: WalletRecoveryRestoreMethod.passkey,
+              );
+            }
+          } catch (error) {
+            lastError = error;
+          }
+          if (!context.mounted || !accountHeld()) {
+            return WalletRecoveryResult(
+              kind: WalletRecoveryResultKind.cancelled,
+              walletAddress: targetWallet,
+              error: lastError,
+            );
+          }
+          final errorText = (lastError ?? '').toString().toLowerCase();
+          final unavailable = lastError == null ||
+              errorText.contains('not available') ||
+              errorText.contains('unavailable') ||
+              errorText.contains('prf');
+          fallbackKind = unavailable
+              ? WalletRecoveryResultKind.passkeyUnavailable
+              : WalletRecoveryResultKind.passkeyFailed;
+          fallbackTitle = _fallbackTitle(context, fallbackKind);
+          if (unavailable) {
+            fallbackDescription = _passkeyUnavailableDescription(context);
+          }
+          passkeyChoiceAvailable = false;
+          break;
         case WalletRecoveryFallbackChoice.recoveryPassword:
+          if (!await showRecoveryPhraseDeletionConfirmation(
+                context,
+                walletProvider,
+                replacedBy: targetWallet,
+              ) ||
+              !context.mounted ||
+              !accountHeld()) {
+            return WalletRecoveryResult(
+              kind: WalletRecoveryResultKind.cancelled,
+              walletAddress: targetWallet,
+            );
+          }
           final result = await _recoverWithPassword(
             context: context,
             walletProvider: walletProvider,
@@ -292,6 +339,7 @@ class WalletRecoveryFlowService {
           fallbackDescription = _fallbackDescription(context);
           break;
         case WalletRecoveryFallbackChoice.recoveryPhrase:
+          var saveChosen = false;
           final result = await _recoverWithMnemonic(
             context: context,
             walletProvider: walletProvider,
@@ -299,6 +347,7 @@ class WalletRecoveryFlowService {
             walletAddress: targetWallet,
             accountScope: accountScope,
             accountHeld: accountHeld,
+            onSaveChosen: () => saveChosen = true,
           );
           if (!context.mounted || !accountHeld()) {
             return WalletRecoveryResult(
@@ -308,6 +357,7 @@ class WalletRecoveryFlowService {
             );
           }
           if (result.restored || !context.mounted) return result;
+          if (saveChosen) return result;
           if (result.kind == WalletRecoveryResultKind.cancelled) break;
           lastError = result.error;
           fallbackKind = WalletRecoveryResultKind.mnemonicRequired;
@@ -399,6 +449,7 @@ class WalletRecoveryFlowService {
         walletAddress: walletAddress,
       );
     }
+    if (signerRestored) _showPhraseStorageWarning(context, walletProvider);
     return WalletRecoveryResult(
       kind: signerRestored
           ? WalletRecoveryResultKind.restored
@@ -416,6 +467,7 @@ class WalletRecoveryFlowService {
     required String walletAddress,
     required AccountCacheScope? accountScope,
     required bool Function() accountHeld,
+    VoidCallback? onSaveChosen,
   }) async {
     final mnemonic = await showWalletRecoveryPhraseImportPrompt(
       context: context,
@@ -453,6 +505,20 @@ class WalletRecoveryFlowService {
         );
       }
 
+      if (!await showRecoveryPhraseDeletionConfirmation(
+            context,
+            walletProvider,
+            replacedBy: walletAddress,
+            onSaveChosen: onSaveChosen,
+          ) ||
+          !context.mounted ||
+          !accountHeld()) {
+        return WalletRecoveryResult(
+          kind: WalletRecoveryResultKind.cancelled,
+          walletAddress: walletAddress,
+        );
+      }
+
       final importedAddress = await walletProvider.importWalletFromMnemonic(
         mnemonic,
         markBackedUp: true,
@@ -467,6 +533,7 @@ class WalletRecoveryFlowService {
       }
       if (WalletUtils.equals(importedAddress, walletAddress) &&
           walletProvider.hasSigner) {
+        _showPhraseStorageWarning(context, walletProvider);
         return WalletRecoveryResult(
           kind: WalletRecoveryResultKind.restored,
           walletAddress: walletAddress,
@@ -494,6 +561,19 @@ class WalletRecoveryFlowService {
 
   bool _readOnlyAllowed(WalletRecoveryOrigin origin) {
     return origin != WalletRecoveryOrigin.onboarding;
+  }
+
+  void _showPhraseStorageWarning(
+    BuildContext context,
+    WalletProvider walletProvider,
+  ) {
+    if (!context.mounted || !walletProvider.recoveryPhraseStorageFailed) return;
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (l10n == null || messenger == null) return;
+    messenger.showSnackBar(
+      SnackBar(content: Text(l10n.walletImportRecoveryPhraseStorageFailed)),
+    );
   }
 
   String _fallbackTitle(

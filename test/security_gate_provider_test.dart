@@ -80,6 +80,7 @@ class _StaleSessionWalletPinProvider extends _NoWalletPinProvider {
   Future<bool> ensureBackendSessionForActiveSigner({
     String? walletAddress,
     int? expectedAuthEpoch,
+    bool allowUnauthenticatedSignIn = false,
   }) async =>
       true;
 }
@@ -110,6 +111,7 @@ class _UnusableDeviceWalletPinProvider extends _DeviceWalletPinProvider {
   Future<bool> ensureBackendSessionForActiveSigner({
     String? walletAddress,
     int? expectedAuthEpoch,
+    bool allowUnauthenticatedSignIn = false,
   }) async =>
       false;
 }

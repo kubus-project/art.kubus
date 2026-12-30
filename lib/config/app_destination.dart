@@ -61,6 +61,7 @@ enum AppDestination {
   invites,
   help,
   wallet,
+  walletBackup,
   connectWallet,
   importWallet,
   marketplace,
@@ -74,6 +75,7 @@ enum AppDestination {
 
   bool get requiresWeb3 => switch (this) {
         wallet ||
+        walletBackup ||
         connectWallet ||
         importWallet ||
         marketplace ||
@@ -156,6 +158,9 @@ enum AppDestination {
       query['markerId'],
       query['marker_id']
     ]);
+    if (head == 'wallet' && second == 'backup' && parts.length == 2) {
+      return ResolvedDestination(walletBackup, uri: uri);
+    }
     ResolvedDestination at(AppDestination kind, [String? id, String? name]) {
       final publicType = switch (kind) {
         profile || marker || institution || collectible => kind.entityType,

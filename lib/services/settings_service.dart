@@ -583,6 +583,7 @@ class SettingsService {
       PreferenceKeys.browserSessionAdoptionStartedV1,
       if (keepLocalSecurity) WalletProvider.localSecurityPurgeOwedKey,
       if (keepPurge) WalletProvider.pendingMnemonicPurgeKey,
+      if (keepPurge) PreferenceKeys.linkWalletMadeForV1,
       if (keepBrowserLogout) PreferenceKeys.browserSessionPendingLogoutV1,
     };
     for (final key in prefs.getKeys()) {
@@ -634,6 +635,7 @@ class SettingsService {
         normalized.startsWith('user_persona_') ||
         normalized.startsWith('notification_preference_') ||
         key.startsWith('${PreferenceKeys.pendingAuthOnboarding}:wallet:') ||
+        key == PreferenceKeys.linkWalletMadeForV1 ||
         key == OnboardingStateService.capabilityScopeKey;
   }
 

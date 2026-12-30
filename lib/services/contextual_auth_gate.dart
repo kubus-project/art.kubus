@@ -97,8 +97,11 @@ class ContextualAuthGate {
     )) {
       return false;
     }
-    final missingStep = _missingCapabilityStep(context, requirements);
-    if (missingStep == null) return true;
+    var missingStep = _missingCapabilityStep(context, requirements);
+    final wallet = missingStep == null && requirements.requiresWallet
+        ? _walletOf(context)
+        : null;
+    if (missingStep == null && wallet == null) return true;
 
     final navigator = Navigator.maybeOf(context);
     if (navigator != null && _presentingOn[navigator] == true) return false;
@@ -111,6 +114,20 @@ class ContextualAuthGate {
     }
 
     try {
+      if (missingStep == null) {
+        // A wallet on this device is not yet the account's: the link step may
+        // still be owed. An answer that cannot be had stops nobody here, the
+        // signature itself asks again.
+        final account = BackendApiService().authAccountKey;
+        final owned = await wallet!.readAccountWallet() != '';
+        if (!context.mounted ||
+            BackendApiService().hasPendingAccountSwitch ||
+            BackendApiService().authAccountKey != account) {
+          return false;
+        }
+        if (owned) return true;
+        missingStep = 'walletConnect';
+      }
       return await _ensureAuthenticated(
         context,
         missingStep: missingStep,
@@ -431,6 +448,14 @@ class ContextualAuthGate {
       // Provider-less tests and route shells still need account acquisition.
     }
     return null;
+  }
+
+  WalletProvider? _walletOf(BuildContext context) {
+    try {
+      return context.read<WalletProvider>();
+    } catch (_) {
+      return null;
+    }
   }
 
   PendingActionIntent? _buildIntent({

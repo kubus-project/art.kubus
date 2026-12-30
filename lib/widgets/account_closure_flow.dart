@@ -14,6 +14,7 @@ import 'common/kubus_account_watch.dart';
 import 'settings_confirmation.dart';
 import 'kubus_snackbar.dart';
 import 'security/recent_sign_in_sheet.dart';
+import 'wallet_backup_prompts.dart';
 
 /// Test seam. When set, [confirmAndCloseAccount] uses this coordinator.
 @visibleForTesting
@@ -138,6 +139,12 @@ Future<void> confirmAndCloseAccount(BuildContext context) async {
           confirm: l10n.commonContinue,
           onConfirm: () => Navigator.pop(ctx, true)));
   if (agreed != true || !context.mounted || !attempt.current) {
+    return;
+  }
+  // An accepted closure also clears the wallet from this device.
+  if (!await showRecoveryPhraseDeletionConfirmation(context, walletProvider) ||
+      !context.mounted ||
+      !attempt.current) {
     return;
   }
   await showSettingsConfirmation<void>(

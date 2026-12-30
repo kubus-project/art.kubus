@@ -186,11 +186,16 @@ StartupDecision decideDegradedStartup(SharedPreferences prefs) {
 /// the critical path cannot change the route, so it is deferred to keep the
 /// splash short. A cache miss, a different wallet, an empty wallet, or a failed
 /// hydration must still load synchronously so behavior is unchanged.
+///
+/// With [sessionNamesNoWallet] the account loads its own profile; that of a
+/// wallet lying on this device would only take its place.
 bool canSkipRedundantCriticalProfileLoad({
   required bool hasHydratedProfile,
   required String? hydratedWalletAddress,
   required String? routeWalletAddress,
+  bool sessionNamesNoWallet = false,
 }) {
+  if (sessionNamesNoWallet) return true;
   if (!hasHydratedProfile) return false;
   final hydrated = (hydratedWalletAddress ?? '').trim();
   final route = (routeWalletAddress ?? '').trim();

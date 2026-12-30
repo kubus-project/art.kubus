@@ -194,10 +194,15 @@ class _MapSignerWallet extends WalletProvider {
   @override
   bool get canTransact => true;
 
+  /// The account's own wallet, as its server profile names it.
+  @override
+  Future<String?> readAccountWallet() async => address;
+
   @override
   Future<bool> ensureBackendSessionForActiveSigner({
     String? walletAddress,
     int? expectedAuthEpoch,
+    bool allowUnauthenticatedSignIn = false,
   }) async {
     ensureCalls += 1;
     return acceptSignatures && walletAddress == address;

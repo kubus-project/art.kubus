@@ -47,6 +47,13 @@ class ShellRoutes {
     if (destination.kind == AppDestination.preparedScan) {
       return (destination.id?.length ?? 0) <= 128 ? destination : null;
     }
+    if (const {
+      '/wallet/backup',
+      '/connect-wallet',
+      '/import-wallet',
+    }.contains(uri.path)) {
+      return AppConfig.allowsDestination(destination) ? destination : null;
+    }
     // Only the page itself: `/rewards` and `/staking` are older names whose
     // own route answers them.
     if (uri.path == '/wallet') {

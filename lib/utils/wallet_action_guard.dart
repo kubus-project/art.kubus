@@ -8,6 +8,8 @@ import 'package:art_kubus/services/contextual_auth_gate.dart';
 import 'package:art_kubus/features/web3/web3_entry_gate.dart';
 import 'package:art_kubus/utils/wallet_presentation_state.dart';
 import 'package:art_kubus/utils/wallet_reconnect_action.dart';
+import 'package:art_kubus/utils/wallet_utils.dart';
+import 'package:art_kubus/widgets/common/kubus_account_watch.dart';
 import '../widgets/kubus_snackbar.dart';
 
 enum WalletSignerActionBlock {
@@ -132,6 +134,38 @@ class WalletSessionAccessSnapshot {
 }
 
 class WalletActionGuard {
+  /// For an action signed in the account's name: the wallet on this device must
+  /// be the account's own. Without a linked wallet the link step opens; with
+  /// another one a sentence says so. An answer that cannot be had passes, since
+  /// the signature itself asks again.
+  static Future<bool> ensureAccountWallet({
+    required BuildContext context,
+    required WalletProvider walletProvider,
+    required String returnRoute,
+  }) async {
+    final sameAccount = kubusSameAccount(context);
+    final own = await walletProvider.readAccountWallet();
+    if (!context.mounted || !sameAccount()) return false;
+    if (own == null ||
+        WalletUtils.equals(own, walletProvider.currentWalletAddress)) {
+      return true;
+    }
+    final l10n = AppLocalizations.of(context)!;
+    if (own.isEmpty) {
+      return const ContextualAuthGate().ensureAuthenticated(
+        context,
+        actionLabel: l10n.commonContinue,
+        returnRoute: returnRoute,
+        requirements: ProtectedActionRequirements.wallet,
+      );
+    }
+    ScaffoldMessenger.maybeOf(context)?.showKubusSnackBar(
+      SnackBar(content: Text(l10n.walletActionOtherWalletToast)),
+      tone: KubusSnackBarTone.warning,
+    );
+    return false;
+  }
+
   /// [returnRoute] should name the screen the caller actually wants restored
   /// after wallet capability acquisition — e.g. a marketplace listing, a DAO
   /// proposal, or a settings section — not a generic wallet landing page.

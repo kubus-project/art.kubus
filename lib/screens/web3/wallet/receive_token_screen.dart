@@ -77,27 +77,39 @@ class _ReceiveTokenScreenState extends State<ReceiveTokenScreen> {
           maxExtent: 640,
           sliver: SliverMainAxisGroup(
             slivers: <Widget>[
-              SliverToBoxAdapter(child: _buildTokenSelector()),
-              if (missing)
+              if (!hasWalletAddress)
                 SliverToBoxAdapter(
-                    child: KubusProblemLine(l10n.walletTokenMissing))
-              else
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: KubusSpace.s21),
+                    child: Text(
+                      l10n.receiveTokenQrRequiresWallet,
+                      style: KubusFamilyType.of(context).body,
+                    ),
+                  ),
+                )
+              else ...<Widget>[
+                SliverToBoxAdapter(child: _buildTokenSelector()),
+                if (missing)
+                  SliverToBoxAdapter(
+                      child: KubusProblemLine(l10n.walletTokenMissing))
+                else
+                  SliverToBoxAdapter(
+                    child: _buildQRCode(
+                        walletAddress, hasWalletAddress, selectedToken),
+                  ),
                 SliverToBoxAdapter(
-                  child: _buildQRCode(
-                      walletAddress, hasWalletAddress, selectedToken),
+                  child: _buildAddressSection(
+                    walletAddress,
+                    hasWalletAddress,
+                    selectedToken,
+                  ),
                 ),
-              SliverToBoxAdapter(
-                child: _buildAddressSection(
-                  walletAddress,
-                  hasWalletAddress,
-                  selectedToken,
+                if (!missing) SliverToBoxAdapter(child: _buildInstructions()),
+                SliverToBoxAdapter(
+                  child: _buildReceiveSidebar(walletProvider,
+                      token: selectedToken),
                 ),
-              ),
-              if (!missing) SliverToBoxAdapter(child: _buildInstructions()),
-              SliverToBoxAdapter(
-                child:
-                    _buildReceiveSidebar(walletProvider, token: selectedToken),
-              ),
+              ],
             ],
           ),
         ),
@@ -115,6 +127,11 @@ class _ReceiveTokenScreenState extends State<ReceiveTokenScreen> {
           return WalletHoldingsEmpty(
             walletProvider: walletProvider,
             emptyText: l10n.receiveTokenNoTokensMessage,
+            problemMessage: walletProvider.balanceReadFailed
+                ? l10n.receiveTokenBalanceDidNotLoad
+                : walletProvider.tokenListReadFailed
+                    ? l10n.receiveTokenListDidNotLoad
+                    : null,
           );
         }
 
@@ -126,8 +143,16 @@ class _ReceiveTokenScreenState extends State<ReceiveTokenScreen> {
               style: KubusFamilyType.of(context).section,
             ),
             const SizedBox(height: KubusSpace.s8),
-            if (walletProvider.holdingsReadFailed)
-              WalletHoldingsProblem(walletProvider: walletProvider),
+            if (walletProvider.balanceReadFailed)
+              WalletHoldingsProblem(
+                walletProvider: walletProvider,
+                message: l10n.receiveTokenBalanceDidNotLoad,
+              )
+            else if (walletProvider.tokenListReadFailed)
+              WalletHoldingsProblem(
+                walletProvider: walletProvider,
+                message: l10n.receiveTokenListDidNotLoad,
+              ),
             for (final token in tokens)
               KubusTokenChoiceRow(
                 selected: token.contractAddress == _selectedMint,
@@ -215,6 +240,7 @@ class _ReceiveTokenScreenState extends State<ReceiveTokenScreen> {
     bool hasWalletAddress,
     Token? token,
   ) {
+    if (!hasWalletAddress) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context)!;
     final missing = token == null && _selectedMint != null;
     final tokenSymbol = missing ? '–' : _selectedToken;
@@ -337,12 +363,12 @@ class _ReceiveTokenScreenState extends State<ReceiveTokenScreen> {
             style: KubusFamilyType.of(context).section,
           ),
           const SizedBox(height: KubusSpace.s8),
-          if (recentInbound.isEmpty)
-            Text(
-              l10n.receiveTokenSidebarNoActivityDescription,
-              style: KubusFamilyType.of(context).body,
-            )
-          else
+          if (walletProvider.transactionHistoryReadFailed)
+            WalletHoldingsProblem(
+              walletProvider: walletProvider,
+              message: l10n.receiveTokenActivityDidNotLoad,
+            ),
+          if (recentInbound.isNotEmpty)
             for (final entry in recentInbound)
               KubusOptionRow(
                 label: '${_shortAddress(entry.counterparty)} · '
@@ -352,7 +378,12 @@ class _ReceiveTokenScreenState extends State<ReceiveTokenScreen> {
                   _formatSidebarDate(entry.timestamp),
                 )}',
                 onTap: () => _copyAddress(entry.counterparty),
-              ),
+              )
+          else if (walletProvider.transactionHistoryWasRead)
+            Text(
+              l10n.receiveTokenSidebarNoActivityDescription,
+              style: KubusFamilyType.of(context).body,
+            ),
         ],
       ),
     );
@@ -441,6 +472,9 @@ class _ReceiveTokenScreenState extends State<ReceiveTokenScreen> {
   }
 
   List<_ReceiveSidebarEntry> _recentInboundTransfers(WalletProvider wallet) {
+    if (!wallet.holdingsAreCurrent) {
+      return const <_ReceiveSidebarEntry>[];
+    }
     final transactions = List<WalletTransaction>.from(
       wallet.getTransactionsByType(TransactionType.receive),
     )..sort((a, b) => b.timestamp.compareTo(a.timestamp));

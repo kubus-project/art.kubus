@@ -19,6 +19,7 @@ Future<Map<String, dynamic>> _finishSignIn(
   AuthSignInMethod method, {
   bool continuesSession = false,
   bool registration = false,
+  String? signedInAs,
 }) async {
   attempt.check();
   final epoch = attempt._epoch;
@@ -44,6 +45,12 @@ Future<Map<String, dynamic>> _finishSignIn(
                 BackendAuthLevel.walletSigned)) {
       throw const DifferentAccountException();
     }
+  }
+  // A signature that renews a session never brings another account's.
+  if (signedInAs != null &&
+      !service._sameAuthenticatedAccount(
+          signedInAs, _browserSessionTokenOf(data))) {
+    throw const DifferentAccountException();
   }
   if (attempt._confirming) {
     attempt._accept(_browserSessionTokenOf(data));
@@ -206,6 +213,7 @@ Future<Map<String, dynamic>> _backendApiLoginWithWallet(
   required String signature,
   required String message,
   int? expectedEpoch,
+  String? signedInAs,
 }) async {
   final attempt = service._signInAttempt()..check();
   if (attempt._confirming) {
@@ -235,7 +243,12 @@ Future<Map<String, dynamic>> _backendApiLoginWithWallet(
     if (response.statusCode == 200) {
       final data = _authMap(response);
       return await _finishSignIn(
-          service, attempt, data, AuthSignInMethod.wallet);
+        service,
+        attempt,
+        data,
+        AuthSignInMethod.wallet,
+        signedInAs: signedInAs,
+      );
     }
     throw BackendApiRequestException(
         statusCode: response.statusCode, path: path, body: response.body);

@@ -4,7 +4,6 @@ import '../support/two_factor_answers.dart';
 import 'package:art_kubus/screens/auth/two_factor_challenge_screen.dart';
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/config/config.dart';
@@ -15,11 +14,13 @@ import 'package:art_kubus/models/pending_action_intent.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/services/account_wallet_link_service.dart';
+import 'package:art_kubus/services/encrypted_wallet_backup_service.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/browser_session/browser_session_api.dart';
 import 'package:art_kubus/services/browser_session/browser_session_controller.dart';
 import 'package:art_kubus/services/browser_session/browser_session_lock.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter/foundation.dart';
 import 'package:art_kubus/providers/account_verification_provider.dart';
 import 'package:art_kubus/providers/locale_provider.dart';
 import 'package:art_kubus/providers/pending_action_provider.dart';
@@ -41,6 +42,7 @@ import 'package:art_kubus/widgets/auth_entry_controls.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/utils/wallet_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -67,6 +69,7 @@ Widget _buildTestApp({
   ProfileProvider? profileProvider,
   PendingActionProvider? pendingActionProvider,
   SavedItemsProvider? savedItemsProvider,
+  WalletProvider? walletProvider,
 }) {
   final resolvedProfileProvider = profileProvider ?? ProfileProvider();
   return MultiProvider(
@@ -89,9 +92,12 @@ Widget _buildTestApp({
         ChangeNotifierProvider<SavedItemsProvider>(
           create: (_) => savedItemsProvider ?? SavedItemsProvider(),
         ),
-      ChangeNotifierProvider<WalletProvider>(
-        create: (_) => WalletProvider(deferInit: true),
-      ),
+      if (walletProvider == null)
+        ChangeNotifierProvider<WalletProvider>(
+          create: (_) => WalletProvider(deferInit: true),
+        )
+      else
+        ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
     ],
     child: MaterialApp(
       theme: theme ?? ThemeData.light(useMaterial3: true),
@@ -118,6 +124,72 @@ Widget _buildTestApp({
       ),
     ),
   );
+}
+
+class _PasskeyMismatchWalletProvider extends WalletProvider {
+  _PasskeyMismatchWalletProvider() : super(deferInit: true);
+
+  static const String ownWallet =
+      '4Nd1m5sP3v1bE7c9Q2w6z8YkLmNoPrStUvWxYzABcDeF';
+  static const String otherWallet =
+      '7s4LQzMpY3cD2uV8kN6aR5bT1xWq9hGfEoJ2mKpA3sZ';
+  int enrollmentCalls = 0;
+  int backupCreationCalls = 0;
+
+  @override
+  String? get currentWalletAddress => ownWallet;
+
+  @override
+  bool get hasWalletIdentity => true;
+
+  @override
+  bool get hasSigner => true;
+
+  @override
+  bool get isReadOnlySession => false;
+
+  @override
+  Future<bool> isMnemonicBackupRequired({String? walletAddress}) async => true;
+
+  @override
+  Future<bool> isMnemonicBackupConfirmed({String? walletAddress}) async =>
+      false;
+
+  @override
+  Future<EncryptedWalletBackupDefinition?> getEncryptedWalletBackup({
+    String? walletAddress,
+    bool refresh = false,
+  }) async =>
+      EncryptedWalletBackupDefinition(
+        walletAddress: ownWallet,
+        version: 1,
+        kdfName: 'argon2id',
+        kdfParams: const <String, dynamic>{},
+        salt: 'salt',
+        wrappedDekNonce: 'nonce',
+        wrappedDekCiphertext: 'ciphertext',
+        mnemonicNonce: 'mnemonic-nonce',
+        mnemonicCiphertext: 'mnemonic-ciphertext',
+      );
+
+  @override
+  Future<WalletBackupPasskeyDefinition?> enrollEncryptedWalletBackupPasskey({
+    required String nickname,
+    String? walletAddress,
+  }) async {
+    enrollmentCalls++;
+    throw const WalletRecoveryPhraseWalletMismatchException(otherWallet);
+  }
+
+  @override
+  Future<EncryptedWalletBackupDefinition?> createEncryptedWalletBackup({
+    required String recoveryPassword,
+    String? walletAddress,
+    String? mnemonic,
+  }) async {
+    backupCreationCalls++;
+    throw const WalletRecoveryPhraseWalletMismatchException(otherWallet);
+  }
 }
 
 AppLocalizations _flowL10n(WidgetTester tester) =>
@@ -527,6 +599,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
     BackendApiService().setAuthTokenForTesting(null);
     BackendApiService().setPreferredWalletAddress(null);
     BackendApiService().resetCredentialStoreForTesting();
@@ -2238,6 +2311,108 @@ void main() {
     expect(state.debugCurrentStepId, 'profile');
   });
 
+  testWidgets('passkey mismatch names the wallet in onboarding',
+      (tester) async {
+    final wallet = _PasskeyMismatchWalletProvider();
+    addTearDown(wallet.dispose);
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'walletBackupIntro'),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        walletProvider: wallet,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final l10n = _flowL10n(tester);
+    expect(
+      (tester.state(find.byType(OnboardingFlowScreen)) as dynamic)
+          .debugCurrentStepId,
+      'walletBackupIntro',
+    );
+    final addPasskey = find.text(l10n.introWalletConnect).last;
+    await tester.ensureVisible(addPasskey);
+    await tester.tap(addPasskey);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byType(TextFormField),
+      l10n.onboardingFlowWalletBackupPasskeyDialogDefaultName,
+    );
+    await tester.tap(
+      find.text(l10n.onboardingFlowWalletBackupPasskeyDialogAction),
+    );
+    await tester.pumpAndSettle();
+
+    expect(wallet.enrollmentCalls, 1);
+    expect(
+      find.text(l10n.walletRecoveryPhraseBelongsToWallet(
+        WalletUtils.shortAddress(_PasskeyMismatchWalletProvider.otherWallet),
+      )),
+      findsOneWidget,
+    );
+    expect(find.text(l10n.commonActionFailedToast), findsNothing);
+    expect(
+      find.text(l10n.onboardingFlowWalletBackupPasskeyAdded('')),
+      findsNothing,
+    );
+  },
+      skip: !kIsWeb ||
+          !AppConfig.enableWeb3 ||
+          !AppConfig.isFeatureEnabled('walletBackupOnboarding') ||
+          !AppConfig.isFeatureEnabled('walletBackupPasskeyWeb'));
+
+  for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+    testWidgets(
+        'encrypted backup mismatch names the wallet in onboarding '
+        '(${locale.languageCode})', (tester) async {
+      tester.view.physicalSize = const Size(390, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final wallet = _PasskeyMismatchWalletProvider();
+      addTearDown(wallet.dispose);
+      await tester.pumpWidget(
+        _buildTestApp(
+          child: const OnboardingFlowScreen(initialStepId: 'walletBackupIntro'),
+          locale: locale,
+          size: const Size(390, 1200),
+          walletProvider: wallet,
+        ),
+      );
+      await _pumpOnboardingReady(tester);
+      final l10n = _flowL10n(tester);
+
+      final create = find.text(l10n.introWalletCreate).last;
+      await tester.ensureVisible(create);
+      await tester.pump();
+      await tester.tap(create);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'recovery-password-123');
+      await tester.enterText(fields.at(1), 'recovery-password-123');
+      await tester.tap(
+        find.text(l10n.onboardingFlowWalletBackupCreateEncryptedAction),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(wallet.backupCreationCalls, 1);
+      expect(
+        find.text(l10n.walletRecoveryPhraseBelongsToWallet(
+          WalletUtils.shortAddress(_PasskeyMismatchWalletProvider.otherWallet),
+        )),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.commonActionFailedToast), findsNothing);
+    },
+        skip: !AppConfig.enableWeb3 ||
+            !AppConfig.isFeatureEnabled('walletBackupOnboarding') ||
+            !AppConfig.isFeatureEnabled('encryptedWalletBackup'));
+  }
+
   testWidgets('Later skips optional walletBackupIntro without any backup',
       (tester) async {
     // The recovery phrase is still flagged as not backed up, yet the primary
@@ -2289,6 +2464,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(390, 1600));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       FlutterSecureStorage.setMockInitialValues({});
+      WalletProvider.resetMnemonicCacheIntentForTesting();
       final progress = _RejectWalletProgressOnce();
       if (!lateReply) progress.install();
       const id = 'wallet-retry';

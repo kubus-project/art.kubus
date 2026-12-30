@@ -4022,6 +4022,7 @@ class BackendApiService
     required String signature,
     required String message,
     int? expectedEpoch,
+    String? signedInAs,
   }) async {
     if (!AppConfig.web3Enabled) {
       throw const BackendApiRequestException(
@@ -4036,6 +4037,7 @@ class BackendApiService
       signature: signature,
       message: message,
       expectedEpoch: expectedEpoch,
+      signedInAs: signedInAs,
     );
   }
 

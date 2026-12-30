@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../features/web3/web3_entry_gate.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/kubus_node_models.dart';
 import '../../providers/availability_operator_provider.dart';
@@ -14,6 +15,7 @@ import '../../providers/profile_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/node_state_presentation.dart';
+import '../../utils/wallet_action_guard.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_problem_line.dart';
@@ -55,6 +57,7 @@ class _AvailabilityNodeOperatorBodyState
 
   /// The tokens and the node's standing could not be read.
   bool _loadFailed = false;
+  bool _createSubmitting = false;
 
   AppLocalizations get l10n => AppLocalizations.of(context)!;
 
@@ -125,6 +128,22 @@ class _AvailabilityNodeOperatorBodyState
   }
 
   Future<void> _createToken() async {
+    if (_createSubmitting) return;
+    setState(() => _createSubmitting = true);
+    try {
+      await _createTokenOnce();
+    } finally {
+      if (mounted) {
+        setState(() => _createSubmitting = false);
+      } else {
+        _createSubmitting = false;
+      }
+    }
+  }
+
+  Future<void> _createTokenOnce() async {
+    const route = '/settings/availability-node/advanced';
+    if (!Web3EntryGate.canOpenRoute(route)) return;
     final wallet = _resolveWallet();
     if (wallet.isEmpty) {
       ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -133,6 +152,13 @@ class _AvailabilityNodeOperatorBodyState
     }
 
     final walletProvider = context.read<WalletProvider>();
+    if (!await WalletActionGuard.ensureAccountWallet(
+      context: context,
+      walletProvider: walletProvider,
+      returnRoute: route,
+    )) {
+      return;
+    }
     final signed = await walletProvider.ensureBackendSessionForActiveSigner(
       walletAddress: wallet,
     );
@@ -425,10 +451,11 @@ class _AvailabilityNodeOperatorBodyState
           ),
           const SizedBox(height: KubusSpace.s13),
           NodeButton(
+            key: const ValueKey<String>('availability-node-create'),
             label: l10n.commonCreate,
             solid: false,
-            busy: operator.isLoading,
-            onPressed: _createToken,
+            busy: operator.isLoading || _createSubmitting,
+            onPressed: _createSubmitting ? null : _createToken,
           ),
           const SizedBox(height: KubusSpace.s21),
           NodeHeading(l10n.availabilityNodeExistingTokensTitle),

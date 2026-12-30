@@ -168,6 +168,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    installEmptySecureStorage();
     BackendApiService().setHttpClient(
       MockClient(
         (_) async => http.Response(

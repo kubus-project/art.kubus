@@ -16,6 +16,7 @@ import 'package:art_kubus/screens/web3/wallet/token_swap.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/artwork_wall.dart';
+import 'package:art_kubus/widgets/common/wallet_holdings_empty.dart';
 import 'package:art_kubus/widgets/wallet/kubus_token_choice_row.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import 'package:art_kubus/widgets/wallet_transaction_card.dart';
@@ -173,7 +174,7 @@ void main() {
         tester.element(find.byType(page.runtimeType)),
       )!;
 
-      expect(find.text(l10n.commonDidNotLoad), findsOneWidget,
+      expect(find.text(_didNotLoad(page, l10n)), findsOneWidget,
           reason: '${page.runtimeType}');
       expect(find.text(l10n.sendTokenNoTokensMessage), findsNothing);
       expect(find.text(l10n.receiveTokenNoTokensMessage), findsNothing);
@@ -205,7 +206,7 @@ void main() {
       final l10n = AppLocalizations.of(
         tester.element(find.byType(page.runtimeType)),
       )!;
-      expect(find.text(l10n.commonDidNotLoad), findsOneWidget,
+      expect(find.text(_didNotLoad(page, l10n)), findsOneWidget,
           reason: '${page.runtimeType}');
       expect(find.byType(KubusTokenChoiceRow), findsWidgets);
       expect(find.text(l10n.walletTokenMissing), findsNothing);
@@ -327,12 +328,44 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  testWidgets(
+    'Swap. says holdings could not be read while retained rows stay usable',
+    (tester) async {
+      await _pumpPage(
+        tester,
+        width: 390,
+        configureWallet: (wallet) {
+          wallet
+            ..unread = true
+            ..keepsRows = true;
+        },
+        buildPage: (_) => const TokenSwap(),
+      );
+
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(TokenSwap)),
+      )!;
+      expect(find.byType(WalletHoldingsProblem), findsOneWidget);
+      expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+      expect(find.text(l10n.walletSwapMaxAction), findsOneWidget);
+      expect(find.byKey(const Key('wallet_swap_submit')), findsOneWidget);
+    },
+    skip: !AppConfig.isFeatureEnabled('tokenSwap'),
+  );
 }
+
+/// Receive names the part that did not load, Send the whole.
+String _didNotLoad(Widget page, AppLocalizations l10n) =>
+    page is ReceiveTokenScreen
+        ? l10n.receiveTokenBalanceDidNotLoad
+        : l10n.commonDidNotLoad;
 
 Future<void> _pumpPage(
   WidgetTester tester, {
   required double width,
   required Widget Function(_PageWalletProvider wallet) buildPage,
+  void Function(_PageWalletProvider wallet)? configureWallet,
   bool dark = false,
   List<Collectible> ownedCollectibles = const <Collectible>[],
   List<CollectibleSeries> collectibleSeries = const <CollectibleSeries>[],
@@ -344,6 +377,7 @@ Future<void> _pumpPage(
   final profile = ProfileProvider();
   final notifications = NotificationProvider();
   final wallet = _PageWalletProvider();
+  configureWallet?.call(wallet);
   final collectibles = _PageCollectiblesProvider(
     owned: ownedCollectibles,
     series: collectibleSeries,
@@ -394,7 +428,7 @@ Future<void> _pumpPage(
     MaterialPageRoute<void>(builder: (_) => buildPage(wallet)),
   );
   await tester.pump();
-  await tester.pump(const Duration(milliseconds: 400));
+  await tester.pump(const Duration(milliseconds: 600));
 }
 
 class _PageWalletProvider extends WalletProvider {
@@ -410,6 +444,10 @@ class _PageWalletProvider extends WalletProvider {
 
   @override
   bool get holdingsReadFailed => unread;
+
+  /// It was the balance that did not come; the history has its own mark.
+  @override
+  bool get balanceReadFailed => unread;
 
   /// Rows read before the failure stay.
   bool keepsRows = false;

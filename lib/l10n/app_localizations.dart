@@ -5052,7 +5052,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopSettingsDisconnectWalletDialogBody.
   ///
   /// In en, this message translates to:
-  /// **'Disconnect your wallet from this device? You can reconnect anytime.'**
+  /// **'Disconnect your wallet from this device? You can reconnect it anytime with its recovery phrase or your wallet app.'**
   String get desktopSettingsDisconnectWalletDialogBody;
 
   /// No description provided for @desktopSettingsWalletDisconnectedToast.
@@ -5601,6 +5601,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your account is signed in without a wallet. Connect one to continue with this action.'**
   String get walletActionAccountShellNeedsWalletToast;
+
+  /// No description provided for @walletActionOtherWalletToast.
+  ///
+  /// In en, this message translates to:
+  /// **'The wallet on this device is not the wallet of your account. Restore your account wallet first.'**
+  String get walletActionOtherWalletToast;
 
   /// No description provided for @walletActionEncryptedBackupRestoreToast.
   ///
@@ -11725,13 +11731,13 @@ abstract class AppLocalizations {
   /// No description provided for @connectWalletImportDescription.
   ///
   /// In en, this message translates to:
-  /// **'Enter the 12-word recovery phrase to restore a wallet from another device and reconnect your art.kubus account.'**
+  /// **'Enter the 12- or 24-word recovery phrase to restore a wallet from another device and reconnect your account.'**
   String get connectWalletImportDescription;
 
   /// No description provided for @connectWalletImportHint.
   ///
   /// In en, this message translates to:
-  /// **'Enter 12 words separated by spaces'**
+  /// **'Enter 12 or 24 words separated by spaces'**
   String get connectWalletImportHint;
 
   /// No description provided for @connectWalletImportWarning.
@@ -11755,7 +11761,7 @@ abstract class AppLocalizations {
   /// No description provided for @connectWalletImportInvalidMnemonicWordCountError.
   ///
   /// In en, this message translates to:
-  /// **'Expected 12 words, got {count}.'**
+  /// **'Expected 12 or 24 words, got {count}.'**
   String connectWalletImportInvalidMnemonicWordCountError(Object count);
 
   /// No description provided for @connectWalletImportSuccessToast.
@@ -11835,6 +11841,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Failed to create wallet. Please try again.'**
   String get connectWalletCreateFailedToast;
+
+  /// No description provided for @connectWalletSignOutFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'To use another wallet, sign out first.'**
+  String get connectWalletSignOutFirst;
 
   /// No description provided for @connectWalletMnemonicDialogTitle.
   ///
@@ -13822,6 +13834,24 @@ abstract class AppLocalizations {
   /// **'Bal. {amount}'**
   String receiveTokenBalanceLabel(Object amount);
 
+  /// No description provided for @receiveTokenBalanceDidNotLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Your wallet balance did not load.'**
+  String get receiveTokenBalanceDidNotLoad;
+
+  /// No description provided for @receiveTokenListDidNotLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Your token list did not load.'**
+  String get receiveTokenListDidNotLoad;
+
+  /// No description provided for @receiveTokenActivityDidNotLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Your transaction history did not load.'**
+  String get receiveTokenActivityDidNotLoad;
+
   /// No description provided for @receiveTokenQrError.
   ///
   /// In en, this message translates to:
@@ -13831,7 +13861,7 @@ abstract class AppLocalizations {
   /// No description provided for @receiveTokenQrRequiresWallet.
   ///
   /// In en, this message translates to:
-  /// **'Create or import a wallet\nto generate a QR code'**
+  /// **'Create or import a wallet to generate a QR code.'**
   String get receiveTokenQrRequiresWallet;
 
   /// No description provided for @receiveTokenScanToSend.
@@ -20004,7 +20034,7 @@ abstract class AppLocalizations {
   /// No description provided for @mnemonicRevealPageTitle.
   ///
   /// In en, this message translates to:
-  /// **'Your words'**
+  /// **'Recovery phrase'**
   String get mnemonicRevealPageTitle;
 
   /// No description provided for @mnemonicRevealTitle.
@@ -20016,7 +20046,7 @@ abstract class AppLocalizations {
   /// No description provided for @mnemonicRevealPrivacyWarning.
   ///
   /// In en, this message translates to:
-  /// **'Your recovery phrase (keep it private)'**
+  /// **'Keep this recovery phrase private'**
   String get mnemonicRevealPrivacyWarning;
 
   /// No description provided for @mnemonicRevealBiometricUnavailable.
@@ -20061,6 +20091,24 @@ abstract class AppLocalizations {
   /// **'Show'**
   String get mnemonicRevealShowButton;
 
+  /// No description provided for @mnemonicRevealNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'We did not find a recovery phrase on this device.'**
+  String get mnemonicRevealNotFound;
+
+  /// No description provided for @mnemonicRevealForWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'This phrase opens wallet {address}.'**
+  String mnemonicRevealForWallet(String address);
+
+  /// No description provided for @mnemonicRevealShowOtherWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the phrase of wallet {address}'**
+  String mnemonicRevealShowOtherWallet(String address);
+
   /// No description provided for @mnemonicRevealEnterPinDialogTitle.
   ///
   /// In en, this message translates to:
@@ -20078,6 +20126,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Recovery phrase backup marked as complete.'**
   String get walletBackupMarkedCompleteToast;
+
+  /// No description provided for @walletBackupNotSavedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery phrase backup was not saved. Try again.'**
+  String get walletBackupNotSavedToast;
 
   /// No description provided for @walletBackupProtectionNoWalletHeadline.
   ///
@@ -21730,6 +21784,12 @@ abstract class AppLocalizations {
   /// **'No encrypted backup found'**
   String get walletRecoveryNoBackupTitle;
 
+  /// No description provided for @walletRecoveryBackupLookupFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The encrypted backup could not be checked. You can still import the recovery phrase or continue without a wallet.'**
+  String get walletRecoveryBackupLookupFailed;
+
   /// No description provided for @walletRecoveryFallbackDescription.
   ///
   /// In en, this message translates to:
@@ -21741,6 +21801,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Passkey recovery is unavailable on this device. Use the recovery password or recovery phrase to restore wallet access.'**
   String get walletRecoveryPasskeyUnavailableDeviceDescription;
+
+  /// No description provided for @walletRecoveryUsePasskeyAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a passkey'**
+  String get walletRecoveryUsePasskeyAction;
 
   /// No description provided for @walletRecoveryUsePasswordAction.
   ///
@@ -21777,6 +21843,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This recovery phrase belongs to a different wallet.'**
   String get walletRecoveryPhraseOtherWalletDescription;
+
+  /// No description provided for @walletRecoveryPhraseOtherWalletTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery phrase'**
+  String get walletRecoveryPhraseOtherWalletTitle;
+
+  /// No description provided for @walletRecoveryPhraseOtherWalletNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'This phrase opens wallet {address}. On a shared device, continue only if you recognise it as yours.'**
+  String walletRecoveryPhraseOtherWalletNotice(String address);
+
+  /// No description provided for @walletRecoveryPhraseWalletUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not confirm which wallet this phrase opens. Try again before marking it saved.'**
+  String get walletRecoveryPhraseWalletUnknown;
+
+  /// No description provided for @walletRecoveryPhraseBelongsToWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'The recovery phrase on this device belongs to wallet {address}, not to the wallet of this account.'**
+  String walletRecoveryPhraseBelongsToWallet(String address);
+
+  /// No description provided for @walletRecoveryPhraseSecureStorageFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'This device could not store the recovery phrase safely. Try again or use another device.'**
+  String get walletRecoveryPhraseSecureStorageFailed;
+
+  /// No description provided for @walletCreationRecoveryPhraseStorageFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'This device could not store your recovery phrase. Write it down now. Without it you cannot open this wallet after you close the app.'**
+  String get walletCreationRecoveryPhraseStorageFailed;
+
+  /// No description provided for @walletImportRecoveryPhraseStorageFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The wallet is open, but this device could not store its recovery phrase. After you close the app you will need to import it again.'**
+  String get walletImportRecoveryPhraseStorageFailed;
+
+  /// No description provided for @walletPhraseLossWarningTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Without its phrase this wallet is lost'**
+  String get walletPhraseLossWarningTitle;
+
+  /// No description provided for @walletPhraseLossUnknownBody.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not check the recovery phrase on this device, so we cannot tell whether it is saved. This step deletes it. Without the phrase the wallet is lost.'**
+  String get walletPhraseLossUnknownBody;
+
+  /// No description provided for @walletPhraseLossWarningBody.
+  ///
+  /// In en, this message translates to:
+  /// **'We do not know whether you have the phrase for wallet {address} saved anywhere else. If you continue, we will delete it from this device. Without it, you could lose access to the wallet.'**
+  String walletPhraseLossWarningBody(String address);
+
+  /// No description provided for @walletPhraseLossSaveAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Save recovery phrase'**
+  String get walletPhraseLossSaveAction;
+
+  /// No description provided for @walletPhraseLossUnlockFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'To save the phrase, unlock the app first. You then find it in Settings.'**
+  String get walletPhraseLossUnlockFirst;
+
+  /// No description provided for @walletPhraseLossContinueAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue without saving'**
+  String get walletPhraseLossContinueAction;
+
+  /// No description provided for @walletPhraseLossConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this recovery phrase?'**
+  String get walletPhraseLossConfirmTitle;
+
+  /// No description provided for @walletPhraseLossConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Without it the wallet cannot be recovered. This cannot be undone.'**
+  String get walletPhraseLossConfirmBody;
+
+  /// No description provided for @walletPhraseLossDeleteAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete phrase'**
+  String get walletPhraseLossDeleteAction;
 
   /// No description provided for @walletRecoveryPhraseLabel.
   ///
@@ -27166,6 +27328,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'We could not confirm whether this wallet was linked. Check your account wallet status before trying again.'**
   String get walletSetupGenericLinkError;
+
+  /// No description provided for @walletSetupUnsavedPhraseError.
+  ///
+  /// In en, this message translates to:
+  /// **'This device holds the phrase for another wallet. Save it in Settings first.'**
+  String get walletSetupUnsavedPhraseError;
 
   /// No description provided for @walletSetupStatusLoginAccount.
   ///

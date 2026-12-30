@@ -62,7 +62,63 @@ class AuthSessionPayload {
   }
 }
 
+/// The wallet that asks to sign is not known to be the signed-in account's own.
+class WalletNotLinkedToAccountException implements Exception {
+  const WalletNotLinkedToAccountException();
+}
+
+/// Nobody is signed in, and this caller is not the wallet sign-in itself.
+class WalletSessionRequiredForSignerException implements Exception {
+  const WalletSessionRequiredForSignerException();
+}
+
 extension BackendApiAuthTransport on BackendApiService {
+  /// An account is signed in and its credential names no wallet: one that lies
+  /// on this device need not be that account's.
+  bool get sessionNamesNoWallet => hasAuthSession && authWalletAddress.isEmpty;
+
+  /// The signed-in account's own wallet: the one its credential names, else the
+  /// one on its server profile. Empty when the account has none, and null when
+  /// it cannot be known now, which never counts as none.
+  Future<String?> readAccountWallet() async {
+    if (!AppConfig.web3Enabled || !hasAuthSession || hasPendingAccountSwitch) {
+      return null;
+    }
+    final named = authWalletAddress;
+    if (named.isNotEmpty) return named;
+    final started = _authToken;
+    // A request waits for a running unlock, and the unlock itself may ask here.
+    if (!AuthGatingService.isAccessTokenValid(started!) ||
+        (_authCoordinator?.isResolving ?? false)) {
+      return null;
+    }
+    final response = await getMyProfile();
+    final profile = _backendApiMapOrNull(response['data']);
+    if (response['success'] != true ||
+        profile == null ||
+        hasPendingAccountSwitch ||
+        !_sameAuthenticatedAccount(started, _authToken)) {
+      return null;
+    }
+    final account = (profile['userId'] ?? profile['user_id'] ?? '').toString();
+    if (account.isNotEmpty && account != authAccountKey) return null;
+    final wallet = WalletUtils.canonical(
+        (profile['walletAddress'] ?? profile['wallet_address'])?.toString());
+    return WalletUtils.looksLikeWallet(wallet) &&
+            !WalletUtils.isAccountUuid(wallet)
+        ? wallet
+        : '';
+  }
+
+  /// Whether an account is signed in. A session that has run out is renewed
+  /// first, and counts as none when it cannot be.
+  Future<bool> hasLiveSession() async {
+    bool live() =>
+        hasAuthSession && AuthGatingService.isAccessTokenValid(_authToken!);
+    if (hasAuthSession && !live()) await restoreExistingSession();
+    return live();
+  }
+
   Future<WalletAuthChallengeDto> requestWalletAuthChallenge(
     String walletAddress,
   ) async {
@@ -118,10 +174,15 @@ extension BackendApiAuthTransport on BackendApiService {
   /// refresh, a non-wallet sign-in token swap) is not an ended session, and a
   /// session that does not exist yet (guest, or the account this very call
   /// creates) is not one either.
+  ///
+  /// Only the signed-in account's own wallet may sign here. Without a session a
+  /// wallet signs in only where a person asked for exactly that, which such a
+  /// caller says with [allowUnauthenticatedSignIn].
   Future<AuthSessionPayload> ensureSessionForActiveSigner({
     required String walletAddress,
     required Future<String> Function(String message) signMessage,
     int? expectedEpoch,
+    bool allowUnauthenticatedSignIn = false,
   }) async {
     final normalizedWallet = walletAddress.trim();
     if (normalizedWallet.isEmpty) {
@@ -165,13 +226,33 @@ extension BackendApiAuthTransport on BackendApiService {
       throw StateError('Authentication request belongs to an ended session');
     }
 
-    setPreferredWalletAddress(
-      normalizedWallet,
-      expectedAuthSessionEpoch: sessionEpoch,
-    );
+    // Only for a wallet that may sign: another wallet named here would end the
+    // session at the next request.
+    void preferWallet() => setPreferredWalletAddress(
+          normalizedWallet,
+          expectedAuthSessionEpoch: authSessionEpoch,
+        );
+
     await restoreExistingSession(allowRefresh: false);
     final existing = liveSessionForWallet();
-    if (existing != null) return existing;
+    if (existing != null) {
+      preferWallet();
+      return existing;
+    }
+
+    String? signedInAs;
+    if (allowUnauthenticatedSignIn ? await hasLiveSession() : hasAuthSession) {
+      signedInAs = _authToken;
+      final own = await readAccountWallet() ?? '';
+      if (own.isEmpty ||
+          !WalletUtils.equals(own, normalizedWallet) ||
+          !sessionStillStands()) {
+        throw const WalletNotLinkedToAccountException();
+      }
+    } else if (!allowUnauthenticatedSignIn) {
+      throw const WalletSessionRequiredForSignerException();
+    }
+    preferWallet();
 
     // A signed sign-in that met the second step is not repeated on its own:
     // the same question, without another request.
@@ -203,6 +284,7 @@ extension BackendApiAuthTransport on BackendApiService {
         walletAddress: normalizedWallet,
         signature: signature,
         message: challenge.message,
+        signedInAs: signedInAs,
         // Rebound to the live epoch of the same account: nothing awaits between
         // the check above and the commit's epoch test.
         expectedEpoch: authSessionEpoch,

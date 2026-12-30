@@ -186,15 +186,14 @@ class DAOProvider extends ChangeNotifier {
     return wallet;
   }
 
-  Future<void> _ensureBackendSessionForAction(
-      DAOSignedEnvelope envelope) async {
+  Future<void> _ensureBackendSessionForAction(String wallet) async {
     final walletProvider = _walletProvider;
     if (walletProvider == null) {
       throw StateError('A wallet provider is required for DAO actions.');
     }
 
     final ok = await walletProvider.ensureBackendSessionForActiveSigner(
-      walletAddress: envelope.walletAddress,
+      walletAddress: wallet,
     );
     if (!ok) {
       throw StateError('Unable to establish a wallet-signed backend session.');
@@ -211,6 +210,8 @@ class DAOProvider extends ChangeNotifier {
   }) async {
     final walletProvider = _walletProvider;
     final wallet = _requireSigningWallet();
+    // Before the signature: only the signed-in account's own wallet signs.
+    await _ensureBackendSessionForAction(wallet);
     return _signedEnvelopeService.signEnvelope(
       actionType: actionType,
       walletAddress: wallet,
@@ -277,7 +278,6 @@ class DAOProvider extends ChangeNotifier {
             'contentCid': metadata!['contentCid'].toString(),
         },
       );
-      await _ensureBackendSessionForAction(signedEnvelope);
       final payload = await api.createDAOProposal(
         envelope: signedEnvelope.toJson(),
       );
@@ -316,7 +316,6 @@ class DAOProvider extends ChangeNotifier {
           if (txHash != null && txHash.isNotEmpty) 'txHash': txHash,
         },
       );
-      await _ensureBackendSessionForAction(signedEnvelope);
       final payload = await api.submitDAOVote(
         proposalId: proposalId,
         envelope: signedEnvelope.toJson(),
@@ -386,7 +385,6 @@ class DAOProvider extends ChangeNotifier {
           if (metadata != null) 'metadata': metadata,
         },
       );
-      await _ensureBackendSessionForAction(signedEnvelope);
       final result = await api.delegateVotingPower(
         delegateId: delegateId,
         envelope: signedEnvelope.toJson(),

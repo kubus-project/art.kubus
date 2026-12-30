@@ -293,7 +293,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   bool get _encryptedBackupRequiredForOnboarding =>
       AppConfig.isFeatureEnabled('encryptedWalletBackup');
   bool get _hasRecoveryPhraseBackup =>
-      !_walletBackupStatus.mnemonicBackupRequired;
+      _walletBackupStatus.mnemonicBackupConfirmed;
   bool get _hasEncryptedBackupForOnboarding =>
       !_encryptedBackupRequiredForOnboarding ||
       _walletBackupStatus.encryptedBackupRequirementSatisfiedForGating;
@@ -3602,7 +3602,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     await _syncWalletBackupRequirement();
     if (!owner.current) return false;
     _refreshAuthDerivedSteps();
-    return !_walletBackupStatus.mnemonicBackupRequired || completed == true;
+    return _walletBackupStatus.mnemonicBackupConfirmed || completed == true;
   }
 
   Future<void> _handleWalletBackupIntroRevealPhrase() async {
@@ -3649,11 +3649,17 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       // Voluntary action: refresh status only; the user continues via the
       // bottom action. No auto-advance / gate.
       setState(() {});
-    } catch (_) {
+    } catch (error) {
       if (!owner.current) return;
       if (!mounted) return;
       messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
+        SnackBar(
+          content: Text(error is WalletRecoveryPhraseWalletMismatchException
+              ? l10n.walletRecoveryPhraseBelongsToWallet(
+                  WalletUtils.shortAddress(error.walletAddress),
+                )
+              : l10n.commonActionFailedToast),
+        ),
         tone: KubusSnackBarTone.error,
       );
     }
@@ -3694,11 +3700,17 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         tone: KubusSnackBarTone.success,
       );
       setState(() {});
-    } catch (_) {
+    } catch (error) {
       if (!owner.current) return;
       if (!mounted) return;
       messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
+        SnackBar(
+          content: Text(error is WalletRecoveryPhraseWalletMismatchException
+              ? l10n.walletRecoveryPhraseBelongsToWallet(
+                  WalletUtils.shortAddress(error.walletAddress),
+                )
+              : l10n.commonActionFailedToast),
+        ),
         tone: KubusSnackBarTone.error,
       );
     }

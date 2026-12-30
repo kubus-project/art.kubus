@@ -206,8 +206,11 @@ class _HeldWallet extends WalletProvider {
   String? get currentWalletAddress => 'made-up-wallet';
 
   @override
-  Future<bool> ensureBackendSessionForActiveSigner(
-      {String? walletAddress, int? expectedAuthEpoch}) async {
+  Future<bool> ensureBackendSessionForActiveSigner({
+    String? walletAddress,
+    int? expectedAuthEpoch,
+    bool allowUnauthenticatedSignIn = false,
+  }) async {
     await held.future;
     return false;
   }

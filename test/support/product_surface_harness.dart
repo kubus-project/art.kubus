@@ -68,6 +68,7 @@ Future<List<String>> pumpProductSurface(
   GlobalKey<NavigatorState>? navigatorKey,
   TransitionBuilder? builder,
   Duration settle = const Duration(seconds: 2),
+  bool deferInitialPumps = false,
 }) async {
   final errors = <String>[];
   final previousOnError = FlutterError.onError;
@@ -196,8 +197,10 @@ Future<List<String>> pumpProductSurface(
     ),
   );
 
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 400));
-  await tester.pump(settle);
+  if (!deferInitialPumps) {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(settle);
+  }
   return errors;
 }

@@ -80,6 +80,7 @@ void main() {
   const cachedMnemonicTimestampKey = 'cached_mnemonic_ts';
   const cachedMnemonic = 'fake-store-wallet-credential-preserve-me';
   const cachedMnemonicTimestamp = '1760000000000';
+  const linkWalletMadeFor = '$walletAddress|previous-build-account';
 
   setUp(() {
     FlutterSecureStorage.setMockInitialValues(<String, String>{
@@ -109,6 +110,7 @@ void main() {
           'previous-build-account',
       OnboardingStateService.onboardingAccountLinkStartedAtKey:
           DateTime.now().millisecondsSinceEpoch,
+      PreferenceKeys.linkWalletMadeForV1: linkWalletMadeFor,
       'promotion_pending_kub8_payment_v1':
           '{"requestId":"previous-build-request","signature":"previous-build-signature"}',
       queueKey: <String>['{"signature":"previous-build-signature"}'],
@@ -179,6 +181,8 @@ void main() {
     expect(prefs.getString('walletAddress'), walletAddress);
     expect(prefs.getString('wallet'), walletAddress);
     expect(prefs.getBool('has_wallet'), isTrue);
+    expect(
+        prefs.getString(PreferenceKeys.linkWalletMadeForV1), linkWalletMadeFor);
     expect(prefs.getString('user_id'), isNull);
     expect(
       prefs.getBool(
@@ -486,6 +490,10 @@ void main() {
     expect(prefs.getString('walletAddress'), walletAddress);
     expect(prefs.getString('wallet'), walletAddress);
     expect(prefs.getBool('has_wallet'), isTrue);
+    expect(
+      prefs.getString(PreferenceKeys.linkWalletMadeForV1),
+      linkWalletMadeFor,
+    );
     final settings = await SettingsService.loadSettings();
     expect(settings.autoBackup, isFalse);
     expect(prefs.getString('networkSelection'), isEmpty);

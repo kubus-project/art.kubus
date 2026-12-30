@@ -12,6 +12,7 @@ class WalletBackupStatusSnapshot {
     required this.hasSigner,
     required this.isReadOnlySession,
     required this.mnemonicBackupRequired,
+    this.mnemonicBackupConfirmed = false,
     required this.hasEncryptedServerBackup,
     required this.hasPasskeyProtection,
     this.encryptedBackupStatusKnown = true,
@@ -27,6 +28,7 @@ class WalletBackupStatusSnapshot {
         hasSigner = false,
         isReadOnlySession = false,
         mnemonicBackupRequired = false,
+        mnemonicBackupConfirmed = false,
         hasEncryptedServerBackup = false,
         hasPasskeyProtection = false,
         encryptedBackupStatusKnown = true,
@@ -39,6 +41,7 @@ class WalletBackupStatusSnapshot {
         hasSigner = false,
         isReadOnlySession = false,
         mnemonicBackupRequired = false,
+        mnemonicBackupConfirmed = false,
         hasEncryptedServerBackup = false,
         hasPasskeyProtection = false,
         encryptedBackupStatusKnown = true,
@@ -53,6 +56,7 @@ class WalletBackupStatusSnapshot {
   final bool hasSigner;
   final bool isReadOnlySession;
   final bool mnemonicBackupRequired;
+  final bool mnemonicBackupConfirmed;
   final bool hasEncryptedServerBackup;
   final bool hasPasskeyProtection;
   final bool encryptedBackupStatusKnown;
@@ -323,12 +327,20 @@ class WalletBackupStatusResolver {
     }
 
     var mnemonicBackupRequired = false;
+    var mnemonicBackupConfirmed = false;
     try {
       mnemonicBackupRequired = await walletProvider.isMnemonicBackupRequired(
         walletAddress: resolvedWallet,
       );
     } catch (_) {
       mnemonicBackupRequired = false;
+    }
+    try {
+      mnemonicBackupConfirmed = await walletProvider.isMnemonicBackupConfirmed(
+        walletAddress: resolvedWallet,
+      );
+    } catch (_) {
+      mnemonicBackupConfirmed = false;
     }
 
     final encryptedBackupEnabled =
@@ -363,6 +375,7 @@ class WalletBackupStatusResolver {
       hasSigner: walletProvider.hasSigner,
       isReadOnlySession: walletProvider.isReadOnlySession,
       mnemonicBackupRequired: mnemonicBackupRequired,
+      mnemonicBackupConfirmed: mnemonicBackupConfirmed,
       hasEncryptedServerBackup: hasEncryptedServerBackup,
       hasPasskeyProtection: hasPasskeyProtection,
       encryptedBackupStatusKnown: encryptedBackupStatusKnown,

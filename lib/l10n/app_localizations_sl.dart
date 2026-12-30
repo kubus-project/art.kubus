@@ -2944,7 +2944,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get desktopSettingsDisconnectWalletDialogBody =>
-      'Odklopim denarnico s te naprave? Kadarkoli jo lahko znova povežeš.';
+      'Odklopim denarnico s te naprave? Kadar koli jo lahko znova povežeš z njeno obnovitveno frazo ali z aplikacijo svoje denarnice.';
 
   @override
   String get desktopSettingsWalletDisconnectedToast =>
@@ -3258,6 +3258,10 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get walletActionAccountShellNeedsWalletToast =>
       'Račun je prijavljen brez denarnice. Za nadaljevanje s tem dejanjem jo poveži.';
+
+  @override
+  String get walletActionOtherWalletToast =>
+      'Denarnica na tej napravi ni denarnica tvojega računa. Najprej obnovi denarnico svojega računa.';
 
   @override
   String get walletActionEncryptedBackupRestoreToast =>
@@ -6856,10 +6860,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get connectWalletImportDescription =>
-      'Vnesi 12-besedno obnovitveno frazo, da obnoviš denarnico z druge naprave in znova povežeš svoj račun art.kubus.';
+      'Vnesi 12- ali 24-besedno obnovitveno frazo, da obnoviš denarnico z druge naprave in znova povežeš svoj račun.';
 
   @override
-  String get connectWalletImportHint => 'Vnesi 12 besed, ločenih s presledki';
+  String get connectWalletImportHint =>
+      'Vnesi 12 ali 24 besed, ločenih s presledki';
 
   @override
   String get connectWalletImportWarning =>
@@ -6873,7 +6878,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String connectWalletImportInvalidMnemonicWordCountError(Object count) {
-    return 'Pričakovano je 12 besed, vnesenih je $count.';
+    return 'Pričakovanih je 12 ali 24 besed, vnesenih je $count.';
   }
 
   @override
@@ -6923,6 +6928,10 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get connectWalletCreateFailedToast =>
       'Ustvarjanje denarnice ni uspelo. Poskusi znova.';
+
+  @override
+  String get connectWalletSignOutFirst =>
+      'Če želiš uporabiti drugo denarnico, se najprej odjavi.';
 
   @override
   String get connectWalletMnemonicDialogTitle => 'Shrani obnovitveno frazo';
@@ -8072,11 +8081,22 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
+  String get receiveTokenBalanceDidNotLoad =>
+      'Stanje denarnice se ni naložilo.';
+
+  @override
+  String get receiveTokenListDidNotLoad => 'Seznam žetonov se ni naložil.';
+
+  @override
+  String get receiveTokenActivityDidNotLoad =>
+      'Zgodovina transakcij se ni naložila.';
+
+  @override
   String get receiveTokenQrError => 'Napaka QR\nUstvarjanje ni uspelo';
 
   @override
   String get receiveTokenQrRequiresWallet =>
-      'Ustvari ali uvozi denarnico\nza ustvarjanje QR kode';
+      'Ustvari ali uvozi denarnico za ustvarjanje QR kode.';
 
   @override
   String receiveTokenScanToSend(Object token) {
@@ -11739,14 +11759,14 @@ class AppLocalizationsSl extends AppLocalizations {
       'Web3 funkcije so trenutno na voljo v dev-net omrežju.';
 
   @override
-  String get mnemonicRevealPageTitle => 'Tvoje besede';
+  String get mnemonicRevealPageTitle => 'Obnovitvena fraza';
 
   @override
   String get mnemonicRevealTitle => 'Prikaži obnovitveno frazo';
 
   @override
   String get mnemonicRevealPrivacyWarning =>
-      'Tvoja obnovitvena fraza (naj ostane zasebna)';
+      'To obnovitveno frazo ohrani zasebno';
 
   @override
   String get mnemonicRevealBiometricUnavailable =>
@@ -11776,6 +11796,20 @@ class AppLocalizationsSl extends AppLocalizations {
   String get mnemonicRevealShowButton => 'Prikaži';
 
   @override
+  String get mnemonicRevealNotFound =>
+      'Na tej napravi nismo našli obnovitvene fraze.';
+
+  @override
+  String mnemonicRevealForWallet(String address) {
+    return 'Ta fraza odpre denarnico $address.';
+  }
+
+  @override
+  String mnemonicRevealShowOtherWallet(String address) {
+    return 'Prikaži frazo denarnice $address';
+  }
+
+  @override
   String get mnemonicRevealEnterPinDialogTitle => 'Vnesi PIN';
 
   @override
@@ -11784,6 +11818,10 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get walletBackupMarkedCompleteToast =>
       'Varnostna kopija obnovitvene fraze je označena kot zaključena.';
+
+  @override
+  String get walletBackupNotSavedToast =>
+      'Varnostna kopija obnovitvene fraze ni shranjena. Poskusi znova.';
 
   @override
   String get walletBackupProtectionNoWalletHeadline =>
@@ -12817,12 +12855,19 @@ class AppLocalizationsSl extends AppLocalizations {
   String get walletRecoveryNoBackupTitle => 'Šifrirana kopija ni najdena';
 
   @override
+  String get walletRecoveryBackupLookupFailed =>
+      'Šifrirane kopije ni bilo mogoče preveriti. Še vedno lahko uvoziš obnovitveno frazo ali nadaljuješ brez denarnice.';
+
+  @override
   String get walletRecoveryFallbackDescription =>
       'Izberi drug način za obnovo podpisovanja denarnice na tej napravi.';
 
   @override
   String get walletRecoveryPasskeyUnavailableDeviceDescription =>
       'Passkey ni na voljo na tej napravi. Poskusi obnoviti dostop do denarnice z obnovitvenim geslom ali obnovitveno frazo.';
+
+  @override
+  String get walletRecoveryUsePasskeyAction => 'Uporabi passkey';
 
   @override
   String get walletRecoveryUsePasswordAction => 'Uporabi obnovitveno geslo';
@@ -12844,6 +12889,68 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get walletRecoveryPhraseOtherWalletDescription =>
       'Ta obnovitvena fraza pripada drugi denarnici.';
+
+  @override
+  String get walletRecoveryPhraseOtherWalletTitle => 'Obnovitvena fraza';
+
+  @override
+  String walletRecoveryPhraseOtherWalletNotice(String address) {
+    return 'Ta fraza odpre denarnico $address. Če napravo uporablja še kdo, nadaljuj samo, če prepoznaš svojo denarnico.';
+  }
+
+  @override
+  String get walletRecoveryPhraseWalletUnknown =>
+      'Ni bilo mogoče potrditi, katero denarnico odpre ta fraza. Poskusi znova, preden jo potrdiš kot shranjeno.';
+
+  @override
+  String walletRecoveryPhraseBelongsToWallet(String address) {
+    return 'Obnovitvena fraza na tej napravi pripada denarnici $address, ne denarnici tega računa.';
+  }
+
+  @override
+  String get walletRecoveryPhraseSecureStorageFailed =>
+      'Ta naprava obnovitvene fraze ni mogla varno shraniti. Poskusi znova ali uporabi drugo napravo.';
+
+  @override
+  String get walletCreationRecoveryPhraseStorageFailed =>
+      'Ta naprava ni mogla shraniti tvoje obnovitvene fraze. Zapiši si jo zdaj. Brez nje te denarnice po zaprtju aplikacije ni več mogoče odpreti.';
+
+  @override
+  String get walletImportRecoveryPhraseStorageFailed =>
+      'Denarnica je odprta, vendar naprava ni mogla shraniti njene obnovitvene fraze. Po zaprtju aplikacije jo bo treba znova uvoziti.';
+
+  @override
+  String get walletPhraseLossWarningTitle =>
+      'Brez fraze je ta denarnica izgubljena';
+
+  @override
+  String get walletPhraseLossUnknownBody =>
+      'Obnovitvene fraze na tej napravi ni bilo mogoče preveriti, zato ne vemo, ali je shranjena. Ta korak jo izbriše. Brez fraze je denarnica izgubljena.';
+
+  @override
+  String walletPhraseLossWarningBody(String address) {
+    return 'Ne vemo, ali imaš frazo za denarnico $address shranjeno še kje. Če nadaljuješ, jo bomo izbrisali s te naprave. Brez nje lahko izgubiš dostop do denarnice.';
+  }
+
+  @override
+  String get walletPhraseLossSaveAction => 'Shrani obnovitveno frazo';
+
+  @override
+  String get walletPhraseLossUnlockFirst =>
+      'Če želiš frazo shraniti, najprej odkleni aplikacijo. Potem jo najdeš v nastavitvah.';
+
+  @override
+  String get walletPhraseLossContinueAction => 'Nadaljuj brez shranjevanja';
+
+  @override
+  String get walletPhraseLossConfirmTitle => 'Izbrišem to obnovitveno frazo?';
+
+  @override
+  String get walletPhraseLossConfirmBody =>
+      'Brez nje denarnice ni mogoče obnoviti. Izbrisa ni mogoče razveljaviti.';
+
+  @override
+  String get walletPhraseLossDeleteAction => 'Izbriši frazo';
 
   @override
   String get walletRecoveryPhraseLabel => 'Obnovitvena fraza';
@@ -16016,6 +16123,10 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get walletSetupGenericLinkError =>
       'Ni bilo mogoče potrditi, ali je denarnica povezana. Pred ponovnim poskusom preveri stanje denarnice v svojem računu.';
+
+  @override
+  String get walletSetupUnsavedPhraseError =>
+      'Na napravi je fraza za drugo denarnico. Najprej jo shrani v nastavitvah.';
 
   @override
   String get walletSetupStatusLoginAccount => 'Prijavni račun';

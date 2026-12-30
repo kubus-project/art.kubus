@@ -729,6 +729,11 @@ extension _Preferences on _SettingsScreenState {
     final savedItems = context.read<SavedItemsProvider?>();
     // The app's own messenger: it outlives this screen and the way to sign-in.
     final messenger = ScaffoldMessenger.of(context);
+    final canLeave = await showRecoveryPhraseDeletionConfirmation(
+      context,
+      wallet,
+    );
+    if (!mounted || generation != _generation || !canLeave) return;
     _applyState(() => _signOutEverywhereBusy = true);
     final result = await provider.signOutEverywhere();
     if (result == AccountSecuritySignOutResult.failed ||

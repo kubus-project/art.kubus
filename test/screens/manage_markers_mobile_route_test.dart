@@ -229,10 +229,15 @@ class _OwnerWallet extends WalletProvider {
   @override
   bool get canTransact => true;
 
+  /// The account's own wallet, as its server profile names it.
+  @override
+  Future<String?> readAccountWallet() async => currentWalletAddress;
+
   @override
   Future<bool> ensureBackendSessionForActiveSigner({
     String? walletAddress,
     int? expectedAuthEpoch,
+    bool allowUnauthenticatedSignIn = false,
   }) async {
     ensureCalls += 1;
     final signed = await (signature?.future ?? Future<bool>.value(signs));

@@ -7,12 +7,16 @@ class _FakeWalletProvider extends WalletProvider {
   _FakeWalletProvider({
     required this.walletAddress,
     required this.mnemonicBackupRequiredValue,
+    this.mnemonicBackupConfirmedValue = false,
+    this.mnemonicBackupConfirmationError,
     this.backupDefinition,
     this.backupError,
   }) : super(deferInit: true);
 
   final String walletAddress;
   final bool mnemonicBackupRequiredValue;
+  final bool mnemonicBackupConfirmedValue;
+  final Object? mnemonicBackupConfirmationError;
   final EncryptedWalletBackupDefinition? backupDefinition;
   final Object? backupError;
 
@@ -31,6 +35,14 @@ class _FakeWalletProvider extends WalletProvider {
   @override
   Future<bool> isMnemonicBackupRequired({String? walletAddress}) async {
     return mnemonicBackupRequiredValue;
+  }
+
+  @override
+  Future<bool> isMnemonicBackupConfirmed({String? walletAddress}) async {
+    if (mnemonicBackupConfirmationError != null) {
+      throw mnemonicBackupConfirmationError!;
+    }
+    return mnemonicBackupConfirmedValue;
   }
 
   @override
@@ -113,5 +125,41 @@ void main() {
     expect(status.hasEncryptedServerBackup, isTrue);
     expect(status.encryptedBackupStatusKnown, isTrue);
     expect(status.encryptedBackupRequirementSatisfiedForGating, isTrue);
+    expect(status.mnemonicBackupConfirmed, isFalse);
+  });
+
+  test('phrase row is complete only after local phrase confirmation', () async {
+    const walletAddress = '4Nd1m5sP3v1bE7c9Q2w6z8YkLmNoPrStUvWxYzABcDeF';
+    final provider = _FakeWalletProvider(
+      walletAddress: walletAddress,
+      mnemonicBackupRequiredValue: false,
+      mnemonicBackupConfirmedValue: true,
+    );
+
+    final status = await WalletBackupStatusResolver.resolve(
+      walletProvider: provider,
+      isSignedIn: true,
+      refreshRemote: false,
+    );
+
+    expect(status.mnemonicBackupConfirmed, isTrue);
+    expect(status.hasEncryptedServerBackup, isFalse);
+  });
+
+  test('a phrase confirmation read error keeps the row incomplete', () async {
+    final provider = _FakeWalletProvider(
+      walletAddress: '4Nd1m5sP3v1bE7c9Q2w6z8YkLmNoPrStUvWxYzABcDeF',
+      mnemonicBackupRequiredValue: false,
+      mnemonicBackupConfirmedValue: true,
+      mnemonicBackupConfirmationError: StateError('storage unavailable'),
+    );
+
+    final status = await WalletBackupStatusResolver.resolve(
+      walletProvider: provider,
+      isSignedIn: true,
+      refreshRemote: false,
+    );
+
+    expect(status.mnemonicBackupConfirmed, isFalse);
   });
 }

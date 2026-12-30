@@ -11,8 +11,11 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const channel = MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
+
+/// The session of an account that owns the wallet it signs with.
 String jwt(String id) => 'e30.${base64Url.encode(utf8.encode(jsonEncode({
           'id': id,
+          'walletAddress': 'synthetic-wallet-${id.toLowerCase()}',
           'exp': 2100000000
         }))).replaceAll('=', '')}.synthetic';
 
@@ -244,9 +247,13 @@ void main() {
 
       // Neither caller names a session; both start while none is signed in.
       final first = api.ensureSessionForActiveSigner(
-          walletAddress: wallet, signMessage: sign);
+          walletAddress: wallet,
+          signMessage: sign,
+          allowUnauthenticatedSignIn: true);
       final second = api.ensureSessionForActiveSigner(
-          walletAddress: wallet, signMessage: sign);
+          walletAddress: wallet,
+          signMessage: sign,
+          allowUnauthenticatedSignIn: true);
       while (signatures.length < 2) {
         await Future<void>.delayed(Duration.zero);
       }
@@ -419,6 +426,7 @@ void main() {
         serveWalletLoginForA();
         final payload = await api.ensureSessionForActiveSigner(
           walletAddress: 'synthetic-wallet-a',
+          allowUnauthenticatedSignIn: true,
           signMessage: (_) async => 'synthetic-signature',
         );
         expect(payload.token, jwt('A'));
@@ -432,6 +440,7 @@ void main() {
         final signature = Completer<String>();
         final renewal = api.ensureSessionForActiveSigner(
           walletAddress: 'synthetic-wallet-a',
+          allowUnauthenticatedSignIn: true,
           signMessage: (_) {
             signRequested.complete();
             return signature.future;

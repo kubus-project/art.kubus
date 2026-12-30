@@ -29,12 +29,12 @@ import 'package:art_kubus/services/browser_session/browser_session_api.dart';
 import 'package:art_kubus/services/browser_session/browser_session_controller.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../helpers/secure_storage_absent.dart';
 import '../../support/account_session_fixture.dart';
 import '../../support/qa_platform_provider.dart';
 import '../../support/semantics_tree.dart';
@@ -242,7 +242,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
-    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    installEmptySecureStorage();
     BackendApiService()
       ..resetCredentialStoreForTesting(
         store: AuthCredentialStore(web: true),

@@ -219,6 +219,10 @@ void main() {
       '/messages': AppDestination.messages,
       if (AppConfig.allowsDestination('wallet'))
         '/wallet': AppDestination.wallet,
+      if (AppConfig.enableWeb3) ...{
+        '/wallet/backup': AppDestination.walletBackup,
+        '/connect-wallet': AppDestination.connectWallet,
+      },
     };
     for (final MapEntry(key: address, value: kind) in destinations.entries) {
       final uri = Uri.parse(address);

@@ -39,6 +39,9 @@ import '../../../utils/kubus_failure.dart';
 import '../../../widgets/forms/kubus_form.dart';
 import '../../../widgets/glass_components.dart';
 import '../../../widgets/wallet_mnemonic_backup_prompt.dart';
+import '../../../widgets/wallet_backup_prompts.dart';
+import '../../../widgets/security/secure_screen.dart';
+import '../../../services/contextual_auth_gate.dart';
 import '../../../utils/wallet_utils.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../../services/browser_solana_wallet_service.dart';
@@ -179,6 +182,10 @@ class _ConnectWalletState extends State<ConnectWallet>
   }
 
   void _goToStep(int step) => setState(() {
+        if (step == 0 && _currentStep != 0) {
+          _attempt++;
+          _isLoading = false;
+        }
         _dropPendingConnect();
         _currentStep = step;
         _problem = null;
@@ -269,18 +276,30 @@ class _ConnectWalletState extends State<ConnectWallet>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _releaseBack?.call();
-    _releaseBack = widget.authInline
-        ? null
-        : DesktopPagePresentation.maybeOf(context)?.interceptBack(() {
-            if (_creating) return true;
-            _leaveCreation();
-            if (_currentStep == 0 ||
-                (context.read<WalletProvider?>()?.canTransact ?? false)) {
-              return false;
-            }
-            _backToOptions();
-            return true;
-          });
+    _releaseBack = null;
+    if (widget.authInline) return;
+    final presentation = DesktopPagePresentation.maybeOf(context);
+    if (presentation != null) {
+      _releaseBack = presentation.interceptBack(_handleShellBack);
+      return;
+    }
+    final shell = DesktopShellScope.of(context);
+    final identity = shell?.currentScreenIdentity;
+    if (shell != null && identity != null) {
+      shell.setBackHandlerFor(identity, _handleShellBack);
+      _releaseBack = () => shell.setBackHandlerFor(identity, null);
+    }
+  }
+
+  bool _handleShellBack() {
+    if (_creating) return true;
+    _leaveCreation();
+    if (_currentStep == 0 ||
+        (context.read<WalletProvider?>()?.canTransact ?? false)) {
+      return false;
+    }
+    _backToOptions();
+    return true;
   }
 
   @override
@@ -675,6 +694,7 @@ class _ConnectWalletState extends State<ConnectWallet>
         await backendApiService.askingSecondStep(
           () => walletProvider.ensureBackendSessionForActiveSigner(
             walletAddress: address,
+            allowUnauthenticatedSignIn: true,
           ),
         );
       } else {
@@ -734,6 +754,7 @@ class _ConnectWalletState extends State<ConnectWallet>
           await api.askingSecondStep(
             () => walletProvider.ensureBackendSessionForActiveSigner(
               walletAddress: address,
+              allowUnauthenticatedSignIn: true,
             ),
           );
         } catch (e) {
@@ -843,7 +864,8 @@ class _ConnectWalletState extends State<ConnectWallet>
     final flow =
         connected && !_creating ? _buildConnectedView() : _buildStepContent();
     // Inside the desktop shell the shell draws Back.
-    final hosted = DesktopPagePresentation.maybeOf(context) != null;
+    final hosted = DesktopPagePresentation.maybeOf(context) != null ||
+        DesktopShellScope.of(context) != null;
     if (widget.embedded) {
       return Material(
         color: KubusFamilyColors.of(context).ground,
@@ -876,7 +898,7 @@ class _ConnectWalletState extends State<ConnectWallet>
     return KubusPage(
       title: l10n.connectWalletChooseTitle,
       place: KubusPlace.home,
-      island: false,
+      island: true,
       showBack: !hosted,
       onBack: _handlePrimaryBackOrClose,
       slivers: <Widget>[
@@ -973,7 +995,10 @@ class _ConnectWalletState extends State<ConnectWallet>
       case 0:
         return _buildAuthInlineChooseOptionView();
       case 1:
-        return _buildAuthInlineConnectWithMnemonicView();
+        return SecureScreen(
+          active: true,
+          child: _buildAuthInlineConnectWithMnemonicView(),
+        );
       case 2:
         return _buildAuthInlineCreateNewWalletView();
       case 3:
@@ -1368,8 +1393,7 @@ class _ConnectWalletState extends State<ConnectWallet>
                   final walletProvider =
                       Provider.of<WalletProvider?>(context, listen: false);
                   if (walletProvider == null) return;
-                  _leaveCreation();
-                  unawaited(walletProvider.disconnectWallet());
+                  unawaited(_disconnectWalletAfterPhraseCheck(walletProvider));
                 },
           label: l10n.connectWalletConnectedDisconnectButton,
         ),
@@ -1492,69 +1516,121 @@ class _ConnectWalletState extends State<ConnectWallet>
     final isSmallScreen = screenWidth < 360;
     final type = KubusFamilyType.of(context);
 
-    return FadeTransition(
-      opacity: _fadeAnimation,
-      child: SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.symmetric(
-            horizontal: _sideInset,
-            vertical: KubusSpace.s21,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(l10n.connectWalletImportTitle, style: type.heading),
-              const SizedBox(height: KubusSpace.s13),
-              KubusFamilyBrandText(
-                l10n.connectWalletImportDescription,
-                style: type.body,
-              ),
-              const SizedBox(height: KubusSpace.s21),
-              TextField(
-                controller: _mnemonicController,
-                autocorrect: false,
-                enableSuggestions: false,
-                enableIMEPersonalizedLearning: false,
-                maxLines: isSmallScreen ? 3 : 4,
-                style: kubusFlatFieldTextStyle(context),
-                decoration: kubusFlatFieldDecoration(
-                  context,
-                  hintText: l10n.connectWalletImportHint,
+    // Recovery phrase fields stay protected while the import step is open.
+    return SecureScreen(
+      active: true,
+      child: FadeTransition(
+        opacity: _fadeAnimation,
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.symmetric(
+              horizontal: _sideInset,
+              vertical: KubusSpace.s21,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l10n.connectWalletImportTitle, style: type.heading),
+                const SizedBox(height: KubusSpace.s13),
+                KubusFamilyBrandText(
+                  l10n.connectWalletImportDescription,
+                  style: type.body,
                 ),
-              ),
-              const SizedBox(height: KubusSpace.s13),
-              Text(l10n.connectWalletImportWarning, style: type.body),
-              const SizedBox(height: KubusSpace.s21),
-              ..._problemLines(),
-              KubusButton(
-                onPressed: _isLoading ? null : _importWalletFromMnemonic,
-                isLoading: _isLoading,
-                label: l10n.connectWalletImportButton,
-                isFullWidth: true,
-                form: true,
-              ),
-            ],
+                const SizedBox(height: KubusSpace.s21),
+                TextField(
+                  controller: _mnemonicController,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  enableIMEPersonalizedLearning: false,
+                  maxLines: isSmallScreen ? 3 : 4,
+                  style: kubusFlatFieldTextStyle(context),
+                  decoration: kubusFlatFieldDecoration(
+                    context,
+                    hintText: l10n.connectWalletImportHint,
+                  ),
+                ),
+                const SizedBox(height: KubusSpace.s13),
+                Text(l10n.connectWalletImportWarning, style: type.body),
+                const SizedBox(height: KubusSpace.s21),
+                ..._problemLines(),
+                KubusButton(
+                  onPressed: _isLoading ? null : _importWalletFromMnemonic,
+                  isLoading: _isLoading,
+                  label: l10n.connectWalletImportButton,
+                  isFullWidth: true,
+                  form: true,
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
+  Future<void> _disconnectWalletAfterPhraseCheck(
+    WalletProvider walletProvider,
+  ) async {
+    if (!await showRecoveryPhraseDeletionConfirmation(
+      context,
+      walletProvider,
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    _leaveCreation();
+    await walletProvider.disconnectWallet();
+  }
+
+  /// With somebody signed in, this page only brings back that account's own
+  /// wallet: any other would have to sign in as somebody else. An account
+  /// without a wallet gets one in the link step.
+  Future<bool> _mayUseWallet(
+    WalletProvider walletProvider,
+    int attempt,
+    bool Function(String own) isOwn,
+  ) async {
+    if (widget.authenticatedAccountLinkingOnly) {
+      return mounted;
+    }
+    final hasLiveSession = await BackendApiService().hasLiveSession();
+    if (_stale(attempt)) return false;
+    if (!hasLiveSession) return mounted;
+    final own = await walletProvider.readAccountWallet();
+    if (!mounted || _stale(attempt)) return false;
+    if ((own ?? '').isNotEmpty && isOwn(own!)) return true;
+    final l10n = AppLocalizations.of(context)!;
+    if (own == '' && !_isAuthEntryFlow) {
+      unawaited(const ContextualAuthGate().ensureAuthenticated(
+        context,
+        actionLabel: l10n.commonContinue,
+        returnRoute: '/wallet',
+        requirements: ProtectedActionRequirements.wallet,
+      ));
+      return false;
+    }
+    _fail(
+      ScaffoldMessenger.of(context),
+      own == null ? l10n.commonDidNotLoad : l10n.connectWalletSignOutFirst,
+    );
+    return false;
+  }
+
   Future<void> _importWalletFromMnemonic() async {
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
-    final mnemonic = _mnemonicController.text.trim();
+    final mnemonic =
+        WalletUtils.normalizeRecoveryPhrase(_mnemonicController.text);
 
     if (mnemonic.isEmpty) {
       _fail(messenger, l10n.connectWalletImportEmptyMnemonicError);
       return;
     }
 
-    // Validate mnemonic format (12 words)
-    final words = mnemonic.split(' ').where((w) => w.isNotEmpty).toList();
-    if (words.length != 12) {
+    final wordCount = WalletUtils.recoveryPhraseWordCount(mnemonic);
+    if (!WalletUtils.recoveryPhraseWordCounts.contains(wordCount)) {
       _fail(messenger,
-          l10n.connectWalletImportInvalidMnemonicWordCountError(words.length));
+          l10n.connectWalletImportInvalidMnemonicWordCountError(wordCount));
       return;
     }
 
@@ -1580,9 +1656,9 @@ class _ConnectWalletState extends State<ConnectWallet>
       }
 
       final requiredWalletAddress = (widget.requiredWalletAddress ?? '').trim();
+      final derivedAddress =
+          await walletProvider.deriveWalletAddressFromMnemonic(mnemonic);
       if (requiredWalletAddress.isNotEmpty) {
-        final derivedAddress =
-            await walletProvider.deriveWalletAddressFromMnemonic(mnemonic);
         if (!WalletUtils.equals(derivedAddress, requiredWalletAddress)) {
           if (!mounted) return;
           setState(() {
@@ -1592,6 +1668,21 @@ class _ConnectWalletState extends State<ConnectWallet>
           return;
         }
       }
+      if (_stale(attempt)) return;
+      final mayUseWallet = await _mayUseWallet(
+        walletProvider,
+        attempt,
+        (own) => WalletUtils.equals(own, derivedAddress),
+      );
+      if (_stale(attempt)) return;
+      if (!mayUseWallet ||
+          !mounted ||
+          !await showRecoveryPhraseDeletionConfirmation(context, walletProvider,
+              replacedBy: derivedAddress)) {
+        if (!_stale(attempt)) setState(() => _isLoading = false);
+        return;
+      }
+      if (_stale(attempt)) return;
       _setSigningIn(true);
       final address = await walletProvider.importWalletFromMnemonic(mnemonic);
 
@@ -1633,12 +1724,14 @@ class _ConnectWalletState extends State<ConnectWallet>
           if (!ok) return;
         }
         messenger.clearSnackBars();
-        if (!_isAuthEntryFlow) {
+        if (!_isAuthEntryFlow || walletProvider.recoveryPhraseStorageFailed) {
           messenger.showKubusSnackBar(
             SnackBar(
-              content: Text(l10n
-                  .connectWalletImportSuccessToast(address.substring(0, 8))),
-              backgroundColor: Colors.green,
+              content: Text(walletProvider.recoveryPhraseStorageFailed
+                  ? l10n.walletImportRecoveryPhraseStorageFailed
+                  : l10n.connectWalletImportSuccessToast(
+                      address.substring(0, 8),
+                    )),
               behavior: SnackBarBehavior.floating,
             ),
           );
@@ -1812,6 +1905,23 @@ class _ConnectWalletState extends State<ConnectWallet>
       final profileProvider =
           Provider.of<ProfileProvider?>(context, listen: false);
       final navigator = Navigator.of(context);
+      String? own;
+      final mayUseWallet =
+          await _mayUseWallet(walletProvider, attempt, (wallet) {
+        own = wallet;
+        return true;
+      });
+      if (_stale(attempt)) return;
+      if (!mayUseWallet) {
+        if (!_stale(attempt)) setState(() => _isLoading = false);
+        return;
+      }
+      if (own != null &&
+          (walletProvider.currentWalletAddress ?? '').trim().isEmpty) {
+        // The provider then refuses an outside wallet of anybody else.
+        await walletProvider.setReadOnlyWalletIdentity(own!, loadData: false);
+      }
+      if (_stale(attempt) || !mounted) return;
       _connectPending = true;
       final result = await walletProvider.connectExternalWallet(
         context,
@@ -1948,6 +2058,13 @@ class _ConnectWalletState extends State<ConnectWallet>
         return;
       }
 
+      if (!await _mayUseWallet(walletProvider, attempt, (_) => false) ||
+          !mounted ||
+          !await showRecoveryPhraseDeletionConfirmation(
+              context, walletProvider) ||
+          !login.current) {
+        return;
+      }
       _setSigningIn(true);
       final result = await walletProvider.createWallet(syncBackend: false);
       final mnemonic = (result['mnemonic'] ?? '').trim();
@@ -1965,6 +2082,11 @@ class _ConnectWalletState extends State<ConnectWallet>
           context: context,
           mnemonic: mnemonic,
           address: address,
+          storageFailed: walletProvider.recoveryPhraseStorageFailed,
+          onStorageRetry: () => walletProvider.retryRecoveryPhraseStorage(
+            mnemonic,
+            walletAddress: address,
+          ),
         );
         if (!mounted) return;
         setState(() => _creating = false);
@@ -2023,11 +2145,13 @@ class _ConnectWalletState extends State<ConnectWallet>
               if (!ok) return;
             }
             messenger.clearSnackBars();
-            if (!_isAuthEntryFlow) {
+            if (!_isAuthEntryFlow ||
+                walletProvider.recoveryPhraseStorageFailed) {
               messenger.showKubusSnackBar(
                 SnackBar(
-                  content: Text(l10n.connectWalletCreateSuccessToast),
-                  backgroundColor: Colors.green,
+                  content: Text(walletProvider.recoveryPhraseStorageFailed
+                      ? l10n.walletCreationRecoveryPhraseStorageFailed
+                      : l10n.connectWalletCreateSuccessToast),
                   behavior: SnackBarBehavior.floating,
                 ),
               );
@@ -2112,8 +2236,7 @@ class _ConnectWalletState extends State<ConnectWallet>
                 final walletProvider =
                     Provider.of<WalletProvider?>(context, listen: false);
                 if (walletProvider == null) return;
-                _leaveCreation();
-                unawaited(walletProvider.disconnectWallet());
+                unawaited(_disconnectWalletAfterPhraseCheck(walletProvider));
               },
               label: l10n.connectWalletConnectedDisconnectButton,
             ),

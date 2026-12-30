@@ -133,12 +133,22 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
                   onPressed: isDisconnecting
                       ? null
                       : () async {
-                          setDialogState(() => isDisconnecting = true);
                           final messenger = ScaffoldMessenger.of(context);
                           final walletProvider = Provider.of<WalletProvider>(
                             context,
                             listen: false,
                           );
+                          final canDisconnect =
+                              await showRecoveryPhraseDeletionConfirmation(
+                            context,
+                            walletProvider,
+                          );
+                          if (!canDisconnect ||
+                              !mounted ||
+                              !dialogContext.mounted) {
+                            return;
+                          }
+                          setDialogState(() => isDisconnecting = true);
                           try {
                             await walletProvider.disconnectWallet();
                             if (!mounted || !dialogContext.mounted) return;

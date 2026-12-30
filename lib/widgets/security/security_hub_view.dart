@@ -24,6 +24,7 @@ import '../../services/wallet_backup_passkey_service.dart';
 import '../../services/wallet_recovery_flow_service.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/wallet_utils.dart';
 import '../../widgets/common/kubus_account_watch.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
@@ -1179,6 +1180,11 @@ class _SecurityHubViewState extends State<SecurityHubView> {
   }
 
   String _friendlySecurityError(Object error, AppLocalizations l10n) {
+    if (error is WalletRecoveryPhraseWalletMismatchException) {
+      return l10n.walletRecoveryPhraseBelongsToWallet(
+        _walletLabel(error.walletAddress, l10n),
+      );
+    }
     final raw = error.toString().trim();
     if (error is PasskeyAppException || error is BackendApiRequestException) {
       return localizedPasskeyUserMessage(error, l10n);
@@ -1202,8 +1208,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
   String _walletLabel(String? walletAddress, AppLocalizations l10n) {
     final value = (walletAddress ?? '').trim();
     if (value.isEmpty) return l10n.securityHubNoWallet;
-    if (value.length <= 14) return value;
-    return '${value.substring(0, 6)}...${value.substring(value.length - 6)}';
+    return WalletUtils.shortAddress(value);
   }
 
   String _walletRecoveryPasskeyLabel(
@@ -1297,13 +1302,24 @@ class _SecurityHubViewState extends State<SecurityHubView> {
         ],
         const SizedBox(height: KubusSpace.s8),
         KubusFlatLink(
-          onPressed: _busy
-              ? null
-              : () => context.read<SecurityGateProvider>().logout(),
+          onPressed: _busy ? null : _logOut,
           label: l10n.settingsLogoutButton,
         ),
       ],
     );
+  }
+
+  Future<void> _logOut() async {
+    final gate = context.read<SecurityGateProvider>();
+    final step = _holdIdentity();
+    if (!await showRecoveryPhraseDeletionConfirmation(
+          context,
+          context.read<WalletProvider>(),
+        ) ||
+        !step.held()) {
+      return;
+    }
+    await gate.logout();
   }
 
   static bool _opensBackup(WalletBackupPasskeyDefinition passkey) =>

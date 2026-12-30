@@ -561,6 +561,7 @@ class _AppInitializerState extends State<AppInitializer> {
           hasHydratedProfile: profileProvider.hasHydratedProfile,
           hydratedWalletAddress: profileProvider.heldProfile?.walletAddress,
           routeWalletAddress: walletAddress,
+          sessionNamesNoWallet: BackendApiService().sessionNamesNoWallet,
         );
         if (alreadyHydratedForWallet) {
           StartupTrace.mark(

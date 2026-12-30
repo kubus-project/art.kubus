@@ -101,10 +101,15 @@ class _VisualSignerWallet extends WalletProvider {
   @override
   bool get canTransact => true;
 
+  /// The account's own wallet, as its server profile names it.
+  @override
+  Future<String?> readAccountWallet() async => currentWalletAddress;
+
   @override
   Future<bool> ensureBackendSessionForActiveSigner({
     String? walletAddress,
     int? expectedAuthEpoch,
+    bool allowUnauthenticatedSignIn = false,
   }) async =>
       true;
 }

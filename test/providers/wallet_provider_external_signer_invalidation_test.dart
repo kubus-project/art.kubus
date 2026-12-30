@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/browser_solana_wallet_service.dart';
@@ -7,11 +8,19 @@ import 'package:art_kubus/services/external_wallet_chain_state.dart';
 import 'package:art_kubus/services/external_wallet_modal_connector.dart';
 import 'package:art_kubus/services/external_wallet_signer_service.dart';
 import 'package:art_kubus/services/encrypted_wallet_backup_service.dart';
+import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/external_wallet_signer_matchers.dart';
+import '../support/account_session_fixture.dart';
+
+const _secureStorageChannel =
+    MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
+const _savedPhrase = 'abandon abandon abandon abandon abandon abandon '
+    'abandon abandon abandon abandon abandon about';
 
 class _PendingBrowserSigner implements BrowserSolanaWalletService {
   _PendingBrowserSigner(this.pendingTransaction);
@@ -242,9 +251,15 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    // A device that answers and holds no phrase. An account link reads the
+    // store first, and an unreadable one next to a current wallet is refused.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_secureStorageChannel, (_) async => null);
   });
 
   tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_secureStorageChannel, null);
     signer.resetBrowserWalletService();
     signer.resetModalConnectorForTesting();
   });
@@ -401,6 +416,70 @@ void main() {
     expect(provider.currentWalletAddress, address);
     expect(provider.canTransact, isFalse);
     expect(listenerCalls, 1);
+  });
+
+  testWidgets('an outside wallet waits for the cached phrase to be saved',
+      (tester) async {
+    final values = <String, String>{'cached_mnemonic': _savedPhrase};
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_secureStorageChannel, (call) async {
+      final args = (call.arguments as Map?) ?? const {};
+      final key = args['key'] as String?;
+      if (call.method == 'read') return values[key];
+      if (call.method == 'write') values[key!] = args['value'] as String;
+      if (call.method == 'delete') values.remove(key);
+      return null;
+    });
+    addTearDown(() => TestDefaultBinaryMessengerBinding
+        .instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_secureStorageChannel, null));
+    AccountSessionFixture.start(accountId: 'account-b');
+    addTearDown(AccountSessionFixture.end);
+
+    final walletAddress =
+        (await SolanaWalletService().derivePreferredKeyPair(_savedPhrase))
+            .address;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      PreferenceKeys.linkWalletMadeForV1,
+      '$walletAddress|account-a',
+    );
+
+    final modal = _SessionModalConnector();
+    signer.replaceModalConnectorForTesting(modal);
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (value) {
+            context = value;
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+    final provider = WalletProvider(deferInit: true);
+    addTearDown(provider.dispose);
+    await provider.applyAuthenticatedWalletResolution(
+      walletKnown: true,
+      accountKey: 'account-b',
+    );
+
+    await expectLater(
+      provider.connectExternalWalletForAccountLink(context),
+      throwsA(isA<UnsavedRecoveryPhraseException>()),
+    );
+    expect(modal.openModalCalls, 0);
+    expect(
+      await provider.markMnemonicBackedUp(walletAddress: walletAddress),
+      isTrue,
+    );
+
+    expect(
+      await provider.connectExternalWalletForAccountLink(context),
+      'provider-wallet-address',
+    );
+    expect(provider.externalSignerAddress, 'provider-wallet-address');
   });
 
   testWidgets('Coinbase account update clears old provider binding',

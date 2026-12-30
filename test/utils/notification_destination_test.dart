@@ -25,6 +25,7 @@ import 'package:art_kubus/screens/node/kubus_node_screen.dart';
 import 'package:art_kubus/screens/settings/availability_node_operator_screen.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_connect_wallet_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/connectwallet_screen.dart';
+import 'package:art_kubus/screens/web3/wallet/wallet_backup_protection_screen.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/utils/activity_navigation.dart';
@@ -257,6 +258,12 @@ void main() {
             ]
           ),
           (
+            AppDestination.walletBackup,
+            null,
+            WalletBackupProtectionScreen,
+            ['/wallet/backup']
+          ),
+          (
             AppDestination.web3,
             null,
             Scaffold,
@@ -434,6 +441,7 @@ void main() {
           final allowed = AppConfig.enableWeb3 ||
               !const {
                 AppDestination.wallet,
+                AppDestination.walletBackup,
                 AppDestination.connectWallet,
                 AppDestination.importWallet,
                 AppDestination.governance,

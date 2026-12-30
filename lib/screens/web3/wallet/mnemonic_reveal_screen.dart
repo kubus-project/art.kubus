@@ -1,18 +1,21 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/security_gate_provider.dart';
+import 'package:art_kubus/providers/wallet_provider.dart';
+import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/utils/wallet_utils.dart';
 import 'package:art_kubus/widgets/app_loading.dart';
-import 'package:art_kubus/widgets/kubus_button.dart';
-import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/common/kubus_flat_link.dart';
 import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
+import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
-import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/security/secure_screen.dart';
 import 'package:flutter/material.dart';
-import '../../../services/secret_clipboard.dart';
 import 'package:provider/provider.dart';
 
-import '../../../providers/security_gate_provider.dart';
-import '../../../providers/wallet_provider.dart';
+import '../../../services/secret_clipboard.dart';
 
 /// Full-screen recovery phrase reveal used from wallet settings/security.
 ///
@@ -65,10 +68,12 @@ class MnemonicRevealScreen extends StatelessWidget {
 /// Preserves all wallet security behaviour:
 /// - [SecurityGateProvider.requireSensitiveActionVerification] before load and
 ///   before reveal,
-/// - [WalletProvider.readCachedMnemonic] to load the phrase,
+/// - [WalletProvider.readStoredRecoveryPhrase] to load the phrase together with
+///   its wallet, which is always named; a phrase known to be another account's
+///   is shown only after that was said,
 /// - masked-by-default state,
 /// - copy-to-clipboard only once the phrase is loaded,
-/// - [WalletProvider.markMnemonicBackedUp] on confirmation,
+/// - [WalletProvider.markMnemonicBackedUp] for that same wallet on confirmation,
 /// - snackbar/error feedback.
 ///
 /// Set [embedded] to true when hosting inside an onboarding dialog/sheet so the
@@ -96,31 +101,76 @@ class MnemonicRevealContent extends StatefulWidget {
 
 class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
   bool _isLoading = true;
-  String? _mnemonic;
+  StoredRecoveryPhrase? _stored;
+  bool _otherWalletAccepted = false;
   bool _masked = true;
   String? _error;
+  late final String _accountKey;
+  int _requestEpoch = 0;
+  bool _accountChanged = false;
 
   @override
   void initState() {
     super.initState();
+    _accountKey = AccountIdentity.accountKey;
+    AccountIdentity.addListener(_identityChanged);
+    AccountIdentity.addSessionStartListener(_identityChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _unlockAndLoadMnemonic();
     });
   }
 
+  @override
+  void dispose() {
+    _requestEpoch++;
+    AccountIdentity.removeListener(_identityChanged);
+    AccountIdentity.removeSessionStartListener(_identityChanged);
+    super.dispose();
+  }
+
+  void _identityChanged() {
+    if (!mounted || AccountIdentity.accountKey == _accountKey) return;
+    _requestEpoch++;
+    AccountIdentity.removeListener(_identityChanged);
+    AccountIdentity.removeSessionStartListener(_identityChanged);
+    setState(() {
+      _accountChanged = true;
+      _isLoading = false;
+      _stored = null;
+      _otherWalletAccepted = false;
+      _masked = true;
+      _error = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_accountChanged) return;
+      _handleClose();
+    });
+  }
+
+  bool _requestIsCurrent(int requestEpoch) =>
+      mounted &&
+      !_accountChanged &&
+      requestEpoch == _requestEpoch &&
+      AccountIdentity.accountKey == _accountKey;
+
   Future<void> _unlockAndLoadMnemonic() async {
+    if (_accountChanged || AccountIdentity.accountKey != _accountKey) return;
+    final requestEpoch = ++_requestEpoch;
     final l10n = AppLocalizations.of(context)!;
     setState(() {
       _isLoading = true;
       _error = null;
+      _stored = null;
+      _otherWalletAccepted = false;
+      _masked = true;
     });
 
     final gate = Provider.of<SecurityGateProvider>(context, listen: false);
     final wallet = Provider.of<WalletProvider>(context, listen: false);
 
     final settled = await _verified(gate);
-    if (!mounted) return;
+    if (!_requestIsCurrent(requestEpoch)) return;
     if (!settled) {
       setState(() {
         _isLoading = false;
@@ -129,38 +179,40 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
       return;
     }
 
-    final mnemonic = await wallet.readCachedMnemonic().catchError((_) => null);
-    if (!mounted) return;
-    if (mnemonic != null) {
-      setState(() {
-        _mnemonic = mnemonic;
-        _isLoading = false;
-        _masked = true;
-      });
-      return;
+    StoredRecoveryPhrase? stored;
+    try {
+      stored = await wallet.readStoredRecoveryPhrase();
+    } catch (_) {
+      // Said below: no phrase was found.
     }
-
+    if (!_requestIsCurrent(requestEpoch)) return;
     setState(() {
       _isLoading = false;
-      _error = l10n.lockAuthenticationFailedToast;
+      _stored = stored;
+      _error = stored == null
+          ? l10n.mnemonicRevealNotFound
+          : stored.walletAddress.trim().isEmpty
+              ? l10n.walletRecoveryPhraseWalletUnknown
+              : null;
     });
   }
 
   Future<void> _copyToClipboard() async {
-    final mnemonic = _mnemonic?.trim();
-    if (mnemonic == null || mnemonic.isEmpty) return;
+    final mnemonic = _stored?.phrase;
+    final requestEpoch = _requestEpoch;
+    if (mnemonic == null || !_requestIsCurrent(requestEpoch)) return;
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     try {
       if (_masked && !await _verifyReveal()) return;
-      if (!mounted) return;
+      if (!_requestIsCurrent(requestEpoch)) return;
       await copySecret(mnemonic, expireOnWeb: true);
-      if (!mounted) return;
+      if (!_requestIsCurrent(requestEpoch)) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.mnemonicRevealCopiedToast)),
       );
     } catch (error) {
-      if (!mounted) return;
+      if (!_requestIsCurrent(requestEpoch)) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(error is SecretNotCopied
@@ -181,12 +233,16 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
   }
 
   Future<bool> _verifyReveal() async {
+    if (_accountChanged || AccountIdentity.accountKey != _accountKey) {
+      return false;
+    }
+    final requestEpoch = _requestEpoch;
     final gate = Provider.of<SecurityGateProvider>(context, listen: false);
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
 
     final settled = await _verified(gate);
-    if (!mounted) return false;
+    if (!_requestIsCurrent(requestEpoch)) return false;
     if (!settled) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.lockAuthenticationFailedToast)),
@@ -197,16 +253,44 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
   }
 
   Future<void> _revealMnemonic() async {
-    if (await _verifyReveal() && mounted) setState(() => _masked = false);
+    final requestEpoch = _requestEpoch;
+    if (await _verifyReveal() && _requestIsCurrent(requestEpoch)) {
+      setState(() => _masked = false);
+    }
   }
 
   Future<void> _markBackupComplete() async {
-    if (_mnemonic == null || _masked) return;
+    final stored = _stored;
+    final requestEpoch = _requestEpoch;
+    if (stored == null || _masked || !_requestIsCurrent(requestEpoch)) return;
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final wallet = Provider.of<WalletProvider>(context, listen: false);
-    await wallet.markMnemonicBackedUp();
-    if (!mounted) return;
+    try {
+      final marked = await wallet.markMnemonicBackedUp(
+        walletAddress:
+            stored.walletAddress.isEmpty ? null : stored.walletAddress,
+        sessionStillValid: () => _requestIsCurrent(requestEpoch),
+      );
+      if (!marked) {
+        if (!_requestIsCurrent(requestEpoch)) return;
+        messenger.showKubusSnackBar(
+          SnackBar(content: Text(l10n.walletBackupNotSavedToast)),
+          tone: KubusSnackBarTone.error,
+        );
+        return;
+      }
+    } catch (_) {
+      if (!_requestIsCurrent(requestEpoch)) return;
+      // The phrase on this device is no longer the one shown, or cannot be
+      // read: nothing is marked as saved.
+      messenger.showKubusSnackBar(
+        SnackBar(content: Text(l10n.walletBackupNotSavedToast)),
+        tone: KubusSnackBarTone.error,
+      );
+      return;
+    }
+    if (!_requestIsCurrent(requestEpoch)) return;
     messenger.showKubusSnackBar(
       SnackBar(content: Text(l10n.walletBackupMarkedCompleteToast)),
     );
@@ -229,15 +313,35 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
-    final words = _mnemonic?.split(RegExp(r'\s+')) ?? <String>[];
+    final stored = _stored;
+    final walletAddress = WalletUtils.shortAddress(stored?.walletAddress ?? '');
+    final otherWallet = stored != null && stored.ofAnotherAccount;
+    final otherWalletNeedsAcceptance = otherWallet && !_otherWalletAccepted;
+    final words = stored?.phrase.split(RegExp(r'\s+')) ?? <String>[];
+
+    if (_accountChanged) {
+      return SecureScreen(
+        active: true,
+        child: widget.embedded
+            ? KubusFlatLink(
+                onPressed: _handleClose,
+                label: l10n.commonClose,
+              )
+            : const SizedBox.shrink(),
+      );
+    }
 
     if (_isLoading) {
-      return widget.embedded
-          ? const Padding(
-              padding: EdgeInsets.all(KubusSpace.s21),
-              child: Center(child: AppLoading()),
-            )
-          : const AppLoading();
+      // Recovery phrase content stays protected through every reveal state.
+      return SecureScreen(
+        active: true,
+        child: widget.embedded
+            ? const Padding(
+                padding: EdgeInsets.all(KubusSpace.s21),
+                child: Center(child: AppLoading()),
+              )
+            : const AppLoading(),
+      );
     }
 
     // Keep every word in the same plain numbered grid: two columns on a phone,
@@ -316,11 +420,29 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
       ],
     );
 
+    final walletUnknown = (stored?.walletAddress ?? '').trim().isEmpty;
     final loadedColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: widget.embedded ? MainAxisSize.min : MainAxisSize.max,
       children: [
-        Text(l10n.mnemonicRevealPrivacyWarning, style: type.body),
+        if (otherWallet) ...[
+          Text(l10n.walletRecoveryPhraseOtherWalletTitle, style: type.body),
+          const SizedBox(height: KubusSpace.s8),
+          Text(
+            l10n.walletRecoveryPhraseOtherWalletNotice(walletAddress),
+            style: type.body,
+          ),
+        ] else ...[
+          Text(l10n.mnemonicRevealPrivacyWarning, style: type.body),
+          if (walletUnknown) ...[
+            const SizedBox(height: KubusSpace.s8),
+            Text(l10n.walletRecoveryPhraseWalletUnknown, style: type.body),
+          ],
+        ],
+        if (!otherWallet && walletAddress.isNotEmpty) ...[
+          const SizedBox(height: KubusSpace.s8),
+          Text(l10n.mnemonicRevealForWallet(walletAddress), style: type.body),
+        ],
         const SizedBox(height: KubusSpace.s21),
         actionsRow,
         const SizedBox(height: KubusSpace.s21),
@@ -328,12 +450,20 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
             ? wordGrid
             : Expanded(child: SingleChildScrollView(child: wordGrid)),
         const SizedBox(height: KubusSpace.s21),
-        KubusButton(
-          onPressed: _masked ? null : _markBackupComplete,
-          label: l10n.walletBackupConfirmAction,
-          isFullWidth: true,
-          form: true,
-        ),
+        if (walletUnknown)
+          KubusButton(
+            onPressed: _unlockAndLoadMnemonic,
+            label: l10n.commonRetry,
+            isFullWidth: true,
+            form: true,
+          )
+        else
+          KubusButton(
+            onPressed: _masked ? null : _markBackupComplete,
+            label: l10n.walletBackupConfirmAction,
+            isFullWidth: true,
+            form: true,
+          ),
       ],
     );
 
@@ -341,19 +471,39 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(l10n.mnemonicRevealBiometricUnavailable, style: type.body),
-        const SizedBox(height: KubusSpace.s13),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: KubusSpace.s13),
-            child: KubusProblemLine(_error!),
+        if (otherWalletNeedsAcceptance) ...[
+          Text(l10n.walletRecoveryPhraseOtherWalletTitle, style: type.body),
+          const SizedBox(height: KubusSpace.s8),
+          Text(
+            l10n.walletRecoveryPhraseOtherWalletNotice(walletAddress),
+            style: type.body,
           ),
-        KubusButton(
-          onPressed: _unlockAndLoadMnemonic,
-          label: l10n.commonUnlock,
-          isFullWidth: true,
-          form: true,
-        ),
+          const SizedBox(height: KubusSpace.s13),
+          KubusButton(
+            onPressed: () => setState(() => _otherWalletAccepted = true),
+            label: l10n.commonContinue,
+            isFullWidth: true,
+            form: true,
+          ),
+        ] else ...[
+          if (_error == l10n.lockAuthenticationFailedToast) ...[
+            Text(l10n.mnemonicRevealBiometricUnavailable, style: type.body),
+            const SizedBox(height: KubusSpace.s13),
+          ],
+          if (_error != null) ...[
+            KubusProblemLine(_error!),
+            const SizedBox(height: KubusSpace.s13),
+          ],
+          KubusButton(
+            onPressed: _unlockAndLoadMnemonic,
+            label: _error == l10n.mnemonicRevealNotFound ||
+                    _error == l10n.walletRecoveryPhraseWalletUnknown
+                ? l10n.commonRetry
+                : l10n.commonUnlock,
+            isFullWidth: true,
+            form: true,
+          ),
+        ],
         const SizedBox(height: KubusSpace.s8),
         KubusFlatLink(
           onPressed: _handleClose,
@@ -362,6 +512,11 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
       ],
     );
 
-    return _mnemonic != null ? loadedColumn : errorColumn;
+    return SecureScreen(
+      active: true,
+      child: stored != null && !otherWalletNeedsAcceptance
+          ? loadedColumn
+          : errorColumn,
+    );
   }
 }

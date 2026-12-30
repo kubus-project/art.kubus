@@ -169,6 +169,13 @@ class _TokenSwapState extends State<TokenSwap> {
       place: KubusPlace.wallet,
       onBack: () => Navigator.of(context).pop(),
       slivers: <Widget>[
+        if (walletProvider.holdingsReadFailed)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: KubusSpace.s21),
+              child: WalletHoldingsProblem(walletProvider: walletProvider),
+            ),
+          ),
         SliverConstrainedCrossAxis(
           maxExtent: 640,
           sliver: SliverMainAxisGroup(

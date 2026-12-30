@@ -930,7 +930,7 @@ Finder _stateSays(_Case sample, _Read read) => switch ((sample.name, read)) {
       ('person-gone', _Read.loading) => find.byType(KubusPageLoading),
       ('post-bare', _Read.loading) => find.byType(InlineLoading),
       ('post-bare', _) => saidOnPage('This did not load.'),
-      ('recovery', _) => saidOnPage('Your words'),
+      ('recovery', _) => saidOnPage('Recovery phrase'),
       // Its address answers 404 in both states.
       ('scan-gone', _Read.ready || _Read.failed) => find.descendant(
           of: find.byType(PreparedScanScreen),

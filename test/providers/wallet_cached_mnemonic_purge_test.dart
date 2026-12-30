@@ -1180,6 +1180,10 @@ void main() {
     storage.failingDeletes = 1000;
     await wallet.disconnectWallet(preserveAuthenticatedWallet: false);
     final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      'link_wallet_made_for_v1',
+      'wallet-address|account-a',
+    );
     await prefs.setString('unrelated', 'x');
 
     await SettingsService.clearPreferencesKeepingPendingPurgeForTesting(
@@ -1189,6 +1193,11 @@ void main() {
     expect(prefs.getString('unrelated'), isNull);
     expect(prefs.getBool('pending_mnemonic_purge'), isTrue);
     expect(storage.values['cached_mnemonic'], 'phrase');
+    expect(
+      prefs.getString('link_wallet_made_for_v1'),
+      'wallet-address|account-a',
+      reason: 'reset must keep phrase evidence while secure deletion failed',
+    );
   });
 
   test('reset keeps the flag when the phrase survives but the flag was unset',

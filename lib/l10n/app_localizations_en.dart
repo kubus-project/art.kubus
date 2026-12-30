@@ -2921,7 +2921,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopSettingsDisconnectWalletDialogBody =>
-      'Disconnect your wallet from this device? You can reconnect anytime.';
+      'Disconnect your wallet from this device? You can reconnect it anytime with its recovery phrase or your wallet app.';
 
   @override
   String get desktopSettingsWalletDisconnectedToast => 'Wallet disconnected';
@@ -3231,6 +3231,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get walletActionAccountShellNeedsWalletToast =>
       'Your account is signed in without a wallet. Connect one to continue with this action.';
+
+  @override
+  String get walletActionOtherWalletToast =>
+      'The wallet on this device is not the wallet of your account. Restore your account wallet first.';
 
   @override
   String get walletActionEncryptedBackupRestoreToast =>
@@ -6780,10 +6784,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get connectWalletImportDescription =>
-      'Enter the 12-word recovery phrase to restore a wallet from another device and reconnect your art.kubus account.';
+      'Enter the 12- or 24-word recovery phrase to restore a wallet from another device and reconnect your account.';
 
   @override
-  String get connectWalletImportHint => 'Enter 12 words separated by spaces';
+  String get connectWalletImportHint =>
+      'Enter 12 or 24 words separated by spaces';
 
   @override
   String get connectWalletImportWarning =>
@@ -6798,7 +6803,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String connectWalletImportInvalidMnemonicWordCountError(Object count) {
-    return 'Expected 12 words, got $count.';
+    return 'Expected 12 or 24 words, got $count.';
   }
 
   @override
@@ -6849,6 +6854,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get connectWalletCreateFailedToast =>
       'Failed to create wallet. Please try again.';
+
+  @override
+  String get connectWalletSignOutFirst =>
+      'To use another wallet, sign out first.';
 
   @override
   String get connectWalletMnemonicDialogTitle => 'Save your recovery phrase';
@@ -7991,11 +8000,22 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get receiveTokenBalanceDidNotLoad =>
+      'Your wallet balance did not load.';
+
+  @override
+  String get receiveTokenListDidNotLoad => 'Your token list did not load.';
+
+  @override
+  String get receiveTokenActivityDidNotLoad =>
+      'Your transaction history did not load.';
+
+  @override
   String get receiveTokenQrError => 'QR error\nGeneration failed';
 
   @override
   String get receiveTokenQrRequiresWallet =>
-      'Create or import a wallet\nto generate a QR code';
+      'Create or import a wallet to generate a QR code.';
 
   @override
   String receiveTokenScanToSend(Object token) {
@@ -11594,14 +11614,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'On-chain features available on dev-net for now';
 
   @override
-  String get mnemonicRevealPageTitle => 'Your words';
+  String get mnemonicRevealPageTitle => 'Recovery phrase';
 
   @override
   String get mnemonicRevealTitle => 'Reveal Recovery Phrase';
 
   @override
   String get mnemonicRevealPrivacyWarning =>
-      'Your recovery phrase (keep it private)';
+      'Keep this recovery phrase private';
 
   @override
   String get mnemonicRevealBiometricUnavailable =>
@@ -11630,6 +11650,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mnemonicRevealShowButton => 'Show';
 
   @override
+  String get mnemonicRevealNotFound =>
+      'We did not find a recovery phrase on this device.';
+
+  @override
+  String mnemonicRevealForWallet(String address) {
+    return 'This phrase opens wallet $address.';
+  }
+
+  @override
+  String mnemonicRevealShowOtherWallet(String address) {
+    return 'Show the phrase of wallet $address';
+  }
+
+  @override
   String get mnemonicRevealEnterPinDialogTitle => 'Enter PIN';
 
   @override
@@ -11638,6 +11672,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get walletBackupMarkedCompleteToast =>
       'Recovery phrase backup marked as complete.';
+
+  @override
+  String get walletBackupNotSavedToast =>
+      'Recovery phrase backup was not saved. Try again.';
 
   @override
   String get walletBackupProtectionNoWalletHeadline =>
@@ -12656,12 +12694,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walletRecoveryNoBackupTitle => 'No encrypted backup found';
 
   @override
+  String get walletRecoveryBackupLookupFailed =>
+      'The encrypted backup could not be checked. You can still import the recovery phrase or continue without a wallet.';
+
+  @override
   String get walletRecoveryFallbackDescription =>
       'Choose another way to restore wallet signing on this device.';
 
   @override
   String get walletRecoveryPasskeyUnavailableDeviceDescription =>
       'Passkey recovery is unavailable on this device. Use the recovery password or recovery phrase to restore wallet access.';
+
+  @override
+  String get walletRecoveryUsePasskeyAction => 'Use a passkey';
 
   @override
   String get walletRecoveryUsePasswordAction => 'Use recovery password';
@@ -12683,6 +12728,68 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get walletRecoveryPhraseOtherWalletDescription =>
       'This recovery phrase belongs to a different wallet.';
+
+  @override
+  String get walletRecoveryPhraseOtherWalletTitle => 'Recovery phrase';
+
+  @override
+  String walletRecoveryPhraseOtherWalletNotice(String address) {
+    return 'This phrase opens wallet $address. On a shared device, continue only if you recognise it as yours.';
+  }
+
+  @override
+  String get walletRecoveryPhraseWalletUnknown =>
+      'We could not confirm which wallet this phrase opens. Try again before marking it saved.';
+
+  @override
+  String walletRecoveryPhraseBelongsToWallet(String address) {
+    return 'The recovery phrase on this device belongs to wallet $address, not to the wallet of this account.';
+  }
+
+  @override
+  String get walletRecoveryPhraseSecureStorageFailed =>
+      'This device could not store the recovery phrase safely. Try again or use another device.';
+
+  @override
+  String get walletCreationRecoveryPhraseStorageFailed =>
+      'This device could not store your recovery phrase. Write it down now. Without it you cannot open this wallet after you close the app.';
+
+  @override
+  String get walletImportRecoveryPhraseStorageFailed =>
+      'The wallet is open, but this device could not store its recovery phrase. After you close the app you will need to import it again.';
+
+  @override
+  String get walletPhraseLossWarningTitle =>
+      'Without its phrase this wallet is lost';
+
+  @override
+  String get walletPhraseLossUnknownBody =>
+      'We could not check the recovery phrase on this device, so we cannot tell whether it is saved. This step deletes it. Without the phrase the wallet is lost.';
+
+  @override
+  String walletPhraseLossWarningBody(String address) {
+    return 'We do not know whether you have the phrase for wallet $address saved anywhere else. If you continue, we will delete it from this device. Without it, you could lose access to the wallet.';
+  }
+
+  @override
+  String get walletPhraseLossSaveAction => 'Save recovery phrase';
+
+  @override
+  String get walletPhraseLossUnlockFirst =>
+      'To save the phrase, unlock the app first. You then find it in Settings.';
+
+  @override
+  String get walletPhraseLossContinueAction => 'Continue without saving';
+
+  @override
+  String get walletPhraseLossConfirmTitle => 'Delete this recovery phrase?';
+
+  @override
+  String get walletPhraseLossConfirmBody =>
+      'Without it the wallet cannot be recovered. This cannot be undone.';
+
+  @override
+  String get walletPhraseLossDeleteAction => 'Delete phrase';
 
   @override
   String get walletRecoveryPhraseLabel => 'Recovery phrase';
@@ -15822,6 +15929,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get walletSetupGenericLinkError =>
       'We could not confirm whether this wallet was linked. Check your account wallet status before trying again.';
+
+  @override
+  String get walletSetupUnsavedPhraseError =>
+      'This device holds the phrase for another wallet. Save it in Settings first.';
 
   @override
   String get walletSetupStatusLoginAccount => 'Login account';

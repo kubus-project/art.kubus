@@ -14,16 +14,21 @@ class WalletHoldingsEmpty extends StatelessWidget {
     super.key,
     required this.walletProvider,
     required this.emptyText,
+    this.problemMessage,
   });
 
   final WalletProvider walletProvider;
   final String emptyText;
+  final String? problemMessage;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     if (walletProvider.holdingsDidNotLoad) {
-      return WalletHoldingsProblem(walletProvider: walletProvider);
+      return WalletHoldingsProblem(
+        walletProvider: walletProvider,
+        message: problemMessage,
+      );
     }
     return Text(
       walletProvider.holdingsArePending ? l10n.commonLoading : emptyText,
@@ -35,15 +40,20 @@ class WalletHoldingsEmpty extends StatelessWidget {
 /// Says that the wallet could not be read, with Retry; also above figures read
 /// earlier, which stay.
 class WalletHoldingsProblem extends StatelessWidget {
-  const WalletHoldingsProblem({super.key, required this.walletProvider});
+  const WalletHoldingsProblem({
+    super.key,
+    required this.walletProvider,
+    this.message,
+  });
 
   final WalletProvider walletProvider;
+  final String? message;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return KubusProblemLine(
-      l10n.commonDidNotLoad,
+      message ?? l10n.commonDidNotLoad,
       retryLabel: l10n.commonRetry,
       onRetry: () => unawaited(walletProvider.refreshData()),
     );

@@ -12,6 +12,7 @@ import 'package:art_kubus/services/external_wallet_signer_service.dart';
 import 'package:art_kubus/services/onboarding_state_service.dart';
 import 'package:art_kubus/services/wallet_session_sync_dependencies.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
+import 'package:art_kubus/widgets/security/secure_screen.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
@@ -182,7 +183,8 @@ class _OnboardingWalletConnectStepState
 
   Future<void> _runWalletAction(
     OnboardingWalletConnectAction action,
-    Future<String> Function(WalletProvider walletProvider) operation, {
+    Future<String> Function(WalletProvider walletProvider, AuthAttempt attempt)
+        operation, {
     AuthAttempt? retry,
   }) async {
     final route = ModalRoute.of(context);
@@ -233,7 +235,7 @@ class _OnboardingWalletConnectStepState
       }
       final pending = AccountWalletLinkService.walletToCheck(snapshot.userId);
       final address = pending ??
-          (await operation(walletProvider).timeout(
+          (await operation(walletProvider, attempt).timeout(
             const Duration(seconds: 30),
           ))
               .trim();
@@ -343,7 +345,11 @@ class _OnboardingWalletConnectStepState
         });
         if (confirmed && wallet != null) {
           try {
-            await _runWalletAction(action, (_) async => wallet, retry: attempt);
+            await _runWalletAction(
+              action,
+              (_, __) async => wallet,
+              retry: attempt,
+            );
           } finally {
             attempt.discardProof();
           }
@@ -379,6 +385,17 @@ class _OnboardingWalletConnectStepState
 
   String _messageForError(Object error) {
     final l10n = AppLocalizations.of(context)!;
+    if (error is WalletRecoveryPhraseWalletMismatchException) {
+      return l10n.walletRecoveryPhraseBelongsToWallet(
+        WalletUtils.shortAddress(error.walletAddress),
+      );
+    }
+    if (error is WalletRecoveryPhraseStorageException) {
+      return l10n.walletRecoveryPhraseSecureStorageFailed;
+    }
+    if (error is UnsavedRecoveryPhraseException) {
+      return l10n.walletSetupUnsavedPhraseError;
+    }
     return error is WalletReloadRequired
         ? l10n.walletReloadRequired
         : l10n.walletSetupGenericLinkError;
@@ -418,8 +435,10 @@ class _OnboardingWalletConnectStepState
   Future<void> _createWallet() {
     return _runWalletAction(
       OnboardingWalletConnectAction.create,
-      (walletProvider) => walletProvider
-          .createOrResumeAccountWallet(BackendApiService().authAccountKey),
+      (walletProvider, attempt) => walletProvider.createOrResumeAccountWallet(
+        attempt.account,
+        attempt: attempt,
+      ),
     );
   }
 
@@ -436,14 +455,15 @@ class _OnboardingWalletConnectStepState
     }
     return _runWalletAction(
       OnboardingWalletConnectAction.import,
-      (walletProvider) => walletProvider.importWalletForAccountLink(mnemonic),
+      (walletProvider, _) =>
+          walletProvider.importWalletForAccountLink(mnemonic),
     );
   }
 
   Future<void> _connectExternalWallet() {
     return _runWalletAction(
       OnboardingWalletConnectAction.connect,
-      (walletProvider) =>
+      (walletProvider, _) =>
           walletProvider.connectExternalWalletForAccountLink(context),
     );
   }
@@ -552,55 +572,61 @@ class _OnboardingWalletConnectStepState
                 : const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
             alignment: Alignment.topCenter,
+            // Protect the recovery phrase while the import step is open.
             child: !_showMoreOptions
                 ? const SizedBox(width: double.infinity)
-                : Padding(
-                    padding: const EdgeInsets.only(top: KubusSpace.s13),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        KubusFieldLabel(
-                          label: l10n.walletSetupRecoveryPhraseLabel,
-                          enabled: !busy,
-                          flat: true,
-                        ),
-                        const SizedBox(height: KubusSpace.s8),
-                        Text(l10n.walletSetupImportBody, style: type.body),
-                        const SizedBox(height: KubusSpace.s8),
-                        TextField(
-                          key: const Key('onboarding_wallet_recovery_phrase'),
-                          controller: _mnemonicController,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          enableIMEPersonalizedLearning: false,
-                          minLines: 2,
-                          maxLines: 4,
-                          enabled: !busy,
-                          style: kubusFlatFieldTextStyle(context),
-                          decoration: kubusFlatFieldDecoration(
-                            context,
+                : SecureScreen(
+                    active: true,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: KubusSpace.s13),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          KubusFieldLabel(
+                            label: l10n.walletSetupRecoveryPhraseLabel,
+                            enabled: !busy,
+                            flat: true,
                           ),
-                        ),
-                        const SizedBox(height: KubusSpace.s13),
-                        KubusOptionRow(
-                          onTap: busy ? null : () => unawaited(_importWallet()),
-                          label: l10n.walletSetupImportAction,
-                        ),
-                        if (_busyAction == OnboardingWalletConnectAction.import)
-                          const InlineLoading(tileSize: 4),
-                        if (canConnectExternalWallet) ...[
                           const SizedBox(height: KubusSpace.s8),
+                          Text(l10n.walletSetupImportBody, style: type.body),
+                          const SizedBox(height: KubusSpace.s8),
+                          TextField(
+                            key: const Key(
+                              'onboarding_wallet_recovery_phrase',
+                            ),
+                            controller: _mnemonicController,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            enableIMEPersonalizedLearning: false,
+                            minLines: 2,
+                            maxLines: 4,
+                            enabled: !busy,
+                            style: kubusFlatFieldTextStyle(context),
+                            decoration: kubusFlatFieldDecoration(context),
+                          ),
+                          const SizedBox(height: KubusSpace.s13),
                           KubusOptionRow(
-                            onTap: busy
-                                ? null
-                                : () => unawaited(_connectExternalWallet()),
-                            label: l10n.walletSetupConnectAction,
+                            onTap:
+                                busy ? null : () => unawaited(_importWallet()),
+                            label: l10n.walletSetupImportAction,
                           ),
                           if (_busyAction ==
-                              OnboardingWalletConnectAction.connect)
+                              OnboardingWalletConnectAction.import)
                             const InlineLoading(tileSize: 4),
+                          if (canConnectExternalWallet) ...[
+                            const SizedBox(height: KubusSpace.s8),
+                            KubusOptionRow(
+                              onTap: busy
+                                  ? null
+                                  : () => unawaited(_connectExternalWallet()),
+                              label: l10n.walletSetupConnectAction,
+                            ),
+                            if (_busyAction ==
+                                OnboardingWalletConnectAction.connect)
+                              const InlineLoading(tileSize: 4),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
           ),

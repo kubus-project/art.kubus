@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/l10n/app_localizations_en.dart';
+import 'package:art_kubus/l10n/app_localizations_sl.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/security_gate_provider.dart';
@@ -13,9 +16,11 @@ import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:art_kubus/services/wallet_recovery_flow_service.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/utils/wallet_utils.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/wallet_backup_prompts.dart';
 import 'package:art_kubus/widgets/wallet_mnemonic_backup_prompt.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -196,6 +201,14 @@ class _Wallet extends WalletProvider {
     return restored;
   }
 
+  /// Nothing is stored on this device: the real read would ask the platform's
+  /// storage, which never answers in a test.
+  @override
+  Future<CachedMnemonicDeletionRisk> getCachedMnemonicDeletionRisk({
+    String? replacedBy,
+  }) async =>
+      const CachedMnemonicDeletionRisk(mayBeLost: false);
+
   @override
   Future<String> deriveWalletAddressFromMnemonic(String mnemonic) async =>
       phraseAddress;
@@ -253,6 +266,7 @@ Future<_Run> _recover(
   Completer<ManagedWalletReconnectOutcome>? managedAnswer,
   Completer<bool>? phraseAnswer,
   String phraseAddress = 'wallet-other',
+  Future<bool> Function()? passkeySupportCheckForTesting,
 }) async {
   BackendApiService().refreshAuthSessionForTesting('session-x');
   final run = (
@@ -284,6 +298,7 @@ Future<_Run> _recover(
               walletProvider: run.wallet,
               securityGateProvider: run.gate,
               origin: WalletRecoveryOrigin.postAuth,
+              passkeySupportCheckForTesting: passkeySupportCheckForTesting,
             )),
             child: const Text('recover'),
           ),
@@ -317,6 +332,7 @@ Future<void> _submitPassword(WidgetTester tester) async {
 }
 
 const _usePassword = 'Use recovery password';
+const _usePasskey = 'Use a passkey';
 const _importPhrase = 'Import recovery phrase';
 const _fallbackText =
     'Choose another way to restore wallet signing on this device.';
@@ -357,7 +373,16 @@ void _secretField(TextField field) {
 }
 
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+  test('both import hints name 12 and 24 words', () {
+    expect(AppLocalizationsEn().connectWalletImportHint,
+        'Enter 12 or 24 words separated by spaces');
+    expect(AppLocalizationsSl().connectWalletImportHint,
+        'Vnesi 12 ali 24 besed, ločenih s presledki');
+  });
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
 
   for (final brightness in Brightness.values) {
     testWidgets('disabled dialog buttons, ${brightness.name}', (tester) async {
@@ -421,6 +446,26 @@ void main() {
     });
   }
 
+  testWidgets('mnemonic backup prompt uses the shared short address format',
+      (tester) async {
+    final page = await _page(tester);
+    const address = 'LongWalletAddress12345678901234567890';
+    unawaited(showWalletMnemonicBackupPrompt(
+      context: page,
+      mnemonic: _dummyWords,
+      address: address,
+    ));
+    await _settle(tester);
+
+    final l10n = AppLocalizations.of(page)!;
+    expect(
+      find.text(l10n.connectWalletMnemonicDialogAddressLabel(
+        WalletUtils.shortAddress(address),
+      )),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('a dialog text action is underlined only when it can be used',
       (tester) async {
     final page = await _page(tester);
@@ -463,6 +508,24 @@ void main() {
     expect(find.text('Recovery phrase must contain 12 or 24 words.'),
         findsNothing);
     expect(await prompt, _dummyWords);
+    await _settle(tester);
+  });
+
+  testWidgets('accepts a multiline 24 word recovery phrase', (tester) async {
+    final page = await _page(tester);
+    final prompt = showWalletRecoveryPhraseImportPrompt(context: page);
+    await _settle(tester);
+    final l10n = AppLocalizations.of(page)!;
+    expect(find.text(l10n.connectWalletImportHint), findsOneWidget);
+    final field = find.byType(TextFormField);
+    final entered = List<String>.filled(24, 'word').join('\n');
+    final normalized = List<String>.filled(24, 'word').join(' ');
+
+    await tester.enterText(field, entered);
+    await tester.tap(find.byType(FilledButton));
+    await tester.pump();
+
+    expect(await prompt, normalized);
     await _settle(tester);
   });
 
@@ -631,8 +694,13 @@ void main() {
       'account switch during passkey restore cancels and preserves next wallet',
       (tester) async {
     final answer = Completer<bool>();
-    final run =
-        await _recover(tester, passkeyError: 'pending', passkeyAnswer: answer);
+    final run = await _recover(
+      tester,
+      passkeyError: 'pending',
+      passkeyAnswer: answer,
+      passkeySupportCheckForTesting: () async => true,
+    );
+    await _tap(tester, _usePasskey);
     expect(run.wallet.passkeyAttempts, 1);
     run.wallet.address = 'wallet-y';
     run.wallet.signer = true;
@@ -643,7 +711,7 @@ void main() {
     expect(run.results.single.kind, WalletRecoveryResultKind.cancelled);
     expect(run.wallet.address, 'wallet-y');
     expect(run.wallet.signer, isTrue);
-  });
+  }, skip: !kIsWeb || !AppConfig.isFeatureEnabled('walletBackupPasskeyWeb'));
 
   testWidgets(
       'account switch during managed reconnect cancels and preserves next wallet',
@@ -772,16 +840,56 @@ void main() {
   ]) {
     testWidgets('cancel in the $name leaves the choices as they were',
         (tester) async {
-      final run = await _recover(tester, passkeyError: 'not available');
+      final run = await _recover(
+        tester,
+        passkeyError: 'not available',
+        passkeySupportCheckForTesting: () async => false,
+      );
       await cancel(tester, run);
-      expect(find.text('Passkey recovery unavailable'), findsOneWidget);
-      expect(find.text(_passkeyText), findsOneWidget);
+      expect(find.text(_usePasskey), findsNothing);
+      expect(find.text('Passkey recovery unavailable'), findsNothing);
+      expect(find.text(_passkeyText), findsNothing);
       expect(find.text(_usePassword), findsOneWidget);
       expect(find.text(_importPhrase), findsOneWidget);
       expect(run.results, isEmpty);
       expect(run.wallet.restores, 0);
     });
   }
+
+  testWidgets(
+      'unsupported web passkey omits the choice and keeps the other recovery routes',
+      (tester) async {
+    final run = await _recover(
+      tester,
+      passkeyError: 'not available',
+      passkeySupportCheckForTesting: () async => false,
+    );
+    final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
+
+    expect(find.text(_usePasskey), findsNothing);
+    expect(find.text(_passkeyText), findsNothing);
+    expect(find.text(_usePassword), findsOneWidget);
+    expect(find.text(_importPhrase), findsOneWidget);
+    expect(
+        find.text(l10n.walletRecoveryContinueReadOnlyAction), findsOneWidget);
+    expect(find.text(l10n.walletPhraseLossWarningTitle), findsNothing);
+
+    await _tap(tester, _usePassword);
+    expect(find.byType(TextFormField), findsOneWidget);
+    await _tap(tester, l10n.commonCancel);
+    expect(find.text(_usePassword), findsOneWidget);
+    expect(find.text(l10n.walletPhraseLossWarningTitle), findsNothing);
+
+    await _tap(tester, _importPhrase);
+    expect(find.byType(TextFormField), findsOneWidget);
+    await _tap(tester, l10n.commonCancel);
+    expect(find.text(_importPhrase), findsOneWidget);
+    expect(find.text(l10n.walletPhraseLossWarningTitle), findsNothing);
+
+    await _tap(tester, l10n.walletRecoveryContinueReadOnlyAction);
+    expect(run.results.single.kind, WalletRecoveryResultKind.readOnlyChosen);
+    expect(run.wallet.passkeyAttempts, 0);
+  });
 
   testWidgets('a wrong password stays in the prompt for a retry',
       (tester) async {

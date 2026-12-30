@@ -740,6 +740,25 @@ void main() {
         await flush(tester);
       }, timeout: const Timeout(Duration(seconds: 120)));
 
+      testWidgets('a wallet that only lies on this device stops no post',
+          (tester) async {
+        // The account of the session never linked the stored wallet.
+        final token = _walletlessJwt();
+        BackendApiService().setAuthTokenForTesting(token);
+        await openComposer(tester, 1,
+            profileProvider: ProfileProvider()
+              ..setCurrentUser(
+                  qaOwner().copyWith(userId: _accountId, walletAddress: '')));
+
+        await _press(tester, postButton());
+        await _settle(tester, 60);
+
+        expect(find.text(_l10n.communityPostingNeedsWalletToast), findsNothing);
+        expect(api.creates, hasLength(1));
+        expect(BackendApiService().getAuthToken(), token);
+        await flush(tester);
+      }, timeout: const Timeout(Duration(seconds: 120)));
+
       testWidgets(
           'mixed media reorders, removes and publishes the visible order',
           (tester) async {

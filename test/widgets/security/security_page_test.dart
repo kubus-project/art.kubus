@@ -8,10 +8,12 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/security/security_hub_screen.dart';
 import 'package:art_kubus/services/security/pin_management.dart';
 import 'package:art_kubus/services/settings_service.dart';
+import 'package:art_kubus/utils/wallet_utils.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/security/security_hub_view.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -75,17 +77,22 @@ class _HeldPinReadWallet extends SecurityWallet {
   }
 }
 
+class _VerifiedGate extends SecurityGateProvider {
+  @override
+  Future<bool> requireSensitiveActionVerification() async => true;
+}
+
 /// The wallet's security page: one word, the one thing that is missing and the
 /// action that mends it, and three groups of ruled rows. Every value is made up.
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+  });
 
   Future<void> frames(WidgetTester tester) async {
-    for (var i = 0; i < 6; i++) {
-      await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)));
-      await tester.pump(const Duration(milliseconds: 300));
-    }
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
   }
 
   Future<List<String>> open(
@@ -96,6 +103,9 @@ void main() {
     double textScale = 1,
     SecurityHubMode mode = SecurityHubMode.manage,
     SecuritySignedIn? profile,
+    SecuritySection initialSection = SecuritySection.account,
+    SecurityGateProvider? gate,
+    bool deferInitialPumps = false,
   }) async {
     final prior = FlutterError.onError;
     final errors = await pumpProductSurface(
@@ -104,12 +114,13 @@ void main() {
       locale: locale,
       textScale: textScale,
       profileProvider: profile ?? SecuritySignedIn(),
+      deferInitialPumps: deferInitialPumps,
       extraProviders: [
         ChangeNotifierProvider<WalletProvider>.value(value: wallet),
         ChangeNotifierProvider<SecurityGateProvider>(
-            create: (_) => securityGate()),
+            create: (_) => gate ?? securityGate()),
       ],
-      child: SecurityHubScreen(mode: mode),
+      child: SecurityHubScreen(mode: mode, initialSection: initialSection),
     );
     await frames(tester);
     FlutterError.onError = prior;
@@ -256,6 +267,58 @@ void main() {
     expect(find.text(l10n.securityLeadNothingMissing), findsNothing);
   });
 
+  for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+    testWidgets(
+        'backup mismatch names the phrase wallet in Settings '
+        '(${locale.languageCode})', (tester) async {
+      const otherWallet = 'AnotherWallet22222222222222222222222';
+      final wallet = SecurityWallet()
+        ..createBackupFailure =
+            const WalletRecoveryPhraseWalletMismatchException(otherWallet);
+      // The provider that [open] builds disposes it.
+      final gate = _VerifiedGate();
+      final l10n = lookupAppLocalizations(locale);
+      await open(
+        tester,
+        wallet,
+        locale: locale,
+        initialSection: SecuritySection.wallet,
+        gate: gate,
+        deferInitialPumps: true,
+      );
+
+      final create = find.text(l10n.walletBackupProtectionCreateBackupAction);
+      await reach(tester, create);
+      expect(find.text(l10n.securityGroupWallet), findsOneWidget);
+      final createButton =
+          find.ancestor(of: create, matching: find.byType(TextButton));
+      expect(createButton, findsOneWidget);
+      expect(tester.widget<TextButton>(createButton).onPressed, isNotNull);
+      await tester.ensureVisible(createButton);
+      await tester.pump();
+      await tester.tap(createButton);
+      await frames(tester);
+      final fields = find.byType(TextFormField);
+      expect(fields, findsNWidgets(2));
+      await tester.enterText(fields.at(0), 'recovery-password-123');
+      await tester.enterText(fields.at(1), 'recovery-password-123');
+      await tester.tap(find.text(l10n.securityHubSaveEncryptedBackup));
+      await frames(tester);
+
+      expect(wallet.backupCreations, 1);
+      expect(
+        find.text(l10n.walletRecoveryPhraseBelongsToWallet(
+          WalletUtils.shortAddress(otherWallet),
+        )),
+        findsOneWidget,
+      );
+      expect(
+          find.text(l10n.walletBackupProtectionBackupSavedToast), findsNothing);
+    },
+        skip: !AppConfig.enableWeb3 ||
+            !AppConfig.isFeatureEnabled('encryptedWalletBackup'));
+  }
+
   testWidgets('a PIN without an account on the device locks nothing',
       (tester) async {
     final l10n = lookupAppLocalizations(const Locale('en'));
@@ -265,7 +328,8 @@ void main() {
       'autoLockSeconds': 300,
     });
     await open(tester, SecurityWallet(pin: true, backup: true),
-        size: const Size(1440, 2400));
+        size: const Size(1440, 2400),
+        profile: SecuritySignedIn(signedIn: false));
     expect(find.text(l10n.securityStateAutoLockOff), findsOneWidget);
   });
 
