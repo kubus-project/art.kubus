@@ -40,6 +40,8 @@ const List<String> _accountScopedKeys = <String>[
   'showAchievements',
   'share_last_visited_location',
   'show_collection',
+  'art_discovery_last_lat',
+  'art_discovery_last_lng',
   'profile_critical_cache_v3',
 ];
 
@@ -93,6 +95,8 @@ Map<String, Object> _signedInPrefs() => <String, Object>{
       'showAchievements': false,
       'share_last_visited_location': true,
       'show_collection': false,
+      'art_discovery_last_lat': 46.05,
+      'art_discovery_last_lng': 14.5,
       'profile_critical_cache_v3': '{"0xabc":{}}',
       'requirePin': true,
       'biometricAuth': true,

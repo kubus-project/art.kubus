@@ -19,6 +19,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/profile_package_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
+import 'package:art_kubus/utils/restoring_scroll_controller.dart';
 import 'package:art_kubus/widgets/community/community_video_autoplay.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
@@ -159,6 +160,7 @@ Future<void> _pumpPostsScreen(
   bool initialCritical = true,
   SavedItemsProvider? savedItemsProvider,
   ProfileProvider? profileProvider,
+  PageStorageBucket? visit,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
@@ -198,7 +200,8 @@ Future<void> _pumpPostsScreen(
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: screen,
+        home:
+            visit == null ? screen : PageStorage(bucket: visit, child: screen),
       ),
     ),
   );
@@ -278,6 +281,50 @@ void main() {
     });
   }
 
+  testWidgets('a list returned to below its first page reads on by itself',
+      (tester) async {
+    final pages = <int>[];
+    _mockHistory(secondPageCount: 20, pagesAsked: pages);
+    final visit = PageVisitBucket();
+    ScrollPosition position() => tester
+        .state<ScrollableState>(find
+            .descendant(
+              of: find.byType(CustomScrollView),
+              matching: find.byType(Scrollable),
+            )
+            .first)
+        .position;
+    await _pumpPostsScreen(tester, embedded: false, visit: visit);
+    final firstPage = position().maxScrollExtent;
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -20000));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final left = position().pixels;
+    expect(left, greaterThan(firstPage));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    pages.clear();
+    await _pumpPostsScreen(tester, embedded: false, visit: visit);
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(pages.take(2), <int>[1, 2], reason: 'nobody touched the page');
+    expect(position().pixels, closeTo(left, 1));
+  });
+
+  testWidgets('posts that do not fill the window ask for the next page',
+      (tester) async {
+    final pages = <int>[];
+    _mockHistory(pagesAsked: pages);
+    await _pumpPostsScreen(tester,
+        embedded: false, size: const Size(900, 9000));
+
+    expect(pages.take(2), <int>[1, 2]);
+    expect(find.textContaining('History post number 21'), findsOneWidget);
+  });
+
   testWidgets('a failed later page keeps the posts and offers Retry',
       (tester) async {
     final pages = <int>[];
@@ -307,7 +354,8 @@ void main() {
     await tester.tap(find.text('Retry'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 3));
-    expect(pages, <int>[2]);
+    // Page three follows: the reader still stands at the end of the list.
+    expect(pages, <int>[2, 3]);
     expect(find.text('This did not load.'), findsNothing);
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -20000));
     await tester.pump();
@@ -787,10 +835,13 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
 
     expect(searchReads, 2);
-    expect(requests, hasLength(1));
-    expect(requests.single.queryParameters['authorUserId'], accountId);
-    expect(
-        requests.single.queryParameters.containsKey('authorWallet'), isFalse);
+    // One read of the list; the next page follows because one post does not
+    // fill the window.
+    expect(requests.map((read) => read.queryParameters['page']), ['1', '2']);
+    for (final read in requests) {
+      expect(read.queryParameters['authorUserId'], accountId);
+      expect(read.queryParameters.containsKey('authorWallet'), isFalse);
+    }
     expect(find.text('History post number 1'), findsOneWidget);
     expect(find.byType(InlineLoading), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());

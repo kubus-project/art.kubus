@@ -1197,6 +1197,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
         child: RecordColumns(
           child: KubusPage(
             title: name,
+            rememberedAs: 'institution:${widget.institutionId}',
             place: KubusPlace.map,
             embedded: widget.embedded || hosted != null,
             onBack: hosted?.onBack,

@@ -145,6 +145,56 @@ void main() {
     expect(scroll().position.pixels, 220);
   });
 
+  // While a record is read the page carries the name of its kind.
+  testWidgets('a page finds its place although its title came later',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final visit = PageVisitBucket();
+    Widget page(Key key, String title, {required double height}) => MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: PageStorage(
+            bucket: visit,
+            child: KeyedSubtree(
+              key: key,
+              child: MultiProvider(
+                providers: islandReads(person: true),
+                child: KubusPage(
+                  title: title,
+                  rememberedAs: 'exhibition:e1',
+                  place: KubusPlace.map,
+                  island: false,
+                  slivers: [
+                    SliverToBoxAdapter(child: SizedBox(height: height)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+    ScrollableState scroll() => tester.state<ScrollableState>(find
+        .descendant(
+            of: find.byType(CustomScrollView),
+            matching: find.byType(Scrollable))
+        .first);
+
+    const first = ValueKey('first');
+    await tester.pumpWidget(page(first, 'Exhibition', height: 100));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(page(first, 'Light', height: 4000));
+    await tester.pumpAndSettle();
+    scroll().position.jumpTo(900);
+    await tester.pumpAndSettle();
+
+    // Back builds the page again, this time with the record at hand.
+    await tester
+        .pumpWidget(page(const ValueKey('second'), 'Light', height: 4000));
+    await tester.pumpAndSettle();
+    expect(scroll().position.pixels, 900);
+  });
+
   testWidgets('a pager in a row of a list kept by a key starts at its first',
       (tester) async {
     final list = ListView.builder(

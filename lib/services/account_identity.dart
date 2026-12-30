@@ -127,6 +127,9 @@ abstract final class AccountIdentity {
     'show_achievements',
     'showAchievements',
     'share_last_visited_location',
+    // The last place the Art tab of Community was built around.
+    'art_discovery_last_lat',
+    'art_discovery_last_lng',
     'show_collection',
   ];
 

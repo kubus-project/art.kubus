@@ -32,20 +32,19 @@ class _Browser {
     }
   }
 
-  /// `history.go`: the entry changes now, the page hears of it a little later.
+  /// `history.go`: until the browser gets to it, the address is the old one.
   void go(int by) {
-    if (cursor + by < 0) {
-      left = true;
-      return;
-    }
-    if (cursor + by >= entries.length) return;
-    cursor += by;
-    final (uri, state) = entries[cursor];
-    Timer(
-      const Duration(milliseconds: 5),
-      () => provider.didPushRouteInformation(
-          RouteInformation(uri: Uri.parse(uri), state: state)),
-    );
+    Timer(const Duration(milliseconds: 5), () {
+      if (cursor + by < 0) {
+        left = true;
+        return;
+      }
+      if (cursor + by >= entries.length) return;
+      cursor += by;
+      final (uri, state) = entries[cursor];
+      provider.didPushRouteInformation(
+          RouteInformation(uri: Uri.parse(uri), state: state));
+    });
   }
 }
 
@@ -74,6 +73,10 @@ class _App {
       currentBrowserUrl: () => browser.url,
       report: (url) => router.reportVisibleUri(Uri.parse(url)),
       reportBack: (url) => router.reportVisibleBack(Uri.parse(url)),
+      reportShellForward: (url) =>
+          router.reportVisibleUri(Uri.parse(url), desktopShell: true),
+      reportShellBack: (url) =>
+          router.reportVisibleBack(Uri.parse(url), desktopShell: true),
       reportReplace: (url) =>
           router.reportVisibleUri(Uri.parse(url), replace: true),
       reportSteps: (url, count) => router.reportSteps(url, count),
@@ -385,6 +388,31 @@ void main() {
     await app.back();
     expect(find.text('/community 0'), findsOneWidget);
     expect(app.browser.left, isFalse);
+    expect(app.restored, isEmpty);
+    await app.stop();
+  });
+
+  testWidgets('a page that looks twice while Back is on its way goes back once',
+      (tester) async {
+    // "Following" over Home, a post over both: the arrow of the desktop shell.
+    final app = _App(tester)..rebuilds = true;
+    final urls = PublicEntryNavigation.instance;
+    await app.start();
+    await app.open('following');
+    urls.recordShellRouteNavigation(ShellRouteNavigation.forward);
+    await app.open('p0', claims: true);
+    expect(app.browser.urls, ['/community', '/community', '/en/artworks/p0']);
+
+    urls.recordShellRouteNavigation(ShellRouteNavigation.back);
+    app.navigator.pop();
+    await tester.pump();
+    // The browser has not answered yet, and the page below reads its rows.
+    urls.visibilityChanged();
+    await tester.pump();
+    await app.settle();
+
+    expect(find.text('following 0'), findsOneWidget);
+    expect(app.browser.cursor, 1);
     expect(app.restored, isEmpty);
     await app.stop();
   });

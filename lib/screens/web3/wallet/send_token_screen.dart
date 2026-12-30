@@ -573,7 +573,7 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
           ),
         ),
         const SizedBox(width: KubusSpace.s13),
-        Flexible(
+        Expanded(
           child: Text(
             value,
             textAlign: TextAlign.end,

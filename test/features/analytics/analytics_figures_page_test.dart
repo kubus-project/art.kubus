@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
 
 import 'figures_support.dart';
 
@@ -22,18 +23,15 @@ AnalyticsFiltersProvider _filters(WidgetTester tester) => tester
 
 const _profile = AnalyticsFiltersProvider.profileContextKey;
 
-/// Calls to the share sheet, with what was handed over.
-List<String> _shared(WidgetTester tester) {
-  final texts = <String>[];
-  const channel = MethodChannel('dev.fluttercommunity.plus/share');
-  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,
-      (call) async {
-    texts.add('${(call.arguments as Map)['text']}');
-    return 'ok';
-  });
-  addTearDown(() => tester.binding.defaultBinaryMessenger
-      .setMockMethodCallHandler(channel, null));
-  return texts;
+/// What was handed to the system's share sheet.
+class _RecordingShare extends SharePlatform {
+  final calls = <ShareParams>[];
+
+  @override
+  Future<ShareResult> share(ShareParams params) async {
+    calls.add(params);
+    return const ShareResult('done', ShareResultStatus.success);
+  }
 }
 
 void main() {
@@ -104,16 +102,22 @@ void main() {
 
   testWidgets('share and export hand over the figure that stands',
       (tester) async {
-    final texts = _shared(tester);
+    final original = SharePlatform.instance;
+    final share = _RecordingShare();
+    SharePlatform.instance = share;
+    addTearDown(() => SharePlatform.instance = original);
     await pumpFigures(tester, api: FiguresApi(filled: true));
     final l10n = figuresWords(tester);
     await tester.tap(find.byTooltip(l10n.commonShare));
     await settleFigures(tester);
     await tester.tap(find.byTooltip(l10n.analyticsExportAction));
     await settleFigures(tester);
-    expect(texts, hasLength(2));
-    expect(texts.first, contains(l10n.analyticsPresetProfileTitle));
-    expect(texts.last, startsWith('bucket,value,previous'));
+    expect(share.calls, hasLength(2));
+    expect(share.calls.first.text, contains(l10n.analyticsPresetProfileTitle));
+    final file = share.calls.last.files!.single;
+    expect(share.calls.last.fileNameOverrides!.single, endsWith('.csv'));
+    final table = await tester.runAsync(file.readAsString);
+    expect(table, contains('bucket,value,previous'));
     expect(find.text(l10n.analyticsScopePrivateLabel), findsOneWidget);
   });
 

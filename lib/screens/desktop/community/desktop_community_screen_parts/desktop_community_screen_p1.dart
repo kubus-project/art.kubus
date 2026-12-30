@@ -728,12 +728,13 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
               if (!KubusIslandScope.railHasBackOf(context))
                 _feedIcon(KubusGlyph.back, l.desktopCommunityBackToFeedTooltip,
                     _popPane),
-              Expanded(child: Text('#$tag', style: type.subheading)),
-              if (count is num && count > 0)
-                Flexible(
-                    child: Text(l.desktopCommunityTagCount(count.toInt()),
-                        style: type.small)),
-              _feedIcon(KubusGlyph.refresh, l.commonRefresh, refresh),
+              // The controls beside the feed sort and refresh this list too.
+              Expanded(
+                  child: HomeHeading.panel('#$tag',
+                      trailing: count is num && count > 0
+                          ? Text(l.desktopCommunityTagCount(count.toInt()),
+                              style: type.small)
+                          : null)),
             ]),
             const SizedBox(height: KubusSpace.s21),
             if (list.loading)

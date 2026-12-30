@@ -196,6 +196,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
               ),
               child: KubusPage(
                 title: groupTitle,
+                rememberedAs: 'group:${summary.id}',
                 place: KubusPlace.community,
                 slant: KubusSlant.rising,
                 actions: HomeSquare(
@@ -245,7 +246,11 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
           _onColumn(
             Padding(
               padding: const EdgeInsets.only(bottom: KubusSpace.s21),
-              child: _buildComposer(summary, hub),
+              child: _feedColumn(
+                CommunityPostCard.flatColumnWidth -
+                    CommunityPostCard.flatActionReach,
+                _buildComposer(summary, hub),
+              ),
             ),
           ),
         if (error != null) _onColumn(_buildErrorNotice(summary, posts, hub)),
@@ -254,9 +259,13 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
         if (posts.isNotEmpty)
           SliverList(
             delegate: SliverChildBuilderDelegate(
-              (context, index) => _buildGroupPostCard(
-                posts[index],
-                phone: MediaQuery.sizeOf(context).width < KubusGrid.desktopFrom,
+              (context, index) => _feedColumn(
+                CommunityPostCard.flatColumnWidth,
+                _buildGroupPostCard(
+                  posts[index],
+                  phone:
+                      MediaQuery.sizeOf(context).width < KubusGrid.desktopFrom,
+                ),
               ),
               childCount: posts.length,
             ),
@@ -272,6 +281,16 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
         if (error == null && !loading && hub.groupPostsHasMore(summary.id))
           _onColumn(_buildLoadMore(summary, hub)),
       ];
+
+  /// A post is as wide here as in the Feed, however wide the window is: over
+  /// the whole reading area one square picture is taller than the window.
+  Widget _feedColumn(double width, Widget child) => Align(
+        alignment: AlignmentDirectional.topStart,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: width),
+          child: child,
+        ),
+      );
 
   Widget _onColumn(Widget child) => SliverToBoxAdapter(
         child: Padding(

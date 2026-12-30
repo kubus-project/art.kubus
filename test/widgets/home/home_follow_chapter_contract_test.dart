@@ -8,6 +8,7 @@ import 'package:art_kubus/providers/home_following_provider.dart';
 import 'package:art_kubus/providers/main_tab_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
@@ -17,6 +18,8 @@ import 'package:art_kubus/widgets/home/home_flow.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/home/home_stories.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart'
+    show KubusIslandAware;
 import 'package:art_kubus/widgets/common/kubus_dropdown.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsData;
@@ -720,6 +723,71 @@ void main() {
       expect(provider.postReads, 1);
       expect(provider.eventReads, 1);
     });
+
+    for (final (width, failed) in [
+      (390.0, true),
+      (768.0, true),
+      (1100.0, false),
+      (1440.0, false),
+      (1440.0, true),
+    ]) {
+      testWidgets(
+          'the full list starts on the reading edge at $width, failed: $failed',
+          (tester) async {
+        tester.view.physicalSize = Size(width, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final status =
+            failed ? HomeFollowingStatus.failure : HomeFollowingStatus.ready;
+        final provider = _CountingFollowing(
+          HomeFollowingState(status, items: [_post('edge', 'A post')]),
+          HomeFollowingState(status, items: [_event]),
+        );
+        addTearDown(provider.dispose);
+        final list = HomeFollowingListScreen(onOpenCommunity: () {});
+        // Without this the shell pushes the page aside for its menu, on top of
+        // the room the page already leaves.
+        expect(list, isA<KubusIslandAware>());
+        await tester.pumpWidget(MultiProvider(
+            providers: [
+              ChangeNotifierProvider<HomeFollowingProvider>.value(
+                  value: provider),
+              ChangeNotifierProvider(create: (_) => ThemeProvider()),
+              ChangeNotifierProvider(create: (_) => CommunitySubjectProvider()),
+              ...islandReads(person: true),
+            ],
+            child: MaterialApp(
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                supportedLocales: AppLocalizations.supportedLocales,
+                home: width < 1024
+                    ? list
+                    : Scaffold(
+                        body: DesktopSubScreen(title: '', child: list)))));
+        await tester.pumpAndSettle();
+        final l10n = _l10n(tester, HomeFollowingListScreen);
+        final edge = KubusGrid.forWidth(width).readingX;
+        double left(Finder part) => tester.getTopLeft(part).dx;
+
+        expect(left(find.text('A post')), closeTo(edge, 1));
+        if (failed) {
+          expect(left(find.text(l10n.commonDidNotLoad, findRichText: true)),
+              closeTo(edge, 1));
+        }
+        expect(find.byType(KubusSquareTitle), findsOneWidget);
+        // Two headings side by side stand on one line.
+        if (width >= 1024) {
+          expect(
+              tester
+                  .getTopLeft(
+                      find.text(l10n.userProfilePostsTitle, findRichText: true))
+                  .dy,
+              tester
+                  .getTopLeft(
+                      find.text(l10n.homeRailEventsTitle, findRichText: true))
+                  .dy);
+        }
+      });
+    }
 
     testWidgets(
         'the full list keeps failed rows and shares one sentence and Retry',

@@ -5,6 +5,7 @@ import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/models/wallet.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/web3provider.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/encrypted_wallet_backup_service.dart';
 import 'package:art_kubus/services/external_wallet_signer_service.dart';
@@ -313,6 +314,47 @@ void main() {
     );
     expect(providers.walletProvider.hasSigner, isTrue);
     expect(providers.walletProvider.authority.canTransact, isFalse);
+  });
+
+  test('another account taking over stops the wallet left on the device',
+      () async {
+    final api = BackendApiService();
+    addTearDown(AccountIdentity.resetForTesting);
+    api.setAuthTokenForTesting(
+      _buildAuthToken(<String, Object?>{'id': 'account-a'}),
+    );
+    final providers = await _createBoundWalletProviders();
+    final wallet = providers.walletProvider;
+    addTearDown(wallet.dispose);
+    expect(wallet.canTransact, isTrue);
+
+    api.setAuthTokenForTesting(null);
+    api.setAuthTokenForTesting(
+      _buildAuthToken(<String, Object?>{'id': 'account-a'}),
+    );
+    expect(wallet.canTransact, isTrue, reason: 'the same account came back');
+
+    api.setAuthTokenForTesting(
+      _buildAuthToken(<String, Object?>{'id': 'account-b'}),
+    );
+    expect(wallet.canTransact, isFalse);
+    expect(wallet.currentWalletAddress, providers.walletAddress);
+  });
+
+  test('a session signed by the loaded wallet keeps it working', () async {
+    final api = BackendApiService();
+    addTearDown(AccountIdentity.resetForTesting);
+    api.setAuthTokenForTesting(
+      _buildAuthToken(<String, Object?>{'id': 'account-a'}),
+    );
+    final providers = await _createBoundWalletProviders();
+    addTearDown(providers.walletProvider.dispose);
+
+    api.setAuthTokenForTesting(_buildAuthToken(<String, Object?>{
+      'id': 'account-b',
+      'walletAddress': providers.walletAddress,
+    }));
+    expect(providers.walletProvider.canTransact, isTrue);
   });
 
   test('an unresolved account wallet keeps identity but cannot sign', () async {

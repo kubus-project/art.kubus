@@ -85,6 +85,7 @@ class _EmailVerificationSuccessScreenState
   bool _verificationStatusSynced = false;
   bool _registrationAddressForgotten = false;
   bool _profileRefreshed = false;
+  bool _walletSettled = false;
   bool _pendingActionResolved = false;
   PendingActionIntent? _heldActionAfterAuthentication;
   String? _error;
@@ -305,6 +306,30 @@ class _EmailVerificationSuccessScreenState
         if (!mounted || !isSessionCurrent() || !isOwnRouteCurrent()) return;
       }
 
+      // A session that a mailed link made has no sign-in run behind it: the
+      // wallet kept on this device is settled for its account here.
+      if (hasSession &&
+          !_walletSettled &&
+          AppConfig.web3Enabled &&
+          (widget.sessionEstablished || _verificationResponseAccepted)) {
+        try {
+          await walletProvider
+              .initialize()
+              .then((_) => walletProvider.restoreAccountShellFromBackend(
+                    allowRefresh: false,
+                    loadWalletData: false,
+                  ))
+              .timeout(const Duration(seconds: 8));
+        } catch (error) {
+          AppConfig.debugPrint(
+            'EmailVerificationSuccessScreen: wallet not settled: ${error.runtimeType}',
+          );
+        } finally {
+          _walletSettled = true;
+        }
+        if (!mounted || !isSessionCurrent() || !isOwnRouteCurrent()) return;
+      }
+
       // A held action is offered by the one run every sign-in makes, which
       // also carries its owner back to where it was asked for.
       // A held action runs only for the account this address was confirmed
@@ -373,7 +398,7 @@ class _EmailVerificationSuccessScreenState
       }
 
       final walletAddress = (profileProvider.heldProfile?.walletAddress ??
-              walletProvider.currentWalletAddress ??
+              BackendApiService().getCurrentAuthWalletAddress() ??
               '')
           .trim();
       // Onboarding-record scope key (the stored id is its fallback), not an

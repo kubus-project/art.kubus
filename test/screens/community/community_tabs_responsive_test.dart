@@ -5725,7 +5725,9 @@ void main() {
                   isOwner: false)));
       await _letFeedLoad(tester);
       final stage = tester.getSize(find.byType(CommunityPostMediaCarousel));
-      expect(stage.width, greaterThan(600));
+      // As wide as in the Feed: over the whole reading area the picture was
+      // taller than the window.
+      expect(stage.width, closeTo(560, 1));
       expect(stage.aspectRatio, closeTo(4 / 5, .001));
       expect(errors, isEmpty);
       await _closeFeed(tester);
@@ -6037,6 +6039,13 @@ void main() {
             expect(title.height, lessThan(48), reason: heading);
             expect(tester.getSize(action).height, lessThan(42));
           }
+        }
+        // The first heading stands on the line of the writing field beside it.
+        if (width >= 1024) {
+          final field =
+              tester.getRect(find.byKey(const Key('desktop-feed-composer')));
+          expect(tester.getRect(item(l.messagesTitle)).center.dy,
+              closeTo(field.top + 24, .6));
         }
         final all = find.text(l.desktopCommunityFilterAllPosts);
         final ar = find.text(l.desktopCommunityFilterArOnly);
@@ -6858,6 +6867,20 @@ void main() {
       expect(backend.postRequests.last, contains('tag=tram'));
       expect(tester.getTopLeft(find.byType(CommunityPostMediaCarousel)).dx,
           closeTo(40 + (1440 - 80 + 21) / 3, .01));
+      // The count ends where the posts end, and the one Refresh is the one
+      // beside the feed.
+      final tagPane = find.byKey(const ValueKey('tag-pane-tram'));
+      expect(
+          tester
+              .getTopRight(find.descendant(
+                  of: tagPane,
+                  matching: find.text(l.desktopCommunityTagCount(1))))
+              .dx,
+          closeTo(tester.getTopRight(tagPane).dx - 13, 1));
+      expect(
+          find.descendant(
+              of: tagPane, matching: find.byTooltip(l.commonRefresh)),
+          findsNothing);
       await tester.tap(find.text(l.desktopCommunityFilterArOnly));
       await _letFeedLoad(tester);
       expect(backend.postRequests.last, contains('arOnly=true'));

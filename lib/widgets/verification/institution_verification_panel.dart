@@ -511,6 +511,7 @@ class _DirectoryRow extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
+              flex: 3,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -539,7 +540,8 @@ class _DirectoryRow extends StatelessWidget {
                 padding: const EdgeInsets.only(left: KubusSpace.s13),
               )
             else
-              Flexible(
+              Expanded(
+                flex: 2,
                 child: Text(
                   l10n.verificationInstitutionAlreadyManaged,
                   style: type.small.copyWith(color: colors.secondary),

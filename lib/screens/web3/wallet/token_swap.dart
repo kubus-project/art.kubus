@@ -690,7 +690,7 @@ class _TokenSwapState extends State<TokenSwap> {
       children: [
         Expanded(child: Text(label, style: family.small)),
         const SizedBox(width: KubusSpace.s13),
-        Flexible(
+        Expanded(
           child: Text(
             value,
             textAlign: TextAlign.end,

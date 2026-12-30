@@ -1367,6 +1367,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
               RecordColumns(
                   child: KubusPage(
                 title: ex.title,
+                rememberedAs: 'exhibition:${widget.exhibitionId}',
                 place: KubusPlace.map,
                 embedded: !standalone,
                 // Pushed over a desktop window without a shell, an embedded page

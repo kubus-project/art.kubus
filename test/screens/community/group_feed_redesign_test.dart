@@ -619,6 +619,41 @@ void main() {
     expect((pushed.single as PostDetailScreen).post?.id, post.id);
   });
 
+  for (final width in [1100.0, 1440.0, 2560.0]) {
+    testWidgets('a wide window keeps posts and form in the Feed column: $width',
+        (tester) async {
+      tester.view.physicalSize = Size(width, 2000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final hub = _IdleGroupHub()
+        ..feedRows.add(CommunityPost(
+          id: 'wide-post',
+          authorName: 'Ana',
+          content: 'A painting beside the river.',
+          timestamp: DateTime.utc(2026, 12, 1),
+          groupId: 'public-group',
+        ));
+      await tester.pumpWidget(_surface(
+        hub: hub,
+        profile: _SignedInProfile(),
+        child: GroupFeedScreen(
+          group: _group(isPublic: true).copyWith(isMember: true),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      // Twelve columns are at most 1440 wide and stand in the middle.
+      final grid = KubusGrid.forWidth(width);
+      final edge = (width - grid.width) / 2 + grid.readingX;
+      final post = tester.getRect(find.byType(CommunityPostCard));
+      final form = tester.getRect(find.byType(CommunityComposerFormBody));
+      expect(post.left + CommunityPostCard.flatActionReach, closeTo(edge, 1));
+      expect(form.left, closeTo(edge, 1));
+      expect(post.right, closeTo(form.right, 1));
+      expect(form.width, closeTo(560, 1));
+    });
+  }
+
   testWidgets('phone: the action, the composer and the posts share one column',
       (tester) async {
     tester.view.physicalSize = const Size(390, 844);

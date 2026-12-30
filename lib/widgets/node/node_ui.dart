@@ -90,7 +90,7 @@ class NodeIdentifierRow extends StatelessWidget {
     return Row(
       children: [
         Expanded(child: KubusFamilyBrandText(label, style: type.small)),
-        Flexible(
+        Expanded(
           child: Text(
             NodeStatePresentation.shortId(value),
             textAlign: TextAlign.end,

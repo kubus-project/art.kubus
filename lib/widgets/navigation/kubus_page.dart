@@ -77,7 +77,12 @@ class KubusPage extends StatefulWidget {
     this.titleFocusNode,
     this.stopColor,
     this.familyHandle = true,
+    this.rememberedAs,
   });
+
+  /// The name its place is kept under while the title is still to come from the
+  /// record. Without one the title is the name.
+  final String? rememberedAs;
 
   /// Whether this context is below a page whose sliver places contents on
   /// the page's reading edge.
@@ -636,7 +641,8 @@ class _KubusPageState extends State<KubusPage> {
   Widget build(BuildContext context) {
     final kept = widget.controller == null &&
             RestoringScrollController.isNeededAt(context)
-        ? _kept ??= RestoringScrollController('page:${widget.title}')
+        ? _kept ??= RestoringScrollController(
+            'page:${widget.rememberedAs ?? widget.title}')
         : null;
     return _page(context, widget.controller ?? kept);
   }

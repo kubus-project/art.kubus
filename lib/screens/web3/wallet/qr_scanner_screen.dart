@@ -312,7 +312,7 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
       children: <Widget>[
         Expanded(child: Text(label, style: family.small)),
         const SizedBox(width: KubusSpace.s13),
-        Flexible(
+        Expanded(
           child: Text(
             value,
             textAlign: TextAlign.end,

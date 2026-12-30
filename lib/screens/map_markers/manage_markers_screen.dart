@@ -10,6 +10,7 @@ import '../../providers/marker_management_provider.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/kubus_cached_image.dart';
+import '../../widgets/common/kubus_empty_state.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_problem_line.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
@@ -380,20 +381,11 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
         );
       }
 
+      // Beside the editor of the first one. Otherwise the page itself says it.
       if (provider.markers.isEmpty) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.manageMarkersEmptyTitle,
-              style: KubusFamilyType.of(context).heading,
-            ),
-            const SizedBox(height: KubusSpace.s8),
-            Text(
-              l10n.manageMarkersEmptySubtitle,
-              style: KubusFamilyType.of(context).body,
-            ),
-          ],
+        return Text(
+          l10n.manageMarkersEmptyTitle,
+          style: KubusFamilyType.of(context).body,
         );
       }
 
@@ -531,6 +523,35 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
         onClose: () => setState(() => _selectedMarkerId = null),
         onSaved: (_) => setState(() {}),
         onDeleted: () => setState(() => _selectedMarkerId = null),
+      );
+    }
+
+    final nothingYet = !hasOpenEditor &&
+        provider.markers.isEmpty &&
+        provider.hasLoaded &&
+        !provider.readFailed;
+    if (nothingYet) {
+      final canAdd = AppConfig.markerWritesEnabled;
+      return KubusPage(
+        title: l10n.manageMarkersTitle,
+        slant: KubusSlant.rising,
+        place: KubusPlace.profile,
+        embedded: widget.embedded,
+        shellMenu: widget.embedded,
+        island: !widget.embedded,
+        onRefresh: () => provider.refresh(force: true),
+        slivers: [
+          SliverToBoxAdapter(
+            child: KubusEmptyState(
+              message: canAdd
+                  ? '${l10n.manageMarkersEmptyTitle}. '
+                      '${l10n.manageMarkersEmptySubtitle}'
+                  : '${l10n.manageMarkersEmptyTitle}.',
+              actionLabel: canAdd ? l10n.manageMarkersNewButton : null,
+              onAction: canAdd ? startNewMarker : null,
+            ),
+          ),
+        ],
       );
     }
 

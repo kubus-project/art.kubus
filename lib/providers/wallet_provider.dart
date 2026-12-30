@@ -476,6 +476,7 @@ class WalletProvider extends ChangeNotifier {
             (AppConfig.web3Enabled ? SolanaWalletService() : null),
         _pinAuthForTesting = pinAuthService {
     AccountIdentity.addListener(_forgetSecondStep);
+    AccountIdentity.addAnotherAccountListener(_holdWalletOfEarlierAccount);
     if (!deferInit) {
       unawaited(initialize());
     }
@@ -3547,6 +3548,18 @@ class WalletProvider extends ChangeNotifier {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Another account has taken over. The wallet loaded for the earlier one
+  /// signs nothing more until the wallet of this account is known. A session
+  /// that names the loaded wallet has already said so.
+  void _holdWalletOfEarlierAccount() {
+    final loaded = (_currentWalletAddress ?? '').trim();
+    if (loaded.isEmpty || _sessionWalletAuthorityBlocked) return;
+    final named = (_apiService.getCurrentAuthWalletAddress() ?? '').trim();
+    if (WalletUtils.equals(named, loaded)) return;
+    _sessionWalletAuthorityBlocked = true;
+    notifyListeners();
   }
 
   /// Applies the wallet fact for the authenticated account in one place.
@@ -6802,6 +6815,7 @@ class WalletProvider extends ChangeNotifier {
   @override
   void dispose() {
     AccountIdentity.removeListener(_forgetSecondStep);
+    AccountIdentity.removeAnotherAccountListener(_holdWalletOfEarlierAccount);
     _stopListeningForExternalSignerInvalidation();
     super.dispose();
   }

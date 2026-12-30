@@ -463,6 +463,7 @@ void main() {
       tester,
       backend,
       expectedSearchReads: 3,
+      firstPageFillsWindow: true,
     );
     expect(find.text(l10n.commonFollow), findsOneWidget);
 
@@ -573,6 +574,7 @@ void main() {
       tester,
       backend,
       expectedSearchReads: 2,
+      firstPageFillsWindow: false,
     );
 
     expect(
@@ -1460,6 +1462,7 @@ Future<void> _openAllMakerPostsAndReturn(
   WidgetTester tester,
   _ColdMakerBackend backend, {
   required int expectedSearchReads,
+  required bool firstPageFillsWindow,
 }) async {
   await tester.ensureVisible(find.text('View all posts'));
   await tester.pump();
@@ -1480,18 +1483,24 @@ Future<void> _openAllMakerPostsAndReturn(
     everyElement('/api/profiles/${_ColdMakerBackend.profileId}'),
     reason: 'profile reads keep the canonical address across a linked wallet',
   );
-  expect(backend.postRequests, hasLength(2));
-  for (final request in backend.postRequests) {
-    final query = Uri.splitQueryString(request);
-    expect(query['authorWallet'], _ColdMakerBackend.linkedWallet);
-    expect(query.containsKey('authorUserId'), isFalse);
-  }
   for (var turn = 0;
       turn < 10 && find.text('Collection maker post 0').evaluate().isEmpty;
       turn++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
   expect(find.text('Collection maker post 0'), findsOneWidget);
+  await tester.pump(const Duration(milliseconds: 100));
+  // Read by the profile and by the list of all posts, which reads on where its
+  // first page does not fill the window.
+  expect(
+    backend.postRequests.map((read) => Uri.splitQueryString(read)['page']),
+    ['1', '1', if (!firstPageFillsWindow) '2'],
+  );
+  for (final request in backend.postRequests) {
+    final query = Uri.splitQueryString(request);
+    expect(query['authorWallet'], _ColdMakerBackend.linkedWallet);
+    expect(query.containsKey('authorUserId'), isFalse);
+  }
   Navigator.of(tester.element(find.byType(ProfilePostsScreen))).pop();
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));

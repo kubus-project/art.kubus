@@ -522,7 +522,7 @@ class ArArtworkDetailsSheet extends StatelessWidget {
               child: Text(label, style: KubusFamilyType.of(context).body),
             ),
             const SizedBox(width: KubusSpace.s13),
-            Flexible(
+            Expanded(
               child: Text(
                 value,
                 textAlign: TextAlign.end,

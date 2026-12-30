@@ -25,6 +25,7 @@ import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:art_kubus/widgets/creator/flat/creator_frame.dart';
 import 'package:art_kubus/widgets/creator/flat/creator_list_row.dart';
 import 'package:art_kubus/widgets/creator/flat/unsaved_guard.dart';
+import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
@@ -1036,7 +1037,7 @@ void main() {
 
     expect(find.byType(ManageMarkersScreen), findsOneWidget);
     // The page stands on: it has read the new account's own, empty list.
-    expect(find.text(l10n.manageMarkersEmptyTitle), findsOneWidget);
+    expect(find.byType(KubusEmptyState), findsOneWidget);
     expect(provider.markers, isEmpty);
     expect(find.text(l10n.manageMarkersCreatedToast), findsNothing);
     expect(tester.takeException(), isNull);
@@ -1695,6 +1696,7 @@ void main() {
 
     final l10n =
         AppLocalizations.of(tester.element(find.byType(Navigator).first))!;
+    expect(find.byType(KubusEmptyState), findsNothing);
     expect(find.text(l10n.manageMarkersEmptyTitle), findsNothing);
     expect(find.text(l10n.stateReadFailedTitle), findsNothing);
     expect(find.byType(InlineLoading), findsOneWidget);
@@ -1727,6 +1729,7 @@ void main() {
     expect(find.byType(KubusProblemLine), findsOneWidget);
     expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
     expect(find.text(l10n.commonRetry), findsOneWidget);
+    expect(find.byType(KubusEmptyState), findsNothing);
     expect(find.text(l10n.manageMarkersEmptyTitle), findsNothing);
     expect(find.text(l10n.manageMarkersNewButton), findsOneWidget);
     // Retry is the one way to ask again.
@@ -1734,32 +1737,55 @@ void main() {
     expect(find.text('private detail'), findsNothing);
   });
 
-  testWidgets('a successful empty read offers marker creation', (tester) async {
-    final api = _FakeMarkerApi();
-    final provider = MarkerManagementProvider(
-      api: api,
-      mapMarkerService: MapMarkerService(),
-    );
-    await provider.refresh(force: true);
+  for (final width in <double>[390, 1000, 1440]) {
+    testWidgets('a successful empty read offers marker creation at $width',
+        (tester) async {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final provider = MarkerManagementProvider(
+        api: _FakeMarkerApi(),
+        mapMarkerService: MapMarkerService(),
+      );
+      await provider.refresh(force: true);
 
-    await tester.pumpWidget(
-      ChangeNotifierProvider<MarkerManagementProvider>.value(
-        value: provider,
-        child: _pageTestProviders(MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const ManageMarkersScreen(),
-        )),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final l10n =
-        AppLocalizations.of(tester.element(find.byType(Navigator).first))!;
+      await tester.pumpWidget(
+        ChangeNotifierProvider<MarkerManagementProvider>.value(
+          value: provider,
+          child: _pageTestProviders(MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const ManageMarkersScreen(),
+          )),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(Navigator).first))!;
 
-    expect(find.text(l10n.manageMarkersEmptyTitle), findsOneWidget);
-    expect(find.text(l10n.manageMarkersNewButton), findsOneWidget);
-    expect(find.text(l10n.stateReadFailedTitle), findsNothing);
-  });
+      // The empty page every other place has: one drawing, one sentence and
+      // one action.
+      final empty = find.byType(KubusEmptyState);
+      expect(empty, findsOneWidget);
+      expect(
+        find.descendant(
+          of: empty,
+          matching: find.textContaining(l10n.manageMarkersEmptySubtitle),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.manageMarkersNewButton), findsOneWidget);
+      expect(
+        find.descendant(
+          of: empty,
+          matching: find.text(l10n.manageMarkersNewButton),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.stateReadFailedTitle), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   test('a failed delete keeps the marker in the provider list', () async {
     final api = _FakeMarkerApi()

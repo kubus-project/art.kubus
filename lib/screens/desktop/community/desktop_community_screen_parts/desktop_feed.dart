@@ -466,7 +466,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
   }
 
   Widget _railHeading(String text, String label, VoidCallback onTap,
-      {bool refresh = false, bool gapAbove = false}) {
+      {bool refresh = false, bool gapAbove = false, bool first = false}) {
     final type = KubusFamilyType.of(context);
     return LayoutBuilder(builder: (context, box) {
       // R75.2: the action stands at the end of the heading's own line, and
@@ -495,9 +495,12 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
       // A wide link uses 4 px of the existing gap on its free side. Keep
       // both labels centred on the original 44 px line and the rows in place.
       final reach = refresh || stacked ? 0.0 : kMinInteractiveDimension - 44;
-      final inset = gapAbove
-          ? EdgeInsets.only(top: reach)
-          : EdgeInsets.only(bottom: reach);
+      // The first one stands on the line of the writing field beside it.
+      final inset = first
+          ? EdgeInsets.zero
+          : gapAbove
+              ? EdgeInsets.only(top: reach)
+              : EdgeInsets.only(bottom: reach);
       final heading =
           Padding(padding: inset, child: Text(text, style: type.subheading));
       final action = refresh
@@ -645,7 +648,8 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
     final sections = <Widget>[
       if (signedIn && chat != null && chat.conversations.isNotEmpty)
         section([
-          _railHeading(l.messagesTitle, l.commonViewAll, _openMessages),
+          _railHeading(l.messagesTitle, l.commonViewAll, _openMessages,
+              first: true),
           for (final (index, item) in chat.conversations.take(3).indexed)
             Padding(
                 padding: EdgeInsets.only(top: index == 0 ? 0 : KubusSpace.s13),

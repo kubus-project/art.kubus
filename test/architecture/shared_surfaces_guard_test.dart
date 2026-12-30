@@ -29,6 +29,24 @@ int _line(String source, int at) =>
     '\n'.allMatches(source.substring(0, at)).length + 1;
 
 void main() {
+  test('a value on the right of a row reaches the right edge', () {
+    // A loose Flexible beside an Expanded keeps its half of the row and leaves
+    // what the value does not need empty, so the values of a list end anywhere.
+    // It fits only in a row that is as wide as its parts.
+    final loose = RegExp(r'\bFlexible\(');
+    expect([
+      for (final (path, source) in _sources())
+        for (final match in loose.allMatches(source))
+          if (_call(source, match.end - 1)
+                  .contains(RegExp(r'textAlign:\s*TextAlign\.(end|right)')) &&
+              !source
+                  .substring(
+                      source.lastIndexOf('Row(', match.start), match.start)
+                  .contains('MainAxisSize.min'))
+            '$path:${_line(source, match.start)}'
+    ], isEmpty);
+  });
+
   test('a dialog that asks has one filled button beside its plain words', () {
     // R55, R60.4: the act asked about is the filled one, red when it deletes
     // or discards; Cancel is plain text.

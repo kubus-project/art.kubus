@@ -179,6 +179,31 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
+  for (final below in ['/main', '/en/profiles/p1']) {
+    testWidgets('in-app Back to a page without an address over $below stays',
+        (tester) async {
+      // "Following" over Home, a person's posts over their profile: the entry
+      // carries the address below and one step. Built from it, the app would
+      // show Home or the profile instead.
+      final post = Uri.parse('/en/posts/p0');
+      final page = Uri.parse(below);
+      final history = BrowserHistoryMirror()..restore(post, below: page);
+      final restored = <String>[];
+      final delegate = _restoringDelegate(
+          BrowserEntryRoute.fromUri(post, historyState: {'desktopShell': true}),
+          restored,
+          history: history,
+          stepBrowserBack: (_) {});
+      await _pumpDelegate(tester, delegate);
+      delegate.reportVisibleBack(page, desktopShell: true);
+      await delegate.setNewRoutePath(BrowserEntryRoute.fromUri(page,
+          historyState: {'step': 1, 'historyIndex': 0}));
+      expect(restored, isEmpty);
+      expect(delegate.currentConfiguration.step, 1);
+      await tester.pump(const Duration(seconds: 1));
+    });
+  }
+
   testWidgets(
       'same-entity URL correction preserves shell but a different entity does not',
       (tester) async {

@@ -118,6 +118,11 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
   void _onControllerChanged() {
     if (!mounted) return;
     setState(() {});
+    // A page that comes back to a place further down, or whose posts do not
+    // fill the window, is never scrolled to its end: it asks by itself.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _maybeLoadMore();
+    });
   }
 
   void _onAccountChanged() {
@@ -166,7 +171,9 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
   }
 
   void _maybeLoadMore() {
-    if (!_scrollController.hasClients) return;
+    if (!_scrollController.hasClients || !_controller.postsReadSucceeded) {
+      return;
+    }
     final position = _scrollController.position;
     if (position.pixels < position.maxScrollExtent - 320) return;
     if (_controller.isLastPage || _controller.loadingMore) return;

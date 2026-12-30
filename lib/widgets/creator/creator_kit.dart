@@ -1848,7 +1848,7 @@ class DesktopCreatorSummaryRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: KubusSpacing.sm),
-          Flexible(
+          Expanded(
             child: Text(
               value,
               textAlign: TextAlign.end,

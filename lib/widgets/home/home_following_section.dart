@@ -29,10 +29,10 @@ import '../common/programme_cover_fallback.dart';
 import '../community/community_post_card.dart';
 import '../community/community_post_media_carousel.dart';
 import '../../utils/kubus_date_format.dart';
+import '../navigation/kubus_island.dart' show KubusIslandAware;
 import '../navigation/kubus_page.dart';
 import '../navigation/kubus_place.dart';
 import '../profile/profile_posts_preview_section.dart' show ProfilePostsReach;
-import 'home_flow.dart';
 import 'home_panels.dart';
 import 'home_parts.dart';
 
@@ -126,22 +126,17 @@ bool _isGuestState(HomeFollowingProvider provider) =>
     (provider.posts.status == HomeFollowingStatus.guest &&
         provider.events.status == HomeFollowingStatus.guest);
 
-/// On a route of its own the common page has the word, Back and the menu. In
-/// the desktop shell the shell has them and asks for the word.
+/// The common page on every width; in the desktop shell the shell keeps the
+/// menu.
 class HomeFollowingListScreen extends StatefulWidget
-    implements DesktopStripTitle {
+    with DesktopPageHead
+    implements KubusIslandAware {
   const HomeFollowingListScreen({
     super.key,
     required this.onOpenCommunity,
   });
 
   final VoidCallback onOpenCommunity;
-
-  @override
-  String desktopStripTitle(BuildContext context) =>
-      context.select<HomeFollowingProvider, bool>(_isGuestState)
-          ? ''
-          : AppLocalizations.of(context)!.userProfileFollowingStatLabel;
 
   @override
   State<HomeFollowingListScreen> createState() =>
@@ -249,18 +244,14 @@ class _HomeFollowingListScreenState extends State<HomeFollowingListScreen> {
     final body = Consumer<HomeFollowingProvider>(
       builder: (context, following, _) {
         if (guest) {
-          return embedded
-              ? _HomeFollowingGuestChapter(
-                  onOpenCommunity: widget.onOpenCommunity,
-                )
-              : HomeMessage(
-                  l10n.homeFollowGuest,
-                  action: HomeLink(
-                    l10n.homeExploreCommunity,
-                    widget.onOpenCommunity,
-                    ink: true,
-                  ),
-                );
+          return HomeMessage(
+            l10n.homeFollowGuest,
+            action: HomeLink(
+              l10n.homeExploreCommunity,
+              widget.onOpenCommunity,
+              ink: true,
+            ),
+          );
         }
         final postsFailed =
             following.posts.status == HomeFollowingStatus.failure;
@@ -285,55 +276,22 @@ class _HomeFollowingListScreenState extends State<HomeFollowingListScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _onReadingEdge(
-              context,
-              HomeMessage(l10n.commonDidNotLoad, retry: () {
-                if (postsFailed) following.loadMorePosts();
-                if (eventsFailed) following.loadMoreEvents();
-              }),
-            ),
+            HomeMessage(l10n.commonDidNotLoad, retry: () {
+              if (postsFailed) following.loadMorePosts();
+              if (eventsFailed) following.loadMoreEvents();
+            }),
             content,
           ],
         );
       },
     );
-    if (embedded) {
-      return SingleChildScrollView(
-        padding: const EdgeInsets.only(
-          top: KubusSpace.s21,
-          bottom: KubusSpace.s89,
-        ),
-        child: body,
-      );
-    }
     return KubusPage(
       // A guest reads the word of Home's chapter, as in the desktop app.
       title: guest ? l10n.homeBoardFollow : l10n.userProfileFollowingStatLabel,
       place: KubusPlace.home,
+      embedded: embedded,
+      shellMenu: embedded,
       slivers: [SliverToBoxAdapter(child: body)],
-    );
-  }
-}
-
-/// The common page has its content on the reading edge already.
-Widget _onReadingEdge(BuildContext context, Widget child) =>
-    KubusPage.contains(context) ? child : HomeReading(child);
-
-class _HomeFollowingGuestChapter extends StatelessWidget {
-  const _HomeFollowingGuestChapter({required this.onOpenCommunity});
-
-  final VoidCallback onOpenCommunity;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return HomeChapter(
-      l10n.homeBoardFollow,
-      HomeMessage(
-        l10n.homeFollowGuest,
-        action: HomeLink(l10n.homeExploreCommunity, onOpenCommunity,
-            ink: !KubusGrid.of(context).isDesktop),
-      ),
     );
   }
 }
@@ -471,8 +429,8 @@ class _HomeFollowingContent extends StatelessWidget {
         : hasPosts
             ? postsColumn
             : eventsColumn;
-    // HomeChapter already owns the reading insets on both layouts.
-    return showAll ? _onReadingEdge(context, panels) : panels;
+    // The page or Home's chapter around it owns the reading insets.
+    return panels;
   }
 }
 
@@ -577,7 +535,8 @@ class _PostsColumn extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            HomeHeading.panel(l10n.userProfilePostsTitle, press: onViewAll),
+            HomeHeading.panel(l10n.userProfilePostsTitle,
+                press: onViewAll, keepsLine: true),
             const SizedBox(height: KubusSpace.s8),
             for (final (index, post) in visiblePosts
                 .take(showAll ? visiblePosts.length : 2)

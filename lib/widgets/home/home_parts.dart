@@ -184,10 +184,16 @@ class HomeRetryStyle extends InheritedWidget {
 class HomeHeading extends StatelessWidget {
   const HomeHeading(this.title, {super.key, this.action, this.press})
       : panel = false,
+        keepsLine = false,
         trailing = null;
-  const HomeHeading.panel(this.title, {super.key, this.trailing, this.press})
+  const HomeHeading.panel(this.title,
+      {super.key, this.trailing, this.press, this.keepsLine = false})
       : panel = true,
         action = null;
+
+  /// The head beside this one has a control: without one of its own this head
+  /// is as tall as that one, so that both words stand on one line.
+  final bool keepsLine;
   final String title;
   final String? action;
   final VoidCallback? press;
@@ -274,8 +280,17 @@ class HomeHeading extends StatelessWidget {
           if (controlCount > 0) ...[
             const SizedBox(width: KubusSpace.s13),
             controls(),
-          ] else if (panel)
-            controls(),
+          ] else if (keepsLine)
+            ExcludeSemantics(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Align(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: Text('\u200B', style: type.link),
+                ),
+              ),
+            ),
         ],
       );
     });

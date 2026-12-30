@@ -877,6 +877,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
               RecordColumns(
                 child: KubusPage(
                   title: event.title,
+                  rememberedAs: 'event:${widget.eventId}',
                   place: KubusPlace.map,
                   embedded: embedded,
                   onBack: DesktopPagePresentation.maybeOf(context)?.onBack,
