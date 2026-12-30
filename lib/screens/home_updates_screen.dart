@@ -20,6 +20,7 @@ import '../widgets/navigation/kubus_island_mount.dart';
 import '../widgets/navigation/kubus_family_header.dart';
 import '../widgets/navigation/kubus_page.dart';
 import '../widgets/navigation/kubus_place.dart';
+import '../widgets/profile/family_page_measure.dart';
 import 'desktop/desktop_shell_scope.dart';
 import '../widgets/kubus_snackbar.dart';
 
@@ -196,7 +197,8 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
         extendBody: true,
         body: phone
             ? KubusFamilyPull(child: layout)
-            : Stack(children: [
+            : FamilyPageMeasure(
+                child: Stack(children: [
                 Positioned.fill(
                     child: Padding(
                         padding: EdgeInsets.only(
@@ -211,7 +213,7 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
                       left: KubusGrid.of(context).gutter,
                       top: KubusGrid.of(context).gutter,
                       child: KubusBackSquare(onPressed: back))
-              ]),
+              ])),
         bottomNavigationBar: phone
             ? const KubusPhoneIsland(current: KubusPlace.community)
             : null);

@@ -19,6 +19,7 @@ import '../../widgets/inline_loading.dart';
 import '../../widgets/navigation/kubus_family_header.dart';
 import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
+import '../../widgets/profile/family_page_measure.dart';
 import 'introduction_model_drawing.dart';
 
 typedef IntroductionAsyncCallback = Future<String?> Function();
@@ -70,15 +71,17 @@ class IntroductionFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
         type: MaterialType.transparency,
-        child: LayoutBuilder(
+        child: FamilyPageMeasure(child: LayoutBuilder(
           builder: (context, constraints) {
             final desktop = constraints.maxWidth >= desktopFrom;
             final grid = KubusGrid.forWidth(constraints.maxWidth);
-            final contentInset = desktopContentX == null
-                ? 0.0
-                : math.max(0.0, desktopContentX! - grid.readingX).toDouble();
+            final contentX = math.max(grid.readingX, desktopContentX ?? 0);
+            final contentInset = contentX - grid.readingX;
+            // The word keeps to the columns before the content.
+            final titleRoom = math.min(420.0, contentX - 2 * 40);
             final page = KubusPage(
-              title: desktop ? '' : title,
+              title: title,
+              showTitle: !desktop,
               place: KubusPlace.map,
               island: false,
               familyHandle: false,
@@ -140,30 +143,18 @@ class IntroductionFrame extends StatelessWidget {
               context,
               title,
               slant: KubusSlant.rising,
-              room: 420,
+              room: titleRoom,
             );
 
             return Stack(
               clipBehavior: Clip.none,
               children: <Widget>[
                 Positioned.fill(child: page),
-                // KubusPage owns the reading column. Clear its empty title
-                // column before placing the approved word at x=40.
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  width: 499,
-                  bottom: 0,
-                  child: IgnorePointer(
-                    child:
-                        ColoredBox(color: KubusFamilyColors.of(context).ground),
-                  ),
-                ),
                 Positioned(
                   left: 40,
                   top: desktopTitleTop - (titleRamp?.drop ?? 0),
                   child: SizedBox(
-                    width: 420,
+                    width: titleRoom,
                     child: KubusSquareTitle(
                       title: title,
                       slant: KubusSlant.rising,
@@ -216,7 +207,7 @@ class IntroductionFrame extends StatelessWidget {
               ],
             );
           },
-        ),
+        )),
       );
 
   Widget _mobileHead(BuildContext context) {

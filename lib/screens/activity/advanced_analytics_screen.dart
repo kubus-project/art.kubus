@@ -4,10 +4,13 @@ import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import '../../features/analytics/analytics_presets.dart';
 import '../../features/analytics/unified_analytics_screen.dart';
 import '../../services/stats_api_service.dart';
+import '../../widgets/navigation/kubus_island.dart';
 
 enum AnalyticsExperienceContext { home, profile, community }
 
-class AdvancedAnalyticsScreen extends StatelessWidget with DesktopPageHead {
+class AdvancedAnalyticsScreen extends StatelessWidget
+    with DesktopPageHead
+    implements KubusIslandAware {
   final String statType;
   final String? walletAddress;
   final AnalyticsExperienceContext initialContext;

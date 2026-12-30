@@ -8,6 +8,8 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/profile_package_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/models/profile_package.dart';
+import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/widgets/profile/profile_page_body.dart';
 import 'package:flutter/foundation.dart' show ValueKey;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -24,6 +26,24 @@ http.Response _json(Object? payload) {
     200,
     headers: const <String, String>{'content-type': 'application/json'},
   );
+}
+
+/// The shown profile exists: the page reads it and its posts while it is open.
+http.Response? _shownProfile(http.Request request) {
+  if (request.url.path == '/api/community/posts') {
+    return _json(<String, Object?>{'data': <Object?>[]});
+  }
+  if (!request.url.path.startsWith('/api/profiles/')) return null;
+  final user = ProfileFixtures.user(isArtist: true);
+  return _json(<String, Object?>{
+    'data': <String, Object?>{
+      'walletAddress': user.walletAddress,
+      'username': user.username,
+      'displayName': user.name,
+      'bio': user.bio,
+      'isArtist': true,
+    },
+  });
 }
 
 /// Fake `/artworks` endpoint. Honouring backends echo `relationship` and return
@@ -67,13 +87,14 @@ MockClient _artworksClient({
 
 MockClient _publicProfileDataClient({
   required String wallet,
+  String? profileLookupId,
   required bool Function() failProfileRead,
   void Function(http.Request request)? onRequest,
 }) =>
     MockClient((request) async {
       onRequest?.call(request);
       final path = request.url.path;
-      if (path == '/api/profiles/$wallet') {
+      if (path == '/api/profiles/${profileLookupId ?? wallet}') {
         if (failProfileRead()) {
           return http.Response('Unavailable', 503);
         }
@@ -494,14 +515,63 @@ void main() {
   ]) {
     testWidgets('$name Public view loads the visitor profile and public lists',
         (tester) async {
+      const ownerAccountId = '10000000-0000-4000-8000-000000000033';
       var previewStarted = false;
       var followStateReads = 0;
       var viewWrites = 0;
+      final profilePaths = <String>[];
+      final profileProvider = ProfileProvider();
+      addTearDown(profileProvider.dispose);
+      expect(
+        UserProfile(
+          id: 'database-profile-row',
+          userId: ownerAccountId,
+          walletAddress: ProfileFixtures.wallet,
+          username: 'owner',
+          displayName: 'Owner',
+          bio: '',
+          avatar: '',
+          createdAt: ProfileFixtures.fetchedAt,
+          updatedAt: ProfileFixtures.fetchedAt,
+        ).publicProfileLookupId,
+        'database-profile-row',
+      );
+      expect(
+        UserProfile(
+          id: 'profile_local',
+          userId: ownerAccountId,
+          walletAddress: ProfileFixtures.wallet,
+          username: 'owner',
+          displayName: 'Owner',
+          bio: '',
+          avatar: '',
+          createdAt: ProfileFixtures.fetchedAt,
+          updatedAt: ProfileFixtures.fetchedAt,
+        ).publicProfileLookupId,
+        ownerAccountId,
+      );
+      expect(
+        UserProfile(
+          id: 'profile_local',
+          walletAddress: ProfileFixtures.wallet,
+          username: 'owner',
+          displayName: 'Owner',
+          bio: '',
+          avatar: '',
+          createdAt: ProfileFixtures.fetchedAt,
+          updatedAt: ProfileFixtures.fetchedAt,
+        ).publicProfileLookupId,
+        ProfileFixtures.wallet,
+      );
       BackendApiService().setHttpClient(_publicProfileDataClient(
         wallet: ProfileFixtures.wallet,
+        profileLookupId: ownerAccountId,
         failProfileRead: () => false,
         onRequest: (request) {
           if (!previewStarted) return;
+          if (request.url.path.startsWith('/api/profiles/')) {
+            profilePaths.add(request.url.path);
+          }
           if (request.url.path.contains('/api/community/follow/')) {
             followStateReads++;
           }
@@ -514,13 +584,29 @@ void main() {
       await pumpProfileSurface(
         tester,
         surface: surface,
-        user: ProfileFixtures.user(
+        user: ProfileFixtures.user().copyWith(
+          userId: ownerAccountId,
+          walletAddress: ProfileFixtures.wallet,
           name: 'Owner cached name',
-          bio: 'Owner cached biography',
           isArtist: true,
         ),
+        injectedProfileProvider: profileProvider,
         size: size,
       );
+      profileProvider.setCurrentUser(
+        UserProfile(
+          id: 'profile_${ProfileFixtures.wallet.substring(0, 8)}',
+          userId: ownerAccountId,
+          walletAddress: ProfileFixtures.wallet,
+          username: 'owner_cached_name',
+          displayName: 'Owner cached name',
+          bio: 'Owner cached biography',
+          avatar: '',
+          createdAt: ProfileFixtures.fetchedAt,
+          updatedAt: ProfileFixtures.fetchedAt,
+        ),
+      );
+      await tester.pump();
 
       final publicView = find.byKey(
         const ValueKey<String>('profile-public-view-button'),
@@ -532,6 +618,12 @@ void main() {
       await tester.tap(publicView);
       await _pumpProfileLoads(tester);
 
+      expect(profilePaths, contains('/api/profiles/$ownerAccountId'));
+      expect(
+        profilePaths,
+        isNot(contains(
+            '/api/profiles/profile_${ProfileFixtures.wallet.substring(0, 8)}')),
+      );
       expect(find.text('Fresh public name'), findsWidgets);
       expect(find.text('Fresh public biography'), findsOneWidget);
       expect(find.text('Public profile post'), findsOneWidget);
@@ -691,7 +783,7 @@ void main() {
         if (path == '/api/community/posts') {
           return _json(<String, Object?>{'data': <Object?>[]});
         }
-        return http.Response('Not found', 404);
+        return _shownProfile(request) ?? http.Response('Not found', 404);
       }));
 
       final visibleDocumented = <Map<String, dynamic>>[
@@ -794,7 +886,7 @@ void main() {
           ],
         });
       }
-      return http.Response('Not found', 404);
+      return _shownProfile(request) ?? http.Response('Not found', 404);
     }));
     await pumpProfileSurface(
       tester,
@@ -834,17 +926,17 @@ void main() {
     await tester.pump();
     await tester.tap(loadMore);
     await _pumpProfileLoads(tester);
-    expect(find.text('This did not load.'), findsOneWidget);
+    expect(_sheetText('This did not load.'), findsOneWidget);
     // Retry stands where the reader is, not above the rows already scrolled by.
-    expect(find.text('Retry').hitTestable(), findsOneWidget);
+    expect(_sheetText('Retry').hitTestable(), findsOneWidget);
     expect(_sheetText('Documented row 01'), findsOneWidget);
     expect(_sheetText('Documented row 21'), findsNothing);
 
-    await tester.tap(find.text('Retry'));
+    await tester.tap(_sheetText('Retry'));
     await _pumpProfileLoads(tester);
     expect(_sheetText('Documented row 01'), findsOneWidget);
     expect(_sheetText('Documented row 21'), findsOneWidget);
-    expect(find.text('This did not load.'), findsNothing);
+    expect(_sheetText('This did not load.'), findsNothing);
     expectNoUnexpectedRenderErrors();
   });
 
@@ -858,7 +950,7 @@ void main() {
         if (!pageReadStarted.isCompleted) pageReadStarted.complete();
         return pendingPage.future;
       }
-      return http.Response('Not found', 404);
+      return _shownProfile(request) ?? http.Response('Not found', 404);
     }));
     await pumpProfileSurface(
       tester,

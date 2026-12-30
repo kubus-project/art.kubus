@@ -78,6 +78,38 @@ CollabMember _member(String id, String label) => CollabMember(
       user: UserSummaryDto(id: id, username: label, displayName: label),
     );
 
+class _Answer extends CollabProvider {
+  _Answer(this.members, {this.kept = const <CollabMember>[], Object? error})
+      : _failure = error;
+
+  /// Null: the read fails.
+  final List<CollabMember>? members;
+
+  /// What an earlier read left behind.
+  final List<CollabMember> kept;
+
+  final Object? _failure;
+
+  @override
+  String? get error => _failure?.toString();
+
+  @override
+  Future<List<CollabMember>> loadCollaborators(
+    String entityType,
+    String entityId, {
+    bool refresh = true,
+    bool showLoadingIndicator = true,
+  }) async {
+    final failure = _failure;
+    if (failure != null) throw failure;
+    return members ?? (throw StateError('read failed'));
+  }
+
+  @override
+  List<CollabMember> collaboratorsFor(String entityType, String entityId) =>
+      members ?? kept;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late final api = BackendApiService();
@@ -90,6 +122,124 @@ void main() {
 
   tearDown(() {
     api.setAuthTokenForTesting(null);
+  });
+
+  for (final (words, members, role, embedded, shown, refusedStatus) in [
+    (
+      'a visitor, nobody listed',
+      const <CollabMember>[],
+      null,
+      false,
+      false,
+      null
+    ),
+    ('a visitor, the read failed', null, null, false, true, null),
+    ('a visitor, one listed', [_member('m', 'Ana')], null, false, true, null),
+    (
+      'the owner, nobody listed',
+      const <CollabMember>[],
+      'owner',
+      false,
+      true,
+      null
+    ),
+    ('the owner, the read failed', null, 'owner', false, true, null),
+    ('inside a section', const <CollabMember>[], null, true, true, null),
+    for (final status in [401, 403, 404])
+      ('a visitor was refused with $status', null, null, false, false, status),
+  ]) {
+    testWidgets('the panel ${shown ? 'speaks' : 'is quiet'}: $words',
+        (tester) async {
+      final collab = _Answer(
+        members,
+        error: refusedStatus == null
+            ? null
+            : BackendApiRequestException(
+                statusCode: refusedStatus,
+                path: '/api/collab/collections/collection-a/members',
+                body: '{}'),
+      );
+      final profile = _MutableProfile(_profile('account-a'));
+      addTearDown(() {
+        profile.dispose();
+        collab.dispose();
+      });
+      await tester.pumpWidget(MultiProvider(
+        providers: <SingleChildWidget>[
+          ChangeNotifierProvider<CollabProvider>.value(value: collab),
+          ChangeNotifierProvider<ProfileProvider>.value(value: profile),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: CollaborationPanel(
+                entityType: 'events',
+                entityId: 'event-a',
+                myRole: role,
+                embedded: embedded,
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.pump();
+      await tester.pump();
+      final texts = find.descendant(
+          of: find.byType(CollaborationPanel), matching: find.byType(Text));
+      expect(texts, shown ? findsWidgets : findsNothing);
+      expect(tester.getSize(find.byType(CollaborationPanel)).height,
+          shown ? greaterThan(0) : 0);
+      final failedRead = members == null && refusedStatus == null;
+      expect(find.text(l10n.stateReadFailedTitle),
+          failedRead ? findsOneWidget : findsNothing);
+      expect(find.text(l10n.commonRetry),
+          failedRead ? findsOneWidget : findsNothing);
+    });
+  }
+
+  testWidgets('someone known to manage may retry after a failed read',
+      (tester) async {
+    final collab = _Answer(null, kept: [
+      const CollabMember(
+        userId: 'account-a',
+        role: 'admin',
+        user: UserSummaryDto(
+          id: 'account-a',
+          username: 'account-a',
+          displayName: 'account-a',
+          walletAddress: 'wallet-account-a',
+        ),
+      ),
+    ]);
+    final profile = _MutableProfile(_profile('account-a'));
+    addTearDown(() {
+      profile.dispose();
+      collab.dispose();
+    });
+    await tester.pumpWidget(MultiProvider(
+      providers: <SingleChildWidget>[
+        ChangeNotifierProvider<CollabProvider>.value(value: collab),
+        ChangeNotifierProvider<ProfileProvider>.value(value: profile),
+      ],
+      child: MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(
+          body: SingleChildScrollView(
+            child: CollaborationPanel(
+                entityType: 'collections', entityId: 'collection-a'),
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text(l10n.stateReadFailedTitle), findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsOneWidget);
   });
 
   testWidgets(

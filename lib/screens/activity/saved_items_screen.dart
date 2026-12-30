@@ -24,6 +24,7 @@ import '../../providers/exhibitions_provider.dart';
 import '../../providers/institution_provider.dart';
 import '../../providers/saved_items_provider.dart';
 import '../../utils/artwork_media_resolver.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../../utils/design_tokens.dart';
@@ -948,9 +949,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         ));
         break;
       case SavedItemType.communityPost:
-        Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => PostDetailScreen(postId: record.id),
-        ));
+        unawaited(PostDetailScreen.openById(context, record.id));
         break;
       case SavedItemType.institution:
         _openInstitutionRecord(record, title);
@@ -1148,11 +1147,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
             record: record,
             post: null,
             onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => PostDetailScreen(postId: record.id),
-                ),
-              );
+              unawaited(PostDetailScreen.openById(context, record.id));
             },
             onRemove: () => _removeSavedItem(record: record),
           ),
@@ -1321,9 +1316,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
 
   void _openSnapshotRecord(SavedItemRecord record) {
     if (record.type == SavedItemType.communityPost) {
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => PostDetailScreen(postId: record.id)),
-      );
+      unawaited(PostDetailScreen.openById(context, record.id));
     } else if (record.type == SavedItemType.institution) {
       _openInstitutionRecord(
         record,
@@ -1828,10 +1821,9 @@ class _EventSavedTile extends StatelessWidget {
     if ((event.locationName ?? '').trim().isNotEmpty) {
       pieces.add(event.locationName!.trim());
     }
-    final format = DateFormat.yMMMd(l10n.localeName);
-    for (final at in [event.startWall, event.endWall].nonNulls) {
-      pieces.add(format.format(at));
-    }
+    final days = KubusDateFormat.range(event.startWall, event.endWall,
+        locale: l10n.localeName);
+    if (days != null) pieces.add(days);
 
     if (pieces.isEmpty) {
       return l10n.commonEvent;
@@ -1944,10 +1936,9 @@ class _ExhibitionSavedTile extends StatelessWidget {
       pieces.add(exhibition.locationName!.trim());
     }
 
-    final locale = AppLocalizations.of(context)!.localeName;
-    for (final at in [exhibition.startWall, exhibition.endWall].nonNulls) {
-      pieces.add(DateFormat.yMMMd(locale).format(at));
-    }
+    final days = KubusDateFormat.range(exhibition.startWall, exhibition.endWall,
+        locale: AppLocalizations.of(context)!.localeName);
+    if (days != null) pieces.add(days);
 
     if (pieces.isEmpty) {
       return l10n.commonExhibition;

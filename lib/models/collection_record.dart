@@ -140,6 +140,11 @@ class CollectionArtworkRecord {
 class CollectionRecord {
   final String id;
   final String walletAddress;
+
+  /// Who made the collection, as their public profile names them. An account
+  /// without a wallet has only this.
+  final String? ownerName;
+  final String? ownerUsername;
   final String name;
   final String? description;
   final bool isPublic;
@@ -152,6 +157,8 @@ class CollectionRecord {
   const CollectionRecord({
     required this.id,
     required this.walletAddress,
+    this.ownerName,
+    this.ownerUsername,
     required this.name,
     this.description,
     required this.isPublic,
@@ -174,10 +181,19 @@ class CollectionRecord {
             .toList()
         : const <CollectionArtworkRecord>[];
 
+    final rawOwner = map['owner'];
+    final owner = rawOwner is Map ? rawOwner : const <String, dynamic>{};
+    String? ownerText(String key) {
+      final text = _stringOrEmpty(owner[key]).trim();
+      return text.isEmpty ? null : text;
+    }
+
     return CollectionRecord(
       id: _stringOrEmpty(map['id']),
       walletAddress:
           _stringOrEmpty(map['walletAddress'] ?? map['wallet_address']),
+      ownerName: ownerText('displayName'),
+      ownerUsername: ownerText('username'),
       name: _stringOrEmpty(map['name'] ?? map['title']),
       description: map['description']?.toString(),
       isPublic: _parseBool(map['isPublic'] ?? map['is_public'], true),
@@ -210,6 +226,8 @@ class CollectionRecord {
     return CollectionRecord(
       id: id,
       walletAddress: walletAddress,
+      ownerName: ownerName,
+      ownerUsername: ownerUsername,
       name: name ?? this.name,
       description: description ?? this.description,
       isPublic: isPublic ?? this.isPublic,

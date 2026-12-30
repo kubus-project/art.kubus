@@ -261,7 +261,9 @@ Future<Map<String, dynamic>?> _backendApiFindProfileByUsernameImpl(
       limit: 10,
       page: 1,
     );
-    if (response['success'] != true) return null;
+    if (response['success'] != true) {
+      throw StateError('Profile search did not complete successfully.');
+    }
     final normalizedTarget = sanitized.toLowerCase();
     final resultsPayload = response['results'];
     List<dynamic> profiles = const [];
@@ -275,12 +277,7 @@ Future<Map<String, dynamic>?> _backendApiFindProfileByUsernameImpl(
     }
     for (final entry in profiles) {
       if (entry is! Map<String, dynamic>) continue;
-      final rawUsername = (entry['username'] ??
-                  entry['walletAddress'] ??
-                  entry['wallet_address'] ??
-                  entry['wallet'])
-              ?.toString() ??
-          '';
+      final rawUsername = entry['username']?.toString() ?? '';
       if (rawUsername.isEmpty) continue;
       final normalized =
           rawUsername.replaceFirst(RegExp(r'^@+'), '').toLowerCase();
@@ -288,15 +285,12 @@ Future<Map<String, dynamic>?> _backendApiFindProfileByUsernameImpl(
         return entry;
       }
     }
-    // No exact match found; fallback to first profile result if available
-    if (profiles.isNotEmpty && profiles.first is Map<String, dynamic>) {
-      return profiles.first as Map<String, dynamic>;
-    }
+    return null;
   } catch (e) {
     AppConfig.debugPrint(
         'BackendApiService.findProfileByUsername failed: ${e.runtimeType}');
+    rethrow;
   }
-  return null;
 }
 
 Future<Map<String, dynamic>> _backendApiSaveProfileImpl(

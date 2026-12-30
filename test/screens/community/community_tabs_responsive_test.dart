@@ -74,6 +74,7 @@ import 'package:art_kubus/widgets/search/kubus_search_bar.dart';
 import 'package:art_kubus/widgets/search/kubus_search_result.dart';
 import 'package:art_kubus/widgets/profile_identity_summary.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:art_kubus/widgets/common/kubus_flat_tap.dart';
@@ -5175,6 +5176,125 @@ void main() {
       chat.dispose();
     });
 
+    testWidgets('a populated Community feed scrolls once from both margins',
+        (tester) async {
+      final backend = _FakeBackend([
+        for (var index = 0; index < 30; index++)
+          {
+            ..._photoPost(id: 'margin-post-$index'),
+            'content': 'Community margin row $index',
+            'subjects': [
+              {
+                'id': 'margin-event-$index',
+                'title': 'Coming event $index',
+                'type': 'event',
+                'startsAt': '2027-01-15T18:00:00.000Z',
+              },
+            ],
+          },
+      ])
+        ..trendingTags = <Map<String, dynamic>>[
+          for (var index = 0; index < 5; index++)
+            <String, dynamic>{'tag': 'wide$index', 'count': index + 1},
+        ]
+        ..artists = <Map<String, dynamic>>[
+          for (var index = 0; index < 4; index++)
+            <String, dynamic>{
+              'id': 'margin-artist-$index',
+              'walletAddress': 'margin-artist-wallet-$index',
+              'username': 'artist$index',
+              'displayName': 'Suggested artist $index',
+            },
+        ]
+        ..groups = <Map<String, dynamic>>[
+          for (var index = 0; index < 3; index++)
+            <String, dynamic>{
+              'id': 'margin-group-$index',
+              'name': 'Margin group $index',
+              'isPublic': true,
+              'isMember': false,
+              'memberCount': index + 1,
+            },
+        ];
+      final hub = CommunityHubProvider();
+      addTearDown(hub.dispose);
+      BackendApiService().setHttpClient(MockClient(backend.handle));
+      await hub.loadGroups(loadMore: false);
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(2560, 1030),
+        backend: backend,
+        hub: hub,
+        desktopShell: true,
+      );
+      await _letFeedLoad(tester);
+      await _letFeedLoadUntil(
+        tester,
+        () => find.text('Suggested artist 0').evaluate().isNotEmpty,
+      );
+      expect(find.text('Community margin row 0'), findsOneWidget);
+      final feedList = find.ancestor(
+        of: find.text('Community margin row 0'),
+        matching: find.byType(ListView),
+      );
+      final feedPosition = tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: feedList.first,
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+      final rail = find.byKey(const Key('desktop-feed-rail'));
+      expect(
+        find.descendant(of: rail, matching: find.text('Coming event 0')),
+        findsOneWidget,
+      );
+      final railScroll = find.ancestor(
+        of: rail,
+        matching: find.byType(SingleChildScrollView),
+      );
+      final railPosition = tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: railScroll.first,
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+      expect(feedPosition.maxScrollExtent, greaterThan(0));
+      expect(railPosition.maxScrollExtent, greaterThan(48));
+
+      Future<void> wheel(
+        double x,
+        ScrollPosition expected,
+        ScrollPosition other,
+      ) async {
+        final before = expected.pixels;
+        final otherBefore = other.pixels;
+        await tester.sendEventToBinding(PointerScrollEvent(
+          kind: PointerDeviceKind.mouse,
+          position: Offset(x, 500),
+          // Shorter than the short rail's way, so a second step would show.
+          scrollDelta: const Offset(0, 24),
+        ));
+        await tester.pump();
+        expect(expected.pixels - before, 24,
+            reason: 'edge x=$x applies one wheel step');
+        expect(other.pixels, otherBefore,
+            reason: 'edge x=$x leaves the farther pane still');
+      }
+
+      await wheel(4, feedPosition, railPosition);
+      await wheel(2556, railPosition, feedPosition);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
     for (final width in [900.0, 1024.0, 1440.0, 1920.0, 2560.0, 3840.0]) {
       for (final signed in [false, true]) {
         for (final brightness in width == 1440
@@ -5239,12 +5359,12 @@ void main() {
               // not the shared helper.
               expect(island.left, width >= 1024 ? 40 : 21);
               expect(tester.getSize(find.byType(DesktopCommunityScreen)).width,
-                  frameWidth);
+                  width);
               expect(
                   MediaQuery.sizeOf(
                           tester.element(find.byType(DesktopCommunityScreen)))
                       .width,
-                  frameWidth);
+                  width);
               final expectedWidth = width == 900
                   ? width - 40 - line
                   : (1440 - 80 + 21) * 5 / 12 - 21;

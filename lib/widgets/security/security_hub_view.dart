@@ -219,6 +219,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     final walletProvider = context.read<WalletProvider>();
     final isSignedIn = context.read<ProfileProvider>().isSignedIn;
     final gate = context.read<SecurityGateProvider>();
+    final passkeyProtectionService = _passkeyProtectionService;
     final l10n = AppLocalizations.of(context)!;
     String? statusError;
     var hasPin = false;
@@ -275,9 +276,9 @@ class _SecurityHubViewState extends State<SecurityHubView> {
       passkeysSupported = kIsWeb && await read(isWalletBackupPasskeySupported);
     }
 
-    if (_passkeyProtectionService.isAvailable && isSignedIn) {
+    if (passkeyProtectionService.isAvailable && isSignedIn) {
       try {
-        accountPasskeyStatus = await _passkeyProtectionService
+        accountPasskeyStatus = await passkeyProtectionService
             .getAccountStatus(BackendApiService())
             .timeout(const Duration(seconds: 4));
       } catch (_) {

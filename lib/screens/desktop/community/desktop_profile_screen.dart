@@ -1644,9 +1644,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _openPublicPreview() {
     final profile = context.read<ProfileProvider>().currentUser;
     if (profile == null) return;
-    final wallet = profile.walletAddress.trim();
-    final targetId =
-        wallet.isNotEmpty ? wallet : profile.accountId ?? profile.id;
+    final targetId = profile.publicProfileLookupId;
+    if (targetId.isEmpty) return;
     final preview = desktop_public.UserProfileScreen(
       userId: targetId,
       username: profile.username,

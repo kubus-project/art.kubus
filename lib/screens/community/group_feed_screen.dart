@@ -50,6 +50,7 @@ import '../../widgets/inline_loading.dart';
 import 'post_detail_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/navigation/kubus_page.dart';
+import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/common/kubus_problem_line.dart';
 import '../../widgets/common/kubus_send_hold.dart';
@@ -61,7 +62,9 @@ import '../art/ar_sheets.dart' show showAccountKubusSheet;
 import '../../widgets/community/community_likes_sheet.dart';
 import '../../widgets/community/community_repost_flow.dart';
 
-class GroupFeedScreen extends StatefulWidget with DesktopPageHead {
+class GroupFeedScreen extends StatefulWidget
+    with DesktopPageHead
+    implements KubusIslandAware {
   const GroupFeedScreen({
     super.key,
     required this.group,
@@ -1157,23 +1160,16 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
   }) {
     final hub = Provider.of<CommunityHubProvider>(context, listen: false);
     final groupId = post.groupId ?? _group.id;
-    Navigator.push(
+    PostDetailScreen.open(
       context,
-      MaterialPageRoute(
-        builder: (_) => PostDetailScreen(
-          post: post,
-          initialAction: initialAction,
-          initialMediaIndex: initialMediaIndex,
-          initialMediaUrl: initialMediaUrl,
-          isPrivateGroupPost: !_group.isPublic,
-          onClose: () {
-            Navigator.of(context).maybePop();
-          },
-          onPostDeleted: () {
-            hub.removeGroupPost(groupId, post.id);
-          },
-        ),
-      ),
+      post,
+      initialAction: initialAction,
+      initialMediaIndex: initialMediaIndex,
+      initialMediaUrl: initialMediaUrl,
+      isPrivateGroupPost: !_group.isPublic,
+      onPostDeleted: () {
+        hub.removeGroupPost(groupId, post.id);
+      },
     );
   }
 

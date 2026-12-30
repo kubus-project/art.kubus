@@ -2,6 +2,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/utils/programme_schedule.dart';
+import 'package:art_kubus/widgets/common/kubus_ink_numeral.dart';
 import 'package:art_kubus/widgets/detail/record_date_square.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -49,6 +50,26 @@ ProgrammeScheduleProjection _exhibitionSchedule({
         untilTime: (time) => locale == 'sl' ? 'Do $time' : 'Until $time',
       ),
     );
+
+/// The figure as it is drawn: moved left by its own margin, so that its ink,
+/// not its box, stands on the line.
+Rect _figure(WidgetTester tester, String key) => tester.getRect(find.descendant(
+    of: find.byKey(ValueKey<String>(key)), matching: find.byType(Text)));
+
+/// The ink of the figure: without the margin the letter keeps at its left.
+Rect _ink(WidgetTester tester, String key) {
+  final figure = _figure(tester, key);
+  final numeral =
+      tester.widget<KubusInkNumeral>(find.byKey(ValueKey<String>(key)));
+  final drawn = tester.renderObject<RenderBox>(find.descendant(
+      of: find.byKey(ValueKey<String>(key)), matching: find.byType(Text)));
+  final lead = KubusInkNumeral.lead(numeral.text, numeral.style.fontSize!,
+          spacing: numeral.style.letterSpacing!) *
+      figure.width /
+      drawn.size.width;
+  return Rect.fromLTRB(
+      figure.left + lead, figure.top, figure.right, figure.bottom);
+}
 
 Widget _app(Locale locale, Widget child) => MaterialApp(
       locale: locale,
@@ -124,20 +145,8 @@ void main() {
 
           final square =
               tester.getRect(find.byKey(const ValueKey('record-date-square')));
-          final first = tester.getRect(
-            find.byKey(
-              const ValueKey<String>(
-                'programme-schedule-start-day-number',
-              ),
-            ),
-          );
-          final last = tester.getRect(
-            find.byKey(
-              const ValueKey<String>(
-                'programme-schedule-end-day-number',
-              ),
-            ),
-          );
+          final first = _ink(tester, 'programme-schedule-start-day-number');
+          final last = _ink(tester, 'programme-schedule-end-day-number');
           final inset = 13 * side / 254;
           expect(first.left, greaterThanOrEqualTo(square.left + inset - .01));
           expect(first.right, lessThanOrEqualTo(square.right - inset + .01));
@@ -287,11 +296,10 @@ void main() {
             ),
           ),
         );
-        Rect at(String key) =>
-            tester.getRect(find.byKey(ValueKey<String>(key)));
-        final first = at('programme-schedule-start-day-number');
-        final second = at('programme-schedule-end-day-number');
-        final rule = at('programme-schedule-rule');
+        final first = _figure(tester, 'programme-schedule-start-day-number');
+        final second = _figure(tester, 'programme-schedule-end-day-number');
+        final rule = tester.getRect(
+            find.byKey(const ValueKey<String>('programme-schedule-rule')));
         expect(rule.center.dx, closeTo((first.right + second.left) / 2, .6));
         expect(rule.left, greaterThan(first.right));
         expect(rule.right, lessThan(second.left));

@@ -3376,12 +3376,16 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         if (!ownsStep() || accountDraftLoadToken != _accountDraftLoadToken) {
           return;
         }
-        messenger.showKubusSnackBar(
-          SnackBar(
-            content: Text(l10n.onboardingFlowVerifySignedInSuccess),
-          ),
-          tone: KubusSnackBarTone.success,
-        );
+        // The introduction itself goes on. A notice that says so again would
+        // lie over the button of its next page.
+        if (!_isNewAccountJourney) {
+          messenger.showKubusSnackBar(
+            SnackBar(
+              content: Text(l10n.onboardingFlowVerifySignedInSuccess),
+            ),
+            tone: KubusSnackBarTone.success,
+          );
+        }
       }
 
       if (!mounted) return;
@@ -3390,9 +3394,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         _completed.add(_OnboardingStep.verifyEmail);
         _deferred.remove(_OnboardingStep.verifyEmail);
         try {
-          if (!await _persistProgress().timeout(const Duration(seconds: 2))) {
-            return;
-          }
+          await _persistProgress().timeout(const Duration(seconds: 2));
         } catch (_) {
           // Keep the completed step in memory.
         }

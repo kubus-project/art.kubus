@@ -13,6 +13,11 @@ class User {
   /// Canonical `profiles.id` returned by the public profile endpoint.
   final String? profileId;
 
+  String get stableProfileKey {
+    final profile = profileId?.trim() ?? '';
+    return profile.isNotEmpty ? profile : id.trim();
+  }
+
   /// Real linked wallet, kept separate from [id] for walletless accounts.
   final String? walletAddress;
 

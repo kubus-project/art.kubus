@@ -3925,22 +3925,6 @@ class _MemberRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
-    final scaler = MediaQuery.textScalerOf(context);
-    final direction = Directionality.of(context);
-    double widestWord(String text, TextStyle style) {
-      var widest = 0.0;
-      for (final word in text.split(RegExp(r'\s+'))) {
-        final painter = TextPainter(
-            text: TextSpan(text: word, style: style),
-            textScaler: scaler,
-            textDirection: direction)
-          ..layout();
-        widest = math.max(widest, painter.width);
-        painter.dispose();
-      }
-      return widest;
-    }
-
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
       child: LayoutBuilder(builder: (context, constraints) {
@@ -3949,8 +3933,8 @@ class _MemberRow extends StatelessWidget {
             40 -
             KubusSpace.s13 -
             (menu == null ? 0 : 48);
-        final under = math.max(widestWord(name, type.rowTitle),
-                widestWord(detail, type.small)) >
+        final under = math.max(kubusWidestWord(context, name, type.rowTitle),
+                kubusWidestWord(context, detail, type.small)) >
             beside;
         final words = Column(
           mainAxisSize: MainAxisSize.min,

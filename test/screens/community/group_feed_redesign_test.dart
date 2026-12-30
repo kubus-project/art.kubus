@@ -8,7 +8,10 @@ import 'package:art_kubus/providers/community_hub_provider.dart';
 import 'package:art_kubus/providers/community_interactions_provider.dart';
 import 'package:art_kubus/providers/community_subject_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/community/group_feed_screen.dart';
+import 'package:art_kubus/screens/community/post_detail_screen.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
@@ -51,6 +54,7 @@ class _IdleGroupHub extends CommunityHubProvider {
   var groupPostsBusy = false;
   CommunityGroupSummary? directoryResult;
   CommunityGroupSummary? nextDirectoryResult;
+  List<CommunityPost> postRows = <CommunityPost>[];
   String? directoryError;
   String? groupPostError;
   final List<CommunityGroupSummary> directoryRows = <CommunityGroupSummary>[];
@@ -130,7 +134,7 @@ class _IdleGroupHub extends CommunityHubProvider {
     String id, {
     CommunityInteractionsProvider? interactions,
   }) =>
-      const <CommunityPost>[];
+      postRows;
 
   @override
   bool groupPostsLoading(String id) => groupPostsBusy;
@@ -187,6 +191,7 @@ Widget _surface({
         ChangeNotifierProvider<CommunitySubjectProvider>(
           create: (_) => CommunitySubjectProvider(),
         ),
+        ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),
         if (appMode != null)
           ChangeNotifierProvider<AppModeProvider>.value(value: appMode),
       ],
@@ -223,6 +228,45 @@ void main() {
     expect(find.text('Join'), findsOneWidget);
     expect(find.byTooltip('Back'), findsOneWidget);
     expect(find.byTooltip('Share'), findsNothing);
+  });
+
+  testWidgets('a group post opens as a page in the desktop shell',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final post = CommunityPost(
+      id: 'group-post',
+      authorName: 'Ana',
+      content: 'A painting beside the river.',
+      timestamp: DateTime.utc(2026, 12, 1),
+      groupId: 'public-group',
+    );
+    final hub = _IdleGroupHub()..postRows = <CommunityPost>[post];
+    final pushed = <Widget>[];
+    await tester.pumpWidget(_surface(
+      hub: hub,
+      profile: _SignedInProfile(),
+      child: DesktopShellScope(
+        pushScreen: pushed.add,
+        popScreen: () {},
+        navigateToRoute: (_) {},
+        openNotifications: () {},
+        openFunctionsPanel: (_, {content}) {},
+        setFunctionsPanelContent: (_) {},
+        closeFunctionsPanel: () {},
+        canPop: false,
+        child: GroupFeedScreen(
+          group: _group(isPublic: true).copyWith(isMember: true),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text(post.content, findRichText: true));
+    expect(pushed, hasLength(1));
+    expect(pushed.single, isA<PostDetailScreen>());
+    expect((pushed.single as PostDetailScreen).post?.id, post.id);
   });
 
   testWidgets('phone: the action, the composer and the posts share one column',

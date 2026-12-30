@@ -195,6 +195,24 @@ class _RejectWalletProgressOnce extends HeldSignInPreference {
   }
 }
 
+class _RejectVerifyProgressOnce extends HeldSignInPreference {
+  _RejectVerifyProgressOnce() : super('unused');
+
+  bool refused = false;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (!refused &&
+        key.startsWith('flutter.onboarding_completed_steps_v2') &&
+        value is List &&
+        value.contains('verifyEmail')) {
+      refused = true;
+      return false;
+    }
+    return super.setValue(valueType, key, value);
+  }
+}
+
 class _EmailOnboardingBackend {
   _EmailOnboardingBackend({
     required this.email,
@@ -441,6 +459,15 @@ Future<void> _pumpUntilFound(
     await tester.pump(const Duration(milliseconds: 120));
     if (finder.evaluate().isNotEmpty) return;
   }
+}
+
+/// These flows run faster than any hand. A notice stands three to four seconds
+/// at the lower edge, so the next tap waits until it has gone, like a person.
+Future<void> _pumpUntilNoticesAreGone(WidgetTester tester) async {
+  for (var i = 0; i < 40 && find.byType(SnackBar).evaluate().isNotEmpty; i++) {
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+  expect(find.byType(SnackBar), findsNothing);
 }
 
 Future<void> _pumpUntilCondition(
@@ -1924,6 +1951,8 @@ void main() {
     expect(backend.loginRequests, 1);
     expect(pendingActions.status, PendingActionStatus.done);
     expect(executor.calls, 1);
+    // The page says it itself; a notice would lie over its button.
+    expect(find.text(l10n.onboardingFlowVerifySignedInSuccess), findsNothing);
 
     await tester.tap(find.text(l10n.introContinue));
     await _pumpUntilFound(tester, findIntroductionTitle(l10n.introYouTitle));
@@ -1936,6 +1965,7 @@ void main() {
     await _pumpUntilFound(tester, findIntroductionTitle(l10n.introAllowTitle));
 
     expect(find.text(l10n.introAllowBackToWork('Blue Door')), findsOneWidget);
+    await _pumpUntilNoticesAreGone(tester);
     await tester.tap(find.byKey(const Key('introduction-allow-finish')));
     await tester.pumpAndSettle();
     expect(find.text('Work shell'), findsOneWidget);
@@ -2070,6 +2100,7 @@ void main() {
     expect(find.text(l10n.introAllowOpenMap), findsOneWidget);
     expect(state.debugStepIds, isNot(contains('walletConnect')));
     expect(state.debugStepIds, isNot(contains('walletBackupIntro')));
+    await _pumpUntilNoticesAreGone(tester);
     await tester.tap(find.byKey(const Key('introduction-allow-finish')));
     await tester.pumpAndSettle();
 
@@ -2837,6 +2868,7 @@ void main() {
 
     final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
     expect(state.debugCurrentStepId, 'accountPermissions');
+    await _pumpUntilNoticesAreGone(tester);
     await tester.tap(find.byKey(const Key('introduction-allow-finish')));
     await tester.pumpAndSettle();
 
@@ -2883,6 +2915,7 @@ void main() {
 
     final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
     final l10n = _flowL10n(tester);
+    await _pumpUntilNoticesAreGone(tester);
     await tester.tap(find.byKey(const Key('introduction-allow-finish')));
     await tester.pumpAndSettle();
     expect(find.byType(OnboardingFlowScreen), findsOneWidget);
@@ -3201,15 +3234,22 @@ void main() {
     expect(find.text(l10n.authSendAgainInMinutes(2)), findsOneWidget);
   });
 
-  testWidgets('verified email completes only verifyEmail and advances to role',
+  testWidgets('verified email advances after a declined progress write',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 1024));
     addTearDown(() async => tester.binding.setSurfaceSize(null));
 
     const email = 'verified-role@example.com';
+    final emailDraftKey = AccountIdentity.scopedKey(
+      OnboardingStateService.verificationEmailDraftKey,
+      accountKey: 'test',
+    )!;
     SharedPreferences.setMockInitialValues(<String, Object>{
-      'onboarding_verification_email_v3': email,
+      emailDraftKey: email,
     });
+    // The held store starts empty: it gets the waiting address too.
+    final progress = _RejectVerifyProgressOnce()..install();
+    await progress.setValue('String', 'flutter.$emailDraftKey', email);
     BackendApiService().setAuthTokenForTesting(_buildJwt(email: email));
 
     var statusChecks = 0;
@@ -3241,11 +3281,11 @@ void main() {
     );
     await _pumpOnboardingReady(tester);
     await _pumpUntilFound(tester, find.text('I opened the link'));
-
     await tester.tap(find.text('I opened the link').last);
     await _pumpUntilFound(
         tester, findIntroductionTitle(_flowL10n(tester).introYouTitle));
     expect(statusChecks, greaterThanOrEqualTo(1));
+    expect(progress.refused, isTrue);
 
     final l10n =
         AppLocalizations.of(tester.element(find.byType(OnboardingFlowScreen)))!;
@@ -3260,11 +3300,67 @@ void main() {
     );
 
     final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
     // The steps belong to the account whose address was confirmed.
     expect(prefs.containsKey('onboarding_completed_steps_v2'), isFalse);
     final completed =
         prefs.getStringList('onboarding_completed_steps_v2:user:test') ??
             const [];
+    expect(completed, contains('account'));
+    expect(completed, isNot(contains('verifyEmail')));
+    expect(completed, isNot(contains('role')));
+    expect(completed, isNot(contains('profile')));
+    expect(completed, isNot(contains('done')));
+  });
+
+  testWidgets('verified email progress survives an accepting store reload',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1024));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+
+    const email = 'verified-role-saved@example.com';
+    final emailDraftKey = AccountIdentity.scopedKey(
+      OnboardingStateService.verificationEmailDraftKey,
+      accountKey: 'test',
+    )!;
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      emailDraftKey: email,
+    });
+    final progress = HeldSignInPreference('unused')..install();
+    await progress.setValue('String', 'flutter.$emailDraftKey', email);
+    BackendApiService().setAuthTokenForTesting(_buildJwt(email: email));
+    _installBackendMock((request) async => request.url.path ==
+            '/api/auth/email-status'
+        ? http.Response(
+            jsonEncode(<String, dynamic>{'success': true, 'verified': true}),
+            200,
+            headers: const {'content-type': 'application/json'},
+          )
+        : http.Response(
+            jsonEncode(<String, dynamic>{'success': true}),
+            200,
+            headers: const {'content-type': 'application/json'},
+          ));
+
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'verifyEmail'),
+        locale: const Locale('en'),
+        size: const Size(390, 1024),
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+    await _pumpUntilFound(tester, find.text('I opened the link'));
+    await tester.tap(find.text('I opened the link').last);
+    await _pumpUntilFound(
+        tester, findIntroductionTitle(_flowL10n(tester).introYouTitle));
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    expect(prefs.containsKey('onboarding_completed_steps_v2'), isFalse);
+    final completed =
+        prefs.getStringList('onboarding_completed_steps_v2:user:test') ??
+            const <String>[];
     expect(completed, contains('account'));
     expect(completed, contains('verifyEmail'));
     expect(completed, isNot(contains('role')));
@@ -3664,6 +3760,7 @@ void main() {
     expect(reset, findsOneWidget);
     await tester.ensureVisible(reset);
     await tester.pump();
+    await _pumpUntilNoticesAreGone(tester);
     await tester.tap(reset);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));

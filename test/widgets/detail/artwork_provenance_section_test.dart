@@ -1,5 +1,6 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/artwork.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/artwork_gallery_view.dart';
 import 'package:art_kubus/widgets/detail/artwork_provenance_section.dart';
 import 'package:flutter/material.dart';
@@ -56,6 +57,64 @@ void main() {
       expect(find.text('First'), findsNothing);
       expect(find.text('Second'),
           expected == null ? findsNothing : findsOneWidget);
+    }
+  });
+
+  testWidgets('the large photo keeps its credit on the page\'s reading line',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const url = 'https://example.test/cover.jpg';
+    const longCredit =
+        'Ana Novak photographed this work beside the river in Ljubljana and '
+        'recorded the full source details for the exhibition archive';
+    final artwork = _artwork(metadata: const {
+      'imageAuthor': longCredit,
+      'imageLicense': 'CC BY 4.0',
+    }).copyWith(imageUrl: url);
+    Rect? initialClose;
+    Rect? initialCredit;
+    for (final width in <double>[1440, 2560]) {
+      tester.view.physicalSize = Size(width, 1000);
+      await tester.pumpWidget(_app(Builder(
+        builder: (context) => TextButton(
+          onPressed: () => ArtworkGalleryView.openLightbox(context,
+              urls: const [url],
+              semanticLabel: 'Work',
+              creditArtwork: artwork,
+              includesCover: true),
+          child: const Text('open'),
+        ),
+      )));
+      await tester.tap(find.text('open'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      final credit = find.byType(ArtworkProvenanceSection);
+      final close = tester.getRect(find.byTooltip('Close'));
+      expect(tester.getTopLeft(credit).dx,
+          KubusGrid.outside(width) + KubusGrid.forWidth(width).readingX,
+          reason: '$width');
+      expect(tester.getRect(credit).right,
+          closeTo(width - KubusGrid.outside(width) - 40, .6),
+          reason: '$width');
+      expect(close.right, closeTo(width - KubusGrid.outside(width) - 40, .6),
+          reason: '$width');
+      final longText = find.textContaining(longCredit);
+      expect(longText, findsOneWidget);
+      expect(tester.getSize(longText).height, greaterThan(30));
+      if (width == 1440) {
+        initialClose = close;
+        initialCredit = tester.getRect(credit);
+      } else {
+        expect(
+          tester.getRect(credit).width,
+          closeTo(initialCredit!.width, .6),
+        );
+        expect(close.center.dx, closeTo(initialClose!.center.dx + 560, .6));
+      }
+      Navigator.of(tester.element(credit)).pop();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
     }
   });
 

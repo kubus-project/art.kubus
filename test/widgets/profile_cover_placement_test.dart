@@ -438,6 +438,37 @@ void main() {
       tester.view.reset();
     });
 
+    testWidgets('a very wide window shows the 1440 page, centred',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      Future<Rect> desktopView(double width) async {
+        tester.view.physicalSize = Size(width, 1100);
+        await tester.pumpWidget(_withIslandProviders(MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ProfileCoverPlacementScreen(
+            key: ValueKey(width),
+            bytes: _smallPng(),
+            fileName: 'small.png',
+            portraitBuilder: (_) => const ColoredBox(color: Colors.black),
+            onUseCover: (_, __, ___) async => true,
+          ),
+        )));
+        await _settle(tester);
+        return tester
+            .getRect(find.byKey(const Key('profile_cover_view_desktop')));
+      }
+
+      final drawn = await desktopView(1440);
+      for (final width in <double>[1500, 1920, 2560]) {
+        final wide = await desktopView(width);
+        expect(wide.left, closeTo(drawn.left + (width - 1440) / 2, .6),
+            reason: '$width');
+        expect(wide.width, closeTo(drawn.width, .6), reason: '$width');
+      }
+    });
+
     testWidgets('Reset restores the aspect-specific starting placement',
         (tester) async {
       final key = GlobalKey<ProfileCoverPlacementScreenState>();
@@ -687,6 +718,92 @@ void main() {
       await _settle(tester);
       expect(find.text(l10n.commonDidNotLoad), findsNothing);
       expect(find.byKey(const Key('profile_cover_view_phone')), findsOneWidget);
+    });
+
+    testWidgets(
+        'cover placement keeps one Back while loading, failed and ready',
+        (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      var selectedBytes = _widePng();
+      await tester.pumpWidget(_withIslandProviders(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              key: const Key('open_cover_for_wide_review'),
+              onPressed: () {
+                final key = GlobalKey<ProfileCoverPlacementScreenState>();
+                Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ProfileCoverPlacementScreen(
+                      key: key,
+                      bytes: selectedBytes,
+                      fileName: 'wide.png',
+                      portraitBuilder: (_) => const SizedBox.expand(),
+                      onUseCover: (_, __, ___) async => true,
+                    ),
+                  ),
+                );
+              },
+              child: const Text('Open wide cover'),
+            ),
+          ),
+        ),
+      )));
+
+      for (final state in <String>['loading', 'failed', 'ready']) {
+        selectedBytes =
+            state == 'failed' ? Uint8List.fromList([0, 1, 2]) : _widePng();
+        await tester.tap(find.byKey(const Key('open_cover_for_wide_review')));
+        await tester.pump();
+        if (state != 'loading') await _settle(tester);
+        if (state == 'loading') {
+          expect(
+            find.byKey(const Key('profile_cover_view_phone')),
+            findsNothing,
+            reason: 'the first frame is still inspecting the picture',
+          );
+        }
+        for (final width in <double>[1023, 1024, 2000]) {
+          tester.view.physicalSize = Size(width, 1000);
+          tester.view.devicePixelRatio = 1;
+          await tester.pump();
+          if (state != 'loading') await _settle(tester);
+          expect(find.byTooltip('Back'), findsOneWidget,
+              reason: '$state at $width');
+          if (state == 'failed') {
+            final l10n = AppLocalizations.of(
+              tester.element(find.byType(ProfileCoverPlacementScreen)),
+            )!;
+            expect(find.text(l10n.commonDidNotLoad), findsOneWidget,
+                reason: '$width');
+          }
+          if (state == 'ready' && width == 2000) {
+            final view = find.byKey(const Key('profile_cover_view_desktop'));
+            expect(view, findsOneWidget);
+            await tester.drag(view, const Offset(-40, 0));
+            await _settle(tester);
+            await tester.tap(find.byTooltip('Back'));
+            await _settle(tester);
+            expect(find.text('Leave without saving?'), findsOneWidget);
+            await tester.tap(find.text('Keep editing'));
+            await _settle(tester);
+            expect(find.byTooltip('Back'), findsOneWidget);
+          }
+        }
+        await tester.tap(find.byKey(const Key('page_back')));
+        await _settle(tester);
+        // The moved picture is a change, so Back asks once more.
+        if (state == 'ready') {
+          await tester.tap(find.text('Leave'));
+          await _settle(tester);
+        }
+        expect(find.byKey(const Key('open_cover_for_wide_review')),
+            findsOneWidget);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
     });
 
     testWidgets('asks before leaving a changed placement', (tester) async {

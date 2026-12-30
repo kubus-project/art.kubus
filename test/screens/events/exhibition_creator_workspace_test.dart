@@ -225,6 +225,25 @@ final _title = find.descendant(
     matching: find.byType(TextField));
 
 void main() {
+  setUpAll(QaFontLoader.ensureLoaded);
+
+  testWidgets('standalone creator fields keep the capped page width',
+      (tester) async {
+    final first = _Shows();
+    await _pump(tester, first, width: 1440);
+    final normal =
+        tester.getRect(find.byKey(const ValueKey('show-field-title')));
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    final wide = _Shows();
+    await _pump(tester, wide, width: 2560);
+    final centred =
+        tester.getRect(find.byKey(const ValueKey('show-field-title')));
+    expect(centred.left, closeTo(normal.left + 560, .6));
+    expect(centred.width, closeTo(normal.width, .6));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
       'four steps validate, retain edits and retry without a duplicate exhibition',
       (tester) async {

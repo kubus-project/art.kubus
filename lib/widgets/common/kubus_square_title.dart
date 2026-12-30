@@ -428,6 +428,9 @@ class RenderKubusSquareTitle extends RenderBox
   double get wordTop => _wordTop;
   double _wordTop = 0;
 
+  /// The canvas origin used to paint the word, inside the title's gutter.
+  Offset get wordInkOrigin => Offset(_config.gutter, _wordTop);
+
   /// The lowest square of the word at [x] or further along, below [wordTop].
   /// Unlike the ramp's own edge, which allows for a descender everywhere, this
   /// counts one only under the letters that have it. Zero for a title set in

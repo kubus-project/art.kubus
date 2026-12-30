@@ -540,6 +540,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
             : _unavailableReason!,
         publicEntityView: isPublicEntityView,
         showAppBar: !hosted && !isPublicEntityView,
+        showBack: false,
         onRetry: () {
           setState(() => _unavailableReason = null);
           unawaited(_load());
@@ -879,8 +880,10 @@ class _EventDetailScreenState extends State<EventDetailScreen>
               else
                 exhibitionPoapSection,
               if (tools.isNotEmpty)
-                _sectionAbove(
-                  Column(
+                // The panel says nothing to a visitor who is not on the team.
+                GapAboveIfAny(
+                  gap: KubusSpace.s34,
+                  child: Column(
                     key: const ValueKey<String>('programme-event-tools'),
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: tools,

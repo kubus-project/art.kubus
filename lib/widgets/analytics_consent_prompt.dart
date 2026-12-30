@@ -169,7 +169,7 @@ class _AnalyticsConsentCard extends StatelessWidget {
         : KubusIslandMetrics.slot(context);
     final left = width < KubusGrid.tabletFrom
         ? KubusSpace.s21
-        : KubusGrid.forWidth(width).readingX;
+        : KubusGrid.outside(width) + KubusGrid.forWidth(width).readingX;
     final depth = KubusOffsetBlock.depthOf(context);
     final stacked = media.textScaler.scale(10) > 13;
     // Accept and Decline look the same: neither is the suggested one.

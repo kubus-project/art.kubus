@@ -27,22 +27,29 @@ class HomeOpeningGeometry {
   /// Above the stacked week wall.
   static const double reflowWeekGap = 14;
 
-  double get pictureRatioHeight => 604 * scale;
+  /// The height of the picture on the drawing.
+  static const double masterPictureHeight = 599;
+
+  /// The greeting with the fact under it, so the cubes stand still without it.
+  static const double greetingHeight = 49;
+
+  /// The second cube stands lower by the slope of the ramp.
+  static const double cubeStep = 55.4;
+
+  /// At least this high; a longer column makes it higher.
+  double get openingHeight => 604 * scale;
+
+  /// The button's foot stands this far under the picture's.
+  double get pictureFoot => 5 * scale;
   double get squareInset => margin * scale;
   double get squareSize => 48 * scale;
   double get endMargin => 48 * scale;
   double get searchTop => 34 * scale;
-  double get greetingTop => 144 * scale;
-  double get detailsTop => 356 * scale;
+  double get greetingGap => 55 * scale;
+  double get cubesGap => 19 * scale;
   double get weekTop => 36 * scale;
+  double get weekTitleLeft => 144 * scale;
   double get weekTitleWidth => 254 * scale;
+  double get weekTitleGap => 21 * scale;
   double get weekWallTop => 14 * scale;
-
-  /// The room left of the week wall: margin, title and the gap after it.
-  double get weekWallStart => 459 * scale;
-
-  /// The two cubes stand on a falling stair.
-  double cubeLeft(double start, int index) =>
-      index == 0 ? start : start + 96 * scale;
-  double cubeTop(int index) => (index == 0 ? 212 : 267.4) * scale;
 }

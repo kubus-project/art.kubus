@@ -118,6 +118,8 @@ class _AuthEntryShellState extends State<AuthEntryShell> {
   /// Title in columns 1 to 4, the form in 5 to 8, one drawing in 9 to 12.
   Widget _desktop(BuildContext context, KubusGrid grid, double top) {
     final colors = KubusFamilyColors.of(context);
+    // Back and the controls stand on the centred page, as its words do.
+    final outside = KubusGrid.outside(MediaQuery.sizeOf(context).width);
     // One rule for every word: its stop, the high end, stands on the middle of
     // the reading column's first line, so the word rises into the sentence.
     final lede = KubusFamilyType.of(context).lede;
@@ -178,7 +180,7 @@ class _AuthEntryShellState extends State<AuthEntryShell> {
             ),
             if (widget.onBack != null)
               PositionedDirectional(
-                start: grid.gutter - KubusSpace.s13,
+                start: outside + grid.gutter - KubusSpace.s13,
                 top: KubusSpace.s21,
                 child: IconButton(
                   key: const Key('page_back'),
@@ -190,7 +192,7 @@ class _AuthEntryShellState extends State<AuthEntryShell> {
               ),
             if (widget.controls)
               PositionedDirectional(
-                end: grid.gutter,
+                end: outside + grid.gutter,
                 top: KubusSpace.s21,
                 child: const AuthEntryControls(),
               ),

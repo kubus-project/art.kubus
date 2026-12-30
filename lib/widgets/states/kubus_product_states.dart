@@ -377,10 +377,14 @@ class KubusStateSlot extends StatelessWidget {
         final window = MediaQuery.sizeOf(context).width;
         var start = KubusSpace.s21;
         if (constraints.maxWidth.isFinite && constraints.maxWidth >= 900) {
-          // The part of the window left of this slot (the rail) already
+          // The part of the page left of this slot (the rail) already
           // counts towards the reading edge.
-          final edge = KubusGrid.forWidth(window).readingX -
-              (window - constraints.maxWidth);
+          final edge = KubusGrid.forWidth(window).readingX +
+              KubusIslandMetrics.pageShift(
+                window: window,
+                room: constraints.maxWidth,
+                inShell: KubusIslandScope.maybeOf(context) != null,
+              );
           if (edge > start) start = edge;
         }
         return Align(
@@ -421,8 +425,12 @@ class KubusReadingColumn extends StatelessWidget {
           if (!pane.isPhone) {
             // The column is measured on the window: a shell's island beside
             // the pane is already part of the distance.
-            final column =
-                KubusGrid.forWidth(window).readingX - (window - width);
+            final column = KubusGrid.forWidth(window).readingX +
+                KubusIslandMetrics.pageShift(
+                  window: window,
+                  room: width,
+                  inShell: KubusIslandScope.maybeOf(context) != null,
+                );
             if (column > left) left = column;
           }
           return SingleChildScrollView(

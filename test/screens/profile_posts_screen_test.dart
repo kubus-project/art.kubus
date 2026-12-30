@@ -15,6 +15,9 @@ import 'package:art_kubus/services/profile_package_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/widgets/community/community_video_autoplay.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
+import 'package:art_kubus/widgets/inline_loading.dart';
+import 'package:art_kubus/widgets/profile/profile_gone_body.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -35,8 +38,9 @@ Map<String, Object?> _postPayload(int index, {bool withVideo = false}) =>
     <String, Object?>{
       'id': '00000000-0000-4000-8000-${index.toString().padLeft(12, '0')}',
       'content': 'History post number $index',
-      if (withVideo) 'imageUrl': '/uploads/viewport.mp4',
-      if (withVideo) 'mediaUrls': <String>['/uploads/viewport.mp4'],
+      if (withVideo) 'imageUrl': '/uploads/viewport.mp4#kubus-aspect=0.250000',
+      if (withVideo)
+        'mediaUrls': <String>['/uploads/viewport.mp4#kubus-aspect=0.250000'],
       'createdAt': '2026-06-14T12:00:00.000Z',
       'author': <String, Object?>{
         'userId': '55555555-5555-4555-8555-555555555555',
@@ -64,6 +68,35 @@ void _mockHistory(
     Completer<void>? refreshedPageGate}) {
   var pageOneRequestCount = 0;
   BackendApiService().setHttpClient(MockClient((request) async {
+    if (request.url.path == '/api/profiles/${ProfileFixtures.wallet}') {
+      return _json(<String, Object?>{
+        'data': <String, Object?>{
+          'walletAddress': null,
+          'username': ProfileFixtures.generatedServerUsername,
+          'displayName': 'Ana Kovač',
+          'bio': 'Street muralist working across Ljubljana and Trieste.',
+        },
+      });
+    }
+    if (request.url.path.contains('/api/achievements/')) {
+      return _json(<String, Object?>{
+        'success': true,
+        'definitions': <Object?>[],
+        'progress': <Object?>[],
+      });
+    }
+    if (request.url.path.contains('/api/stats/user/')) {
+      return _json(<String, Object?>{
+        'success': true,
+        'data': <String, Object?>{
+          'counters': <String, int>{
+            'posts': 47,
+            'followers': 1284,
+            'following': 312,
+          },
+        },
+      });
+    }
     if (request.url.path == '/api/community/posts') {
       final page = int.parse(request.url.queryParameters['page'] ?? '1');
       pagesAsked?.add(page);
@@ -94,14 +127,18 @@ Future<void> _pumpPostsScreen(
   required bool embedded,
   bool publicOnly = false,
   Size size = const Size(900, 1400),
+  String userId = ProfileFixtures.wallet,
+  String? username,
+  bool initialCritical = true,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   final screen = ProfilePostsScreen(
-    userId: ProfileFixtures.wallet,
+    userId: userId,
+    username: username,
     displayName: 'Ana Kovac',
-    initialCriticalPackage: ProfileFixtures.critical(),
+    initialCriticalPackage: initialCritical ? ProfileFixtures.critical() : null,
     embedded: embedded,
     publicOnly: publicOnly,
   );
@@ -326,10 +363,250 @@ void main() {
     await tester.pump(const Duration(seconds: 21));
   });
 
-  testWidgets('standalone screen keeps its own app bar', (tester) async {
+  testWidgets('standalone screen keeps its own Back and title', (tester) async {
     _mockHistory();
     await _pumpPostsScreen(tester, embedded: false);
-    expect(find.byType(AppBar), findsOneWidget);
+    final context = tester.element(find.byType(ProfilePostsScreen));
+    final l10n = AppLocalizations.of(context)!;
+    expect(find.byType(AppBar), findsNothing);
+    expect(find.byTooltip(l10n.commonBack), findsOneWidget);
+    expect(find.text(l10n.userProfilePostsTitle), findsOneWidget);
+  });
+
+  testWidgets('standalone Posts Back stays below both top insets',
+      (tester) async {
+    _mockHistory();
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final navigatorKey = GlobalKey<NavigatorState>();
+    final observer = _PopCounter();
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),
+          ChangeNotifierProvider<SavedItemsProvider>(
+              create: (_) => _ScreenSavedItemsProvider()),
+          ChangeNotifierProvider<CommunityInteractionsProvider>(
+              create: (_) => CommunityInteractionsProvider()),
+          ChangeNotifierProvider<CommunitySubjectProvider>(
+              create: (_) => CommunitySubjectProvider()),
+        ],
+        child: MaterialApp(
+          navigatorKey: navigatorKey,
+          navigatorObservers: [observer],
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(body: Text('origin')),
+        ),
+      ),
+    );
+
+    for (final topInset in <double>[24, 48]) {
+      tester.view.padding = FakeViewPadding(top: topInset);
+      final beforePops = observer.pops;
+      navigatorKey.currentState!.push<void>(MaterialPageRoute<void>(
+        builder: (_) => ProfilePostsScreen(
+          userId: ProfileFixtures.wallet,
+          displayName: 'Ana Kovac',
+          initialCriticalPackage: ProfileFixtures.critical(),
+        ),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 2));
+
+      final context = tester.element(find.byType(ProfilePostsScreen));
+      final back = find.byTooltip(AppLocalizations.of(context)!.commonBack);
+      expect(back, findsOneWidget);
+      expect(tester.getRect(back).top, greaterThanOrEqualTo(topInset),
+          reason: 'top inset $topInset');
+      await tester.tap(back);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(observer.pops, beforePops + 1,
+          reason: 'top inset $topInset pops exactly once');
+      expect(find.text('origin'), findsOneWidget);
+    }
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 7));
+    SocketService().disconnect();
+  });
+
+  testWidgets('a cold Posts page retries its full failed profile load',
+      (tester) async {
+    const profileId = '22222222-2222-4222-8222-222222222222';
+    const accountId = '33333333-3333-4333-8333-333333333333';
+    var searchReads = 0;
+    var searchFails = true;
+    final requests = <Uri>[];
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/search') {
+        searchReads++;
+        if (searchFails) return http.Response('{}', 503);
+        return _json(<String, Object?>{
+          'success': true,
+          'results': <String, Object?>{
+            'profiles': <Object?>[
+              <String, Object?>{
+                'profileId': profileId,
+                'username': 'ana',
+              },
+            ],
+          },
+        });
+      }
+      if (request.url.path == '/api/profiles/$profileId') {
+        return _json(<String, Object?>{
+          'data': <String, Object?>{
+            'profileId': profileId,
+            'userId': accountId,
+            'username': 'ana',
+            'displayName': 'Ana',
+            'walletAddress': null,
+            'createdAt': '2026-12-01T00:00:00.000Z',
+          },
+        });
+      }
+      if (request.url.path.contains('/api/achievements/')) {
+        return _json(<String, Object?>{
+          'success': true,
+          'definitions': <Object?>[],
+          'progress': <Object?>[],
+        });
+      }
+      if (request.url.path.contains('/api/stats/user/')) {
+        return _json(<String, Object?>{
+          'success': true,
+          'data': <String, Object?>{
+            'counters': <String, int>{
+              'posts': 1,
+              'followers': 0,
+              'following': 0,
+            },
+          },
+        });
+      }
+      if (request.url.path == '/api/community/posts') {
+        requests.add(request.url);
+        return _json(<String, Object?>{
+          'data': <Object?>[
+            <String, Object?>{
+              ..._postPayload(1),
+              'author': <String, Object?>{
+                'userId': accountId,
+                'displayName': 'Ana',
+                'username': 'ana',
+              },
+            },
+          ],
+        });
+      }
+      return http.Response('{}', 404);
+    }));
+
+    await _pumpPostsScreen(
+      tester,
+      embedded: false,
+      userId: '',
+      username: 'ana',
+      initialCritical: false,
+      size: const Size(390, 844),
+    );
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ProfilePostsScreen)),
+    )!;
+    expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+    expect(find.byType(InlineLoading), findsNothing);
+    expect(requests, isEmpty);
+
+    searchFails = false;
+    await tester.tap(find.text(l10n.commonRetry));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(searchReads, 2);
+    expect(requests, hasLength(1));
+    expect(requests.single.queryParameters['authorUserId'], accountId);
+    expect(
+        requests.single.queryParameters.containsKey('authorWallet'), isFalse);
+    expect(find.text('History post number 1'), findsOneWidget);
+    expect(find.byType(InlineLoading), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 7));
+    SocketService().disconnect();
+  });
+
+  testWidgets('a cold Posts page with confirmed absence ends its spinner',
+      (tester) async {
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/search') {
+        return _json(<String, Object?>{
+          'success': true,
+          'results': <String, Object?>{
+            'profiles': <Object?>[
+              <String, Object?>{
+                'profileId': '44444444-4444-4444-8444-444444444444',
+                'username': 'ana_studio',
+              },
+            ],
+          },
+        });
+      }
+      return http.Response('{}', 404);
+    }));
+
+    await _pumpPostsScreen(
+      tester,
+      embedded: false,
+      userId: '',
+      username: 'ana',
+      initialCritical: false,
+      size: const Size(390, 844),
+    );
+
+    expect(find.byType(ProfileGoneBody), findsOneWidget);
+    expect(find.byType(InlineLoading), findsNothing);
+    expect(find.text('Posts'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 7));
+    SocketService().disconnect();
+  });
+
+  testWidgets('populated standalone posts scroll from both wide margins',
+      (tester) async {
+    _mockHistory();
+    await _pumpPostsScreen(
+      tester,
+      embedded: false,
+      size: const Size(2560, 800),
+    );
+    final list = find.byType(ListView);
+    expect(list, findsOneWidget);
+    final scroll = tester.state<ScrollableState>(
+      find.descendant(of: list, matching: find.byType(Scrollable)).first,
+    );
+    expect(scroll.position.maxScrollExtent, greaterThan(360));
+
+    Future<void> wheel(double x) async {
+      await tester.sendEventToBinding(PointerScrollEvent(
+        kind: PointerDeviceKind.mouse,
+        position: Offset(x, 400),
+        scrollDelta: const Offset(0, 180),
+      ));
+      await tester.pump();
+    }
+
+    await wheel(4);
+    expect(scroll.position.pixels, 180);
+    await wheel(2556);
+    expect(scroll.position.pixels, 360);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 7));
+    SocketService().disconnect();
+    await tester.pump(const Duration(seconds: 21));
   });
 
   testWidgets('mobile history video fits width inside its usable viewport',
@@ -341,12 +618,27 @@ void main() {
     await _pumpPostsScreen(tester, embedded: false, size: const Size(390, 844));
     final frame = find.byType(CommunityPostMediaCarousel);
     expect(frame, findsOneWidget);
-    final usableHeight = 844 - tester.getSize(find.byType(AppBar)).height - 34;
+    final pageViewport =
+        find.byKey(const ValueKey<String>('profile-posts-page-frame'));
+    expect(pageViewport, findsOneWidget);
+    final frameHeight = tester.getSize(pageViewport).height;
+    final remainingBottomPadding =
+        MediaQuery.paddingOf(tester.element(pageViewport)).bottom;
     final frameSize = tester.getSize(frame);
-    expect(frameSize.height, closeTo(frameSize.width / (16 / 9), 0.6));
-    expect(frameSize.height, lessThanOrEqualTo(usableHeight));
+    expect(
+        frameSize.height, closeTo(frameHeight - remainingBottomPadding, 0.6));
     expect(tester.takeException(), isNull);
   });
+}
+
+class _PopCounter extends NavigatorObserver {
+  int pops = 0;
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    pops++;
+    super.didPop(route, previousRoute);
+  }
 }
 
 class _ScreenSavedItemsProvider extends SavedItemsProvider {

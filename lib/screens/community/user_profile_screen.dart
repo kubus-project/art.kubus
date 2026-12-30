@@ -341,9 +341,18 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   Future<void> _handleRefresh() async {
-    await _profileController.refresh();
+    final read = await _profileController.refresh();
+    if (!mounted) return;
+    if (!read) {
+      ScaffoldMessenger.of(context).showKubusSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.commonDidNotLoad),
+        ),
+      );
+      return;
+    }
     final profile = user;
-    if (!mounted || profile == null) return;
+    if (profile == null) return;
     try {
       await ProfileScreenMethods.prefetchOtherUserProfileData(
         context,
@@ -364,15 +373,24 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     }
 
     final scope = AccountCacheScope.capture();
+    bool isCurrentTarget() {
+      final current = mounted &&
+          scope.isCurrent &&
+          user?.stableProfileKey == profile.stableProfileKey;
+      if (!current && mounted) {
+        setState(() => _isFollowMutationInFlight = false);
+      }
+      return current;
+    }
+
     final l10n = AppLocalizations.of(context)!;
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       context,
       actionLabel: l10n.commonFollow.toLowerCase(),
-      returnRoute: PublicEntityTakeoverProvider.returnRouteOr(
+      returnRoute: UserProfileNavigation.profileReturnRoute(
         context,
-        ShareEntityType.profile,
-        widget.userId,
-        '/u/${Uri.encodeComponent(widget.userId)}',
+        requestedId: widget.userId,
+        resolvedId: profile.stableProfileKey,
       ),
       actionType: PendingActionType.follow,
       targetType: PendingActionTargetType.user,
@@ -380,7 +398,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       targetLabel: profile.name,
       sourceScreen: 'user_profile',
     );
-    if (!authenticated || !mounted || !scope.isCurrent) return;
+    if (!mounted || !isCurrentTarget() || !authenticated) return;
     final messenger = ScaffoldMessenger.of(context);
     final theme = Theme.of(context);
     final requestedIsFollowing = !profile.isFollowing;
@@ -392,20 +410,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       mutation = await _profileController.toggleFollow() ??
           (throw StateError('The profile is unavailable for following.'));
     } catch (e) {
-      if (!scope.isCurrent) {
-        if (mounted) setState(() => _isFollowMutationInFlight = false);
-        return;
-      }
+      if (!isCurrentTarget()) return;
       debugPrint(
         'UserProfileScreen: failed to toggle follow for ${profile.id}: $e',
       );
-      if (!mounted) return;
-
-      final confirmedState = await _reconcileUncertainFollow(profile);
-      if (!mounted || !scope.isCurrent) {
-        if (mounted) setState(() => _isFollowMutationInFlight = false);
-        return;
-      }
+      final confirmedState =
+          await _reconcileUncertainFollow(profile, isCurrentTarget);
+      if (!isCurrentTarget()) return;
       if (confirmedState == requestedIsFollowing) {
         messenger.showKubusSnackBar(
           SnackBar(
@@ -435,10 +446,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       return;
     }
 
-    if (!mounted || !scope.isCurrent) {
-      if (mounted) setState(() => _isFollowMutationInFlight = false);
-      return;
-    }
+    if (!isCurrentTarget()) return;
 
     if (mutation.pending) {
       if (mounted) {
@@ -450,11 +458,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     if (mutation.isFollowing != requestedIsFollowing) {
       final requestedTarget =
           mutation.requestedIsFollowing ?? requestedIsFollowing;
-      final confirmedState = await _reconcileUncertainFollow(profile);
-      if (!mounted || !scope.isCurrent) {
-        if (mounted) setState(() => _isFollowMutationInFlight = false);
-        return;
-      }
+      final confirmedState =
+          await _reconcileUncertainFollow(profile, isCurrentTarget);
+      if (!isCurrentTarget()) return;
       if (confirmedState == requestedTarget) {
         messenger.showKubusSnackBar(
           SnackBar(
@@ -485,17 +491,14 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       await _refreshFollowStateFromServer();
     }
 
-    if (!mounted || !scope.isCurrent) {
-      if (mounted) setState(() => _isFollowMutationInFlight = false);
-      return;
-    }
+    if (!isCurrentTarget()) return;
 
     messenger.showKubusSnackBar(
       SnackBar(
         content: Text(
           (user?.isFollowing ?? mutation.isFollowing)
-              ? l10n.userProfileNowFollowingToast(user!.name)
-              : l10n.userProfileUnfollowedToast(user!.name),
+              ? l10n.userProfileNowFollowingToast(profile.name)
+              : l10n.userProfileUnfollowedToast(profile.name),
         ),
         duration: const Duration(seconds: 2),
         behavior: SnackBarBehavior.floating,
@@ -505,16 +508,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     _triggerCommunityRefresh();
 
     await _loadUserStats(forceRefresh: true);
-    if (!mounted || !scope.isCurrent) {
-      if (mounted) setState(() => _isFollowMutationInFlight = false);
-      return;
-    }
+    if (!mounted || !isCurrentTarget()) return;
 
     try {
       unawaited(
         ProfileScreenMethods.prefetchOtherUserProfileData(
           context,
-          walletAddress: user!.id,
+          walletAddress: profile.id,
           force: true,
           prefetchStatsSnapshot: false,
         ),
@@ -530,11 +530,16 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     await _profileController.refreshFollowStateFromServer();
   }
 
-  Future<bool?> _reconcileUncertainFollow(User profile) async {
+  Future<bool?> _reconcileUncertainFollow(
+    User profile,
+    bool Function() isCurrentTarget,
+  ) async {
     final state = await _profileController.reconcileFollowState();
+    if (!mounted || !isCurrentTarget()) return null;
     if (profile.walletAddress != null) {
       await _loadUserStats(skipFollowersOverwrite: true, forceRefresh: true);
     }
+    if (!mounted || !isCurrentTarget()) return null;
     return state;
   }
 
@@ -1080,17 +1085,17 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     // A conversation is addressed to the wallet, or to the account UUID of a
     // walletless account. With neither there is no target, so nothing is sent.
     final profile = user;
-    final messageTarget = profile?.messageTargetId;
-    if (profile?.supportsMessaging != true || messageTarget == null) return;
+    if (profile == null || !profile.supportsMessaging) return;
+    final messageTarget = profile.messageTargetId;
+    if (messageTarget == null) return;
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       requirements: ProtectedActionRequirements.participant,
       context,
       actionLabel: l10n.userProfileMessageButtonLabel.toLowerCase(),
-      returnRoute: PublicEntityTakeoverProvider.returnRouteOr(
+      returnRoute: UserProfileNavigation.profileReturnRoute(
         context,
-        ShareEntityType.profile,
-        widget.userId,
-        '/u/${Uri.encodeComponent(widget.userId)}',
+        requestedId: widget.userId,
+        resolvedId: profile.stableProfileKey,
       ),
     );
     if (!authenticated || !mounted) return;
@@ -1101,7 +1106,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       final outcome = await ProfilePackageController.openConversation(
         context: context,
         targetId: messageTarget,
-        displayName: profile!.name,
+        displayName: profile.name,
         avatarUrl: profile.profileImageUrl,
       );
       if (!mounted) return;
@@ -1179,17 +1184,21 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           builder: (context) => PostDetailScreen(post: post),
         ),
       ),
-      onViewAll: () => Navigator.push(
-        context,
-        MaterialPageRoute<void>(
-          builder: (context) => ProfilePostsScreen(
-            userId: widget.userId,
-            username: user?.username,
-            displayName: user?.name,
-            publicOnly: true,
+      onViewAll: () {
+        final profile = user;
+        if (profile == null) return;
+        Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (context) => ProfilePostsScreen(
+              userId: profile.stableProfileKey,
+              displayName: profile.name,
+              publicOnly: true,
+              initialCriticalPackage: _profileController.package?.critical,
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 

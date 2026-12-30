@@ -272,6 +272,83 @@ void main() {
     });
   });
 
+  test('community snapshot author filtering uses wallet identity rules',
+      () async {
+    const wallet = '0xABCDEF0123456789abcdef0123456789ABCDEF01';
+    final snapshot = PublicFallbackService();
+    for (var failure = 0;
+        failure < AppConfig.backendOutageFailureThreshold;
+        failure++) {
+      snapshot.recordBackendFailure();
+    }
+    snapshot.bindHttpClient(MockClient((request) async {
+      if (request.url.path.endsWith('/public-index.json')) {
+        return http.Response(
+          jsonEncode(<String, Object?>{
+            'version': 'test',
+            'datasets': <String, Object?>{
+              for (final key in PublicFallbackService.requiredDatasetKeys)
+                key: <String, String>{
+                  'cid': key == 'communityFeed' ? 'feed-cid' : 'unused-$key',
+                },
+            },
+          }),
+          200,
+        );
+      }
+      if (request.url.path.endsWith('/feed-cid')) {
+        return http.Response(
+          jsonEncode(<Map<String, Object?>>[
+            <String, Object?>{
+              'id': 'same-0x',
+              'content': 'Same Ethereum wallet',
+              'createdAt': '2026-01-03T00:00:00.000Z',
+              'author': <String, Object?>{
+                'walletAddress': wallet.toLowerCase(),
+                'displayName': 'Same author',
+              },
+            },
+            <String, Object?>{
+              'id': 'other-0x',
+              'content': 'Different Ethereum wallet',
+              'createdAt': '2026-01-02T00:00:00.000Z',
+              'author': <String, Object?>{
+                'walletAddress': '0xabcdef0123456789abcdef0123456789abcdef02',
+                'displayName': 'Other author',
+              },
+            },
+            <String, Object?>{
+              'id': 'walletless-account',
+              'content': 'Another account without a wallet',
+              'createdAt': '2026-01-01T00:00:00.000Z',
+              'author': <String, Object?>{
+                'userId': '44444444-4444-4444-8444-444444444444',
+                'displayName': 'Different walletless author',
+              },
+            },
+            <String, Object?>{
+              'id': 'unknown-author',
+              'content': 'An author without a usable identity',
+              'createdAt': '2025-12-31T00:00:00.000Z',
+              'author': <String, Object?>{'displayName': 'Unknown author'},
+            },
+          ]),
+          200,
+        );
+      }
+      return http.Response('{}', 404);
+    }));
+    BackendApiService().setHttpClient(
+      MockClient((_) async => http.Response('offline', 503)),
+    );
+
+    final posts = await BackendApiService().getCommunityPosts(
+      authorWallet: wallet,
+    );
+
+    expect(posts.map((post) => post.id), ['same-0x']);
+  });
+
   // The public-entry marker read. The public marker snapshot holds no markers
   // (it is never served for markers), so a live outage must surface as an
   // outage, not as the snapshot's empty answer.

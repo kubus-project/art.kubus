@@ -9,6 +9,7 @@ import '../../screens/desktop/desktop_shell_scope.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_square_button.dart';
 import '../common/kubus_square_title.dart';
+import '../navigation/kubus_island.dart';
 import '../navigation/kubus_place.dart';
 
 /// A profile that is missing, private or deleted (R60.2): the slanted "Oops."
@@ -73,10 +74,16 @@ class ProfileGoneBody extends StatelessWidget {
           final grid = KubusGrid.forWidth(window);
           final width =
               constraints.maxWidth.isFinite ? constraints.maxWidth : window;
+          final inShell = KubusIslandScope.maybeOf(context) != null;
           // What the rail takes already counts towards the grid's lines.
-          final offset = window - width;
+          final offset = -KubusIslandMetrics.pageShift(
+            window: window,
+            room: width,
+            inShell: inShell,
+          );
           final Widget page;
-          if (grid.isDesktop && width >= 900) {
+          if (grid.isDesktop &&
+              (width >= 900 || inShell && window >= KubusGrid.desktopFrom)) {
             final titleStart =
                 (grid.titleX - offset).clamp(KubusSpace.s21, window);
             final textStart = (grid.readingX - offset)

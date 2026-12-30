@@ -27,6 +27,7 @@ class UnavailableEntityScaffold extends StatelessWidget {
     required this.onRetry,
     this.publicEntityView = false,
     this.showAppBar = true,
+    this.showBack = true,
     this.onOpenMap,
   });
 
@@ -36,6 +37,9 @@ class UnavailableEntityScaffold extends StatelessWidget {
   final VoidCallback onRetry;
   final bool publicEntityView;
   final bool showAppBar;
+
+  /// Off where the page around it already has Back; the bar here has its own.
+  final bool showBack;
 
   /// Where a record that is gone leads; the map tab by default.
   final VoidCallback? onOpenMap;
@@ -59,6 +63,7 @@ class UnavailableEntityScaffold extends StatelessWidget {
       body: reason == UnavailableEntityReason.notFound
           // Gone or private: trying again cannot help, the map can.
           ? PublicEntityNotFoundBody(
+              showBack: showBack && !showAppBar,
               sentence: l10n.activationActionTargetUnavailableToast,
               onOpenMap: onOpenMap,
               onAccountChanged: onRetry,
@@ -69,7 +74,9 @@ class UnavailableEntityScaffold extends StatelessWidget {
               title: l10n.stateReadFailedTitle,
               description: l10n.entityUnavailableBody,
               onRetry: onRetry,
-              onBack: (Navigator.maybeOf(context)?.canPop() ?? false)
+              onBack: showBack &&
+                      !showAppBar &&
+                      (Navigator.maybeOf(context)?.canPop() ?? false)
                   ? () => Navigator.of(context).maybePop()
                   : null,
             ),

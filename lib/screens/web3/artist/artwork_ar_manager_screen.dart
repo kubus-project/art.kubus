@@ -38,11 +38,14 @@ import '../../../widgets/home/home_parts.dart';
 import '../../../widgets/public_entity_not_found_body.dart';
 import '../../../widgets/spatial/spatial_account_rebuild.dart';
 import '../../../widgets/states/kubus_product_states.dart';
+import '../../../widgets/navigation/kubus_island.dart';
 
 const int _kMinMarkerPx = 512;
 const int _kMaxMarkerPx = 4096;
 
-class ArtworkArManagerScreen extends StatefulWidget with DesktopPageHead {
+class ArtworkArManagerScreen extends StatefulWidget
+    with DesktopPageHead
+    implements KubusIslandAware {
   final String artworkId;
 
   const ArtworkArManagerScreen({
@@ -52,6 +55,9 @@ class ArtworkArManagerScreen extends StatefulWidget with DesktopPageHead {
 
   @override
   bool get ownsDesktopBack => true;
+
+  @override
+  bool get fillsWindow => false;
 
   @override
   State<ArtworkArManagerScreen> createState() => _ArtworkArManagerScreenState();
@@ -511,6 +517,7 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
       content = PublicEntityNotFoundBody(
         sentence: l10n.activationActionTargetUnavailableToast,
         showBack: !hosted,
+        reserveCompactRail: true,
       );
     } else if (_configLoadFailed && config == null) {
       content = HomeMessage(

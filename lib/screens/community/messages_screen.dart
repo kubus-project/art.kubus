@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:provider/provider.dart';
 import '../../providers/chat_provider.dart';
@@ -31,6 +32,7 @@ import '../../widgets/navigation/kubus_family_header.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
+import '../../widgets/profile/family_page_measure.dart';
 import '../../providers/collab_provider.dart';
 import '../../providers/main_tab_provider.dart';
 import '../../providers/notification_provider.dart';
@@ -1072,11 +1074,13 @@ class _MessagesScreenState extends State<MessagesScreen> {
             _threadShown = cp.conversations.isNotEmpty;
             _syncAddress();
             _syncBack(false);
-            return _buildTwoColumns(
-              context,
-              cp,
-              constraints.maxWidth,
-              guest: guest,
+            return FamilyPageMeasure(
+              child: _buildTwoColumns(
+                context,
+                cp,
+                math.min(constraints.maxWidth, KubusGrid.widest),
+                guest: guest,
+              ),
             );
           }
           final open = _threadOpen

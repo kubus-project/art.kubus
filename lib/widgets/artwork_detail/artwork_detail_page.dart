@@ -661,7 +661,7 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
                                   0) ==
                               0)
                         Positioned(
-                            left: inset,
+                            left: outer + inset,
                             top: inset,
                             child: KubusReadingOrderPart(
                                 order: 0,

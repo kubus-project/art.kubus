@@ -3,6 +3,7 @@ import 'package:art_kubus/services/block_list_service.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_wallet_screen.dart';
+import 'package:art_kubus/screens/desktop/desktop_map_screen.dart';
 import 'package:art_kubus/screens/community/conversation_screen.dart';
 import 'package:art_kubus/screens/moderation/my_reports_screen.dart';
 import 'package:art_kubus/screens/node/add_node_screen.dart';
@@ -11,6 +12,7 @@ import '../../support/messages_inbox_fixture.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:art_kubus/widgets/community/community_composer_media_tray.dart';
 import 'package:art_kubus/services/share/share_types.dart';
@@ -20,7 +22,10 @@ import 'package:art_kubus/utils/share_deep_link_navigation.dart';
 
 import 'package:art_kubus/widgets/community/community_composer_controls.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
+import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/community/community_composer_layout.dart';
+import 'package:art_kubus/widgets/isometric_pulse.dart';
+import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/models/conversation.dart';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/config/app_destination.dart';
@@ -47,6 +52,7 @@ import 'package:art_kubus/providers/marker_management_provider.dart';
 import 'package:art_kubus/providers/platform_provider.dart';
 import 'package:art_kubus/providers/portfolio_provider.dart';
 import 'package:art_kubus/providers/security_gate_provider.dart';
+import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/screens/activity/advanced_analytics_screen.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
@@ -59,6 +65,7 @@ import 'package:art_kubus/screens/community/community_group_creation.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/screens/community/profile_posts_screen.dart';
+import 'package:art_kubus/screens/community/profile_people_screen.dart';
 import 'package:art_kubus/screens/community/profile_screen.dart';
 import 'package:art_kubus/screens/community/user_profile_screen.dart' as phone;
 import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.dart';
@@ -112,8 +119,13 @@ import 'package:art_kubus/widgets/common/kubus_screen_header.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
+import 'package:art_kubus/widgets/inline_loading.dart';
+import 'package:art_kubus/widgets/states/kubus_product_states.dart';
+import 'package:art_kubus/widgets/public_entity_not_found_body.dart';
+import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -134,6 +146,8 @@ import '../../support/qa_platform_provider.dart';
 import '../../support/qa_font_loader.dart';
 import '../../support/semantics_tree.dart';
 import '../../support/verification_fixtures.dart';
+import '../../support/security_page_fixture.dart';
+import '../../support/wide_page.dart';
 
 const _show = Exhibition(
     id: 'show',
@@ -148,6 +162,12 @@ const _event = KubusEvent(
     country: 'SI');
 const _collection = 'Works on paper';
 const _gallery = 'River gallery';
+
+Future<List<Map<String, dynamic>>> _emptyPeoplePage(
+  int page, {
+  required bool force,
+}) async =>
+    const <Map<String, dynamic>>[];
 const _artist = 'Ana Kovač';
 
 class _AnalyticsConfig extends ConfigProvider {
@@ -218,6 +238,39 @@ class _SavedInstitutionItems extends _NoStorageSavedItems {
   }
 }
 
+class _SavedPosts extends _NoStorageSavedItems {
+  final List<SavedItemRecord> _posts = [
+    for (var index = 0; index < 30; index++)
+      SavedItemRecord(
+        type: SavedItemType.communityPost,
+        id: 'saved-post-$index',
+        savedAt: DateTime.utc(2026, 12, 1),
+        title: 'Saved post $index',
+      ),
+  ];
+
+  @override
+  bool get isInitialized => true;
+
+  @override
+  List<SavedItemRecord> get savedPostItems => _posts;
+
+  @override
+  int get savedPostsCount => _posts.length;
+
+  @override
+  int get totalSavedCount => _posts.length;
+
+  @override
+  List<SavedItemRecord> getSavedItems({SavedItemType? type}) =>
+      type == null || type == SavedItemType.communityPost
+          ? _posts
+          : const <SavedItemRecord>[];
+
+  @override
+  bool hasMore(SavedItemType type) => false;
+}
+
 class _DesktopShellEnvironment extends StatelessWidget {
   const _DesktopShellEnvironment({
     required this.view,
@@ -274,10 +327,22 @@ class _Drafts extends ArtworkDraftsProvider {
 /// error. Pages seeded from a provider stay ready in all three.
 enum _Read { ready, loading, failed }
 
+class _HeldPinSecurityWallet extends SecurityWallet {
+  final Completer<bool> pendingPinRead = Completer<bool>();
+
+  @override
+  Future<bool> hasPinOrThrow() {
+    reads++;
+    return pendingPinRead.future;
+  }
+}
+
 var _read = _Read.ready;
+var _emptyInstitutions = false;
 
 /// One tagged post and its trending tag, for the Community panes.
 var _feed = false;
+var _longProfilePosts = false;
 
 /// Reads held open by [_Read.loading]; answered before the tree goes.
 final _held = <Completer<http.Response>>[];
@@ -285,6 +350,16 @@ Completer<http.Response>? _heldCreate;
 Completer<void>? _createStarted;
 
 Future<http.Response> _fixture(http.Request request) async {
+  if (_emptyInstitutions && request.url.path == '/api/institutions') {
+    return http.Response(
+      jsonEncode(<String, Object?>{
+        'success': true,
+        'institutions': <Object?>[],
+      }),
+      200,
+      headers: const <String, String>{'content-type': 'application/json'},
+    );
+  }
   if (request.method == 'POST' &&
       (request.url.path == '/api/community/posts' ||
           request.url.path == '/api/groups/g1/posts') &&
@@ -305,14 +380,17 @@ Future<http.Response> _fixture(http.Request request) async {
           {'tag': 'tram', 'count': 3}
         ],
       '/api/community/posts' => [
-          {
-            'id': 'tram-post',
-            'authorName': 'Maja Novak',
-            'authorUsername': 'maja',
-            'content': 'Night tram mural.',
-            'tags': ['tram'],
-            'createdAt': '2026-10-01T10:00:00.000Z'
-          }
+          for (var index = 0; index < (_longProfilePosts ? 20 : 1); index++)
+            {
+              'id': index == 0 ? 'tram-post' : 'tram-post-$index',
+              'authorName': 'Maja Novak',
+              'authorUsername': 'maja',
+              'content': index == 0
+                  ? 'Night tram mural.'
+                  : 'Another night tram post $index.',
+              'tags': ['tram'],
+              'createdAt': '2026-10-01T10:00:00.000Z'
+            }
         ],
       _ => null,
     };
@@ -403,6 +481,18 @@ List<_Case> _cases() => [
       const _Case('saved', 'Saved', SavedItemsScreen(embedded: true),
           strip: true),
       const _Case('owner', _artist, ProfileScreen(), label: 'Profile'),
+      const _Case(
+        'profile-people',
+        'Followers',
+        ProfilePeopleScreen(
+          walletAddress: 'owner',
+          kind: ProfilePeopleScreenKind.followers,
+          pageLoader: _emptyPeoplePage,
+          initialRows: <Map<String, dynamic>>[],
+          totalCount: 0,
+          prefetchPeople: false,
+        ),
+      ),
       _Case(
           'profile-posts',
           _artist,
@@ -459,6 +549,8 @@ List<_Case> _cases() => [
                   timestamp: DateTime.utc(2026, 10, 1)))),
       const _Case('institution', _gallery,
           InstitutionDetailScreen(institutionId: 'venue', embedded: true)),
+      const _Case('institution-gone', 'Oops',
+          InstitutionDetailScreen(institutionId: 'gone', embedded: true)),
       const _Case('markers', 'Markers', ManageMarkersScreen(embedded: true),
           strip: false),
       const _Case('advanced', 'Figures',
@@ -637,8 +729,11 @@ Future<void> _pumpDesktopShell(
   );
 }
 
+/// The shell's own frame, the one that carries the rail: Community keeps a
+/// second one around its board.
 BuildContext _desktopShellContext(WidgetTester tester) =>
-    tester.element(find.byType(DesktopShellFrame));
+    tester.element(find.byWidgetPredicate(
+        (widget) => widget is DesktopShellFrame && widget.island != null));
 
 Future<void> _openImportWalletFromActivity(WidgetTester tester) async {
   final context = _desktopShellContext(tester);
@@ -816,13 +911,45 @@ Widget _pushedAs(_Case sample) => _bare().any((c) => c.name == sample.name)
 _Case _case(String name) =>
     [..._cases(), ..._bare()].firstWhere((c) => c.name == name);
 
+/// The page's own word when its record is gone, drawn from squares.
+Finder _goneWord() => find.byWidgetPredicate(
+    (widget) => widget is KubusSquareTitle && widget.title.startsWith('Oops'));
+
+/// What the page itself shows in this state. Its name in the shell is often
+/// another word than the one it draws.
+Finder _stateSays(_Case sample, _Read read) => switch ((sample.name, read)) {
+      ('activity', _) => saidOnPage('Discover local art'),
+      ('collection-settings', _) => saidOnPage('Collection'),
+      ('institution', _Read.failed) => saidOnPage('This did not load.'),
+      ('institution', _Read.loading) => saidOnPage('Institution'),
+      // Its address answers 404 in both states.
+      ('institution-gone', _Read.ready || _Read.failed) =>
+        find.textContaining('This is no longer available.'),
+      ('institution-gone', _Read.loading) => saidOnPage('Institution'),
+      ('marketplace', _) => saidOnPage('Market'),
+      ('person-gone', _Read.loading) => find.byType(KubusPageLoading),
+      ('post-bare', _Read.loading) => find.byType(InlineLoading),
+      ('post-bare', _) => saidOnPage('This did not load.'),
+      ('recovery', _) => saidOnPage('Your words'),
+      // Its address answers 404 in both states.
+      ('scan-gone', _Read.ready || _Read.failed) => find.descendant(
+          of: find.byType(PreparedScanScreen),
+          matching: find.byType(PublicEntityNotFoundBody),
+        ),
+      ('scan-gone', _) => saidOnPage('Your yes'),
+      ('scan', _) => saidOnPage('Your yes'),
+      _ => saidOnPage(sample.title),
+    };
+
 /// The real shell at [width] with [screen] pushed into it.
 Future<void> _openInRealShell(
   WidgetTester tester,
   Widget screen, {
   double width = 1440,
   bool signedIn = false,
+  bool waitForStable = true,
   Brightness brightness = Brightness.light,
+  WalletProvider? walletProvider,
 }) async {
   tester.view.physicalSize = Size(width, 960);
   tester.view.devicePixelRatio = 1;
@@ -833,6 +960,8 @@ Future<void> _openInRealShell(
     signedIn: signedIn,
     brightness: brightness,
     extraProviders: [
+      if (walletProvider != null)
+        ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
       ChangeNotifierProvider<DeepLinkProvider>(
           create: (_) => DeepLinkProvider()),
     ],
@@ -840,7 +969,11 @@ Future<void> _openInRealShell(
   tester
       .widget<DesktopShellScope>(find.byType(DesktopShellScope))
       .pushScreen(screen);
-  await _settle(tester);
+  if (waitForStable) {
+    await _settle(tester);
+  } else {
+    await tester.pump();
+  }
 }
 
 Future<void> _settle(WidgetTester tester) async {
@@ -941,12 +1074,200 @@ void main() {
     }
   });
 
+  test('the pages that take the window are the ones named here', () {
+    // They keep the centred columns themselves; that is measured page by page
+    // under "one Back on the rail". Every other page is held by the shell.
+    expect(
+      {
+        for (final sample in [..._cases(), ..._bare()])
+          if (DesktopShellFrame.fillsWindow(sample.page)) sample.name,
+      },
+      {
+        'event',
+        'event-link',
+        'exhibition',
+        'exhibition-map',
+        'download',
+        'artwork',
+        'artwork-link',
+        'post',
+        'post-bare',
+        'institution',
+        'institution-gone',
+        'settings',
+        'settings-bare',
+        'community',
+        'compact-art',
+        'scan',
+        'scan-gone',
+        'governance',
+      },
+    );
+    expect(DesktopShellFrame.fillsWindow(const DesktopMapScreen()), isTrue);
+  });
+
+  for (final sample in _cases().where((sample) => const {
+        'group-feed',
+        'profile-people',
+        'advanced',
+        'dao',
+        'ar',
+      }.contains(sample.name))) {
+    testWidgets('${sample.name} title stays on grid column one',
+        (tester) async {
+      await _openInRealShell(tester, _pushedAs(sample),
+          signedIn: const {'profile-people', 'ar'}.contains(sample.name));
+      try {
+        for (final width in <double>[1024, 1280, 1440]) {
+          tester.view.physicalSize = Size(width, 960);
+          await _settle(tester);
+          final title = find.descendant(
+            of: find.byWidget(sample.page),
+            matching: find.byType(KubusSquareTitle),
+          );
+          expect(title, findsOneWidget, reason: '$width');
+          _oneTitle(tester, sample.title);
+          final titleRender =
+              tester.renderObject<RenderKubusSquareTitle>(title);
+          expect(
+            titleRender.localToGlobal(titleRender.wordInkOrigin).dx,
+            closeTo(KubusGrid.forWidth(width).titleX, .6),
+            reason: '$width',
+          );
+        }
+      } finally {
+        await _dispose(tester);
+      }
+    });
+  }
+
+  for (final read in _Read.values) {
+    testWidgets('profile posts stay right of the island in ${read.name}',
+        (tester) async {
+      _read = read;
+      final sample = _case('profile-posts');
+      await _openInRealShell(tester, _pushedAs(sample));
+      try {
+        for (final width in <double>[900, 1024, 1280, 1440]) {
+          tester.view.physicalSize = Size(width, 960);
+          await _settle(tester);
+          final column = find.byKey(
+            const ValueKey<String>('profile-posts-reading-column'),
+          );
+          final edge = tester.getRect(column).left;
+          expect(
+            edge,
+            greaterThan(KubusIslandMetrics.uprightRailLeft(width) +
+                KubusIslandMetrics.thickness),
+            reason: '$width, ${read.name}',
+          );
+        }
+      } finally {
+        await _dispose(tester);
+      }
+    });
+  }
+
+  for (final inShell in <bool>[false, true]) {
+    testWidgets(
+        'profile posts and Back use the reading edge at every width, shell=$inShell',
+        (tester) async {
+      _feed = true;
+      _longProfilePosts = true;
+      final sample = _case('profile-posts');
+      if (inShell) {
+        await _openInRealShell(tester, _pushedAs(sample));
+      } else {
+        await _pump(
+          tester,
+          1440,
+          ProfilePostsScreen(
+            userId: ProfileFixtures.wallet,
+            initialCriticalPackage: ProfileFixtures.critical(),
+            displayName: _artist,
+          ),
+        );
+      }
+      try {
+        for (final width in <double>[1024, 1053, 1054, 1440, 2560]) {
+          tester.view.physicalSize = Size(width, 960);
+          await _settle(tester);
+          final post = find.text('Night tram mural.');
+          expect(post, findsOneWidget, reason: '$width populated post');
+          final card = find.ancestor(
+            of: post,
+            matching: find.byType(CommunityPostCard),
+          );
+          expect(card, findsOneWidget, reason: '$width post card');
+          final gridWidth = math.min(width, KubusGrid.widest).toDouble();
+          final outside = KubusGrid.outside(width);
+          final grid = KubusGrid.forWidth(gridWidth);
+          expect(
+            tester.getRect(post).left,
+            closeTo(
+              outside +
+                  grid.readingX +
+                  (inShell
+                      ? CommunityPostCard.flatActionReach
+                      : KubusSpace.s21),
+              .6,
+            ),
+            reason: '$width first post reading edge',
+          );
+          final back = find.byTooltip('Back');
+          expect(back, findsOneWidget, reason: '$width standalone Back');
+          final backTarget = inShell
+              ? back
+              : find.ancestor(
+                  of: back,
+                  matching: find.byType(IconButton),
+                );
+          expect(backTarget, findsOneWidget, reason: '$width Back button');
+          expect(
+            tester.getRect(backTarget).left,
+            closeTo(
+              inShell ? 40 : outside + grid.readingX + grid.gutter,
+              .6,
+            ),
+            reason: '$width Back reading edge',
+          );
+          if (width == 2560) {
+            final list = find.byType(ListView);
+            expect(list, findsOneWidget);
+            final scroll = tester.state<ScrollableState>(find
+                .descendant(
+                  of: list,
+                  matching: find.byType(Scrollable),
+                )
+                .first);
+            expect(scroll.position.maxScrollExtent, greaterThan(360));
+            for (final x in [4.0, 2556.0]) {
+              await tester.sendEventToBinding(PointerScrollEvent(
+                kind: PointerDeviceKind.mouse,
+                position: Offset(x, 400),
+                scrollDelta: const Offset(0, 180),
+              ));
+              await tester.pump();
+              expect(scroll.position.pixels, x == 4 ? 180 : 360,
+                  reason: '$width shell posts wheel at x=$x');
+            }
+          }
+        }
+      } finally {
+        _feed = false;
+        _longProfilePosts = false;
+        await _dispose(tester);
+      }
+    });
+  }
+
   setUpAll(QaFontLoader.ensureLoaded);
   setUp(() {
     // A block list read left open by an earlier test would hold back the feed.
     BlockListService().setReadAccountSetOverrideForTesting(null);
     _read = _Read.ready;
     _feed = false;
+    _longProfilePosts = false;
     // The first-visit intro of a web3 page is a route over the whole shell.
     // A request looks at the stored sign-in before it is sent; a read left
     // open by an earlier test would hold it back.
@@ -976,14 +1297,156 @@ void main() {
     }
   });
 
+  for (final secondAbove in <bool>[false, true]) {
+    testWidgets(
+        'a private post closes on account change with second route above: $secondAbove',
+        (tester) async {
+      AccountIdentity.resetForTesting();
+      AccountIdentity.setAccountKey('private-post-before');
+      final post = CommunityPost(
+        id: 'private-post',
+        authorName: 'Member',
+        content: 'Private group words',
+        timestamp: DateTime.utc(2026, 12, 1),
+      );
+      final page = PostDetailScreen(post: post, isPrivateGroupPost: true);
+      try {
+        await _openInRealShell(tester, page, signedIn: true);
+        expect(find.text(post.content), findsOneWidget);
+        if (secondAbove) {
+          DesktopShellScope.of(_desktopShellContext(tester))!.pushScreen(
+            const DesktopSubScreen(
+              title: 'Support',
+              child: SupportCenterScreen(),
+            ),
+          );
+          await _settle(tester);
+          expect(find.byType(SupportCenterScreen), findsOneWidget);
+        }
+
+        AccountIdentity.setAccountKey('private-post-after');
+        await AccountIdentity.notifyChanged(accountSwitch: true);
+        await tester.pump();
+        await _settle(tester);
+        if (secondAbove) {
+          await tester.tap(find.byTooltip('Back'));
+          await _settle(tester);
+        }
+        expect(find.byTooltip('Back'), findsOneWidget);
+        expect(find.text(post.content), findsNothing);
+        expect(find.text('Member'), findsNothing);
+        expect(_goneWord(), findsOneWidget);
+        expect(
+          find.text(lookupAppLocalizations(const Locale('en')).commonOpenMap),
+          findsOneWidget,
+        );
+        expect(find.byType(CommunityPostCard), findsNothing);
+        await tester.tap(find.byTooltip('Back'));
+        await _settle(tester);
+        expect(find.byWidget(page), findsNothing);
+        expect(find.text(post.content), findsNothing);
+      } finally {
+        await _dispose(tester);
+        AccountIdentity.resetForTesting();
+      }
+    });
+  }
+
+  testWidgets('prepared scan keeps the centred columns on a very wide window',
+      (tester) async {
+    await _openInRealShell(
+      tester,
+      const PreparedScanScreen(artworkId: 'art-a'),
+    );
+    try {
+      Future<Rect> title(double width) async {
+        tester.view.physicalSize = Size(width, 960);
+        await _settle(tester);
+        return tester.getRect(find.descendant(
+            of: find.byType(PreparedScanScreen),
+            matching: find.byType(KubusSquareTitle)));
+      }
+
+      final drawn = await title(1440);
+      final wide = await title(2400);
+      expect(wide.left, closeTo(drawn.left + 480, .6));
+      expect(wide.width, closeTo(drawn.width, .6));
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
+  for (final (name, page) in <(String, Widget)>[
+    ('prepared scan', const PreparedScanScreen(artworkId: 'gone')),
+    (
+      'AR manager',
+      const ArtworkArManagerScreen(artworkId: 'gone'),
+    ),
+  ]) {
+    testWidgets('$name gone state clears the rail at its width boundary',
+        (tester) async {
+      _read = _Read.ready;
+      await _openInRealShell(tester, page, signedIn: true);
+      try {
+        final l = lookupAppLocalizations(const Locale('en'));
+        final messageStart = l.publicEntityNotFoundMessage.split('. ').first;
+        for (final width in <double>[900, 960, 1023, 1024, 1025]) {
+          tester.view.physicalSize = Size(width, 500);
+          await _settle(tester);
+          expect(find.byTooltip('Back'), findsOneWidget, reason: '$width');
+          expect(_goneWord(), findsOneWidget, reason: '$width gone title');
+          final message = tester.getRect(
+            find.textContaining(messageStart, findRichText: true),
+          );
+          final mapLabel = find.text(l.commonOpenMap);
+          final map = find.ancestor(
+            of: mapLabel,
+            matching: find.byType(TextButton),
+          );
+          expect(map, findsOneWidget, reason: '$width open map action');
+          final railRight = KubusIslandMetrics.uprightRailLeft(width) +
+              KubusIslandMetrics.thickness;
+          if (width < KubusGrid.desktopFrom) {
+            expect(message.left, greaterThan(railRight), reason: '$width');
+            expect(
+              tester.getRect(map).left,
+              greaterThan(railRight),
+              reason: '$width',
+            );
+          } else {
+            final reading = KubusGrid.forWidth(width).readingX;
+            expect(message.left, closeTo(reading, .6), reason: '$width');
+            expect(
+              tester.getRect(map).left,
+              closeTo(reading, .6),
+              reason: '$width',
+            );
+          }
+        }
+      } finally {
+        await _dispose(tester);
+      }
+    });
+  }
+
   for (final sample in [..._cases(), ..._bare()]) {
     for (final read in _Read.values) {
       testWidgets('one Back on the rail: ${sample.name} ${read.name}',
           (tester) async {
         debugDefaultTargetPlatformOverride = TargetPlatform.windows;
         _read = read;
+        _emptyInstitutions = sample.name == 'institution-gone';
+        final securityWallet = sample.name == 'security'
+            ? switch (read) {
+                _Read.loading => _HeldPinSecurityWallet(),
+                _Read.failed => SecurityWallet(pinReadFails: true),
+                _Read.ready => SecurityWallet(),
+              }
+            : null;
         try {
           await _openInRealShell(tester, _pushedAs(sample),
+              walletProvider: securityWallet,
+              waitForStable: sample.name != 'security' || read != _Read.loading,
               signedIn: const {
                 'ar',
                 'owner',
@@ -998,12 +1461,174 @@ void main() {
                 'artwork-edit',
                 'artwork-edit-missing',
                 'manager',
+                'scan-gone',
               }.contains(sample.name));
-          for (final width in [1440.0, 2400.0, 1024.0]) {
+          final page = find.byType(DesktopHomeSlot);
+          var drawn = <String, ({double left, double width})>{};
+          for (final width in [1440.0, 2400.0, 1024.0, 1025.0]) {
             tester.view.physicalSize = Size(width, 960);
-            await _settle(tester);
+            if (sample.name == 'security' && read == _Read.loading) {
+              await tester.pump();
+            } else {
+              await _settle(tester);
+            }
             _oneRailBack(tester, reason: '$width');
             _expectClearCorner(tester, reason: '$width');
+            final stateAnchor = sample.name == 'security'
+                ? switch (read) {
+                    _Read.loading => find.descendant(
+                        of: page, matching: find.byType(IsometricPulse)),
+                    _Read.failed => find.byType(KubusProblemLine),
+                    _Read.ready => find
+                        .byKey(const ValueKey<String>('security-methods-list')),
+                  }
+                : _stateSays(sample, read);
+            expect(stateAnchor, findsWidgets,
+                reason: '$width ${sample.name} ${read.name} state');
+            if (sample.name == 'security') {
+              final spinner = find.descendant(
+                  of: page, matching: find.byType(IsometricPulse));
+              final problem = find.descendant(
+                  of: page, matching: find.byType(KubusProblemLine));
+              final methods = find.descendant(
+                of: page,
+                matching:
+                    find.byKey(const ValueKey<String>('security-methods-list')),
+              );
+              switch (read) {
+                case _Read.loading:
+                  expect(spinner, findsOneWidget, reason: '$width loading');
+                  expect(problem, findsNothing, reason: '$width loading');
+                  expect(methods, findsNothing, reason: '$width loading');
+                case _Read.failed:
+                  expect(problem, findsWidgets, reason: '$width failed');
+                  expect(spinner, findsNothing, reason: '$width failed');
+                case _Read.ready:
+                  expect(methods, findsOneWidget, reason: '$width ready');
+                  expect(problem, findsNothing, reason: '$width ready');
+                  expect(spinner, findsNothing, reason: '$width ready');
+              }
+            }
+            if (width == 1440) {
+              drawn = columnsOf(
+                tester,
+                page,
+                pageName: sample.name,
+                stateName: read.name,
+                stateAnchor: stateAnchor,
+              );
+            }
+            if (width == 2400) {
+              final wide = columnsOf(
+                tester,
+                page,
+                pageName: sample.name,
+                stateName: read.name,
+                stateAnchor: stateAnchor,
+              );
+              // Wallet and passkey rows depend on live state, so compare only elements present at both widths.
+              expectCentred(
+                drawn,
+                wide,
+                KubusGrid.outside(width),
+                pageName: sample.name,
+                stateName: read.name,
+                commonOnly: sample.name == 'security',
+                requiredCommonKeys: sample.name == 'security'
+                    ? <String>{
+                        'the title [1]',
+                        if (read == _Read.loading) 'the loading sign [1]',
+                        if (read != _Read.loading) ...<String>{
+                          '"${lookupAppLocalizations(const Locale('en')).securityHubPinLocalLock}" [1]',
+                          '"${lookupAppLocalizations(const Locale('en')).securityHubSetPin}" [1]',
+                          '"${lookupAppLocalizations(const Locale('en')).securityGroupThisDevice}" [1]',
+                          '"${lookupAppLocalizations(const Locale('en')).securityHubBiometricUnlock}" [1]',
+                          '"${lookupAppLocalizations(const Locale('en')).settingsAutoLockTileTitle}" [1]',
+                        },
+                      }
+                    : const <String>{},
+              );
+            }
+            if ((sample.name == 'person-gone' ||
+                    sample.name == 'institution' ||
+                    sample.name == 'institution-gone') &&
+                (width == 1024 || width == 1025)) {
+              final measured = columnsOf(
+                tester,
+                page,
+                pageName: sample.name,
+                stateName: read.name,
+                stateAnchor: stateAnchor,
+              );
+              // What names the page in this state, still there at both widths.
+              final anchor = switch ((sample.name, read)) {
+                ('institution', _Read.ready) => '"River gallery" [1]',
+                ('institution', _) => '"Institution" [1]',
+                ('institution-gone', _Read.ready || _Read.failed) =>
+                  '"${lookupAppLocalizations(const Locale('en')).publicEntityNotFoundMessage.split('. ').first}." [1]',
+                ('institution-gone', _) => '"Institution" [1]',
+                (_, _Read.loading) => 'the loading sign [1]',
+                _ => 'the title [1]',
+              };
+              expect(measured.keys, contains(anchor),
+                  reason: '$width ${sample.name} measured anchor');
+              if (read == _Read.ready &&
+                  (sample.name == 'person-gone' ||
+                      sample.name == 'institution-gone')) {
+                final l10n = lookupAppLocalizations(const Locale('en'));
+                final message = tester.getRect(
+                  find.descendant(
+                    of: page,
+                    matching: find.textContaining(
+                      l10n.publicEntityNotFoundMessage.split('. ').first,
+                      findRichText: true,
+                    ),
+                  ),
+                );
+                final mapLabel = find.descendant(
+                  of: page,
+                  matching: find.text(l10n.commonOpenMap),
+                );
+                final map = find.ancestor(
+                  of: mapLabel,
+                  matching: find.byType(FilledButton),
+                );
+                final reading = KubusGrid.forWidth(width).readingX;
+                expect(message.left, closeTo(reading, .6),
+                    reason: '$width ${sample.name} message');
+                expect(map, findsOneWidget,
+                    reason: '$width ${sample.name} Map target');
+                expect(tester.getRect(map).left, closeTo(reading, .6),
+                    reason: '$width ${sample.name} map target');
+              }
+            }
+            if (sample.name == 'security' && read != _Read.loading) {
+              final l10n = lookupAppLocalizations(const Locale('en'));
+              for (final label in <String>[
+                l10n.securityHubPinLocalLock,
+                l10n.securityHubBiometricUnlock,
+                l10n.settingsAutoLockTileTitle,
+              ]) {
+                expect(
+                  find.descendant(
+                    of: page,
+                    matching: find.byKey(ValueKey<String>(
+                      'security-method-${label.toLowerCase()}',
+                    )),
+                  ),
+                  findsOneWidget,
+                  reason: '$width ${read.name} $label device row',
+                );
+              }
+              expect(
+                find.descendant(
+                  of: page,
+                  matching: find.text(l10n.securityHubSetPin),
+                ),
+                findsOneWidget,
+                reason: '$width ${read.name} PIN action',
+              );
+            }
             if (width == 1440 &&
                 (sample.name == 'markers' ||
                     read == _Read.ready &&
@@ -1019,12 +1644,45 @@ void main() {
           expect(find.byWidget(sample.page), findsNothing);
           expect(find.byTooltip('Back'), findsNothing);
         } finally {
+          _emptyInstitutions = false;
           debugDefaultTargetPlatformOverride = null;
           await _dispose(tester);
+          if (securityWallet is _HeldPinSecurityWallet &&
+              !securityWallet.pendingPinRead.isCompleted) {
+            securityWallet.pendingPinRead.complete(false);
+            await tester.pump(const Duration(seconds: 7));
+          }
+          securityWallet?.dispose();
         }
       });
     }
   }
+
+  testWidgets('a security page can leave before its held PIN read returns',
+      (tester) async {
+    _read = _Read.loading;
+    final wallet = _HeldPinSecurityWallet();
+    await _openInRealShell(
+      tester,
+      const WalletBackupProtectionScreen(),
+      walletProvider: wallet,
+      waitForStable: false,
+    );
+    expect(find.byType(IsometricPulse), findsOneWidget);
+
+    _read = _Read.failed;
+    for (final held in _held) {
+      if (!held.isCompleted) held.complete(http.Response('{}', 500));
+    }
+    _held.clear();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpWidget(const SizedBox.shrink());
+    wallet.pendingPinRead.complete(false);
+    await tester.pump(const Duration(seconds: 4));
+    expect(tester.takeException(), isNull);
+    wallet.dispose();
+    SocketService().disconnect();
+  });
 
   for (final name in ['invites', 'web3']) {
     testWidgets('the page title stands beside the rail: $name', (tester) async {
@@ -1368,9 +2026,66 @@ void main() {
     return lookupAppLocalizations(const Locale('en'));
   }
 
+  testWidgets('a real shell notice follows the full-window reading edge',
+      (tester) async {
+    await openCommunity(tester, pushed: true);
+    try {
+      for (final width in <double>[1563, 1565, 1567]) {
+        tester.view.physicalSize = Size(width, 960);
+        await _settle(tester);
+        final context = tester.element(find.byType(DesktopCommunityScreen));
+        ScaffoldMessenger.of(context).showKubusSnackBar(
+          const SnackBar(
+            content: SizedBox(
+              key: ValueKey<String>('wide-review-shell-notice'),
+              width: 390,
+              height: 48,
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        final grid = KubusGrid.forWidth(width);
+        final shift = KubusIslandMetrics.pageShift(
+          window: width,
+          room: width,
+          inShell: true,
+        );
+        expect(
+          tester
+              .getRect(find.byKey(const ValueKey<String>('kubus_notice')))
+              .left,
+          closeTo(grid.readingX + shift, .6),
+          reason: '$width',
+        );
+      }
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
   final composer = find.byType(CommunityComposerSurface);
   CommunityHubProvider hubOf(WidgetTester tester) =>
       _desktopShellContext(tester).read<CommunityHubProvider>();
+
+  testWidgets('the Community composer barrier covers the wide window',
+      (tester) async {
+    final l = await openCommunity(tester, pushed: true);
+    tester.view.physicalSize = const Size(2560, 960);
+    await _settle(tester);
+    await tester.tap(find.byTooltip(l.communityFabNewPost));
+    await _settle(tester);
+    final composer = find.byType(CommunityComposerSurface);
+    expect(composer, findsOneWidget);
+    final barrier = find
+        .ancestor(of: composer, matching: find.byType(GestureDetector))
+        .last;
+    expect(tester.getRect(barrier), const Rect.fromLTWH(0, 0, 2560, 960));
+    await tester.tapAt(const Offset(200, 480));
+    await _settle(tester);
+    expect(composer, findsNothing);
+    await _dispose(tester);
+  });
 
   Future<void> tapAndSettle(WidgetTester tester, Finder finder) async {
     await tester.ensureVisible(finder);
@@ -2766,6 +3481,38 @@ void main() {
       savedItems.clear();
       await tester.pump();
       expect(tester.state(savedPage), same(savedState));
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
+  testWidgets('a saved post returns to the same section and scroll position',
+      (tester) async {
+    final savedItems = _SavedPosts();
+    addTearDown(savedItems.dispose);
+    await _pumpDesktopShell(tester, savedItemsProvider: savedItems);
+    try {
+      await _openSavedFromActivity(tester);
+      final savedPage = find.byType(SavedItemsScreen);
+      expect(find.text('Saved post 4'), findsOneWidget);
+      final savedState = tester.state(savedPage);
+      final scroll = find
+          .descendant(of: savedPage, matching: find.byType(Scrollable))
+          .first;
+      final position = tester.state<ScrollableState>(scroll).position;
+      final post = find.text('Saved post 4');
+      await tester.ensureVisible(post);
+      await tester.pump();
+      final offset = position.pixels;
+      expect(offset, greaterThan(0));
+      await tester.tap(post);
+      await _settle(tester);
+      expect(find.byType(PostDetailScreen), findsOneWidget);
+      await tester.tap(find.byTooltip('Back'));
+      await _settle(tester);
+      expect(tester.state(savedPage), same(savedState));
+      expect(position.pixels, closeTo(offset, .6));
+      expect(find.text('Saved post 4'), findsOneWidget);
     } finally {
       await _dispose(tester);
     }

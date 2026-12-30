@@ -624,8 +624,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _openPublicPreview() {
     final user = context.read<ProfileProvider>().currentUser;
     if (user == null) return;
-    final wallet = user.walletAddress.trim();
-    final targetId = wallet.isNotEmpty ? wallet : user.accountId ?? user.id;
+    final targetId = user.publicProfileLookupId;
+    if (targetId.isEmpty) return;
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => mobile_public.UserProfileScreen(

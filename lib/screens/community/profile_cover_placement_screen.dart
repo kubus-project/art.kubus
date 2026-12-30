@@ -248,10 +248,9 @@ class ProfileCoverPlacementScreenState
     final windowWidth = MediaQuery.sizeOf(context).width;
     final pageWidth =
         math.min(windowWidth, ProfileOpeningGeometry.maxPageWidth).toDouble();
-    final grid = KubusGrid.forWidth(windowWidth);
-    final contentStart = windowWidth <= ProfileOpeningGeometry.maxPageWidth
-        ? (pageWidth - 40) * 144 / 1400
-        : (windowWidth - ProfileOpeningGeometry.maxPageWidth) / 2 + 144;
+    // KubusPage centres the page; everything here is measured inside it.
+    final grid = KubusGrid.forWidth(pageWidth);
+    final contentStart = (pageWidth - 40) * 144 / 1400;
     final contentReach = grid.isDesktop
         ? math.max(0, grid.readingX - contentStart).toDouble()
         : 0.0;
@@ -264,7 +263,7 @@ class ProfileCoverPlacementScreenState
           title: l10n.commonEdit,
           place: KubusPlace.profile,
           onBack: () => Navigator.of(context).maybePop(),
-          showBack: false,
+          showBack: grid.isDesktop,
           showTitle: false,
           headTop: windowWidth < KubusIslandMetrics.uprightFrom ? 0 : 34,
           controller: _scrollController,

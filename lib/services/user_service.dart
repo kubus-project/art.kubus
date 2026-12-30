@@ -516,21 +516,26 @@ class UserService {
       final publicWalletAddress = WalletUtils.looksLikeWallet(rawProfileWallet)
           ? WalletUtils.canonical(rawProfileWallet)
           : '';
-      final resolvedWallet = WalletUtils.canonical(
-        (profile['targetWallet'] ??
-                profile['target_wallet'] ??
-                profile['walletAddress'] ??
-                profile['wallet'] ??
-                profile['wallet_address'] ??
-                profile['publicKey'] ??
-                profile['public_key'] ??
-                profile['publicActorId'] ??
-                profile['public_actor_id'] ??
-                profile['profileId'] ??
-                profile['profile_id'] ??
-                userId)
-            .toString(),
+      final walletCandidate = <String?>[
+        for (final field in const [
+          'targetWallet',
+          'target_wallet',
+          'walletAddress',
+          'wallet',
+          'wallet_address',
+          'publicKey',
+          'public_key',
+          'publicActorId',
+          'public_actor_id',
+          'profileId',
+          'profile_id',
+        ])
+          profile[field]?.toString().trim(),
+      ].firstWhere(
+        (value) => value?.isNotEmpty == true,
+        orElse: () => userId,
       );
+      final resolvedWallet = WalletUtils.canonical(walletCandidate);
       final profileIsFollowing =
           profile['isFollowing'] == true || profile['is_following'] == true;
       final hasTopLevelFollowers = profile.containsKey('followersCount') ||
@@ -1277,11 +1282,12 @@ class UserService {
 
   static Future<User?> getUserByUsername(
     String username, {
+    bool forceRefresh = false,
     bool includeAchievements = true,
     bool includeFollowState = true,
+    bool rethrowErrors = false,
   }) async {
     _ensureCacheScope();
-    final sessionEpoch = BackendApiService().authSessionEpoch;
     final trimmed = username.trim();
     if (trimmed.isEmpty) return null;
     final lookup = trimmed.replaceFirst(RegExp(r'^@+'), '').toLowerCase();
@@ -1289,6 +1295,7 @@ class UserService {
     // Check in-memory cache first for instant hits
     try {
       for (final entry in _cache.values) {
+        if (forceRefresh) break;
         final cachedUsername =
             entry.username.replaceFirst(RegExp(r'^@+'), '').toLowerCase();
         if (cachedUsername == lookup) {
@@ -1306,103 +1313,22 @@ class UserService {
       final profile = await BackendApiService().findProfileByUsername(lookup);
       if (profile == null) return null;
 
-      final wallet = WalletUtils.normalize((profile['walletAddress'] ??
-              profile['wallet_address'] ??
-              profile['wallet'])
-          ?.toString());
-      if (wallet.isEmpty) return null;
-
-      final stats = profile['stats'];
-      int followers = 0;
-      int following = 0;
-      if (stats is Map<String, dynamic>) {
-        followers = int.tryParse(
-                (stats['followers'] ?? stats['followersCount'] ?? 0)
-                    .toString()) ??
-            0;
-        following = int.tryParse(
-                (stats['following'] ?? stats['followingCount'] ?? 0)
-                    .toString()) ??
-            0;
-      }
-
-      String joinedDate = 'Joined recently';
-      final createdAtRaw = profile['createdAt'] ?? profile['created_at'];
-      if (createdAtRaw != null) {
-        try {
-          final dt = DateTime.parse(createdAtRaw.toString());
-          joinedDate = 'Joined ${dt.month}/${dt.year}';
-        } catch (_) {}
-      }
-
-      final resolvedUsername =
-          (profile['username'] ?? lookup).toString().replaceAll('@', '');
-      final profileRoles = ProfileIdentityRoles.fromProfileMap(profile);
-
-      UserAchievementSummaryPayload achievementSummary =
-          const UserAchievementSummaryPayload();
-      if (includeAchievements) {
-        try {
-          achievementSummary = await loadPublicAchievementSummary(wallet);
-        } catch (e) {
-          if (kDebugMode) {
-            debugPrint(
-                'UserService.getUserByUsername: failed to load achievements for $wallet: $e');
-          }
-        }
-      }
-
-      final user = User(
-        id: wallet,
-        name: ((profile['displayName'] ?? '').toString().trim().isNotEmpty &&
-                !WalletUtils.looksLikeWallet(
-                    (profile['displayName'] ?? '').toString().trim()))
-            ? (profile['displayName'] ?? '').toString().trim()
-            : ((resolvedUsername.trim().isNotEmpty &&
-                    !WalletUtils.looksLikeWallet(resolvedUsername.trim()))
-                ? resolvedUsername.trim()
-                : 'Unknown artist'),
-        username: (!WalletUtils.looksLikeWallet(resolvedUsername.trim()))
-            ? resolvedUsername.trim()
-            : '',
-        bio: profile['bio']?.toString() ?? '',
-        followersCount: followers,
-        followingCount: following,
-        postsCount: 0,
-        isFollowing: includeFollowState
-            ? await _fetchAuthoritativeFollowState(wallet)
-            : false,
-        isVerified: profileRoles.isVerified,
-        isVerifiedSpecified: profileRoles.isVerifiedSpecified,
-        isArtist: profileRoles.isArtist,
-        isArtistSpecified: profileRoles.isArtistSpecified,
-        isInstitution: profileRoles.isInstitution,
-        isInstitutionSpecified: profileRoles.isInstitutionSpecified,
-        showAchievements: _extractShowAchievements(profile),
-        joinedDate: joinedDate,
-        achievementProgress: achievementSummary.progress,
-        achievementDefinitions: achievementSummary.definitions,
-        profileImageUrl: _profilePicture(profile),
-        coverImageUrl: _extractMediaCandidate(
-          profile['coverImage'] ??
-              profile['coverImageUrl'] ??
-              profile['cover_image_url'] ??
-              profile['cover_image'] ??
-              profile['coverUrl'] ??
-              profile['cover_url'] ??
-              profile['cover'],
-        ),
+      final profileId =
+          (profile['profileId'] ?? profile['profile_id'])?.toString().trim() ??
+              '';
+      if (profileId.isEmpty) return null;
+      return await getUserById(
+        profileId,
+        forceRefresh: true,
+        includeAchievements: includeAchievements,
+        includeFollowState: includeFollowState,
+        rethrowErrors: rethrowErrors,
       );
-
-      setUsersInCacheAuthoritative([user], sessionEpoch: sessionEpoch);
-      try {
-        _legacyCacheMissingCoverKey.remove(wallet);
-      } catch (_) {}
-      return user;
     } catch (e) {
       if (kDebugMode) {
         debugPrint('UserService.getUserByUsername: $e');
       }
+      if (rethrowErrors) rethrow;
       return null;
     }
   }

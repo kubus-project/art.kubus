@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -24,7 +25,8 @@ class PublicEntityNotFoundBody extends StatelessWidget {
       this.sentence,
       this.onOpenMap,
       this.onAccountChanged,
-      this.showBack = true});
+      this.showBack = true,
+      this.reserveCompactRail = false});
 
   /// Reads the record again, once for each change of account: it may be the
   /// new account's to see.
@@ -39,6 +41,9 @@ class PublicEntityNotFoundBody extends StatelessWidget {
 
   /// Off when a workspace or body host already provides Back.
   final bool showBack;
+
+  /// The two bare shell states keep the compact rail clear here.
+  final bool reserveCompactRail;
 
   static final RegExp _brandWord = RegExp(
     r'\bkubus(?:u)?\b',
@@ -138,9 +143,19 @@ class PublicEntityNotFoundBody extends StatelessWidget {
           final grid = KubusGrid.forWidth(window);
           final width =
               constraints.maxWidth.isFinite ? constraints.maxWidth : window;
+          final inShell = KubusIslandScope.maybeOf(context) != null;
+          final compactInset = reserveCompactRail && !grid.isDesktop
+              ? KubusIslandScope.maybeOf(context)?.uprightInset ?? 0.0
+              : 0.0;
+          final contentWidth = math.max(0, width - compactInset).toDouble();
           // What the rail takes already counts towards the grid's lines.
-          final offset = window - width;
-          final beside = grid.isDesktop && width >= 900;
+          final offset = -KubusIslandMetrics.pageShift(
+            window: window,
+            room: width,
+            inShell: inShell,
+          );
+          final beside = grid.isDesktop &&
+              (width >= 900 || inShell && window >= KubusGrid.desktopFrom);
 
           Widget page;
           if (beside) {
@@ -193,7 +208,10 @@ class PublicEntityNotFoundBody extends StatelessWidget {
             child: SingleChildScrollView(
               padding: const EdgeInsets.only(
                   top: KubusSpace.s89, bottom: KubusSpace.s34),
-              child: SizedBox(width: width, child: page),
+              child: Padding(
+                padding: EdgeInsets.only(left: compactInset),
+                child: SizedBox(width: contentWidth, child: page),
+              ),
             ),
           );
         },

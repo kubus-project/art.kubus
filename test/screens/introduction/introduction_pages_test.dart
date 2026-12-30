@@ -84,6 +84,34 @@ YouPage _unselectedYou() => YouPage(
 void main() {
   SharedPreferences.setMockInitialValues(<String, Object>{});
 
+  testWidgets('a very wide window shows the 1440 page, centred',
+      (tester) async {
+    for (final page in introductionPageFixtures('en')) {
+      Future<List<Rect>> words(double width) async {
+        await _pump(tester, page, size: Size(width, 1000), reducedMotion: true);
+        await tester.pump(const Duration(seconds: 1));
+        return [
+          for (final element in find.byType(Text).evaluate())
+            tester.getRect(find.byWidget(element.widget).first),
+          tester.getRect(find.byType(KubusSquareTitle).last),
+        ];
+      }
+
+      final drawn = await words(1440);
+      for (final width in <double>[1920, 2560]) {
+        final wide = await words(width);
+        expect(wide.length, drawn.length, reason: '${page.runtimeType} $width');
+        for (final (i, rect) in drawn.indexed) {
+          final moved = rect.translate((width - 1440) / 2, 0);
+          expect(wide[i].left, closeTo(moved.left, .6),
+              reason: '${page.runtimeType} $width $i');
+          expect(wide[i].width, closeTo(moved.width, .6),
+              reason: '${page.runtimeType} $width $i');
+        }
+      }
+    }
+  });
+
   testWidgets('every page and state fits each requested locale and layout',
       (tester) async {
     const sizes = <(Size, double)>[

@@ -8189,11 +8189,12 @@ class BackendApiService
                 post.artwork == null) {
               return false;
             }
-            if (authorWallet != null &&
-                authorWallet.trim().isNotEmpty &&
-                WalletUtils.canonical(post.authorWallet) !=
-                    WalletUtils.canonical(authorWallet)) {
-              return false;
+            if (authorWallet != null && authorWallet.trim().isNotEmpty) {
+              final namedWallet = (post.authorWallet ?? '').trim();
+              if (!WalletUtils.looksLikeWallet(namedWallet) ||
+                  !WalletUtils.sameIdentity(namedWallet, authorWallet)) {
+                return false;
+              }
             }
             if (normalizedAuthorUserId.isNotEmpty &&
                 (post.authorIdentityData.userId ?? '').trim().toLowerCase() !=

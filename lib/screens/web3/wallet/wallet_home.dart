@@ -34,6 +34,7 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/utils/wallet_reconnect_action.dart';
 import '../../../widgets/common/kubus_cube.dart';
 import '../../../widgets/common/kubus_icon.dart';
+import '../../../widgets/common/kubus_ink_numeral.dart';
 import '../../../widgets/common/kubus_sheet.dart';
 import '../../../widgets/common/kubus_square_title.dart';
 import '../../../widgets/profile/profile_opening_geometry.dart';
@@ -1120,11 +1121,9 @@ class _WalletHomeState extends State<WalletHome>
         child: FittedBox(
           fit: BoxFit.scaleDown,
           alignment: AlignmentDirectional.centerStart,
-          child: Text(
+          child: KubusInkNumeral(
             value,
             key: const Key('wallet_home_kub8_balance'),
-            maxLines: 1,
-            softWrap: false,
             style: styleFor(selected),
           ),
         ),

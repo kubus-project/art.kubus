@@ -76,4 +76,32 @@ void main() {
     expect(find.text(l10n.commonRetry), findsNothing);
     expect(find.byIcon(Icons.refresh), findsNothing);
   });
+
+  testWidgets('a very wide window shows the 1440 page, centred',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Future<(Rect, Rect)> at(double width) async {
+      tester.view.physicalSize = Size(width, 900);
+      await tester.pumpWidget(
+        const MaterialApp(
+          locale: Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: PublicEntityNotFoundBody()),
+        ),
+      );
+      return (
+        tester.getRect(find.byType(KubusSquareTitle)),
+        tester.getRect(find
+            .text(lookupAppLocalizations(const Locale('en')).commonOpenMap)),
+      );
+    }
+
+    final drawn = await at(1440);
+    final wide = await at(2560);
+    expect(wide.$1.left, closeTo(drawn.$1.left + 560, .6));
+    expect(wide.$1.width, closeTo(drawn.$1.width, .6));
+    expect(wide.$2.left, closeTo(drawn.$2.left + 560, .6));
+  });
 }

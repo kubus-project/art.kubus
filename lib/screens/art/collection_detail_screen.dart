@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:art_kubus/widgets/glass_components.dart';
 
 import 'package:flutter/material.dart';
@@ -23,6 +24,7 @@ import '../../utils/kubus_family_tokens.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/common/kubus_ink_numeral.dart';
 import '../../widgets/common/kubus_square_title.dart';
 import '../../widgets/common/artwork_wall.dart';
 import '../../widgets/common/programme_place_row.dart' show GapAboveIfAny;
@@ -73,6 +75,7 @@ class CollectionDetailScreen extends StatefulWidget
 }
 
 class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
+  double _windowMargin = 0;
   final Set<String> _deleteDialogOpenCollectionIds = <String>{};
   final Set<String> _deleteInFlightCollectionIds = <String>{};
 
@@ -224,32 +227,35 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      LayoutBuilder(builder: (context, constraints) {
-        final media = MediaQuery.of(context);
-        final upright = KubusIslandScope.maybeOf(context)?.uprightInset ?? 0;
-        // As a family page: on desktop the columns already leave the rail room.
-        final left =
-            KubusGrid.forWidth(constraints.maxWidth).isDesktop ? 0.0 : upright;
-        final phoneIsland = !widget.embedded &&
-            media.size.width < KubusIslandMetrics.uprightFrom &&
-            upright == 0;
-        return MediaQuery(
-          data: media.copyWith(
-              size: Size(constraints.maxWidth - left, media.size.height)),
-          child: Scaffold(
-            backgroundColor: KubusFamilyColors.of(context).ground,
-            extendBody: true,
-            bottomNavigationBar: phoneIsland
-                ? const KubusPhoneIsland(current: KubusPlace.home)
-                : null,
-            body: Padding(
-              padding: EdgeInsets.only(left: left),
-              child: Builder(builder: _page),
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) {
+          final media = MediaQuery.of(context);
+          final pageWidth = math.min(constraints.maxWidth, KubusGrid.widest);
+          _windowMargin = (constraints.maxWidth - pageWidth) / 2;
+          final upright = KubusIslandScope.maybeOf(context)?.uprightInset ?? 0;
+          // As a family page: on desktop the columns already leave the rail room.
+          final left = KubusGrid.forWidth(pageWidth).isDesktop ? 0.0 : upright;
+          final phoneIsland = !widget.embedded &&
+              media.size.width < KubusIslandMetrics.uprightFrom &&
+              upright == 0;
+          return MediaQuery(
+            data: media.copyWith(
+              size: Size(pageWidth - left, media.size.height),
             ),
-          ),
-        );
-      });
+            child: Scaffold(
+              backgroundColor: KubusFamilyColors.of(context).ground,
+              extendBody: true,
+              bottomNavigationBar: phoneIsland
+                  ? const KubusPhoneIsland(current: KubusPlace.home)
+                  : null,
+              body: Padding(
+                padding: EdgeInsets.only(left: left),
+                child: Builder(builder: _page),
+              ),
+            ),
+          );
+        },
+      );
 
   Widget _page(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -289,6 +295,8 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       final media = MediaQuery.of(context);
       final list = ListView(
         padding: EdgeInsets.only(
+          left: _windowMargin,
+          right: _windowMargin,
           top: media.padding.top +
               (desktopAtTop
                   ? 0
@@ -305,7 +313,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
               padding: EdgeInsets.only(left: grid.gutter),
               child: Align(
                   alignment: Alignment.centerLeft,
-                  child: KubusBackSquare(onPressed: back)),
+                  child: KubusBackSquare(onPressed: back, block: false)),
             ),
             const SizedBox(height: KubusSpace.s13),
           ],
@@ -316,7 +324,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       return Stack(children: [
         Positioned.fill(child: list),
         Positioned(
-          left: grid.gutter,
+          left: _windowMargin + grid.gutter,
           top: media.padding.top + KubusFamilySquare.top,
           child: KubusBackSquare(onPressed: back),
         ),
@@ -336,7 +344,10 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
           type: ShareEntityType.collection,
           entityId: widget.collectionId,
           outcome: PublicEntityOutcome.notFound,
-          child: frame([PublicEntityNotFoundBody(onAccountChanged: _reload)]),
+          child: frame([
+            PublicEntityNotFoundBody(
+                showBack: back == null, onAccountChanged: _reload)
+          ]),
         );
       }
       return PublicEntityTakeoverOutcome(
@@ -391,6 +402,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       );
     }
 
+    final maker = _maker(context, collection);
     Widget action(KubusGlyph glyph, String tooltip, VoidCallback press,
             {Color? color}) =>
         IconButton(
@@ -415,7 +427,12 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       ])),
       const SizedBox(height: KubusSpace.s13),
       HomeReading(Text(name, style: type.objectTitle)),
-      const SizedBox(height: KubusSpace.s13),
+      // The link's 44 px target already keeps the words 13 px off the name.
+      if (maker != null)
+        HomeReading(
+            Align(alignment: AlignmentDirectional.centerStart, child: maker))
+      else
+        const SizedBox(height: KubusSpace.s13),
       // The icons' ink stands on the content edges; the targets reach past it.
       Padding(
         padding:
@@ -458,11 +475,14 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
         HomeReading(KubusFamilyBrandText(description, style: type.body)),
       ],
       if (AppConfig.isFeatureEnabled('collabInvites')) ...[
-        const SizedBox(height: KubusSpace.s34),
-        HomeReading(CollaborationPanel(
-          entityType: 'collections',
-          entityId: widget.collectionId,
-        )),
+        GapAboveIfAny(
+          gap: KubusSpace.s34,
+          child: HomeReading(CollaborationPanel(
+            entityType: 'collections',
+            entityId: widget.collectionId,
+            myRole: canEdit ? 'owner' : null,
+          )),
+        ),
       ],
       if (failed) ...[
         const SizedBox(height: KubusSpace.s21),
@@ -492,6 +512,50 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     ];
   }
 
+  /// Who made the collection, on one line under its name. The server names the
+  /// person; the address stands in only for an account without any name.
+  Widget? _maker(BuildContext context, CollectionRecord collection) {
+    final profile = context.watch<ProfileProvider>();
+    final ownName = profile.isCurrentAccount(collection.walletAddress)
+        ? profile.currentUser?.displayName.trim() ?? ''
+        : '';
+    final name = ownName.isNotEmpty
+        ? ownName
+        : CreatorDisplayFormat.format(
+            displayName: collection.ownerName,
+            username: collection.ownerUsername,
+            wallet: collection.walletAddress,
+            fallbackLabel: '',
+          ).primary;
+    if (name.isEmpty) return null;
+    final username = collection.ownerUsername ?? '';
+    if (collection.walletAddress.isEmpty && username.isEmpty) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Align(
+          widthFactor: 1,
+          heightFactor: 1,
+          alignment: Alignment.centerLeft,
+          child: KubusFamilyBrandText(
+            name,
+            style: KubusFamilyType.of(context).small,
+          ),
+        ),
+      );
+    }
+    return HomeLink(
+      name,
+      () => unawaited(
+        UserProfileNavigation.open(
+          context,
+          userId: collection.walletAddress,
+          username: username.isEmpty ? null : username,
+        ),
+      ),
+      start: true,
+    );
+  }
+
   List<Widget> _desktopRecord(
     BuildContext context,
     CollectionRecord collection, {
@@ -505,14 +569,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
-    final profile = context.watch<ProfileProvider>();
-    final localOwner = profile.isCurrentAccount(collection.walletAddress);
-    final ownName =
-        localOwner ? profile.currentUser?.displayName.trim() ?? '' : '';
-    final makerName = ownName.isNotEmpty
-        ? ownName
-        : CreatorDisplayFormat.compactWalletForDisplay(
-            collection.walletAddress);
+    final maker = _maker(context, collection);
     // A record opened from its public preview may carry no count: none is a
     // number only once the collection itself has answered.
     final countKnown = collection.artworkCount > 0 || (!reading && !failed);
@@ -634,18 +691,6 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                 ),
             ];
 
-            final maker = makerName.isEmpty || collection.walletAddress.isEmpty
-                ? null
-                : HomeLink(
-                    makerName,
-                    () => unawaited(
-                      UserProfileNavigation.open(
-                        context,
-                        userId: collection.walletAddress,
-                      ),
-                    ),
-                    start: true,
-                  );
             // The opening takes the height its side column needs.
             final opening = RecordOpening(
               key: ValueKey<String>('collection-opening-${collection.id}'),
@@ -721,6 +766,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                       child: CollaborationPanel(
                         entityType: 'collections',
                         entityId: collection.id,
+                        myRole: canEdit ? 'owner' : null,
                       ),
                     ),
                   ),
@@ -815,9 +861,8 @@ class _CollectionWorkCountSquare extends StatelessWidget {
             children: [
               FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
+                child: KubusInkNumeral(
                   count.toString(),
-                  maxLines: 1,
                   style: type.numeralLarge.copyWith(
                     fontSize: 144 * scale,
                     fontWeight: FontWeight.w200,

@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/event.dart';
+import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/models/saved_item.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/events_provider.dart';
+import 'package:art_kubus/providers/exhibitions_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
@@ -14,6 +17,7 @@ import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/search/kubus_search_result_row.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
@@ -120,8 +124,9 @@ class _PosterlessFilmPost extends _Kinds {
 enum _Lookup { pending, gone, broken, found }
 
 class _Events extends EventsProvider {
-  _Events(this.lookup);
+  _Events(this.lookup, {this.until});
   final _Lookup lookup;
+  final DateTime? until;
   KubusEvent? _record;
   @override
   KubusEvent? eventById(String id) => _record;
@@ -136,10 +141,39 @@ class _Events extends EventsProvider {
       case _Lookup.broken:
         throw Exception('Request failed: 503');
       case _Lookup.found:
-        _record = KubusEvent(id: id, title: 'Evening walk');
+        _record = until == null
+            ? KubusEvent(id: id, title: 'Evening walk')
+            : KubusEvent(
+                id: id,
+                title: 'Evening walk',
+                startsAt: DateTime(2026, 12, 19, 18),
+                endsAt: until);
         notifyListeners();
         return _record;
     }
+  }
+}
+
+class _Shows extends ExhibitionsProvider {
+  _Shows(this.until);
+
+  final DateTime until;
+
+  Exhibition? _record;
+
+  @override
+  Exhibition? exhibitionById(String id) => _record;
+
+  @override
+  Future<Exhibition?> fetchExhibition(String id, {bool force = false}) async {
+    _record = Exhibition(
+      id: id,
+      title: 'Opening rooms',
+      startsAt: DateTime(2026, 12, 19, 18),
+      endsAt: until,
+    );
+    notifyListeners();
+    return _record;
   }
 }
 
@@ -147,7 +181,9 @@ Future<void> _pump(WidgetTester tester, List<SavedItemType> types,
     {String lang = 'en',
     Size size = const Size(390, 2400),
     double scale = 1,
-    _Lookup lookup = _Lookup.pending}) async {
+    _Lookup lookup = _Lookup.pending,
+    DateTime? until,
+    DateTime? exhibitionUntil}) async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
   final previous = FlutterError.onError;
   final errors = await pumpProductSurface(tester,
@@ -158,7 +194,11 @@ Future<void> _pump(WidgetTester tester, List<SavedItemType> types,
       extraProviders: [
         ChangeNotifierProvider<SavedItemsProvider>(
             create: (_) => _Kinds(types)),
-        ChangeNotifierProvider<EventsProvider>(create: (_) => _Events(lookup)),
+        ChangeNotifierProvider<EventsProvider>(
+            create: (_) => _Events(lookup, until: until)),
+        ChangeNotifierProvider<ExhibitionsProvider>(
+            create: (_) =>
+                _Shows(exhibitionUntil ?? DateTime(2026, 12, 19, 20))),
       ]);
   FlutterError.onError = previous;
   await tester.pump(const Duration(seconds: 1));
@@ -258,6 +298,53 @@ void main() {
     expect(provider.asked, [SavedItemType.artwork, SavedItemType.event]);
   });
 
+  testWidgets('populated saved items scroll once from both wide margins',
+      (tester) async {
+    final provider = _DesktopKinds();
+    addTearDown(provider.dispose);
+    await pumpProductSurface(
+      tester,
+      child: DesktopShellFrame(
+        child: DesktopSubScreen(
+          title: 'Saved',
+          child: const SavedItemsScreen(embedded: true),
+        ),
+      ),
+      size: const Size(2560, 800),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>.value(value: provider),
+      ],
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('All 9'), findsOneWidget);
+    final savedPage = find.byType(SavedItemsScreen);
+    final list = find.descendant(
+      of: savedPage,
+      matching: find.byType(ListView),
+    );
+    expect(list, findsOneWidget);
+    final scrollable = find.descendant(
+      of: list,
+      matching: find.byType(Scrollable),
+    );
+    final position = tester.state<ScrollableState>(scrollable.first).position;
+    expect(position.maxScrollExtent, greaterThan(0));
+
+    for (final x in [4.0, 2556.0]) {
+      final before = position.pixels;
+      await tester.sendEventToBinding(PointerScrollEvent(
+        kind: PointerDeviceKind.mouse,
+        position: Offset(x, 400),
+        scrollDelta: const Offset(0, 180),
+      ));
+      await tester.pump();
+      expect(position.pixels - before, 180,
+          reason: 'edge x=$x applies one wheel step');
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 7));
+  });
+
   testWidgets('a saved work names its kind in words, never the raw key',
       (tester) async {
     final provider = _DesktopKinds();
@@ -340,6 +427,21 @@ void main() {
     expect(find.text('Evening walk'), findsOneWidget);
     expect(find.text('No longer available.'), findsNothing);
   });
+
+  for (final (until, days) in [
+    (DateTime(2026, 12, 19, 20), 'Dec 19, 2026'),
+    (DateTime(2026, 12, 21, 20), 'Dec 19, 2026 \u2192 Dec 21, 2026'),
+  ]) {
+    for (final type in [SavedItemType.event, SavedItemType.exhibition]) {
+      testWidgets('a saved ${type.name} names its days once ($days)',
+          (tester) async {
+        await _pump(tester, [type],
+            lookup: _Lookup.found, until: until, exhibitionUntil: until);
+        expect(find.text(days), findsOneWidget);
+        expect(find.textContaining('Dec 19, 2026'), findsOneWidget);
+      });
+    }
+  }
 
   testWidgets('a saved event says it is loading, quietly', (tester) async {
     await _pump(tester, [SavedItemType.event]);

@@ -82,6 +82,27 @@ abstract final class KubusIslandMetrics {
   /// The same, 0 where the window is too narrow for the upright island.
   static double uprightInsetOrZero(double width) =>
       width >= uprightFrom ? uprightInset(width) : 0;
+
+  /// How far the page's columns stand from the left edge of a slot [room] wide
+  /// inside [window]. A slot beside the island ends at the window's edge; any
+  /// other slot no wider than the page is that centred page, less what it lost
+  /// on its left.
+  static double pageShift({
+    required double window,
+    required double room,
+    bool inShell = false,
+  }) {
+    final page = math.min(window, KubusGrid.widest);
+    final lost = window - room;
+    final besideIsland = (lost - uprightInsetOrZero(window)).abs() < 1;
+    if (inShell && besideIsland) return KubusGrid.outside(window) - lost;
+    // The centred page itself, also where the two sides together are as wide
+    // as the island's room.
+    if ((room - page).abs() < 1) return 0;
+    return room < page && !besideIsland
+        ? room - page
+        : KubusGrid.outside(window) - lost;
+  }
 }
 
 /// A screen that composes itself around the upright island and reaches the left

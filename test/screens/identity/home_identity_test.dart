@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/promotion.dart';
@@ -9,6 +11,7 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/home_following_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_home_screen.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/screens/home_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
@@ -199,6 +202,43 @@ void main() {
         unorderedEquals(ProgrammeCoverKind.values));
     expect(tester.takeException(), isNull);
   });
+  testWidgets('a work without a recorded artist says so in Home\'s list',
+      (tester) async {
+    final rails = _Rails()
+      ..featuredLoading = false
+      ..homeRails = [
+        HomeRail(
+            entityType: PromotionEntityType.artwork,
+            rail: 'artwork',
+            label: '',
+            items: [
+              HomeRailItem.fromJson(const {
+                'id': 'column',
+                'entityType': 'artwork',
+                'title': 'Example column',
+                'artistName': 'Unknown',
+              })
+            ])
+      ];
+    for (final (locale, words) in [
+      (const Locale('en'), 'Unknown artist'),
+      (const Locale('sl'), AppLocalizationsSl().commonUnknownArtist),
+    ]) {
+      final prior = FlutterError.onError;
+      final errors = await pumpProductSurface(tester,
+          child: const HomeScreen(),
+          locale: locale,
+          size: const Size(390, 5000),
+          extraProviders: [
+            ChangeNotifierProvider<PromotionProvider>.value(value: rails)
+          ]);
+      FlutterError.onError = prior;
+      expect(errors, isEmpty);
+      expect(find.text('Example column'), findsOneWidget);
+      expect(find.text(words), findsOneWidget);
+    }
+  });
+
   for (final width in const [960.0, 1024.0, 1100.0, 1440.0, 1920.0, 2560.0]) {
     testWidgets('desktop Home at $width gives every ranked list its room',
         (tester) async {
@@ -219,7 +259,9 @@ void main() {
         ];
       final prior = FlutterError.onError;
       final errors = await pumpProductSurface(tester,
-          child: qaShellHost(const DesktopHomeScreen()),
+          // As the shell hosts it: in the centred frame of the page.
+          child:
+              qaShellHost(const DesktopShellFrame(child: DesktopHomeScreen())),
           locale: const Locale('sl'),
           size: Size(width, 6000),
           extraProviders: [
@@ -227,8 +269,10 @@ void main() {
           ]);
       FlutterError.onError = prior;
       expect(errors, isEmpty);
-      final page =
-          KubusGrid.forWidth(tester.getSize(find.byType(HomeFlow)).width);
+      final flow = tester.getRect(find.byType(HomeFlow));
+      expect(flow.left, KubusGrid.outside(width));
+      expect(flow.width, math.min(width, KubusGrid.widest));
+      final page = KubusGrid.forWidth(flow.width);
       expect(
           find.descendant(
               of: find.byType(HomeReading), matching: find.byType(HomeReading)),

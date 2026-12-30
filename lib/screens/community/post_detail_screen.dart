@@ -140,9 +140,14 @@ class PostDetailScreen extends StatefulWidget
 
   /// Helper to open a post detail by id (useful for deep links)
   static Future<void> openById(BuildContext context, String postId) async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => PostDetailScreen(postId: postId)),
+    final screen = PostDetailScreen(postId: postId);
+    final shell = DesktopShellScope.of(context);
+    if (shell != null) {
+      shell.pushScreen(screen);
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => screen),
     );
   }
 
@@ -1807,11 +1812,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                       ),
             onOpenPostDetail: (target) {
               if (_post != null && target.id == _post!.id) return;
-              Navigator.push(
+              PostDetailScreen.open(
                 context,
-                MaterialPageRoute(
-                  builder: (_) => PostDetailScreen(post: target),
-                ),
+                target,
+                isPrivateGroupPost: widget.isPrivateGroupPost,
               );
             },
             onOpenProfileIdentity: (identity) =>
@@ -2527,22 +2531,30 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               inlineBack ||
               railBack
           ? null
-          : AppBar(
-              backgroundColor: Colors.transparent,
-              surfaceTintColor: Colors.transparent,
-              elevation: 0,
-              automaticallyImplyLeading: false,
-              leading: IconButton(
-                tooltip: l10n.commonBack,
-                icon: KubusIcon(
-                  KubusGlyph.back,
-                  color: KubusFamilyColors.of(context).ink,
+          : PreferredSize(
+              preferredSize: AppBar().preferredSize,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: KubusGrid.outside(availableWidth),
                 ),
-                onPressed: hostBack ??
-                    widget.onClose ??
-                    () => Navigator.of(context).maybePop(),
+                child: AppBar(
+                  backgroundColor: Colors.transparent,
+                  surfaceTintColor: Colors.transparent,
+                  elevation: 0,
+                  automaticallyImplyLeading: false,
+                  leading: IconButton(
+                    tooltip: l10n.commonBack,
+                    icon: KubusIcon(
+                      KubusGlyph.back,
+                      color: KubusFamilyColors.of(context).ink,
+                    ),
+                    onPressed: hostBack ??
+                        widget.onClose ??
+                        () => Navigator.of(context).maybePop(),
+                  ),
+                  title: const SizedBox.shrink(),
+                ),
               ),
-              title: const SizedBox.shrink(),
             ),
       // The composer is the bottom bar, not a body child: Scaffold lays a
       // floating SnackBar (a failed like, a failed comment) above a bottom bar,
@@ -2603,13 +2615,17 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       body: SafeArea(
         bottom: false,
         child: _privateGroupClosed
-            ? const SizedBox.shrink()
+            ? const Center(
+                child: PublicEntityNotFoundBody(showBack: false),
+              )
             : _loading
                 ? const Center(child: InlineLoading(width: 40, height: 40))
                 : _error != null
                     ? (_errorNotFound
                         // A removed post shows the owner's copy, not the failed load (ruling 27).
-                        ? const Center(child: PublicEntityNotFoundBody())
+                        // The bar above already has Back.
+                        ? const Center(
+                            child: PublicEntityNotFoundBody(showBack: false))
                         : Center(
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(

@@ -30,19 +30,6 @@ import 'stats_provider.dart';
 /// extended posts/showcase update separately. Profile-affecting writes should
 /// go through ProfilePackageMutationTracker so cached achievements stay stable
 /// and backend definitions are never synthesized locally.
-final RegExp _profileUuidPattern = RegExp(
-  r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
-);
-
-bool _isProfileUuid(String value) => _profileUuidPattern.hasMatch(value);
-
-bool _isPublicProfileWallet(String value) {
-  final normalized = value.trim();
-  return normalized.isNotEmpty &&
-      !_isProfileUuid(normalized) &&
-      !normalized.toLowerCase().startsWith('linked_auth:');
-}
-
 String _followIdentity(User? value) {
   if (value == null) return '';
   final accountId = UserService.accountIdOrNull(value.userId);
@@ -96,6 +83,7 @@ class ProfilePackageController extends ChangeNotifier {
         _followMutation = followMutation,
         _followStateResolver = followStateResolver,
         _readsFollowState = resolveFollowState {
+    _resolvedProfileId = _initialCriticalPackage?.user.stableProfileKey;
     if (_readsFollowState) {
       AccountIdentity.addListener(_clearFollowStateForViewer);
       AccountIdentity.addSessionStartListener(_refreshFollowStateForViewer);
@@ -104,6 +92,7 @@ class ProfilePackageController extends ChangeNotifier {
     final package = initialPackage;
     if (package != null && package.isComplete) {
       _package = package;
+      _resolvedProfileId = package.user.stableProfileKey;
       _publicStreetArtAddedCount =
           package.publicStats['publicStreetArtAdded'] ?? 0;
       _hydrateExtendedState(package.extended);
@@ -134,6 +123,7 @@ class ProfilePackageController extends ChangeNotifier {
   final PublicActionOutboxService _followOutbox = PublicActionOutboxService();
 
   ProfilePackage? _package;
+  String? _resolvedProfileId;
   bool _isLoadingCritical = true;
   bool _isLoadingExtended = false;
   Object? _error;
@@ -202,23 +192,11 @@ class ProfilePackageController extends ChangeNotifier {
   User? get user => _package?.user;
   bool get isFollowPending => _pendingFollowMutation != null;
 
-  /// The one author key sent with profile post requests. A wallet wins; the
-  /// backend ANDs authorWallet with authorUserId, so sending both can only drop
-  /// posts. Both null means nothing is fetched (never the global feed).
-  ({String? wallet, String? userId}) get _postsAuthorKey {
-    return _postsAuthorKeyFor(user);
-  }
-
-  ({String? wallet, String? userId}) _postsAuthorKeyFor(User? target) {
-    final wallet = <String?>[target?.id, _walletAddress]
-        .map((candidate) => candidate?.trim() ?? '')
-        .firstWhere(_isPublicProfileWallet, orElse: () => '');
-    if (wallet.isNotEmpty) return (wallet: wallet, userId: null);
-    final userId = <String?>[target?.id, _walletAddress]
-        .map((candidate) => candidate?.trim() ?? '')
-        .firstWhere(_isProfileUuid, orElse: () => '');
-    return (wallet: null, userId: userId.isEmpty ? null : userId);
-  }
+  /// Both page reads and the preview use this same wallet-or-account selector.
+  ProfilePostAuthorFilter get _postsAuthorKey => profilePostAuthorFilter(
+        user,
+        fallbackWalletAddress: _walletAddress,
+      );
 
   String _extendedProfileIdentity(User? target) => target == null
       ? ''
@@ -257,17 +235,10 @@ class ProfilePackageController extends ChangeNotifier {
   /// ignores the parameter cannot show other authors' posts here.
   List<CommunityPost> _ownPostsOnly(
     List<CommunityPost> posts, {
-    required String? wallet,
-    required String? userId,
+    required ProfilePostAuthorFilter author,
   }) {
-    if (wallet != null) return posts;
-    if (userId == null) return const <CommunityPost>[];
-    final expected = userId.toLowerCase();
-    return posts
-        .where((post) =>
-            (post.authorIdentityData.userId ?? '').trim().toLowerCase() ==
-            expected)
-        .toList(growable: false);
+    if (!author.isScoped) return const <CommunityPost>[];
+    return posts.where(author.matches).toList(growable: false);
   }
 
   bool get isLoadingCritical => _isLoadingCritical;
@@ -396,25 +367,28 @@ class ProfilePackageController extends ChangeNotifier {
 
   Future<PublicEntityLoadOutcome<ProfileCriticalPackage>> _askForCritical({
     required bool forceRefresh,
-  }) =>
-      ProfilePackageService.loadPublicProfileCriticalOutcome(
-        _walletAddress,
-        forceRefresh: forceRefresh,
-        username: _username,
-        includeFollowState: _readsFollowState,
-      );
+  }) {
+    final resolvedId = _resolvedProfileId;
+    return ProfilePackageService.loadPublicProfileCriticalOutcome(
+      resolvedId ?? _walletAddress,
+      forceRefresh: forceRefresh,
+      username: resolvedId == null ? _username : null,
+      includeFollowState: _readsFollowState,
+    );
+  }
 
   Future<void> load({
     bool forceRefresh = false,
     bool includeExtended = true,
   }) async {
     final epoch = ++_loadEpoch;
-    final scope = AccountCacheScope.capture();
+    var activeScope = AccountCacheScope.capture();
     _error = null;
     _criticalLoadFailedTransiently = false;
     _criticalLoadNotFound = false;
     if (_package == null) {
       _isLoadingCritical = true;
+      _postsLoading = true;
       _notifyListenersSafe();
     }
 
@@ -443,29 +417,28 @@ class ProfilePackageController extends ChangeNotifier {
           ? await _initialCriticalPackageFuture
           : await _askForCritical(forceRefresh: forceRefresh);
       if (epoch != _loadEpoch || _disposed) return;
-      if (identical(outcome, ProfilePackageService.overtaken)) {
-        // The page is still open: ask for the session that is here now.
+      if (!activeScope.isCurrent ||
+          identical(outcome, ProfilePackageService.overtaken)) {
+        // The page is still open: ask once for the session that is here now.
+        activeScope = AccountCacheScope.capture();
         outcome = await _askForCritical(forceRefresh: true);
-        if (epoch != _loadEpoch) return;
+        if (epoch != _loadEpoch || _disposed) return;
+        if (!activeScope.isCurrent ||
+            identical(outcome, ProfilePackageService.overtaken)) {
+          outcome = ProfilePackageService.overtaken;
+        }
       }
       final critical = outcome.valueOrNull;
       if (critical == null || !critical.isComplete) {
-        _package = null;
-        _isLoadingCritical = false;
-        _criticalLoadFailedTransiently =
-            outcome is PublicEntityTransientFailure<ProfileCriticalPackage>;
-        // Every other empty result is the screen's not-found state: an answer.
-        _criticalLoadNotFound = !_criticalLoadFailedTransiently;
-        _error = StateError('Profile package critical load failed');
-        _notifyListenersSafe();
+        _clearForCriticalMiss(outcome);
         return;
       }
       applyCritical(
         critical,
         isFollowingOverride:
-            !_readsFollowState || !scope.isCurrent ? false : null,
+            !_readsFollowState || !activeScope.isCurrent ? false : null,
       );
-      if (_readsFollowState && !scope.isCurrent) {
+      if (_readsFollowState && !activeScope.isCurrent) {
         scheduleMicrotask(_refreshFollowStateForViewer);
       }
       if (_readsFollowState) unawaited(_restoreQueuedFollow());
@@ -485,30 +458,39 @@ class ProfilePackageController extends ChangeNotifier {
     }
   }
 
-  Future<void> refresh() async {
+  /// False when the loaded profile could not be read again. The page keeps
+  /// what it shows and its host says so; only a definite answer clears it.
+  Future<bool> refresh() async {
     final epoch = ++_loadEpoch;
     final scope = AccountCacheScope.capture();
     final followRevision = _followStateRevision;
     final targetIdentity = _followIdentity(user);
-    final critical =
-        await ProfilePackageService.loadPublicProfileCriticalPackage(
-      _walletAddress,
-      forceRefresh: true,
-      username: _username,
-      includeFollowState: _readsFollowState,
-    );
-    if (epoch != _loadEpoch || _disposed || !scope.isCurrent) return;
-    if (critical != null && critical.isComplete) {
-      if (!_applyCriticalPreservingFollowState(
-        critical,
-        followRevision: followRevision,
-        targetIdentity: targetIdentity,
-      )) {
-        return;
-      }
+    var outcome = await _askForCritical(forceRefresh: true);
+    if (identical(outcome, ProfilePackageService.overtaken) &&
+        epoch == _loadEpoch &&
+        !_disposed) {
+      outcome = await _askForCritical(forceRefresh: true);
+    }
+    if (epoch != _loadEpoch || _disposed || !scope.isCurrent) return true;
+    final critical = outcome.valueOrNull;
+    if (_package != null &&
+        outcome is PublicEntityTransientFailure<ProfileCriticalPackage>) {
+      return false;
+    }
+    if (critical == null || !critical.isComplete) {
+      _clearForCriticalMiss(outcome);
+      return true;
+    }
+    if (!_applyCriticalPreservingFollowState(
+      critical,
+      followRevision: followRevision,
+      targetIdentity: targetIdentity,
+    )) {
+      return true;
     }
     await loadExtended(forceRefresh: true);
     if (_readsFollowState) await _reconcilePendingFollow();
+    return true;
   }
 
   bool _applyCriticalPreservingFollowState(
@@ -639,6 +621,7 @@ class ProfilePackageController extends ChangeNotifier {
     ProfileCriticalPackage critical, {
     bool? isFollowingOverride,
   }) {
+    _resolvedProfileId = critical.user.stableProfileKey;
     final current = _package;
     final previousAuthor = _postsAuthorKey;
     final nextUser = isFollowingOverride == null
@@ -724,6 +707,7 @@ class ProfilePackageController extends ChangeNotifier {
   }
 
   void applyPackage(ProfilePackage package) {
+    _resolvedProfileId = package.user.stableProfileKey;
     final previousAuthor = _postsAuthorKey;
     final profileChanged = _package != null &&
         _extendedProfileIdentity(_package!.user) !=
@@ -936,22 +920,20 @@ class ProfilePackageController extends ChangeNotifier {
   }) async {
     try {
       const pageSize = _postsPageSize;
-      final key = _postsAuthorKey;
-      final wallet = key.wallet;
-      final userId = key.userId;
+      final author = _postsAuthorKey;
       var rawPageCount = -1;
-      final fetched = (wallet == null && userId == null)
+      final fetched = !author.isScoped
           ? const <CommunityPost>[]
           : await _backendApiService.getCommunityPosts(
               page: _currentPage,
               limit: pageSize,
-              authorWallet: wallet,
-              authorUserId: userId,
+              authorWallet: author.authorWallet,
+              authorUserId: author.authorUserId,
               publicOnly: publicPostsOnly,
               onRawPageCount: (count) => rawPageCount = count,
             );
       if (!_postsSession.isCurrent(session)) return;
-      final posts = _ownPostsOnly(fetched, wallet: wallet, userId: userId);
+      final posts = _ownPostsOnly(fetched, author: author);
       final uniquePosts = _uniquePosts(posts);
       await _hydratePostInteractions(
         uniquePosts,
@@ -1043,22 +1025,20 @@ class ProfilePackageController extends ChangeNotifier {
   }) async {
     try {
       const pageSize = _postsPageSize;
-      final key = _postsAuthorKey;
-      final wallet = key.wallet;
-      final userId = key.userId;
+      final author = _postsAuthorKey;
       var rawPageCount = -1;
-      final fetched = (wallet == null && userId == null)
+      final fetched = !author.isScoped
           ? const <CommunityPost>[]
           : await _backendApiService.getCommunityPosts(
               page: targetPage,
               limit: pageSize,
-              authorWallet: wallet,
-              authorUserId: userId,
+              authorWallet: author.authorWallet,
+              authorUserId: author.authorUserId,
               publicOnly: publicPostsOnly,
               onRawPageCount: (count) => rawPageCount = count,
             );
       if (!_postsSession.isCurrent(session)) return;
-      final more = _ownPostsOnly(fetched, wallet: wallet, userId: userId);
+      final more = _ownPostsOnly(fetched, author: author);
       final newFetchedCount = fetched
           .where((post) =>
               post.id.trim().isNotEmpty && !_fetchedPostIds.contains(post.id))
@@ -1928,23 +1908,42 @@ class ProfilePackageController extends ChangeNotifier {
     }
   }
 
+  void _clearForCriticalMiss(
+    PublicEntityLoadOutcome<ProfileCriticalPackage> outcome,
+  ) {
+    final current = user;
+    _isLoadingCritical = false;
+    final gone = outcome is PublicEntityNotFound<ProfileCriticalPackage> &&
+        outcome.isGone;
+    if (!gone && current != null) {
+      _criticalLoadFailedTransiently = true;
+      _notifyListenersSafe();
+      return;
+    }
+    _package = null;
+    _resetExtendedStateForProfileChange();
+    _criticalLoadFailedTransiently =
+        outcome is PublicEntityTransientFailure<ProfileCriticalPackage>;
+    _criticalLoadNotFound = !_criticalLoadFailedTransiently;
+    _error = StateError('Profile package critical load failed');
+    _notifyListenersSafe();
+  }
+
   Future<void> _refreshCriticalInBackground(int epoch) async {
     final scope = AccountCacheScope.capture();
     final followRevision = _followStateRevision;
     final targetIdentity = _followIdentity(user);
     try {
-      final fresh =
-          await ProfilePackageService.loadPublicProfileCriticalPackage(
-        _walletAddress,
-        forceRefresh: true,
-        username: _username,
-        includeFollowState: _readsFollowState,
-      );
-      if (fresh == null ||
-          !fresh.isComplete ||
-          epoch != _loadEpoch ||
-          !scope.isCurrent ||
-          _disposed) {
+      final outcome = await _askForCritical(forceRefresh: true);
+      if (epoch != _loadEpoch || !scope.isCurrent || _disposed) {
+        return;
+      }
+      final fresh = outcome.valueOrNull;
+      if (fresh == null || !fresh.isComplete) {
+        if (outcome is PublicEntityNotFound<ProfileCriticalPackage> &&
+            outcome.isGone) {
+          _clearForCriticalMiss(outcome);
+        }
         return;
       }
       _applyCriticalPreservingFollowState(

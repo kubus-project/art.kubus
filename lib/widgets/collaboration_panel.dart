@@ -70,6 +70,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
   bool _membersReadSettled = false;
   bool _membersReadSucceeded = false;
   bool _membersLoadFailed = false;
+  bool _membersReadRefused = false;
 
   bool _loadingSuggestions = false;
   List<_ProfileSuggestion> _suggestions = <_ProfileSuggestion>[];
@@ -123,6 +124,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     final readSeq = ++_memberReadSeq;
     setState(() {
       _membersLoading = true;
+      _membersReadRefused = false;
       if (_membersReadSucceeded) _membersLoadFailed = false;
     });
     final collab = context.read<CollabProvider>();
@@ -139,19 +141,22 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
         _membersReadSettled = true;
         _membersReadSucceeded = true;
         _membersLoadFailed = false;
+        _membersReadRefused = false;
       });
       _queueMemberProfileResolution(
         members,
         forceRefresh: true,
         readGeneration: readSeq,
       );
-    } catch (_) {
+    } catch (error) {
       if (!_isCurrentMemberRead(readSeq, entityType, entityId, accountKey)) {
         return;
       }
       setState(() {
         _membersReadSettled = true;
         _membersLoadFailed = true;
+        _membersReadRefused = error is BackendApiRequestException &&
+            const {401, 403, 404}.contains(error.statusCode);
       });
     } finally {
       if (_isCurrentMemberRead(readSeq, entityType, entityId, accountKey)) {
@@ -180,6 +185,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     _membersReadSettled = false;
     _membersReadSucceeded = false;
     _membersLoadFailed = false;
+    _membersReadRefused = false;
     _requestSeq++;
     _debounce?.cancel();
     _memberProfileResolveDebounce?.cancel();
@@ -747,13 +753,19 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     if (!_membersReadSettled) {
       return watchAccount(const InlineLoading(height: 2));
     }
-    if (!_membersReadSucceeded) {
-      return watchAccount(_failedMembersRead(l10n, retrying: _membersLoading));
-    }
     final members = collab.collaboratorsFor(widget.entityType, widget.entityId);
     final viewerWallet = (profile.currentUser?.walletAddress ?? '').trim();
     final myRole = _resolveMyRole(widget.myRole, members, viewerWallet);
     final canManageMembers = _canManageMembers(myRole);
+    final quiet = !widget.embedded && !canManageMembers;
+    if (!_membersReadSucceeded) {
+      return watchAccount(quiet && _membersReadRefused
+          ? const SizedBox.shrink()
+          : _failedMembersRead(l10n, retrying: _membersLoading));
+    }
+    if (quiet && members.isEmpty) {
+      return watchAccount(const SizedBox.shrink());
+    }
 
     // Keep member identities fresh (e.g. username/displayName changes).
     _queueMemberProfileResolution(

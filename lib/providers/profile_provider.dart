@@ -1072,6 +1072,12 @@ class ProfileProvider extends foundation.ChangeNotifier {
     }
   }
 
+  String _profileIdForCachedUser(User user) {
+    final profileId = user.profileId?.trim();
+    if (profileId != null && profileId.isNotEmpty) return profileId;
+    return 'profile_${user.id}';
+  }
+
   Future<void> loadProfile(
     String walletAddress, {
     bool allowWalletAutoRegister = false,
@@ -1113,7 +1119,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
           // Normalize username coming from UserService: strip leading '@' if present
           final normalized = user.username.replaceFirst(RegExp(r'^@+'), '');
           _currentUser = UserProfile(
-            id: 'profile_${user.id}',
+            id: _profileIdForCachedUser(user),
+            userId: user.userId,
             walletAddress: user.id,
             username: normalized,
             displayName: user.name,
@@ -1233,7 +1240,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
           if (user != null) {
             final normalized = user.username.replaceFirst(RegExp(r'^@+'), '');
             _currentUser = UserProfile(
-              id: 'profile_${user.id}',
+              id: _profileIdForCachedUser(user),
+              userId: user.userId,
               walletAddress: user.id,
               username: normalized,
               displayName: user.name,

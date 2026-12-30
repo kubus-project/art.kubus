@@ -34,6 +34,7 @@ import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
+import 'package:art_kubus/widgets/common/kubus_ink_numeral.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
@@ -372,7 +373,7 @@ void main() {
         );
         expect(dayNumber, findsOneWidget);
         final day = DateFormat.d(localeName).format(date);
-        expect(tester.widget<Text>(dayNumber).data,
+        expect(tester.widget<KubusInkNumeral>(dayNumber).text,
             localeName == 'sl' && !day.endsWith('.') ? '$day.' : day);
         expect(
             find.text(DateFormat.EEEE(localeName).format(date)), findsNothing);
@@ -465,7 +466,7 @@ void main() {
         final dayNumber = find.byKey(ValueKey<String>('$prefix-day-number'));
         expect(dayNumber, findsOneWidget);
         final day = DateFormat.d(code).format(date);
-        expect(tester.widget<Text>(dayNumber).data,
+        expect(tester.widget<KubusInkNumeral>(dayNumber).text,
             code == 'sl' && !day.endsWith('.') ? '$day.' : day);
         expect(find.text(DateFormat.EEEE(code).format(date)), findsNothing);
         expect(find.text(DateFormat.MMMM(code).format(date)), findsOneWidget);
@@ -752,7 +753,7 @@ void main() {
     final day = find.byKey(
       const ValueKey<String>('public-event-day-number'),
     );
-    expect(tester.widget<Text>(day).data,
+    expect(tester.widget<KubusInkNumeral>(day).text,
         DateFormat.d('en').format(DateTime(2027, 12, 11)));
     // R77: one exhibition day names its weekday, as an event does.
     expect(find.text(DateFormat.EEEE('en').format(DateTime(2027, 12, 11))),

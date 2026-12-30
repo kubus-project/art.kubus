@@ -26,6 +26,7 @@ import '../../widgets/kubus_snackbar.dart';
 import '../desktop/desktop_shell_scope.dart';
 import 'exhibition_workspace_role.dart';
 import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/profile/family_page_measure.dart';
 
 /// The account's hosted and collaborating exhibitions share one Shows workspace.
 /// Can be embedded as a tab in Institution Hub or Artist Studio.
@@ -374,7 +375,11 @@ class _ExhibitionListScreenState extends State<ExhibitionListScreen> {
         );
       }),
     );
-    return widget.embedded ? content : Scaffold(body: SafeArea(child: content));
+    return widget.embedded
+        ? content
+        : Scaffold(
+            body: SafeArea(child: FamilyPageMeasure(child: content)),
+          );
   }
 }
 

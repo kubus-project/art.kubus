@@ -9,13 +9,15 @@ import 'package:art_kubus/models/profile_package.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/models/user.dart';
 import 'package:art_kubus/providers/profile_package_controller.dart';
-import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/profile_package_service.dart';
 import 'package:art_kubus/services/public_action_outbox_service.dart';
 import 'package:art_kubus/services/public_entity_load_outcome.dart';
 import 'package:art_kubus/services/user_service.dart';
+import 'package:art_kubus/utils/profile_package_prefetcher.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -27,7 +29,7 @@ import '../support/follow_queue_signer.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const wallet = 'profile_controller_wallet';
+  const wallet = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
 
   setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -155,6 +157,29 @@ void main() {
         'Backend Milestone');
 
     controller.dispose();
+  });
+
+  test('profile post wallet filter follows identity case rules', () {
+    const ethereum = '0xABCDEF0123456789abcdef0123456789ABCDEF01';
+    const otherEthereum = '0xabcdef0123456789abcdef0123456789abcdef02';
+    final filter = ProfilePostAuthorFilter(authorWallet: ethereum);
+    final base58Filter = ProfilePostAuthorFilter(authorWallet: wallet);
+    final unnamed = CommunityPost(
+      id: 'unnamed-post',
+      authorIdentityData: ProfileIdentityData.fromCompactAuthor(
+        const <String, dynamic>{},
+        fallbackLabel: 'Unknown author',
+      ),
+      content: 'Post without a named wallet',
+      timestamp: DateTime.now(),
+    );
+
+    expect(filter.matches(_post(wallet: ethereum.toLowerCase())), isTrue);
+    expect(filter.matches(_post(wallet: otherEthereum)), isFalse);
+    expect(base58Filter.matches(_post(wallet: wallet)), isTrue);
+    expect(base58Filter.matches(_post(wallet: wallet.toLowerCase())), isFalse);
+    expect(filter.matches(unnamed), isTrue,
+        reason: 'rows with no named wallet keep the existing allowance');
   });
 
   test('late follow status cannot overwrite a completed follow', () async {
@@ -775,8 +800,11 @@ void main() {
     test('walletless profile sends authorUserId and drops foreign posts',
         () async {
       final controller = ProfilePackageController(walletAddress: accountUuid);
-      controller
-          .applyCritical(_critical(wallet: accountUuid, title: 'Milestone'));
+      controller.applyCritical(_critical(
+        wallet: accountUuid,
+        title: 'Milestone',
+        accountId: accountUuid,
+      ));
       final requests = <Uri>[];
       BackendApiService().setHttpClient(MockClient((request) async {
         if (request.url.path.contains('/api/community/posts')) {
@@ -803,11 +831,130 @@ void main() {
       controller.dispose();
     });
 
+    test('a profile id is never selected as its wallet', () {
+      const profileId = '0x1111111111111111111111111111111111111111';
+      final profile = User(
+        id: profileId,
+        userId: accountUuid,
+        profileId: profileId,
+        name: 'Walletless Profile',
+        username: 'walletless.profile',
+        bio: '',
+        followersCount: 0,
+        followingCount: 0,
+        postsCount: 0,
+        isFollowing: false,
+        isVerified: false,
+        joinedDate: 'Joined recently',
+      );
+
+      final author = profilePostAuthorFilter(profile);
+
+      expect(author.authorWallet, isNull);
+      expect(author.authorUserId, accountUuid);
+    });
+
+    test('walletless profile uses its account id on preview and both pages',
+        () async {
+      const profileUuid = '22222222-2222-4222-8222-222222222222';
+      final accountUser = User(
+        id: profileUuid,
+        userId: accountUuid,
+        profileId: profileUuid,
+        walletAddress: null,
+        name: 'Walletless Profile',
+        username: 'walletless.profile',
+        bio: '',
+        followersCount: 0,
+        followingCount: 0,
+        postsCount: 22,
+        isFollowing: false,
+        isVerified: false,
+        joinedDate: 'Joined 12/2026',
+      );
+      final requests = <Uri>[];
+      BackendApiService().setHttpClient(MockClient((request) async {
+        if (request.url.path.contains('/api/community/posts')) {
+          requests.add(request.url);
+          final page = request.url.queryParameters['page'];
+          return _jsonResponse(<String, Object?>{
+            'data': page == '1'
+                ? <Object?>[
+                    for (var index = 0; index < 19; index++)
+                      _postJson(
+                        id: 'own-page-1-$index',
+                        authorUserId: accountUuid,
+                      ),
+                    _postJson(
+                      id: 'foreign-page-1',
+                      authorUserId: foreignUuid,
+                    ),
+                  ]
+                : <Object?>[
+                    _postJson(
+                      id: 'own-page-2',
+                      authorUserId: accountUuid,
+                    ),
+                    _postJson(
+                      id: 'foreign-page-2',
+                      authorUserId: foreignUuid,
+                    ),
+                  ],
+          });
+        }
+        return http.Response('Not found', 404);
+      }));
+
+      final preview =
+          await ProfilePackageService.loadPublicProfileExtendedPackage(
+              profileUuid,
+              forceRefresh: true,
+              user: accountUser);
+      expect(preview?.initialPosts?.map((post) => post.id), <String>[
+        'own-page-1-0',
+        for (var index = 1; index < 19; index++) 'own-page-1-$index'
+      ]);
+      expect(requests, hasLength(1));
+      expect(requests.single.queryParameters['authorUserId'], accountUuid);
+      expect(
+          requests.single.queryParameters.containsKey('authorWallet'), isFalse);
+
+      requests.clear();
+      final controller = ProfilePackageController(walletAddress: profileUuid);
+      controller.applyCritical(
+        _critical(wallet: profileUuid, title: 'Milestone', user: accountUser),
+      );
+
+      await controller.loadPosts();
+      expect(controller.posts.map((post) => post.id), <String>[
+        'own-page-1-0',
+        for (var index = 1; index < 19; index++) 'own-page-1-$index'
+      ]);
+      await controller.loadMorePosts();
+
+      expect(requests, hasLength(2));
+      expect(requests.map((request) => request.queryParameters['page']),
+          <String>['1', '2']);
+      for (final request in requests) {
+        expect(request.queryParameters['authorUserId'], accountUuid);
+        expect(request.queryParameters.containsKey('authorWallet'), isFalse);
+      }
+      expect(controller.posts.last.id, 'own-page-2');
+      expect(controller.posts.any((post) => post.id.startsWith('foreign-')),
+          isFalse);
+      controller.dispose();
+    });
+
     test('a linked_auth placeholder is never the wallet key; the account id is',
         () async {
       final controller = ProfilePackageController(walletAddress: accountUuid);
       controller.applyCritical(
-          _critical(wallet: 'linked_auth:$accountUuid', title: 'Milestone'));
+        _critical(
+          wallet: 'linked_auth:$accountUuid',
+          title: 'Milestone',
+          accountId: accountUuid,
+        ),
+      );
       final requests = <Uri>[];
       BackendApiService().setHttpClient(MockClient((request) async {
         if (request.url.path.contains('/api/community/posts')) {
@@ -834,8 +981,11 @@ void main() {
     test('failed posts request surfaces postsError, not an empty feed',
         () async {
       final controller = ProfilePackageController(walletAddress: accountUuid);
-      controller
-          .applyCritical(_critical(wallet: accountUuid, title: 'Milestone'));
+      controller.applyCritical(_critical(
+        wallet: accountUuid,
+        title: 'Milestone',
+        accountId: accountUuid,
+      ));
       BackendApiService().setHttpClient(MockClient((request) async {
         if (request.url.path.contains('/api/community/posts')) {
           return http.Response('failed', 500);
@@ -970,6 +1120,312 @@ void main() {
     });
   });
   group('public profile entry under a failed lookup', () {
+    test(
+        'a resolved username refresh reads by profile id and keeps the page '
+        'when the read fails', () async {
+      const profileId = '22222222-2222-4222-8222-222222222222';
+      const accountId = '33333333-3333-4333-8333-333333333333';
+      final resolvedUser = User(
+        id: profileId,
+        userId: accountId,
+        name: 'Resolved Ana',
+        username: 'ana',
+        bio: '',
+        followersCount: 0,
+        followingCount: 0,
+        postsCount: 0,
+        isFollowing: false,
+        isVerified: false,
+        joinedDate: 'Joined recently',
+      );
+      var searchReads = 0;
+      var profileReads = 0;
+      BackendApiService().setHttpClient(MockClient((request) async {
+        if (request.url.path == '/api/search') {
+          searchReads++;
+          return http.Response('{}', 404);
+        }
+        if (request.url.path == '/api/profiles/$profileId') {
+          profileReads++;
+          return http.Response('unavailable', 503);
+        }
+        return http.Response('Not found', 404);
+      }));
+
+      final controller = ProfilePackageController(
+        walletAddress: '',
+        username: 'ana',
+        resolveFollowState: false,
+      )..applyCritical(
+          _critical(
+            wallet: profileId,
+            title: 'Resolved',
+            user: resolvedUser,
+          ),
+        );
+
+      expect(await controller.refresh(), isFalse);
+
+      expect(profileReads, greaterThanOrEqualTo(1));
+      expect(searchReads, 0,
+          reason: 'a resolved profile does not ask for its username again');
+      expect(controller.user?.id, profileId,
+          reason: 'a read that failed says nothing about the profile');
+      expect(controller.criticalLoadFailedTransiently, isFalse);
+      controller.dispose();
+    });
+
+    test('a confirmed refresh miss clears the old profile without posts',
+        () async {
+      const profileId = '22222222-2222-4222-8222-222222222222';
+      const accountId = '33333333-3333-4333-8333-333333333333';
+      final resolvedUser = User(
+        id: profileId,
+        userId: accountId,
+        name: 'Resolved Ana',
+        username: 'ana',
+        bio: '',
+        followersCount: 0,
+        followingCount: 0,
+        postsCount: 0,
+        isFollowing: false,
+        isVerified: false,
+        joinedDate: 'Joined recently',
+      );
+      var profileReads = 0;
+      var searchReads = 0;
+      var postReads = 0;
+      BackendApiService().setHttpClient(MockClient((request) async {
+        if (request.url.path == '/api/search') {
+          searchReads++;
+          return http.Response('{}', 404);
+        }
+        if (request.url.path == '/api/profiles/$profileId') {
+          profileReads++;
+          return http.Response('{}', 404);
+        }
+        if (request.url.path.contains('/api/community/posts')) {
+          postReads++;
+        }
+        return http.Response('{}', 404);
+      }));
+
+      final controller = ProfilePackageController(
+        walletAddress: '',
+        username: 'ana',
+        resolveFollowState: false,
+      )..applyCritical(
+          _critical(
+            wallet: profileId,
+            title: 'Resolved',
+            user: resolvedUser,
+          ),
+        );
+
+      await controller.refresh();
+
+      expect(profileReads, 1);
+      expect(searchReads, 0,
+          reason: 'a resolved profile refreshes by profile id');
+      expect(postReads, 0,
+          reason: 'a confirmed miss skips the old profile extended read');
+      expect(controller.user, isNull);
+      expect(controller.criticalLoadNotFound, isTrue);
+      expect(controller.criticalLoadFailedTransiently, isFalse);
+      expect(controller.postsLoading, isFalse);
+      controller.dispose();
+    });
+
+    test('an expired session does not take a shown profile away', () async {
+      BackendApiService().setHttpClient(
+          MockClient((request) async => http.Response('{}', 401)));
+      final controller = ProfilePackageController(
+        walletAddress: wallet,
+        resolveFollowState: false,
+      )..applyCritical(_critical(wallet: wallet, title: 'Shown'));
+
+      await controller.refresh();
+
+      expect(controller.user?.id, wallet);
+      expect(controller.criticalLoadNotFound, isFalse);
+      expect(controller.criticalLoadFailedTransiently, isTrue);
+      controller.dispose();
+    });
+
+    test('an id miss clears every remembered profile for loads and prefetch',
+        () async {
+      const profileId = '22222222-2222-4222-8222-222222222222';
+      const accountId = '33333333-3333-4333-8333-333333333333';
+      final cachedUser = User(
+        id: profileId,
+        profileId: profileId,
+        userId: accountId,
+        walletAddress: wallet,
+        name: 'Cached Ana',
+        username: 'ana',
+        bio: '',
+        followersCount: 0,
+        followingCount: 0,
+        postsCount: 1,
+        isFollowing: false,
+        isVerified: false,
+        joinedDate: 'Joined recently',
+      );
+      final critical = _critical(
+        wallet: profileId,
+        title: 'Cached profile',
+        user: cachedUser,
+      );
+      final cached = ProfilePackage.fromParts(
+        critical: critical,
+        extended: ProfileExtendedPackage(
+          initialPosts: <CommunityPost>[_post(wallet: profileId)],
+          fetchedAt: DateTime.now(),
+        ),
+      );
+      for (final identity in <String>[profileId, accountId, wallet]) {
+        final identityUser = cachedUser.copyWith(id: identity);
+        ProfilePackageService.setCachedPackageForTesting(
+          ProfilePackage.fromParts(
+            critical: _critical(
+              wallet: identity,
+              title: 'Cached $identity',
+              user: identityUser,
+            ),
+            extended: ProfileExtendedPackage(
+              initialPosts: <CommunityPost>[_post(wallet: identity)],
+              fetchedAt: DateTime.now(),
+            ),
+          ),
+        );
+      }
+      ProfilePackageService.patchStats(profileId, <String, int>{'posts': 2});
+      final persistedBeforeMiss =
+          await AccountCacheStore.read('profile_critical_cache_v3');
+      expect(persistedBeforeMiss, isA<Map>());
+      expect((persistedBeforeMiss as Map).keys, contains(wallet));
+      BackendApiService().setHttpClient(MockClient((request) async {
+        if (request.url.path == '/api/profiles/$profileId') {
+          return http.Response('{}', 404);
+        }
+        return http.Response('{}', 404);
+      }));
+
+      final refreshController = ProfilePackageController(
+        walletAddress: profileId,
+        username: 'ana',
+        resolveFollowState: false,
+      );
+      await refreshController.refresh();
+      expect(refreshController.user, isNull);
+      for (final identity in <String>[profileId, accountId, wallet]) {
+        expect(
+            ProfilePackageService.getCachedCriticalPackage(identity), isNull);
+        expect(
+            ProfilePackageService.getCachedExtendedPackage(identity), isNull);
+      }
+      expect(
+        await AccountCacheStore.read('profile_critical_cache_v3'),
+        isNull,
+      );
+      refreshController.dispose();
+
+      ProfilePackageService.clearMemoryCacheForTesting();
+      for (final identity in <String>[accountId, wallet]) {
+        final identityUser = cachedUser.copyWith(id: identity);
+        ProfilePackageService.setCachedPackageForTesting(
+          ProfilePackage.fromParts(
+            critical: _critical(
+              wallet: identity,
+              title: 'Cached $identity',
+              user: identityUser,
+            ),
+            extended: ProfileExtendedPackage(
+              initialPosts: <CommunityPost>[_post(wallet: identity)],
+              fetchedAt: DateTime.now(),
+            ),
+          ),
+        );
+      }
+      ProfilePackageService.patchStats(wallet, <String, int>{'posts': 2});
+      final persistedBeforePrefetch =
+          await AccountCacheStore.read('profile_critical_cache_v3');
+      expect(persistedBeforePrefetch, isA<Map>());
+      expect((persistedBeforePrefetch as Map).keys, contains(wallet));
+      ProfilePackagePrefetcher.resetForTesting();
+      addTearDown(ProfilePackagePrefetcher.resetForTesting);
+      BackendApiService().setHttpClient(
+        MockClient((_) async => http.Response('{}', 404)),
+      );
+      ProfilePackagePrefetcher.prefetchVisible(
+        profileId,
+        username: 'ana',
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      for (final identity in <String>[profileId, accountId, wallet]) {
+        expect(
+            ProfilePackageService.getCachedCriticalPackage(identity), isNull);
+        expect(
+            ProfilePackageService.getCachedExtendedPackage(identity), isNull);
+      }
+      expect(
+        await AccountCacheStore.read('profile_critical_cache_v3'),
+        isNull,
+      );
+
+      ProfilePackageService.clearMemoryCacheForTesting();
+      ProfilePackageService.setCachedPackageForTesting(cached);
+      final readStarted = Completer<void>();
+      final readGate = Completer<void>();
+      BackendApiService().setHttpClient(MockClient((request) async {
+        if (request.url.path == '/api/profiles/$profileId') {
+          if (!readStarted.isCompleted) readStarted.complete();
+          await readGate.future;
+          return http.Response('{}', 404);
+        }
+        return http.Response('{}', 404);
+      }));
+      final backgroundController = ProfilePackageController(
+        walletAddress: profileId,
+        resolveFollowState: false,
+      );
+      await backgroundController.load(includeExtended: false);
+      expect(backgroundController.user?.name, 'Cached Ana');
+      await readStarted.future;
+      readGate.complete();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(backgroundController.user, isNull,
+          reason: 'a held background 404 clears the visible profile');
+      expect(backgroundController.criticalLoadNotFound, isTrue);
+      expect(ProfilePackageService.getCachedCriticalPackage(profileId), isNull);
+      expect(ProfilePackageService.getCachedExtendedPackage(profileId), isNull);
+      backgroundController.dispose();
+
+      ProfilePackageService.clearMemoryCacheForTesting();
+      ProfilePackageService.setCachedPackageForTesting(cached);
+      BackendApiService().setHttpClient(
+        MockClient((_) async => http.Response('{}', 503)),
+      );
+      final transientController = ProfilePackageController(
+        walletAddress: profileId,
+        initialPackage: cached,
+        resolveFollowState: false,
+      );
+      await transientController.load(
+        includeExtended: false,
+        forceRefresh: true,
+      );
+      expect(transientController.user?.name, 'Cached Ana',
+          reason: 'transient reads keep loaded profile content');
+      expect(transientController.criticalLoadNotFound, isFalse);
+      expect(
+          ProfilePackageService.getCachedCriticalPackage(profileId), isNotNull);
+      expect(
+          ProfilePackageService.getCachedExtendedPackage(profileId), isNotNull);
+      transientController.dispose();
+    });
+
     test('a rate-limited profile is a transient failure, never not found',
         () async {
       const limitedWallet = 'profile_controller_rate_limited_wallet';
@@ -994,40 +1450,74 @@ void main() {
       controller.dispose();
     });
 
-    test('a sign-out during the read asks again, the profile is not gone',
-        () async {
+    test('a sign-out retries once and settles the current answer', () async {
       const storage =
           MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(storage, (_) async => null);
       addTearDown(() => messenger.setMockMethodCallHandler(storage, null));
-      final firstAnswer = Completer<void>();
-      var reads = 0;
-      BackendApiService().setHttpClient(MockClient((request) async {
-        if (request.url.path.contains('/api/profiles/')) {
-          reads++;
-          if (reads == 1) await firstAnswer.future;
+      for (final secondReadFails in <bool>[false, true]) {
+        await UserService.clearCache();
+        ProfilePackageService.clearMemoryCacheForTesting();
+        await AccountCacheStore.remove('profile_critical_cache_v3');
+        final firstAnswer = Completer<void>();
+        final secondAnswer = Completer<void>();
+        final secondReadStarted = Completer<void>();
+        var reads = 0;
+        BackendApiService().setHttpClient(MockClient((request) async {
+          if (request.url.queryParameters['source'] == 'orbit') {
+            // The failed read's own second source, not another question.
+            return http.Response('Unavailable', 503);
+          }
+          if (request.url.path.contains('/api/profiles/')) {
+            reads++;
+            if (reads == 1) await firstAnswer.future;
+            if (reads == 2) {
+              secondReadStarted.complete();
+              if (secondReadFails) {
+                await secondAnswer.future;
+                return http.Response('Unavailable', 503);
+              }
+            }
+          }
+          return _mockProfilePackageResponse(
+            request,
+            wallet: wallet,
+            achievementTitle: 'Backend Milestone',
+          );
+        }));
+        final controller = ProfilePackageController(walletAddress: wallet);
+
+        final load = controller.load(includeExtended: false);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(reads, 1);
+        await BackendApiService().clearAuth();
+        firstAnswer.complete();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        final retried = secondReadStarted.isCompleted;
+        if (retried && secondReadFails) {
+          expect(controller.isLoadingCritical, isTrue);
+          expect(controller.postsLoading, isTrue);
+          secondAnswer.complete();
         }
-        return _mockProfilePackageResponse(
-          request,
-          wallet: wallet,
-          achievementTitle: 'Backend Milestone',
-        );
-      }));
-      final controller = ProfilePackageController(walletAddress: wallet);
+        await load;
 
-      final load = controller.load(includeExtended: false);
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      expect(reads, 1);
-      await BackendApiService().clearAuth();
-      firstAnswer.complete();
-      await load;
-
-      expect(controller.criticalLoadNotFound, isFalse);
-      expect(controller.user?.id, wallet);
-      expect(reads, 2);
-      controller.dispose();
+        expect(retried, isTrue,
+            reason: 'a changed session gets one current-scope read');
+        expect(reads, 2);
+        if (secondReadFails) {
+          expect(controller.criticalLoadFailedTransiently, isTrue);
+          expect(controller.criticalLoadNotFound, isFalse);
+          expect(controller.user, isNull);
+          expect(controller.isLoadingCritical, isFalse);
+          expect(controller.postsLoading, isFalse);
+        } else {
+          expect(controller.criticalLoadFailedTransiently, isFalse);
+          expect(controller.user?.id, wallet);
+        }
+        controller.dispose();
+      }
     });
 
     test('a profile asked for by its id opens after its wallet was refreshed',
@@ -1168,6 +1658,8 @@ String _queuedFollowRecord(String actorWallet, String targetWallet) =>
 ProfileCriticalPackage _critical({
   required String wallet,
   required String title,
+  String? accountId,
+  User? user,
 }) {
   final definition = achievements.AchievementDefinition(
     code: 'backend_milestone',
@@ -1183,23 +1675,27 @@ ProfileCriticalPackage _critical({
     currentProgress: 1,
     isCompleted: true,
   );
-  final user = User(
-    id: wallet,
-    name: 'Controller Profile',
-    username: 'controller.profile',
-    bio: '',
-    followersCount: 1,
-    followingCount: 2,
-    postsCount: 3,
-    isFollowing: false,
-    isVerified: false,
-    joinedDate: 'Joined 5/2026',
-    achievementProgress: const <AchievementProgress>[progress],
-    achievementDefinitions: <achievements.AchievementDefinition>[definition],
-  );
+  final resolvedUser = user ??
+      User(
+        id: wallet,
+        userId: accountId,
+        name: 'Controller Profile',
+        username: 'controller.profile',
+        bio: '',
+        followersCount: 1,
+        followingCount: 2,
+        postsCount: 3,
+        isFollowing: false,
+        isVerified: false,
+        joinedDate: 'Joined 5/2026',
+        achievementProgress: const <AchievementProgress>[progress],
+        achievementDefinitions: <achievements.AchievementDefinition>[
+          definition
+        ],
+      );
 
   return ProfileCriticalPackage(
-    user: user,
+    user: resolvedUser,
     achievementProgress: const <AchievementProgress>[progress],
     achievementDefinitions: <achievements.AchievementDefinition>[definition],
     publicStats: const <String, int>{

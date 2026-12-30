@@ -23,6 +23,7 @@ import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
+import 'package:art_kubus/widgets/common/kubus_ink_numeral.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -746,10 +747,10 @@ void main() {
     );
     expect(
       tester
-          .widget<Text>(
+          .widget<KubusInkNumeral>(
             find.byKey(const ValueKey<String>('public-event-day-number')),
           )
-          .data,
+          .text,
       slovenianDay.endsWith('.') ? slovenianDay : '$slovenianDay.',
     );
     expect(
@@ -1082,7 +1083,7 @@ void main() {
           find.byKey(const ValueKey<String>('public-event-time-range'));
       final zone =
           find.text(l10n.eventDetailScheduleTimeZone('Europe/Ljubljana'));
-      expect(tester.widget<Text>(date).data,
+      expect(tester.widget<KubusInkNumeral>(date).text,
           DateFormat.d(language).format(DateTime(2099, 12, 18)));
       expect(time, hasTime ? findsOneWidget : findsNothing);
       expect(zone, hasTime ? findsOneWidget : findsNothing);
@@ -1765,9 +1766,9 @@ void main() {
         // Programme ruling 2: a date without a time is the large date alone.
         expect(
             tester
-                .widget<Text>(find
+                .widget<KubusInkNumeral>(find
                     .byKey(const ValueKey<String>('public-event-day-number')))
-                .data,
+                .text,
             '17');
         expect(find.text('Dec 17, 2099'), findsNothing);
         expect(find.textContaining('Dec 17, 2099 ·'), findsNothing);

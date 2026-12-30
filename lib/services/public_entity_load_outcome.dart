@@ -28,7 +28,18 @@ final class PublicEntityFound<T extends Object>
 /// (other 4xx answers). The entity is not shown, as before.
 final class PublicEntityNotFound<T extends Object>
     extends PublicEntityLoadOutcome<T> {
-  const PublicEntityNotFound();
+  const PublicEntityNotFound({this.statusCode});
+
+  /// The API's status, or null when a search without an error found nobody.
+  final int? statusCode;
+
+  /// Whether what is already on screen or remembered has to go too: the record
+  /// does not exist (404, 410) or is not for this reader (403). An expired
+  /// session (401) or a refused request (400) says nothing about the record.
+  bool get isGone => switch (statusCode) {
+        null || 403 || 404 || 410 => true,
+        _ => false,
+      };
 }
 
 /// The lookup did not get an answer: rate limiting (429), request timeout (408),
@@ -48,7 +59,7 @@ PublicEntityLoadOutcome<T> classifyPublicEntityLoadError<T extends Object>(
 ) {
   final status = _statusOf(error);
   if (status != null && _isAnswer(status)) {
-    return const PublicEntityNotFound();
+    return PublicEntityNotFound<T>(statusCode: status);
   }
   if (status != null) {
     return PublicEntityTransientFailure<T>(

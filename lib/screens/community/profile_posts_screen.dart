@@ -21,6 +21,9 @@ import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/home/home_parts.dart' show HomeMessage;
 import '../../widgets/inline_loading.dart';
+import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/profile/family_page_measure.dart';
+import '../../widgets/profile/profile_gone_body.dart';
 import '../desktop/desktop_shell_scope.dart';
 
 /// The complete post history of one profile.
@@ -29,7 +32,9 @@ import '../desktop/desktop_shell_scope.dart';
 /// the whole point: paging belongs on a screen whose job is the list, not above
 /// a profile's closing statistics where it would make the bottom of the page
 /// unreachable.
-class ProfilePostsScreen extends StatefulWidget with DesktopPageHead {
+class ProfilePostsScreen extends StatefulWidget
+    with DesktopPageHead
+    implements KubusIslandAware {
   const ProfilePostsScreen({
     super.key,
     required this.userId,
@@ -37,7 +42,7 @@ class ProfilePostsScreen extends StatefulWidget with DesktopPageHead {
     this.displayName,
     this.embedded = false,
     this.publicOnly = false,
-    @visibleForTesting this.initialCriticalPackage,
+    this.initialCriticalPackage,
   });
 
   final String userId;
@@ -53,6 +58,7 @@ class ProfilePostsScreen extends StatefulWidget with DesktopPageHead {
   /// Somebody else's posts, or one's own as others see them.
   final bool publicOnly;
 
+  /// The profile the page before this one already holds.
   final ProfileCriticalPackage? initialCriticalPackage;
 
   @override
@@ -92,9 +98,13 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
     setState(() {});
   }
 
-  Future<void> _load() async {
-    await _controller.load(includeExtended: false);
+  Future<void> _load({bool forceRefresh = false}) async {
+    await _controller.load(
+      forceRefresh: forceRefresh,
+      includeExtended: false,
+    );
     if (!mounted) return;
+    if (_controller.user == null) return;
     await _loadPosts();
   }
 
@@ -176,7 +186,9 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
     const loading = Center(child: InlineLoading(width: 40, height: 40));
     final body = CommunityMediaViewport(
       child: RefreshIndicator(
-        onRefresh: _loadPosts,
+        // With the profile in hand only its posts are read again.
+        onRefresh: () =>
+            _controller.user == null ? _load(forceRefresh: true) : _loadPosts(),
         color: accent,
         child: _controller.postsLoading && posts.isEmpty
             ? embedded
@@ -204,7 +216,12 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
                   KubusSpacing.xxl,
                 ),
                 // Header, the posts, then the paging foot.
-                itemCount: posts.isEmpty ? 2 : posts.length + 2,
+                itemCount: _controller.criticalLoadFailedTransiently ||
+                        _controller.criticalLoadNotFound
+                    ? 1
+                    : posts.isEmpty
+                        ? 2
+                        : posts.length + 2,
                 separatorBuilder: (_, index) => SizedBox(
                   height: index == 0 ? KubusSpacing.lg : KubusSpace.s55,
                 ),
@@ -215,6 +232,19 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
                         ),
                         child: child,
                       );
+                  if (_controller.criticalLoadFailedTransiently) {
+                    return onColumn(
+                      Center(
+                        child: HomeMessage(
+                          l10n.commonDidNotLoad,
+                          retry: () => unawaited(_load(forceRefresh: true)),
+                        ),
+                      ),
+                    );
+                  }
+                  if (_controller.criticalLoadNotFound) {
+                    return onColumn(const ProfileGoneBody());
+                  }
                   if (index == 0) return onColumn(heading);
                   if (posts.isEmpty) {
                     final error = _controller.postsError;
@@ -323,48 +353,42 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
       ),
     );
 
-    final pageBody = embedded
-        ? LayoutBuilder(
-            builder: (context, constraints) {
-              const maxFrameWidth = 1440.0;
-              const readingColumnWidth = 574.0;
-              const readingColumnStart = 480.0;
-              final frameWidth = math
-                  .min(
-                    constraints.maxWidth,
-                    maxFrameWidth,
-                  )
-                  .toDouble();
-              final columnWidth =
-                  math.min(frameWidth, readingColumnWidth).toDouble();
-              final columnStart =
-                  frameWidth >= readingColumnStart + readingColumnWidth
-                      ? readingColumnStart
-                      : (frameWidth - columnWidth) / 2;
-              return Center(
+    const maxFrameWidth = 1440.0;
+    const readingColumnWidth = 574.0;
+
+    final pageBody = LayoutBuilder(
+      builder: (context, constraints) {
+        final frameWidth =
+            math.min(constraints.maxWidth, maxFrameWidth).toDouble();
+        final grid = KubusGrid.forWidth(frameWidth);
+        final columnStart = grid.readingX;
+        final columnWidth = math
+            .min(
+              readingColumnWidth,
+              math.max(0, frameWidth - columnStart - grid.gutter),
+            )
+            .toDouble();
+        return Center(
+          child: SizedBox(
+            key: const ValueKey<String>('profile-posts-page-frame'),
+            width: frameWidth,
+            height: constraints.maxHeight,
+            child: Align(
+              alignment: AlignmentDirectional.topStart,
+              child: Padding(
+                padding: EdgeInsetsDirectional.only(start: columnStart),
                 child: SizedBox(
-                  key: const ValueKey<String>('profile-posts-page-frame'),
-                  width: frameWidth,
+                  key: const ValueKey<String>('profile-posts-reading-column'),
+                  width: columnWidth,
                   height: constraints.maxHeight,
-                  child: Align(
-                    alignment: AlignmentDirectional.topStart,
-                    child: Padding(
-                      padding: EdgeInsetsDirectional.only(start: columnStart),
-                      child: SizedBox(
-                        key: const ValueKey<String>(
-                          'profile-posts-reading-column',
-                        ),
-                        width: columnWidth,
-                        height: constraints.maxHeight,
-                        child: body,
-                      ),
-                    ),
-                  ),
+                  child: body,
                 ),
-              );
-            },
-          )
-        : body;
+              ),
+            ),
+          ),
+        );
+      },
+    );
 
     if (embedded) {
       return Material(
@@ -373,24 +397,39 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
       );
     }
 
-    return Scaffold(
-      backgroundColor: KubusFamilyColors.of(context).ground,
-      appBar: AppBar(
+    return FamilyPageMeasure(
+      child: Scaffold(
         backgroundColor: KubusFamilyColors.of(context).ground,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        surfaceTintColor: Colors.transparent,
-        automaticallyImplyLeading: false,
-        leading: IconButton(
-          tooltip: l10n.commonBack,
-          onPressed: () => Navigator.of(context).maybePop(),
-          icon: KubusIcon(
-            KubusGlyph.back,
-            color: KubusFamilyColors.of(context).ink,
+        appBar: PreferredSize(
+          preferredSize: const Size.fromHeight(kToolbarHeight),
+          child: SafeArea(
+            bottom: false,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final frameWidth =
+                    math.min(constraints.maxWidth, maxFrameWidth).toDouble();
+                final grid = KubusGrid.forWidth(frameWidth);
+                final start = grid.readingX + grid.gutter;
+                return Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.only(start: start),
+                    child: IconButton(
+                      tooltip: l10n.commonBack,
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      icon: KubusIcon(
+                        KubusGlyph.back,
+                        color: KubusFamilyColors.of(context).ink,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
           ),
         ),
+        body: pageBody,
       ),
-      body: pageBody,
     );
   }
 }

@@ -53,6 +53,7 @@ import '../../widgets/common/kubus_kind_square.dart';
 import '../../widgets/common/kubus_square_title.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/programme_load_failure.dart';
+import '../../widgets/common/programme_place_row.dart' show GapAboveIfAny;
 import '../../widgets/common/programme_host_line.dart';
 import '../../widgets/common/programme_source_credit.dart';
 import '../../widgets/kubus_button.dart';
@@ -1106,6 +1107,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         reason: _unavailableReason!,
         publicEntityView: isPublicEntityView,
         showAppBar: false,
+        showBack: false,
         onRetry: () {
           setState(() => _unavailableReason = null);
           unawaited(_load());
@@ -1347,10 +1349,8 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
                         ],
                       ),
                     ],
-                    if (collab != null) ...[
-                      const SizedBox(height: KubusSpace.s34),
-                      collab,
-                    ],
+                    if (collab != null)
+                      GapAboveIfAny(gap: KubusSpace.s34, child: collab),
                     if (MediaUrlResolver.resolveDisplayUrl(ex.coverUrl) ==
                             null &&
                         ProgrammeSourceCredit.hasContent(

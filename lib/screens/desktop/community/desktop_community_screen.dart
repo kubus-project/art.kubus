@@ -139,6 +139,9 @@ class DesktopCommunityScreen extends StatefulWidget
     this.onFollowActionForTesting,
   });
 
+  @override
+  bool get fillsWindow => true;
+
   final DateTime Function() now;
   final String? initialSearchQuery;
   @visibleForTesting
@@ -561,20 +564,26 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
           child: Stack(
             fit: StackFit.expand,
             children: [
-              _desktopBoard(themeProvider),
-              if (_searchOpen && _paneStack.isEmpty)
-                kubus_search.KubusSearchResultsOverlay(
-                  controller: _communitySearchController,
-                  minCharsHint: AppLocalizations.of(
-                    context,
-                  )!
-                      .desktopCommunitySearchMinCharsHint,
-                  onResultTap: (result) {
-                    unawaited(_handleSearchResultTap(result));
-                  },
+              DesktopShellFrame(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    _desktopBoard(themeProvider),
+                    if (_searchOpen && _paneStack.isEmpty)
+                      kubus_search.KubusSearchResultsOverlay(
+                        controller: _communitySearchController,
+                        minCharsHint: AppLocalizations.of(
+                          context,
+                        )!
+                            .desktopCommunitySearchMinCharsHint,
+                        onResultTap: (result) {
+                          unawaited(_handleSearchResultTap(result));
+                        },
+                      ),
+                  ],
                 ),
-
-              // Compose dialog
+              ),
+              // The composer takes the window while the board stays centred.
               if (_showComposeDialog)
                 CallbackShortcuts(
                     bindings: {

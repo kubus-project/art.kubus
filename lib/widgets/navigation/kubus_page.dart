@@ -9,6 +9,7 @@ import '../../utils/keyboard_inset_resolver.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_cube.dart';
 import '../common/kubus_icon.dart';
+import '../common/kubus_margin_scroll.dart';
 import '../common/kubus_offset_block.dart';
 import '../common/kubus_square_title.dart';
 import '../detail/record_columns.dart';
@@ -571,7 +572,7 @@ class _KubusPageState extends State<KubusPage> {
               widget.cover != null) {
             return page(constraints);
           }
-          return ColoredBox(
+          final centred = ColoredBox(
             color: KubusFamilyColors.of(context).ground,
             child: Align(
               alignment: Alignment.topCenter,
@@ -582,6 +583,9 @@ class _KubusPageState extends State<KubusPage> {
               ),
             ),
           );
+          return KubusMarginScroll.hasAncestor(context)
+              ? centred
+              : KubusMarginScroll(child: centred);
         },
       );
 }

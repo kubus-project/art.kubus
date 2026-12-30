@@ -242,8 +242,6 @@ void main() {
         isComplete: true,
       ),
     ));
-    ProfilePackageService.aliasCriticalPackageForTesting(
-        'username:citymuseum', _profileUuid);
     BackendApiService().setHttpClient(MockClient((request) async {
       if (request.url.path == '/api/community/follow/account/$_accountUuid') {
         return http.Response(
@@ -267,11 +265,14 @@ void main() {
           shouldFollow: true);
       expect(result.isFollowing, isTrue);
       expect(result.targetWallet, isEmpty);
-      for (final key in <String>[_profileUuid, 'username:citymuseum']) {
-        final package = ProfilePackageService.getCachedCriticalPackage(key)!;
-        expect(package.user.isFollowing, isTrue, reason: key);
-        expect(package.user.followersCount, 4, reason: key);
-      }
+      final package =
+          ProfilePackageService.getCachedCriticalPackage(_profileUuid)!;
+      expect(package.user.isFollowing, isTrue);
+      expect(package.user.followersCount, 4);
+      expect(
+        ProfilePackageService.getCachedCriticalPackage('username:citymuseum'),
+        isNull,
+      );
       expect(UserService.getCachedUser(actorWallet)!.followingCount, 5);
     } finally {
       BackendApiService().setHttpClient(createPlatformHttpClient());

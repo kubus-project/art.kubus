@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:provider/provider.dart';
@@ -34,6 +36,7 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
 import '../../widgets/common/kubus_icon.dart';
+import '../../widgets/profile/family_page_measure.dart';
 
 class ExhibitionCreatorScreen extends StatefulWidget {
   /// When `true` the screen omits its own Scaffold / AppBar because the
@@ -1083,9 +1086,11 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
         ? LayoutBuilder(builder: (context, constraints) {
             final wide = constraints.maxWidth >= 850;
             final available = constraints.maxWidth;
-            final chrome = (MediaQuery.sizeOf(context).width - available)
-                .clamp(0, 155)
-                .toDouble();
+            final chrome =
+                (math.min(MediaQuery.sizeOf(context).width, KubusGrid.widest) -
+                        available)
+                    .clamp(0, 155)
+                    .toDouble();
             final left = wide ? (155 - chrome).clamp(21, 155).toDouble() : 21.0;
             final innerWidth = available - left - (wide ? 40 : 21);
             final sidebar =
@@ -1167,7 +1172,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                 // Kept after Close: the phone's Back takes steps again.
                 onKept: () => setState(() => _closeAsked = false),
                 busy: _submitting && !_closing,
-                child: view)));
+                child: FamilyPageMeasure(child: view))));
   }
 
   Future<void> _pickDate({required bool isStart}) async {

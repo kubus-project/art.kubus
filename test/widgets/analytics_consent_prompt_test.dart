@@ -116,6 +116,13 @@ void main() {
     entry.value = true;
     await pump(const Size(1440, 900));
     expect(decline, findsOneWidget, reason: 'beside the page, not over it');
+
+    // On a very wide window it starts where the centred page reads.
+    final card = find.byKey(_prompt);
+    final drawn = tester.getRect(card);
+    await pump(const Size(2560, 900));
+    expect(tester.getRect(card).left, closeTo(drawn.left + 560, .6));
+    expect(tester.getRect(card).width, closeTo(drawn.width, .6));
   });
 
   Map<String, dynamic>? storedReceipt() {

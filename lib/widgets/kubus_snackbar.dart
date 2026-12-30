@@ -1,7 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
-import '../screens/desktop/desktop_shell_registry.dart';
+import '../screens/desktop/desktop_shell_scope.dart';
 import '../utils/kubus_color_roles.dart';
 import '../utils/kubus_family_tokens.dart';
 import 'common/kubus_offset_block.dart';
@@ -18,6 +20,25 @@ class KubusSnackBars {
 
   static const Duration _motion = Duration(milliseconds: 180);
   static const double _wideWidth = 390;
+  static const double _edge = KubusSpace.s21;
+
+  /// Where the notice stands in the [room] between the edges of the page that
+  /// shows it: the whole room on a phone, from the reading edge on a wider
+  /// page. The page may be the window, the part right of the menu or the
+  /// centred columns, so it is asked and not worked out from the window.
+  static (double start, double width) _place(
+      double window, double room, bool inShell) {
+    if (window < KubusGrid.tabletFrom) {
+      return (0, math.min(_wideWidth, room));
+    }
+    final start = (KubusGrid.forWidth(window).readingX +
+            KubusIslandMetrics.pageShift(
+                window: window, room: room + 2 * _edge, inShell: inShell) -
+            _edge)
+        .clamp(0.0, math.max(0.0, room - _wideWidth))
+        .toDouble();
+    return (start, math.min(_wideWidth, room));
+  }
 
   /// Long enough to read the words and then reach the button.
   static const Duration _withAction = Duration(seconds: 8);
@@ -89,27 +110,14 @@ class KubusSnackBars {
     var margin = snackBar.margin;
     final ownPlace = margin == null && snackBar.width == null;
     if (ownPlace) {
-      final width = MediaQuery.maybeSizeOf(context)?.width ?? 0;
-      final grid = KubusGrid.forWidth(width);
-      // In the desktop shell the notice starts beside the menu, not at the
-      // edge of the window.
-      final menu = DesktopShellRegistry.instance.context == null
-          ? 0.0
-          : KubusIslandMetrics.uprightInset(width);
-      final left = width < KubusGrid.tabletFrom
-          ? KubusSpace.s21
-          : (grid.readingX - menu).clamp(0.0, double.infinity);
-      final right = width - menu - left - _wideWidth;
-      margin = EdgeInsets.only(
-        left: left,
-        right: right > KubusSpace.s21 ? right : KubusSpace.s21,
-      );
+      margin = const EdgeInsets.symmetric(horizontal: _edge);
     }
+    final place = ownPlace ? _NoticePlace() : null;
 
     Widget content = _KubusNotice(
       tone: resolvedTone,
       action: snackBar.action,
-      ownPlace: ownPlace,
+      place: place,
       child: snackBar.content,
     );
     if (standing != null) {
@@ -128,7 +136,9 @@ class KubusSnackBars {
       elevation: 0,
       backgroundColor: Colors.transparent,
       dismissDirection: snackBar.dismissDirection,
-      shape: const RoundedRectangleBorder(),
+      // Only the notice takes a tap, not the free room beside it.
+      shape:
+          place == null ? const RoundedRectangleBorder() : _NoticeArea(place),
       width: snackBar.width,
       onVisible: snackBar.onVisible,
       clipBehavior: Clip.none,
@@ -136,26 +146,55 @@ class KubusSnackBars {
   }
 }
 
+/// Where the notice was last laid out in its snack bar. It is written with
+/// every layout, so what is drawn and what can be pressed stay one after the
+/// window has changed.
+class _NoticePlace {
+  double start = 0;
+  double width = 0;
+}
+
+/// The part of the snack bar the notice itself covers.
+class _NoticeArea extends RoundedRectangleBorder {
+  const _NoticeArea(this.place);
+
+  final _NoticePlace place;
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) =>
+      super.getOuterPath(
+          Rect.fromLTWH(
+              rect.left + place.start, rect.top, place.width, rect.height),
+          textDirection: textDirection);
+
+  @override
+  bool operator ==(Object other) =>
+      other is _NoticeArea && identical(other.place, place);
+
+  @override
+  int get hashCode => identityHashCode(place);
+}
+
 class _KubusNotice extends StatelessWidget {
   const _KubusNotice({
     required this.tone,
     required this.action,
-    required this.ownPlace,
+    required this.place,
     required this.child,
   });
 
   final KubusSnackBarTone tone;
   final SnackBarAction? action;
 
-  /// The caller gave no margin or width, so the notice keeps its own distance
-  /// from the island and the edge.
-  final bool ownPlace;
+  /// Given where the caller set no margin or width: the notice then keeps its
+  /// own distance from the island and the edge.
+  final _NoticePlace? place;
   final Widget child;
 
   /// From the lower edge the scaffold gives a floating notice. The island slot
   /// already ends 13 above the island; another bottom bar gets the same 13.
   double _under(BuildContext context) {
-    if (!ownPlace) return 0;
+    if (place == null) return 0;
     final bar = Scaffold.maybeOf(context)?.widget.bottomNavigationBar;
     if (bar == null) return KubusSpace.s21;
     return bar is KubusPhoneIsland ? 0 : KubusSpace.s13;
@@ -220,7 +259,7 @@ class _KubusNotice extends StatelessWidget {
           );
 
     final still = MediaQuery.disableAnimationsOf(context);
-    return Padding(
+    final notice = Padding(
       padding: EdgeInsets.only(bottom: _under(context)),
       child: TweenAnimationBuilder<double>(
         tween: Tween(begin: 8, end: 0),
@@ -272,6 +311,24 @@ class _KubusNotice extends StatelessWidget {
         )),
       ),
     );
+    final place = this.place;
+    if (place == null) return notice;
+    return LayoutBuilder(builder: (context, box) {
+      final (start, width) = KubusSnackBars._place(
+        MediaQuery.sizeOf(context).width,
+        box.maxWidth,
+        KubusIslandScope.maybeOf(context) != null ||
+            DesktopShellScope.of(context) != null,
+      );
+      place
+        ..start = start
+        ..width = width;
+      return Padding(
+        padding: EdgeInsets.only(
+            left: start, right: math.max(0, box.maxWidth - start - width)),
+        child: notice,
+      );
+    });
   }
 }
 

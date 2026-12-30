@@ -525,7 +525,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 fallbackLabel: item.title)
             : null;
         final author = resolveArtworkHomeRailCreator(item,
-            fallbackLabel: l.desktopHomeCreatorFallbackName);
+            fallbackLabel: l.commonUnknownArtist);
         (groups[item.entityType] ??= []).add(HomeEntry(
             item.title, () => _openRail(item),
             id: item.id,

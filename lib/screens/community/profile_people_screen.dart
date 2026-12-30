@@ -17,6 +17,7 @@ import '../../utils/profile_identity_navigation.dart';
 import '../../utils/wallet_utils.dart';
 import '../../widgets/home/home_parts.dart';
 import '../../widgets/navigation/kubus_page.dart';
+import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/profile/profile_people_list.dart';
 import '../../widgets/states/kubus_product_states.dart';
@@ -33,7 +34,9 @@ typedef ProfilePeoplePageLoader = Future<List<Map<String, dynamic>>> Function(
 });
 
 /// A server-paged list of the people around one profile.
-class ProfilePeopleScreen extends StatefulWidget with DesktopPageHead {
+class ProfilePeopleScreen extends StatefulWidget
+    with DesktopPageHead
+    implements KubusIslandAware {
   const ProfilePeopleScreen({
     super.key,
     required this.walletAddress,

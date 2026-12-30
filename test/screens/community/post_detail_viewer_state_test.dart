@@ -1,8 +1,10 @@
 import 'dart:convert';
 
+import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
@@ -137,6 +139,63 @@ void main() {
       final card =
           tester.widget<CommunityPostCard>(find.byType(CommunityPostCard));
       expect(card.post.isLiked, isTrue);
+    } finally {
+      collab.stopInvitePolling();
+      chat.dispose();
+      SocketService().disconnect();
+    }
+  });
+
+  testWidgets('the original of a repost opens through the desktop shell',
+      (tester) async {
+    BackendApiService()
+        .setHttpClient(MockClient(_Backend(likedForViewer: false).handle));
+    final collab = CollabProvider();
+    final chat = _SilentChat();
+    final original = CommunityPost(
+      id: 'original-1',
+      authorName: 'Ana Umetnica',
+      content: 'The original painting.',
+      timestamp: DateTime.utc(2026, 9, 1),
+    );
+    final repost = CommunityPost(
+      id: 'post-1',
+      authorName: 'Maja Novak',
+      content: 'A line about the work.',
+      timestamp: DateTime.utc(2026, 10, 1),
+      postType: 'repost',
+      originalPostId: original.id,
+      originalPost: original,
+    );
+    final pushed = <Widget>[];
+    final prior = FlutterError.onError;
+    try {
+      await pumpProductSurface(
+        tester,
+        child: DesktopShellScope(
+          pushScreen: pushed.add,
+          popScreen: () {},
+          navigateToRoute: (_) {},
+          openNotifications: () {},
+          openFunctionsPanel: (_, {content}) {},
+          setFunctionsPanelContent: (_) {},
+          closeFunctionsPanel: () {},
+          canPop: false,
+          child: PostDetailScreen(post: repost),
+        ),
+        size: const Size(1440, 1000),
+        signedInProfile: qaOwner(),
+        extraProviders: <SingleChildWidget>[
+          ChangeNotifierProvider<CollabProvider>.value(value: collab),
+          ChangeNotifierProvider<ChatProvider>.value(value: chat),
+        ],
+        settle: const Duration(milliseconds: 500),
+      );
+      FlutterError.onError = prior;
+      await tester.tap(find.text(original.content));
+      expect(pushed, hasLength(1));
+      expect(pushed.single, isA<PostDetailScreen>());
+      expect((pushed.single as PostDetailScreen).post?.id, original.id);
     } finally {
       collab.stopInvitePolling();
       chat.dispose();

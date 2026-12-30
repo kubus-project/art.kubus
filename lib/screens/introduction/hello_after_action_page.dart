@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/common/kubus_whole_words.dart';
 import 'introduction_frame.dart';
 
 /// Welcome shown after a protected action has been carried out or is waiting
@@ -66,11 +67,18 @@ class HelloAfterActionPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Text(
-            line,
-            style: failureSentence == null
-                ? type.numeral.copyWith(height: 38 / 34)
-                : type.body,
+          LayoutBuilder(
+            builder: (context, constraints) => Text(
+              line,
+              style: failureSentence == null
+                  ? kubusWholeWordsStyle(
+                      context,
+                      line,
+                      type.numeral.copyWith(height: 38 / 34),
+                      constraints.maxWidth,
+                    )
+                  : type.body,
+            ),
           ),
           if (detail != null) ...<Widget>[
             const SizedBox(height: KubusSpace.s13),
@@ -103,28 +111,48 @@ class HelloAfterActionPage extends StatelessWidget {
     );
   }
 
+  static const double _desktopCopyWidth = 400;
+
   Widget _desktopContent(BuildContext context, String line, String? detail) =>
       LayoutBuilder(
         builder: (context, constraints) {
-          const unit = 44.0;
-          // The copy sizes the page, so its button stays inside what can be
-          // pressed however long the words are.
+          // Drawn for 900 px beside the word. In less the map is smaller, so
+          // its cube stands right of the copy, and moves down, so its upper
+          // edge keeps its distance from the button.
+          final unit = math.min(
+              44.0,
+              (constraints.maxWidth - _desktopCopyWidth - KubusSpace.s21) /
+                  (6 * math.sqrt(3)));
+          final mapWidth =
+              IntroductionMapGround.tileCount * math.sqrt(3) * unit;
+          final mapHeight = (IntroductionMapGround.tileCount + 2) * unit;
+          final peak = constraints.maxWidth - mapWidth / 2;
+          double edgeAt(double unit, double peak) =>
+              2 * unit + math.max(0.0, peak - _desktopCopyWidth) / math.sqrt(3);
+          final edge = edgeAt(unit, peak);
+          // The map stands on the page's lower edge. Longer words push it
+          // down, so nothing of it is ever over the button.
           return ConstrainedBox(
             constraints: BoxConstraints(
               minWidth: constraints.maxWidth,
-              minHeight: 650,
+              minHeight: 276 + edgeAt(44, 557) - edge + mapHeight,
             ),
             child: Stack(
               clipBehavior: Clip.none,
               children: <Widget>[
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: IgnorePointer(child: _map(context, unit)),
+                ),
                 Padding(
-                  padding: const EdgeInsets.only(top: 104),
+                  padding: EdgeInsets.only(
+                      top: 104, bottom: mapHeight - edge + KubusSpace.s21),
                   child: SizedBox(
-                    width: 400,
+                    width: _desktopCopyWidth,
                     child: _copyAndContinue(context, line, detail),
                   ),
                 ),
-                Positioned(left: 214, top: 276, child: _map(context, unit)),
               ],
             ),
           );
@@ -183,7 +211,11 @@ class HelloAfterActionPage extends StatelessWidget {
             line,
             style: detail == null
                 ? KubusFamilyType.of(context).body
-                : KubusFamilyType.of(context).numeralLarge,
+                : kubusWholeWordsStyle(
+                    context,
+                    line,
+                    KubusFamilyType.of(context).numeralLarge,
+                    _desktopCopyWidth),
           ),
           if (detail != null) ...<Widget>[
             const SizedBox(height: KubusSpace.s21),

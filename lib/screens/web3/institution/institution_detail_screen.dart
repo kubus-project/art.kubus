@@ -1723,6 +1723,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
     final back =
         rail == 0 && (onBack != null || !embedded && Navigator.canPop(context));
     final gutter = KubusGrid.of(context).gutter;
+    final outside = KubusGrid.outside(MediaQuery.sizeOf(context).width);
     final page = Scaffold(
       backgroundColor: KubusFamilyColors.of(context).ground,
       body: SafeArea(
@@ -1734,7 +1735,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
               Positioned.fill(child: child),
               if (back)
                 PositionedDirectional(
-                  start: gutter,
+                  start: outside + gutter,
                   top: gutter,
                   child: KubusBackSquare(
                     size: const Size(48, 48),
