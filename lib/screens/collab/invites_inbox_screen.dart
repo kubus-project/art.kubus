@@ -11,7 +11,6 @@ import '../../utils/kubus_family_tokens.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../../utils/profile_handle.dart';
-import '../art/collection_detail_screen.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
 import '../../widgets/common/kubus_flat_link.dart';
 import '../../widgets/common/kubus_personal_page.dart';
@@ -246,9 +245,11 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen>
     }
 
     if (type == 'collections' || type == 'collection') {
-      Navigator.of(context).push(
-        MaterialPageRoute(
-            builder: (_) => CollectionDetailScreen(collectionId: id)),
+      unawaited(
+        CreatorShellNavigation.openCollectionDetailWorkspace(
+          context,
+          collectionId: id,
+        ),
       );
       return;
     }

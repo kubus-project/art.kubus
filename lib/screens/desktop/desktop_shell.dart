@@ -50,14 +50,10 @@ import '../art/ar_screen.dart';
 import '../collab/invites_inbox_screen.dart';
 import '../activity/advanced_analytics_screen.dart';
 import '../activity/advanced_stats_screen.dart';
-import '../art/art_detail_screen.dart';
-import '../art/collection_detail_screen.dart';
 import '../support_center_screen.dart';
-import '../web3/achievements/achievements_page.dart';
 import '../web3/wallet/connectwallet_screen.dart';
 import '../web3/wallet/wallet_backup_protection_screen.dart';
 import '../web3/wallet/wallet_home.dart';
-import 'art/desktop_artwork_detail_screen.dart';
 import 'web3/desktop_connect_wallet_screen.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_island_panel.dart';
@@ -1001,22 +997,11 @@ class _DesktopShellState extends State<DesktopShell> {
   /// however the page was reached, by a press or by its address, and matches
   /// what the page's own island marks on a phone.
   static KubusPlace? _placeOfPage(Widget? page) => switch (page) {
-        // Records stand on the map.
-        DesktopArtworkDetailScreen() ||
-        ArtDetailScreen() ||
-        CollectionDetailScreen() =>
-          KubusPlace.map,
-        MessagesScreen() ||
-        GroupFeedScreen() ||
-        PostDetailScreen() =>
-          KubusPlace.community,
+        GroupFeedScreen() => KubusPlace.community,
         // Updates belong to the bell.
         HomeUpdatesScreen() => KubusPlace.notifications,
         // What is one's own, and has no square of its own on the rail.
-        SupportCenterScreen() ||
-        AchievementsPage() ||
-        AdvancedStatsScreen() =>
-          KubusPlace.profile,
+        SupportCenterScreen() || AdvancedStatsScreen() => KubusPlace.profile,
         AdvancedAnalyticsScreen(:final initialContext) =>
           initialContext == AnalyticsExperienceContext.community
               ? KubusPlace.community
@@ -1042,7 +1027,7 @@ class _DesktopShellState extends State<DesktopShell> {
     }
     final ownPlace =
         (top is DesktopPageHead ? top.desktopPlace : null) ?? _placeOfPage(top);
-    if (ownPlace != null) return {ownPlace};
+    if (ownPlace != null) return KubusPlace.lit(ownPlace);
     // Only the place you are on is lit: not the tab it was opened from.
     if (_isSavedScreenActive()) return {KubusPlace.saved};
     if (_isInvitesScreenActive()) return {KubusPlace.invites};

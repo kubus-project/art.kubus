@@ -846,8 +846,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final showAttestations = ProfileBadgesVerificationSection.isVisible(
       context.watch<AttestationProvider>(),
     );
-    final work =
-        (isArtist || authoredIsVisible) ? _buildArtistPortfolioSection() : null;
+    // A part that shows nothing takes no distance either.
+    final work = authoredIsVisible ? _buildArtistPortfolioSection() : null;
     final listParts = _buildOwnerLists(
       isArtist: isArtist,
       isInstitution: isInstitution,

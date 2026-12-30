@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../core/public_entry_navigation.dart';
 import '../../providers/main_tab_provider.dart';
 import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/navigation/kubus_over_shell.dart';
 import '../../widgets/navigation/kubus_phone_detail_frame.dart';
 import '../../widgets/navigation/kubus_place.dart';
 
@@ -604,10 +605,17 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  Widget build(BuildContext context) {
+    final page = widget.child;
+    return KubusOverShell(
+      place: page is DesktopPageHead ? page.desktopPlace : null,
+      onBack: Navigator.canPop(context) ? _back : null,
+      child: LayoutBuilder(
         builder: (context, constraints) =>
             _buildPage(context, constraints.maxWidth),
-      );
+      ),
+    );
+  }
 
   Widget _buildPage(BuildContext context, double width) {
     final shell = DesktopShellScope.of(context);

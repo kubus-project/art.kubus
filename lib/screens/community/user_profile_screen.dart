@@ -40,7 +40,6 @@ import '../../widgets/unavailable_entity_scaffold.dart';
 import '../../widgets/profile/profile_page_body.dart';
 import '../../widgets/profile/profile_facts.dart';
 import '../../widgets/profile/profile_opening.dart';
-import '../../widgets/detail/record_columns.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/home/home_parts.dart';
@@ -58,6 +57,7 @@ import '../../widgets/profile/profile_achievements_preview_section.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
 import '../../widgets/navigation/kubus_phone_detail_frame.dart';
 import '../../widgets/navigation/kubus_place.dart';
+import '../../widgets/navigation/kubus_rail_ground.dart';
 import '../../widgets/common/kubus_sheet.dart';
 
 class UserProfileScreen extends StatefulWidget {
@@ -552,22 +552,42 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   /// The states without a profile. One head (R11): the state names the page,
   /// so there is no title above it, only the way back.
-  Widget _unreadyPage({required bool canonical, required Widget body}) {
-    final surface = canonical
-        ? KubusColorRoles.of(context).surface
-        : KubusFamilyColors.of(context).ground;
-    return _holdProfileUrl(Scaffold(
-      backgroundColor: surface,
-      appBar: AppBar(
-        backgroundColor: surface,
-        surfaceTintColor: surface,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-      ),
-      // The gutter of the phone opening, which this page keeps at every width.
-      body: RecordColumns(contentEdge: KubusSpace.s21, child: body),
-    ));
-  }
+  /// The page while its person is read: Back where the loaded page has it, and
+  /// the family's mark under it.
+  Widget _waitingPage({required bool canonical}) => _holdProfileUrl(Scaffold(
+        backgroundColor: canonical
+            ? KubusColorRoles.of(context).surface
+            : KubusFamilyColors.of(context).ground,
+        body: LayoutBuilder(
+          builder: (context, box) {
+            final gutter = KubusGrid.forWidth(box.maxWidth).gutter;
+            final top = KubusStatusGround.clear(
+              context,
+              box.maxWidth >= KubusGrid.tabletFrom ? gutter : KubusSpace.s34,
+            );
+            return Stack(
+              children: [
+                if (Navigator.of(context).canPop())
+                  Positioned(
+                    left: gutter,
+                    top: top,
+                    child: HomeSquare(
+                      KubusGlyph.back,
+                      AppLocalizations.of(context)!.commonBack,
+                      () => unawaited(Navigator.of(context).maybePop()),
+                      key: const Key('page_back'),
+                    ),
+                  ),
+                Positioned(
+                  left: gutter,
+                  top: top + 48 + KubusSpace.s34,
+                  child: const KubusPageLoading.mark(),
+                ),
+              ],
+            );
+          },
+        ),
+      ));
 
   @override
   Widget build(BuildContext context) => GalleryHostScope(
@@ -635,10 +655,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         type: 'profile',
         id: widget.userId,
       );
-      return _unreadyPage(
-        canonical: canonical,
-        body: const KubusPageLoading.reading(),
-      );
+      return _waitingPage(canonical: canonical);
     }
 
     // Role flags come only from the viewed user's own server-projected profile.

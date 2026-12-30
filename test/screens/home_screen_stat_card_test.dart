@@ -235,7 +235,7 @@ void main() {
     expect(tester.getBottomLeft(find.text(name, findRichText: true)).dy,
         lessThanOrEqualTo(tester.getTopLeft(tools.first).dy));
     expect(
-        tester.getTopLeft(find.text('Wed 10')).dy,
+        tester.getTopLeft(find.text('Wed 10 Jun')).dy,
         lessThan(
             tester.getTopLeft(find.text('Night walk along the river')).dy));
     for (final control in [

@@ -20,6 +20,7 @@ import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
 import '../../utils/artwork_authorship.dart';
 import '../../utils/creator_shell_navigation.dart';
+import '../desktop/web3/desktop_connect_wallet_screen.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/media_url_resolver.dart';
@@ -620,7 +621,7 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
             unavailableAction: l10n.exploreOnlyConnectWalletAction,
             onUnavailableAction:
                 needsWallet && Web3EntryGate.canOpenRoute('/connect-wallet')
-                    ? () => Navigator.of(context).pushNamed('/connect-wallet')
+                    ? () => openConnectWallet(context)
                     : null,
             note: canEdit ? l10n.collectionWorksAtOnce : null,
             onToggle: canEdit

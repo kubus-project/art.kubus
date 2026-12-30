@@ -52,7 +52,6 @@ import '../../widgets/institution/institution_logo_mark.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
-import '../art/collection_detail_screen.dart';
 import '../community/post_detail_screen.dart';
 import '../desktop/desktop_shell_scope.dart';
 
@@ -938,8 +937,9 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         ));
         break;
       case SavedItemType.collection:
-        Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => CollectionDetailScreen(collectionId: record.id),
+        unawaited(CreatorShellNavigation.openCollectionDetailWorkspace(
+          context,
+          collectionId: record.id,
         ));
         break;
       case SavedItemType.exhibition:
@@ -1051,14 +1051,12 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
             missing: collectionsProvider.getCollectionById(record.id) == null
                 ? _missingLine(l10n, record)
                 : null,
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) =>
-                      CollectionDetailScreen(collectionId: record.id),
-                ),
-              );
-            },
+            onTap: () => unawaited(
+              CreatorShellNavigation.openCollectionDetailWorkspace(
+                context,
+                collectionId: record.id,
+              ),
+            ),
             onRemove: () => _removeSavedItem(record: record),
           ),
       ],

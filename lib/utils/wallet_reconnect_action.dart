@@ -4,6 +4,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/features/web3/web3_entry_gate.dart';
+import 'package:art_kubus/screens/desktop/web3/desktop_connect_wallet_screen.dart';
 
 class WalletReconnectAction {
   const WalletReconnectAction._();
@@ -14,14 +15,13 @@ class WalletReconnectAction {
     bool refreshBackendSession = true,
   }) async {
     if (!Web3EntryGate.enabled) return;
-    final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
 
     final managedEligible = await walletProvider.isManagedReconnectEligible();
     if (!managedEligible) {
       if (!context.mounted) return;
-      navigator.pushNamed('/connect-wallet');
+      openConnectWallet(context);
       return;
     }
 

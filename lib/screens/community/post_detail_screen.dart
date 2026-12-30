@@ -98,6 +98,9 @@ class PostDetailScreen extends StatefulWidget
     implements KubusIslandAware {
   // The picture runs to the window's left edge, under the rail.
   @override
+  KubusPlace get desktopPlace => KubusPlace.community;
+
+  @override
   bool get ownsDesktopBack => true;
 
   // In a narrow panel the author row has no square Post heading.

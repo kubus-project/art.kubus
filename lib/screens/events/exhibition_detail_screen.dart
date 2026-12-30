@@ -2172,7 +2172,8 @@ class _ProgramEventCard extends StatelessWidget {
                           KubusFamilyBrandText(event.title,
                               style: type.rowTitle),
                           const SizedBox(height: KubusSpace.s8),
-                          Text(details.join(' · '), style: detailStyle),
+                          // A line never begins with the dot.
+                          Text(details.join('\u00a0· '), style: detailStyle),
                           if (hasPoap)
                             KubusIcon(
                               KubusGlyph.award,

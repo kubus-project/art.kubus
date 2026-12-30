@@ -93,4 +93,13 @@ void main() {
     expect(KubusPlace.ofRoute('/messages'), KubusPlace.community);
     expect(KubusPlace.ofRoute('/artist-studio'), KubusPlace.profile);
   });
+
+  test('the upright menu marks a place, or Profile for one without a square',
+      () {
+    expect(KubusPlace.lit(KubusPlace.map), {KubusPlace.map});
+    expect(KubusPlace.lit(KubusPlace.wallet), {KubusPlace.wallet});
+    expect(KubusPlace.lit(KubusPlace.institution),
+        {KubusPlace.institution, KubusPlace.profile});
+    expect(KubusPlace.lit(null), isEmpty);
+  });
 }

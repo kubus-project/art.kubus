@@ -13341,7 +13341,8 @@ class BackendApiService
         },
         snapshotRead: () async {
           if (isImplicitSelfRequest && snapshotWalletFilter.isEmpty) {
-            return const <Map<String, dynamic>>[];
+            // The public copy cannot say which collections are this account's.
+            throw StateError('No collections snapshot');
           }
 
           var collections = await _loadSnapshotDatasetMaps('collections');

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -28,7 +29,6 @@ import '../../../providers/stats_provider.dart';
 import '../../../providers/wallet_provider.dart';
 import '../../../providers/web3provider.dart';
 import '../../../services/backend_api_service.dart';
-import '../../../utils/design_tokens.dart' show KubusSpacing;
 import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/kubus_entity_semantics.dart';
 import '../../../utils/kubus_family_tokens.dart';
@@ -42,6 +42,7 @@ import '../../../widgets/common/kubus_pressable.dart';
 import '../../../widgets/common/programme_cover_fallback.dart';
 import '../../../widgets/common/subject_options_sheet.dart';
 import '../../../widgets/home/home_parts.dart';
+import '../../../widgets/identity/default_portrait.dart';
 import '../../../widgets/inline_loading.dart';
 import '../../../widgets/kubus_snackbar.dart';
 import '../../../widgets/navigation/kubus_island.dart';
@@ -280,11 +281,13 @@ class _InstitutionHubState extends State<InstitutionHub> {
 
   Future<void> _openExhibitions() {
     final l10n = AppLocalizations.of(context)!;
+    final inShell = DesktopShellScope.of(context) != null;
     return openInShell(
       context,
       title: l10n.institutionHubTabExhibitions,
-      page: const ExhibitionListScreen(embedded: true),
+      page: ExhibitionListScreen(embedded: inShell),
       phonePage: const ExhibitionListScreen(),
+      phonePageOwnsIsland: true,
     );
   }
 
@@ -499,7 +502,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
 
     // Built here, not in the LayoutBuilder below: the page listens to what it
     // shows from its own build.
-    final main = _main(verification, membership, profile);
+    final (main, lead: mainLead) = _main(verification, membership, profile);
 
     final identity = _identityOf(verification, membership, profile);
 
@@ -556,9 +559,12 @@ class _InstitutionHubState extends State<InstitutionHub> {
                 children: [
                   SizedBox(
                     width: column,
-                    // Level with the manager's first line.
+                    // Its first line stands level with the manager's, which
+                    // shares its row with a 48 square.
                     child: Padding(
-                      padding: const EdgeInsets.only(top: KubusSpacing.md),
+                      padding: EdgeInsets.only(
+                        top: math.max(0, (48 - mainLead) / 2),
+                      ),
                       child: main,
                     ),
                   ),
@@ -621,6 +627,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
     final l10n = AppLocalizations.of(context)!;
     if (membership != null) {
       return _identity(
+        membership.institutionId,
         membership.institutionName.isEmpty
             ? l10n.profileEditVerifiedInstitutionTitle
             : membership.institutionName,
@@ -636,7 +643,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
     if (_isGuest(verification, profile)) return null;
     final open = _openRequests(verification);
     if (open.length != 1) return null;
-    return _identity(open.single.name, l10n.hubWaiting, null);
+    return _identity(open.single.id, open.single.name, l10n.hubWaiting, null);
   }
 
   /// Whether every word [_identityOf] writes stays whole in the corner under
@@ -685,9 +692,14 @@ class _InstitutionHubState extends State<InstitutionHub> {
         grid.span(3);
   }
 
-  Widget _identity(String name, String standing, String? logo) {
+  Widget _identity(String id, String name, String standing, String? logo) {
     final type = KubusFamilyType.of(context);
-    final blank = ColoredBox(color: KubusFamilyColors.of(context).photo);
+    // A place without a picture of its own has its default one everywhere.
+    final portrait = DefaultPortrait(
+      subjectId: id,
+      isInstitution: true,
+      size: KubusSpace.s55,
+    );
     return MergeSemantics(
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -695,13 +707,13 @@ class _InstitutionHubState extends State<InstitutionHub> {
           SizedBox.square(
             dimension: KubusSpace.s55,
             child: logo == null || logo.isEmpty
-                ? blank
+                ? portrait
                 : KubusCachedImage(
                     imageUrl: logo,
                     fit: BoxFit.contain,
                     excludeFromSemantics: true,
-                    placeholderBuilder: (_) => blank,
-                    errorBuilder: (_, __, ___) => blank,
+                    placeholderBuilder: (_) => portrait,
+                    errorBuilder: (_, __, ___) => portrait,
                   ),
           ),
           const SizedBox(width: KubusSpace.s13),
@@ -730,16 +742,18 @@ class _InstitutionHubState extends State<InstitutionHub> {
 
   /// The requests an editor has not decided yet. Only a request for a new
   /// page can be withdrawn.
-  List<({String name, String? withdrawId})> _openRequests(
+  List<({String id, String name, String? withdrawId})> _openRequests(
     AccountVerificationProvider verification,
   ) {
     final l10n = AppLocalizations.of(context)!;
     return [
       for (final request in verification.presenceRequests)
-        if (request.isOpen) (name: request.name, withdrawId: request.id),
+        if (request.isOpen)
+          (id: request.id, name: request.name, withdrawId: request.id),
       for (final claim in verification.claims)
         if (claim.isOpen)
           (
+            id: claim.institutionId,
             name: claim.institutionName ?? l10n.verificationRequestKindClaim,
             withdrawId: null,
           ),
@@ -779,7 +793,8 @@ class _InstitutionHubState extends State<InstitutionHub> {
     }
   }
 
-  Widget _main(
+  /// The page's own column, and how high its first line is.
+  (Widget, {double lead}) _main(
     AccountVerificationProvider verification,
     InstitutionMembership? membership,
     ProfileProvider profile,
@@ -793,17 +808,28 @@ class _InstitutionHubState extends State<InstitutionHub> {
     final programme =
         membership == null ? null : _onNow(membership.institutionId);
     final numbers = membership == null ? null : _numbers();
+    final rowsLead = groups.isEmpty && programme == null;
+    final heading = KubusFamilyType.of(context).subheading;
+    final lead = groups.isNotEmpty || rowsLead
+        ? 48.0
+        : programme is Column
+            ? MediaQuery.textScalerOf(context).scale(heading.fontSize!) *
+                heading.height!
+            : 40.0;
     groups.addAll([
       if (programme != null) programme,
       // Markers and notifications belong to an account.
       if (membership != null || !_isGuest(verification, profile))
-        _rows(membership),
+        _rows(membership, leads: rowsLead),
       if (numbers != null) numbers,
     ]);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: KubusSpace.s34,
-      children: groups,
+    return (
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: KubusSpace.s34,
+        children: groups,
+      ),
+      lead: lead,
     );
   }
 
@@ -826,7 +852,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
       return _Failed(onRetry: () => unawaited(verification.refresh()));
     }
     final open = guest
-        ? const <({String name, String? withdrawId})>[]
+        ? const <({String id, String name, String? withdrawId})>[]
         : _openRequests(verification);
     final canAct = verification.isReady && verification.institutionsAvailable;
 
@@ -997,7 +1023,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
     );
   }
 
-  Widget _rows(InstitutionMembership? membership) {
+  Widget _rows(InstitutionMembership? membership, {bool leads = false}) {
     final l10n = AppLocalizations.of(context)!;
     final markers = context.watch<MarkerManagementProvider?>();
     final count = markers == null ||
@@ -1055,7 +1081,10 @@ class _InstitutionHubState extends State<InstitutionHub> {
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [for (final entry in entries) HomeRow(entry, arrow: true)],
+      children: [
+        for (final (index, entry) in entries.indexed)
+          HomeRow(entry, arrow: true, height: leads && index == 0 ? 48 : 56),
+      ],
     );
   }
 

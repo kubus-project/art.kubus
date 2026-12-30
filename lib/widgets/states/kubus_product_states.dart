@@ -501,14 +501,24 @@ class KubusReadingColumn extends StatelessWidget {
 /// Page initial load: a compact indicator in a stable slot (no splash art,
 /// no full-bleed spinner) with a spoken "Loading" label.
 class KubusPageLoading extends StatelessWidget {
-  const KubusPageLoading({super.key, this.label}) : reading = false;
+  const KubusPageLoading({super.key, this.label})
+      : reading = false,
+        placed = false;
 
   /// The mark at the head of the [KubusReadingColumn], at full strength, so
   /// it is readable on dark and the content arrives where it stood.
-  const KubusPageLoading.reading({super.key, this.label}) : reading = true;
+  const KubusPageLoading.reading({super.key, this.label})
+      : reading = true,
+        placed = false;
+
+  /// The same mark for a page that puts it on its own edge.
+  const KubusPageLoading.mark({super.key, this.label})
+      : reading = true,
+        placed = true;
 
   final String? label;
   final bool reading;
+  final bool placed;
 
   @override
   Widget build(BuildContext context) {
@@ -516,21 +526,20 @@ class KubusPageLoading extends StatelessWidget {
     final roles = KubusColorRoles.of(context);
     final text = label ?? l10n.commonLoading;
     if (reading) {
+      final mark = SizedBox(
+        width: 34,
+        height: 34,
+        child: IsometricPulse(
+          tileSize: 6,
+          fullStrength: true,
+          color: KubusFamilyColors.of(context).active,
+        ),
+      );
       return Semantics(
         liveRegion: true,
         label: text,
         child: ExcludeSemantics(
-          child: KubusReadingColumn(
-            child: SizedBox(
-              width: 34,
-              height: 34,
-              child: IsometricPulse(
-                tileSize: 6,
-                fullStrength: true,
-                color: KubusFamilyColors.of(context).active,
-              ),
-            ),
-          ),
+          child: placed ? mark : KubusReadingColumn(child: mark),
         ),
       );
     }

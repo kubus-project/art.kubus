@@ -462,7 +462,7 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
     final l10n = AppLocalizations.of(context)!;
     _accountDialog(
       context: context,
-      builder: (context) => KubusAlertDialog(
+      builder: (dialogContext) => KubusAlertDialog(
         shape: const RoundedRectangleBorder(),
         backgroundColor: Theme.of(context).colorScheme.surface,
         title: Row(
@@ -516,17 +516,13 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () => Navigator.of(dialogContext).pop(),
             child: Text(l10n.commonCancel),
           ),
           ElevatedButton(
             onPressed: () {
-              Navigator.of(context).pop();
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => const ConnectWallet(initialStep: 1),
-                ),
-              );
+              Navigator.of(dialogContext).pop();
+              if (mounted) openConnectWallet(context, import: true);
             },
             child: Text(l10n.commonProceed),
           ),

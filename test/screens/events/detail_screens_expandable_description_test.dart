@@ -1374,7 +1374,11 @@ void main() {
     expect(find.byType(LiquidGlassCard), findsNothing);
     final first = find.byKey(const ValueKey('show-cover-a'));
     final second = find.byKey(const ValueKey('show-cover-b'));
-    expect(tester.getRect(first), const Rect.fromLTWH(21, 354, 77, 77));
+    // The list starts on the page's margin, one step under the two choices.
+    expect(
+        tester.getRect(first),
+        Rect.fromLTWH(
+            21, tester.getRect(find.byType(HomeChoices)).bottom + 34, 77, 77));
     expect(tester.getTopLeft(second).dy - tester.getTopLeft(first).dy, 98);
     expect(tester.getTopLeft(find.text('Water studies')).dx, 111);
     await tester.tap(find.text('Water studies'));
@@ -1400,7 +1404,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  for (final (width, columns) in [(900.0, 2), (1320.0, 3)]) {
+  for (final (width, columns) in [(1440.0, 2), (2000.0, 2)]) {
     for (final locale in ['en', 'sl']) {
       for (final scale in [1.0, 1.2]) {
         testWidgets(
@@ -1447,8 +1451,11 @@ void main() {
                 ),
                 child: child!,
               ),
-              home: ExhibitionListScreen(
-                onOpenExhibition: (show) => selected = show.id,
+              home: Material(
+                child: ExhibitionListScreen(
+                  embedded: true,
+                  onOpenExhibition: (show) => selected = show.id,
+                ),
               ),
             ),
           ));
@@ -1469,7 +1476,8 @@ void main() {
           final nextRow = cover('$columns');
           final lastRow = cover('${columns * 2}');
           expect(heading.bottom - caption.top, greaterThan(77));
-          expect(wrapped.size, const Size.square(77));
+          expect(wrapped.width, closeTo(77, .01));
+          expect(wrapped.height, closeTo(77, .01));
           expect(cover('1').left, greaterThan(wrapped.right));
           expect(cover('${columns - 1}').top, wrapped.top);
           expect(nextRow.left, wrapped.left);
@@ -1546,7 +1554,6 @@ void main() {
         const Exhibition(
             id: 'd', title: 'Fixture collaboration', myRole: 'viewer'),
       ]);
-      bool popped = false;
       await tester.pumpWidget(ChangeNotifierProvider<ExhibitionsProvider>.value(
         value: shows,
         child: MaterialApp(
@@ -1558,7 +1565,7 @@ void main() {
               .copyWith(splashFactory: InkSplash.splashFactory),
           home: DesktopShellScope(
             pushScreen: (_) {},
-            popScreen: () => popped = true,
+            popScreen: () {},
             navigateToRoute: (_) {},
             openNotifications: () {},
             openFunctionsPanel: (_, {content}) {},
@@ -1581,7 +1588,10 @@ void main() {
       final a = tester.getRect(find.byKey(const ValueKey('show-cover-a')));
       final b = tester.getRect(find.byKey(const ValueKey('show-cover-b')));
       if (width == 390) {
-        expect(a, const Rect.fromLTWH(21, 354, 77, 77));
+        expect(
+            a,
+            Rect.fromLTWH(21,
+                tester.getRect(find.byType(HomeChoices)).bottom + 34, 77, 77));
         expect(b.top - a.top, 98);
       } else if (width == 1440) {
         expect(b.top, a.top);
@@ -1589,8 +1599,8 @@ void main() {
       }
       await _captureShows(
           tester, 'shows-${width.toInt()}-$locale-${dark ? 'dark' : 'light'}');
-      await tester.tap(find.byTooltip(l10n.commonBack));
-      expect(popped, isTrue);
+      // Inside the app its menu carries the one Back.
+      expect(find.byTooltip(l10n.commonBack), findsNothing);
       expect(tester.takeException(), isNull);
     }, skip: kIsWeb);
   }

@@ -210,6 +210,14 @@ void main() {
     );
   });
 
+  test('an account without a wallet: an unread list is a failure, not "none"',
+      () async {
+    final api = BackendApiService();
+    api.setHttpClient(MockClient((_) async => http.Response('down', 503)));
+    await expectLater(api.getCollections(limit: 6),
+        throwsA(isA<BackendApiRequestException>()));
+  });
+
   test('queueable mutation failures do not increment primary outage counters',
       () async {
     final fallbackService = PublicFallbackService();

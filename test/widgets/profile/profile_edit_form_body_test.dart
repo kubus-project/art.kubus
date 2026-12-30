@@ -185,9 +185,7 @@ void main() {
       }
       expect(find.textContaining('obiskal/a'), findsNothing);
       if (locale.languageCode == 'sl') {
-        expect(
-            find.text(
-                'Dovoli drugim, da vidijo, kateri kraj je bil tvoj zadnji obisk'),
+        expect(find.text('Drugi vidijo ime umetnine, razstave ali dogodka'),
             findsOneWidget);
       }
     }

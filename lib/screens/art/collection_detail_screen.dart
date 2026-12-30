@@ -30,6 +30,7 @@ import '../../widgets/common/artwork_wall.dart';
 import '../../widgets/common/programme_place_row.dart' show GapAboveIfAny;
 import '../../widgets/detail/record_columns.dart';
 import '../../widgets/detail/record_opening.dart';
+import '../../widgets/navigation/kubus_rail_ground.dart';
 import '../../widgets/kubus_button.dart';
 import '../../widgets/creator/creator_kit.dart';
 import '../../widgets/common/subject_options_sheet.dart';
@@ -54,6 +55,9 @@ class CollectionDetailScreen extends StatefulWidget
     implements KubusIslandAware {
   final String collectionId;
   final bool embedded;
+
+  @override
+  KubusPlace get desktopPlace => KubusPlace.map;
 
   @override
   bool get ownsDesktopBack => true;
@@ -367,10 +371,11 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
         padding: EdgeInsets.only(
           left: _windowMargin,
           right: _windowMargin,
-          top: media.padding.top +
-              (picture != null
-                  ? 0
-                  : back != null && !backBeside
+          // The opening runs under the clock.
+          top: picture != null
+              ? 0
+              : media.padding.top +
+                  (back != null && !backBeside
                       ? KubusSpace.s34
                       : grid.isDesktop
                           ? KubusFamilySquare.top
@@ -394,11 +399,10 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
               children.first,
               Positioned(
                 left: grid.gutter,
-                // The profile's height on a phone, clear of the status bar.
-                top: grid.isPhone
-                    ? math.max(
-                        KubusSpace.s34 - media.padding.top, KubusSpace.s8)
-                    : KubusFamilySquare.top,
+                top: KubusStatusGround.clear(
+                  context,
+                  grid.isPhone ? KubusSpace.s34 : KubusFamilySquare.top,
+                ),
                 child: KubusBackSquare(
                   onPressed: back,
                   block: picture,
@@ -411,9 +415,10 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
           ...children.skip(1),
         ],
       );
-      if (back == null || !backBeside) return list;
+      final page = picture != null ? KubusStatusGround(child: list) : list;
+      if (back == null || !backBeside) return page;
       return Stack(children: [
-        Positioned.fill(child: list),
+        Positioned.fill(child: page),
         Positioned(
           left: _windowMargin + grid.gutter,
           top: media.padding.top + KubusFamilySquare.top,

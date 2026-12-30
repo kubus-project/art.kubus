@@ -10,7 +10,6 @@ import '../models/user_presence.dart';
 import '../providers/presence_provider.dart';
 import '../utils/artwork_navigation.dart';
 import '../utils/creator_shell_navigation.dart';
-import '../screens/art/collection_detail_screen.dart';
 import '../utils/kubus_family_tokens.dart';
 import 'profile/profile_portrait_photo_visibility.dart';
 
@@ -280,8 +279,12 @@ class _UserActivityStatusLineState extends State<UserActivityStatusLine> {
         );
         return;
       case 'collection':
-        Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => CollectionDetailScreen(collectionId: id)));
+        unawaited(
+          CreatorShellNavigation.openCollectionDetailWorkspace(
+            context,
+            collectionId: id,
+          ),
+        );
         return;
     }
   }

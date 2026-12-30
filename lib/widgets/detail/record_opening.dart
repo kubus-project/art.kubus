@@ -740,8 +740,9 @@ class _RecordOpeningState extends State<RecordOpening> {
 
   Widget _openingPicture(BuildContext context, RecordOpeningGeometry geometry) {
     if (_hasPicture) return _picture(context, geometry);
-    return KeyedSubtree(
+    return KubusRailPicture(
       key: const ValueKey<String>('record-opening-picture'),
+      photograph: false,
       child: Semantics(
         image: true,
         label: widget.picture?.semanticLabel ?? widget.name,
@@ -907,7 +908,11 @@ class _RecordOpeningState extends State<RecordOpening> {
                 floor: floor,
                 top: math.max(
                   91 * scale,
-                  head == null ? 0 : 34 * scale + 48 + KubusSpace.s8,
+                  head == null
+                      ? 0
+                      : KubusStatusGround.clear(context, 34 * scale) +
+                          48 +
+                          KubusSpace.s8,
                 ),
                 balance: widget.balanceDesktopColumn,
                 children: [
@@ -955,7 +960,7 @@ class _RecordOpeningState extends State<RecordOpening> {
               ),
             if (head != null)
               Positioned(
-                top: 34 * scale,
+                top: KubusStatusGround.clear(context, 34 * scale),
                 right: 40 * scale,
                 child: head,
               ),
@@ -1008,8 +1013,9 @@ class _RecordOpeningState extends State<RecordOpening> {
       BuildContext context, double width, RecordOpeningGeometry geometry) {
     final hasPicture = _hasOpeningArt;
     final gutter = math.min(21.0, width / 2).toDouble();
-    final largeSide = _bareSide(width, gutter, under: 404);
-    final largeTop = 103.0;
+    final toolsTop = KubusStatusGround.clear(context, KubusSpace.s34);
+    final largeTop = toolsTop + 48 + KubusSpace.s21;
+    final largeSide = _bareSide(width, gutter, under: 301 + largeTop);
     final hasPhoneText = widget.phoneTextBesideSquare != null &&
         (hasPicture || widget.phoneBareFacts == null);
     final mainSquareBottom = hasPicture
@@ -1095,7 +1101,7 @@ class _RecordOpeningState extends State<RecordOpening> {
             if (head != null)
               // In one line with Back.
               Positioned(
-                top: KubusSpace.s34,
+                top: toolsTop,
                 right: gutter,
                 child: head,
               ),

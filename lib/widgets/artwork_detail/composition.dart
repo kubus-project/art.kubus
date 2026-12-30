@@ -84,15 +84,60 @@ Widget _reading(double width, Widget child) => Align(
         child: SizedBox(width: double.infinity, child: child)));
 
 extension _Composition on _ArtworkDetailState {
+  /// The island needs its places; a page shown without them has none.
+  bool _hasIsland(BuildContext context) =>
+      !widget.desktop &&
+      DesktopPagePresentation.maybeOf(context) == null &&
+      context.read<MainTabProvider?>() != null &&
+      context.read<NotificationProvider?>() != null &&
+      context.read<CollabProvider?>() != null;
+
+  /// The page while its work is read: Back and the menu where the work's page
+  /// has them, and the family's mark where its words will stand.
+  Widget _waitingPage(BuildContext context) {
+    final host = DesktopPagePresentation.maybeOf(context);
+    final label = AppLocalizations.of(context)!.artDetailLoadingTitle;
+    return FamilyPageMeasure(
+        child: RecordColumns(
+            child: KubusPage(
+                title: label,
+                showTitle: false,
+                place: KubusPlace.map,
+                embedded: host != null,
+                onBack: host?.onBack,
+                island: _hasIsland(context),
+                coverFullWidth: true,
+                coverHasPhoto: false,
+                cover: LayoutBuilder(builder: (context, box) {
+                  final columns =
+                      box.maxWidth >= RecordOpeningGeometry.desktopFrom;
+                  final opening = columns
+                      ? RecordOpeningGeometry.desktop(
+                          width: box.maxWidth,
+                          aspectRatio: 16 / 9,
+                          artwork: true,
+                        )
+                      : null;
+                  return Align(
+                      alignment: Alignment.topLeft,
+                      child: Padding(
+                          padding: EdgeInsets.only(
+                              left: opening?.personLeft ?? KubusSpace.s21,
+                              top: opening != null
+                                  ? 91 * opening.squareSize / 254
+                                  : KubusStatusGround.clear(
+                                          context, KubusSpace.s34) +
+                                      48 +
+                                      KubusSpace.s34),
+                          child: KubusPageLoading.mark(label: label)));
+                }),
+                slivers: const [])));
+  }
+
   Widget _recordPage(Artwork a, List<PublicLinkSection> links, bool owner,
       bool signed, ArtworkProvider provider, bool saved) {
     final host = DesktopPagePresentation.maybeOf(context);
-    // The island needs its places; a page shown without them has none.
-    final island = !widget.desktop &&
-        host == null &&
-        context.read<MainTabProvider?>() != null &&
-        context.read<NotificationProvider?>() != null &&
-        context.read<CollabProvider?>() != null;
+    final island = _hasIsland(context);
     return FamilyPageMeasure(child: LayoutBuilder(builder: (context, box) {
       final columns = box.maxWidth >= RecordOpeningGeometry.desktopFrom;
       final photos = _Photos(a, onRouteOpened: _ownedSurfaces.trackRoute);

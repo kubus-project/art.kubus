@@ -58,7 +58,11 @@ extension _ArtworkOpening on _RecordOpeningState {
         floor: floor,
         top: math.max(
           91 * scale,
-          head == null ? 0 : 34 * scale + 48 + KubusSpace.s8,
+          head == null
+              ? 0
+              : KubusStatusGround.clear(context, 34 * scale) +
+                  48 +
+                  KubusSpace.s8,
         ),
         children: [
           _topHeader(context, desktop: true),
@@ -73,7 +77,11 @@ extension _ArtworkOpening on _RecordOpeningState {
         _toolsFirst(
           head == null
               ? null
-              : Positioned(top: 34 * scale, right: 40 * scale, child: head),
+              : Positioned(
+                  top: KubusStatusGround.clear(context, 34 * scale),
+                  right: 40 * scale,
+                  child: head,
+                ),
           _ArtworkLayout(
             pictureLeft:
                 hasPicture ? geometry.pictureLeft : geometry.contentLeft,
@@ -119,8 +127,10 @@ extension _ArtworkOpening on _RecordOpeningState {
       BuildContext context, double width, RecordOpeningGeometry geometry) {
     final hasPicture = _hasPicture;
     final gutter = math.min(21.0, width / 2).toDouble();
-    final largeSide =
-        _bareSide(width, gutter, under: widget.square == null ? 404 : 478);
+    final toolsTop = KubusStatusGround.clear(context, KubusSpace.s34);
+    final largeTop = toolsTop + 48 + KubusSpace.s21;
+    final largeSide = _bareSide(width, gutter,
+        under: (widget.square == null ? 301 : 375) + largeTop);
     final beside = widget.phoneTextBesideSquare;
     final head = _headTools(
       context,
@@ -134,7 +144,7 @@ extension _ArtworkOpening on _RecordOpeningState {
         _toolsFirst(
           head == null
               ? null
-              : Positioned(top: KubusSpace.s34, right: gutter, child: head),
+              : Positioned(top: toolsTop, right: gutter, child: head),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -147,7 +157,7 @@ extension _ArtworkOpening on _RecordOpeningState {
                 ))
               else ...[
                 Padding(
-                  padding: EdgeInsets.fromLTRB(gutter, 103, gutter, 0),
+                  padding: EdgeInsets.fromLTRB(gutter, largeTop, gutter, 0),
                   child: _framed(SizedBox.square(
                     dimension: largeSide,
                     child: widget.artworkFallback,

@@ -49,7 +49,7 @@ import '../widgets/account_data_export_dialog.dart';
 import '../widgets/common/kubus_family_brand.dart';
 import '../widgets/common/kubus_offset_block.dart';
 import 'onboarding/onboarding_flow_screen.dart';
-import 'web3/wallet/connectwallet_screen.dart';
+import 'desktop/web3/desktop_connect_wallet_screen.dart';
 import 'community/profile_edit_screen.dart';
 import 'auth/forgot_password_screen.dart';
 import '../widgets/identity/kubus_identity_avatar.dart';

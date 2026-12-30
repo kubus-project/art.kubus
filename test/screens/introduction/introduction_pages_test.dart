@@ -454,6 +454,44 @@ void main() {
     }
   });
 
+  testWidgets('under a status bar the word keeps clear of steps and controls',
+      (tester) async {
+    tester.view.padding = const FakeViewPadding(top: 59, bottom: 34);
+    for (final (locale, title) in [('en', 'New account'), ('en', 'You')]) {
+      final page = YouPage(
+        title: title,
+        groupLabel: 'Choose how you take part',
+        choices: introductionChoices(locale),
+        selectedId: 'make',
+        settingsNote: 'You can change this in Settings.',
+        requiredReason: 'Choose one option to continue.',
+        continueLabel: 'Continue',
+        saveFailureFallback: 'This did not save.',
+        stepIndex: 2,
+        stepCount: 4,
+        stepAnnouncement: 'Step 2 of 4',
+        onSelectionChanged: (_) {},
+        onContinue: () async => null,
+      );
+      await _pump(tester, page, locale: locale, size: const Size(834, 1112));
+      final finder = find.byType(KubusSquareTitle);
+      final word = tester.renderObject<RenderKubusSquareTitle>(finder);
+      final top = tester.getTopLeft(finder).dy + word.wordTop;
+      final ramp = word.ramp!;
+      expect(top + ramp.topAt(ramp.end), greaterThanOrEqualTo(59 + 21 - .1));
+      expect(
+        top +
+            ramp.topAt(0) -
+            tester
+                .getRect(
+                    find.byKey(const Key('introduction_progress_square_0')))
+                .bottom,
+        inInclusiveRange(8, 26),
+        reason: title,
+      );
+    }
+  });
+
   testWidgets('approval and Allow report their five-step journey positions',
       (tester) async {
     final semantics = tester.ensureSemantics();

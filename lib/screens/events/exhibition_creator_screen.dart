@@ -38,7 +38,8 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
 import '../../widgets/common/kubus_icon.dart';
 
-class ExhibitionCreatorScreen extends StatefulWidget {
+class ExhibitionCreatorScreen extends StatefulWidget
+    implements KubusIslandAware {
   /// When `true` the screen omits its own Scaffold / AppBar because the
   /// surrounding shell (e.g. [DesktopSubScreen]) already provides one.
   final bool embedded;
@@ -1087,7 +1088,16 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     return PopScope<Object?>(
         canPop: !_submitting && leavable,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && !_submitting && !leavable) _back();
+          if (didPop || _submitting || leavable) return;
+          final place = CreatorUnsavedGuard.afterLeave;
+          if (place == null) return _back();
+          // A place of the menu was chosen: that leaves the form, it is no
+          // step back. The question comes first where something was typed.
+          CreatorUnsavedGuard.afterLeave = null;
+          setState(() => _closeAsked = true);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) place();
+          });
         },
         child: ListenableBuilder(
             listenable: Listenable.merge([

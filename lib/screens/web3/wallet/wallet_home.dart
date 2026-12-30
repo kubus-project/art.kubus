@@ -33,6 +33,7 @@ import '../../../widgets/wallet/reads_wallet_editions.dart';
 import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
 import '../../desktop/desktop_shell_scope.dart';
+import '../../desktop/web3/desktop_connect_wallet_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/utils/wallet_reconnect_action.dart';
 import '../../../widgets/common/kubus_cube.dart';
@@ -199,7 +200,7 @@ class _WalletHomeState extends State<WalletHome>
               actionLabel: l10n.authConnectWalletButton,
               onAction: () {
                 if (isAccountLinkFailed || !walletProvider.hasWalletIdentity) {
-                  Navigator.pushReplacementNamed(context, '/connect-wallet');
+                  openConnectWallet(context);
                 }
               },
             );
@@ -231,10 +232,7 @@ class _WalletHomeState extends State<WalletHome>
                         );
                         if (isAccountLinkFailed ||
                             !walletProvider.hasWalletIdentity) {
-                          Navigator.pushReplacementNamed(
-                            context,
-                            '/connect-wallet',
-                          );
+                          openConnectWallet(context);
                         } else {
                           ScaffoldMessenger.of(context).showKubusSnackBar(
                             SnackBar(
@@ -331,11 +329,11 @@ class _WalletHomeState extends State<WalletHome>
           child: Text(l10n.settingsTitle),
         ),
         MenuItemButton(
-          onPressed: () => Navigator.of(context).pushNamed('/connect-wallet'),
+          onPressed: () => openConnectWallet(context),
           child: Text(l10n.walletHomeConnectAnotherAction),
         ),
         MenuItemButton(
-          onPressed: () => Navigator.of(context).pushNamed('/import-wallet'),
+          onPressed: () => openConnectWallet(context, import: true),
           child: Text(l10n.walletHomeImportWalletAction),
         ),
         if (walletAddress.isNotEmpty)
@@ -719,8 +717,7 @@ class _WalletHomeState extends State<WalletHome>
         // Reconnect, above, restores it as well.
         onRestoreSigner:
             readOnly ? null : () => _handleReadOnlyReconnect(walletProvider),
-        onConnectExternalWallet: () =>
-            Navigator.of(context).pushNamed('/connect-wallet'),
+        onConnectExternalWallet: () => openConnectWallet(context),
         notice: readOnly
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

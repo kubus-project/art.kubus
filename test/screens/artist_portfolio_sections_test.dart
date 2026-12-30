@@ -75,11 +75,13 @@ class _Backend {
     this.accounts = const <String, _Account>{},
     this.honour = true,
     this.failAuthoredOnce = false,
+    this.failCollections = false,
   });
 
   final Map<String, _Account> accounts;
   final bool honour;
   bool failAuthoredOnce;
+  final bool failCollections;
   String signedIn = 'wallet-1';
   final Map<String, Completer<void>> gates = <String, Completer<void>>{};
   final List<http.Request> requests = <http.Request>[];
@@ -130,6 +132,7 @@ class _Backend {
           });
         }
         if (path == '/api/collections') {
+          if (failCollections) return http.Response('failure', 500);
           final account = _account(query['walletAddress'] ?? '');
           final page = int.tryParse(query['page'] ?? '') ?? 1;
           final limit = int.tryParse(query['limit'] ?? '') ?? 50;
@@ -425,6 +428,27 @@ void main() {
           .map((request) => request.url.queryParameters['offset']),
       <String?>['0', '50'],
     );
+  });
+
+  testWidgets('collections that did not load leave the exhibitions standing',
+      (tester) async {
+    final backend = _Backend(
+      failCollections: true,
+      accounts: <String, _Account>{
+        'wallet-1': const _Account(exhibitions: <Map<String, Object?>>[
+          <String, Object?>{
+            'id': 'e0',
+            'title': 'Exhibition 0',
+            'status': 'published',
+            'createdAt': _createdAt,
+          },
+        ]),
+      },
+    );
+    await _pump(tester, backend: backend);
+    expect(find.text('Exhibition 0'), findsOneWidget);
+    expect(find.text(_l10n(tester).commonDidNotLoad), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Studio work captions use known kinds and drafts only',

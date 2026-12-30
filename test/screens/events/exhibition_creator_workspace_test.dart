@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
+import 'package:art_kubus/core/place_navigation.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/utils/artwork_author_key.dart';
@@ -554,6 +555,39 @@ void main() {
     expect(find.text('Preserved title'), findsNothing);
     expect(find.text('1 of 4 \u00b7 Basics'), findsOneWidget);
     expect(shows.creates, 0);
+  });
+
+  testWidgets('a place of the menu leaves the form from a later step',
+      (tester) async {
+    final shows = _Shows();
+    await _pump(tester, shows);
+    final shell = tester.element(find.byType(ExhibitionCreatorScreen));
+    var arrived = 0;
+    Future<void> go() async {
+      if (await leavePagesOver(shell, () => unawaited(go()))) arrived++;
+    }
+
+    Future<void> open() async {
+      unawaited(Navigator.of(shell).push(MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: ExhibitionCreatorScreen()))));
+      await tester.pumpAndSettle();
+    }
+
+    // Typed words are asked about, and staying keeps the step.
+    await open();
+    await tester.enterText(_title, 'Preserved title');
+    await _tap(tester, _next);
+    unawaited(go());
+    await tester.pumpAndSettle();
+    expect(find.text('Leave without saving?'), findsOneWidget);
+    await _tap(tester, find.text('Keep editing'));
+    expect(find.text('2 of 4 \u00b7 When'), findsOneWidget);
+    expect(arrived, 0);
+    unawaited(go());
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Leave'));
+    expect(arrived, 1);
+    expect(find.text('Preserved title'), findsNothing);
   });
 
   testWidgets('system Back on the first step asks when something was typed',

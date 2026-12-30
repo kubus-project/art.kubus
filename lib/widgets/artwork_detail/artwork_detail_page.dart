@@ -53,7 +53,6 @@ import '../../utils/artwork_location_actions.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/artwork_navigation.dart';
-import '../../utils/keyboard_inset_resolver.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_entity_semantics.dart';
 import '../../utils/kubus_family_tokens.dart';
@@ -78,9 +77,10 @@ import '../map_marker_style_config.dart';
 import '../map/map_record_drawing.dart';
 import '../map/marker_model.dart';
 import '../navigation/kubus_page.dart';
+import '../navigation/kubus_rail_ground.dart';
+import '../states/kubus_product_states.dart';
 import '../unavailable_entity_scaffold.dart';
 import '../kubus_button.dart';
-import '../common/kubus_reading_order.dart';
 import '../common/kubus_pressable.dart';
 import '../common/kubus_square_title.dart';
 import '../common/subject_options_sheet.dart';
@@ -91,9 +91,6 @@ import '../glass_components.dart';
 import '../home/home_parts.dart';
 import '../inline_loading.dart';
 import '../map/dialogs/street_art_claims_dialog.dart';
-import '../navigation/kubus_family_header.dart';
-import '../navigation/kubus_island.dart';
-import '../navigation/kubus_island_mount.dart';
 import '../navigation/kubus_place.dart';
 import '../profile/family_page_measure.dart';
 import '../public_entity_takeover_ready.dart';
@@ -633,34 +630,8 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
     );
   }
 
-  Widget _withPhoneIsland(BuildContext context, Widget child) {
-    if (widget.desktop || DesktopPagePresentation.maybeOf(context) != null) {
-      return child;
-    }
-    // The standard detail frame reserves a bottom bar. The artwork extends
-    // under the floating island and reserves clearance only at the scroll end.
-    if (MediaQuery.sizeOf(context).width >= KubusIslandMetrics.uprightFrom ||
-        context.read<MainTabProvider?>() == null ||
-        context.read<NotificationProvider?>() == null ||
-        context.read<CollabProvider?>() == null) {
-      return child;
-    }
-    return Stack(fit: StackFit.expand, children: [
-      child,
-      if (!KeyboardInsetResolver.isKeyboardVisible(context))
-        const Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Material(
-                type: MaterialType.transparency,
-                child: KubusPhoneIsland(current: KubusPlace.map))),
-    ]);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
     return Consumer3<ArtworkProvider, ProfileProvider, SavedItemsProvider>(
         builder: (
       context,
@@ -726,56 +697,6 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
         _teamReadEmpty = false;
       }
 
-      final host = DesktopPagePresentation.maybeOf(context);
-      Widget frame(Widget Function(KubusGrid grid, double outer) content) =>
-          Scaffold(
-              backgroundColor: KubusFamilyColors.of(context).ground,
-              body: SafeArea(
-                  bottom: false,
-                  child: LayoutBuilder(builder: (context, box) {
-                    // On a very wide window the page keeps the 1440 grid,
-                    // centred; only a photograph reaches the window's edge.
-                    final grid = KubusGrid.forWidth(
-                        math.min(box.maxWidth, FamilyPageMeasure.maxWidth));
-                    final outer = (box.maxWidth - grid.width) / 2;
-                    final inset = grid.gutter;
-                    final back = host?.onBack ??
-                        (host == null && Navigator.canPop(context)
-                            ? () {
-                                Navigator.maybePop(context);
-                              }
-                            : null);
-                    // Heard and reached with Tab in this order: Back, the
-                    // page.
-                    return KubusReadingOrder(
-                        child: Stack(children: [
-                      KubusReadingOrderPart(
-                          order: 1,
-                          child: CustomScrollView(
-                              controller: _scrollController,
-                              slivers: [
-                                SliverToBoxAdapter(child: content(grid, outer)),
-                                SliverToBoxAdapter(
-                                    child: SizedBox(
-                                        height: grid.isDesktop
-                                            ? KubusSpace.s89
-                                            : KubusIslandMetrics
-                                                .contentClearance(context))),
-                              ])),
-                      if (back != null &&
-                          (KubusIslandScope.maybeOf(context)?.uprightInset ??
-                                  0) ==
-                              0)
-                        Positioned(
-                            left: outer + inset,
-                            top: inset,
-                            child: KubusReadingOrderPart(
-                                order: 0,
-                                child: KubusBackSquare(
-                                    onPressed: back,
-                                    size: Size(grid.isDesktop ? 56 : 48, 48)))),
-                    ]));
-                  })));
       if (artwork == null ||
           !_isArtworkReadyForView(artwork, widget.artworkId)) {
         if (_artworkLoading) {
@@ -783,24 +704,7 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
             type: widget.publicEntityType,
             entityId: widget.publicEntryId,
             signalReady: false,
-            child: _withPhoneIsland(
-              context,
-              frame(
-                (g, outer) => Padding(
-                  padding: EdgeInsets.only(top: 144, left: outer, right: outer),
-                  child: RecordColumns(
-                    child: Semantics(
-                      liveRegion: true,
-                      child: _stack([
-                        const InlineLoading(),
-                        const SizedBox(height: 13),
-                        Text(l10n.artDetailLoadingTitle)
-                      ]),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            child: _waitingPage(context),
           );
         }
         final failed = _artworkError != null;

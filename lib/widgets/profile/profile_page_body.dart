@@ -31,6 +31,7 @@ import '../detail/gallery_presentation.dart';
 import '../common/kubus_sheet.dart';
 import '../home/home_parts.dart';
 import '../navigation/kubus_island.dart';
+import '../navigation/kubus_rail_ground.dart';
 import '../states/kubus_product_states.dart';
 import '../community/community_post_card.dart';
 import 'profile_section_heading.dart';
@@ -178,14 +179,15 @@ class ProfilePageBody extends StatelessWidget {
             ),
           ),
         );
-        final risen = ContentRise(
-          child: RefreshIndicator(
-            onRefresh: onRefresh,
-            color: refreshColor,
-            child: page,
+        return ContentRise(
+          child: KubusStatusGround(
+            child: RefreshIndicator(
+              onRefresh: onRefresh,
+              color: refreshColor,
+              child: page,
+            ),
           ),
         );
-        return risen;
       },
     );
     return desktopSurface ? FamilyPageMeasure(child: body) : body;

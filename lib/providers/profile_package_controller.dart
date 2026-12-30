@@ -9,6 +9,8 @@ import '../core/conversation_navigator.dart';
 import '../models/achievement_preview_data_state.dart';
 import '../models/profile_package.dart';
 import '../models/user.dart';
+import '../screens/community/messages_screen.dart';
+import '../screens/desktop/desktop_shell_scope.dart';
 import '../services/backend_api_service.dart';
 import '../services/account_cache_store.dart';
 import '../services/account_identity.dart';
@@ -1911,13 +1913,21 @@ class ProfilePackageController extends ChangeNotifier {
         names[primary] = displayName.trim();
       }
 
-      await ConversationNavigator.openConversationWithPreload(
-        context,
-        conversation,
-        preloadedMembers: members,
-        preloadedAvatars: avatars,
-        preloadedDisplayNames: names,
-      );
+      final shell = DesktopShellScope.of(context);
+      if (shell != null) {
+        // On a wide window a thread opens beside the list, in the app.
+        shell.pushScreen(
+          MessagesScreen(initialConversationId: conversation.id),
+        );
+      } else {
+        await ConversationNavigator.openConversationWithPreload(
+          context,
+          conversation,
+          preloadedMembers: members,
+          preloadedAvatars: avatars,
+          preloadedDisplayNames: names,
+        );
+      }
       if (!context.mounted ||
           _currentConversationTargetByPage[context] != targetScope) {
         return null;

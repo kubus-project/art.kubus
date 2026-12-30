@@ -88,6 +88,9 @@ class MessagesScreen extends StatefulWidget
 
   /// The page draws its own columns and keeps Back on the rail.
   @override
+  KubusPlace get desktopPlace => KubusPlace.community;
+
+  @override
   bool get ownsDesktopBack => true;
 
   @override

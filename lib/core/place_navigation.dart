@@ -64,6 +64,18 @@ Future<void> openKubusPlace(BuildContext context, KubusPlace place) async {
   await openPlaceOnPhone(context, place);
 }
 
+/// Opens a place from a page that stands over the whole desktop app. The page
+/// is asked first and stays when the answer is no.
+Future<void> openPlaceOverShell(BuildContext context, KubusPlace place) async {
+  final shell = DesktopShellRegistry.instance.context;
+  if (shell == null) return openPlaceOnPhone(context, place);
+  final left = await leavePagesOver(
+      shell, () => unawaited(openPlaceOverShell(shell, place)));
+  if (left && shell.mounted) {
+    DesktopShellScope.of(shell)?.openPlace?.call(place);
+  }
+}
+
 /// Opens a place from the phone island, from a tab or from a page over it.
 Future<void> openPlaceOnPhone(BuildContext context, KubusPlace place) async {
   if (!AppConfig.allowsDestination(place.route ?? place.name)) return;

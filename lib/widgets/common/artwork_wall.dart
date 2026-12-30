@@ -146,8 +146,10 @@ class ArtworkWall extends StatefulWidget {
   static const double phoneStep = 55;
   static const double columnStep = KubusSpace.s21;
 
+  /// With large letters a column needs as much more room as its words do: one
+  /// column on a phone, two on a wide page.
   static int columnsFor(double width, {double textScale = 1}) {
-    if (textScale >= 1.5) return 1;
+    if (textScale >= 1.5) return columnsFor(width / textScale);
     if (width >= 740) return 4;
     if (width >= 530) return 3;
     if (width >= 260) return 2;
@@ -289,9 +291,14 @@ class _ArtworkWallState extends State<ArtworkWall>
     // this column at least 700 px; below the page breakpoint it is capped at
     // 492 px inside the 534 px reading measure.
     final desktop = constraints.maxWidth >= 600;
-    var columns = MediaQuery.textScalerOf(context).scale(1) >= 1.5
-        ? 1
-        : profileColumnsFor(shown, desktop: desktop);
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    var columns = profileColumnsFor(shown, desktop: desktop);
+    if (textScale >= 1.5) {
+      columns = math.min(
+        columns,
+        ArtworkWall.columnsFor(constraints.maxWidth, textScale: textScale),
+      );
+    }
     // R76.4: four beside each other only where four columns fit.
     if (columns == 4 && shown > 4) {
       columns = math.min(columns, ArtworkWall.columnsFor(constraints.maxWidth));

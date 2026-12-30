@@ -301,7 +301,12 @@ class _ProfileOpeningState extends State<ProfileOpening> {
                     ),
                   ),
               ],
-              if (back != null) Positioned(left: 40, top: 40, child: back),
+              if (back != null)
+                Positioned(
+                  left: 40,
+                  top: KubusStatusGround.clear(context, 40),
+                  child: back,
+                ),
             ],
           ),
         );
@@ -582,9 +587,9 @@ class _ProfileOpeningState extends State<ProfileOpening> {
         final besideLeft = geometry.plateLeft + geometry.plate + KubusSpace.s13;
         final besideRoom = math.max(0.0, width - gutter - besideLeft);
         // Where Back stands on every page that opens with a picture.
-        final toolsTop = math.max(
+        final toolsTop = KubusStatusGround.clear(
+          context,
           width >= KubusGrid.tabletFrom ? gutter : KubusSpace.s34,
-          MediaQuery.paddingOf(context).top + KubusSpace.s8,
         );
         final tools = widget.tools?.call(onCover: _onPhotograph);
         final back = widget.back?.call(onCover: _onPhotograph);

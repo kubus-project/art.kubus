@@ -36,7 +36,6 @@ import '../../../widgets/common/kubus_pressable.dart';
 import '../../../widgets/common/artwork_wall.dart';
 import '../../../widgets/common/programme_cover_fallback.dart';
 import '../../../widgets/artwork_private_preview_image.dart';
-import '../../art/collection_detail_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../../widgets/common/subject_options_sheet.dart';
 import '../../../widgets/promotion/promotion_builder_sheet.dart';
@@ -265,7 +264,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
           style: type.subheading,
         ),
         const SizedBox(height: KubusSpace.s13),
-        if (status.error != null)
+        if (status.error != null && entries.isEmpty)
           _buildStudioReadFailure(provider)
         else if (!status.loaded && status.isLoading)
           const InlineLoading(height: 4, borderRadius: BorderRadius.zero)
@@ -281,6 +280,11 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
             _buildStudioRecordRow(l10n, provider, entry),
             if (entry != entries.last) const SizedBox(height: KubusSpace.s13),
           ],
+        // What was read stays on the page beside what did not load.
+        if (status.error != null && entries.isNotEmpty) ...[
+          const SizedBox(height: KubusSpace.s21),
+          _buildStudioReadFailure(provider),
+        ],
         if (status.hasMore)
           _buildStudioLoadMore(l10n, provider, section, status),
       ],
@@ -710,10 +714,9 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
         );
         return;
       case PortfolioEntryType.collection:
-        await Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => CollectionDetailScreen(collectionId: entry.id),
-          ),
+        await CreatorShellNavigation.openCollectionDetailWorkspace(
+          context,
+          collectionId: entry.id,
         );
         return;
       case PortfolioEntryType.exhibition:

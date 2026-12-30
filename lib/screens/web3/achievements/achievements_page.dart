@@ -38,6 +38,9 @@ class AchievementsPage extends StatefulWidget
 
   // The island's own square is this page's Back on a wide window.
   @override
+  KubusPlace get desktopPlace => KubusPlace.profile;
+
+  @override
   bool get ownsDesktopBack => true;
 
   @override

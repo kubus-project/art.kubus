@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../services/share/share_types.dart';
 import '../../widgets/artwork_detail/artwork_detail_page.dart';
 import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/navigation/kubus_place.dart';
 import '../desktop/desktop_shell_scope.dart';
 
 class ArtDetailScreen extends StatelessWidget
@@ -25,6 +26,9 @@ class ArtDetailScreen extends StatelessWidget
     this.publicEntityId,
     this.openedFromMap = false,
   });
+
+  @override
+  KubusPlace get desktopPlace => KubusPlace.map;
 
   @override
   bool get ownsDesktopBack => true;

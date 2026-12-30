@@ -245,7 +245,10 @@ class IntroductionFrame extends StatelessWidget {
   /// the corner, or at the page's own top where it ends before them.
   double _headTop(BuildContext context, KubusGrid grid, Size window) {
     if (window.width < KubusGrid.tabletFrom && phoneHeadTop != null) {
-      return phoneHeadTop!(window);
+      // What the system's own bars leave of the window.
+      final bars = MediaQuery.paddingOf(context);
+      return phoneHeadTop!(
+          Size(window.width, window.height - bars.top - bars.bottom));
     }
     final ramp = _phoneRamp(context, grid);
     if (ramp == null) return _wordLeft;

@@ -364,7 +364,11 @@ class _NativeSpatialViewerState extends State<_NativeSpatialViewer> {
           if (_ready && _supportedVariants.length > 1)
             Positioned(
               left: 12,
-              bottom: 12,
+              // Over the whole window it stays clear of the system's line.
+              bottom: 12 +
+                  (widget.fullscreen
+                      ? MediaQuery.paddingOf(context).bottom
+                      : 0),
               child: MenuAnchor(
                 menuChildren: [
                   for (final variant in _supportedVariants)

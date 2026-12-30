@@ -94,6 +94,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('large text on a wide page keeps two columns', (tester) async {
+    for (final profile in [false, true]) {
+      await _pump(
+        tester,
+        ArtworkWall(items: _works(4), profileLayout: profile),
+        width: 980,
+        scale: 2,
+      );
+      expect({for (var i = 0; i < 4; i++) _at(tester, i).dx}, hasLength(2),
+          reason: 'profile layout: $profile');
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('twelve at a time until all sixty are shown', (tester) async {
     final shown = <int>[];
     await _pump(tester, ArtworkWall(items: _works(60), onShowMore: shown.add));

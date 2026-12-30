@@ -319,7 +319,17 @@ class _ConnectWalletState extends State<ConnectWallet>
       widget.onFlowComplete!(result);
       return;
     }
-    Navigator.of(context).pop(result);
+    // A page of the desktop app is taken off the shell's own stack: the
+    // navigator would take the whole app away.
+    final shell = DesktopShellScope.of(context);
+    final page = shell?.currentScreenIdentity;
+    if (page != null && shell?.removeScreen?.call(page) == true) return;
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop(result);
+    } else {
+      unawaited(KubusPage.leave(navigator));
+    }
   }
 
   Map<String, dynamic> _buildWalletAuthPayload(
@@ -864,8 +874,9 @@ class _ConnectWalletState extends State<ConnectWallet>
     final flow =
         connected && !_creating ? _buildConnectedView() : _buildStepContent();
     _startStepAtTop();
-    // Inside the desktop shell the shell draws Back.
-    final hosted = DesktopPagePresentation.maybeOf(context) != null ||
+    // Inside the desktop shell the shell draws Back, elsewhere the host page.
+    final hosted = widget.back != null ||
+        DesktopPagePresentation.maybeOf(context) != null ||
         DesktopShellScope.of(context) != null;
     if (widget.embedded) {
       return Material(
