@@ -157,7 +157,10 @@ void main() {
                     children: [
                       HomeHeading.panel(
                         l10n.galleryTitle,
-                        trailing: Text(count),
+                        // The app's own type: the default one is a system
+                        // font, which not every machine has.
+                        trailing: Text(count,
+                            style: KubusFamilyType.of(context).small),
                       ),
                       HomeHeading.panel(
                         'Events',

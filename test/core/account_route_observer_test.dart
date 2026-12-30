@@ -5,11 +5,15 @@ import 'package:art_kubus/core/dialog_cover_observer.dart' show SignInStepRoute;
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late AccountRouteObserver observer;
 
   setUp(() {
+    // A new account looks for records of the old layout on the device.
+    SharedPreferences.setMockInitialValues(<String, Object>{});
     AccountIdentity.resetForTesting();
     observer = AccountRouteObserver();
   });

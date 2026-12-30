@@ -1343,7 +1343,8 @@ void main() {
           ]));
       expect(find.textContaining('Program\u00a0\u00b7'), findsNothing);
       expect(find.textContaining('Opening\u00a0\u00b7'), findsOneWidget);
-      expect(find.textContaining('Mar 2027\u00a0\u00b7 19:00'), findsNWidgets(2));
+      expect(
+          find.textContaining('Mar 2027\u00a0\u00b7 19:00'), findsNWidgets(2));
     });
 
     for (final size in const [Size(390, 2400), Size(1440, 1600)]) {

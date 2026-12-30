@@ -509,7 +509,14 @@ void main() {
     await _waitForBrowserAt(tester, slovene);
     await _waitForNearbyLink(tester);
     await tester.tap(find.byKey(const Key('page_back')));
-    await tester.pumpAndSettle();
+    // Home keeps a moving mark while it reads, so it never settles here.
+    await _pumpUntil(
+      tester,
+      () =>
+          find.byType(ArtworkDetailPage).evaluate().isEmpty &&
+          find.byType(DesktopHomeScreen).hitTestable().evaluate().isNotEmpty,
+      reason: 'Back leaves the artwork for Home',
+    );
     expect(errors, isEmpty);
   });
 

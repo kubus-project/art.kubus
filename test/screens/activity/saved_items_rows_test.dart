@@ -497,7 +497,8 @@ void main() {
     }
     // The last heading is the markers'; its one row ends the list.
     final last = tester.getRect(find.byTooltip('Remove').last).bottom;
-    final words = tester.getRect(find.textContaining('Saved 18 Dec').last).bottom;
+    final words =
+        tester.getRect(find.textContaining('Saved 18 Dec').last).bottom;
     final island = tester.getRect(find.byType(KubusPhoneIsland));
     final plate = island.bottom -
         KubusIslandMetrics.bottomGap(
