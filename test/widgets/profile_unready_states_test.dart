@@ -184,7 +184,8 @@ void main() {
   // The loaded profile's own edge: it runs under the rail, and is centred on a
   // very wide window.
   for (final spec in <(bool, double, double)>[
-    (false, 768, 21),
+    // A tablet's margin, where the loaded profile stands too.
+    (false, 768, 40),
     (true, 900, 204),
     (true, 1440, 419),
     (true, 2560, 979),

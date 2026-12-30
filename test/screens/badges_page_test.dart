@@ -20,6 +20,8 @@ import 'package:art_kubus/widgets/achievement/badge_drawing.dart';
 import 'package:art_kubus/widgets/profile/profile_achievements_preview_section.dart';
 import 'package:art_kubus/widgets/achievement/badge_unlock.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -313,6 +315,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(BadgeDetailPage), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byType(BadgeDetailPage),
+            matching: find.byType(KubusPhoneIsland)),
+        findsOneWidget);
     expect(find.text('You have found 50 works of art.'), findsOneWidget);
     expect(find.text('5 November 2026'), findsOneWidget);
     expect(
@@ -329,6 +336,17 @@ void main() {
     await tester.tap(find.byKey(const Key('page_back')));
     await tester.pumpAndSettle();
     expect(find.byType(BadgeDetailPage), findsNothing);
+  });
+
+  testWidgets('on a tablet a badge stands on the reading edge of every page',
+      (tester) async {
+    await _pump(tester, _drawn(), size: const Size(800, 3200));
+    await tester.tap(_cell('art_master'));
+    await tester.pumpAndSettle();
+    final badge = tester.getRect(find.byType(BadgeDetail));
+    expect(badge.left, KubusGrid.forWidth(800).readingX);
+    expect(
+        badge.right, lessThanOrEqualTo(800 - KubusGrid.forWidth(800).gutter));
   });
 
   testWidgets('on the desktop the badge opens in the left column',

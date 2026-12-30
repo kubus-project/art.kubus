@@ -519,6 +519,9 @@ class KubusPage extends StatefulWidget {
       ),
     );
     final room = SliverToBoxAdapter(child: SizedBox(height: bottom));
+    // A page that reads again on a pull can be pulled while it is short.
+    final physics =
+        onRefresh == null ? null : const AlwaysScrollableScrollPhysics();
     final sideColumn = Column(
       key: sideKey,
       mainAxisSize: MainAxisSize.min,
@@ -572,6 +575,7 @@ class KubusPage extends StatefulWidget {
     if (split) {
       return CustomScrollView(
         controller: controller,
+        physics: physics,
         slivers: [
           SliverToBoxAdapter(child: SizedBox(height: top)),
           SliverCrossAxisGroup(
@@ -589,6 +593,7 @@ class KubusPage extends StatefulWidget {
     }
     return CustomScrollView(
       controller: controller,
+      physics: physics,
       slivers: [
         SliverToBoxAdapter(child: SizedBox(height: top)),
         if (backOver != null) SliverToBoxAdapter(child: backOver),

@@ -27,6 +27,7 @@ import '../../widgets/common/kubus_square_button.dart';
 import '../../widgets/common/kubus_square_title.dart';
 import '../../widgets/navigation/kubus_island.dart'
     show KubusIslandAware, KubusIslandMetrics, KubusIslandScope;
+import '../../widgets/navigation/kubus_opened_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../models/pending_action_intent.dart';
 import '../../services/backend_api_service.dart';
@@ -1898,9 +1899,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   @override
   Widget build(BuildContext context) => KubusAccountWatch(
         onChanged: (_, hadAccount) => _handleAccountChange(hadAccount),
-        child: LayoutBuilder(
-          builder: (context, constraints) =>
-              _buildDetail(context, constraints.maxWidth),
+        child: KubusOpenedPage(
+          place: KubusPlace.community,
+          builder: (_) => LayoutBuilder(
+            builder: (context, constraints) =>
+                _buildDetail(context, constraints.maxWidth),
+          ),
         ),
       );
 

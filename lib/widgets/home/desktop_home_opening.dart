@@ -187,7 +187,13 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
       label: lead?.title,
       child: SizedBox(width: width, height: height, child: photo),
     );
-    return lead == null ? picture : KubusRailPicture(child: picture);
+    return lead == null
+        ? picture
+        : KubusRailPicture(
+            photograph:
+                MediaUrlResolver.resolveDisplayUrl(lead.imageUrl) != null,
+            child: picture,
+          );
   }
 
   /// The room the upright menu takes from this page. A narrower window has
@@ -432,7 +438,7 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
                 if (KubusIslandScope.maybeOf(context) == null)
                   Positioned(
                     left: at.squareInset,
-                    top: at.squareInset,
+                    top: KubusStatusGround.clear(context, at.squareInset),
                     child: KubusFamilySquare(
                       squareSize: Size.square(at.squareSize),
                     ),
@@ -443,7 +449,7 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
                     padding: EdgeInsets.only(
                       left: rightLeft,
                       right: at.endMargin,
-                      top: at.searchTop,
+                      top: KubusStatusGround.clear(context, at.searchTop),
                     ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -521,10 +527,13 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
             children: [
               Positioned.fill(child: _leadPicture(context, width, photoHeight)),
               if (KubusIslandScope.maybeOf(context) == null)
-                const Positioned(
+                Positioned(
                   left: HomeOpeningGeometry.margin,
-                  top: HomeOpeningGeometry.margin,
-                  child: KubusFamilySquare(squareSize: Size.square(48)),
+                  top: KubusStatusGround.clear(
+                    context,
+                    HomeOpeningGeometry.margin,
+                  ),
+                  child: const KubusFamilySquare(squareSize: Size.square(48)),
                 ),
             ],
           ),

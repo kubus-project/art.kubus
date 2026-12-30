@@ -74,6 +74,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../widgets/kubus_snackbar.dart';
 import '../../../widgets/common/kubus_offset_block.dart';
 import '../../../widgets/navigation/kubus_island.dart';
+import '../../../widgets/navigation/kubus_rail_ground.dart';
 import 'desktop_user_profile_screen.dart' as desktop_public;
 
 /// The owner's desktop profile on the shared family page grid.
@@ -283,42 +284,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
         backgroundColor: Colors.transparent,
         body: CommunityMediaViewport(
           child: ContentRise(
-            child: RefreshIndicator(
-              onRefresh: _handleRefresh,
-              color: KubusColorRoles.of(context).active,
-              child: SingleChildScrollView(
-                key: const PageStorageKey<String>('own-profile'),
-                controller: _scrollController,
-                physics: const AlwaysScrollableScrollPhysics(),
-                child: LayoutBuilder(builder: (context, constraints) {
-                  final useDesktopBoard = constraints.maxWidth >= 1024;
-                  return Center(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: useDesktopBoard ? double.infinity : 534,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _buildOwnerHead(
-                            themeProvider,
-                            profileProvider,
-                            isArtist,
-                            isInstitution,
-                            useDesktopBoard: useDesktopBoard,
-                          ),
-                          if (!useDesktopBoard)
-                            _buildOwnerPhoneSections(
-                              themeProvider: themeProvider,
-                              isArtist: isArtist,
-                              isInstitution: isInstitution,
+            child: KubusStatusGround(
+              child: RefreshIndicator(
+                onRefresh: _handleRefresh,
+                color: KubusColorRoles.of(context).active,
+                child: SingleChildScrollView(
+                  key: const PageStorageKey<String>('own-profile'),
+                  controller: _scrollController,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  child: LayoutBuilder(builder: (context, constraints) {
+                    final useDesktopBoard = constraints.maxWidth >= 1024;
+                    return Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: useDesktopBoard ? double.infinity : 534,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildOwnerHead(
+                              themeProvider,
+                              profileProvider,
+                              isArtist,
+                              isInstitution,
+                              useDesktopBoard: useDesktopBoard,
                             ),
-                          const SizedBox(height: KubusSpace.s55),
-                        ],
+                            if (!useDesktopBoard)
+                              _buildOwnerPhoneSections(
+                                themeProvider: themeProvider,
+                                isArtist: isArtist,
+                                isInstitution: isInstitution,
+                              ),
+                            const SizedBox(height: KubusSpace.s55),
+                          ],
+                        ),
                       ),
-                    ),
-                  );
-                }),
+                    );
+                  }),
+                ),
               ),
             ),
           ),

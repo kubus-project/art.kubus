@@ -56,6 +56,7 @@ import '../../widgets/common/programme_host_line.dart';
 import '../../widgets/common/programme_source_credit.dart';
 import '../../widgets/kubus_button.dart';
 import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/navigation/kubus_opened_page.dart';
 import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/collaboration_panel.dart';
@@ -1403,7 +1404,10 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
       type: ShareEntityType.exhibition,
       entityId: exactExhibition?.id ?? widget.exhibitionId,
       signalReady: exactExhibition != null,
-      child: FamilyPageMeasure(child: keepPlace(content)),
+      child: KubusOpenedPage(
+        place: KubusPlace.map,
+        builder: (_) => FamilyPageMeasure(child: keepPlace(content)),
+      ),
     );
   }
 }

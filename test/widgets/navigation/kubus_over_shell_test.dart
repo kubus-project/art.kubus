@@ -1,17 +1,49 @@
+import 'dart:async';
+
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
+import 'package:art_kubus/widgets/home/home_following_section.dart';
+import 'package:art_kubus/screens/web3/wallet/wallet_home.dart';
+import 'package:art_kubus/screens/settings_screen.dart';
+import 'package:art_kubus/screens/map_markers/marker_editor_screen.dart';
+import 'package:art_kubus/screens/web3/achievements/achievements_page.dart';
+import 'package:art_kubus/screens/map/marker_info_detail_screen.dart';
+import 'package:art_kubus/screens/desktop/desktop_settings_screen.dart';
+import 'package:art_kubus/providers/home_following_provider.dart';
+import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/community/community_interactions.dart';
+import 'package:art_kubus/models/conversation.dart';
+import 'package:art_kubus/models/event.dart';
+import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/providers/deep_link_provider.dart';
 import 'package:art_kubus/providers/support_center_provider.dart';
+import 'package:art_kubus/screens/art/art_detail_screen.dart';
+import 'package:art_kubus/screens/art/collection_detail_screen.dart';
+import 'package:art_kubus/screens/community/conversation_screen.dart';
+import 'package:art_kubus/screens/community/post_detail_screen.dart';
+import 'package:art_kubus/screens/community/profile_posts_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_registry.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_connect_wallet_screen.dart';
+import 'package:art_kubus/screens/events/event_detail_screen.dart';
+import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
+import 'package:art_kubus/screens/home_updates_screen.dart';
+import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/connectwallet_screen.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/utils/user_profile_navigation.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/creator/flat/unsaved_guard.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' show Response;
+import 'package:http/testing.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -41,7 +73,10 @@ void main() {
       extraProviders: [
         ChangeNotifierProvider.value(value: links),
         ChangeNotifierProvider(create: (_) => SupportCenterProvider()),
+        ChangeNotifierProvider<HomeFollowingProvider>(
+            create: (_) => _Follows()),
       ],
+      routes: {'/connect-wallet': (_) => const DesktopConnectWalletScreen()},
       child: const DesktopShell(),
     );
     FlutterError.onError = prior;
@@ -198,6 +233,152 @@ void main() {
     await close(tester);
   });
 
+  // Opened over the app, or left open while an upright tablet is turned.
+  final opened = <String, Widget Function()>{
+    'an event': () => EventDetailScreen(
+          eventId: 'event-1',
+          initialEvent: KubusEvent(id: 'event-1', title: 'Opening night'),
+        ),
+    'an exhibition': () => ExhibitionDetailScreen(
+          exhibitionId: 'exhibition-1',
+          initialExhibition: Exhibition(id: 'exhibition-1', title: 'Drawings'),
+        ),
+    'an institution': () =>
+        const InstitutionDetailScreen(institutionId: 'institution-1'),
+    'an artwork': () => const ArtDetailScreen(artworkId: 'artwork-1'),
+    'a collection': () =>
+        const CollectionDetailScreen(collectionId: 'collection-1'),
+    'Updates': () => const HomeUpdatesScreen(),
+    'the posts of a person': () => const ProfilePostsScreen(userId: 'ana'),
+    'a post': () => PostDetailScreen(
+          post: CommunityPost(
+            id: 'post-1',
+            authorId: 'ana',
+            authorName: 'Ana',
+            content: 'A walk along the river.',
+            timestamp: DateTime(2026, 12, 1),
+          ),
+        ),
+    'a conversation': () => ConversationScreen(
+        conversation: Conversation(id: 'conversation-1', title: 'Ana')),
+    'Following': () => HomeFollowingListScreen(onOpenCommunity: () {}),
+    'a place without a record': () => MarkerInfoDetailScreen(
+          marker: ArtMarker(
+            id: 'marker-1',
+            name: 'River wall',
+            description: 'A painted wall.',
+            position: const LatLng(46.0569, 14.5058),
+            type: ArtMarkerType.streetArt,
+            createdAt: DateTime(2026),
+            createdBy: 'ana',
+          ),
+        ),
+    'a badge': () => const BadgeDetailPage(code: 'first_discovery'),
+    'the form of a map place': () => MarkerEditorScreen(
+          isNew: false,
+          marker: ArtMarker(
+            id: 'marker-1',
+            name: 'River wall',
+            description: 'A painted wall.',
+            position: const LatLng(46.0569, 14.5058),
+            type: ArtMarkerType.streetArt,
+            createdAt: DateTime(2026),
+            createdBy: 'ana',
+          ),
+        ),
+    // As a phone opens it, and as a page of the desktop app without a shell
+    // in reach does.
+    'Settings': () => const SettingsScreen(),
+    'the wide Settings': () => const DesktopSettingsScreen(),
+  };
+  for (final width in const [950.0, 1194.0]) {
+    for (final MapEntry(key: name, value: page) in opened.entries) {
+      testWidgets('$name keeps the menu and one Back at $width',
+          (tester) async {
+        // The page while it is read is the page itself, not "not found".
+        final answer = Completer<Response>();
+        BackendApiService().setHttpClient(MockClient((_) => answer.future));
+        addTearDown(() =>
+            BackendApiService().setHttpClient(createPlatformHttpClient()));
+        await pumpShell(tester, size: Size(width, 834));
+        await open(tester, page());
+        expect(rail, findsOneWidget);
+        expect(back, findsOneWidget);
+        expect(tester.getTopLeft(back),
+            Offset(KubusIslandMetrics.uprightRailLeft(width), 40));
+        await tester.tap(back);
+        await settle(tester);
+        expect(rail, findsOneWidget);
+        expect(back, findsNothing);
+        answer.complete(Response('{}', 400));
+        await settle(tester);
+        await close(tester);
+      });
+    }
+  }
+
+  testWidgets('Settings beside the menu: Back leaves its page, then Settings',
+      (tester) async {
+    await pumpShell(tester, size: const Size(950, 834));
+    await open(tester, const SettingsScreen());
+    // Nothing of the page lies under the menu.
+    expect(tester.getRect(find.byKey(const Key('settings_body'))).left,
+        greaterThanOrEqualTo(tester.getRect(rail).right));
+    await tester.tap(find.byKey(const ValueKey('settings_row_looks')));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('settings_row_looks')), findsNothing);
+    await tester.tap(back);
+    await settle(tester);
+    expect(find.byKey(const ValueKey('settings_row_looks')), findsOneWidget);
+    await tester.tap(back);
+    await settle(tester);
+    expect(find.byType(SettingsScreen), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('Settings on a phone has no island', (tester) async {
+    await pumpProductSurface(tester,
+        size: const Size(390, 844),
+        navigatorKey: navigator,
+        child: const SizedBox.shrink());
+    await open(tester, const SettingsScreen());
+    expect(find.byKey(const Key('settings_body')), findsOneWidget);
+    expect(find.byType(KubusPhoneIsland), findsNothing);
+    expect(back, findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('the wallet opens Settings inside the app', (tester) async {
+    await pumpShell(tester);
+    DesktopShellScope.of(DesktopShellRegistry.instance.context!)!.pushScreen(
+        const DesktopSubScreen(title: 'Wallet', child: WalletHome()));
+    await settle(tester);
+    await tester.tap(find.byTooltip('More').last);
+    await settle(tester);
+    await tester.tap(find.text('Settings').last);
+    await settle(tester);
+    expect(tester.widget<SettingsScreen>(find.byType(SettingsScreen)).desktop,
+        isTrue);
+    expect(find.byType(DesktopShell), findsOneWidget);
+    expect(rail, findsOneWidget);
+    expect(back, findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('a profile opened from there keeps them too', (tester) async {
+    await pumpShell(tester, size: const Size(1194, 834));
+    await open(tester, page());
+    unawaited(UserProfileNavigation.open(
+      tester.element(find.byKey(body)),
+      userId: 'ana',
+    ));
+    await settle(tester);
+    expect(find.byKey(body), findsNothing);
+    expect(rail, findsOneWidget);
+    expect(back, findsOneWidget);
+    await close(tester);
+  });
+
   testWidgets('without the app under it a page keeps its own Back',
       (tester) async {
     await pumpProductSurface(tester,
@@ -229,6 +410,35 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('from a page with unsaved words leaves them where they are',
+        (tester) async {
+      await pumpShell(tester);
+      DesktopShellScope.of(DesktopShellRegistry.instance.context!)!
+          .pushScreen(CreatorUnsavedGuard(
+        dirty: true,
+        child: Builder(
+          builder: (context) => Material(
+            child: TextButton(
+              onPressed: () => openConnectWallet(context),
+              child: const Text('Connect'),
+            ),
+          ),
+        ),
+      ));
+      await settle(tester);
+      await tester.tap(find.text('Connect'));
+      await settle(tester);
+      expect(find.byType(ConnectWallet), findsOneWidget);
+      expect(find.text('Leave'), findsNothing);
+      expect(rail, findsOneWidget);
+      expect(back, findsOneWidget);
+      await tester.tap(back);
+      await settle(tester);
+      expect(find.byType(ConnectWallet), findsNothing);
+      expect(find.text('Connect'), findsOneWidget);
+      await close(tester);
+    });
+
     testWidgets('over the app has one Back, which goes up a step first',
         (tester) async {
       await pumpShell(tester);
@@ -254,6 +464,17 @@ void main() {
       await close(tester);
     });
   }, skip: !AppConfig.web3Enabled);
+}
+
+/// Somebody signed in who follows nobody yet.
+class _Follows extends HomeFollowingProvider {
+  @override
+  HomeFollowingState<CommunityPost> get posts =>
+      const HomeFollowingState(HomeFollowingStatus.empty);
+
+  @override
+  HomeFollowingState<FollowedInstitutionEventDto> get events =>
+      const HomeFollowingState(HomeFollowingStatus.empty);
 }
 
 class _Taps extends StatefulWidget {

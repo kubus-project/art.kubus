@@ -54,16 +54,11 @@ class _MarkerEditorScreenState extends State<MarkerEditorScreen>
     if (_accountLeft) {
       return ColoredBox(color: KubusFamilyColors.of(context).ground);
     }
-    return Scaffold(
-      backgroundColor: KubusFamilyColors.of(context).ground,
-      body: SafeArea(
-        child: MarkerEditorView(
-          onClose: _leave,
-          marker: widget.marker,
-          isNew: widget.isNew,
-          onSaved: _leave,
-        ),
-      ),
+    return MarkerEditorView(
+      onClose: _leave,
+      marker: widget.marker,
+      isNew: widget.isNew,
+      onSaved: _leave,
     );
   }
 }

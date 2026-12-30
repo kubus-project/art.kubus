@@ -453,10 +453,15 @@ extension _SettingsLayout on _SettingsScreenState {
           focusNode: _keys,
           onKeyEvent: _onKey,
           child: SafeArea(child: LayoutBuilder(builder: (context, box) {
-            final wide = widget.desktop && box.maxWidth >= 1024;
-            final inset = widget.embeddedInShell && !wide
-                ? KubusIslandScope.maybeOf(context)?.uprightInset ?? 0.0
-                : 0.0;
+            // Opened on an upright tablet that has been turned since, or over
+            // the desktop app, the page stands beside the app's menu.
+            final railHasBack = KubusIslandScope.railHasBackOf(context);
+            final wide =
+                (widget.desktop || railHasBack) && box.maxWidth >= 1024;
+            final inset = wide
+                ? 0.0
+                : KubusIslandScope.maybeOf(context)?.uprightInset ?? 0.0;
+            final ownBack = !widget.embeddedInShell && !railHasBack;
             final room = box.maxWidth - inset;
             final width = wide ? math.min(KubusGrid.widest, room) : room;
             final guest = !context.watch<ProfileProvider>().isSignedIn;
@@ -509,9 +514,9 @@ extension _SettingsLayout on _SettingsScreenState {
                                   controller: _scroll,
                                   child: wide
                                       ? _desktop(groups, width, guest, search)
-                                      : _phone(
-                                          groups, width, guest, search, back))),
-                          if (wide && !widget.embeddedInShell)
+                                      : _phone(groups, width, guest, search,
+                                          ownBack ? back : null))),
+                          if (wide && ownBack)
                             Positioned(
                                 left: 40,
                                 top: 40,
@@ -525,7 +530,7 @@ extension _SettingsLayout on _SettingsScreenState {
       ]),
       child: Material(color: colors.ground, child: child));
   Widget _phone(List<_Entry> groups, double width, bool guest, Widget search,
-      Widget back) {
+      Widget? back) {
     final you = groups.where((e) => e.id == 'you').firstOrNull;
     final page = _openPage(groups);
     final title = switch (page?.id) {
@@ -576,7 +581,7 @@ extension _SettingsLayout on _SettingsScreenState {
               Padding(
                   padding: EdgeInsets.only(left: idX, right: gutter, top: idY),
                   child: _identity()),
-            if (!widget.embeddedInShell)
+            if (back != null)
               Positioned(top: 0, left: gutter - 12, child: back),
             Positioned(
                 top: 0,

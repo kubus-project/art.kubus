@@ -6,6 +6,7 @@ import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_over_shell.dart';
 import '../../widgets/navigation/kubus_phone_detail_frame.dart';
 import '../../widgets/navigation/kubus_place.dart';
+import '../../widgets/navigation/kubus_rail_ground.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
@@ -695,6 +696,9 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
               ]),
             ),
     );
+    final headed = strip || back != null || actions.isNotEmpty;
+    Widget belowClock(Widget controls) =>
+        SafeArea(left: false, right: false, bottom: false, child: controls);
     return DesktopPagePresentation._(
       owner: owner,
       isPublicEntityView: isPublicEntityView,
@@ -709,11 +713,22 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
           : overlay
               ? Stack(fit: StackFit.expand, children: [
                   page,
-                  Align(alignment: Alignment.topCenter, child: controls),
+                  Align(
+                    alignment: Alignment.topCenter,
+                    child: belowClock(controls),
+                  ),
                 ])
               : Column(children: [
-                  if (strip || back != null || actions.isNotEmpty) controls,
-                  Expanded(child: page),
+                  if (headed)
+                    ColoredBox(
+                        color: roles.ground, child: belowClock(controls)),
+                  Expanded(
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeTop: headed,
+                      child: page,
+                    ),
+                  ),
                 ]),
     );
   }
@@ -754,7 +769,10 @@ class _TitledPage extends StatelessWidget {
         final bodyWidth =
             grid.isDesktop ? box.maxWidth - grid.readingX : grid.width;
         final body = MediaQuery(
-          data: media.copyWith(size: Size(bodyWidth, media.size.height)),
+          // The page starts below the clock already.
+          data: media
+              .removePadding(removeTop: true)
+              .copyWith(size: Size(bodyWidth, media.size.height)),
           child: KeyedSubtree(
             key: const Key('titled_page_body'),
             // The room of the rail is left already.
@@ -769,8 +787,9 @@ class _TitledPage extends StatelessWidget {
                   ),
           ),
         );
-        const top = KubusFamilySquare.top;
-        return ColoredBox(
+        final top = media.padding.top + KubusFamilySquare.top;
+        return KubusStatusGround(
+            child: ColoredBox(
           color: KubusFamilyColors.of(context).ground,
           child: Padding(
             padding: EdgeInsets.only(left: left),
@@ -805,6 +824,6 @@ class _TitledPage extends StatelessWidget {
               ],
             ),
           ),
-        );
+        ));
       });
 }

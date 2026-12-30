@@ -12,6 +12,7 @@ import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
+import 'package:art_kubus/widgets/creator/flat/unsaved_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -458,6 +459,35 @@ void main() {
         reason: 'the existing decision is still available to send');
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final leave in [true, false]) {
+    testWidgets(
+        'a place of the menu opens after ${leave ? 'Leave' : 'Keep editing'}: '
+        '$leave', (tester) async {
+      await mount(tester);
+      await tickNotice(tester);
+      await openImage(tester, 'photo_00002');
+      await tester.tap(find.text('Cover this area'));
+      await tester.pump();
+      await tester.pageBack();
+      await finishRoute(tester);
+
+      // As the menu does: it names the place, asks the page, and forgets it.
+      var opened = 0;
+      CreatorUnsavedGuard.afterLeave = () => opened++;
+      await tester.pageBack();
+      CreatorUnsavedGuard.afterLeave = null;
+      await tester.pumpAndSettle();
+      expect(opened, 0);
+      await tester.tap(find.widgetWithText(
+          leave ? FilledButton : TextButton, leave ? 'Leave' : 'Keep editing'));
+      await tester.pumpAndSettle();
+      expect(opened, leave ? 1 : 0);
+      expect(find.byType(ArtworkSpatialMaskReviewScreen),
+          leave ? findsNothing : findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets(
       'lists images with a flagged area first, then masked, then the rest',

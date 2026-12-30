@@ -1894,7 +1894,7 @@ void main() {
           reason: 'the phone history uses the flat Feed row',
         );
         final media = tester.getRect(find.byType(CommunityPostMediaCarousel));
-        final heading = tester.getRect(find.text('Posts'));
+        final heading = tester.getRect(find.text('Maja Novak').first);
         expect(heading.left, closeTo(21, .01));
         expect(
           media.left,
@@ -1927,14 +1927,9 @@ void main() {
           findsNothing,
           reason: 'the page does not add a second Back row',
         );
-        final frame = tester.getRect(
-          find.byKey(const ValueKey<String>('profile-posts-page-frame')),
-        );
-        expect(frame.width, 1440);
-        expect(frame.left, closeTo((width - 1440) / 2, .01));
         expect(card.desktopFeed, isTrue);
         final media = tester.getRect(find.byType(CommunityPostMediaCarousel));
-        expect(media.left, closeTo(frame.left + 500, .01));
+        expect(media.left, closeTo((width - 1440) / 2 + 500, .01));
         expect(media.width, closeTo(554, .01));
       }
       expect(tester.takeException(), isNull);

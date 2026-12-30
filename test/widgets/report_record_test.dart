@@ -19,6 +19,7 @@ import 'package:art_kubus/screens/map/marker_info_detail_screen.dart';
 
 import '../spatial/spatial_test_fixtures.dart' show spatialProfile;
 import '../support/account_session_fixture.dart';
+import '../support/island_harness.dart' show islandReads;
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
@@ -87,8 +88,11 @@ void main() {
     final report = find.byKey(const ValueKey<String>('marker-report'));
 
     Future<void> show(ProfileProvider profile, {String id = 'marker-1'}) =>
-        tester.pumpWidget(ChangeNotifierProvider<ProfileProvider>.value(
-          value: profile,
+        tester.pumpWidget(MultiProvider(
+          providers: [
+            ChangeNotifierProvider<ProfileProvider>.value(value: profile),
+            ...islandReads(),
+          ],
           child: MaterialApp(
             supportedLocales: AppLocalizations.supportedLocales,
             localizationsDelegates: AppLocalizations.localizationsDelegates,

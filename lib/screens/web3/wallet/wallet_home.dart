@@ -32,6 +32,7 @@ import '../../../widgets/wallet/kubus_token_identity.dart';
 import '../../../widgets/wallet/reads_wallet_editions.dart';
 import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
+import '../../desktop/desktop_settings_screen.dart';
 import '../../desktop/desktop_shell_scope.dart';
 import '../../desktop/web3/desktop_connect_wallet_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
@@ -147,7 +148,7 @@ class _WalletHomeState extends State<WalletHome>
         // Once the address is known the page stands; only its figures are still
         // being read.
         if (isDesktop && linkagePending && normalizedWalletAddress.isEmpty) {
-          return _buildDesktopWalletLoading(l10n: l10n);
+          return _belowClock(_buildDesktopWalletLoading(l10n: l10n));
         }
 
         if (!isDesktop &&
@@ -190,7 +191,7 @@ class _WalletHomeState extends State<WalletHome>
           final isAccountShellOnly =
               presentationState == WalletPresentationState.accountShellOnly;
           if (isDesktop) {
-            return _buildDesktopWalletEmpty(
+            return _belowClock(_buildDesktopWalletEmpty(
               title: l10n.walletHomeTitle,
               message: isAccountLinkFailed
                   ? l10n.walletSetupGenericLinkError
@@ -203,7 +204,7 @@ class _WalletHomeState extends State<WalletHome>
                   openConnectWallet(context);
                 }
               },
-            );
+            ));
           }
           return _buildPhoneWalletPage(
             walletProvider: walletProvider,
@@ -258,7 +259,7 @@ class _WalletHomeState extends State<WalletHome>
             final swapEnabled = AppConfig.isFeatureEnabled('tokenSwap');
 
             if (isDesktop) {
-              return _buildDesktopWalletPage(
+              return _belowClock(_buildDesktopWalletPage(
                 walletAddress: walletAddress,
                 walletProvider: walletProvider,
                 authority: authority,
@@ -267,7 +268,7 @@ class _WalletHomeState extends State<WalletHome>
                 transactions: recentTransactions,
                 roles: roles,
                 swapEnabled: swapEnabled,
-              );
+              ));
             }
 
             return _buildPhoneWalletContent(
@@ -744,6 +745,13 @@ class _WalletHomeState extends State<WalletHome>
       ),
     ];
   }
+
+  /// The wide pages are drawn from the window's top edge. Where a tablet has
+  /// its clock there, they start and scroll away below it.
+  Widget _belowClock(Widget page) => ColoredBox(
+        color: KubusFamilyColors.of(context).ground,
+        child: SafeArea(left: false, right: false, bottom: false, child: page),
+      );
 
   Widget _buildDesktopWalletLoading({required AppLocalizations l10n}) {
     return LayoutBuilder(
@@ -1708,6 +1716,11 @@ class _WalletHomeState extends State<WalletHome>
   }
 
   void _showWalletSettings() {
+    final shell = DesktopShellScope.of(context);
+    if (shell != null) {
+      shell.pushScreen(const DesktopSettingsScreen(embeddedInShell: true));
+      return;
+    }
     Navigator.of(
       context,
     ).push(MaterialPageRoute(builder: (context) => const SettingsScreen()));

@@ -544,13 +544,13 @@ List<_Case> _cases() => [
       ),
       _Case(
           'profile-posts',
-          _artist,
+          'Posts',
           ProfilePostsScreen(
               userId: ProfileFixtures.wallet,
               initialCriticalPackage: ProfileFixtures.critical(),
               displayName: _artist,
               embedded: true),
-          label: 'Posts'),
+          label: 'Details'),
       _Case(
           'group-feed',
           'Ljubljana makers',
@@ -1162,6 +1162,7 @@ void main() {
   for (final sample in _cases().where((sample) => const {
         'group-feed',
         'profile-people',
+        'profile-posts',
         'advanced',
         'dao',
         'ar',
@@ -1204,16 +1205,21 @@ void main() {
         for (final width in <double>[900, 1024, 1280, 1440]) {
           tester.view.physicalSize = Size(width, 960);
           await _settle(tester);
-          final column = find.byKey(
-            const ValueKey<String>('profile-posts-reading-column'),
-          );
-          final edge = tester.getRect(column).left;
-          expect(
-            edge,
-            greaterThan(KubusIslandMetrics.uprightRailLeft(width) +
-                KubusIslandMetrics.thickness),
-            reason: '$width, ${read.name}',
-          );
+          // The word and what stands in the page's column.
+          for (final part in [
+            find.descendant(
+              of: find.byWidget(sample.page),
+              matching: find.byType(KubusSquareTitle),
+            ),
+            find.text(_artist, findRichText: true).last,
+          ]) {
+            expect(
+              tester.getRect(part).left,
+              greaterThan(KubusIslandMetrics.uprightRailLeft(width) +
+                  KubusIslandMetrics.thickness),
+              reason: '$width, ${read.name}',
+            );
+          }
         }
       } finally {
         await _dispose(tester);
@@ -1223,7 +1229,7 @@ void main() {
 
   for (final inShell in <bool>[false, true]) {
     testWidgets(
-        'profile posts and Back use the reading edge at every width, shell=$inShell',
+        'profile posts use the reading edge and Back its place, shell=$inShell',
         (tester) async {
       _feed = true;
       _longProfilePosts = true;
@@ -1257,35 +1263,22 @@ void main() {
           final grid = KubusGrid.forWidth(gridWidth);
           expect(
             tester.getRect(post).left,
-            closeTo(
-              outside +
-                  grid.readingX +
-                  (inShell
-                      ? CommunityPostCard.flatActionReach
-                      : KubusSpace.s21),
-              .6,
-            ),
+            closeTo(outside + grid.readingX, .6),
             reason: '$width first post reading edge',
           );
           final back = find.byTooltip('Back');
           expect(back, findsOneWidget, reason: '$width standalone Back');
-          final backTarget = inShell
-              ? back
-              : find.ancestor(
-                  of: back,
-                  matching: find.byType(IconButton),
-                );
-          expect(backTarget, findsOneWidget, reason: '$width Back button');
+          // Where every page has it: over the rail, or on the page's margin.
           expect(
-            tester.getRect(backTarget).left,
-            closeTo(
-              inShell ? 40 : outside + grid.readingX + grid.gutter,
-              .6,
-            ),
-            reason: '$width Back reading edge',
+            tester.getRect(back).left,
+            closeTo(inShell ? 40 : outside + grid.gutter, .6),
+            reason: '$width Back',
           );
           if (width == 2560) {
-            final list = find.byType(ListView);
+            final list = find.descendant(
+              of: find.byType(ProfilePostsScreen),
+              matching: find.byType(CustomScrollView),
+            );
             expect(list, findsOneWidget);
             final scroll = tester.state<ScrollableState>(find
                 .descendant(
@@ -1344,7 +1337,8 @@ void main() {
       for (var step = 0;
           step < 20 && !_ownerProfilePostsPageTwoStarted!.isCompleted;
           step++) {
-        await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+        await tester.drag(
+            find.byType(CustomScrollView).last, const Offset(0, -900));
         await tester.pump(const Duration(milliseconds: 100));
       }
       expect(_ownerProfilePostsPageTwoStarted!.isCompleted, isTrue,

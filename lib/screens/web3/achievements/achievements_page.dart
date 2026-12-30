@@ -21,7 +21,6 @@ import '../../../widgets/achievement/badge_detail.dart';
 import '../../../widgets/achievement/badge_drawing.dart';
 import '../../../widgets/common/kubus_square_title.dart';
 import '../../../widgets/common/kubus_flat_link.dart';
-import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/kubus_button.dart';
 import '../../../widgets/navigation/kubus_island.dart';
 import '../../../widgets/navigation/kubus_page.dart';
@@ -684,8 +683,6 @@ class _BadgeDetailPageState extends State<BadgeDetailPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final colors = KubusFamilyColors.of(context);
-    final grid = KubusGrid.of(context);
     final tasks = context.watch<TaskProvider>();
     final board = BadgeBoard.from(
       tasks.hasBackendAchievementDefinitions
@@ -696,44 +693,35 @@ class _BadgeDetailPageState extends State<BadgeDetailPage> {
     // Another account's badge is not this one's.
     final badge =
         _account == AccountIdentity.accountKey ? board.byCode(_code) : null;
-    return Scaffold(
-      backgroundColor: colors.ground,
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: ListView(
-              // Another badge of the series starts from its top.
-              key: ValueKey(_code),
-              padding: EdgeInsets.fromLTRB(
-                  grid.gutter, KubusSpace.s21, grid.gutter, KubusSpace.s55),
-              children: [
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: IconButton(
-                    key: const Key('page_back'),
-                    tooltip: l10n.commonBack,
-                    padding: EdgeInsets.zero,
-                    alignment: AlignmentDirectional.centerStart,
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    icon: KubusIcon(KubusGlyph.back, color: colors.ink),
-                  ),
-                ),
-                const SizedBox(height: KubusSpace.s21),
-                if (badge != null)
-                  BadgeDetail(
+    return KubusPage(
+      // Another badge of the series starts from its top.
+      key: ValueKey(_code),
+      // The drawing opens the page in the word's place.
+      title: badge == null ? l10n.badgesTitle : badgeName(l10n, badge),
+      showTitle: false,
+      place: KubusPlace.profile,
+      slivers: [
+        if (badge != null)
+          SliverPadding(
+            padding: const EdgeInsets.only(top: KubusSpace.s21),
+            sliver: SliverToBoxAdapter(
+              child: Align(
+                alignment: AlignmentDirectional.topStart,
+                heightFactor: 1,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: BadgeDetail(
                     key: ValueKey('badge_open_${badge.code}'),
                     badge: badge,
                     board: board,
                     centred: true,
                     onOpen: (code) => setState(() => _code = code),
                   ),
-              ],
+                ),
+              ),
             ),
           ),
-        ),
-      ),
+      ],
     );
   }
 }

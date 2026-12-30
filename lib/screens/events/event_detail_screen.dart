@@ -42,6 +42,7 @@ import '../../widgets/creator/creator_poap_section.dart'
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_kind_square.dart';
+import '../../widgets/navigation/kubus_opened_page.dart';
 import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_place.dart';
@@ -906,7 +907,10 @@ class _EventDetailScreenState extends State<EventDetailScreen>
       type: ShareEntityType.event,
       entityId: exactEvent?.id ?? widget.eventId,
       signalReady: exactEvent != null,
-      child: FamilyPageMeasure(child: keepPlace(content)),
+      child: KubusOpenedPage(
+        place: KubusPlace.map,
+        builder: (_) => FamilyPageMeasure(child: keepPlace(content)),
+      ),
     );
   }
 }

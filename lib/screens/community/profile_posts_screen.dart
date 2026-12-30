@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 
@@ -14,19 +13,18 @@ import '../../providers/profile_provider.dart';
 import '../../services/profile_package_service.dart';
 import '../../providers/saved_items_provider.dart';
 import '../../providers/themeprovider.dart';
-import '../../utils/design_tokens.dart';
-import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/community_post_navigation.dart';
 import '../../widgets/community/community_post_card.dart';
-import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/home/home_parts.dart' show HomeMessage;
 import '../../widgets/inline_loading.dart';
 import '../../widgets/navigation/kubus_island.dart';
-import '../../widgets/profile/family_page_measure.dart';
+import '../../widgets/navigation/kubus_page.dart';
+import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/profile/profile_gone_body.dart';
+import '../../widgets/states/kubus_product_states.dart';
 import '../desktop/desktop_shell_scope.dart';
 
 /// The complete post history of one profile.
@@ -51,11 +49,11 @@ class ProfilePostsScreen extends StatefulWidget
   final String userId;
   final String? username;
 
-  /// Shown in the header where it is known, so the screen says whose posts
-  /// these are without a second request.
+  /// Shown with the word where it is known, so the page says whose posts these
+  /// are without a second request.
   final String? displayName;
 
-  /// A hosted list keeps the profile name in its heading and omits the AppBar.
+  /// The desktop shell around the page has the menu and Back.
   final bool embedded;
 
   /// Somebody else's posts, or one's own as others see them.
@@ -63,6 +61,9 @@ class ProfilePostsScreen extends StatefulWidget
 
   /// The profile the page before this one already holds.
   final ProfileCriticalPackage? initialCriticalPackage;
+
+  @override
+  KubusPlace? get desktopPlace => KubusPlace.community;
 
   @override
   State<ProfilePostsScreen> createState() => _ProfilePostsScreenState();
@@ -185,302 +186,159 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
     );
   }
 
+  /// A post's action row starts left of its column; everything else on the
+  /// page stands on the column itself.
+  static Widget _onColumn(Widget child) => SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(
+            start: CommunityPostCard.flatActionReach,
+          ),
+          child: child,
+        ),
+      );
+
+  /// The profile's own post column, with the reach of the action row.
+  static const double _postWidth = 574;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
+    final type = KubusFamilyType.of(context);
     final accent = context.watch<ThemeProvider>().accentColor;
     // A like or a save on a row shows at once.
     final interactions = context.watch<CommunityInteractionsProvider>();
     context.watch<SavedItemsProvider?>();
+    final profile = context.watch<ProfileProvider>();
     final posts = interactions.withoutDeletedPosts(_controller.posts);
     final name = (widget.displayName ?? _controller.user?.name ?? '').trim();
-    final titleStyle = KubusTypography.content(
-      fontSize: 34,
-      height: 38 / 34,
-      fontWeight: FontWeight.w800,
-      color: roles.foreground,
-    );
-    final sectionStyle = KubusTypography.content(
-      fontSize: 21,
-      height: 25 / 21,
-      fontWeight: FontWeight.w800,
-      color: roles.foreground,
-    );
-
     final embedded =
         widget.embedded || DesktopPagePresentation.maybeOf(context) != null;
-    final heading = Padding(
-      padding: const EdgeInsets.only(bottom: KubusSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (name.isNotEmpty)
-            Semantics(
-              header: true,
-              child: KubusFamilyBrandText(name, style: titleStyle),
-            ),
-          if (name.isNotEmpty) const SizedBox(height: KubusSpacing.lg),
-          Semantics(
-            header: true,
-            child: Text(l10n.userProfilePostsTitle, style: sectionStyle),
+    final gone = _controller.criticalLoadNotFound;
+    final failed = _controller.criticalLoadFailedTransiently;
+
+    Widget post(int index) {
+      final post = posts[index];
+      return Align(
+        alignment: AlignmentDirectional.topStart,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: _postWidth),
+          child: CommunityPostCard(
+            post: post,
+            accentColor: accent,
+            onOpenPostDetail: (target) =>
+                CommunityPostNavigation.openPost(context, target),
+            onOpenPostMedia: (target, media) =>
+                CommunityPostNavigation.openPost(context, target, media: media),
+            onToggleLike: () => CommunityPostNavigation.like(context, post),
+            onOpenComments: () =>
+                CommunityPostNavigation.comment(context, post),
+            onRepost: () => CommunityPostNavigation.repost(context, post),
+            onShare: () => CommunityPostNavigation.share(context, post),
+            onToggleBookmark: () =>
+                CommunityPostNavigation.bookmark(context, post),
+            profileRow: true,
+            flatFeed: !embedded,
+            desktopFeed: embedded,
           ),
-        ],
-      ),
-    );
-    const loading = Center(child: InlineLoading(width: 40, height: 40));
-    final body = CommunityMediaViewport(
-      child: RefreshIndicator(
-        // With the profile in hand only its posts are read again.
-        onRefresh: () =>
-            _controller.user == null ? _load(forceRefresh: true) : _loadPosts(),
-        color: accent,
-        child: _controller.postsLoading && posts.isEmpty
-            ? embedded
-                ? Stack(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.all(KubusSpacing.md),
-                        child: heading,
-                      ),
-                      loading,
-                    ],
-                  )
-                : loading
-            : ListView.separated(
-                controller: _scrollController,
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(
-                  // A post's action row starts left of its column, so the
-                  // list starts there too and everything else steps in.
-                  embedded
-                      ? 0
-                      : KubusSpace.s21 - CommunityPostCard.flatActionReach,
-                  KubusSpacing.lg,
-                  embedded ? 0 : KubusSpace.s21,
-                  KubusSpacing.xxl,
-                ),
-                // Header, the posts, then the paging foot.
-                itemCount: _controller.criticalLoadFailedTransiently ||
-                        _controller.criticalLoadNotFound
-                    ? 1
-                    : posts.isEmpty
-                        ? 2
-                        : posts.length + 2,
-                separatorBuilder: (_, index) => SizedBox(
-                  height: index == 0 ? KubusSpacing.lg : KubusSpace.s55,
-                ),
-                itemBuilder: (context, index) {
-                  Widget onColumn(Widget child) => Padding(
-                        padding: const EdgeInsetsDirectional.only(
-                          start: CommunityPostCard.flatActionReach,
-                        ),
-                        child: child,
-                      );
-                  if (_controller.criticalLoadFailedTransiently) {
-                    return onColumn(
-                      Center(
-                        child: HomeMessage(
-                          l10n.commonDidNotLoad,
-                          retry: () => unawaited(_load(forceRefresh: true)),
-                        ),
-                      ),
-                    );
-                  }
-                  if (_controller.criticalLoadNotFound) {
-                    return onColumn(const ProfileGoneBody());
-                  }
-                  if (index == 0) return onColumn(heading);
-                  if (posts.isEmpty) {
-                    final error = _controller.postsError;
-                    if (error != null) {
-                      return onColumn(
-                        Padding(
-                          padding: const EdgeInsets.only(top: KubusSpacing.sm),
-                          child: HomeMessage(
-                            l10n.commonDidNotLoad,
-                            retry: () => unawaited(_loadPosts()),
-                          ),
-                        ),
-                      );
-                    }
-                    return onColumn(
-                      Padding(
-                        padding: const EdgeInsets.only(top: KubusSpace.s8),
-                        child: Text(
-                          l10n.profilePostsEmptySentence,
-                          style: KubusFamilyType.of(context).body,
-                        ),
-                      ),
-                    );
-                  }
-                  if (index <= posts.length) {
-                    final post = posts[index - 1];
-                    return CommunityPostCard(
-                      post: post,
-                      accentColor: accent,
-                      onOpenPostDetail: (target) =>
-                          CommunityPostNavigation.openPost(context, target),
-                      onOpenPostMedia: (target, media) =>
-                          CommunityPostNavigation.openPost(
-                        context,
-                        target,
-                        media: media,
-                      ),
-                      onToggleLike: () =>
-                          CommunityPostNavigation.like(context, post),
-                      onOpenComments: () =>
-                          CommunityPostNavigation.comment(context, post),
-                      onRepost: () =>
-                          CommunityPostNavigation.repost(context, post),
-                      onShare: () =>
-                          CommunityPostNavigation.share(context, post),
-                      onToggleBookmark: () =>
-                          CommunityPostNavigation.bookmark(context, post),
-                      profileRow: true,
-                      flatFeed: !embedded,
-                      desktopFeed: embedded,
-                    );
-                  }
-                  if (_controller.loadingMore) {
-                    return onColumn(
-                      const Padding(
-                        padding:
-                            EdgeInsets.symmetric(vertical: KubusSpacing.md),
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: InlineLoading(tileSize: 4),
-                          ),
-                        ),
-                      ),
-                    );
-                  }
-                  if (_controller.postsError != null) {
-                    return onColumn(
-                      Semantics(
-                        container: true,
-                        liveRegion: true,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: KubusSpacing.sm,
-                          ),
-                          child: HomeMessage(
-                            l10n.commonDidNotLoad,
-                            retry: _controller.postsRefreshFailed
-                                ? () => unawaited(_loadPosts())
-                                : _loadMore,
-                          ),
-                        ),
-                      ),
-                    );
-                  }
-                  if (_controller.isLastPage) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: KubusSpacing.sm,
-                      ),
-                      child: Center(
-                        child: Text(
-                          l10n.userProfileNoMorePostsLabel,
-                          style: KubusTextStyles.sectionSubtitle.copyWith(
-                            color: roles.foregroundMuted,
-                          ),
-                        ),
-                      ),
-                    );
-                  }
-                  return const SizedBox.shrink();
-                },
-              ),
-      ),
-    );
-
-    const maxFrameWidth = 1440.0;
-    const readingColumnWidth = 574.0;
-
-    final pageBody = LayoutBuilder(
-      builder: (context, constraints) {
-        final frameWidth =
-            math.min(constraints.maxWidth, maxFrameWidth).toDouble();
-        final grid = KubusGrid.forWidth(frameWidth);
-        final columnStart = grid.readingX;
-        final columnWidth = math
-            .min(
-              readingColumnWidth,
-              math.max(0, frameWidth - columnStart - grid.gutter),
-            )
-            .toDouble();
-        return Center(
-          child: SizedBox(
-            key: const ValueKey<String>('profile-posts-page-frame'),
-            width: frameWidth,
-            height: constraints.maxHeight,
-            child: Align(
-              alignment: AlignmentDirectional.topStart,
-              child: Padding(
-                padding: EdgeInsetsDirectional.only(start: columnStart),
-                child: SizedBox(
-                  key: const ValueKey<String>('profile-posts-reading-column'),
-                  width: columnWidth,
-                  height: constraints.maxHeight,
-                  child: body,
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-
-    if (embedded) {
-      return KubusAccountWatch(
-        onChanged: (_, __) => _onAccountChanged(),
-        child: Material(
-          color: KubusFamilyColors.of(context).ground,
-          child: pageBody,
         ),
       );
     }
 
     return KubusAccountWatch(
       onChanged: (_, __) => _onAccountChanged(),
-      child: FamilyPageMeasure(
-        child: Scaffold(
-          backgroundColor: KubusFamilyColors.of(context).ground,
-          appBar: PreferredSize(
-            preferredSize: const Size.fromHeight(kToolbarHeight),
-            child: SafeArea(
-              bottom: false,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final frameWidth =
-                      math.min(constraints.maxWidth, maxFrameWidth).toDouble();
-                  final grid = KubusGrid.forWidth(frameWidth);
-                  final start = grid.readingX + grid.gutter;
-                  return Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Padding(
-                      padding: EdgeInsetsDirectional.only(start: start),
-                      child: IconButton(
-                        tooltip: l10n.commonBack,
-                        onPressed: () => Navigator.of(context).maybePop(),
-                        icon: KubusIcon(
-                          KubusGlyph.back,
-                          color: KubusFamilyColors.of(context).ink,
-                        ),
-                      ),
-                    ),
-                  );
-                },
+      child: CommunityMediaViewport(
+        child: KubusPage(
+          title: l10n.userProfilePostsTitle,
+          place: !widget.publicOnly && profile.isCurrentAccount(widget.userId)
+              ? KubusPlace.profile
+              : KubusPlace.community,
+          embedded: embedded,
+          shellMenu: embedded,
+          controller: _scrollController,
+          contentReach: CommunityPostCard.flatActionReach,
+          // With the profile in hand only its posts are read again.
+          onRefresh: () => _controller.user == null
+              ? _load(forceRefresh: true)
+              : _loadPosts(),
+          // The page of a missing profile has a word of its own.
+          showTitle: !gone,
+          sideReads: true,
+          side: [
+            if (name.isNotEmpty && !gone) ...[
+              Semantics(
+                header: true,
+                child: KubusFamilyBrandText(name, style: type.subheading),
               ),
-            ),
-          ),
-          body: pageBody,
+              const SizedBox(height: KubusSpace.s34),
+            ],
+          ],
+          slivers: [
+            if (gone)
+              _onColumn(const ProfileGoneBody(scrolls: false))
+            else if (failed)
+              _onColumn(
+                HomeMessage(
+                  l10n.commonDidNotLoad,
+                  retry: () => unawaited(_load(forceRefresh: true)),
+                ),
+              )
+            else if (posts.isNotEmpty) ...[
+              SliverList.separated(
+                itemCount: posts.length,
+                separatorBuilder: (_, __) =>
+                    const SizedBox(height: KubusSpace.s55),
+                itemBuilder: (_, index) => post(index),
+              ),
+              if (_foot(l10n, type) case final foot?)
+                _onColumn(
+                  Padding(
+                    padding: const EdgeInsets.only(top: KubusSpace.s34),
+                    child: foot,
+                  ),
+                ),
+            ] else if (_controller.postsLoading)
+              _onColumn(const KubusSectionLoading(rows: 3, rowHeight: 89))
+            else if (_controller.postsError != null)
+              _onColumn(
+                HomeMessage(
+                  l10n.commonDidNotLoad,
+                  retry: () => unawaited(_loadPosts()),
+                ),
+              )
+            else
+              _onColumn(Text(l10n.profilePostsEmptySentence, style: type.body)),
+          ],
         ),
       ),
     );
+  }
+
+  /// What stands under the last post read so far.
+  Widget? _foot(AppLocalizations l10n, KubusFamilyType type) {
+    if (_controller.loadingMore) {
+      return const Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: SizedBox.square(
+          dimension: 24,
+          child: InlineLoading(tileSize: 4),
+        ),
+      );
+    }
+    if (_controller.postsError != null) {
+      return Semantics(
+        container: true,
+        liveRegion: true,
+        child: HomeMessage(
+          l10n.commonDidNotLoad,
+          retry: _controller.postsRefreshFailed
+              ? () => unawaited(_loadPosts())
+              : _loadMore,
+        ),
+      );
+    }
+    if (_controller.isLastPage) {
+      return Text(l10n.userProfileNoMorePostsLabel, style: type.small);
+    }
+    return null;
   }
 }

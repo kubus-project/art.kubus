@@ -21,6 +21,7 @@ import '../../widgets/spatial/spatial_account_rebuild.dart';
 import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/common/kubus_whole_words.dart';
+import '../../widgets/creator/flat/unsaved_guard.dart';
 
 /// The widest the picture and its decisions go on a wide window. A phone is
 /// narrower than this and is unchanged.
@@ -541,6 +542,9 @@ class _ArtworkSpatialMaskReviewScreenState
   Future<void> _askToLeave() async {
     if (!_edited || !_readable || _askingLeave) return;
     _askingLeave = true;
+    // A place of the menu was chosen: it opens once the page has been left.
+    final place = CreatorUnsavedGuard.afterLeave;
+    CreatorUnsavedGuard.afterLeave = null;
     final l10n = AppLocalizations.of(context)!;
     final leave = await showAccountDialog<bool>(
       context: context,
@@ -563,8 +567,8 @@ class _ArtworkSpatialMaskReviewScreenState
     _askingLeave = false;
     if (leave != true || !mounted || !_readable) return;
     setState(() => _allowPop = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(Navigator.of(context).maybePop());
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (mounted && await Navigator.of(context).maybePop()) place?.call();
     });
   }
 

@@ -19,6 +19,7 @@ import '../widgets/common/kubus_empty_state.dart';
 import '../widgets/navigation/kubus_island.dart';
 import '../widgets/navigation/kubus_island_mount.dart';
 import '../widgets/navigation/kubus_family_header.dart';
+import '../widgets/navigation/kubus_opened_page.dart';
 import '../widgets/navigation/kubus_page.dart';
 import '../widgets/navigation/kubus_place.dart';
 import '../widgets/profile/family_page_measure.dart';
@@ -124,7 +125,12 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => KubusOpenedPage(
+        place: KubusPlace.notifications,
+        builder: _build,
+      );
+
+  Widget _build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final shell = DesktopShellScope.of(context);
     final provider = context.watch<RecentActivityProvider>();
@@ -216,7 +222,9 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
                                     homeNoSpacing
                                 : homeNoSpacing),
                         child: layout)),
-                if (shell == null && KubusGrid.of(context).isDesktop)
+                if (shell == null &&
+                    KubusGrid.of(context).isDesktop &&
+                    !KubusIslandScope.railHasBackOf(context))
                   Positioned(
                       left: KubusGrid.of(context).gutter,
                       top: KubusGrid.of(context).gutter,

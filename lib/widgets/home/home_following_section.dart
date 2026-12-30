@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -26,7 +28,9 @@ import '../common/programme_cover_fallback.dart';
 import '../community/community_post_card.dart';
 import '../community/community_post_media_carousel.dart';
 import '../../utils/kubus_date_format.dart';
-import '../navigation/kubus_island.dart';
+import '../navigation/kubus_page.dart';
+import '../navigation/kubus_place.dart';
+import '../profile/profile_posts_preview_section.dart' show ProfilePostsReach;
 import 'home_flow.dart';
 import 'home_panels.dart';
 import 'home_parts.dart';
@@ -121,8 +125,8 @@ bool _isGuestState(HomeFollowingProvider provider) =>
     (provider.posts.status == HomeFollowingStatus.guest &&
         provider.events.status == HomeFollowingStatus.guest);
 
-/// The phone owns its platform page head. On desktop the shell keeps Back
-/// and asks the page for the current localized strip title.
+/// On a route of its own the common page has the word, Back and the menu. In
+/// the desktop shell the shell has them and asks for the word.
 class HomeFollowingListScreen extends StatefulWidget
     implements DesktopStripTitle {
   const HomeFollowingListScreen({
@@ -239,73 +243,80 @@ class _HomeFollowingListScreenState extends State<HomeFollowingListScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final embedded = _desktopEmbedded;
-    final colors = KubusFamilyColors.of(context);
-    final body = SingleChildScrollView(
-      padding: EdgeInsets.only(
-        top: KubusSpace.s21,
-        bottom: embedded
-            ? KubusSpace.s89
-            : KubusIslandMetrics.contentClearance(context),
-      ),
-      child: Consumer<HomeFollowingProvider>(
-        builder: (context, following, _) {
-          if (_showGuest || _isGuestState(following)) {
-            return _HomeFollowingGuestChapter(
-              onOpenCommunity: widget.onOpenCommunity,
-            );
-          }
-          final postsFailed =
-              following.posts.status == HomeFollowingStatus.failure;
-          final eventsFailed =
-              following.events.status == HomeFollowingStatus.failure;
-          final failureSaid = postsFailed || eventsFailed;
-          final content = _HomeFollowingContent(
-            posts: following.posts,
-            events: following.events,
-            onRetryPosts: following.loadMorePosts,
-            onRetryEvents: following.loadMoreEvents,
-            eventPeriod: following.eventPeriod,
-            onEventPeriod: following.selectEventPeriod,
-            onOpenCommunity: () {
-              if (!embedded) Navigator.of(context).pop();
-              widget.onOpenCommunity();
-            },
-            showAll: true,
-            failureSaid: failureSaid,
-          );
-          if (!failureSaid) return content;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              HomeReading(
-                HomeMessage(l10n.commonDidNotLoad, retry: () {
-                  if (postsFailed) following.loadMorePosts();
-                  if (eventsFailed) following.loadMoreEvents();
-                }),
-              ),
-              content,
-            ],
-          );
-        },
-      ),
+    final guest = _showGuest ||
+        context.select<HomeFollowingProvider, bool>(_isGuestState);
+    final body = Consumer<HomeFollowingProvider>(
+      builder: (context, following, _) {
+        if (guest) {
+          return embedded
+              ? _HomeFollowingGuestChapter(
+                  onOpenCommunity: widget.onOpenCommunity,
+                )
+              : HomeMessage(
+                  l10n.homeFollowGuest,
+                  action: HomeLink(
+                    l10n.homeExploreCommunity,
+                    widget.onOpenCommunity,
+                    ink: true,
+                  ),
+                );
+        }
+        final postsFailed =
+            following.posts.status == HomeFollowingStatus.failure;
+        final eventsFailed =
+            following.events.status == HomeFollowingStatus.failure;
+        final failureSaid = postsFailed || eventsFailed;
+        final content = _HomeFollowingContent(
+          posts: following.posts,
+          events: following.events,
+          onRetryPosts: following.loadMorePosts,
+          onRetryEvents: following.loadMoreEvents,
+          eventPeriod: following.eventPeriod,
+          onEventPeriod: following.selectEventPeriod,
+          onOpenCommunity: () {
+            if (!embedded) Navigator.of(context).pop();
+            widget.onOpenCommunity();
+          },
+          showAll: true,
+          failureSaid: failureSaid,
+        );
+        if (!failureSaid) return content;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _onReadingEdge(
+              context,
+              HomeMessage(l10n.commonDidNotLoad, retry: () {
+                if (postsFailed) following.loadMorePosts();
+                if (eventsFailed) following.loadMoreEvents();
+              }),
+            ),
+            content,
+          ],
+        );
+      },
     );
-    if (embedded) return body;
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: colors.ground,
-        foregroundColor: colors.ink,
-        titleSpacing: KubusSpace.s21,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        title: _showGuest || _provider != null && _isGuestState(_provider!)
-            ? null
-            : Text(l10n.userProfileFollowingStatLabel,
-                style: KubusFamilyType.of(context).subheading),
-      ),
-      body: body,
+    if (embedded) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.only(
+          top: KubusSpace.s21,
+          bottom: KubusSpace.s89,
+        ),
+        child: body,
+      );
+    }
+    return KubusPage(
+      // A guest reads the word of Home's chapter, as in the desktop app.
+      title: guest ? l10n.homeBoardFollow : l10n.userProfileFollowingStatLabel,
+      place: KubusPlace.home,
+      slivers: [SliverToBoxAdapter(child: body)],
     );
   }
 }
+
+/// The common page has its content on the reading edge already.
+Widget _onReadingEdge(BuildContext context, Widget child) =>
+    KubusPage.contains(context) ? child : HomeReading(child);
 
 class _HomeFollowingGuestChapter extends StatelessWidget {
   const _HomeFollowingGuestChapter({required this.onOpenCommunity});
@@ -460,7 +471,7 @@ class _HomeFollowingContent extends StatelessWidget {
             ? postsColumn
             : eventsColumn;
     // HomeChapter already owns the reading insets on both layouts.
-    return showAll ? HomeReading(panels) : panels;
+    return showAll ? _onReadingEdge(context, panels) : panels;
   }
 }
 
@@ -478,6 +489,9 @@ class _PostsColumn extends StatelessWidget {
   final VoidCallback onRetry;
   final VoidCallback? onOpenCommunity;
   final bool showAll;
+
+  /// The post column of a profile, whose rows these are.
+  static const double _postWidth = 574 - CommunityPostCard.flatActionReach;
 
   Future<void> _openPost(BuildContext context, CommunityPost post,
       [PostDetailInitialAction? action]) async {
@@ -568,7 +582,7 @@ class _PostsColumn extends StatelessWidget {
                 .take(showAll ? visiblePosts.length : 2)
                 .indexed) ...[
               if (index > 0)
-                SizedBox(height: showAll ? KubusSpace.s34 : KubusSpace.s21),
+                SizedBox(height: showAll ? KubusSpace.s55 : KubusSpace.s21),
               if (!showAll)
                 _PostEntry(
                   key: ValueKey('home_following_post_${post.id}'),
@@ -576,25 +590,30 @@ class _PostsColumn extends StatelessWidget {
                   open: () => _openEntry(context, post),
                 )
               else
-                CommunityPostCard(
-                  homePanel: true,
+                LayoutBuilder(
                   key: ValueKey('home_following_post_${post.id}'),
-                  post: post,
-                  accentColor: context.watch<ThemeProvider>().accentColor,
-                  onOpenPostDetail: (item) => _openPost(context, item),
-                  onOpenPostMedia: (item, media) =>
-                      CommunityPostNavigation.openPost(context, item,
-                          media: media),
-                  onToggleLike: () =>
-                      _openPost(context, post, PostDetailInitialAction.like),
-                  onOpenComments: () =>
-                      _openPost(context, post, PostDetailInitialAction.comment),
-                  onRepost: () =>
-                      _openPost(context, post, PostDetailInitialAction.repost),
-                  onShare: () =>
-                      _openPost(context, post, PostDetailInitialAction.share),
-                  onToggleBookmark: () => _openPost(
-                      context, post, PostDetailInitialAction.bookmark),
+                  builder: (row, box) => ProfilePostsReach(
+                    width: math.min(box.maxWidth, _postWidth),
+                    child: CommunityPostCard(
+                      profileRow: true,
+                      post: post,
+                      accentColor: row.watch<ThemeProvider>().accentColor,
+                      onOpenPostDetail: (item) => _openPost(context, item),
+                      onOpenPostMedia: (item, media) =>
+                          CommunityPostNavigation.openPost(context, item,
+                              media: media),
+                      onToggleLike: () => _openPost(
+                          context, post, PostDetailInitialAction.like),
+                      onOpenComments: () => _openPost(
+                          context, post, PostDetailInitialAction.comment),
+                      onRepost: () => _openPost(
+                          context, post, PostDetailInitialAction.repost),
+                      onShare: () => _openPost(
+                          context, post, PostDetailInitialAction.share),
+                      onToggleBookmark: () => _openPost(
+                          context, post, PostDetailInitialAction.bookmark),
+                    ),
+                  ),
                 ),
             ],
             content,

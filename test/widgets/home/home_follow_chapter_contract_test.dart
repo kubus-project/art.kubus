@@ -29,6 +29,7 @@ import '../../helpers/secure_storage_absent.dart';
 import '../../support/account_session_fixture.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/semantics_tree.dart';
+import '../../support/island_harness.dart' show islandReads;
 
 class _Following extends HomeFollowingProvider {
   _Following(this._posts, this._events, {bool enabled = true})
@@ -278,7 +279,7 @@ Widget _app(Widget child, HomeFollowingProvider? provider) => MultiProvider(
           ChangeNotifierProvider<HomeFollowingProvider>.value(value: provider),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ChangeNotifierProvider(create: (_) => CommunitySubjectProvider()),
-        ChangeNotifierProvider(create: (_) => MainTabProvider()),
+        ...islandReads(person: true),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -670,6 +671,7 @@ void main() {
                   value: provider),
               ChangeNotifierProvider(create: (_) => ThemeProvider()),
               ChangeNotifierProvider(create: (_) => CommunitySubjectProvider()),
+              ...islandReads(person: true),
             ],
             child: MaterialApp(
                 localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -702,6 +704,7 @@ void main() {
             ChangeNotifierProvider<HomeFollowingProvider>.value(
                 value: provider),
             ChangeNotifierProvider(create: (_) => ThemeProvider()),
+            ...islandReads(person: true),
           ],
           child: MaterialApp(
               localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -732,6 +735,7 @@ void main() {
                 value: provider),
             ChangeNotifierProvider(create: (_) => ThemeProvider()),
             ChangeNotifierProvider(create: (_) => CommunitySubjectProvider()),
+            ...islandReads(person: true),
           ],
           child: MaterialApp(
               localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -764,6 +768,7 @@ void main() {
                 value: provider),
             ChangeNotifierProvider(create: (_) => ThemeProvider()),
             ChangeNotifierProvider(create: (_) => CommunitySubjectProvider()),
+            ...islandReads(person: true),
           ],
           child: MaterialApp(
               localizationsDelegates: AppLocalizations.localizationsDelegates,

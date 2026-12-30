@@ -86,7 +86,8 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
             if (tag != null) _buildPaneView(_paneStack.last, theme),
           ]))
         ]);
-        return Stack(fit: StackFit.expand, children: [
+        return KubusStatusGround(
+            child: Stack(fit: StackFit.expand, children: [
           Offstage(
               offstage: panel,
               child: Padding(
@@ -126,7 +127,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
             Padding(
                 padding: EdgeInsets.only(left: narrow ? 0 : inset),
                 child: _buildPaneView(_paneStack.last, theme)),
-        ]);
+        ]));
       });
 
   Widget _feedIcon(KubusGlyph glyph, String label, VoidCallback onTap,

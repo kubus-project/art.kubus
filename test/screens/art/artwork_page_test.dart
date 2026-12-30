@@ -33,6 +33,7 @@ import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
+import 'package:art_kubus/widgets/navigation/kubus_opened_page.dart';
 import 'package:art_kubus/widgets/states/kubus_product_states.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -778,7 +779,11 @@ void main() {
         (tester) async {
       final p = await showWork(tester, size, inspectRoutes: true);
       await press(tester, 'maker');
-      final profile = p.destinations.single;
+      // The page keeps the app's menu; the profile is what it shows.
+      final opened = p.destinations.single;
+      final profile = opened is KubusOpenedPage
+          ? opened.builder(tester.element(find.byType(MaterialApp)))
+          : opened;
       expect(
           desktop
               ? (profile as wide.UserProfileScreen).userId

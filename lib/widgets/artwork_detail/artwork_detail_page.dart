@@ -76,6 +76,7 @@ import '../detail/record_opening.dart';
 import '../map_marker_style_config.dart';
 import '../map/map_record_drawing.dart';
 import '../map/marker_model.dart';
+import '../navigation/kubus_opened_page.dart';
 import '../navigation/kubus_page.dart';
 import '../navigation/kubus_rail_ground.dart';
 import '../states/kubus_product_states.dart';

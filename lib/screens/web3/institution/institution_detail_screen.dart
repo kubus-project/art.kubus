@@ -55,6 +55,7 @@ import '../../../widgets/public_entity_takeover_ready.dart';
 import '../../../widgets/report_record.dart';
 import '../../../widgets/navigation/kubus_place.dart';
 import '../../../widgets/navigation/kubus_island.dart';
+import '../../../widgets/navigation/kubus_opened_page.dart';
 import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/institution/venue_opening.dart';
 import '../../../widgets/profile/family_page_measure.dart';
@@ -1169,33 +1170,36 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
               ),
             ),
     );
-    return FamilyPageMeasure(
-      child: RecordColumns(
-        child: KubusPage(
-          title: name,
-          place: KubusPlace.map,
-          embedded: widget.embedded || hosted != null,
-          onBack: hosted?.onBack,
-          coverFullWidth: true,
-          cover: opening,
-          coverHasPhoto: coverUrl != null,
-          slivers: [
-            const SliverToBoxAdapter(child: SizedBox(height: KubusSpace.s21)),
-            SliverToBoxAdapter(
-              child: ContentRise(
-                child: Builder(
-                  builder: (context) => _buildBody(
-                    context,
-                    institution,
-                    coverUrl: coverUrl,
-                    coverShown: false,
-                    publicLinkSections: publicLinkSections,
-                    venueFollow: venueActions.follow,
+    return KubusOpenedPage(
+      place: KubusPlace.map,
+      builder: (_) => FamilyPageMeasure(
+        child: RecordColumns(
+          child: KubusPage(
+            title: name,
+            place: KubusPlace.map,
+            embedded: widget.embedded || hosted != null,
+            onBack: hosted?.onBack,
+            coverFullWidth: true,
+            cover: opening,
+            coverHasPhoto: coverUrl != null,
+            slivers: [
+              const SliverToBoxAdapter(child: SizedBox(height: KubusSpace.s21)),
+              SliverToBoxAdapter(
+                child: ContentRise(
+                  child: Builder(
+                    builder: (context) => _buildBody(
+                      context,
+                      institution,
+                      coverUrl: coverUrl,
+                      coverShown: false,
+                      publicLinkSections: publicLinkSections,
+                      venueFollow: venueActions.follow,
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1684,36 +1688,39 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
   Widget _buildStateFrame(BuildContext context, Widget child) {
     final l10n = AppLocalizations.of(context)!;
     final hosted = DesktopPagePresentation.maybeOf(context);
-    return FamilyPageMeasure(
-      child: RecordColumns(
-        child: KubusPage(
-          title: l10n.mapMarkerSubjectTypeInstitution,
-          place: KubusPlace.map,
-          embedded: widget.embedded || hosted != null,
-          onBack: hosted?.onBack,
-          coverFullWidth: true,
-          coverHasPhoto: false,
-          cover: RecordOpening(
-            square: MapRecordDrawing(
-              type: ArtMarkerType.institution,
-              recordId: widget.institutionId.trim(),
+    return KubusOpenedPage(
+      place: KubusPlace.map,
+      builder: (_) => FamilyPageMeasure(
+        child: RecordColumns(
+          child: KubusPage(
+            title: l10n.mapMarkerSubjectTypeInstitution,
+            place: KubusPlace.map,
+            embedded: widget.embedded || hosted != null,
+            onBack: hosted?.onBack,
+            coverFullWidth: true,
+            coverHasPhoto: false,
+            cover: RecordOpening(
+              square: MapRecordDrawing(
+                type: ArtMarkerType.institution,
+                recordId: widget.institutionId.trim(),
+              ),
+              kindLine: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: KubusSpace.s8,
+                children: [
+                  const KubusKindSquare(kind: KubusEntityKind.institution),
+                  Text(
+                    l10n.mapMarkerSubjectTypeInstitution,
+                    style: KubusFamilyType.of(context).smallStrong,
+                  ),
+                ],
+              ),
+              name: l10n.mapMarkerSubjectTypeInstitution,
+              nameTextKey: const ValueKey<String>('institution-state-title'),
+              lineUnderName: child,
             ),
-            kindLine: Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: KubusSpace.s8,
-              children: [
-                const KubusKindSquare(kind: KubusEntityKind.institution),
-                Text(
-                  l10n.mapMarkerSubjectTypeInstitution,
-                  style: KubusFamilyType.of(context).smallStrong,
-                ),
-              ],
-            ),
-            name: l10n.mapMarkerSubjectTypeInstitution,
-            nameTextKey: const ValueKey<String>('institution-state-title'),
-            lineUnderName: child,
+            slivers: const <Widget>[],
           ),
-          slivers: const <Widget>[],
         ),
       ),
     );

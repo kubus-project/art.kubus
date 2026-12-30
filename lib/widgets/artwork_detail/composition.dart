@@ -97,101 +97,110 @@ extension _Composition on _ArtworkDetailState {
   Widget _waitingPage(BuildContext context) {
     final host = DesktopPagePresentation.maybeOf(context);
     final label = AppLocalizations.of(context)!.artDetailLoadingTitle;
-    return FamilyPageMeasure(
-        child: RecordColumns(
-            child: KubusPage(
-                title: label,
-                showTitle: false,
-                place: KubusPlace.map,
-                embedded: host != null,
-                onBack: host?.onBack,
-                island: _hasIsland(context),
-                coverFullWidth: true,
-                coverHasPhoto: false,
-                cover: LayoutBuilder(builder: (context, box) {
-                  final columns =
-                      box.maxWidth >= RecordOpeningGeometry.desktopFrom;
-                  final opening = columns
-                      ? RecordOpeningGeometry.desktop(
-                          width: box.maxWidth,
-                          aspectRatio: 16 / 9,
-                          artwork: true,
-                        )
-                      : null;
-                  return Align(
-                      alignment: Alignment.topLeft,
-                      child: Padding(
-                          padding: EdgeInsets.only(
-                              left: opening?.personLeft ?? KubusSpace.s21,
-                              top: opening != null
-                                  ? 91 * opening.squareSize / 254
-                                  : KubusStatusGround.clear(
-                                          context, KubusSpace.s34) +
-                                      48 +
-                                      KubusSpace.s34),
-                          child: KubusPageLoading.mark(label: label)));
-                }),
-                slivers: const [])));
+    return KubusOpenedPage(
+        place: KubusPlace.map,
+        builder: (_) => FamilyPageMeasure(
+            child: RecordColumns(
+                child: KubusPage(
+                    title: label,
+                    showTitle: false,
+                    place: KubusPlace.map,
+                    embedded: host != null,
+                    onBack: host?.onBack,
+                    island: _hasIsland(context),
+                    coverFullWidth: true,
+                    coverHasPhoto: false,
+                    cover: LayoutBuilder(builder: (context, box) {
+                      final columns =
+                          box.maxWidth >= RecordOpeningGeometry.desktopFrom;
+                      final opening = columns
+                          ? RecordOpeningGeometry.desktop(
+                              width: box.maxWidth,
+                              aspectRatio: 16 / 9,
+                              artwork: true,
+                            )
+                          : null;
+                      return Align(
+                          alignment: Alignment.topLeft,
+                          child: Padding(
+                              padding: EdgeInsets.only(
+                                  left: opening?.personLeft ?? KubusSpace.s21,
+                                  top: opening != null
+                                      ? 91 * opening.squareSize / 254
+                                      : KubusStatusGround.clear(
+                                              context, KubusSpace.s34) +
+                                          48 +
+                                          KubusSpace.s34),
+                              child: KubusPageLoading.mark(label: label)));
+                    }),
+                    slivers: const []))));
   }
 
   Widget _recordPage(Artwork a, List<PublicLinkSection> links, bool owner,
       bool signed, ArtworkProvider provider, bool saved) {
     final host = DesktopPagePresentation.maybeOf(context);
     final island = _hasIsland(context);
-    return FamilyPageMeasure(child: LayoutBuilder(builder: (context, box) {
-      final columns = box.maxWidth >= RecordOpeningGeometry.desktopFrom;
-      final photos = _Photos(a, onRouteOpened: _ownedSurfaces.trackRoute);
-      final position = ArtworkLocationActions.hasValidLocation(a);
-      final closeBy = position
-          ? CloseByRow(
-              key: _closeByKey,
-              artworkId: a.id,
-              place: a.position,
-              onOpenWork: (id) =>
-                  unawaited(openArtwork(context, id, source: 'art_detail')),
-              readNearby: ArtworkDetailPage.closeByReaderForTesting,
-              readBlockedAuthors: ArtworkDetailPage.closeByBlockedForTesting,
-            )
-          : null;
-      final opening = Builder(
-          builder: (context) => _opening(context, a, photos,
-              columns: columns,
-              owner: owner,
-              provider: provider,
-              saved: saved,
-              closeBy: columns ? closeBy : null));
-      return RecordColumns(
-          child: KubusPage(
-              title: a.title,
-              place: KubusPlace.map,
-              embedded: host != null,
-              onBack: host?.onBack,
-              island: island,
-              controller: _scrollController,
-              coverFullWidth: true,
-              cover: opening,
-              // Back lies on the picture only where that begins at the
-              // window's edge; beside a narrower one it stands on the ground.
-              coverHasPhoto: photos.count > 0 &&
-                  (!columns ||
-                      RecordOpeningGeometry.desktop(
-                            width: box.maxWidth,
-                            aspectRatio: _coverRatio ?? 16 / 9,
-                            artwork: true,
-                          ).pictureLeft ==
-                          0),
-              slivers: [
-            const SliverToBoxAdapter(child: SizedBox(height: KubusSpace.s21)),
-            SliverToBoxAdapter(
-                child: Builder(
-                    builder: (context) => _chapters(context, a, photos, links,
-                        columns: columns,
-                        owner: owner,
-                        signed: signed,
-                        provider: provider,
-                        closeBy: columns ? null : closeBy))),
-          ]));
-    }));
+    return KubusOpenedPage(
+        place: KubusPlace.map,
+        builder: (_) =>
+            FamilyPageMeasure(child: LayoutBuilder(builder: (context, box) {
+              final columns = box.maxWidth >= RecordOpeningGeometry.desktopFrom;
+              final photos =
+                  _Photos(a, onRouteOpened: _ownedSurfaces.trackRoute);
+              final position = ArtworkLocationActions.hasValidLocation(a);
+              final closeBy = position
+                  ? CloseByRow(
+                      key: _closeByKey,
+                      artworkId: a.id,
+                      place: a.position,
+                      onOpenWork: (id) => unawaited(
+                          openArtwork(context, id, source: 'art_detail')),
+                      readNearby: ArtworkDetailPage.closeByReaderForTesting,
+                      readBlockedAuthors:
+                          ArtworkDetailPage.closeByBlockedForTesting,
+                    )
+                  : null;
+              final opening = Builder(
+                  builder: (context) => _opening(context, a, photos,
+                      columns: columns,
+                      owner: owner,
+                      provider: provider,
+                      saved: saved,
+                      closeBy: columns ? closeBy : null));
+              return RecordColumns(
+                  child: KubusPage(
+                      title: a.title,
+                      place: KubusPlace.map,
+                      embedded: host != null,
+                      onBack: host?.onBack,
+                      island: island,
+                      controller: _scrollController,
+                      coverFullWidth: true,
+                      cover: opening,
+                      // Back lies on the picture only where that begins at the
+                      // window's edge; beside a narrower one it stands on the ground.
+                      coverHasPhoto: photos.count > 0 &&
+                          (!columns ||
+                              RecordOpeningGeometry.desktop(
+                                    width: box.maxWidth,
+                                    aspectRatio: _coverRatio ?? 16 / 9,
+                                    artwork: true,
+                                  ).pictureLeft ==
+                                  0),
+                      slivers: [
+                    const SliverToBoxAdapter(
+                        child: SizedBox(height: KubusSpace.s21)),
+                    SliverToBoxAdapter(
+                        child: Builder(
+                            builder: (context) => _chapters(
+                                context, a, photos, links,
+                                columns: columns,
+                                owner: owner,
+                                signed: signed,
+                                provider: provider,
+                                closeBy: columns ? null : closeBy))),
+                  ]));
+            })));
   }
 
   /// The one marker the record's place square and its drawing are made from.

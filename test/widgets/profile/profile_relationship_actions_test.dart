@@ -8,6 +8,8 @@ import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/models/conversation.dart';
 import 'package:art_kubus/models/message.dart';
 import 'package:art_kubus/screens/community/conversation_screen.dart';
+import 'package:art_kubus/screens/community/messages_screen.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/cache_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
@@ -679,6 +681,57 @@ void main() {
             'the conversation route was removed from its hosting navigator');
     expect(find.byType(ConversationScreen), findsNothing);
     expect(find.byType(ProfileRelationshipActions), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    chat.dispose();
+  });
+
+  testWidgets('beside the menu of a wide window Message opens in the app',
+      (tester) async {
+    final chat = _DeferredChatProvider()
+      ..response.complete(
+        ConversationCreateOutcome(
+          conversation: Conversation(id: 'conv-1', title: 'Target profile'),
+        ),
+      );
+    final pushed = <Widget>[];
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ChatProvider>.value(value: chat),
+          ChangeNotifierProvider(create: (_) => CacheProvider()),
+          ChangeNotifierProvider(create: (_) => ProfileProvider()),
+          ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ],
+        child: _harness(
+          DesktopShellScope(
+            pushScreen: pushed.add,
+            popScreen: () {},
+            navigateToRoute: (_) {},
+            openNotifications: () {},
+            openFunctionsPanel: (_, {content}) {},
+            setFunctionsPanelContent: (_) {},
+            closeFunctionsPanel: () {},
+            canPop: false,
+            child: Builder(
+              builder: (context) => _actions(
+                onMessage: () => unawaited(
+                  ProfilePackageController.openConversation(
+                    context: context,
+                    targetId: 'target-account',
+                    displayName: 'Target profile',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.widgetWithText(KubusButton, 'Message'));
+    await pumpProfileFrames(tester);
+    expect(find.byType(ConversationScreen), findsNothing);
+    expect(pushed.single, isA<MessagesScreen>());
+    expect((pushed.single as MessagesScreen).initialConversationId, 'conv-1');
     await tester.pumpWidget(const SizedBox.shrink());
     chat.dispose();
   });

@@ -50,6 +50,8 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/navigation/kubus_opened_page.dart';
+import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/common/kubus_whole_words.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
 import '../../widgets/common/kubus_family_brand.dart';
@@ -1678,7 +1680,23 @@ class _ConversationScreenState extends State<ConversationScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => KubusOpenedPage(
+        enabled: widget.presentation != ConversationPresentation.embedded,
+        place: KubusPlace.community,
+        // A column in the middle of the window, which knows no menu.
+        aware: false,
+        builder: _build,
+      );
+
+  Widget _build(BuildContext context) {
+    // The rows name their people: another account or a new name draws them
+    // again.
+    context.select<ProfileProvider, UserProfile?>(
+      (provider) => provider.currentUser,
+    );
+    context.select<ChatProvider, int>(
+      (provider) => provider.participantIdentityRevision,
+    );
     _syncHeaderCacheScope();
     final providerMessages = _conversationScopeCurrent
         ? _chatProvider.messages[widget.conversation.id] ?? const []
@@ -2431,13 +2449,7 @@ class _ConversationScreenState extends State<ConversationScreen>
   }
 
   Widget _buildMessagesList(EdgeInsets side, {required bool wide}) {
-    context.select<ProfileProvider, UserProfile?>(
-      (provider) => provider.currentUser,
-    );
     final profileProvider = context.read<ProfileProvider>();
-    context.select<ChatProvider, int>(
-      (provider) => provider.participantIdentityRevision,
-    );
     // Read directly from provider as single source of truth; never fall back to local _messages
     final sourceMessages = (_conversationScopeCurrent
             ? _chatProvider.messages[widget.conversation.id] ??

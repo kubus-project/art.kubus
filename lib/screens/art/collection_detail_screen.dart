@@ -40,6 +40,7 @@ import '../../widgets/home/home_parts.dart';
 import '../../widgets/navigation/kubus_family_header.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_island_mount.dart';
+import '../../widgets/navigation/kubus_opened_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/unavailable_entity_scaffold.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
@@ -267,7 +268,13 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => KubusOpenedPage(
+        enabled: !widget.embedded,
+        place: KubusPlace.map,
+        builder: _build,
+      );
+
+  Widget _build(BuildContext context) {
     final provider = context.watch<CollectionsProvider>();
     final cached = provider.getCollectionById(widget.collectionId);
     // Only the record that was asked for; never one made up in its place.
@@ -415,7 +422,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
           ...children.skip(1),
         ],
       );
-      final page = picture != null ? KubusStatusGround(child: list) : list;
+      final page = KubusStatusGround(child: list);
       if (back == null || !backBeside) return page;
       return Stack(children: [
         Positioned.fill(child: page),

@@ -65,6 +65,7 @@ import '../../widgets/profile/profile_badges_verification_section.dart';
 import '../../config/config.dart';
 import '../../core/shell_routes.dart';
 import '../activity/advanced_analytics_screen.dart';
+import '../../widgets/navigation/kubus_opened_page.dart';
 import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
@@ -623,10 +624,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (targetId.isEmpty) return;
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => mobile_public.UserProfileScreen(
-          userId: targetId,
-          username: user.username,
-          publicPreview: true,
+        builder: (_) => KubusOpenedPage(
+          place: KubusPlace.profile,
+          // A phone's profile stays one when its tablet is turned.
+          aware: false,
+          builder: (_) => mobile_public.UserProfileScreen(
+            userId: targetId,
+            username: user.username,
+            publicPreview: true,
+          ),
         ),
       ),
     );

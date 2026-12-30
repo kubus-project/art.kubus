@@ -55,6 +55,7 @@ import '../../widgets/report_content_dialog.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/profile/profile_achievements_preview_section.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
+import '../../widgets/navigation/kubus_island.dart' show KubusIslandScope;
 import '../../widgets/navigation/kubus_phone_detail_frame.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/navigation/kubus_rail_ground.dart';
@@ -567,7 +568,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             );
             return Stack(
               children: [
-                if (Navigator.of(context).canPop())
+                if (Navigator.of(context).canPop() &&
+                    !KubusIslandScope.railHasBackOf(context))
                   Positioned(
                     left: gutter,
                     top: top,
@@ -707,7 +709,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         refreshColor:
             isPublicEntityView ? roles.active : themeProvider.accentColor,
         desktopSurface: false,
-        railOwnsBack: false,
+        railOwnsBack: KubusIslandScope.railHasBackOf(context),
         viewerIsSubject: _viewerIsSubject,
         isFollowing: user!.isFollowing,
         isFollowLoading: _isFollowMutationInFlight,

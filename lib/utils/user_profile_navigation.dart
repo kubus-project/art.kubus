@@ -8,6 +8,8 @@ import '../screens/desktop/community/desktop_user_profile_screen.dart'
     as desktop;
 import '../screens/desktop/desktop_shell.dart';
 import '../core/public_entry_navigation.dart';
+import '../widgets/navigation/kubus_opened_page.dart';
+import '../widgets/navigation/kubus_place.dart';
 import '../models/profile_package.dart';
 import '../core/mobile_shell_registry.dart';
 import '../providers/profile_provider.dart';
@@ -125,7 +127,12 @@ class UserProfileNavigation {
 
     final route = MaterialPageRoute<void>(
       settings: routeName == null ? null : RouteSettings(name: routeName),
-      builder: (_) => profileScreen,
+      builder: (_) => KubusOpenedPage(
+        place: KubusPlace.community,
+        // A phone's profile stays one when its tablet is turned.
+        aware: isDesktop,
+        builder: (_) => profileScreen,
+      ),
     );
     if (routeName != null) {
       PublicEntryNavigation.instance.trackEntryRoute(route);

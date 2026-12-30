@@ -6,6 +6,7 @@ import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import '../../../features/web3/web3_entry_gate.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../utils/kubus_family_tokens.dart';
+import '../../../widgets/creator/flat/unsaved_guard.dart';
 import '../../../widgets/navigation/kubus_island.dart' show KubusIslandAware;
 import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
@@ -13,11 +14,12 @@ import '../../web3/wallet/connectwallet_screen.dart';
 
 /// Opens the wallet step: inside the desktop app as one of its pages, anywhere
 /// else at its own address. The page underneath stays, so closing the step
-/// always leads back to it.
+/// always leads back to it. A page with unsaved input would ask to be left
+/// before another page of the app, so there the step stands over the app.
 void openConnectWallet(BuildContext context, {bool import = false}) {
   if (!Web3EntryGate.enabled) return;
   final shell = DesktopShellScope.of(context);
-  if (shell != null) {
+  if (shell != null && !CreatorUnsavedGuard.blocks(ModalRoute.of(context))) {
     shell.pushScreen(DesktopConnectWalletScreen(initialStep: import ? 1 : 0));
     return;
   }

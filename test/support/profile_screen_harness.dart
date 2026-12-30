@@ -124,6 +124,9 @@ Future<void> pumpProfileSurface(
   Locale locale = const Locale('en'),
   Brightness brightness = Brightness.dark,
   double textScale = 1.0,
+
+  /// The device's clock and gesture bar over the page.
+  EdgeInsets systemBars = EdgeInsets.zero,
   bool publicEntityView = false,
 
   /// Provide what the phone's bottom menu reads, as the running app does.
@@ -329,6 +332,8 @@ Future<void> pumpProfileSurface(
             size: size,
             textScaler: TextScaler.linear(textScale),
             disableAnimations: disableAnimations,
+            padding: systemBars,
+            viewPadding: systemBars,
           ),
           child: capturedChild,
         ),

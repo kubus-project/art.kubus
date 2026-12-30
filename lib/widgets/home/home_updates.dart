@@ -10,6 +10,7 @@ import '../../models/user_profile.dart';
 import '../../config/config.dart';
 import '../../providers/promotion_provider.dart';
 import '../navigation/kubus_island.dart';
+import '../navigation/kubus_rail_ground.dart';
 import '../common/kubus_check_square.dart';
 import '../common/kubus_square_title.dart';
 import 'home_parts.dart';
@@ -307,6 +308,8 @@ class UpdatesLayout extends StatelessWidget {
     if (refresh != null) {
       list = RefreshIndicator(onRefresh: refresh!, child: list);
     }
-    return ColoredBox(color: KubusFamilyColors.of(context).ground, child: list);
+    return KubusStatusGround(
+        child: ColoredBox(
+            color: KubusFamilyColors.of(context).ground, child: list));
   }
 }

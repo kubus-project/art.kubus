@@ -1,6 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/saved_item.dart';
 import 'package:art_kubus/models/user_profile.dart';
@@ -29,6 +33,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/account_session_fixture.dart';
+import '../support/island_harness.dart' show islandReads;
 import '../support/product_surface_harness.dart' show letSessionReadsAnswer;
 import '../support/product_v5_qa_fixtures.dart' show qaOwner;
 import '../support/profile_fixtures.dart';
@@ -188,6 +193,7 @@ Future<void> _pumpPostsScreen(
             create: (_) => CommunityInteractionsProvider()),
         ChangeNotifierProvider<CommunitySubjectProvider>(
             create: (_) => CommunitySubjectProvider()),
+        ...islandReads(),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -260,7 +266,7 @@ void main() {
             seen.add('$i');
           }
         }
-        await tester.drag(find.byType(ListView), const Offset(0, -600));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
       }
@@ -281,10 +287,10 @@ void main() {
     expect(find.textContaining('History post number 1'), findsWidgets);
 
     // Scroll to the foot to trigger page 2.
-    await tester.drag(find.byType(ListView), const Offset(0, -20000));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -20000));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    await tester.drag(find.byType(ListView), const Offset(0, -20000));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -20000));
     await tester.pump();
 
     expect(pages, contains(2));
@@ -303,7 +309,7 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     expect(pages, <int>[2]);
     expect(find.text('This did not load.'), findsNothing);
-    await tester.drag(find.byType(ListView), const Offset(0, -20000));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -20000));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('History post number 21'), findsOneWidget);
@@ -346,7 +352,7 @@ void main() {
     expect(cards().first.post.id, id(1));
     expect(cards().first.post.isBookmarked, isTrue);
 
-    await tester.drag(find.byType(ListView), const Offset(0, -20000));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -20000));
     await tester.pump();
     await letSessionReadsAnswer(tester);
     expect(pages, <int>[1, 2], reason: 'page two is held');
@@ -370,7 +376,7 @@ void main() {
     await letSessionReadsAnswer(tester);
     expect(cards().where((card) => card.post.isBookmarked), isEmpty);
     for (var step = 0; step < 3; step++) {
-      await tester.drag(find.byType(ListView), const Offset(0, -20000));
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -20000));
       await tester.pump();
       await letSessionReadsAnswer(tester);
     }
@@ -428,7 +434,8 @@ void main() {
       expect(find.byType(ProfileGoneBody), findsNothing);
       expect(profileReads, isEmpty,
           reason: 'the owner list asks for no public profile');
-      final list = find.descendant(of: screen, matching: find.byType(ListView));
+      final list =
+          find.descendant(of: screen, matching: find.byType(CustomScrollView));
       for (var step = 0; step < 3; step++) {
         await tester.drag(list, const Offset(0, -20000));
         await tester.pump();
@@ -511,7 +518,7 @@ void main() {
     await tester.pump();
     expect(pages, <int>[1, 1]);
 
-    await tester.drag(find.byType(ListView), const Offset(0, -20000));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -20000));
     await tester.pump();
     expect(pages, <int>[1, 1]);
 
@@ -523,7 +530,7 @@ void main() {
     expect(refreshCompleted, isTrue);
     expect(pages.take(3), <int>[1, 1, 2]);
     // Loaded without a scroll; the taller rows put it below the fold.
-    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
     await tester.pump();
     expect(find.textContaining('History post number 21'), findsOneWidget);
 
@@ -554,8 +561,15 @@ void main() {
     expect(find.byType(DesktopSubScreen), findsOneWidget);
     expect(find.byType(AppBar), findsNothing,
         reason: 'the list must not add a second app bar');
-    expect(find.text('Posts'), findsOneWidget,
-        reason: 'the section under the name, not a title of its own');
+    expect(
+      tester
+          .widget<KubusSquareTitle>(find.descendant(
+            of: find.byType(ProfilePostsScreen),
+            matching: find.byType(KubusSquareTitle),
+          ))
+          .title,
+      'Posts',
+    );
     expect(find.text('Ana Kovač'), findsOneWidget);
     expect(find.byKey(const Key('page_back')), findsOneWidget,
         reason: 'exactly one Back affordance');
@@ -584,8 +598,36 @@ void main() {
     final l10n = AppLocalizations.of(context)!;
     expect(find.byType(AppBar), findsNothing);
     expect(find.byTooltip(l10n.commonBack), findsOneWidget);
-    expect(find.text(l10n.userProfilePostsTitle), findsOneWidget);
+    final word = tester.widget<KubusSquareTitle>(find.byType(KubusSquareTitle));
+    expect(word.title, l10n.userProfilePostsTitle);
   });
+
+  for (final width in <double>[390, 768]) {
+    testWidgets('All posts is the page every list has at $width',
+        (tester) async {
+      _mockHistory();
+      await _pumpPostsScreen(tester, embedded: false, size: Size(width, 844));
+      final grid = KubusGrid.forWidth(width);
+      expect(find.byType(KubusPhoneIsland), findsOneWidget);
+      // The arrow stands on the margin, 12 px inside its target.
+      final back = find.byKey(const Key('page_back'));
+      expect(tester.getRect(back).left, closeTo(grid.gutter - 12, .6));
+      // The name, a post's words and its first icon on the reading edge.
+      final card = find.byType(CommunityPostCard).first;
+      for (final part in [
+        find.text('Ana Kovac', findRichText: true).first,
+        find.descendant(
+            of: card, matching: find.textContaining('History post')),
+        find.descendant(
+            of: card,
+            matching: find.byWidgetPredicate(
+                (w) => w is KubusIcon && w.glyph == KubusGlyph.like)),
+      ]) {
+        expect(tester.getRect(part.first).left, closeTo(grid.readingX, 1),
+            reason: '$part');
+      }
+    });
+  }
 
   testWidgets('standalone Posts Back stays below both top insets',
       (tester) async {
@@ -607,6 +649,7 @@ void main() {
               create: (_) => CommunityInteractionsProvider()),
           ChangeNotifierProvider<CommunitySubjectProvider>(
               create: (_) => CommunitySubjectProvider()),
+          ...islandReads(),
         ],
         child: MaterialApp(
           navigatorKey: navigatorKey,
@@ -799,7 +842,7 @@ void main() {
       embedded: false,
       size: const Size(2560, 800),
     );
-    final list = find.byType(ListView);
+    final list = find.byType(CustomScrollView);
     expect(list, findsOneWidget);
     final scroll = tester.state<ScrollableState>(
       find.descendant(of: list, matching: find.byType(Scrollable)).first,
@@ -834,15 +877,8 @@ void main() {
     await _pumpPostsScreen(tester, embedded: false, size: const Size(390, 844));
     final frame = find.byType(CommunityPostMediaCarousel);
     expect(frame, findsOneWidget);
-    final pageViewport =
-        find.byKey(const ValueKey<String>('profile-posts-page-frame'));
-    expect(pageViewport, findsOneWidget);
-    final frameHeight = tester.getSize(pageViewport).height;
-    final remainingBottomPadding =
-        MediaQuery.paddingOf(tester.element(pageViewport)).bottom;
-    final frameSize = tester.getSize(frame);
-    expect(
-        frameSize.height, closeTo(frameHeight - remainingBottomPadding, 0.6));
+    // Under the clock and over the phone's own bar.
+    expect(tester.getSize(frame).height, closeTo(844 - 24 - 34, 0.6));
     expect(tester.takeException(), isNull);
   });
 }

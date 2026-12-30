@@ -70,6 +70,8 @@ import '../widgets/common/kubus_icon.dart';
 import '../widgets/common/kubus_problem_line.dart';
 import '../widgets/common/kubus_square_title.dart';
 import '../widgets/navigation/kubus_island.dart';
+import '../widgets/navigation/kubus_opened_page.dart';
+import '../widgets/navigation/kubus_place.dart';
 import '../utils/kubus_family_tokens.dart';
 import '../widgets/disk_cached_artwork_image.dart';
 import '../providers/stats_provider.dart';
@@ -327,5 +329,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => _page(_catalog());
+  Widget build(BuildContext context) {
+    final groups = _catalog();
+    // A phone's Settings has no island (owner, 20 December); a wide window
+    // keeps the app's menu beside every page.
+    return KubusOpenedPage(
+      enabled: !widget.embeddedInShell,
+      place: KubusPlace.settings,
+      builder: (_) => _page(groups),
+    );
+  }
 }

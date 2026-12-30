@@ -14,6 +14,7 @@ import '../common/kubus_cube.dart';
 import '../common/kubus_offset_block.dart';
 import '../common/kubus_square_title.dart';
 import '../navigation/kubus_island.dart';
+import '../navigation/kubus_rail_ground.dart';
 import 'home_parts.dart';
 import '../../widgets/kubus_snackbar.dart';
 
@@ -785,7 +786,7 @@ class _HomeFlowState extends State<HomeFlow> {
                     child: MediaQuery(
                         data: MediaQuery.of(context)
                             .copyWith(size: Size(box.maxWidth, box.maxHeight)),
-                        child: Stack(children: [
+                        child: _underClock(Stack(children: [
                           Listener(
                               onPointerDown: (_) => _visitorTouched = true,
                               child: NotificationListener<
@@ -805,11 +806,13 @@ class _HomeFlowState extends State<HomeFlow> {
                                           : ScrollCacheExtent.viewport(
                                               _reach!.toDouble()),
                                       padding: EdgeInsets.only(
-                                          top: MediaQuery.paddingOf(context)
-                                                  .top +
-                                              (wide && widget.opening != null
-                                                  ? homeNoSpacing
-                                                  : wide
+                                          // The opening's picture runs under
+                                          // the clock.
+                                          top: openingShown
+                                              ? homeNoSpacing
+                                              : MediaQuery.paddingOf(context)
+                                                      .top +
+                                                  (wide
                                                       ? KubusSpace.s34
                                                       : homeNoSpacing),
                                           bottom: wide
@@ -849,8 +852,13 @@ class _HomeFlowState extends State<HomeFlow> {
                                       onCancel: _cancelDesktopArrange,
                                       onDone: _saveDesktopArrange,
                                     ))),
-                        ])))));
+                        ]))))));
       });
+
+  /// Beside the menu the rows scroll away under a clock; a phone's Home has
+  /// its own head there.
+  Widget _underClock(Widget page) =>
+      widget.desktopRailInset == null ? page : KubusStatusGround(child: page);
 }
 
 // ListView still builds the board lazily. Returning to a visited chapter

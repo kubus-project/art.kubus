@@ -324,7 +324,13 @@ class _ProfileOpeningState extends State<ProfileOpening> {
                   padding: const EdgeInsets.only(right: 40),
                   child: ConstrainedBox(
                     constraints: BoxConstraints(minHeight: floor + _labelTail),
-                    child: _personColumn(context),
+                    child: _personColumn(
+                      context,
+                      toolsTop: KubusStatusGround.clear(
+                        context,
+                        KubusSpace.s34,
+                      ),
+                    ),
                   ),
                 ),
               ),

@@ -790,8 +790,13 @@ void main() {
     expect(find.text(l10n.walletHomeSignedOutTitle), findsNothing);
     final before = routes.replacements;
     await tester.tap(find.text(l10n.authConnectWalletButton));
-    await tester.pump();
-    expect(routes.replacements, before + 1);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('connect-route')), findsOneWidget);
+    // The wallet page stays under it, so closing the step leads back to it.
+    expect(routes.replacements, before);
+    navigatorKey.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.authConnectWalletButton), findsOneWidget);
   });
 
   // V3 point 11: with the warning standing, Send, Receive and Editions are
