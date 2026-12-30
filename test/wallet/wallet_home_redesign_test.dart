@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
-import 'package:art_kubus/config/app_destination.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_connect_wallet_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/connectwallet_screen.dart';

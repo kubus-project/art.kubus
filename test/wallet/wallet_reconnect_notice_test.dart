@@ -64,4 +64,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Wallets'), findsOneWidget);
   });
+
+  testWidgets('the message still leads there once its page is gone',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final wallet = _Wallet();
+    addTearDown(wallet.dispose);
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      routes: {
+        '/connect-wallet': (_) => const Scaffold(body: Text('Wallets')),
+        '/send': (_) => Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => unawaited(
+                    WalletReconnectAction.handleReadOnlyReconnect(
+                      context: context,
+                      walletProvider: wallet,
+                    ),
+                  ),
+                  child: const Text('Reconnect'),
+                ),
+              ),
+            ),
+      },
+      home: const Scaffold(body: Text('Wallet')),
+    ));
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    unawaited(navigator.pushNamed('/send'));
+    await tester.pumpAndSettle();
+    final l10n = AppLocalizations.of(tester.element(find.text('Reconnect')))!;
+    await tester.tap(find.text('Reconnect'));
+    await tester.pumpAndSettle();
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Reconnect'), findsNothing);
+    await tester.tap(find.text(l10n.authConnectWalletButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Wallets'), findsOneWidget);
+  });
 }

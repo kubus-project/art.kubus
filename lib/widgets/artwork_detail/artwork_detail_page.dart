@@ -592,7 +592,7 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
       _restoreKeptRecordComment();
       _takeUnsaidFailure(_memory);
     });
-    _scrollController = RestoringScrollController();
+    _scrollController = RestoringScrollController('work:${widget.artworkId}');
     // Defer context-dependent work until after the first frame so inherited
     // widgets (localizations/theme) are available.
     WidgetsBinding.instance.addPostFrameCallback((_) async {

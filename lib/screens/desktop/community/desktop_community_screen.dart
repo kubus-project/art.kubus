@@ -88,6 +88,7 @@ import '../../../widgets/community/community_search_bar.dart';
 import '../../../widgets/search/kubus_search_bar.dart';
 import '../desktop_shell.dart';
 import '../../../utils/kubus_family_tokens.dart';
+import '../../../utils/restoring_scroll_controller.dart';
 import '../../../widgets/common/kubus_flat_tap.dart';
 import '../../../widgets/common/kubus_square_title.dart';
 import '../../../widgets/common/kubus_icon.dart';

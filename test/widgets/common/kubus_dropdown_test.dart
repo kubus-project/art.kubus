@@ -130,6 +130,24 @@ void main() {
     expect(form.currentState!.validate(), isTrue);
   });
 
+  testWidgets('a field follows a choice that changed behind it',
+      (tester) async {
+    Widget field(String value, List<DropdownMenuItem<String>> of) =>
+        KubusDropdownField<String>(
+          key: const Key('acting-for'),
+          items: of,
+          initialValue: value,
+          decoration: const InputDecoration(),
+          onChanged: (_) {},
+        );
+    await show(tester, field('b', items.take(2).toList()));
+    expect(find.text('Second'), findsOneWidget);
+    // The second is taken away: the page now acts for the first.
+    await show(tester, field('a', items.take(1).toList()));
+    await tester.pumpAndSettle();
+    expect(find.text('First'), findsOneWidget);
+  });
+
   test('no page opens Material\u2019s own drop-down', () {
     final own =
         RegExp(r'\b(DropdownButton|DropdownButtonFormField|DropdownMenu)'

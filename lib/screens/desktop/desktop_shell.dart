@@ -1271,6 +1271,12 @@ class _DesktopShellState extends State<DesktopShell> {
       });
     }
     _notePlace();
+    // Home and the map are places too: whoever comes back from them begins a
+    // new visit.
+    if (_visitedRoute != _activeRoute) {
+      _visitedRoute = _activeRoute;
+      _routedVisit = PageVisitBucket();
+    }
     _railGround.lookAgain();
     final isCompact = DesktopBreakpoints.isCompact(context);
     final isLarge = DesktopBreakpoints.isLarge(context);
@@ -1614,10 +1620,6 @@ class _DesktopShellState extends State<DesktopShell> {
     }
 
     final webMapRoute = kIsWeb && routeScreen is DesktopMapScreen;
-    if (_visitedRoute != _activeRoute) {
-      _visitedRoute = _activeRoute;
-      _routedVisit = PageVisitBucket();
-    }
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[

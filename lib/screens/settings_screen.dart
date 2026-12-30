@@ -33,6 +33,7 @@ import '../models/user_profile.dart';
 import '../models/wallet.dart';
 import '../utils/design_tokens.dart';
 import '../utils/kubus_color_roles.dart';
+import '../utils/restoring_scroll_controller.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
 import '../services/device_notification_preference.dart';
@@ -122,7 +123,7 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   void _applyState(VoidCallback fn) => setState(fn);
-  final _scroll = ScrollController();
+  final _scroll = RestoringScrollController('settings');
   final _anchors = <String, GlobalKey>{};
   String? _selected;
   LocalHistoryEntry? _history;
@@ -200,12 +201,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (promotions != null) unawaited(promotions.loadConfig(force: true));
     });
     final page = widget.initialPage;
-    if (page == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _go(page,
-          wide: widget.desktop && MediaQuery.sizeOf(context).width >= 1024);
+      final wide = widget.desktop && MediaQuery.sizeOf(context).width >= 1024;
+      if (_cameBack) {
+        if (_selected != null && !wide) _keepStep(true);
+      } else if (page != null) {
+        _go(page, wide: wide);
+      }
     });
+  }
+
+  /// The wide shell builds Settings again on Back from a page opened in it:
+  /// it opens on the page that was left.
+  static const _pageSlot = 'settings-page';
+  bool? _visited;
+  bool get _cameBack => _visited ?? false;
+
+  void _rememberPage() {
+    if (!RestoringScrollController.isNeededAt(context)) return;
+    final visit = PageStorage.of(context);
+    if (_visited == null) {
+      final kept = visit.readState(context, identifier: _pageSlot);
+      _visited = kept is String;
+      if (kept is String && kept.isNotEmpty) _selected = kept;
+    }
+    visit.writeState(context, _selected ?? '', identifier: _pageSlot);
   }
 
   final _accountDialogs = <Route<dynamic>>{};
@@ -330,6 +351,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _rememberPage();
     final groups = _catalog();
     // A phone's Settings has no island (owner, 20 December); a wide window
     // keeps the app's menu beside every page.

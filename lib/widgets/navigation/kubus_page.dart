@@ -235,7 +235,6 @@ class KubusPage extends StatefulWidget {
     GlobalKey contentKey,
     GlobalKey sideKey,
     ScrollController? controller,
-    Key? scrollKey,
   ) {
     final media = MediaQuery.of(context);
     final uprightInset = KubusIslandScope.maybeOf(context)?.uprightInset ?? 0;
@@ -272,7 +271,6 @@ class KubusPage extends StatefulWidget {
       contentKey: contentKey,
       sideKey: sideKey,
       controller: controller,
-      scrollKey: scrollKey,
       top: (headAtWindowEdge ? 0 : media.padding.top) +
           (headTop ??
               (headAtWindowEdge
@@ -367,7 +365,6 @@ class KubusPage extends StatefulWidget {
     required GlobalKey contentKey,
     required GlobalKey sideKey,
     required ScrollController? controller,
-    required Key? scrollKey,
     required double top,
     required double readingX,
     required double bottom,
@@ -432,7 +429,6 @@ class KubusPage extends StatefulWidget {
         top: !headAtWindowEdge && !toEdge,
         bottom: false,
         child: CustomScrollView(
-          key: scrollKey,
           controller: controller,
           slivers: [
             if (beside)
@@ -568,7 +564,6 @@ class KubusPage extends StatefulWidget {
           ),
           Expanded(
             child: CustomScrollView(
-              key: scrollKey,
               controller: controller,
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
@@ -583,7 +578,6 @@ class KubusPage extends StatefulWidget {
     }
     if (split) {
       return CustomScrollView(
-        key: scrollKey,
         controller: controller,
         physics: physics,
         slivers: [
@@ -602,7 +596,6 @@ class KubusPage extends StatefulWidget {
       );
     }
     return CustomScrollView(
-      key: scrollKey,
       controller: controller,
       physics: physics,
       slivers: [
@@ -641,21 +634,14 @@ class _KubusPageState extends State<KubusPage> {
 
   @override
   Widget build(BuildContext context) {
-    final own = widget.controller;
-    final keeps = (own == null || own is RestoringScrollController) &&
-        RestoringScrollController.isNeededAt(context);
-    return _page(
-      context,
-      own ?? (keeps ? _kept ??= RestoringScrollController() : null),
-      keeps ? PageStorageKey<String>('kubus-page:${widget.title}') : null,
-    );
+    final kept = widget.controller == null &&
+            RestoringScrollController.isNeededAt(context)
+        ? _kept ??= RestoringScrollController('page:${widget.title}')
+        : null;
+    return _page(context, widget.controller ?? kept);
   }
 
-  Widget _page(
-    BuildContext context,
-    ScrollController? controller,
-    Key? scrollKey,
-  ) =>
+  Widget _page(BuildContext context, ScrollController? controller) =>
       KubusOverShell(
         enabled: !widget.embedded &&
             widget.appBar == null &&
@@ -669,7 +655,7 @@ class _KubusPageState extends State<KubusPage> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             Widget page(BoxConstraints box) => widget._build(
-                context, box, _frame, _content, _side, controller, scrollKey);
+                context, box, _frame, _content, _side, controller);
             // A page with a picture centres its own columns.
             if (constraints.maxWidth <= KubusGrid.widest ||
                 widget.cover != null) {

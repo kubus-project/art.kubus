@@ -210,4 +210,18 @@ class KubusDropdownField<T> extends FormField<T> {
                   },
           ),
         );
+
+  @override
+  FormFieldState<T> createState() => _KubusDropdownFieldState<T>();
+}
+
+/// The choice can also change behind the field: it follows.
+class _KubusDropdownFieldState<T> extends FormFieldState<T> {
+  @override
+  void didUpdateWidget(KubusDropdownField<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialValue != widget.initialValue) {
+      setValue(widget.initialValue);
+    }
+  }
 }

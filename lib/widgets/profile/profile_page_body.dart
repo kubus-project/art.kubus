@@ -149,7 +149,7 @@ class ProfilePageBody extends StatelessWidget {
                   : width,
         );
         final page = SingleChildScrollView(
-          key: PageStorageKey<String>('profile:${facts.user.id}'),
+          key: ValueKey<String>('profile:${facts.user.id}'),
           controller: scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(

@@ -15,6 +15,7 @@ import '../../providers/saved_items_provider.dart';
 import '../../providers/themeprovider.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/community_post_navigation.dart';
+import '../../utils/restoring_scroll_controller.dart';
 import '../../widgets/community/community_post_card.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_account_watch.dart';
@@ -87,7 +88,7 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
       currentViewerAuthorFilter: _ownAuthor,
     );
     _controller.addListener(_onControllerChanged);
-    _scrollController = ScrollController();
+    _scrollController = RestoringScrollController('posts:${widget.userId}');
     _scrollController.addListener(_maybeLoadMore);
     unawaited(_load());
   }

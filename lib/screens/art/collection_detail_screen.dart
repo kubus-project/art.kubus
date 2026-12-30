@@ -79,7 +79,8 @@ class CollectionDetailScreen extends StatefulWidget
 
 class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
   double _windowMargin = 0;
-  final _scroll = RestoringScrollController();
+  late final _scroll =
+      RestoringScrollController('collection:${widget.collectionId}');
   final Set<String> _deleteDialogOpenCollectionIds = <String>{};
   final Set<String> _deleteInFlightCollectionIds = <String>{};
 
@@ -383,7 +384,6 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     Widget frame(List<Widget> children, {bool? picture}) {
       final media = MediaQuery.of(context);
       final list = ListView(
-        key: const PageStorageKey<String>('collection'),
         controller: _scroll,
         padding: EdgeInsets.only(
           left: _windowMargin,

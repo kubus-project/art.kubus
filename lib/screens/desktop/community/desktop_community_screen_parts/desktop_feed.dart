@@ -1,5 +1,9 @@
 part of '../desktop_community_screen.dart';
 
+/// The strip between a column and its gap where the column's scroll bar
+/// stands, so that it never covers what the column shows.
+const double _scrollStrip = KubusSpace.s13;
+
 extension _DesktopFeed on _DesktopCommunityScreenState {
   String? get _activeTag => _paneStack.lastOrNull?.tag;
 
@@ -37,7 +41,8 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
         final controls = _controls(theme);
         Widget scroll(Widget child) => SingleChildScrollView(
             primary: false,
-            padding: EdgeInsets.only(top: top, bottom: KubusSpace.s55),
+            padding: EdgeInsets.only(
+                top: top, right: _scrollStrip, bottom: KubusSpace.s55),
             child: child);
         // Keep the draft in its own scroll view. A changing media tray must
         // never scroll the reorder controls off the top of a nested header.
@@ -55,6 +60,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                       padding: EdgeInsets.only(
                           top: top,
                           left: CommunityPostCard.flatActionReach,
+                          right: _scrollStrip,
                           bottom: KubusSpace.s34),
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -98,28 +104,41 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                         if (!narrow) ...[
                           SizedBox(
                               width: reading - start - gap,
-                              child: scroll(Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    controls,
-                                    if (!railBeside) ...[
-                                      const SizedBox(height: KubusSpace.s34),
-                                      rail
-                                    ],
-                                  ]))),
+                              // The feed's touch reach begins in the gap:
+                              // there is no strip for a bar here.
+                              child: ScrollConfiguration(
+                                  behavior: ScrollConfiguration.of(context)
+                                      .copyWith(scrollbars: false),
+                                  child: SingleChildScrollView(
+                                      primary: false,
+                                      padding: EdgeInsets.only(
+                                          top: top, bottom: KubusSpace.s55),
+                                      child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            controls,
+                                            if (!railBeside) ...[
+                                              const SizedBox(
+                                                  height: KubusSpace.s34),
+                                              rail
+                                            ],
+                                          ])))),
                           SizedBox(
                               width: gap - CommunityPostCard.flatActionReach)
                         ],
                         SizedBox(
-                            width: narrow
-                                ? width
-                                : width + CommunityPostCard.flatActionReach,
+                            width: _scrollStrip +
+                                (narrow
+                                    ? width
+                                    : width +
+                                        CommunityPostCard.flatActionReach),
                             child: feed),
                         if (railBeside) ...[
-                          SizedBox(width: gap),
+                          SizedBox(width: gap - _scrollStrip),
                           SizedBox(
-                              width: math.min(board.span(3), grid.span(3)),
+                              width: _scrollStrip +
+                                  math.min(board.span(3), grid.span(3)),
                               child: scroll(rail)),
                         ]
                       ]))),

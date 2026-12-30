@@ -19,12 +19,14 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_settings_screen.dart';
 import 'package:art_kubus/screens/settings_screen.dart';
+import 'package:art_kubus/screens/web3/wallet/send_token_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/token_swap.dart';
 import 'package:art_kubus/screens/web3/wallet/wallet_home.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/widgets/wallet_custody_status_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../support/settings_navigation.dart';
@@ -189,6 +191,8 @@ Widget _wrapWithApp({
               appBar: AppBar(),
               body: const Center(child: Text('connect-wallet')),
             ),
+        '/connect-wallet?step=external': (_) =>
+            const Scaffold(body: Center(child: Text('external-wallets'))),
       },
       home: home,
     ),
@@ -416,6 +420,50 @@ void main() {
 
     expect(find.text('connect-wallet'), findsNothing);
   });
+
+  for (final (name, page) in <(String, Widget)>[
+    ('Settings', const DesktopSettingsScreen()),
+    ('Send', const SendTokenScreen()),
+  ]) {
+    testWidgets('"Connect external wallet" in $name opens the external wallets',
+        (tester) async {
+      tester.view.devicePixelRatio = 1.0;
+      await tester.binding.setSurfaceSize(const Size(1200, 2400));
+      addTearDown(() async => tester.binding.setSurfaceSize(null));
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final providers = await _createTestProviders(withSigner: false);
+      await tester.pumpWidget(
+        _wrapWithApp(
+          home: page,
+          themeProvider: providers.themeProvider,
+          profileProvider: providers.profileProvider,
+          walletProvider: providers.walletProvider,
+          web3Provider: providers.web3Provider,
+          platformProvider: providers.platformProvider,
+          notificationProvider: providers.notificationProvider,
+          navigationProvider: providers.navigationProvider,
+          localeProvider: providers.localeProvider,
+          statsProvider: providers.statsProvider,
+          securityGateProvider: providers.securityGateProvider,
+          glassCapabilitiesProvider: providers.glassCapabilitiesProvider,
+        ),
+      );
+      await _pumpFrames(tester);
+      final l = AppLocalizations.of(tester.element(find.byWidget(page)))!;
+      if (page is DesktopSettingsScreen) await openWalletSettings(tester);
+      final button = find.descendant(
+        of: find.byType(WalletCustodyStatusPanel),
+        matching: find.text(l.walletSecurityConnectExternalAction),
+      );
+      await tester.ensureVisible(button.first);
+      await tester.pump();
+      await tester.tap(button.first);
+      await _pumpFrames(tester);
+      expect(find.text('external-wallets'), findsOneWidget);
+      expect(find.text('connect-wallet'), findsNothing);
+      await tester.pump(const Duration(seconds: 9));
+    });
+  }
 
   testWidgets('token swap screen shows disabled state when feature is off',
       (tester) async {

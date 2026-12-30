@@ -22,6 +22,7 @@ import '../../../widgets/wallet_transaction_card.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/utils/wallet_reconnect_action.dart';
 import 'package:art_kubus/utils/wallet_action_guard.dart';
+import '../../desktop/web3/desktop_connect_wallet_screen.dart';
 import '../../../widgets/common/kubus_account_watch.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/common/kubus_flat_link.dart';
@@ -110,6 +111,20 @@ class _TokenSwapState extends State<TokenSwap> {
     final list = provider.transferTokens;
     list.sort((a, b) => b.balance.compareTo(a.balance));
     return list;
+  }
+
+  /// "Connect external wallet" opens the external wallets. Without a wallet
+  /// the account needs one first.
+  void _connectExternal() {
+    final walletProvider = context.read<WalletProvider>();
+    if (walletProvider.hasWalletIdentity) {
+      return openConnectWallet(context, external: true);
+    }
+    unawaited(WalletActionGuard.ensureSignerAccess(
+      context: context,
+      profileProvider: context.read<ProfileProvider>(),
+      walletProvider: walletProvider,
+    ));
   }
 
   Future<void> _handleReadOnlyReconnect() async {
@@ -297,14 +312,8 @@ class _TokenSwapState extends State<TokenSwap> {
                       compact: true,
                       onRestoreSigner:
                           canRestore ? _handleReadOnlyReconnect : null,
-                      onConnectExternalWallet: authority.hasWalletIdentity
-                          ? () => WalletActionGuard.ensureSignerAccess(
-                                context: context,
-                                profileProvider:
-                                    context.read<ProfileProvider>(),
-                                walletProvider: context.read<WalletProvider>(),
-                              )
-                          : null,
+                      onConnectExternalWallet:
+                          authority.hasWalletIdentity ? _connectExternal : null,
                     ),
                     const SizedBox(height: KubusSpace.s21),
                     KubusButton(
@@ -322,11 +331,7 @@ class _TokenSwapState extends State<TokenSwap> {
                           _handleReadOnlyReconnect();
                           return;
                         }
-                        WalletActionGuard.ensureSignerAccess(
-                          context: context,
-                          profileProvider: context.read<ProfileProvider>(),
-                          walletProvider: context.read<WalletProvider>(),
-                        );
+                        _connectExternal();
                       },
                     ),
                   ],
@@ -475,13 +480,8 @@ class _TokenSwapState extends State<TokenSwap> {
                 walletProvider.authority.canRestoreFromEncryptedBackup
                     ? _handleReadOnlyReconnect
                     : null,
-            onConnectExternalWallet: !walletProvider.canTransact
-                ? () => WalletActionGuard.ensureSignerAccess(
-                      context: context,
-                      profileProvider: context.read<ProfileProvider>(),
-                      walletProvider: walletProvider,
-                    )
-                : null,
+            onConnectExternalWallet:
+                walletProvider.canTransact ? null : _connectExternal,
           ),
         ],
       ],

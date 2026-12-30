@@ -449,9 +449,11 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
       child: ListView.builder(
         key: PageStorageKey('desktop-timeline-$tab'),
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: KubusSpace.s55),
+        padding:
+            const EdgeInsets.only(right: _scrollStrip, bottom: KubusSpace.s55),
         itemCount: rows.length,
-        itemBuilder: (context, index) => rows[index],
+        itemBuilder: (context, index) =>
+            OwnPlace(key: rows[index].key, child: rows[index]),
       ),
     );
   }
@@ -459,7 +461,8 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
   Widget _buildArtFeed(ThemeProvider themeProvider) {
     final query = _feedQuery;
     return CommunityArtDiscoveryFeed(
-      padding: const EdgeInsets.only(bottom: KubusSpace.s55),
+      padding:
+          const EdgeInsets.only(right: _scrollStrip, bottom: KubusSpace.s55),
       columnInset: CommunityPostCard.flatActionReach,
       postBuilder: (context, post) => _buildPostCard(post, themeProvider),
       onRefresh: () => _loadArtFeed(force: true),
@@ -568,6 +571,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
           child: ListView.builder(
             padding: const EdgeInsets.only(
                 left: CommunityPostCard.flatActionReach,
+                right: _scrollStrip,
                 bottom: KubusSpace.s55),
             itemCount: 2 +
                 (matches &&

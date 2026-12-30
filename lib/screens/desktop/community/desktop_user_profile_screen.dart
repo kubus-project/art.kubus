@@ -167,7 +167,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     // No scroll-driven paging here. The profile shows a bounded post preview
     // so the later achievements and owner tools stay reachable; the dedicated post-history
     // screen owns paging.
-    _scrollController = RestoringScrollController();
+    _scrollController = RestoringScrollController('person:${widget.userId}');
 
     _profileController = ProfilePackageController(
       walletAddress: widget.userId,

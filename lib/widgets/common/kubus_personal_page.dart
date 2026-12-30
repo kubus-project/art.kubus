@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../providers/main_tab_provider.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/restoring_scroll_controller.dart';
 import '../navigation/kubus_page.dart';
 import '../navigation/kubus_place.dart';
 
@@ -69,19 +70,22 @@ class KubusPersonalPage extends StatelessWidget {
     final wide =
         titled || MediaQuery.sizeOf(context).width >= KubusGrid.desktopFrom;
     final body = wide && desktopContent != null ? desktopContent! : column;
-    Widget list = ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      // Beside the standing title the list begins at the page's margin, but what
-      // scrolls away leaves at the window's edge, as on every other page.
-      clipBehavior: titled ? Clip.none : Clip.hardEdge,
-      padding: EdgeInsets.fromLTRB(
-        wide ? 0 : KubusSpace.s21,
-        wide ? 0 : KubusSpace.s21,
-        KubusSpace.s21,
-        KubusSpace.s89,
-      ),
-      children: [body],
-    );
+    Widget list = KeepsPlace(
+        place: 'personal:$title',
+        builder: (controller) => ListView(
+              controller: controller,
+              physics: const AlwaysScrollableScrollPhysics(),
+              // Beside the standing title the list begins at the page's margin, but what
+              // scrolls away leaves at the window's edge, as on every other page.
+              clipBehavior: titled ? Clip.none : Clip.hardEdge,
+              padding: EdgeInsets.fromLTRB(
+                wide ? 0 : KubusSpace.s21,
+                wide ? 0 : KubusSpace.s21,
+                KubusSpace.s21,
+                KubusSpace.s89,
+              ),
+              children: [body],
+            ));
     if (onRefresh case final refresh?) {
       list = RefreshIndicator(onRefresh: refresh, child: list);
     }

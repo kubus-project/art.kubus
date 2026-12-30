@@ -752,7 +752,8 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
       child: ListView.builder(
         key: PageStorageKey('tag-feed-$key'),
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: KubusSpace.s55),
+        padding:
+            const EdgeInsets.only(right: _scrollStrip, bottom: KubusSpace.s55),
         itemCount: posts.length + 1,
         itemBuilder: (_, index) => index == 0
             ? Padding(
@@ -761,7 +762,8 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
                 child: heading())
             : IndexedSemantics(
                 index: index - 1,
-                child: _buildPostCard(posts[index - 1], theme)),
+                child:
+                    OwnPlace(child: _buildPostCard(posts[index - 1], theme))),
         addSemanticIndexes: false,
         semanticChildCount: posts.length,
       ),

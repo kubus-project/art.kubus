@@ -100,7 +100,7 @@ class _ProfileBody extends StatelessWidget with DesktopPageHead {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final GlobalKey _figuresKey = GlobalKey(debugLabel: 'desktop owner figures');
-  final _scrollController = RestoringScrollController();
+  final _scrollController = RestoringScrollController('own-profile');
   Future<List<CommunityPost>>? _postsFuture;
   String _postsScope = '';
   int _postsReadCount = 0;
@@ -289,7 +289,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 onRefresh: _handleRefresh,
                 color: KubusColorRoles.of(context).active,
                 child: SingleChildScrollView(
-                  key: const PageStorageKey<String>('own-profile'),
+                  key: const ValueKey<String>('own-profile'),
                   controller: _scrollController,
                   physics: const AlwaysScrollableScrollPhysics(),
                   child: LayoutBuilder(builder: (context, constraints) {

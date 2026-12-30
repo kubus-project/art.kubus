@@ -41,6 +41,7 @@ import '../../widgets/profile/profile_page_body.dart';
 import '../../widgets/profile/profile_facts.dart';
 import '../../widgets/profile/profile_opening.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/restoring_scroll_controller.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/home/home_parts.dart';
 import 'profile_posts_screen.dart';
@@ -120,7 +121,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     // No scroll-driven paging here. The profile shows a bounded post preview
     // so the closing statistics stay reachable; the dedicated post-history
     // screen owns paging.
-    _scrollController = ScrollController();
+    _scrollController = RestoringScrollController('person:${widget.userId}');
     _profileController = ProfilePackageController(
       walletAddress: widget.userId,
       username: widget.username,

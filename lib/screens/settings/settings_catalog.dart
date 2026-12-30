@@ -419,8 +419,12 @@ extension _SettingsCatalog on _SettingsScreenState {
                             wallet.authority.canRestoreFromEncryptedBackup
                                 ? () => _handleReadOnlyWalletReconnect(wallet)
                                 : null,
-                        onConnectExternalWallet:
-                            wallet.authority.canTransact ? null : connect)
+                        onConnectExternalWallet: wallet.authority.canTransact
+                            ? null
+                            : wallet.hasWalletIdentity
+                                ? () =>
+                                    openConnectWallet(context, external: true)
+                                : connect)
                   ])),
           _Entry('network', l.settingsNetworkDevnetTitle, KubusGlyph.globe,
               body: () => _column([
