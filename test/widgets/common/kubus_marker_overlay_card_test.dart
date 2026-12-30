@@ -18,6 +18,7 @@ import 'package:art_kubus/widgets/common/kubus_marker_overlay_card.dart';
 import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:art_kubus/widgets/glass/glass_surface.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -1655,6 +1656,46 @@ void main() {
       );
     },
   );
+
+  testWidgets('no width of the card breaks the word for the kind',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 780);
+    addTearDown(tester.view.reset);
+    var beside = 0;
+    var under = 0;
+    for (var width = 318.0; width <= 348; width++) {
+      await tester.pumpWidget(_wrap(SizedBox(
+        width: width,
+        child: Builder(
+          builder: (context) => KubusMarkerOverlayHelpers.buildOverlayCard(
+            context: context,
+            marker: _marker(),
+            artwork: _artwork(),
+            event: null,
+            exhibition: null,
+            baseColor: Colors.teal,
+            canPresentExhibition: false,
+            distanceText: '142.4 km',
+            onClose: () {},
+            onOpenDetails: () {},
+            nearbyCount: 152,
+            onNearby: () {},
+            actions: const [],
+            stackCount: 1,
+            stackIndex: 0,
+            maxCardHeight: 560,
+          ),
+        ),
+      )));
+      final kind = tester.renderObject<RenderParagraph>(find.descendant(
+          of: find.text('Painting'), matching: find.byType(RichText)));
+      expect(kind.size.height, lessThan(24), reason: '$width');
+      find.text(' \u00b7 142.4 km').evaluate().isEmpty ? under++ : beside++;
+    }
+    expect(beside, greaterThan(0));
+    expect(under, greaterThan(0));
+  });
 
   testWidgets('distance badge renders when distance text is passed',
       (tester) async {

@@ -532,7 +532,7 @@ void main() {
       expect(initializer, greaterThan(scheduled));
     });
 
-    test('reports, marketplace and governance open inside the shell', () {
+    test('reports, marketplace, governance and Node open inside the shell', () {
       for (final (path, kind) in [
         ('/reports', AppDestination.ordinary),
         ('/marketplace', AppDestination.marketplace),
@@ -542,6 +542,9 @@ void main() {
         expect(destination?.kind, kind, reason: path);
         expect(destination?.uri.path, path);
       }
+      // Node has an older name for its page; the shell opens it by its kind.
+      expect(ShellRoutes.coldShellDestination(Uri.parse('/kubus-node'))?.kind,
+          AppDestination.node);
     });
 
     test('a bare /messages cold load is also initialised first', () {

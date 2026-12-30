@@ -348,8 +348,8 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(l10n.commonCancel),
           ),
-          TextButton(
-            style: kubusDestructiveStyle(context, filled: false),
+          FilledButton(
+            style: kubusDestructiveStyle(context),
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(l10n.commonRemove),
           ),

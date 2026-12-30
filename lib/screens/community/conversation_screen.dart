@@ -12,6 +12,7 @@ import '../../widgets/messaging/thread_widgets.dart';
 import '../../widgets/messaging/inbox_widgets.dart';
 import '../../widgets/common/kubus_focus_ring.dart';
 import '../../widgets/common/kubus_pressable.dart';
+import '../../widgets/common/kubus_sheet.dart';
 import '../../utils/user_profile_navigation.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -2286,14 +2287,10 @@ class _ConversationScreenState extends State<ConversationScreen>
                           onPressed: () => Navigator.of(dialogCtx).pop(false),
                           child: Text(l10n.commonCancel),
                         ),
-                        TextButton(
+                        FilledButton(
+                          style: kubusDestructiveStyle(dialogCtx),
                           onPressed: () => Navigator.of(dialogCtx).pop(true),
-                          child: Text(
-                            l10n.commonDelete,
-                            style: TextStyle(
-                                color:
-                                    KubusColorRoles.of(dialogCtx).destructive),
-                          ),
+                          child: Text(l10n.commonDelete),
                         ),
                       ],
                     ),
@@ -2353,13 +2350,10 @@ class _ConversationScreenState extends State<ConversationScreen>
                         onPressed: () => Navigator.of(dialogCtx).pop(false),
                         child: Text(l10n.commonCancel),
                       ),
-                      TextButton(
+                      FilledButton(
+                        style: kubusDestructiveStyle(dialogCtx),
                         onPressed: () => Navigator.of(dialogCtx).pop(true),
-                        child: Text(
-                          l10n.messagesLeaveGroup,
-                          style: TextStyle(
-                              color: KubusColorRoles.of(dialogCtx).destructive),
-                        ),
+                        child: Text(l10n.messagesLeaveGroup),
                       ),
                     ],
                   ),
@@ -3736,10 +3730,11 @@ class _AddMemberDialogState extends State<_AddMemberDialog> {
         TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: Text(l10n.commonCancel)),
-        TextButton(
-            onPressed: () => Navigator.of(context)
-                .pop(_AddMemberChoice(_controller.text.trim())),
-            child: Text(l10n.commonAdd)),
+        FilledButton(
+          onPressed: () => Navigator.of(context)
+              .pop(_AddMemberChoice(_controller.text.trim())),
+          child: Text(l10n.commonAdd),
+        ),
       ],
     );
   }
@@ -3857,34 +3852,33 @@ class _MembersDialogState extends State<MembersDialog> {
                           try {
                             switch (choice) {
                               case 'manage':
-                                // Open a small dialog with explicit actions
-                                final action = await showKubusDialog<String?>(
+                                // The same menu as everywhere else.
+                                final action = await showKubusSheet<String>(
                                   context: context,
-                                  builder: (c) => KubusAlertDialog(
-                                    title:
-                                        Text(l10n.messagesMemberOptionsTitle),
-                                    content: Text(
+                                  title: l10n.messagesMemberOptionsTitle,
+                                  builder: (c) => Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Text(
                                         l10n.messagesMemberOptionsBody(
-                                            formatted.primary)),
-                                    actions: [
-                                      TextButton(
-                                          onPressed: () =>
-                                              Navigator.of(c).pop('transfer'),
-                                          child: Text(l10n
-                                              .messagesTransferOwnershipAction)),
-                                      TextButton(
-                                          onPressed: () =>
-                                              Navigator.of(c).pop('remove'),
-                                          child: Text(
-                                            l10n.messagesRemoveMemberAction,
-                                            style: TextStyle(
-                                                color: KubusColorRoles.of(c)
-                                                    .destructive),
-                                          )),
-                                      TextButton(
-                                          onPressed: () =>
-                                              Navigator.of(c).pop(),
-                                          child: Text(l10n.commonCancel)),
+                                            formatted.primary),
+                                        style: KubusFamilyType.of(c).body,
+                                      ),
+                                      const SizedBox(height: KubusSpace.s13),
+                                      KubusOptionRow(
+                                        label: l10n
+                                            .messagesTransferOwnershipAction,
+                                        onTap: () =>
+                                            Navigator.of(c).pop('transfer'),
+                                      ),
+                                      KubusOptionRow(
+                                        label: l10n.messagesRemoveMemberAction,
+                                        destructive: true,
+                                        onTap: () =>
+                                            Navigator.of(c).pop('remove'),
+                                      ),
                                     ],
                                   ),
                                 );
@@ -3913,11 +3907,12 @@ class _MembersDialogState extends State<MembersDialog> {
                                             onPressed: () =>
                                                 Navigator.of(c).pop(false),
                                             child: Text(l10n.commonCancel)),
-                                        TextButton(
-                                            onPressed: () =>
-                                                Navigator.of(c).pop(true),
-                                            child: Text(l10n
-                                                .messagesTransferOwnershipAction)),
+                                        FilledButton(
+                                          onPressed: () =>
+                                              Navigator.of(c).pop(true),
+                                          child: Text(l10n
+                                              .messagesTransferOwnershipAction),
+                                        ),
                                       ],
                                     ),
                                   );
@@ -4093,7 +4088,7 @@ class _RenameConversationDialogState extends State<_RenameConversationDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(l10n.commonCancel),
         ),
-        TextButton(
+        FilledButton(
           onPressed: () {
             final text = _controller.text.trim();
             if (text.isNotEmpty) {

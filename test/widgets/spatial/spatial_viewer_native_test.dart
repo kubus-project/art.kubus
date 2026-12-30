@@ -308,8 +308,8 @@ void main() {
       )));
       await tester.pump();
       await openMenuAndPickOptimised(tester);
-      // The dialog's flat action accepts the exact same quality offer.
-      await tester.tap(find.widgetWithText(TextButton, 'Continue'));
+      // The dialog's filled action accepts the exact same quality offer.
+      await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
       await _settle(tester);
       expect(node.asked, ['ipfs://cid-mobile']);
     });
@@ -353,7 +353,7 @@ void main() {
         expect(find.byTooltip('Reset view'), findsOneWidget);
         expect(node.asked, isEmpty);
 
-        await tester.tap(find.widgetWithText(TextButton, 'Continue'));
+        await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
         await _settle(tester);
         expect(node.asked, ['ipfs://cid-archive']);
       });

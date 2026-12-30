@@ -191,7 +191,8 @@ void main() {
     )));
 
     expect(
-        find.text('Charlie from UK \u00b7 CC BY 2.0 \u00b7 Wikimedia Commons'),
+        find.text(
+            'Charlie from UK\u00a0\u00b7 CC BY 2.0\u00a0\u00b7 Wikimedia Commons'),
         findsOneWidget);
     expect(find.text('wikidata.org'), findsOneWidget);
     expect(find.textContaining('https://'), findsNothing);
@@ -204,17 +205,17 @@ void main() {
       (
         'Wikimedia Commons (Ana Novak, CC BY 2.0)',
         'CC BY 2.0',
-        'Ana Novak \u00b7 CC BY 2.0 \u00b7 Wikimedia Commons'
+        'Ana Novak\u00a0\u00b7 CC BY 2.0\u00a0\u00b7 Wikimedia Commons'
       ),
       (
         'Ana Novak (Mestni muzej (MGML))',
         null,
-        'Ana Novak \u00b7 (Mestni muzej (MGML))'
+        'Ana Novak\u00a0\u00b7 (Mestni muzej (MGML))'
       ),
       (
         'Ana Novakovi\u0107, CC BY-SA 4.0',
         'CC BY',
-        'Ana Novak \u00b7 CC BY \u00b7 Ana Novakovi\u0107, CC BY-SA 4.0'
+        'Ana Novak\u00a0\u00b7 CC BY\u00a0\u00b7 Ana Novakovi\u0107, CC BY-SA 4.0'
       ),
     ]) {
       await tester.pumpWidget(_app(ArtworkProvenanceSection(

@@ -55,6 +55,7 @@ import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/screens/home_updates_screen.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/common/kubus_sheet.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/community/community_post_caption.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
@@ -2290,6 +2291,12 @@ void main() {
       await _settleTabs(tester);
       expect(find.text(l10n.profileMoreOptionsTitle), findsOneWidget);
       expect(find.text(l10n.postDetailMoreOptionsReportAction), findsOneWidget);
+      // Reporting takes nothing away, so only Block is red.
+      bool red(String label) => tester
+          .widget<KubusOptionRow>(find.widgetWithText(KubusOptionRow, label))
+          .destructive;
+      expect(red(l10n.postDetailMoreOptionsReportAction), isFalse);
+      expect(red(l10n.userProfileMoreOptionsBlockUser), isTrue);
       await _closeFeed(tester);
     });
 

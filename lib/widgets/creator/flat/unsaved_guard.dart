@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../l10n/app_localizations.dart';
-import '../../../utils/kubus_color_roles.dart';
 import '../../glass_components.dart';
 import '../../kubus_snackbar.dart';
 
@@ -123,7 +122,6 @@ class CreatorUnsavedGuard extends StatefulWidget {
     ValueChanged<ModalRoute<Object?>?>? onShown,
   }) async {
     final l10n = AppLocalizations.of(context)!;
-    final destructive = KubusColorRoles.of(context).destructive;
     final leave = await showKubusDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -136,8 +134,8 @@ class CreatorUnsavedGuard extends StatefulWidget {
               onPressed: () => Navigator.of(dialogContext).pop(false),
               child: Text(l10n.creatorKeepEditing),
             ),
-            TextButton(
-              style: TextButton.styleFrom(foregroundColor: destructive),
+            FilledButton(
+              style: kubusDestructiveStyle(dialogContext),
               onPressed: () => Navigator.of(dialogContext).pop(true),
               child: Text(l10n.creatorLeave),
             ),

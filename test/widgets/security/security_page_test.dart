@@ -241,6 +241,22 @@ void main() {
     expect(find.text(l10n.securityStateNotRead), findsWidgets);
   });
 
+  testWidgets(
+      'a wallet to be recovered has no phrase here, not "nothing to do"',
+      (tester) async {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    const size = Size(1440, 2400);
+    await open(tester, SecurityWallet(signer: false), size: size);
+    expect(find.text(l10n.mnemonicRevealNotFound), findsOneWidget);
+    expect(find.text(l10n.securityHubNoRecoveryPhraseActionRequired),
+        findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, SecurityWallet(), size: size);
+    expect(find.text(l10n.mnemonicRevealNotFound), findsNothing);
+    expect(find.text(l10n.securityHubNoRecoveryPhraseActionRequired),
+        findsOneWidget);
+  });
+
   testWidgets('an unread backup is never offered as a missing one',
       (tester) async {
     final l10n = lookupAppLocalizations(const Locale('en'));

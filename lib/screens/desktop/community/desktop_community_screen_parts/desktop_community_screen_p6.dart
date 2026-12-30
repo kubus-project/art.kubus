@@ -122,7 +122,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
               onPressed: () => Navigator.pop(context),
               child: Text(l10n.commonCancel),
             ),
-            TextButton(
+            FilledButton(
               onPressed: () => Navigator.pop(context, controller.text.trim()),
               child: Text(l10n.commonSave),
             ),
@@ -501,7 +501,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
             // An installed app has nothing to download, and the download
             // screen names other platforms.
             if (kIsWeb)
-              TextButton(
+              FilledButton(
                 onPressed: () {
                   Navigator.pop(context);
                   final shellScope = DesktopShellScope.of(context);

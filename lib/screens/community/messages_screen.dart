@@ -713,7 +713,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
     if (chat.conversationsFailure == ChatInboxFailure.offline) {
       final l10n = AppLocalizations.of(context)!;
       ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(l10n.stateOfflineDescription)),
+        SnackBar(content: Text(l10n.stateNetworkDescription)),
       );
       return;
     }

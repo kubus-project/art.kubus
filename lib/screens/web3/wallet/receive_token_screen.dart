@@ -106,8 +106,7 @@ class _ReceiveTokenScreenState extends State<ReceiveTokenScreen> {
                 ),
                 if (!missing) SliverToBoxAdapter(child: _buildInstructions()),
                 SliverToBoxAdapter(
-                  child: _buildReceiveSidebar(walletProvider,
-                      token: selectedToken),
+                  child: _buildReceiveSidebar(walletProvider),
                 ),
               ],
             ],
@@ -330,34 +329,15 @@ class _ReceiveTokenScreenState extends State<ReceiveTokenScreen> {
     );
   }
 
-  Widget _buildReceiveSidebar(
-    WalletProvider walletProvider, {
-    required Token? token,
-  }) {
+  Widget _buildReceiveSidebar(WalletProvider walletProvider) {
     final l10n = AppLocalizations.of(context)!;
     final recentInbound = _recentInboundTransfers(walletProvider);
 
     return Padding(
-      padding: const EdgeInsets.only(top: KubusSpace.s21),
+      padding: const EdgeInsets.only(top: KubusSpace.s34),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(
-            l10n.receiveTokenSidebarShareTitle,
-            style: KubusFamilyType.of(context).section,
-          ),
-          const SizedBox(height: KubusSpace.s8),
-          _receiveMetric(
-            l10n.receiveTokenSelectTokenTitle,
-            token == null ? '–' : _selectedToken,
-          ),
-          Text(
-            l10n.receiveTokenBalanceLabel(
-              token?.balanceText ?? '–',
-            ),
-            style: KubusFamilyType.of(context).small,
-          ),
-          const SizedBox(height: KubusSpace.s34),
           Text(
             l10n.receiveTokenSidebarActivityTitle,
             style: KubusFamilyType.of(context).section,
@@ -384,21 +364,6 @@ class _ReceiveTokenScreenState extends State<ReceiveTokenScreen> {
               l10n.receiveTokenSidebarNoActivityDescription,
               style: KubusFamilyType.of(context).body,
             ),
-        ],
-      ),
-    );
-  }
-
-  Widget _receiveMetric(String label, String value) {
-    final family = KubusFamilyType.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: <Widget>[
-          Expanded(child: Text(label, style: family.small)),
-          const SizedBox(width: KubusSpace.s8),
-          Flexible(child: Text(value, style: family.smallStrong)),
         ],
       ),
     );

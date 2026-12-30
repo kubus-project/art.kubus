@@ -455,7 +455,7 @@ class _ArtworkSpatialMaskReviewScreenState
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(l10n.commonCancel),
           ),
-          TextButton(
+          FilledButton(
             child: Text(l10n.spatialMaskReviewSubmit),
             onPressed: () => Navigator.of(dialogContext).pop(true),
           ),
@@ -552,10 +552,8 @@ class _ArtworkSpatialMaskReviewScreenState
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(l10n.creatorKeepEditing),
           ),
-          TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: KubusColorRoles.of(context).destructive,
-            ),
+          FilledButton(
+            style: kubusDestructiveStyle(dialogContext),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: Text(l10n.creatorLeave),
           ),

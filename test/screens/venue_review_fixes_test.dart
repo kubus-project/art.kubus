@@ -493,7 +493,7 @@ void main() {
     expect(sl.profileEditSocialHandleHint, 'ime');
     expect(sl.settingsShowCollectionTitle, 'Pokaži digitalne izdaje');
     expect(sl.settingsShowCollectionSubtitle,
-        'Tvoje digitalne izdaje so vidne na profilu');
+        'Vidijo jih obiskovalci tvojega profila');
     expect(sl.profileEditPrivacyVisibilitySubtitle,
         'Določi, kdo vidi tvojo vsebino');
     expect(en.profileEditPrivacyVisibilitySubtitle,

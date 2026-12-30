@@ -45,6 +45,9 @@ class WalletCustodyStatusPanel extends StatelessWidget {
     // wallet's signing and recovery facts.
     final account = context.watch<ProfileProvider>();
     final narrow = KubusGrid.of(context).isPhone;
+    final signerMissing = authority.hasWalletIdentity &&
+        authority.signerSource == WalletSignerSource.none &&
+        !authority.canRestoreFromEncryptedBackup;
     final showRestoreAction =
         authority.canRestoreFromEncryptedBackup && onRestoreSigner != null;
     final showConnectAction =
@@ -90,11 +93,13 @@ class WalletCustodyStatusPanel extends StatelessWidget {
             valueColor: _signerValueColor(roles),
             narrow: narrow,
           ),
-          WalletStatusRow(
-            label: l10n.walletSecurityLocalSignerLabel,
-            value: _localSignerLabel(l10n),
-            narrow: narrow,
-          ),
+          // The row above already says that nothing here can sign.
+          if (!signerMissing)
+            WalletStatusRow(
+              label: l10n.walletSecurityLocalSignerLabel,
+              value: _localSignerLabel(l10n),
+              narrow: narrow,
+            ),
           WalletStatusRow(
             label: l10n.walletSecurityExternalWalletLabel,
             value: _externalWalletLabel(l10n),

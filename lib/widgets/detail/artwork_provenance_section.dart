@@ -188,7 +188,8 @@ class ArtworkProvenanceSection extends StatelessWidget {
           children: [
             for (final text in [
               if (_clean(photo?['caption']) case final caption?) caption,
-              if (said.isNotEmpty) said.join(' \u00b7 '),
+              // A line never begins with the dot.
+              if (said.isNotEmpty) said.join('\u00a0\u00b7 '),
               if (note != null) note,
             ])
               Text(text, style: compactStyle),

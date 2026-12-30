@@ -101,11 +101,7 @@ class IntroductionFrame extends StatelessWidget {
               island: false,
               familyHandle: false,
               showBack: false,
-              headTop: desktop
-                  ? null
-                  : window.width < KubusGrid.tabletFrom && phoneHeadTop != null
-                      ? phoneHeadTop!(window)
-                      : 158,
+              headTop: desktop ? null : _headTop(context, grid, window),
               splitFrom: desktop ? desktopFrom : null,
               beside: desktop ? null : titleAside,
               contentGap: desktop ? KubusSpace.s21 : KubusSpace.s34,
@@ -151,7 +147,11 @@ class IntroductionFrame extends StatelessWidget {
                       left: grid.gutter,
                       top: MediaQuery.paddingOf(context).top +
                           KubusFamilySquare.top,
-                      child: _mobileHead(context),
+                      child: _mobileHead(
+                        context,
+                        grid,
+                        _headTop(context, grid, window),
+                      ),
                     ),
                 ],
               );
@@ -229,21 +229,47 @@ class IntroductionFrame extends StatelessWidget {
         )),
       );
 
-  Widget _mobileHead(BuildContext context) {
-    final grid = KubusGrid.of(context);
-    final ramp = KubusSquareTitle.rampOf(
-      context,
-      title,
-      slant: KubusSlant.rising,
-      room: grid.width - 2 * grid.gutter,
+  /// Where the word's left end stands under the head's row, as drawn.
+  static const double _wordLeft = 158;
+
+  KubusTitleRamp? _phoneRamp(BuildContext context, KubusGrid grid) =>
+      KubusSquareTitle.rampOf(
+        context,
+        title,
+        slant: KubusSlant.rising,
+        room: grid.width - 2 * grid.gutter,
+      );
+
+  /// The word is drawn from its low left end and climbs from there, so its box
+  /// starts higher by the climb. A long word stops under the two controls in
+  /// the corner, or at the page's own top where it ends before them.
+  double _headTop(BuildContext context, KubusGrid grid, Size window) {
+    if (window.width < KubusGrid.tabletFrom && phoneHeadTop != null) {
+      return phoneHeadTop!(window);
+    }
+    final ramp = _phoneRamp(context, grid);
+    if (ramp == null) return _wordLeft;
+    final controls = grid.width - 2 * grid.gutter - 2 * 48;
+    final limit = ramp.end + KubusTitleRamp.clearance > controls
+        ? 22.0 + 48
+        : KubusFamilySquare.top;
+    return math.max(
+      _wordLeft - ramp.drop,
+      limit - ramp.overshoot - ramp.topAt(ramp.end),
     );
+  }
+
+  Widget _mobileHead(BuildContext context, KubusGrid grid, double headTop) {
+    final ramp = _phoneRamp(context, grid);
     const cornerWidth = 120.0;
     final rampX = cornerWidth - KubusSpace.s13 - 12;
-    final headHeight = 158 -
-        KubusFamilySquare.top -
-        1 +
-        (ramp?.topAt(rampX) ?? 0) -
-        (ramp?.drop ?? 0);
+    final headHeight = math.max(
+        22.0 + 48,
+        headTop +
+            (ramp?.overshoot ?? 0) +
+            (ramp?.topAt(rampX) ?? 0) -
+            KubusFamilySquare.top -
+            1);
     return SizedBox(
       width: cornerWidth,
       height: headHeight,
@@ -283,7 +309,9 @@ class IntroductionFrame extends StatelessWidget {
                 announcement: stepAnnouncement!,
                 // A title too long to slant is a plain line that starts at
                 // once: its squares stand one step higher.
-                titleTop: ramp == null ? 158 - KubusSpace.s8 : 158,
+                titleTop: ramp == null
+                    ? headTop - KubusSpace.s8
+                    : headTop + ramp.overshoot + ramp.drop,
                 square: 13,
                 titleSquare: ramp?.square ?? 10,
                 pageTop: KubusFamilySquare.top,

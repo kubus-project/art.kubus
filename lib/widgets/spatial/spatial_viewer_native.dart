@@ -458,7 +458,7 @@ class _NativeSpatialViewerState extends State<_NativeSpatialViewer> {
               onPressed: () => Navigator.of(dialogContext).pop(false),
               child: Text(l10n.commonCancel),
             ),
-            TextButton(
+            FilledButton(
               child: Text(l10n.commonContinue),
               onPressed: () => Navigator.of(dialogContext).pop(true),
             ),

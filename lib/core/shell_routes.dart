@@ -70,6 +70,7 @@ class ShellRoutes {
                 AppDestination.help,
                 AppDestination.marketplace,
                 AppDestination.governance,
+                AppDestination.node,
               }.contains(destination.kind)
           ? destination
           : null;

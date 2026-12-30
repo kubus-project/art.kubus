@@ -375,6 +375,8 @@ void main() {
       final row = tester.widget<HomeRow>(
           find.descendant(of: section, matching: find.byType(HomeRow)));
       expect(row.programme?.day, '20');
+      // Large letters take the date on one line: day first, as everywhere.
+      expect(row.programme?.line, matches(RegExp(r'^20 [A-Z][a-z]+$')));
       expect(row.programme?.year, isNull);
       expect(row.programme?.detail, contains('Venue'));
       final caption = find.ancestor(

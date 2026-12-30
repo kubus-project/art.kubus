@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/kubus_node_models.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/app_refresh_provider.dart';
 import 'package:art_kubus/providers/availability_operator_provider.dart';
@@ -18,6 +19,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/node_fixtures.dart';
 
 const _walletAddress = 'wallet123wallet123wallet123wallet123';
 
@@ -116,8 +119,9 @@ class _Operator extends AvailabilityOperatorProvider {
 Future<AppLocalizations> _openTokens(
   WidgetTester tester,
   _Wallet wallet,
-  _Operator operator,
-) async {
+  _Operator operator, {
+  KubusNodeProvider? node,
+}) async {
   tester.view.physicalSize = const Size(1400, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -135,7 +139,8 @@ Future<AppLocalizations> _openTokens(
         ChangeNotifierProvider<ProfileProvider>.value(value: profile),
         ChangeNotifierProvider<AvailabilityOperatorProvider>.value(
             value: operator),
-        ChangeNotifierProvider(create: (_) => KubusNodeProvider()),
+        ChangeNotifierProvider<KubusNodeProvider>(
+            create: (_) => node ?? KubusNodeProvider()),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ChangeNotifierProvider(create: (_) => NotificationProvider()),
         ChangeNotifierProvider(create: (_) => CollabProvider()),
@@ -224,6 +229,26 @@ void main() {
     expect(find.text(l10n.availabilityNodeCreatedTitle), findsNothing);
     expect(tester.widget<NodeButton>(createNodeButton).busy, isFalse);
     expect(tester.widget<NodeButton>(createNodeButton).onPressed, isNotNull);
+  });
+
+  testWidgets('a Node that cannot be reached is not said to contribute',
+      (tester) async {
+    for (final reached in [true, false]) {
+      final l10n = await _openTokens(tester,
+          _Wallet(accountWallet: () async => _walletAddress), _Operator(),
+          node: FakeNode(
+            snapshot: fullSnapshot,
+            state: reached
+                ? KubusNodeConnectionState.paired
+                : KubusNodeConnectionState.unavailable,
+          ));
+      expect(find.text('Studio tower'), findsOneWidget);
+      expect(find.text(l10n.kubusNodeParticipationContributing),
+          reached ? findsOneWidget : findsNothing);
+      expect(find.text(l10n.kubusNodeOffline),
+          reached ? findsNothing : findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('a token that could not be revoked is said to be kept',

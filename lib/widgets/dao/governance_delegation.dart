@@ -131,7 +131,7 @@ void confirmGovernanceDelegation(
             onPressed: () => Navigator.of(context).pop(),
             child: Text(l10n.commonCancel),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () {
               Navigator.of(context).pop();
               onConfirm();

@@ -645,11 +645,13 @@ extension _SettingsLayout on _SettingsScreenState {
     final high = ramp == null || tight
         ? 0.0
         : math.max(280.0, ramp.lowest + ramp.overshoot);
-    final head = group.id == 'you'
-        ? group.title
-        : group.id == 'exit'
-            ? l.settingsGroupAccount
-            : l.settingsPageDevice;
+    // Language and theme belong to this device; the wallet, a copy of one's
+    // data and the terms do not.
+    final head = switch (group.id) {
+      'exit' => l.settingsGroupAccount,
+      'looks' => l.settingsPageDevice,
+      _ => group.title,
+    };
     return Padding(
         padding: EdgeInsets.fromLTRB(grid.titleX, 40, 40, 111),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

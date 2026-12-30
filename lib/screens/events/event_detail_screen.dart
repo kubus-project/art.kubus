@@ -597,8 +597,9 @@ class _EventDetailScreenState extends State<EventDetailScreen>
               EventCalendarExport.build(event) != null;
           final registrationUri = isOver ? null : _publicRegistrationUri(event);
           final type = KubusFamilyType.of(context);
-          void shareEvent() => ShareService().showShareSheet(
+          void shareEvent({String? title}) => ShareService().showShareSheet(
                 context,
+                title: title,
                 target: ShareTarget.event(
                   eventId: event.id,
                   title: event.title,
@@ -727,7 +728,9 @@ class _EventDetailScreenState extends State<EventDetailScreen>
             key: const ValueKey<String>('event-invite-action'),
             // Inviting is sending this event to somebody. The invitations one
             // has received are a page of their own.
-            onPressed: exactEvent == null ? null : shareEvent,
+            onPressed: exactEvent == null
+                ? null
+                : () => shareEvent(title: inviteLabel),
             label: inviteLabel,
             glyph: isOver ? KubusGlyph.share : KubusGlyph.mail,
             variant: KubusButtonVariant.secondary,

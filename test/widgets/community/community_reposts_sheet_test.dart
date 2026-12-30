@@ -102,6 +102,26 @@ void main() {
     expect(find.textContaining('Wa11et'), findsNothing);
   });
 
+  testWidgets('the sheet is as tall as the people in it', (tester) async {
+    Map<String, dynamic> person(int i) => {
+          'user': {
+            'walletAddress': _wallet,
+            'displayName': 'Person $i',
+            'username': 'person$i',
+          },
+          'createdAt': '2026-12-20T10:00:00.000Z',
+        };
+    await open(tester, () async => [person(1)]);
+    expect(tester.getSize(find.byType(ListView)).height, lessThan(120));
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, () async => [for (var i = 0; i < 40; i++) person(i)]);
+    expect(tester.getSize(find.byType(ListView)).height, closeTo(360, 1));
+    await tester.drag(find.byType(ListView), const Offset(0, -4000));
+    await settle(tester);
+    expect(find.text('Person 39'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('no reposts yet says so', (tester) async {
     final l10n = await open(tester, () async => const []);
     expect(find.text(l10n.communityNoRepostsTitle), findsOneWidget);

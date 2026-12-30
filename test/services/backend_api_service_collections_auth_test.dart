@@ -190,12 +190,15 @@ void main() {
       );
     }));
 
-    final result = await api.getCollections(
-      walletAddress: 'WalletOther11111111111111111111111111111',
-      limit: 6,
+    // A failed read is a failure, never an account without collections.
+    await expectLater(
+      api.getCollections(
+        walletAddress: 'WalletOther11111111111111111111111111111',
+        limit: 6,
+      ),
+      throwsA(isA<Exception>()
+          .having((error) => '$error', 'message', contains('500'))),
     );
-
-    expect(result, isEmpty);
     expect(fallbackService.mode, AppRuntimeMode.live);
     expect(fallbackService.consecutiveBackendFailures, 0);
     expect(requests, isNotEmpty);

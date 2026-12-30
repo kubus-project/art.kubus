@@ -125,8 +125,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text(l10n.messagesManageMemberAction));
     await tester.pumpAndSettle();
-    final transfer =
-        find.widgetWithText(TextButton, l10n.messagesTransferOwnershipAction);
+    final transfer = find.text(l10n.messagesTransferOwnershipAction).last;
     await tester.tap(transfer);
     await tester.pumpAndSettle();
     await tester.tap(transfer);

@@ -29,7 +29,6 @@ import '../../utils/artwork_navigation.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/institution_navigation.dart';
-import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_entity_semantics.dart';
 import '../../widgets/common/kubus_kind_square.dart';
@@ -1262,16 +1261,14 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         : (record.subtitle ?? '').trim().isNotEmpty
             ? record.subtitle!.trim()
             : l10n.commonInstitution;
-    final imageUrl = MediaUrlResolver.resolveDisplayUrl(
-      institution?.thumbnailRef ?? record.imageUrl,
-    );
-
     return _InstitutionSavedTile(
       institutionId: record.id,
       l10n: l10n,
       title: title,
       subtitle: subtitle,
-      imageUrl: imageUrl,
+      photoUrl: MediaUrlResolver.resolveDisplayUrl(institution?.heroImageRef),
+      markUrl: MediaUrlResolver.resolveDisplayUrl(institution?.logoUrl ??
+          (institution == null ? record.imageUrl : null)),
       savedAt: _formatDay(l10n, record.savedAt),
       onTap: () => _openInstitutionRecord(record, title),
       onRemove: () => _removeSavedItem(record: record),
@@ -1451,7 +1448,8 @@ Future<void> showSavedItemsClearAllDialog(BuildContext context) async {
           onPressed: () => Navigator.of(dialogContext).pop(),
           child: Text(l10n.commonCancel),
         ),
-        TextButton(
+        FilledButton(
+          style: kubusDestructiveStyle(dialogContext),
           onPressed: () async {
             Navigator.of(dialogContext).pop();
             try {
@@ -1473,13 +1471,7 @@ Future<void> showSavedItemsClearAllDialog(BuildContext context) async {
               ),
             );
           },
-          child: Text(
-            l10n.savedItemsClearAllDialogAction,
-            style: KubusTypography.inter(
-              color: KubusColorRoles.of(context).destructive,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+          child: Text(l10n.savedItemsClearAllDialogAction),
         ),
       ],
     ),
@@ -2062,7 +2054,8 @@ class _InstitutionSavedTile extends StatelessWidget {
     required this.l10n,
     required this.title,
     required this.subtitle,
-    required this.imageUrl,
+    required this.photoUrl,
+    required this.markUrl,
     required this.savedAt,
     required this.onTap,
     required this.onRemove,
@@ -2071,7 +2064,10 @@ class _InstitutionSavedTile extends StatelessWidget {
   final AppLocalizations l10n;
   final String title;
   final String subtitle;
-  final String? imageUrl;
+
+  /// Only a photograph fills the square; a logo stands whole on it.
+  final String? photoUrl;
+  final String? markUrl;
   final String savedAt;
   final VoidCallback onTap;
   final VoidCallback onRemove;
@@ -2086,16 +2082,27 @@ class _InstitutionSavedTile extends StatelessWidget {
       onTap: onTap,
       onRemove: onRemove,
       leadingBuilder: (size) {
-        final image = imageUrl;
         final portrait = _placePortrait(institutionId, size);
-        if (image == null || image.isEmpty) return portrait;
-        return InstitutionLogoMark(
-          imageUrl: image,
-          size: size,
-          semanticLabel: title,
-          plain: true,
-          fill: true,
-          fallback: portrait,
+        final mark = markUrl;
+        final drawing = mark == null || mark.isEmpty
+            ? portrait
+            : InstitutionLogoMark(
+                imageUrl: mark,
+                size: size,
+                semanticLabel: title,
+                plain: true,
+                fill: true,
+                fallback: portrait,
+              );
+        final photo = photoUrl;
+        if (photo == null || photo.isEmpty) return drawing;
+        return SizedBox.square(
+          dimension: size,
+          child: Image.network(
+            photo,
+            fit: BoxFit.cover,
+            errorBuilder: (context, _, __) => drawing,
+          ),
         );
       },
     );

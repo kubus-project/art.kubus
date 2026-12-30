@@ -400,7 +400,7 @@ void main() {
       expect(errors, isEmpty);
       final l10n = _l10n(tester);
       final line = find.text(failure == ChatInboxFailure.offline
-          ? l10n.stateOfflineTitle
+          ? l10n.stateNetworkTitle
           : l10n.messagesLoadFailed);
       expect(line, findsOneWidget);
       expect(find.text(l10n.commonRetry), findsOneWidget);

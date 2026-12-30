@@ -1575,7 +1575,8 @@ void main() {
         expect(find.text('Odpri dogodek'), findsOneWidget);
         expect(
           find.bySemanticsLabel(
-            RegExp(r'^.*, Bodies of Water: opening night, 19:00'),
+            RegExp(
+                r'^sobota, 12\. december, Bodies of Water: opening night, 19:00'),
           ),
           findsOneWidget,
         );

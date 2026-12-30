@@ -15,6 +15,8 @@ import 'package:art_kubus/utils/kubus_badge_palette.dart';
 import 'package:art_kubus/widgets/achievement/badge_drawing.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -369,15 +371,27 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('progress squares follow the title ramp with clear air',
+  testWidgets('progress squares stand on the title ramp with clear air',
       (tester) async {
-    for (final (locale, title) in [
-      ('en', 'You'),
-      ('sl', 'Ti'),
-      ('en', 'Approval'),
-      ('sl', 'Odobritev'),
-      ('en', 'Allow'),
-      ('sl', 'Dovoli'),
+    for (final (locale, title, size) in [
+      for (final size in const [
+        Size(390, 844),
+        Size(360, 780),
+        Size(834, 1112)
+      ])
+        for (final (locale, title) in [
+          ('en', 'You'),
+          ('sl', 'Ti'),
+          ('en', 'Profile'),
+          ('sl', 'Profil'),
+          ('en', 'Approval'),
+          ('sl', 'Odobritev'),
+          ('en', 'Allow'),
+          ('sl', 'Dovoli'),
+          ('en', 'New account'),
+          ('sl', 'Nov račun'),
+        ])
+          (locale, title, size),
     ]) {
       final page = YouPage(
         title: title,
@@ -394,7 +408,7 @@ void main() {
         onSelectionChanged: (_) {},
         onContinue: () async => null,
       );
-      await _pump(tester, page, locale: locale);
+      await _pump(tester, page, locale: locale, size: size);
       final titleFinder = find.byType(KubusSquareTitle);
       final titleLayout =
           tester.renderObject<RenderKubusSquareTitle>(titleFinder);
@@ -406,9 +420,30 @@ void main() {
       );
       expect(
         titleInkTop - firstSquare.bottom,
-        greaterThanOrEqualTo(8),
-        reason: '$locale $title needs 8 px above its first letter.',
+        inInclusiveRange(8, 26),
+        reason: 'The steps stand on the first letter of $locale $title at '
+            '${size.width}.',
       );
+      final ramp = titleLayout.ramp;
+      if (ramp != null) {
+        final wordTop = titleTop + titleLayout.wordTop;
+        final controls = tester.getRect(
+          find.ancestor(
+            of: find.byWidgetPredicate(
+              (widget) =>
+                  widget is HomeSquare && widget.icon == KubusGlyph.globe,
+            ),
+            matching: find.byType(Row),
+          ),
+        );
+        if (21 + ramp.end > controls.left) {
+          expect(wordTop + ramp.topAt(ramp.end),
+              greaterThanOrEqualTo(controls.bottom),
+              reason: '$locale $title stays under the corner controls.');
+        } else {
+          expect(wordTop + ramp.topAt(ramp.end), greaterThanOrEqualTo(21));
+        }
+      }
       final secondSquare = tester.getRect(
         find.byKey(const Key('introduction_progress_square_1')),
       );

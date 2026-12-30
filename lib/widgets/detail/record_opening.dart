@@ -789,10 +789,10 @@ class _RecordOpeningState extends State<RecordOpening> {
   }
 
   Widget _topHeader(BuildContext context, {required bool desktop}) {
-    final lineUnderName = desktop
+    final onPhone = widget.lineUnderNameForPhoto;
+    final lineUnderName = desktop || onPhone == null
         ? widget.lineUnderName
-        : widget.lineUnderNameForPhoto?.call(_hasOpeningArt) ??
-            widget.lineUnderName;
+        : onPhone(_hasOpeningArt);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,

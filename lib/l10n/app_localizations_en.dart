@@ -1593,11 +1593,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exhibitionCreatorProgramKinds => 'Openings, talks, tours';
 
   @override
-  String exhibitionCreatorStepCount(int current, int total, String step) {
-    return '$current of $total · $step';
-  }
-
-  @override
   String exhibitionCreatorNextStep(String step) {
     return 'Next: $step';
   }
@@ -3039,7 +3034,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopSettingsFeatureArDiscoveryDescription =>
-      'Prepare AR previews as pilots become available.';
+      'Prepare AR previews as pilot projects open.';
 
   @override
   String get desktopSettingsFeatureWeb3IntegrationTitle =>
@@ -4050,7 +4045,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsShowActivityStatusSubtitle =>
-      'Let others see when you\'re online';
+      'Others see whether you’re here now and when you last were';
 
   @override
   String get settingsShareLastVisitedLocationTitle =>
@@ -4058,14 +4053,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsShareLastVisitedLocationSubtitle =>
-      'Let others see what you last visited';
+      'Others see its name: an artwork, an exhibition or an event';
 
   @override
   String get settingsShowCollectionTitle => 'Show digital editions';
 
   @override
   String get settingsShowCollectionSubtitle =>
-      'Show your digital editions publicly on your profile';
+      'Visitors to your profile can see them';
 
   @override
   String get settingsAllowMessagesTitle => 'Allow direct messages';
@@ -5629,7 +5624,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonDidNotLoad => 'This did not load.';
 
   @override
-  String get commonOffline => 'You are offline.';
+  String get commonOffline => 'We cannot reach kubus right now.';
 
   @override
   String get homeNothingCounted => 'Nothing counted yet.';
@@ -8134,9 +8129,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get receiveTokenNoTokensMessage =>
       'Connect or import a wallet to display available tokens.';
-
-  @override
-  String get receiveTokenSidebarShareTitle => 'Share your receive details';
 
   @override
   String get receiveTokenSidebarShareSubtitle =>
@@ -14821,7 +14813,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get communityOfflinePosting =>
-      'You are offline. Your post stays here.';
+      'We cannot reach kubus right now. Your post stays here.';
 
   @override
   String get groupFeedJoinToPostLabel => 'Join this group to post.';
@@ -22117,7 +22109,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artworkCreatorAfterPublishingWeb3 =>
-      'After publishing: AR marker, spatial archive and digital edition (devnet).';
+      'After publishing: AR marker, spatial archive and digital edition (test network).';
 
   @override
   String get artworkCreatorAfterTitle => 'After publishing';
@@ -22142,7 +22134,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get artworkCreatorAfterEdition => 'Digital edition';
 
   @override
-  String get artworkCreatorAfterEditionHelp => 'Devnet only · needs a wallet';
+  String get artworkCreatorAfterEditionHelp =>
+      'Test network only · needs a wallet';
 
   @override
   String get artworkCreatorAddLocation => 'Add location now';

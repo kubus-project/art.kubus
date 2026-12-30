@@ -220,6 +220,7 @@ Future<AppLocalizations> _pump(
   UserProfile? profile,
   Locale locale = const Locale('en'),
   VoidCallback? before,
+  double letters = 1,
 }) async {
   tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
   addTearDown(tester.platformDispatcher.clearAlwaysUse24HourTestValue);
@@ -237,7 +238,11 @@ Future<AppLocalizations> _pump(
         ChangeNotifierProvider<ExhibitionsProvider>.value(value: exhibitions),
     ],
     child: MediaQuery(
-      data: MediaQueryData(size: size, alwaysUse24HourFormat: true),
+      data: MediaQueryData(
+        size: size,
+        alwaysUse24HourFormat: true,
+        textScaler: TextScaler.linear(letters),
+      ),
       child: page,
     ),
   );
@@ -265,7 +270,8 @@ Future<AppLocalizations> _pumpExhibition(WidgetTester tester, Exhibition record,
         {_Exhibitions? exhibitions,
         Size size = const Size(390, 2400),
         UserProfile? profile,
-        VoidCallback? before}) =>
+        VoidCallback? before,
+        double letters = 1}) =>
     _pump(
       tester,
       ExhibitionDetailScreen(
@@ -274,6 +280,7 @@ Future<AppLocalizations> _pumpExhibition(WidgetTester tester, Exhibition record,
       size: size,
       profile: profile,
       before: before,
+      letters: letters,
     );
 
 Finder _key(String value) => find.byKey(ValueKey<String>(value));
@@ -424,6 +431,38 @@ void main() {
     await _pumpExhibition(tester, _exhibition(atVenue));
     expect(_key('public-venue-map-exhibition'), findsNothing);
     expect(_key('exhibition-open-map'), findsOneWidget);
+  });
+
+  testWidgets('4 a wide page has the way to the map beside the place',
+      (tester) async {
+    for (final width in [834.0, 1100.0, 1440.0]) {
+      await _pumpExhibition(tester, _exhibition(atVenue),
+          size: Size(width, 1600));
+      final place = _rect(tester, find.text('Bildraum 07'));
+      final map = _rect(tester, find.text('Open on map'));
+      expect(find.text('Open on map'), findsOneWidget, reason: '$width');
+      if (width > 1100) {
+        expect(map.left - place.right, closeTo(21, 1));
+        expect(map.center.dy, closeTo(place.center.dy, 3));
+      } else {
+        expect(map.left, closeTo(place.left, .5));
+        expect(map.top, greaterThanOrEqualTo(place.bottom));
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('4 larger letters put the way to the map under the place',
+      (tester) async {
+    await _pumpExhibition(tester, _exhibition(atVenue),
+        size: const Size(1180, 2400), letters: 2);
+    expect(_rect(tester, find.text('Open on map')).top,
+        greaterThanOrEqualTo(_rect(tester, find.text('Bildraum 07')).bottom));
+  });
+
+  testWidgets('4 a phone says the way to the map once', (tester) async {
+    await _pumpExhibition(tester, _exhibition(atVenue));
+    expect(find.text('Open on map'), findsOneWidget);
   });
 
   testWidgets('5 event host stays under its title and before the actions',
@@ -754,6 +793,13 @@ void main() {
             find.descendant(of: action, matching: find.text(text));
         expect(on('Share'), over ? findsOneWidget : findsNothing);
         expect(on('Invite'), over ? findsNothing : findsOneWidget);
+        // The window that opens carries the word of the button.
+        await tester.tap(action);
+        await _settle(tester);
+        final head = find.descendant(
+            of: find.byType(BottomSheet),
+            matching: find.text(over ? 'Share' : 'Invite'));
+        expect(head, findsOneWidget);
         await tester.pumpWidget(const SizedBox());
       }
     }

@@ -1600,11 +1600,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get exhibitionCreatorProgramKinds => 'Odprtja, pogovori, vodstva';
 
   @override
-  String exhibitionCreatorStepCount(int current, int total, String step) {
-    return '$current od $total · $step';
-  }
-
-  @override
   String exhibitionCreatorNextStep(String step) {
     return 'Naprej: $step';
   }
@@ -2351,7 +2346,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get accountPasskeySectionBody =>
-      'Prijavi se brez gesla s ključem za dostop v tej napravi ali brskalniku.';
+      'Prijavi se brez gesla s ključem za dostop na tej napravi ali v brskalniku.';
 
   @override
   String get accountPasskeyCreateAction => 'Ustvari ključ za dostop';
@@ -2809,15 +2804,15 @@ class AppLocalizationsSl extends AppLocalizations {
   String get permissionsCameraTitle => 'Kamera za AR plasti';
 
   @override
-  String get permissionsCameraSubtitle => 'AR piloti v razvoju';
+  String get permissionsCameraSubtitle => 'Pilotni projekti AR v razvoju';
 
   @override
   String get permissionsCameraDescription =>
-      'Dostop do kamere podpira AR plasti v razvoju, vključno s predogledi, postavitvijo in zajemom, ko bodo piloti na voljo.';
+      'Dostop do kamere podpira AR plasti v razvoju, vključno s predogledi, postavitvijo in zajemom, ko bodo na voljo pilotni projekti.';
 
   @override
   String get permissionsCameraBenefit1 =>
-      'Predoglej si AR plasti, ko bodo piloti na voljo';
+      'Predoglej si AR plasti, ko bodo na voljo pilotni projekti';
 
   @override
   String get permissionsCameraBenefit2 => 'Pripravi virtualne postavitve';
@@ -2860,11 +2855,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get permissionsPhotosDescription =>
-      'Shranjuj posnetke AR pilotov in prenose v fototeko, ko bodo te funkcije na voljo.';
+      'Shranjuj posnetke pilotnih projektov AR in prenose v fototeko, ko bodo te funkcije na voljo.';
 
   @override
   String get permissionsPhotosBenefit1 =>
-      'Shranjuj posnetke AR pilotov med fotografije';
+      'Shranjuj posnetke pilotnih projektov AR med fotografije';
 
   @override
   String get permissionsPhotosBenefit2 => 'Prenesi slike umetnin';
@@ -3067,7 +3062,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get desktopSettingsFeatureArDiscoveryDescription =>
-      'Priprava na AR predoglede, ko bodo piloti na voljo.';
+      'Pripravi AR predoglede, ko se odprejo pilotni projekti.';
 
   @override
   String get desktopSettingsFeatureWeb3IntegrationTitle =>
@@ -3246,7 +3241,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get walletSessionSignerMissing =>
-      'Podpisovanje v tej napravi ni na voljo';
+      'Podpisovanje na tej napravi ni na voljo';
 
   @override
   String walletSessionStatusSummary(
@@ -3632,11 +3627,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsResetAppDialogBody =>
-      'S tem se odjaviš v tej napravi. Aplikacija bo izbrisala lokalne nastavitve in te znova vodila skozi prve korake.';
+      'S tem se odjaviš na tej napravi. Aplikacija bo izbrisala lokalne nastavitve in te znova vodila skozi prve korake.';
 
   @override
   String get settingsAppResetSuccessToast =>
-      'Podatki aplikacije so ponastavljeni v tej napravi.';
+      'Podatki aplikacije so ponastavljeni na tej napravi.';
 
   @override
   String get settingsDeleteAccountDialogTitle => 'Želiš izbrisati račun?';
@@ -3690,7 +3685,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Za prejemanje obvestil jih omogoči v sistemskih nastavitvah.';
 
   @override
-  String get settingsLogoutDialogTitle => 'Se želiš odjaviti v tej napravi?';
+  String get settingsLogoutDialogTitle => 'Se želiš odjaviti na tej napravi?';
 
   @override
   String get settingsLogoutDialogBody =>
@@ -3847,11 +3842,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsLegacyPrivateProfileRowSubtitle =>
-      'Preveri prejšnjo izbiro zasebnega profila v tej napravi.';
+      'Preveri prejšnjo izbiro zasebnega profila na tej napravi.';
 
   @override
   String get settingsLegacyPrivateProfileNotice =>
-      'V tej napravi je bila že izbrana možnost zasebnega profila, vendar ni prišla do tvojega računa. Tvoj profil je javen.';
+      'Na tej napravi je bila že izbrana možnost zasebnega profila, vendar ni prišla do tvojega računa. Tvoj profil je javen.';
 
   @override
   String get settingsLegacyPrivateProfileMakePrivateButton =>
@@ -3872,7 +3867,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsAppResetSessionPendingToast =>
-      'Podatki aplikacije so ponastavljeni v tej napravi. Odjava iz brskalnika še ni končana.';
+      'Podatki aplikacije so ponastavljeni na tej napravi. Odjava iz brskalnika še ni končana.';
 
   @override
   String get settingsRequestDeletionButton => 'Zahtevaj izbris';
@@ -3886,7 +3881,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsPushNotificationsSubtitle =>
-      'Prikazuj obvestila v tej napravi. Ko to izklopiš, se nova obvestila tukaj ne prikazujejo več, načrtovana pa se izbrišejo. V aplikaciji obvestila ostanejo.';
+      'Prikazuj obvestila na tej napravi. Ko to izklopiš, se nova obvestila tukaj ne prikazujejo več, načrtovana pa se izbrišejo. V aplikaciji obvestila ostanejo.';
 
   @override
   String get settingsEmailPreferencesSectionTitle => 'Nastavitve e-pošte';
@@ -3920,10 +3915,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsEmailPreferencesCommunityDigestSubtitle =>
-      'Periodični povzetek aktivnosti skupnosti';
+      'Občasni povzetek dogajanja v skupnosti';
 
   @override
-  String get settingsEmailPreferencesActivityArtTitle => 'Aktivnost umetnin';
+  String get settingsEmailPreferencesActivityArtTitle => 'Dejavnost umetnin';
 
   @override
   String get settingsEmailPreferencesActivityArtSubtitle =>
@@ -3931,7 +3926,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsEmailPreferencesActivityCommunityTitle =>
-      'Aktivnost skupnosti';
+      'Dejavnost skupnosti';
 
   @override
   String get settingsEmailPreferencesActivityCommunitySubtitle =>
@@ -3939,7 +3934,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsEmailPreferencesActivityDaoTitle =>
-      'Aktivnost upravljanja';
+      'Dejavnost upravljanja';
 
   @override
   String get settingsEmailPreferencesActivityDaoSubtitle =>
@@ -3963,7 +3958,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsEmailPreferencesActivityPromotionTitle =>
-      'Aktivnost promocij';
+      'Dejavnost promocij';
 
   @override
   String get settingsEmailPreferencesActivityPromotionSubtitle =>
@@ -4093,7 +4088,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsShowActivityStatusSubtitle =>
-      'Dovoli drugim, da vidijo, kdaj si na spletu';
+      'Drugi vidijo, ali si zdaj tu in kdaj je bil tvoj zadnji obisk';
 
   @override
   String get settingsShareLastVisitedLocationTitle =>
@@ -4101,14 +4096,14 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsShareLastVisitedLocationSubtitle =>
-      'Dovoli drugim, da vidijo, kateri kraj je bil tvoj zadnji obisk';
+      'Drugi vidijo ime umetnine, razstave ali dogodka';
 
   @override
   String get settingsShowCollectionTitle => 'Pokaži digitalne izdaje';
 
   @override
   String get settingsShowCollectionSubtitle =>
-      'Tvoje digitalne izdaje so vidne na profilu';
+      'Vidijo jih obiskovalci tvojega profila';
 
   @override
   String get settingsAllowMessagesTitle => 'Dovoli zasebna sporočila';
@@ -5682,7 +5677,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get commonDidNotLoad => 'To se ni naložilo.';
 
   @override
-  String get commonOffline => 'Nisi na spletu.';
+  String get commonOffline => 'Trenutno ne dosežemo kubusa.';
 
   @override
   String get homeNothingCounted => 'Zaenkrat še ni kaj prešteti.';
@@ -6933,7 +6928,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get connectWalletCreateDescription =>
-      'Na tej napravi bomo ustvarili novo denarnico, ki jo upravljaš sam, za tvoj račun art.kubus. Obnovitveno frazo shrani takoj, da zaščitiš dolgoročni dostop.';
+      'Na tej napravi bomo ustvarili novo denarnico, ki jo upravljaš ti, za tvoj račun art.kubus. Obnovitveno frazo shrani takoj, da zaščitiš dolgoročni dostop.';
 
   @override
   String get connectWalletCreateMissingBackupError =>
@@ -8218,9 +8213,6 @@ class AppLocalizationsSl extends AppLocalizations {
       'Za prikaz žetonov poveži ali uvozi denarnico.';
 
   @override
-  String get receiveTokenSidebarShareTitle => 'Deli podatke za prejem';
-
-  @override
   String get receiveTokenSidebarShareSubtitle =>
       'Kopiraj naslov ali deli vsebino, pripravljeno za QR.';
 
@@ -8615,7 +8607,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get walkingNavigationCalculating =>
-      'Izračun poti za pešce v tej napravi…';
+      'Izračun poti za pešce na tej napravi…';
 
   @override
   String get walkingNavigationRerouting => 'Posodabljanje poti za pešce…';
@@ -12333,7 +12325,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsActivityHistoryCovers =>
-      'Odstranimo zgodovino ogledov umetnin in objav ter prebrana obvestila. Zapise dejavnosti ločimo od tvojega računa. Na našem strežniku in v tej napravi.';
+      'Odstranimo zgodovino ogledov umetnin in objav ter prebrana obvestila. Zapise dejavnosti ločimo od tvojega računa. Na našem strežniku in na tej napravi.';
 
   @override
   String get settingsActivityHistoryNotCovers =>
@@ -12388,11 +12380,11 @@ class AppLocalizationsSl extends AppLocalizations {
       'Preveč sprememb v kratkem času. Poskusi znova čez eno uro.';
 
   @override
-  String get viewHistoryClearOnDevice => 'Počisti zgodovino v tej napravi';
+  String get viewHistoryClearOnDevice => 'Počisti zgodovino na tej napravi';
 
   @override
   String get viewHistoryClearOnDeviceConfirmTitle =>
-      'Počistim zgodovino v tej napravi?';
+      'Počistim zgodovino na tej napravi?';
 
   @override
   String get settingsActivityHistoryConfirmDelayBody =>
@@ -13038,7 +13030,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get walletReconnectReadOnlyToast =>
-      'Seja je osvežena. Podpisovanje v tej napravi še vedno ni na voljo.';
+      'Seja je osvežena. Podpisovanje na tej napravi še vedno ni na voljo.';
 
   @override
   String get walletReconnectManualRequiredToast =>
@@ -15007,7 +14999,8 @@ class AppLocalizationsSl extends AppLocalizations {
   String get groupFeedSignInToPostLabel => 'Prijavi se za objavo.';
 
   @override
-  String get communityOfflinePosting => 'Nisi na spletu. Objava ostane tukaj.';
+  String get communityOfflinePosting =>
+      'Trenutno ne dosežemo kubusa. Objava ostane tukaj.';
 
   @override
   String get groupFeedJoinToPostLabel =>
@@ -15063,7 +15056,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get analyticsShareUnavailable =>
-      'Analitike v tej napravi ni mogoče deliti.';
+      'Analitike na tej napravi ni mogoče deliti.';
 
   @override
   String get userProfileCollectionsDesktopSubtitle => 'Kurirani izbori del';
@@ -17725,7 +17718,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialArtworkDraftsSubtitle =>
-      'Osnutki ostanejo zasebni v tej napravi, dokler jih ne objaviš.';
+      'Osnutki ostanejo zasebni na tej napravi, dokler jih ne objaviš.';
 
   @override
   String get spatialArtworkAddUpdate => 'Dodaj prostorsko posodobitev';
@@ -20656,7 +20649,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Dodaj slike, vpiši podatke, objavi';
 
   @override
-  String get islandGroupPlaces => 'Mesta';
+  String get islandGroupPlaces => 'Kraji';
 
   @override
   String get islandGroupYours => 'Tvoje';
@@ -20677,7 +20670,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get islandSaved => 'Shranjeno';
 
   @override
-  String get islandEverything => 'Vsa mesta';
+  String get islandEverything => 'Vsi kraji';
 
   @override
   String islandNotificationsUnread(int count) {
@@ -21643,7 +21636,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsPageBlue => 'Modra';
 
   @override
-  String get settingsPageChoose => 'Izberi jezik aplikacije v tej napravi.';
+  String get settingsPageChoose => 'Izberi jezik aplikacije na tej napravi.';
 
   @override
   String get settingsPageInvite =>
@@ -21772,7 +21765,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get twoStepLockedUseRecoveryCode =>
-      'V tej napravi lahko še vedno uporabiš obnovitveno kodo.';
+      'Na tej napravi lahko še vedno uporabiš obnovitveno kodo.';
 
   @override
   String get twoStepPendingExpired => 'Predolgo je trajalo. Prijavi se znova.';
@@ -22075,7 +22068,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get viewHistoryEmptyBody =>
-      'Tu se prikažejo umetnine, ki jih odpreš v tej napravi.';
+      'Tu se prikažejo umetnine, ki jih odpreš na tej napravi.';
 
   @override
   String viewHistoryElapsed(String elapsed) {
@@ -22128,7 +22121,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get mapNearbyLooking => 'Gledamo naokoli …';
 
   @override
-  String get mapNearbyLoadFailed => 'Mesta se niso naložila.';
+  String get mapNearbyLoadFailed => 'Kraji se niso naložili.';
 
   @override
   String get mapNearbyNothingTitle => 'Na tem delu zemljevida ni ničesar.';
@@ -22381,7 +22374,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkCreatorAfterPublishingWeb3 =>
-      'Po objavi: oznaka za AR, prostorski arhiv in digitalna izdaja (devnet).';
+      'Po objavi: oznaka za AR, prostorski arhiv in digitalna izdaja (testno omrežje).';
 
   @override
   String get artworkCreatorAfterTitle => 'Po objavi';
@@ -22407,7 +22400,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkCreatorAfterEditionHelp =>
-      'Samo na devnetu · potrebuje denarnico';
+      'Samo na testnem omrežju · potrebuje denarnico';
 
   @override
   String get artworkCreatorAddLocation => 'Dodaj kraj zdaj';
@@ -24373,17 +24366,17 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String analyticsFindingDaysTitle(String metric, int active, int total) {
-    return '$metric: $active od $total dni';
+    return '$metric v $active od $total dni';
   }
 
   @override
   String analyticsFindingHoursTitle(String metric, int active, int total) {
-    return '$metric: $active od $total ur';
+    return '$metric v $active od $total ur';
   }
 
   @override
   String analyticsFindingWeeksTitle(String metric, int active, int total) {
-    return '$metric: $active od $total tednov';
+    return '$metric v $active od $total tednov';
   }
 
   @override

@@ -566,7 +566,14 @@ class HomeRow extends StatelessWidget {
     this.trailingControl,
   }) : inset = false;
 
-  final ({String caption, String day, String? year, String detail})? programme;
+  /// [line] is the whole date on one line, for large letters.
+  final ({
+    String caption,
+    String day,
+    String? year,
+    String line,
+    String detail
+  })? programme;
   final HomeEntry entry;
   final bool arrow;
   final double height;
@@ -582,11 +589,7 @@ class HomeRow extends StatelessWidget {
         final compact = kubusLargeText(context);
         final schedule = programme;
         if (schedule != null) {
-          final date = [
-            schedule.caption,
-            schedule.day,
-            if (schedule.year != null) schedule.year
-          ].join(' ');
+          final hasDate = schedule.day.isNotEmpty;
           return KubusPressable(
             key: ValueKey<String>('entry:${entry.id ?? entry.title}'),
             label: entry.label,
@@ -601,7 +604,7 @@ class HomeRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.baseline,
                       textBaseline: TextBaseline.alphabetic,
                       children: [
-                        if (!compact && date.trim().isNotEmpty) ...[
+                        if (!compact && hasDate) ...[
                           SizedBox(
                             width: MediaQuery.textScalerOf(context)
                                 .scale(KubusSpace.s55),
@@ -618,8 +621,8 @@ class HomeRow extends StatelessWidget {
                             child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            if (compact && date.trim().isNotEmpty)
-                              Text(date, style: type.smallStrong),
+                            if (compact && hasDate)
+                              Text(schedule.line, style: type.smallStrong),
                             KubusFamilyBrandText(entry.title,
                                 style: type.rowTitle),
                             if (schedule.detail.isNotEmpty)

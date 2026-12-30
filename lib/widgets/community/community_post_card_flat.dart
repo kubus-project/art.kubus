@@ -1304,7 +1304,7 @@ class _FlatEventBlock extends StatelessWidget {
           color: roles.foregroundMuted,
         );
     final spoken = [
-      '$weekdayMonth ${start.day}',
+      KubusDateFormat.eeeeDMMMM(localeName).format(start),
       event.title,
       if (timeAndVenue.isNotEmpty) timeAndVenue,
     ].join(', ');

@@ -105,6 +105,31 @@ void main() {
     });
   });
 
+  group('no server and no public copy', () {
+    BackendApiService api() => BackendApiService();
+    final reads = <String, Future<Object?> Function()>{
+      'artworks': () => api().getArtworks(limit: 10),
+      'artwork comments': () => api().getArtworkComments(artworkId: id),
+      'exhibitions': () => api().listExhibitions(limit: 10),
+      'collections': () => api().getCollections(walletAddress: '0xabc'),
+      'one event': () => api().getEvent(id),
+      'one exhibition': () => api().getExhibition(id),
+    };
+    for (final MapEntry(key: name, value: read) in reads.entries) {
+      test('$name: a failure, never an empty answer', () async {
+        backend((host, orbit) => status(503));
+        await expectLater(read(), throwsA(isNot(isA<TestFailure>())));
+        expect(requests, isNotEmpty);
+      });
+    }
+
+    test('several profiles: not a success without them', () async {
+      backend((host, orbit) => status(503));
+      final answer = await api().getProfilesBatch(['0xabc']);
+      expect(answer['success'], isFalse);
+    });
+  });
+
   group('public author-profile artwork filter', () {
     const profileId = '10000000-0000-4000-8000-000000000010';
 

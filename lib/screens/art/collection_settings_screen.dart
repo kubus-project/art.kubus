@@ -347,10 +347,9 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(l10n.commonCancel),
           ),
-          TextButton(
+          FilledButton(
+            style: kubusDestructiveStyle(dialogContext),
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: TextButton.styleFrom(
-                foregroundColor: KubusColorRoles.of(context).destructive),
             child: Text(l10n.commonDelete),
           ),
         ],

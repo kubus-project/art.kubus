@@ -3759,14 +3759,17 @@ class BackendApiService
     throw Exception('Public read failed');
   }
 
+  /// The public copy of a list. A list that could not be read is a failed
+  /// read, never an empty one: a page may only say "none" about what it has
+  /// seen. Markers are left out of the public copy on purpose and stay empty.
   Future<List<Map<String, dynamic>>> _loadSnapshotDatasetMaps(
     String datasetKey,
   ) async {
-    final records = await _publicFallbackService.loadDatasetArray(datasetKey);
-    return records
-        .whereType<Map>()
-        .map((entry) => Map<String, dynamic>.from(entry))
-        .toList(growable: false);
+    final records = await _loadSnapshotDatasetMapsIfAvailable(datasetKey);
+    if (records == null && datasetKey != 'markers') {
+      throw StateError('The public copy of $datasetKey is unavailable');
+    }
+    return records ?? const <Map<String, dynamic>>[];
   }
 
   Future<List<Map<String, dynamic>>?> _loadSnapshotDatasetMapsIfAvailable(
@@ -11546,13 +11549,7 @@ class BackendApiService
           );
         },
         snapshotRead: () async {
-          final availableEvents = preserveFailure
-              ? await _loadSnapshotDatasetMapsIfAvailable('events')
-              : await _loadSnapshotDatasetMaps('events');
-          if (preserveFailure && availableEvents == null) {
-            throw StateError('Public events snapshot is unavailable');
-          }
-          var events = availableEvents ?? const <Map<String, dynamic>>[];
+          var events = await _loadSnapshotDatasetMaps('events');
           events = events.where((entry) {
             if (hostUserId != null &&
                 hostUserId.trim().isNotEmpty &&
@@ -13217,6 +13214,8 @@ class BackendApiService
   /// same profile's own wallet: when the key is an id, the wallet lookup is
   /// merged in (deduplicated by collection id). It is never taken from anyone
   /// else, and a walletless profile simply has none.
+  ///
+  /// Throws on a failed read: an empty list always means there is nothing.
   Future<List<Map<String, dynamic>>> getCollections({
     String? walletAddress,
     int page = 1,
@@ -13228,7 +13227,6 @@ class BackendApiService
         page: page,
         limit: limit,
         legacyWalletAddress: legacyWalletAddress,
-        preserveFailure: false,
       );
 
   Future<List<Map<String, dynamic>>> _getOwnerCollections({
@@ -13236,7 +13234,6 @@ class BackendApiService
     required int page,
     required int limit,
     required String? legacyWalletAddress,
-    required bool preserveFailure,
   }) async {
     final key = (walletAddress ?? '').trim();
     final legacy = (legacyWalletAddress ?? '').trim();
@@ -13251,7 +13248,6 @@ class BackendApiService
         walletAddress: walletAddress,
         page: page,
         limit: limit,
-        preserveFailure: preserveFailure,
       );
     } catch (error, stack) {
       // The same profile still has its own legacy wallet key to check.
@@ -13265,7 +13261,6 @@ class BackendApiService
       walletAddress: legacy,
       page: page,
       limit: limit,
-      preserveFailure: preserveFailure,
     );
     // A failed account read with nothing under the wallet is a failure, never
     // a profile without collections.
@@ -13275,9 +13270,7 @@ class BackendApiService
     return mergeCollectionLists(primary, legacyRows, limit: limit);
   }
 
-  /// Profile showcases need collection failures to remain distinguishable from
-  /// a successful empty list. Other callers keep [getCollections]'s existing
-  /// empty-on-failure contract.
+  /// The first page of what one profile shows.
   Future<List<Map<String, dynamic>>> getCollectionsForProfile({
     required String walletAddress,
     int limit = 20,
@@ -13288,14 +13281,12 @@ class BackendApiService
         page: 1,
         limit: limit,
         legacyWalletAddress: legacyWalletAddress,
-        preserveFailure: true,
       );
 
   Future<List<Map<String, dynamic>>> _getCollectionsByKey({
     String? walletAddress,
     int page = 1,
     int limit = 20,
-    bool preserveFailure = false,
   }) async {
     try {
       final requestedWallet = (walletAddress ?? '').trim();
@@ -13384,7 +13375,7 @@ class BackendApiService
           final end = (start + limit).clamp(0, collections.length).toInt();
           final rows = collections.sublist(start, end);
           // A snapshot that holds nothing of this owner is not an answer.
-          if (preserveFailure && rows.isEmpty) {
+          if (page == 1 && rows.isEmpty) {
             throw StateError('No collections snapshot');
           }
           return rows;
@@ -13392,8 +13383,7 @@ class BackendApiService
       );
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.getCollections failed: $e');
-      if (preserveFailure) rethrow;
-      return [];
+      rethrow;
     }
   }
 

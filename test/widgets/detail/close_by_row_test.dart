@@ -2,9 +2,11 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/block_list_service.dart';
+import 'package:art_kubus/widgets/common/kubus_shadow_safe_strip.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/detail/close_by_row.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderClipRect;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -265,6 +267,41 @@ void main() {
       ),
       findsNWidgets(3),
     );
+  });
+
+  testWidgets('on a phone the row runs off the window, not off the margin',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_app(
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 21),
+        child: CloseByRow(
+          artworkId: 'current-work',
+          place: const LatLng(0, 0),
+          onOpenWork: opened.add,
+          readNearby: (_) async => [
+            _marker(id: 'work-1', title: 'Work one'),
+            _marker(id: 'work-2', title: 'Work two'),
+          ],
+          readBlockedAuthors: () async => <String>{},
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump();
+
+    final cut = find.byWidgetPredicate(
+        (widget) => widget is ClipRect && widget.clipper is SideBleedClipper);
+    final box = tester.renderObject<RenderClipRect>(cut);
+    final seen = MatrixUtils.transformRect(
+        box.getTransformTo(null), box.clipper!.getClip(box.size));
+    expect(seen.left, 0);
+    expect(seen.right, 390);
+    expect(
+        tester.getRect(find.byKey(const Key('close-by-work-work-1'))).left, 21,
+        reason: 'the first work stands on the margin');
   });
 
   testWidgets('R77: no photo uses the artwork drawing', (tester) async {

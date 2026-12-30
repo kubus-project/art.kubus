@@ -406,7 +406,8 @@ void main() {
               of: find.byKey(const Key('settings_heading')),
               matching: find.text(l10n.settingsAboutVersionTileTitle)),
           findsOneWidget);
-      expect(find.text(l10n.settingsPageAbout), findsOneWidget);
+      // The group in the list and the head of its column.
+      expect(find.text(l10n.settingsPageAbout), findsNWidgets(2));
       expect(find.text(l10n.desktopSettingsPlatformSubtitle), findsNothing);
 
       // Data retains analytics when the development controls are hidden.

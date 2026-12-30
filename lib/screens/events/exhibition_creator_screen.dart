@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:provider/provider.dart';
@@ -19,7 +17,6 @@ import '../../models/exhibition.dart';
 import 'exhibition_link_picker.dart';
 import 'exhibition_creator_field.dart';
 import '../../widgets/collaboration_panel.dart';
-import 'exhibition_workspace_heading.dart';
 import 'exhibition_workspace_role.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/kubus_family_tokens.dart';
@@ -32,13 +29,14 @@ import '../../utils/creator_shell_navigation.dart';
 import '../desktop/desktop_shell.dart';
 import '../../widgets/creator/creator_kit.dart';
 import '../../widgets/creator/creator_poap_section.dart';
+import '../../widgets/creator/flat/creator_fields.dart';
+import '../../widgets/creator/flat/creator_frame.dart';
 import '../../widgets/creator/flat/unsaved_guard.dart';
+import '../../widgets/navigation/kubus_island.dart';
 import 'exhibition_detail_screen.dart' show localizedEventRelationTypeLabel;
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
-import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
 import '../../widgets/common/kubus_icon.dart';
-import '../../widgets/profile/family_page_measure.dart';
 
 class ExhibitionCreatorScreen extends StatefulWidget {
   /// When `true` the screen omits its own Scaffold / AppBar because the
@@ -65,8 +63,10 @@ class ExhibitionCreatorScreen extends StatefulWidget {
 
 class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
   _CreatorStep _step = _CreatorStep.basics;
-  final _scroll = ScrollController();
   String? _validationError;
+
+  /// Counted up with each problem: the frame then brings its words into view.
+  int _reveal = 0;
   final Map<String, Artwork> _worksToLink = {};
   final Set<String> _worksToUnlink = {};
   final Set<String> _persistedWorkIds = {};
@@ -178,7 +178,6 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
 
   @override
   void dispose() {
-    _scroll.dispose();
     _titleController.dispose();
     _descriptionController.dispose();
     _locationController.dispose();
@@ -515,9 +514,9 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     setState(() {
       _step = step;
       _validationError = error;
+      if (error != null) _reveal++;
       _closeAsked = false;
     });
-    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
   void _goTo(_CreatorStep target) {
@@ -863,13 +862,6 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     final hasEvents = AppConfig.isFeatureEnabled('events');
     final collab = AppConfig.isFeatureEnabled('collabInvites');
 
-    if (_validationError != null) {
-      add(Semantics(
-          liveRegion: true,
-          child: Text(_validationError!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error))));
-    }
-
     switch (_step) {
       case _CreatorStep.basics:
         add(wide
@@ -980,7 +972,6 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
         }
     }
 
-    add(_navigation(l10n, wide), gap: 34);
     return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch, children: fields);
   }
@@ -1015,90 +1006,47 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     }
   }
 
-  Widget _navigation(AppLocalizations l10n, bool wide) {
-    final scheme = Theme.of(context).colorScheme;
+  Widget _footer(AppLocalizations l10n) {
     final next = _step.index < _CreatorStep.values.length - 1
         ? _CreatorStep.values[_step.index + 1]
         : null;
     // Beside the rail its Back takes this step too (the PopScope below).
-    final back = KubusIslandScope.railHasBackOf(context)
-        ? const SizedBox.shrink()
-        : OutlinedButton(
-            onPressed: _submitting ? null : _back,
-            style: OutlinedButton.styleFrom(
-                shape: const RoundedRectangleBorder(),
-                minimumSize: Size(wide ? 160 : 0, 55),
-                side: BorderSide(color: scheme.onSurface, width: 2),
-                foregroundColor: scheme.onSurface),
-            child: Text(l10n.commonBack));
-    final forward = FilledButton(
-        key: const ValueKey('show-creator-next'),
-        onPressed: _submitting
+    final back =
+        _step == _CreatorStep.basics || KubusIslandScope.railHasBackOf(context)
             ? null
-            : next == null
-                ? _submit
-                : () => _goTo(next),
-        style: FilledButton.styleFrom(
-            shape: const RoundedRectangleBorder(),
-            minimumSize: Size(wide ? 260 : 0, 55),
-            backgroundColor: scheme.onSurface,
-            foregroundColor: scheme.surface),
-        child: Text(_submitting
-            ? l10n.commonLoading
-            : next == null
-                ? (_isEditing || _createdExhibition != null
-                    ? l10n.exhibitionCreatorQuickActionUpdate
-                    : l10n.exhibitionCreatorQuickActionSave)
-                : l10n.exhibitionCreatorNextStep(
-                    next.label(l10n).toLowerCase())));
-    return Row(children: [
-      if (wide) back else Expanded(flex: 6, child: back),
-      if (wide) const Spacer() else const SizedBox(width: 21),
-      if (wide) forward else Expanded(flex: 10, child: forward)
-    ]);
-  }
-
-  Widget _stepRail(AppLocalizations l10n) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      for (final step in _CreatorStep.values)
-        Semantics(
-            selected: step == _step,
-            button: true,
-            child: InkWell(
-                onTap: _submitting ? null : () => _goTo(step),
-                child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 66),
-                    child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          KubusStockIcon(
-                              step.index < _step.index
-                                  ? Icons.check_box
-                                  : step == _step
-                                      ? Icons.square
-                                      : Icons.check_box_outline_blank,
-                              color: step == _step
-                                  ? scheme.secondary
-                                  : scheme.onSurface),
-                          const SizedBox(width: 13),
-                          Expanded(
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                Text(step.label(l10n),
-                                    style: KubusTypography.content(
-                                        fontSize: 17,
-                                        height: 24 / 17,
-                                        fontWeight: FontWeight.w800)),
-                                Text(step.hint(l10n),
-                                    style: KubusTypography.content(
-                                        fontSize: 15,
-                                        height: 1.4,
-                                        color: scheme.onSurfaceVariant)),
-                              ])),
-                        ]))))
-    ]);
+            : CreatorLink(
+                isInkAction: true,
+                label: l10n.commonBack,
+                onPressed: _submitting ? null : _back,
+              );
+    final forward = CreatorButton(
+      key: const ValueKey('show-creator-next'),
+      label: next == null
+          ? (_isEditing || _createdExhibition != null
+              ? l10n.exhibitionCreatorQuickActionUpdate
+              : l10n.exhibitionCreatorQuickActionSave)
+          : l10n.exhibitionCreatorNextStep(next.label(l10n).toLowerCase()),
+      busy: _submitting,
+      minWidth: 204,
+      onPressed: next == null ? _submit : () => _goTo(next),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_validationError != null) ...[
+          CreatorProblem(_validationError!),
+          const SizedBox(height: KubusSpace.s13),
+        ],
+        Wrap(
+          alignment:
+              back == null ? WrapAlignment.end : WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: KubusSpace.s13,
+          runSpacing: KubusSpace.s13,
+          children: [if (back != null) back, forward],
+        ),
+      ],
+    );
   }
 
   @override
@@ -1106,74 +1054,31 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     final l10n = AppLocalizations.of(context)!;
     _seedInitialExhibitionIfNeeded();
     final ready = AppConfig.isFeatureEnabled('exhibitions');
-    final body = ready
-        ? LayoutBuilder(builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 850;
-            final available = constraints.maxWidth;
-            final chrome =
-                (math.min(MediaQuery.sizeOf(context).width, KubusGrid.widest) -
-                        available)
-                    .clamp(0, 155)
-                    .toDouble();
-            final left = wide ? (155 - chrome).clamp(21, 155).toDouble() : 21.0;
-            final innerWidth = available - left - (wide ? 40 : 21);
-            final sidebar =
-                wide ? (innerWidth * .247).clamp(225, 307).toDouble() : 0.0;
-            final progress = l10n.exhibitionCreatorStepCount(
-                _step.index + 1, _CreatorStep.values.length, _step.label(l10n));
-            final controls = Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  if (!wide && !KubusIslandScope.railHasBackOf(context))
-                    IconButton(
-                        tooltip: l10n.commonBack,
-                        onPressed: _submitting ? null : _back,
-                        icon: const KubusStockIcon(Icons.arrow_back)),
-                  IconButton(
-                      tooltip: l10n.commonClose,
-                      onPressed: _submitting ? null : _close,
-                      icon: const KubusStockIcon(Icons.close)),
-                ]);
-            final heading = ExhibitionWorkspaceHeading(
-                caption: progress,
-                progress: (_step.index + 1, _CreatorStep.values.length),
-                controls: wide
-                    ? Padding(
-                        padding: const EdgeInsets.only(left: 12, top: 17),
-                        child: controls)
-                    : controls,
-                leadingCaption: wide,
-                captionTop: wide ? 212 : 167,
-                captionWidth: wide ? 200 : null,
-                height: 276);
-            return SingleChildScrollView(
-                controller: _scroll,
-                padding: EdgeInsets.fromLTRB(
-                    left, wide ? 16 : 0, wide ? 40 : 21, 55),
-                child: wide
-                    ? Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                            SizedBox(
-                                width: sidebar,
-                                child: Column(
-                                    children: [heading, _stepRail(l10n)])),
-                            const SizedBox(width: 38),
-                            Expanded(
-                                child: Padding(
-                                    padding: const EdgeInsets.only(top: 24),
-                                    child: _stagedFields(l10n, wide))),
-                          ])
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [heading, _stagedFields(l10n, wide)]));
-          })
-        : Center(child: Text(l10n.exhibitionCreatorDisabledMessage));
-    final paper =
-        Material(color: Theme.of(context).colorScheme.surface, child: body);
-    final view = widget.embedded
-        ? SizedBox.expand(child: paper)
-        : Scaffold(body: SafeArea(child: SizedBox.expand(child: paper)));
+    final view = CreatorFrame(
+      title: l10n.commonExhibition,
+      steps: [
+        if (ready)
+          for (final step in _CreatorStep.values)
+            CreatorStep(step.label(l10n), step.hint(l10n)),
+      ],
+      current: _step.index,
+      reveal: _reveal,
+      fullWidth: true,
+      onStep: (step) => _goTo(_CreatorStep.values[step]),
+      onBack: _back,
+      onClose: _close,
+      closeLabel: l10n.commonClose,
+      footer: ready ? _footer(l10n) : null,
+      children: [
+        if (ready)
+          LayoutBuilder(
+            builder: (context, constraints) =>
+                _stagedFields(l10n, constraints.maxWidth >= 620),
+          )
+        else
+          Text(l10n.exhibitionCreatorDisabledMessage),
+      ],
+    );
     // On the phone system Back takes a step back, and only the first step can
     // be left. In the desktop shell every way out asks where it stands.
     final inShell = DesktopShellScope.of(context) != null;
@@ -1196,7 +1101,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                 // Kept after Close: the phone's Back takes steps again.
                 onKept: () => setState(() => _closeAsked = false),
                 busy: _submitting && !_closing,
-                child: FamilyPageMeasure(child: view))));
+                child: view)));
   }
 
   Future<void> _pickDate({required bool isStart}) async {

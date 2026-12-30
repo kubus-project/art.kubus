@@ -1479,7 +1479,9 @@ class _SecurityHubViewState extends State<SecurityHubView> {
             ? l10n.securityStateNotRead
             : _backupPhraseRequired
                 ? l10n.securityHubRecoveryPhraseOfflineDescription
-                : l10n.securityHubNoRecoveryPhraseActionRequired,
+                : authority.recoveryNeeded
+                    ? l10n.mnemonicRevealNotFound
+                    : l10n.securityHubNoRecoveryPhraseActionRequired,
         actions: [
           SecurityMethodAction(
             label: l10n.settingsShowPhraseButton,

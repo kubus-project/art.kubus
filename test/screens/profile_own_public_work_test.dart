@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/widgets/profile/profile_opening.dart';
+import 'package:art_kubus/widgets/profile/profile_page_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -99,6 +101,7 @@ Future<void> _pumpOwner(
   required List<Uri> requests,
   bool withWorks = true,
   bool withCollection = true,
+  bool isArtist = false,
 }) async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
   BackendApiService().setHttpClient(_ownerClient(
@@ -110,7 +113,7 @@ Future<void> _pumpOwner(
   await pumpProfileSurface(
     tester,
     surface: surface,
-    user: ProfileFixtures.user(id: _profileId, isArtist: false),
+    user: ProfileFixtures.user(id: _profileId, isArtist: isArtist),
     size: size,
     ownerWalletless: true,
   );
@@ -197,6 +200,28 @@ void main() {
       findsNothing,
       reason: 'an empty Artworks band is not rendered for a non-artist',
     );
+  });
+
+  testWidgets('an artist without works sees no hole where they would hang',
+      (tester) async {
+    final gaps = <double>[];
+    for (final isArtist in [false, true]) {
+      await _pumpOwner(
+        tester,
+        surface: ProfileSurface.mobileOwner,
+        size: const Size(390, 2400),
+        requests: <Uri>[],
+        withWorks: false,
+        isArtist: isArtist,
+      );
+      final collections = find.ancestor(
+          of: find.text('Head of Flowers'),
+          matching: find.byType(ProfileRelationSection));
+      gaps.add(tester.getTopLeft(collections).dy -
+          tester.getBottomLeft(find.byType(ProfileOpening).first).dy);
+      await tester.pumpWidget(const SizedBox());
+    }
+    expect(gaps.last, closeTo(gaps.first, .01));
   });
 
   testWidgets(

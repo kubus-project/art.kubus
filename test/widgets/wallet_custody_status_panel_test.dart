@@ -284,7 +284,6 @@ void main() {
       l10n.walletSecuritySignInMethodLabel,
       l10n.walletSecurityWalletAddressLabel,
       l10n.walletSecuritySignerStatusLabel,
-      l10n.walletSecurityLocalSignerLabel,
       l10n.walletSecurityExternalWalletLabel,
       l10n.walletSecurityEncryptedBackupLabel,
       l10n.walletSecurityPasskeyLabel,
@@ -294,5 +293,8 @@ void main() {
       final text = tester.widget<Text>(find.text(label));
       expect(text.style?.fontSize, bodySize, reason: label);
     }
+    // Missing here is said once: the row for this device would repeat it.
+    expect(find.text(l10n.walletSecuritySignerMissingValue), findsOneWidget);
+    expect(find.text(l10n.walletSecurityLocalSignerLabel), findsNothing);
   });
 }

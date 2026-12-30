@@ -9,11 +9,15 @@ import 'package:art_kubus/models/collab_member.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/app_refresh_provider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/providers/exhibitions_provider.dart';
+import 'package:art_kubus/providers/main_tab_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/events/exhibition_creator_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
@@ -241,8 +245,10 @@ Future<void> _pump(WidgetTester tester, _Shows provider,
     _Art? art,
     bool forceDraft = false,
     VoidCallback? onSaved}) async {
-  await tester.binding.setSurfaceSize(Size(width, 1000));
-  addTearDown(() => tester.binding.setSurfaceSize(null));
+  // The page asks the window for its width, not only its own box.
+  tester.view.physicalSize = Size(width, 1000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   SharedPreferences.setMockInitialValues({});
   if (!kIsWeb) await tester.runAsync(QaFontLoader.ensureLoaded);
   final themes = ThemeProvider();
@@ -254,6 +260,11 @@ Future<void> _pump(WidgetTester tester, _Shows provider,
         ChangeNotifierProvider<ArtworkProvider>.value(value: art ?? _Art()),
         ChangeNotifierProvider<ProfileProvider>(create: (_) => _Profile()),
         ChangeNotifierProvider<CollabProvider>(create: (_) => _Collab()),
+        ChangeNotifierProvider<ThemeProvider>.value(value: themes),
+        ChangeNotifierProvider(create: (_) => NotificationProvider()),
+        ChangeNotifierProvider(create: (_) => AppRefreshProvider()),
+        ChangeNotifierProvider(create: (_) => RecentActivityProvider()),
+        ChangeNotifierProvider(create: (_) => MainTabProvider()),
       ],
       child: MaterialApp(
           debugShowCheckedModeBanner: false,
@@ -271,7 +282,9 @@ Future<void> _pump(WidgetTester tester, _Shows provider,
 }
 
 Future<void> _tap(WidgetTester tester, Finder target) async {
-  await tester.ensureVisible(target);
+  // In the middle, clear of the island at the bottom of the phone page.
+  await Scrollable.ensureVisible(tester.element(target), alignment: .5);
+  await tester.pump();
   await tester.tap(target);
   await tester.pumpAndSettle();
 }
@@ -308,6 +321,9 @@ void main() {
     int saved = 0;
     await _pump(tester, shows, forceDraft: true, onSaved: () => saved++);
     expect(find.text('1 of 4 · Basics'), findsOneWidget);
+    // On the first step Back leaves the form: no second way beside it.
+    expect(find.byTooltip('Close'), findsNothing);
+    expect(find.byTooltip('Back'), findsOneWidget);
     await _tap(tester, _next);
     expect(find.text('Please enter a title.'), findsOneWidget);
     await tester.enterText(_title, 'Rooms for listening');
@@ -324,7 +340,7 @@ void main() {
     expect(find.text('Unrelated work'), findsNothing);
     await _tap(tester, find.text('Owned work'));
     await _tap(tester, find.text('Link'));
-    await _tap(tester, find.widgetWithText(OutlinedButton, 'Back'));
+    await _tap(tester, find.text('Back'));
     expect(find.text('Opening'), findsOneWidget);
     await _tap(tester, _next);
     expect(find.text('Owned work'), findsOneWidget);
@@ -484,7 +500,10 @@ void main() {
       ..config.iconFileName = 'badge.png'
       ..onChanged();
     await tester.pump();
-    await _tap(tester, _next);
+    // The button turns while the picture is on its way: nothing settles here.
+    await Scrollable.ensureVisible(tester.element(_next), alignment: .5);
+    await tester.pump();
+    await tester.tap(_next);
     for (var i = 0; i < 30 && !shows.badgeUploadStarted!.isCompleted; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -617,8 +636,8 @@ void main() {
       final l10n = AppLocalizations.of(
           tester.element(find.byType(ExhibitionCreatorScreen)))!;
       expect(
-          find.text(l10n.exhibitionCreatorStepCount(
-              2, 4, l10n.exhibitionCreatorScheduleTitle)),
+          find.text(
+              l10n.creatorStepCount(2, 4, l10n.exhibitionCreatorScheduleTitle)),
           findsOneWidget);
       final title =
           tester.getTopLeft(find.text(l10n.exhibitionCreatorTitleLabel));
@@ -626,10 +645,17 @@ void main() {
           tester.getTopLeft(find.text(l10n.exhibitionCreatorStartsLabel));
       final closes =
           tester.getTopLeft(find.text(l10n.exhibitionCreatorEndsLabel));
-      expect(title.dx, width == 390 ? 21 : 500);
-      expect(title.dy, width == 390 ? 276 : 40);
-      expect(opens.dy, width == 390 ? 374 : 138);
-      expect(closes.dy, width == 390 ? 472 : 138);
+      expect(title.dx, closeTo(width == 390 ? 21 : 500, .5));
+      // On the phone the fields begin under the rising word.
+      if (width == 390) {
+        expect(title.dy, inInclusiveRange(270, 300));
+      } else {
+        expect(title.dy, 40);
+      }
+      expect(opens.dy - title.dy, closeTo(98, .5));
+      expect(closes.dy - title.dy, closeTo(width == 390 ? 196 : 98, .5));
+      // One way back on the first step's page head and one close from here on.
+      expect(find.byTooltip(l10n.commonClose), findsOneWidget);
       final toggle = tester.widget<TextButton>(
           find.widgetWithText(TextButton, l10n.exhibitionCreatorPublishDraft));
       expect(toggle.onPressed, isNull);

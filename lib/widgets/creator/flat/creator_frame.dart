@@ -38,6 +38,8 @@ class CreatorFrame extends StatefulWidget {
     this.aside,
     this.footer,
     this.hosted = false,
+    this.fullWidth = false,
+    this.onClose,
     this.onHelp,
     this.helpLabel,
     this.reveal = 0,
@@ -54,6 +56,10 @@ class CreatorFrame extends StatefulWidget {
 
   /// The page's own Back. Close always leaves the creator.
   final VoidCallback onBack;
+
+  /// Instead of leaving straight away, for a page whose system Back takes a
+  /// step first.
+  final VoidCallback? onClose;
   final String closeLabel;
   final List<Widget> children;
   final Widget? aside;
@@ -62,6 +68,9 @@ class CreatorFrame extends StatefulWidget {
   /// The creator stands inside another page's tab: that page owns Back and
   /// the island, and there is nothing to close.
   final bool hosted;
+
+  /// The fields stand in pairs of their own and take the whole column.
+  final bool fullWidth;
   final VoidCallback? onHelp;
   final String? helpLabel;
 
@@ -154,7 +163,8 @@ class _CreatorFrameState extends State<CreatorFrame> {
                   IconButton(
                     key: const Key('creator_close'),
                     tooltip: widget.closeLabel,
-                    onPressed: () => Navigator.of(context).maybePop(),
+                    onPressed: widget.onClose ??
+                        () => Navigator.of(context).maybePop(),
                     icon: KubusIcon(
                       KubusGlyph.close,
                       color: KubusFamilyColors.of(context).ink,
@@ -203,12 +213,14 @@ class _CreatorFrameState extends State<CreatorFrame> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: items,
               );
-          // A field is never wider than 620.
+          // A field is never wider than 620, unless the page pairs its own.
           Widget measure(Widget child) => Align(
                 alignment: AlignmentDirectional.topStart,
                 heightFactor: 1,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 620),
+                  constraints: BoxConstraints(
+                    maxWidth: widget.fullWidth ? double.infinity : 620,
+                  ),
                   child: child,
                 ),
               );

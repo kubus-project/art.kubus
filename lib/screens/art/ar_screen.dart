@@ -1801,7 +1801,7 @@ class _ARScreenState extends State<ARScreen>
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(l10n.commonNotNow),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: Text(picturesKept
                 ? l10n.spatialCaptureSaveAsNew

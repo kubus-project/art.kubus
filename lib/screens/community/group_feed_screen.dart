@@ -1079,7 +1079,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
               onPressed: () => Navigator.pop(context),
               child: Text(l10n.commonCancel),
             ),
-            TextButton(
+            FilledButton(
               onPressed: () => Navigator.pop(context, controller.text.trim()),
               child: Text(l10n.commonSave),
             ),
@@ -1502,12 +1502,10 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
             onPressed: () => Navigator.pop(dialogContext, false),
             child: Text(l10n.commonCancel, style: KubusTypography.inter()),
           ),
-          TextButton(
+          FilledButton(
+            style: kubusDestructiveStyle(dialogContext),
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(
-              l10n.communityUnrepostAction,
-              style: KubusTypography.inter(),
-            ),
+            child: Text(l10n.communityUnrepostAction),
           ),
         ],
       ),

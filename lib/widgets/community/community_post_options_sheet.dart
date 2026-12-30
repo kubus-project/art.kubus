@@ -59,8 +59,7 @@ Future<CommunityPostOptionsAction?> showCommunityPostOptionsSheet({
               ]
             : [
                 option(l10n.postDetailMoreOptionsReportAction,
-                    CommunityPostOptionsAction.report,
-                    destructive: true),
+                    CommunityPostOptionsAction.report),
                 option(l10n.userProfileMoreOptionsBlockUser,
                     CommunityPostOptionsAction.block,
                     destructive: true),

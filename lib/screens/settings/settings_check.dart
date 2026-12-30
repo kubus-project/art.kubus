@@ -58,7 +58,16 @@ class SettingsCheck extends StatelessWidget {
                                       ? colors.secondary
                                       : colors.ink)),
                         if (help != null)
-                          KubusFamilyBrandText(help!, style: type.small)
+                          KubusFamilyBrandText(help!,
+                              // Alone, it is the row's own name: a pale one
+                              // belongs to a switch nobody can press.
+                              style: showTitle
+                                  ? type.small
+                                  : type.body.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: tap == null
+                                          ? colors.secondary
+                                          : colors.ink))
                       ])),
                   const SizedBox(width: 13),
                   if (value != null)

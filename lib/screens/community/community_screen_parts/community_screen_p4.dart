@@ -255,7 +255,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
             onPressed: () => Navigator.of(ctx).pop(),
             child: Text(l10n.commonCancel),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
             child: Text(l10n.commonSave),
           ),

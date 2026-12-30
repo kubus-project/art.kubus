@@ -560,17 +560,10 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
             onPressed: () => Navigator.pop(dialogContext, false),
             child: Text(l10n.commonCancel, style: KubusTextStyles.navLabel),
           ),
-          TextButton(
+          FilledButton(
+            style: kubusDestructiveStyle(dialogContext),
             onPressed: () => Navigator.pop(dialogContext, true),
-            style: TextButton.styleFrom(
-              foregroundColor: KubusColorRoles.of(dialogContext).destructive,
-            ),
-            child: Text(
-              l10n.communityUnrepostAction,
-              style: KubusTextStyles.navLabel.copyWith(
-                color: KubusColorRoles.of(dialogContext).destructive,
-              ),
-            ),
+            child: Text(l10n.communityUnrepostAction),
           ),
         ],
       ),

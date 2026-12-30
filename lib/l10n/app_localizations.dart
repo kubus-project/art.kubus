@@ -2751,12 +2751,6 @@ abstract class AppLocalizations {
   /// **'Openings, talks, tours'**
   String get exhibitionCreatorProgramKinds;
 
-  /// No description provided for @exhibitionCreatorStepCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{current} of {total} · {step}'**
-  String exhibitionCreatorStepCount(int current, int total, String step);
-
   /// No description provided for @exhibitionCreatorNextStep.
   ///
   /// In en, this message translates to:
@@ -5256,7 +5250,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopSettingsFeatureArDiscoveryDescription.
   ///
   /// In en, this message translates to:
-  /// **'Prepare AR previews as pilots become available.'**
+  /// **'Prepare AR previews as pilot projects open.'**
   String get desktopSettingsFeatureArDiscoveryDescription;
 
   /// No description provided for @desktopSettingsFeatureWeb3IntegrationTitle.
@@ -7003,7 +6997,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsShowActivityStatusSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Let others see when you\'re online'**
+  /// **'Others see whether you’re here now and when you last were'**
   String get settingsShowActivityStatusSubtitle;
 
   /// No description provided for @settingsShareLastVisitedLocationTitle.
@@ -7015,7 +7009,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsShareLastVisitedLocationSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Let others see what you last visited'**
+  /// **'Others see its name: an artwork, an exhibition or an event'**
   String get settingsShareLastVisitedLocationSubtitle;
 
   /// No description provided for @settingsShowCollectionTitle.
@@ -7027,7 +7021,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsShowCollectionSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Show your digital editions publicly on your profile'**
+  /// **'Visitors to your profile can see them'**
   String get settingsShowCollectionSubtitle;
 
   /// No description provided for @settingsAllowMessagesTitle.
@@ -9817,7 +9811,7 @@ abstract class AppLocalizations {
   /// No description provided for @commonOffline.
   ///
   /// In en, this message translates to:
-  /// **'You are offline.'**
+  /// **'We cannot reach kubus right now.'**
   String get commonOffline;
 
   /// No description provided for @homeNothingCounted.
@@ -14043,12 +14037,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Connect or import a wallet to display available tokens.'**
   String get receiveTokenNoTokensMessage;
-
-  /// No description provided for @receiveTokenSidebarShareTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Share your receive details'**
-  String get receiveTokenSidebarShareTitle;
 
   /// No description provided for @receiveTokenSidebarShareSubtitle.
   ///
@@ -25453,7 +25441,7 @@ abstract class AppLocalizations {
   /// No description provided for @communityOfflinePosting.
   ///
   /// In en, this message translates to:
-  /// **'You are offline. Your post stays here.'**
+  /// **'We cannot reach kubus right now. Your post stays here.'**
   String get communityOfflinePosting;
 
   /// No description provided for @groupFeedJoinToPostLabel.
@@ -37778,7 +37766,7 @@ abstract class AppLocalizations {
   /// No description provided for @artworkCreatorAfterPublishingWeb3.
   ///
   /// In en, this message translates to:
-  /// **'After publishing: AR marker, spatial archive and digital edition (devnet).'**
+  /// **'After publishing: AR marker, spatial archive and digital edition (test network).'**
   String get artworkCreatorAfterPublishingWeb3;
 
   /// No description provided for @artworkCreatorAfterTitle.
@@ -37826,7 +37814,7 @@ abstract class AppLocalizations {
   /// No description provided for @artworkCreatorAfterEditionHelp.
   ///
   /// In en, this message translates to:
-  /// **'Devnet only · needs a wallet'**
+  /// **'Test network only · needs a wallet'**
   String get artworkCreatorAfterEditionHelp;
 
   /// No description provided for @artworkCreatorAddLocation.

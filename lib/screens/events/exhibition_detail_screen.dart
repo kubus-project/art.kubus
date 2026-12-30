@@ -447,9 +447,10 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     }
   }
 
-  void _share(Exhibition ex) {
+  void _share(Exhibition ex, {String? title}) {
     ShareService().showShareSheet(
       context,
+      title: title,
       target: ShareTarget.exhibition(exhibitionId: ex.id, title: ex.title),
       sourceScreen: 'exhibition_detail',
     );
@@ -1170,7 +1171,9 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
             key: const ValueKey<String>('exhibition-invite-action'),
             // Inviting is sending this exhibition to somebody. The
             // invitations one has received are a page of their own.
-            onPressed: exactExhibition == null ? null : () => _share(ex),
+            onPressed: exactExhibition == null
+                ? null
+                : () => _share(ex, title: inviteLabel),
             label: inviteLabel,
             glyph: isOver ? KubusGlyph.share : KubusGlyph.mail,
             variant: KubusButtonVariant.secondary,
@@ -1601,25 +1604,43 @@ class _ExhibitionDetails extends StatelessWidget {
     final coverUrl = MediaUrlResolver.resolveDisplayUrl(exhibition.coverUrl);
     final hasPlace =
         placeLabel.isNotEmpty || openMap != null || mapInstitutionId != null;
-    final coordinatesAction = openMap == null
-        ? null
-        : TextButton(
-            key: const ValueKey<String>('exhibition-open-map'),
-            onPressed: openMap,
-            style: TextButton.styleFrom(
-              alignment: AlignmentDirectional.topStart,
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(44, 48),
-              textStyle: type.small.copyWith(
-                fontSize: 15,
-                height: 21 / 15,
-                letterSpacing: 0,
-                decoration: TextDecoration.underline,
+    // Under a line its words start at the target's top, beside one they stand
+    // in its middle.
+    Widget? openOnMap({required bool beside}) {
+      final coordinates = openMap == null
+          ? null
+          : TextButton(
+              key: const ValueKey<String>('exhibition-open-map'),
+              onPressed: openMap,
+              style: TextButton.styleFrom(
+                alignment: beside
+                    ? AlignmentDirectional.centerStart
+                    : AlignmentDirectional.topStart,
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(44, 48),
+                textStyle: type.small.copyWith(
+                  fontSize: 15,
+                  height: 21 / 15,
+                  letterSpacing: 0,
+                  decoration: TextDecoration.underline,
+                ),
+                foregroundColor: colors.active,
               ),
-              foregroundColor: colors.active,
-            ),
-            child: Text(l10n.commonOpenOnMap),
-          );
+              child: Text(l10n.commonOpenOnMap),
+            );
+      return mapProjection != null && mapInstitutionId != null
+          ? PublicVenueMapAction(
+              institutionId: mapInstitutionId,
+              itemId: exhibition.id,
+              itemType: 'exhibition',
+              label: l10n.commonOpenOnMap,
+              projection: mapProjection,
+              fallback: coordinates,
+              beside: beside,
+            )
+          : coordinates;
+    }
+
     Widget? poapCard;
     if (poap?.poap == null && isPoapFailed) {
       // A visitor is not told about a badge that may never have existed.
@@ -1692,18 +1713,59 @@ class _ExhibitionDetails extends StatelessWidget {
             key: const ValueKey<String>('exhibition-place'),
             // Without a photograph the place stands under the name only.
             label: coverUrl == null ? '' : placeLabel,
-            mapAction: mapProjection != null && mapInstitutionId != null
-                ? PublicVenueMapAction(
-                    institutionId: mapInstitutionId,
-                    itemId: exhibition.id,
-                    itemType: 'exhibition',
-                    label: l10n.commonOpenOnMap,
-                    projection: mapProjection,
-                    fallback: coordinatesAction,
-                  )
-                : coordinatesAction,
+            mapAction: openOnMap(beside: false),
           )
         : null;
+    final placeUnderName = placeLabel.isEmpty
+        ? null
+        : KeyedSubtree(
+            key: const ValueKey<String>('exhibition-under-name-place'),
+            child: mapInstitutionId == null
+                ? Text(placeLabel, style: type.body)
+                : TextButton(
+                    key: const ValueKey<String>('exhibition-open-venue'),
+                    onPressed: () => InstitutionNavigation.open(
+                      context,
+                      institutionId: mapInstitutionId,
+                      title: placeName.isEmpty ? placeLabel : placeName,
+                      recordOnly: true,
+                    ),
+                    style: TextButton.styleFrom(
+                      alignment: AlignmentDirectional.centerStart,
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(48, 48),
+                      textStyle: type.body.copyWith(
+                        decoration: TextDecoration.underline,
+                      ),
+                      foregroundColor: colors.active,
+                    ),
+                    child: Text(placeLabel),
+                  ),
+          );
+    // A phone has the way to the map at the square; from a tablet up it belongs
+    // to the place under the name: beside it, or below it in a narrow column.
+    // Larger letters need more room for both, so no word of the place breaks.
+    final besidePlace = placeUnderName != null &&
+        MediaQuery.sizeOf(context).width >
+            110 * MediaQuery.textScalerOf(context).scale(10);
+    final widePlaceAction = hasPlace ? openOnMap(beside: besidePlace) : null;
+    final widePlace = placeUnderName == null || widePlaceAction == null
+        ? placeUnderName ?? widePlaceAction
+        : besidePlace
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Flexible(child: placeUnderName),
+                  const SizedBox(width: KubusSpace.s21),
+                  widePlaceAction,
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [placeUnderName, widePlaceAction],
+              );
     final workCount = exhibition.artworkIds
         .map((id) => id.trim())
         .where((id) => id.isNotEmpty)
@@ -1808,32 +1870,8 @@ class _ExhibitionDetails extends StatelessWidget {
             ),
       headTools: [if (share != null) share!, if (more != null) more!],
       phoneHeadTools: [phoneMore],
-      lineUnderName: placeLabel.isEmpty
-          ? null
-          : KeyedSubtree(
-              key: const ValueKey<String>('exhibition-under-name-place'),
-              child: mapInstitutionId == null
-                  ? Text(placeLabel, style: type.body)
-                  : TextButton(
-                      key: const ValueKey<String>('exhibition-open-venue'),
-                      onPressed: () => InstitutionNavigation.open(
-                        context,
-                        institutionId: mapInstitutionId,
-                        title: placeName.isEmpty ? placeLabel : placeName,
-                        recordOnly: true,
-                      ),
-                      style: TextButton.styleFrom(
-                        alignment: AlignmentDirectional.centerStart,
-                        padding: EdgeInsets.zero,
-                        minimumSize: const Size(48, 48),
-                        textStyle: type.body.copyWith(
-                          decoration: TextDecoration.underline,
-                        ),
-                        foregroundColor: colors.active,
-                      ),
-                      child: Text(placeLabel),
-                    ),
-            ),
+      lineUnderName: widePlace,
+      lineUnderNameForPhoto: (_) => placeUnderName,
       captionCreditsRecord: true,
       pictureCaption: coverUrl != null &&
               ProgrammeSourceCredit.hasContent(exhibition.sourceAttribution)

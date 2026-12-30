@@ -236,7 +236,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                   onPressed: () => Navigator.of(dialogContext).pop(),
                   child: Text(AppLocalizations.of(context)!.commonCancel),
                 ),
-                TextButton(
+                FilledButton(
                   onPressed: controller.text.trim().isEmpty
                       ? null
                       : () => Navigator.of(dialogContext)
@@ -871,7 +871,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                 KubusSpace.s34,
                 KubusSpace.s21,
                 KubusSpace.s34,
-                KubusSpace.s21,
+                KubusSpace.s8,
               ),
               body: CommunityComposerFormBody(
                 category: _buildCategorySelector(),
@@ -953,9 +953,10 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                       ),
               ),
               // On a low laptop window the form scrolls; Post stays in view.
+              // What scrolls away under it never touches the button.
               footerPadding: const EdgeInsets.fromLTRB(
                 KubusSpace.s34,
-                0,
+                KubusSpace.s13,
                 KubusSpace.s34,
                 KubusSpace.s34,
               ),

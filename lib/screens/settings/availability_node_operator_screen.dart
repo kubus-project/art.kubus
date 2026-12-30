@@ -528,13 +528,16 @@ class _LocalNodeStanding extends StatelessWidget {
     final snapshot = provider.snapshot;
     final paired = provider.isPaired;
     final online = provider.state == KubusNodeConnectionState.paired;
-    final participation = snapshot?.participationState ?? 'UNCONFIGURED';
-    final participationLabel = switch (participation) {
-      'CONTRIBUTING' => l10n.kubusNodeParticipationContributing,
-      'DEGRADED' => l10n.kubusNodeParticipationDegraded,
-      'LOCKED' => l10n.kubusNodeParticipationLocked,
-      _ => online ? l10n.kubusNodeOnline : l10n.kubusNodeOffline,
-    };
+    // A Node that cannot be reached keeps its last reading; what it did then
+    // is not what it does now.
+    final participationLabel = !online
+        ? l10n.kubusNodeOffline
+        : switch (snapshot?.participationState) {
+            'CONTRIBUTING' => l10n.kubusNodeParticipationContributing,
+            'DEGRADED' => l10n.kubusNodeParticipationDegraded,
+            'LOCKED' => l10n.kubusNodeParticipationLocked,
+            _ => l10n.kubusNodeOnline,
+          };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

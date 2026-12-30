@@ -509,6 +509,12 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
                       // The card ends on the line where the page content ends, so it
                       // covers the Nearby control whole instead of leaving a sliver.
                       bottomInset: math.max(islandBottomClearance, 14.0),
+                      // On a tablet that control is wider than the card, so the
+                      // card stands clear above it.
+                      footLift: size.width >= 600 &&
+                              size.width < KubusIslandMetrics.uprightFrom
+                          ? KubusSpace.s55 + KubusSpace.s21
+                          : 0,
                       leftInset: islandLeftClearance,
                       offsetDepth: KubusOffsetBlock.depthOf(context),
                       alignRightEdge: step.tooltipAlignToTargetRightEdge,
@@ -686,6 +692,7 @@ class _TutorialCardLayout extends SingleChildLayoutDelegate {
     required this.targetRect,
     required this.topInset,
     required this.bottomInset,
+    required this.footLift,
     required this.leftInset,
     required this.offsetDepth,
     required this.alignRightEdge,
@@ -696,6 +703,9 @@ class _TutorialCardLayout extends SingleChildLayoutDelegate {
   final Rect? targetRect;
   final double topInset;
   final double bottomInset;
+
+  /// How far a card at the foot of the page stands above its end.
+  final double footLift;
   final double leftInset;
   final double offsetDepth;
   final bool alignRightEdge;
@@ -720,7 +730,10 @@ class _TutorialCardLayout extends SingleChildLayoutDelegate {
     final below = _below(constraints.maxHeight);
     final hasClearSide = math.max(above, below) > 0;
     final height = targetRect == null || !hasClearSide
-        ? constraints.maxHeight - topInset - bottomInset
+        ? constraints.maxHeight -
+            topInset -
+            bottomInset -
+            (targetRect == null ? 0 : footLift)
         : math.max(above, below);
     return BoxConstraints(
       minWidth: width,
@@ -753,7 +766,7 @@ class _TutorialCardLayout extends SingleChildLayoutDelegate {
     final preferredY = target == null
         ? topInset
         : !hasClearSide
-            ? size.height
+            ? size.height - bottomInset - footLift - childSize.height
             : placeBelow
                 ? target.bottom + _gap
                 : target.top - _gap - childSize.height;
@@ -772,6 +785,7 @@ class _TutorialCardLayout extends SingleChildLayoutDelegate {
       oldDelegate.targetRect != targetRect ||
       oldDelegate.topInset != topInset ||
       oldDelegate.bottomInset != bottomInset ||
+      oldDelegate.footLift != footLift ||
       oldDelegate.leftInset != leftInset ||
       oldDelegate.offsetDepth != offsetDepth ||
       oldDelegate.alignRightEdge != alignRightEdge;

@@ -97,6 +97,10 @@ class ShareService {
     BuildContext context, {
     required ShareTarget target,
     required String sourceScreen,
+
+    /// The words of the entry that opened the window, when it does not say
+    /// Share: Invite on an event opens Invite.
+    String? title,
     Future<void> Function()? onCreatePostRequested,
     void Function(Route<dynamic>?)? onRouteOpened,
     bool Function()? canContinue,
@@ -116,7 +120,7 @@ class ShareService {
 
     await showKubusSheet<void>(
       context: context,
-      title: AppLocalizations.of(context)!.commonShare,
+      title: title ?? AppLocalizations.of(context)!.commonShare,
       builder: (sheetContext) {
         onRouteOpened?.call(ModalRoute.of(sheetContext));
         void rejectContinuation(NavigatorState navigator) {

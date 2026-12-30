@@ -29,6 +29,7 @@ import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.
     as desktop_public;
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
+import 'package:art_kubus/widgets/common/kubus_sheet.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 
 import '../support/profile_fixtures.dart';
@@ -626,6 +627,12 @@ void main() {
               : l10n.userProfileMoreTooltip)
           .first);
       await pumpProfileFrames(tester, count: 12);
+      // Blocking takes somebody away; reporting takes nothing away.
+      bool red(String label) => tester
+          .widget<KubusOptionRow>(find.widgetWithText(KubusOptionRow, label))
+          .destructive;
+      expect(red(l10n.userProfileMoreOptionsReportUser), isFalse);
+      expect(red(l10n.userProfileMoreOptionsBlockUser), isTrue);
       await tester.tap(find.text(l10n.userProfileMoreOptionsReportUser));
       await pumpProfileFrames(tester, count: 12);
       await tester.tap(find.text('Already have an account? Sign in'));

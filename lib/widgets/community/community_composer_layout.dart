@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../utils/app_animations.dart';
-import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_offset_block.dart';
 import '../glass_components.dart';
@@ -20,9 +19,8 @@ Future<bool> confirmCommunityComposerLeave(BuildContext context) async {
           onPressed: () => Navigator.of(context).pop(false),
           child: Text(l10n.creatorKeepEditing),
         ),
-        TextButton(
-          style: TextButton.styleFrom(
-              foregroundColor: KubusColorRoles.of(context).destructive),
+        FilledButton(
+          style: kubusDestructiveStyle(context),
           onPressed: () => Navigator.of(context).pop(true),
           child: Text(l10n.artworkCreatorDiscard),
         ),

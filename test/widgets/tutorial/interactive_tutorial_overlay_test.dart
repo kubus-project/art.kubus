@@ -768,4 +768,44 @@ void main() {
 
     expect(targetTapCount, 0);
   });
+
+  testWidgets('a card about the whole page stands above the row at its foot',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final targetKey = GlobalKey();
+    Future<double> gapAt(Size size) async {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Stack(children: [
+            SizedBox.expand(key: targetKey),
+            InteractiveTutorialOverlay(
+              steps: [
+                TutorialStepDefinition(
+                    targetKey: targetKey, title: 'Step', body: 'Body'),
+              ],
+              currentIndex: 0,
+              onNext: () {},
+              onBack: () {},
+              onSkip: () {},
+              skipLabel: 'Skip',
+              backLabel: 'Back',
+              nextLabel: 'Next',
+              doneLabel: 'Done',
+            ),
+          ]),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      return size.height -
+          tester
+              .getRect(find.byKey(InteractiveTutorialOverlay.tooltipKey))
+              .bottom;
+    }
+
+    final phone = await gapAt(const Size(390, 844));
+    expect(await gapAt(const Size(834, 1194)), closeTo(phone + 76, .5));
+    expect(await gapAt(const Size(1440, 900)), lessThanOrEqualTo(phone));
+  });
 }

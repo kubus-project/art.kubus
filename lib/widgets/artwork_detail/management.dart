@@ -140,7 +140,7 @@ extension _Management on _ArtworkDetailState {
                 onPressed: () => Navigator.pop(dialog, false),
                 child: Text(l10n.commonCancel),
               ),
-              TextButton(
+              FilledButton(
                 onPressed: () => Navigator.pop(dialog, true),
                 child: Text(verb),
               ),

@@ -1110,10 +1110,8 @@ class _NodeSettingsPage extends StatelessWidget implements KubusIslandAware {
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
           ),
-          TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: KubusColorRoles.of(dialogContext).destructive,
-            ),
+          FilledButton(
+            style: kubusDestructiveStyle(dialogContext),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: Text(l10n.kubusNodeUnpairAction),
           ),

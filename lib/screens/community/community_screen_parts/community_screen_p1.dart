@@ -966,7 +966,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
         retry: () => unawaited(retry()),
       );
 
-  Widget _buildOfflineNote() => Text(
+  Widget _buildOfflineNote() => KubusFamilyBrandText(
         AppLocalizations.of(context)!.commonOffline,
         style: KubusTypography.content(
           fontSize: 15,

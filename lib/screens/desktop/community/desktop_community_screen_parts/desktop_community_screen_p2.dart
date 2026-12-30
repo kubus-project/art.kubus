@@ -355,7 +355,8 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
         onColumn(failure(refresh), bottom: KubusSpace.s13),
       if (showOffline)
         onColumn(
-          Text(l.commonOffline, style: KubusFamilyType.of(context).body),
+          KubusFamilyBrandText(l.commonOffline,
+              style: KubusFamilyType.of(context).body),
           bottom: KubusSpace.s13,
         ),
       if (showFollowingEvents)

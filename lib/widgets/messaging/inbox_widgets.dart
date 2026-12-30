@@ -302,7 +302,9 @@ class InboxNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
-    final title = offline ? l10n.stateOfflineTitle : l10n.messagesLoadFailed;
+    // No answer at all: whether this device or the server is away is not
+    // known, so the sentence is true for both.
+    final title = offline ? l10n.stateNetworkTitle : l10n.messagesLoadFailed;
     final retry = _InboxTextAction(label: l10n.commonRetry, onPressed: onRetry);
     if (overRows) {
       // Side by side; at large text Retry goes under the words instead of
@@ -315,7 +317,10 @@ class InboxNotice extends StatelessWidget {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: KubusSpace.s13,
-            children: [Text(title, style: type.smallStrong), retry],
+            children: [
+              KubusFamilyBrandText(title, style: type.smallStrong),
+              retry,
+            ],
           ),
         ),
       );
@@ -324,10 +329,10 @@ class InboxNotice extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: type.heading),
+        KubusFamilyBrandText(title, style: type.heading),
         if (offline) ...[
           const SizedBox(height: KubusSpace.s13),
-          Text(l10n.stateOfflineDescription, style: type.body),
+          Text(l10n.stateNetworkDescription, style: type.body),
         ],
         const SizedBox(height: KubusSpace.s21),
         retry,

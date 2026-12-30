@@ -21,6 +21,7 @@ import '../common/artwork_wall.dart';
 import '../common/kubus_cached_image.dart';
 import '../common/kubus_flat_link.dart';
 import '../common/kubus_flat_tap.dart';
+import '../common/kubus_shadow_safe_strip.dart' show SideBleedClipper;
 import '../common/kubus_square_title.dart';
 import '../map/map_record_drawing.dart';
 import 'record_columns.dart';
@@ -300,22 +301,28 @@ class _CloseByRowState extends State<CloseByRow> {
               );
             }
             final itemWidth = math.min(313.0, width);
-            return SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (var index = 0; index < _works.length; index++) ...[
-                    if (index > 0) const SizedBox(width: KubusSpace.s21),
-                    SizedBox(
-                      width: itemWidth,
-                      child: _CloseByItemView(
-                        work: _works[index],
-                        onOpen: () => widget.onOpenWork(_works[index].id),
+            // The row runs off the window's edge, not off the page's margin.
+            final phone = KubusGrid.of(context).isPhone;
+            return ClipRect(
+              clipper: SideBleedClipper(phone ? KubusSpace.s21 : 0),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (var index = 0; index < _works.length; index++) ...[
+                      if (index > 0) const SizedBox(width: KubusSpace.s21),
+                      SizedBox(
+                        width: itemWidth,
+                        child: _CloseByItemView(
+                          work: _works[index],
+                          onOpen: () => widget.onOpenWork(_works[index].id),
+                        ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
             );
           },

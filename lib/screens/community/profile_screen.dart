@@ -336,33 +336,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required bool isArtist,
     required bool isInstitution,
   }) {
-    const gap = SliverToBoxAdapter(child: SizedBox(height: KubusSpace.s55));
     switch (section) {
       case ProfileSection.identity:
         return const [];
       case ProfileSection.work:
+        final parts = _workParts(
+          isArtist: isArtist,
+          isInstitution: isInstitution,
+        );
+        if (parts.isEmpty) return const [];
         return [
-          if (isArtist) ...[
-            SliverToBoxAdapter(
-              child: _buildArtistWorkSections(
-                includeCollections: !isInstitution,
-              ),
+          SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, part) in parts.indexed) ...[
+                  if (index > 0) const SizedBox(height: KubusSpace.s55),
+                  part,
+                ],
+              ],
             ),
-            gap,
-            if (!isInstitution) ...[
-              SliverToBoxAdapter(child: _buildArtistEventsShowcase()),
-            ],
-          ],
-          if (isInstitution) ...[
-            SliverToBoxAdapter(child: _buildInstitutionHighlightsSection()),
-          ],
-          if (!isArtist && !isInstitution && _hasPublicWork) ...[
-            SliverToBoxAdapter(
-              child: _buildArtistWorkSections(
-                contentOnly: true,
-              ),
-            ),
-          ],
+          ),
         ];
       case ProfileSection.publicArt:
         // The owner reads documented works beside the Works wall.
@@ -1058,16 +1052,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       generation == _artistDataGeneration &&
       identity == AccountIdentity.accountKey;
 
-  Widget _buildArtistEventsShowcase() {
-    final l10n = AppLocalizations.of(context)!;
-    return Padding(
-      padding: EdgeInsets.zero,
-      child: _buildOwnerEventsSection(
-        l10n.userProfileEventsTitle,
-      ),
-    );
-  }
-
   bool get _hasPublicWork =>
       _artistArtworks.isNotEmpty ||
       _documentedArtworks.isNotEmpty ||
@@ -1076,10 +1060,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _artistDocumentedUnavailable ||
       _artistCollectionsUnavailable;
 
-  Widget _buildArtistWorkSections({
-    bool contentOnly = false,
-    bool includeCollections = true,
+  /// The parts of the work section, in their order. A part that shows nothing
+  /// is left out, so it takes no distance either.
+  List<Widget> _workParts({
+    required bool isArtist,
+    required bool isInstitution,
   }) {
+    final works = isArtist || !isInstitution && _hasPublicWork;
     final l10n = AppLocalizations.of(context)!;
     final user = context.read<ProfileProvider>().currentUser;
     final authorKey = ArtworkAuthorKey.resolve(
@@ -1088,11 +1075,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
       profileId: user?.id,
     );
     final isLoading = _artistDataLoading && !_artistDataLoaded;
-    final bands = <Widget>[
-      if (!contentOnly ||
-          _artistArtworks.isNotEmpty ||
-          _artistAuthorshipUnavailable ||
-          isLoading)
+    final collections = _artistCollections.isNotEmpty ||
+            _artistCollectionsUnavailable ||
+            isLoading
+        ? _buildOwnerCollectionsSection(l10n.userProfileCollectionsTitle)
+        : null;
+    final events =
+        _artistEvents.isNotEmpty || _artistEventsUnavailable || isLoading
+            ? _buildOwnerEventsSection(l10n.userProfileEventsTitle)
+            : null;
+    return <Widget>[
+      if (works &&
+          (_artistArtworks.isNotEmpty ||
+              _artistAuthorshipUnavailable ||
+              isLoading))
         ProfileArtworkWallSection(
           title: l10n.exhibitionCreatorWorksStep,
           items: _artistArtworks,
@@ -1104,11 +1100,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
               : () => _maybeLoadArtistData(force: true),
           onOpen: (id) => openArtwork(context, id, source: 'profile_showcase'),
         ),
-      if (!contentOnly ||
-          _documentedArtworks.isNotEmpty ||
-          (_artistDocumentedTotal ?? 0) > 0 ||
-          _artistDocumentedUnavailable ||
-          isLoading)
+      if (works &&
+          (_documentedArtworks.isNotEmpty ||
+              (_artistDocumentedTotal ?? 0) > 0 ||
+              _artistDocumentedUnavailable ||
+              isLoading))
         ProfileArtworkWallSection(
           title: l10n.profilePublicArtAddedTitle,
           items: _documentedArtworks,
@@ -1131,22 +1127,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
           onOpen: (id) => openArtwork(context, id, source: 'profile_showcase'),
         ),
-      if (includeCollections &&
-          (!contentOnly ||
-              _artistCollections.isNotEmpty ||
-              _artistCollectionsUnavailable ||
-              isLoading))
-        _buildOwnerCollectionsSection(l10n.userProfileCollectionsTitle),
+      // An institution's programme stands before its collections.
+      if (works && !isInstitution && collections != null) collections,
+      if ((isArtist || isInstitution) && events != null) events,
+      if (isInstitution && collections != null) collections,
     ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (var index = 0; index < bands.length; index++) ...[
-          if (index > 0) const SizedBox(height: KubusSpace.s55),
-          bands[index],
-        ],
-      ],
-    );
   }
 
   Widget _buildOwnerCollectionsSection(String title) {
@@ -1227,18 +1212,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       loadFailed: _artistEventsUnavailable,
       onRetry:
           _artistDataLoading ? null : () => _maybeLoadArtistData(force: true),
-    );
-  }
-
-  Widget _buildInstitutionHighlightsSection() {
-    final l10n = AppLocalizations.of(context)!;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildOwnerEventsSection(l10n.userProfileEventsTitle),
-        const SizedBox(height: KubusSpace.s55),
-        _buildOwnerCollectionsSection(l10n.userProfileCollectionsTitle),
-      ],
     );
   }
 

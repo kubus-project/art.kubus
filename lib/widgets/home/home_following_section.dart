@@ -941,6 +941,12 @@ class _FollowedEventRow extends StatelessWidget {
         year: starts != null && starts.year != DateTime.now().year
             ? starts.year.toString()
             : null,
+        line: starts == null
+            ? ''
+            : (starts.year != DateTime.now().year
+                    ? KubusDateFormat.dMMMy(l10n.localeName)
+                    : KubusDateFormat.dMMM(l10n.localeName))
+                .format(starts),
         detail: [
           if (starts == null) date,
           // A line never begins with the dot.

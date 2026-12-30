@@ -21,6 +21,7 @@ import '../common/kubus_cached_image.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_pressable.dart';
+import '../common/kubus_kind_square.dart';
 import '../common/kubus_square_button.dart';
 import '../common/kubus_square_title.dart';
 import '../common/kubus_offset_block.dart';
@@ -864,10 +865,18 @@ class ProfilePublicArtworkRelationRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ColoredBox(
-                      color: kindColor,
-                      child: const SizedBox.square(dimension: 13),
+                    Padding(
+                      padding: EdgeInsets.only(
+                        // The middle of the first line, however large.
+                        top: (MediaQuery.textScalerOf(context).scale(21) - 13) /
+                            2,
+                      ),
+                      child: ColoredBox(
+                        color: kindColor,
+                        child: const SizedBox.square(dimension: 13),
+                      ),
                     ),
                     const SizedBox(width: KubusSpace.s8),
                     Expanded(child: Text(kind, style: type.small)),
@@ -1014,13 +1023,15 @@ class ProfileEventRelationRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ColoredBox(
-                      color: KubusEntitySemantics.of(
-                        context,
-                        KubusEntityKind.event,
+                    Padding(
+                      padding: EdgeInsets.only(
+                        // The middle of the first line, however large.
+                        top: (MediaQuery.textScalerOf(context).scale(21) - 13) /
+                            2,
                       ),
-                      child: const SizedBox.square(dimension: 13),
+                      child: const KubusKindSquare(kind: KubusEntityKind.event),
                     ),
                     const SizedBox(width: KubusSpace.s8),
                     Expanded(child: Text(kindLine, style: type.small)),
@@ -1290,9 +1301,7 @@ class ProfileMoreActionsSheet extends StatelessWidget {
           KubusOptionRow(
               label: l10n.userProfileMoreOptionsCopyLink, onTap: onCopyLink),
         KubusOptionRow(
-            label: l10n.userProfileMoreOptionsReportUser,
-            destructive: true,
-            onTap: onReport),
+            label: l10n.userProfileMoreOptionsReportUser, onTap: onReport),
         KubusOptionRow(
             label: l10n.userProfileMoreOptionsBlockUser,
             destructive: true,

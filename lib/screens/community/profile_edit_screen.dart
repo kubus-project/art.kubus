@@ -554,7 +554,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                 onPressed: () => Navigator.pop(context),
                 child: Text(l10n.commonClose),
               ),
-              TextButton(
+              FilledButton(
                 onPressed: () async {
                   final activeMessenger = ScaffoldMessenger.of(context);
                   await Clipboard.setData(ClipboardData(text: pretty));

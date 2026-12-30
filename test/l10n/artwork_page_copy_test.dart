@@ -80,7 +80,7 @@ void main() {
         expect(l10n.publicLinksMoreByArtist, 'Druga dela istega avtorja');
         expect(l10n.spatialCaptureCount(5), '5 prostorskih zajemov');
         expect(l10n.spatialArtworkDraftsSubtitle,
-            'Osnutki ostanejo zasebni v tej napravi, dokler jih ne objaviš.');
+            'Osnutki ostanejo zasebni na tej napravi, dokler jih ne objaviš.');
       }
     });
   }
