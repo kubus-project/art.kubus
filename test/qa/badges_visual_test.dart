@@ -225,14 +225,12 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  for (final status in const ['success', 'cancelled', 'pending']) {
-    testWidgets('checkout return $status', (tester) async {
-      await show(
-        tester,
-        PromotionCheckoutReturnScreen(status: status, sessionId: 'cs_test_1'),
-        size: const Size(390, 844),
-      );
-      await writeFrame(tester, 'checkout-$status-390-light');
-    });
-  }
+  testWidgets('checkout return', (tester) async {
+    await show(
+      tester,
+      const PromotionCheckoutReturnScreen(),
+      size: const Size(390, 844),
+    );
+    await writeFrame(tester, 'checkout-390-light');
+  });
 }

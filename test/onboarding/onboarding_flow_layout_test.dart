@@ -28,6 +28,8 @@ import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/auth/sign_in_screen.dart';
+import 'package:art_kubus/screens/auth/verify_email_screen.dart';
+import 'package:art_kubus/screens/auth/email_verification_success_screen.dart';
 import 'package:art_kubus/screens/onboarding/onboarding_flow_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
@@ -46,6 +48,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// Exercise the pending-intent write order at the real preferences boundary.
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import '../helpers/secure_storage_absent.dart';
 
 import '../support/account_session_fixture.dart';
@@ -131,6 +136,40 @@ Future<void> _pumpOnboardingReady(
     }
   }
   await tester.pump(const Duration(milliseconds: 120));
+}
+
+class _RecordingVerificationEmailWriteStore
+    extends InMemorySharedPreferencesStore {
+  _RecordingVerificationEmailWriteStore({this.rejectedKey, this.thrownKey})
+      : super.empty();
+
+  final String? rejectedKey;
+  final String? thrownKey;
+  final List<String> writes = <String>[];
+  int rejectedWrites = 0;
+  int failedReloads = 0;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) {
+    writes.add(key);
+    if (key == thrownKey) {
+      throw StateError('synthetic preference write failure');
+    }
+    if (key == rejectedKey) {
+      rejectedWrites += 1;
+      return Future<bool>.value(false);
+    }
+    return super.setValue(valueType, key, value);
+  }
+
+  @override
+  Future<Map<String, Object>> getAll() async {
+    if (failedReloads > 0) {
+      failedReloads -= 1;
+      throw StateError('synthetic preference reload failure');
+    }
+    return super.getAll();
+  }
 }
 
 void _installBackendMock(
@@ -3126,6 +3165,288 @@ void main() {
     expect(find.text(l10n.authVerifyEmailSignInHint), findsNothing);
     expect(findIntroductionTitle(l10n.introAllowTitle), findsNothing);
   });
+
+  testWidgets(
+      'the embedded 403 handler writes sign-in intent before its address',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final store = _RecordingVerificationEmailWriteStore();
+    SharedPreferencesStorePlatform.instance = store;
+    _installBackendMock(
+        (request) async => request.url.path.endsWith('/api/auth/login/email')
+            ? http.Response(
+                '{"success":false,"requiresEmailVerification":true}',
+                403,
+                headers: const {'content-type': 'application/json'},
+              )
+            : http.Response('{}', 404));
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'account',
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+    final l10n = _flowL10n(tester);
+    await _pumpUntilFound(tester, find.text(l10n.authContinueWithEmail));
+    await tester.tap(find.text(l10n.authContinueWithEmail));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(SignInScreen), findsOneWidget);
+    await tester.enterText(
+      find.byType(TextField).first,
+      'sign-in@example.test',
+    );
+    await tester.enterText(find.byType(TextField).last, 'Pass1234A');
+    await tester.tap(
+      find.widgetWithText(KubusButton, l10n.authSignInWithEmail),
+    );
+    await _pumpOnboardingReady(tester);
+    for (var i = 0; i < 32; i++) {
+      await Future<void>.value();
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final intentKey = AccountIdentity.scopedKey(
+      OnboardingStateService.pendingAccountCreationForVerificationKey,
+      accountKey: OnboardingStateService.guestDraftScopeKey,
+    )!;
+    final emailKey = AccountIdentity.scopedKey(
+      OnboardingStateService.verificationEmailDraftKey,
+      accountKey: OnboardingStateService.guestDraftScopeKey,
+    )!;
+    final storedIntentKey = 'flutter.$intentKey';
+    final storedEmailKey = 'flutter.$emailKey';
+    expect(store.writes, contains(storedIntentKey));
+    expect(store.writes, contains(storedEmailKey));
+    expect(
+      store.writes.indexOf(storedIntentKey),
+      lessThan(store.writes.indexOf(storedEmailKey)),
+    );
+    expect(prefs.getBool(intentKey), isFalse);
+    expect(prefs.getString(emailKey), 'sign-in@example.test');
+    expect(
+      OnboardingStateService.pendingVerificationEmailSync(
+        prefs,
+        accountKey: OnboardingStateService.guestDraftScopeKey,
+        signedInEmail: 'sign-in@example.test',
+      ),
+      isNull,
+    );
+  });
+
+  testWidgets('a rejected sign-in intent keeps Resend available in memory',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final intentKey = AccountIdentity.scopedKey(
+      OnboardingStateService.pendingAccountCreationForVerificationKey,
+      accountKey: OnboardingStateService.guestDraftScopeKey,
+    )!;
+    final emailKey = AccountIdentity.scopedKey(
+      OnboardingStateService.verificationEmailDraftKey,
+      accountKey: OnboardingStateService.guestDraftScopeKey,
+    )!;
+    final store = _RecordingVerificationEmailWriteStore(
+      rejectedKey: 'flutter.$intentKey',
+    );
+    SharedPreferencesStorePlatform.instance = store;
+    String? resentAddress;
+    _installBackendMock((request) async {
+      if (request.url.path.endsWith('/api/auth/login/email')) {
+        return http.Response(
+          '{"success":false,"requiresEmailVerification":true}',
+          403,
+          headers: const {'content-type': 'application/json'},
+        );
+      }
+      if (request.url.path.endsWith('/api/auth/resend-verification')) {
+        resentAddress = (jsonDecode(request.body)
+            as Map<String, dynamic>)['email'] as String?;
+        return http.Response(
+          '{"success":true,"data":{"emailVerificationSent":true}}',
+          200,
+          headers: const {'content-type': 'application/json'},
+        );
+      }
+      return http.Response('{}', 404);
+    });
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'account'),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+    final l10n = _flowL10n(tester);
+    await _pumpUntilFound(tester, find.text(l10n.authContinueWithEmail));
+    await tester.tap(find.text(l10n.authContinueWithEmail));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.enterText(
+      find.byType(TextField).first,
+      'sign-in@example.test',
+    );
+    await tester.enterText(find.byType(TextField).last, 'Pass1234A');
+    await tester.tap(
+      find.widgetWithText(KubusButton, l10n.authSignInWithEmail),
+    );
+    await _pumpOnboardingReady(tester);
+    await tester.pump(const Duration(milliseconds: 600));
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    expect(store.rejectedWrites, 1);
+    expect(store.writes, contains('flutter.$intentKey'));
+    expect(store.writes, isNot(contains('flutter.$emailKey')));
+    expect(prefs.getBool(intentKey), isNull);
+    expect(prefs.getString(emailKey), isNull);
+    expect(find.byType(SignInScreen), findsNothing);
+    expect(find.text(l10n.authVerifyEmailResendButton), findsOneWidget);
+    await tester.tap(find.text(l10n.authVerifyEmailResendButton));
+    await _pumpOnboardingReady(tester);
+    expect(resentAddress, 'sign-in@example.test');
+    expect(find.text(l10n.authVerifyEmailResendToast), findsOneWidget);
+  });
+
+  for (final failure in const [
+    'throwing intent write',
+    'throwing email write',
+    'failed reload after refused intent write',
+  ]) {
+    testWidgets('$failure keeps Resend in memory and the later link asks',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 1200));
+      addTearDown(() async => tester.binding.setSurfaceSize(null));
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final intentKey = AccountIdentity.scopedKey(
+        OnboardingStateService.pendingAccountCreationForVerificationKey,
+        accountKey: OnboardingStateService.guestDraftScopeKey,
+      )!;
+      final emailKey = AccountIdentity.scopedKey(
+        OnboardingStateService.verificationEmailDraftKey,
+        accountKey: OnboardingStateService.guestDraftScopeKey,
+      )!;
+      final store = _RecordingVerificationEmailWriteStore(
+        rejectedKey: failure == 'failed reload after refused intent write'
+            ? 'flutter.$intentKey'
+            : null,
+        thrownKey: failure == 'throwing intent write'
+            ? 'flutter.$intentKey'
+            : failure == 'throwing email write'
+                ? 'flutter.$emailKey'
+                : null,
+      );
+      SharedPreferencesStorePlatform.instance = store;
+      String? resentAddress;
+      _installBackendMock((request) async {
+        if (request.url.path.endsWith('/api/auth/login/email')) {
+          return http.Response(
+            '{"success":false,"requiresEmailVerification":true}',
+            403,
+            headers: const {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path.endsWith('/api/auth/resend-verification')) {
+          resentAddress = (jsonDecode(request.body)
+              as Map<String, dynamic>)['email'] as String?;
+          return http.Response(
+            '{"success":true,"data":{"emailVerificationSent":true}}',
+            200,
+            headers: const {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('{}', 404);
+      });
+      await tester.pumpWidget(
+        _buildTestApp(
+          child: const OnboardingFlowScreen(initialStepId: 'account'),
+          locale: const Locale('en'),
+          size: const Size(390, 1200),
+        ),
+      );
+      await _pumpOnboardingReady(tester);
+      final l10n = _flowL10n(tester);
+      if (failure == 'failed reload after refused intent write') {
+        store.failedReloads = 1;
+      }
+      await _pumpUntilFound(tester, find.text(l10n.authContinueWithEmail));
+      await tester.tap(find.text(l10n.authContinueWithEmail));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.enterText(
+        find.byType(TextField).first,
+        'sign-in@example.test',
+      );
+      await tester.enterText(find.byType(TextField).last, 'Pass1234A');
+      store.writes.clear();
+      await tester.tap(
+        find.widgetWithText(KubusButton, l10n.authSignInWithEmail),
+      );
+      await _pumpOnboardingReady(tester);
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(tester.takeException(), isNull);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      expect(prefs.getString(emailKey), isNull);
+      if (failure == 'throwing email write') {
+        expect(
+            store.writes.where((key) => key == 'flutter.$emailKey').length, 1);
+      } else {
+        expect(store.writes, isNot(contains('flutter.$emailKey')));
+      }
+      expect(find.byType(SignInScreen), findsNothing);
+      expect(find.text(l10n.authVerifyEmailResendButton), findsOneWidget);
+      await tester.tap(find.text(l10n.authVerifyEmailResendButton));
+      await _pumpOnboardingReady(tester);
+      expect(resentAddress, 'sign-in@example.test');
+
+      _installBackendMock((request) async {
+        if (request.url.path.endsWith('/api/auth/verify-email')) {
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {
+                'token': _buildJwt(email: 'sign-in@example.test'),
+                'user': {
+                  'userId': 'test',
+                  'email': 'sign-in@example.test',
+                },
+              },
+            }),
+            200,
+            headers: const {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('{}', 404);
+      });
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      unawaited(navigator.push<void>(MaterialPageRoute<void>(
+        builder: (_) => const VerifyEmailScreen(
+          token: 'later-link',
+          isWebForTesting: false,
+        ),
+      )));
+      await _pumpUntilFound(
+        tester,
+        find.text(l10n.authVerifyEmailContinueAs('sign-in@example.test')),
+      );
+      expect(find.byType(EmailVerificationSuccessScreen), findsOneWidget);
+      expect(find.text(l10n.authVerifyEmailContinueAs('sign-in@example.test')),
+          findsOneWidget);
+      expect(find.text(l10n.authVerifyEmailNotMe), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   // Review 13: a first mail that did not leave is not a failed resend.
   for (final language in ['en', 'sl']) {

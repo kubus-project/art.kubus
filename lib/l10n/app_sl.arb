@@ -1367,6 +1367,7 @@
   "settingsPinMismatchError": "PIN-a se ne ujemata",
   "settingsPinSetSuccessToast": "PIN je uspešno nastavljen",
   "settingsPinSetFailedToast": "PIN ni bilo mogoče nastaviti",
+  "settingsPinRecoveryPhraseRetainedToast": "Dokler čiščenje lokalne varnosti ni končano, ta naprava nima kode PIN za aplikacijo.",
   "settingsPinInvalidFormatError": "PIN mora imeti od 4 do 12 številk",
   "settingsPinClearFailedToast": "PIN-a ni bilo mogoče odstraniti",
   "settingsExportDataDialogTitle": "Prenesi kopijo svojih podatkov",
@@ -6543,6 +6544,16 @@
   },
   "authVerifyEmailContinueNow": "Nadaljuj zdaj",
   "authVerifyEmailContinue": "Nadaljuj",
+  "authVerifyEmailContinueAs": "Nadaljuj kot {email}",
+  "@authVerifyEmailContinueAs": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "authVerifyEmailChooseAccountBody": "Ta naslov je potrjen. Želiš nadaljevati s tem računom?",
+  "authVerifyEmailNotMe": "To nisem jaz",
   "authVerifyEmailSessionFailed": "Nadaljevanje po potrditvi ni uspelo. Poskusi znova.",
   "walletSetupTitle": "Zaščiti svojo art.kubus identiteto",
   "walletSetupSubtitle": "Ustvari denarnico. Nadzor ostane v tvojih rokah.",

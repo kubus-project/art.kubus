@@ -1483,6 +1483,7 @@
   "settingsPinMismatchError": "PINs do not match",
   "settingsPinSetSuccessToast": "PIN set successfully",
   "settingsPinSetFailedToast": "Failed to set PIN",
+  "settingsPinRecoveryPhraseRetainedToast": "While local security cleanup is pending, this device has no app PIN.",
   "settingsPinInvalidFormatError": "A PIN must be 4 to 12 digits",
   "settingsPinClearFailedToast": "Could not remove the PIN",
   "settingsExportDataDialogTitle": "Download a copy of my data",
@@ -6763,6 +6764,16 @@
   },
   "authVerifyEmailContinueNow": "Continue now",
   "authVerifyEmailContinue": "Continue",
+  "authVerifyEmailContinueAs": "Continue as {email}",
+  "@authVerifyEmailContinueAs": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "authVerifyEmailChooseAccountBody": "This address is confirmed. Do you want to continue with this account?",
+  "authVerifyEmailNotMe": "Not me",
   "authVerifyEmailSessionFailed": "Could not continue from verification. Try again.",
   "walletSetupTitle": "Secure your art.kubus identity",
   "walletSetupSubtitle": "Create your wallet. You stay in control.",

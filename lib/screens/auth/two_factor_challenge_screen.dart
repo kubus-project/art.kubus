@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/dialog_cover_observer.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/account_security.dart';
 import '../../services/auth/two_factor_required.dart';
@@ -45,7 +46,7 @@ Future<Map<String, dynamic>?> showTwoFactorChallenge(
     return null;
   }
   return Navigator.of(context, rootNavigator: true).push<Map<String, dynamic>>(
-    MaterialPageRoute(
+    SignInStepRoute(
       builder: (_) => TwoFactorChallengeScreen(challenge: challenge),
     ),
   );

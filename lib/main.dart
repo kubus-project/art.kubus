@@ -103,7 +103,6 @@ import 'screens/auth/secure_account_screen.dart';
 import 'screens/auth/forgot_password_screen.dart';
 import 'screens/auth/reset_password_screen.dart';
 import 'screens/auth/verify_email_screen.dart';
-import 'screens/auth/email_verification_success_screen.dart';
 import 'screens/onboarding/onboarding_flow_screen.dart';
 import 'screens/account_closure_status_screen.dart';
 import 'screens/art/ar_screen.dart';
@@ -1359,14 +1358,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
           );
         },
         '/verify-email/success': (context) {
-          final args = ModalRoute.of(context)?.settings.arguments;
-          String? email;
-          if (args is Map) {
-            email = args['email']?.toString();
-          }
-          return EmailVerificationSuccessScreen(
-            email: email?.trim().isNotEmpty == true ? email!.trim() : null,
-          );
+          return const SignInScreen();
         },
         '/forgot-password': (context) {
           final args = ModalRoute.of(context)?.settings.arguments;
@@ -1385,19 +1377,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
           return ResetPasswordScreen(token: token);
         },
         '/promotions': (context) {
-          final args = ModalRoute.of(context)?.settings.arguments;
-          String? status;
-          String? sessionId;
-          if (args is Map) {
-            status = args['status']?.toString();
-            sessionId =
-                args['sessionId']?.toString() ?? args['session_id']?.toString();
-          }
-          return PromotionCheckoutReturnScreen(
-            status: status?.trim().isNotEmpty == true ? status!.trim() : null,
-            sessionId:
-                sessionId?.trim().isNotEmpty == true ? sessionId!.trim() : null,
-          );
+          return const PromotionCheckoutReturnScreen();
         },
       };
 
@@ -1442,30 +1422,24 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
 
     if (uri.path == '/verify-email') {
       final token = (uri.queryParameters['token'] ?? '').trim();
-      final email = (uri.queryParameters['email'] ?? '').trim();
       if (token.isNotEmpty) {
         return MaterialPageRoute(
           builder: (_) => VerifyEmailScreen(
             token: token,
-            email: email.isEmpty ? null : email,
           ),
           settings: RouteSettings(
             name: '/verify-email',
-            arguments: {'token': token, if (email.isNotEmpty) 'email': email},
+            arguments: {'token': token},
           ),
         );
       }
     }
 
     if (uri.path == '/verify-email/success') {
-      final email = (uri.queryParameters['email'] ?? '').trim();
+      // The URL cannot prove which address the server confirmed.
       return MaterialPageRoute(
-        builder: (_) =>
-            EmailVerificationSuccessScreen(email: email.isEmpty ? null : email),
-        settings: RouteSettings(
-          name: '/verify-email/success',
-          arguments: {if (email.isNotEmpty) 'email': email},
-        ),
+        builder: (_) => const SignInScreen(),
+        settings: const RouteSettings(name: '/sign-in'),
       );
     }
 
@@ -1496,20 +1470,10 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     }
 
     if (uri.path == '/promotions') {
-      final status = (uri.queryParameters['status'] ?? '').trim();
-      final sessionId = (uri.queryParameters['session_id'] ?? '').trim();
+      // Payment status must come from the server, not URL parameters.
       return MaterialPageRoute(
-        builder: (_) => PromotionCheckoutReturnScreen(
-          status: status.isNotEmpty ? status : null,
-          sessionId: sessionId.isNotEmpty ? sessionId : null,
-        ),
-        settings: RouteSettings(
-          name: '/promotions',
-          arguments: {
-            if (status.isNotEmpty) 'status': status,
-            if (sessionId.isNotEmpty) 'sessionId': sessionId,
-          },
-        ),
+        builder: (_) => const PromotionCheckoutReturnScreen(),
+        settings: const RouteSettings(name: '/promotions'),
       );
     }
 
@@ -1869,6 +1833,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
             ),
             child: KubusProductBackground(
               child: SecurityGateOverlay(
+                routes: _dialogCover,
                 // The optional analytics choice, asked once on every route and
                 // platform until it is recorded; below the security gate.
                 child: AnalyticsConsentHost(

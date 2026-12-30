@@ -605,7 +605,7 @@ Future<Map<String, dynamic>> _backendApiResendEmailVerificationRequest(
   required String email,
   required bool includeAuth,
 }) async {
-  var sessionEpoch = service._authSessionEpoch;
+  final sessionEpoch = service._authSessionEpoch;
   try {
     const path = '/api/auth/resend-verification';
     final uri = service._buildApiUri(service.baseUrl, path);
@@ -805,7 +805,6 @@ Future<Map<String, dynamic>> _backendApiVerifyEmail(
   BackendApiService service, {
   required String token,
 }) async {
-  var sessionEpoch = service._authSessionEpoch;
   try {
     final attempt = AuthAttempt();
     const path = '/api/auth/verify-email';
@@ -823,13 +822,7 @@ Future<Map<String, dynamic>> _backendApiVerifyEmail(
       body: await _backendApiSignInBody({'token': token}),
     );
     if (response.statusCode == 200) {
-      final data = _authMap(response);
-      // Another account's status is not written over the signed-in one's.
-      if (!service.isResponseForAnotherAccount(data)) {
-        await service.syncSecureAccountStatusFromResponse(data,
-            sessionEpoch: sessionEpoch);
-      }
-      return data;
+      return _authMap(response);
     }
     if (response.statusCode == 429) {
       service._markRateLimited(key, response, defaultWindowMs: 900000);

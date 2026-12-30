@@ -211,6 +211,28 @@ class BackendApiRequestException implements Exception {
   }
 }
 
+/// A server-confirmed sign-in whose local credential could not be committed.
+/// The epoch identifies this failure so screens can ignore a later sign-in.
+class AuthSessionCommitFailure extends StateError {
+  AuthSessionCommitFailure(this.invalidatedEpoch)
+      : super('Authentication session credential could not be saved.');
+
+  final int invalidatedEpoch;
+}
+
+class _AuthSessionCredentialWriteFailure implements Exception {
+  const _AuthSessionCredentialWriteFailure();
+}
+
+class _AuthSessionCredentialReadFailure implements Exception {
+  const _AuthSessionCredentialReadFailure();
+}
+
+class _AuthSessionClosureRefusal extends StateError {
+  _AuthSessionClosureRefusal()
+      : super(BackendApiService._closurePendingRefusal);
+}
+
 /// Which editorial hold refused an owner publish.
 enum ArtworkEditorialHoldKind {
   /// An editor rejected or archived the artwork.
@@ -751,6 +773,9 @@ class BackendApiService
   // An ordinary login, even to the same account, starts a new session.
   // Restoring a verified browser family only advances the credential epoch.
   int _sessionStartEpoch = 0;
+
+  /// Changes when somebody signs in or out, not when a session is renewed.
+  int get sessionStartEpoch => _sessionStartEpoch;
 
   final _epochChanges = ValueNotifier<int>(0);
   Listenable get authSessionChanges => _epochChanges;
@@ -1867,17 +1892,37 @@ class BackendApiService
       // Checked before any secret is written, so a refused or account-switched
       // session never reaches storage.
       if (_hasInitializedBinding) {
-        await _reconcileClosureReceiptFor(_accountKeyOf(token))
-            .timeout(const Duration(seconds: 3));
+        try {
+          await _reconcileClosureReceiptFor(_accountKeyOf(token))
+              .timeout(const Duration(seconds: 3));
+        } on _AuthSessionClosureRefusal {
+          rethrow;
+        } catch (_) {
+          throw const _AuthSessionCredentialReadFailure();
+        }
         if (epoch != _authSessionEpoch) {
           throw StateError('Authentication session changed');
         }
       }
       attempt?.check();
-      final stored = !_hasInitializedBinding ||
-          await _credentialStore
+      bool stored;
+      if (!_hasInitializedBinding) {
+        stored = true;
+      } else {
+        try {
+          stored = await _credentialStore
               .saveSession(token, refreshToken)
               .timeout(const Duration(seconds: 3));
+        } catch (_) {
+          if (epoch == _authSessionEpoch) {
+            throw const _AuthSessionCredentialWriteFailure();
+          }
+          rethrow;
+        }
+        if (!stored && epoch == _authSessionEpoch) {
+          throw const _AuthSessionCredentialWriteFailure();
+        }
+      }
       if (!stored || epoch != _authSessionEpoch) {
         throw StateError('Authentication session changed');
       }
@@ -1888,13 +1933,21 @@ class BackendApiService
         }
         _browserBoundToken = token;
       }
-    } catch (_) {
+    } catch (error, stack) {
       if (epoch == _authSessionEpoch) {
         // Invalidate synchronously. The store serializes late writes with
         // deletion, but neither a failed save nor its cleanup owns the cookie.
-        unawaited(_finishClearAuth(_invalidateAuthSession()));
+        final invalidatedEpoch = _invalidateAuthSession();
+        unawaited(_finishClearAuth(invalidatedEpoch));
+        if (error is _AuthSessionCredentialWriteFailure ||
+            error is _AuthSessionCredentialReadFailure) {
+          Error.throwWithStackTrace(
+            AuthSessionCommitFailure(invalidatedEpoch),
+            stack,
+          );
+        }
       }
-      rethrow;
+      Error.throwWithStackTrace(error, stack);
     }
 
     // The last check and installation are one synchronous decision. Nothing
@@ -13404,7 +13457,7 @@ class BackendApiService
     final stored = await _storedClosureReceipt();
     if (stored == null) return;
     if (accountKey.isNotEmpty && stored.accountId == accountKey) {
-      throw StateError(_closurePendingRefusal);
+      throw _AuthSessionClosureRefusal();
     }
   }
 

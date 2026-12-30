@@ -25,6 +25,7 @@ import '../services/auth_redirect_controller.dart';
 import '../services/introduction_journey.dart';
 import '../services/backend_api_service.dart';
 import '../services/app_bootstrap_service.dart';
+import '../services/onboarding_state_service.dart';
 import '../services/security/post_auth_security_setup_service.dart';
 import '../services/telemetry/telemetry_service.dart';
 import '../services/wallet_session_sync_service.dart';
@@ -168,11 +169,14 @@ class PostAuthCoordinator {
   const PostAuthCoordinator({
     AuthRedirectController redirectController = const AuthRedirectController(),
     PostAuthWalletProvisioner? walletProvisioner,
+    Future<void> Function(String?)? forgetRegistrationAddress,
   })  : _redirectController = redirectController,
-        _walletProvisioner = walletProvisioner;
+        _walletProvisioner = walletProvisioner,
+        _forgetRegistrationAddress = forgetRegistrationAddress;
 
   final AuthRedirectController _redirectController;
   final PostAuthWalletProvisioner? _walletProvisioner;
+  final Future<void> Function(String?)? _forgetRegistrationAddress;
 
   Future<PostAuthResult> complete({
     required BuildContext context,
@@ -285,7 +289,18 @@ class PostAuthCoordinator {
         );
       }
 
+      if (!modalReauth && sessionIsCurrent()) {
+        await securityGateProvider.completeSignInFromLock(
+          byWallet: origin == AuthOrigin.wallet,
+        );
+        if (!sessionIsCurrent()) return standAside();
+      }
+
       final prefs = await SharedPreferences.getInstance();
+      await OnboardingStateService.forgetRegistrationAddressBestEffort(
+        backendApi.getCurrentAuthEmail(),
+        forget: _forgetRegistrationAddress,
+      );
       if (!sessionIsCurrent()) return standAside();
 
       final pendingTermsKey = AccountIdentity.scopedKey(

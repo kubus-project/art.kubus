@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'device_identity_service.dart';
@@ -395,6 +396,51 @@ class SettingsService {
       await walletProvider.disconnectWallet(preserveAuthenticatedWallet: false);
     }
 
+    var keepLocalSecurity = preserveWallet;
+    if (!preserveWallet) {
+      final cleanupClock = Stopwatch()..start();
+      const cleanupLimit = Duration(seconds: 3);
+      Duration remaining() {
+        final left = cleanupLimit - cleanupClock.elapsed;
+        return left.isNegative ? Duration.zero : left;
+      }
+
+      // The app-lock switches always turn off on voluntary sign-out. Keep an
+      // owed marker if phrase, hash or counter cleanup did not finish.
+      keepLocalSecurity = await _cachedMnemonicMayRemain(walletProvider);
+      if (keepLocalSecurity) {
+        try {
+          await walletProvider.markLocalSecurityPurgeOwed();
+        } catch (error) {
+          AppConfig.debugPrint(
+            'SettingsService.logout: local lock cleanup marker failed (${error.runtimeType})',
+          );
+        }
+      } else {
+        var pinCleanupFailed = false;
+        try {
+          await walletProvider.clearPin(timeout: remaining());
+        } catch (_) {
+          pinCleanupFailed = true;
+        }
+        try {
+          keepLocalSecurity = pinCleanupFailed ||
+              await walletProvider.hasStoredPinOrThrow().timeout(remaining());
+        } catch (_) {
+          keepLocalSecurity = true;
+        }
+        if (keepLocalSecurity) {
+          try {
+            await walletProvider.markLocalSecurityPurgeOwed();
+          } catch (error) {
+            AppConfig.debugPrint(
+              'SettingsService.logout: local lock cleanup marker failed (${error.runtimeType})',
+            );
+          }
+        }
+      }
+    }
+
     final prefs = await SharedPreferences.getInstance();
     final removeKeys = <String>{
       'jwt_token',
@@ -411,11 +457,13 @@ class SettingsService {
         'walletAddress',
         'has_wallet',
       ],
+      if (!preserveWallet) ..._localSecuritySwitchPreferences,
+      if (!preserveWallet && !keepLocalSecurity)
+        WalletProvider.localSecurityPurgeOwedKey,
       'user_id',
       PreferenceKeys.hasCompletedAuthOnboarding,
       'notification_permission_granted',
       'last_inactive_ts',
-      'lock_timeout_seconds',
       // Profile privacy mirrors hold the previous account's preferences. The
       // profile provider reads them before the next account's profile loads.
       'private_profile',
@@ -431,6 +479,25 @@ class SettingsService {
       PendingActionService.storageKey,
     };
     for (final key in removeKeys) {
+      if (key == WalletProvider.localSecurityPurgeOwedKey) {
+        try {
+          if (!await prefs.remove(key)) {
+            await prefs.reload();
+            AppConfig.debugPrint(
+              'SettingsService.logout: local security purge is not finished',
+            );
+          }
+        } catch (error) {
+          try {
+            await prefs.reload();
+          } catch (_) {}
+          AppConfig.debugPrint(
+            'SettingsService.logout: local security purge is not finished '
+            '(${error.runtimeType})',
+          );
+        }
+        continue;
+      }
       await prefs.remove(key);
     }
     await const PendingActionService().clearCompletionMarkers(prefs: prefs);
@@ -469,13 +536,19 @@ class SettingsService {
     return browserSessionRevoked;
   }
 
-  /// Clears all preferences, but keeps a pending recovery-phrase purge alive
-  /// when the phrase may still be in secure storage. Without this, prefs.clear
-  /// would delete the flag and the next start could import the phrase.
+  /// Clears preferences while keeping owed local security and phrase cleanup
+  /// markers alive. Without them, the next start could use retained material.
   static Future<void> _clearPreferencesKeepingPendingPurge({
     required WalletProvider walletProvider,
   }) async {
     final prefs = await SharedPreferences.getInstance();
+    final cleanupAlreadyOwed =
+        prefs.getBool(WalletProvider.localSecurityPurgeOwedKey) == true;
+    final keepLocalSecurity =
+        cleanupAlreadyOwed || await _cachedMnemonicMayRemain(walletProvider);
+    if (keepLocalSecurity) {
+      await prefs.setBool(WalletProvider.localSecurityPurgeOwedKey, true);
+    }
     if (!AppConfig.web3Enabled) {
       final preservedWalletKeys =
           prefs.getKeys().where(_isStorePreservedWalletPreference).toSet();
@@ -484,6 +557,8 @@ class SettingsService {
       for (final key in prefs.getKeys()) {
         if (preservedWalletKeys.contains(key) ||
             key == PreferenceKeys.browserSessionAdoptionStartedV1 ||
+            (keepLocalSecurity &&
+                key == WalletProvider.localSecurityPurgeOwedKey) ||
             (keepBrowserLogout &&
                 key == PreferenceKeys.browserSessionPendingLogoutV1)) {
           continue;
@@ -494,7 +569,7 @@ class SettingsService {
     }
     final keepPurge =
         prefs.getBool(WalletProvider.pendingMnemonicPurgeKey) == true ||
-            await walletProvider.cachedMnemonicMayRemain();
+            keepLocalSecurity;
     final keepBrowserLogout =
         prefs.getBool(PreferenceKeys.browserSessionPendingLogoutV1) == true;
     if (keepPurge) {
@@ -506,6 +581,7 @@ class SettingsService {
     // the update.
     final kept = <String>{
       PreferenceKeys.browserSessionAdoptionStartedV1,
+      if (keepLocalSecurity) WalletProvider.localSecurityPurgeOwedKey,
       if (keepPurge) WalletProvider.pendingMnemonicPurgeKey,
       if (keepBrowserLogout) PreferenceKeys.browserSessionPendingLogoutV1,
     };
@@ -514,6 +590,35 @@ class SettingsService {
     }
     await DeviceIdentityService.instance.forget();
   }
+
+  /// A phrase that cannot be looked for counts as one that remains.
+  static Future<bool> _cachedMnemonicMayRemain(
+    WalletProvider walletProvider,
+  ) async {
+    try {
+      if (!AppConfig.web3Enabled) {
+        // The provider of this build never looks, but it also deletes nothing:
+        // a phrase from an earlier build is still there.
+        final phrase = await const FlutterSecureStorage()
+            .read(key: 'cached_mnemonic')
+            .timeout(const Duration(seconds: 3));
+        return (phrase ?? '').isNotEmpty;
+      }
+      return await walletProvider.cachedMnemonicMayRemain();
+    } catch (_) {
+      return true;
+    }
+  }
+
+  static const Set<String> _localSecuritySwitchPreferences = <String>{
+    'requirePin',
+    'biometricAuth',
+    'useBiometricsOnUnlock',
+    'biometricsDeclined',
+    'autoLockSeconds',
+    'autoLockTime',
+    'lock_timeout_seconds',
+  };
 
   static bool _isStorePreservedWalletPreference(String key) {
     final normalized = key.toLowerCase();

@@ -539,7 +539,14 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
               '')
           .toString()
           .trim();
-      if (widget.onEmailRegistrationCaptured != null) {
+      if (widget.onEmailRegistrationCaptured == null) {
+        try {
+          await OnboardingStateService.rememberRegistrationAddress(email);
+        } catch (_) {
+          // This address is only a local hint. The mailed link can ask which
+          // account to continue with if the preference store is unavailable.
+        }
+      } else {
         await widget.onEmailRegistrationCaptured!(
           AuthEmailRegistrationCapture(
             email: email,

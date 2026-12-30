@@ -6178,6 +6178,12 @@ abstract class AppLocalizations {
   /// **'Failed to set PIN'**
   String get settingsPinSetFailedToast;
 
+  /// No description provided for @settingsPinRecoveryPhraseRetainedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'While local security cleanup is pending, this device has no app PIN.'**
+  String get settingsPinRecoveryPhraseRetainedToast;
+
   /// No description provided for @settingsPinInvalidFormatError.
   ///
   /// In en, this message translates to:
@@ -27016,6 +27022,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Continue'**
   String get authVerifyEmailContinue;
+
+  /// No description provided for @authVerifyEmailContinueAs.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue as {email}'**
+  String authVerifyEmailContinueAs(String email);
+
+  /// No description provided for @authVerifyEmailChooseAccountBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This address is confirmed. Do you want to continue with this account?'**
+  String get authVerifyEmailChooseAccountBody;
+
+  /// No description provided for @authVerifyEmailNotMe.
+  ///
+  /// In en, this message translates to:
+  /// **'Not me'**
+  String get authVerifyEmailNotMe;
 
   /// No description provided for @authVerifyEmailSessionFailed.
   ///

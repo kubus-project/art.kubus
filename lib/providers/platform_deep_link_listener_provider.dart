@@ -92,8 +92,16 @@ class PlatformDeepLinkListenerProvider extends ChangeNotifier {
   }
 
   @visibleForTesting
-  void processUriForTesting(Uri uri) =>
-      _processUri(uri, allowImmediateNavigation: false);
+  void setAuthDeepLinkProviderForTesting(AuthDeepLinkProvider? provider) {
+    _authDeepLinkProvider = provider;
+  }
+
+  @visibleForTesting
+  void processUriForTesting(
+    Uri uri, {
+    bool allowImmediateNavigation = false,
+  }) =>
+      _processUri(uri, allowImmediateNavigation: allowImmediateNavigation);
 
   Future<void> _handleInitialLink(Uri? uri) async {
     if (uri == null) return;
@@ -215,10 +223,7 @@ class PlatformDeepLinkListenerProvider extends ChangeNotifier {
           case AuthDeepLinkType.verifyEmail:
             Navigator.of(ctx).pushNamed(
               '/verify-email',
-              arguments: {
-                'token': authTarget.token,
-                if (authTarget.email != null) 'email': authTarget.email,
-              },
+              arguments: authTarget.routeArguments,
             );
             break;
           case AuthDeepLinkType.resetPassword:

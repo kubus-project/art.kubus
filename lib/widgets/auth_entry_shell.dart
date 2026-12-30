@@ -12,6 +12,9 @@ import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:provider/provider.dart';
+
+import '../providers/security_gate_provider.dart';
 
 /// The one frame of account entry (sign-in, register, verify, forgot, reset,
 /// secure account): the family page on flat ground, one heading, one Back, and
@@ -70,6 +73,42 @@ class AuthEntryShell extends StatefulWidget {
     } else {
       otherwise();
     }
+  }
+
+  /// Replaces this page's own route. A recovery page opened over it stays on
+  /// top while the answer takes the page's place underneath.
+  static void replaceWith(
+    BuildContext context,
+    Widget answer, {
+    required RouteSettings settings,
+  }) {
+    final own = ModalRoute.of(context);
+    final route = MaterialPageRoute<void>(
+      builder: (_) => answer,
+      settings: settings,
+    );
+    final navigator = Navigator.of(context);
+    if (own == null || own.isCurrent) {
+      navigator.pushReplacement(route);
+    } else {
+      navigator.replace<void>(oldRoute: own, newRoute: route);
+    }
+  }
+
+  /// Returns to sign-in without removing the page beneath a sign-in opened
+  /// above the lock. Ordinary signed-out routes still start a fresh stack.
+  static void returnToSignIn(BuildContext context, {Object? arguments}) {
+    final navigator = Navigator.of(context);
+    final gate = context.read<SecurityGateProvider?>();
+    if (gate != null && gate.isSigningInFromLock) {
+      gate.returnToSignInFromLock(navigator, arguments: arguments);
+      return;
+    }
+    navigator.pushNamedAndRemoveUntil(
+      '/sign-in',
+      (_) => false,
+      arguments: arguments,
+    );
   }
 
   @override

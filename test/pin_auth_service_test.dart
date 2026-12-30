@@ -19,7 +19,79 @@ class _MemoryStore implements PinKeyValueStore {
   }
 }
 
+class _CounterDeleteFailureStore extends _MemoryStore {
+  bool failNextLockoutDelete = false;
+
+  @override
+  Future<void> delete(String key) async {
+    if (key == PinAuthService.lockoutUntilMsKey && failNextLockoutDelete) {
+      failNextLockoutDelete = false;
+      throw StateError('synthetic counter deletion failure');
+    }
+    await super.delete(key);
+  }
+}
+
 void main() {
+  const policy = PinLockoutPolicy(maxAttempts: 3, iterations: 10000);
+
+  setUp(PinAuthService.resetQueueForTesting);
+  tearDown(PinAuthService.resetQueueForTesting);
+
+  test('one app PIN is used across builds until it is explicitly changed',
+      () async {
+    final store = _MemoryStore();
+    final service = PinAuthService(store: store, policy: policy);
+    await service.setPin('1111');
+    expect(await service.hasPin(), isTrue);
+    expect((await service.verifyPin('1111')).isSuccess, isTrue);
+
+    // A later install sees the same one lock PIN; it has no phrase-specific PIN.
+    final laterService = PinAuthService(store: store, policy: policy);
+    expect(await laterService.hasPin(), isTrue);
+    expect((await laterService.verifyPin('1111')).isSuccess, isTrue);
+    await laterService.setPin('2222');
+    expect((await laterService.verifyPin('1111')).isSuccess, isFalse);
+    expect((await laterService.verifyPin('2222')).isSuccess, isTrue);
+
+    await laterService.clearPin();
+    expect(await laterService.hasPin(), isFalse);
+  });
+
+  test('owed cleanup is cancelled before a failed counter reset', () async {
+    final store = _CounterDeleteFailureStore();
+    final service = PinAuthService(store: store, policy: policy);
+    await service.setPin('1111');
+    var cleanupOwed = true;
+    store.failNextLockoutDelete = true;
+
+    await expectLater(
+      service.setPin('2222', afterPersist: () async {
+        cleanupOwed = false;
+      }),
+      throwsA(isA<StateError>()),
+    );
+
+    expect(cleanupOwed, isFalse,
+        reason: 'the new stored hash owns the cleanup decision already');
+    expect(await service.matchesStoredPin('2222'), isTrue);
+  });
+
+  test('failed counter deletion leaves a PIN that can be cleared on retry',
+      () async {
+    final store = _CounterDeleteFailureStore();
+    final service = PinAuthService(store: store, policy: policy);
+    await service.setPin('1111');
+    store.failNextLockoutDelete = true;
+
+    await expectLater(service.clearPin(), throwsA(isA<StateError>()));
+    expect(await service.hasPin(), isTrue,
+        reason: 'the hash remains until counter cleanup is confirmed');
+
+    await service.clearPin();
+    expect(await service.hasPin(), isFalse);
+  });
+
   test('PIN verify tracks attempts and staged lockout', () async {
     final store = _MemoryStore();
     final service = PinAuthService(

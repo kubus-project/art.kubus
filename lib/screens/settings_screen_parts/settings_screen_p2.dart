@@ -242,24 +242,13 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
       }
     }
     if (value) {
-      if (!AppConfig.web3Enabled && !await walletProvider.hasPin()) {
+      if (!await walletProvider.hasPin()) {
         await _showSetPinDialog();
       }
       final hasPin = await walletProvider.hasPin();
       if (!mounted || !_stillCurrent(generation)) return;
 
       if (!hasPin) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showKubusSnackBar(
-            SnackBar(
-              content: Text(
-                AppConfig.web3Enabled
-                    ? l10n.settingsConnectOrCreateWalletFirstToast
-                    : l10n.settingsPinSetFailedToast,
-              ),
-            ),
-          );
-        }
         _applyState(() => _biometricAuth = false);
         await SettingsService.updateStoredSettings(
           (current) => current.copyWith(biometricAuth: false),
@@ -341,14 +330,7 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
       final nowHasPin = await walletProvider.hasPin();
       if (!mounted || !_stillCurrent(generation)) return;
       if (!nowHasPin) {
-        ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(content: Text(l10n.settingsPinSetFailedToast)),
-        );
         _applyState(() => _requirePin = false);
-        await SettingsService.updateStoredSettings(
-          (current) => current.copyWith(requirePin: false),
-        );
-        await gate.reloadSettings();
         return;
       }
       if (!mounted || !_stillCurrent(generation)) return;
@@ -685,6 +667,8 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
                         _ => l10n.settingsPinInvalidFormatError,
                       },
                     PinManagementOutcome.authenticationFailed => null,
+                    PinManagementOutcome.localSecurityCleanupPending =>
+                      l10n.settingsPinRecoveryPhraseRetainedToast,
                     _ => l10n.settingsPinSetFailedToast,
                   };
                   if (message != null) {

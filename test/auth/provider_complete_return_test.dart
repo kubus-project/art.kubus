@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/core/app_route_observer.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/providers/activation_prompt_provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -28,6 +29,7 @@ import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
 import 'package:art_kubus/screens/art/art_detail_screen.dart';
 import 'package:art_kubus/screens/auth/email_verification_success_screen.dart';
+import 'package:art_kubus/screens/auth/reset_password_screen.dart';
 import 'package:art_kubus/screens/auth/sign_in_screen.dart';
 import 'package:art_kubus/screens/desktop/art/desktop_artwork_detail_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
@@ -74,6 +76,7 @@ class _Works extends SampleProvider {
 class _Server {
   final login = Completer<void>();
   int logins = 0;
+  int profileReads = 0;
 
   /// Set to hold the profile read, which the coordinator waits on.
   Completer<void>? profile;
@@ -95,6 +98,7 @@ class _Server {
         },
       };
     } else if (request.url.path.endsWith('/api/profiles/me')) {
+      profileReads += 1;
       await profile?.future;
       if (profileFails) return http.Response('{"success":false}', 500);
       body = {
@@ -111,6 +115,22 @@ class _Server {
     }
     return http.Response(jsonEncode(body), 200,
         headers: {'content-type': 'application/json'});
+  }
+}
+
+class _HeldAuthCredentialStore extends AuthCredentialStore {
+  _HeldAuthCredentialStore() : super(web: true);
+
+  final sessionWriteStarted = Completer<void>();
+  final releaseSessionWrite = Completer<void>();
+  int sessionWrites = 0;
+
+  @override
+  Future<bool> saveSession(String access, String? refresh) async {
+    sessionWrites += 1;
+    if (!sessionWriteStarted.isCompleted) sessionWriteStarted.complete();
+    await releaseSessionWrite.future;
+    return true;
   }
 }
 
@@ -204,6 +224,8 @@ Future<List<String>> _pump(
     size: Size(width, 900),
     profileProvider: profile,
     navigatorKey: _navigator,
+    // As in main.dart: a page learns here that it is uncovered again.
+    navigatorObservers: [appRouteObserver],
     builder: (_, child) =>
         PendingActionContinuationHost(navigatorKey: _navigator, child: child!),
     extraProviders: [
@@ -502,9 +524,112 @@ void main() {
     await shell.finish(tester, errors);
   });
 
+  testWidgets(
+      'chosen Save resumes once when Reset covers credential and profile writes',
+      (tester) async {
+    const email = 'chosen-save@example.invalid';
+    final server = _Server()..profile = Completer<void>();
+    final works = _works();
+    final profile = ProfileProvider();
+    final errors = await _pump(
+      tester,
+      server: server,
+      width: 390,
+      profile: profile,
+      home: const Scaffold(),
+      providers: _artworkProviders(works),
+    );
+    final credentialStore = _HeldAuthCredentialStore();
+    BackendApiService().resetCredentialStoreForTesting(store: credentialStore);
+
+    unawaited(_navigator.currentState!.pushNamed(_work));
+    await _settle(tester);
+    final l = AppLocalizations.of(_navigator.currentContext!)!;
+    await tester.tap(find.byKey(const ValueKey('work-save')));
+    await shell.advance(tester);
+    await tester.tap(find.text(l.activationGateHaveAccount));
+    await shell.advance(tester);
+
+    unawaited(_navigator.currentState!.pushAndRemoveUntil(
+      MaterialPageRoute<void>(
+        builder: (_) => EmailVerificationSuccessScreen(
+          email: email,
+          otherAccount: true,
+          verificationResponse: {
+            'data': {
+              // The answer names this account by id; its token has no email.
+              'token': AccountSessionFixture.jwt(accountId: 'acc-1'),
+              'user': {'userId': 'acc-1', 'email': email},
+            },
+          },
+        ),
+      ),
+      (_) => false,
+    ));
+    await _settle(tester);
+    await tester.tap(find.text(l.authVerifyEmailContinueAs(email)));
+    for (var i = 0;
+        i < 12 && !credentialStore.sessionWriteStarted.isCompleted;
+        i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(credentialStore.sessionWriteStarted.isCompleted, isTrue);
+
+    final credentialReset = _navigator.currentState!.push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const ResetPasswordScreen(token: 'held-reset-token'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byType(ResetPasswordScreen), findsOneWidget);
+    credentialStore.releaseSessionWrite.complete();
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byType(ResetPasswordScreen), findsOneWidget);
+    expect(server.profileReads, 0,
+        reason: 'profile work waits until the accepted page is uncovered');
+
+    _navigator.currentState!.pop();
+    await credentialReset;
+    for (var i = 0; i < 12 && server.profileReads == 0; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(server.profileReads, 1);
+    // The page that was left finishes its way out before the next one opens.
+    await tester.pump(const Duration(milliseconds: 600));
+
+    final profileReset = _navigator.currentState!.push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const ResetPasswordScreen(token: 'held-reset-token'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byType(ResetPasswordScreen), findsOneWidget);
+    server.profile!.complete();
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byType(ResetPasswordScreen), findsOneWidget);
+    expect(works.saves, isEmpty);
+
+    _navigator.currentState!.pop();
+    await profileReset;
+    await _settle(tester);
+    await _settle(tester);
+
+    expect(credentialStore.sessionWrites, 1);
+    expect(works.saves, ['$artworkKey:true']);
+    expect(find.byType(ArtDetailScreen), findsOneWidget);
+    await shell.finish(tester, errors);
+  });
+
   // Second review, 2: the mail link settles its kept action before routing.
   for (final held in [
     'existing account',
+    'existing account, chosen on the page',
     'new account',
     'none',
     'another account\'s',
@@ -540,7 +665,8 @@ void main() {
       if (held == 'existing account' || held == 'new account') {
         expect(await firstTab.restore(), isNotNull);
       }
-      AccountSessionFixture.start(accountId: 'acc-1');
+      final chosen = held == 'existing account, chosen on the page';
+      if (!chosen) AccountSessionFixture.start(accountId: 'acc-1');
       firstTab.bindIdentityOwner(
         _navigator.currentContext!.read<ProfileProvider>(),
       );
@@ -555,16 +681,37 @@ void main() {
       }
       unawaited(_navigator.currentState!.pushAndRemoveUntil(
           MaterialPageRoute<void>(
-              builder: (_) => const EmailVerificationSuccessScreen(
-                  sessionEstablished: true)),
+              builder: (_) => chosen
+                  // The token of the answer names the account, not its address.
+                  ? EmailVerificationSuccessScreen(
+                      email: 'person@example.invalid',
+                      otherAccount: true,
+                      verificationResponse: {
+                          'data': {
+                            'token':
+                                AccountSessionFixture.jwt(accountId: 'acc-1'),
+                            'user': {
+                              'userId': 'acc-1',
+                              'email': 'person@example.invalid',
+                            },
+                          },
+                        })
+                  : const EmailVerificationSuccessScreen(
+                      sessionEstablished: true)),
           (_) => false));
       await _settle(tester);
-      await tester.tap(find.text(l.authVerifyEmailContinue));
+      if (chosen) {
+        await tester.pump(const Duration(seconds: 6));
+        expect(works.saves, isEmpty);
+      }
+      await tester.tap(find.text(chosen
+          ? l.authVerifyEmailContinueAs('person@example.invalid')
+          : l.authVerifyEmailContinue));
       await _settle(tester);
       await _settle(tester);
 
       expect(find.byType(EmailVerificationSuccessScreen), findsNothing);
-      if (held == 'existing account') {
+      if (held == 'existing account' || chosen) {
         expect(works.saves, ['$artworkKey:true']);
         expect(find.byType(ArtDetailScreen), findsOneWidget);
         expect(find.text(l.activationConfirmHeading), findsNothing);

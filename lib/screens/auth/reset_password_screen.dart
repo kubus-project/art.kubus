@@ -103,7 +103,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   }
 
   void _goToSignIn() {
-    Navigator.of(context).pushNamedAndRemoveUntil('/sign-in', (_) => false);
+    AuthEntryShell.returnToSignIn(context);
   }
 
   void _back() => AuthEntryShell.back(context, _goToSignIn);

@@ -3588,6 +3588,10 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsPinSetFailedToast => 'PIN ni bilo mogoče nastaviti';
 
   @override
+  String get settingsPinRecoveryPhraseRetainedToast =>
+      'Dokler čiščenje lokalne varnosti ni končano, ta naprava nima kode PIN za aplikacijo.';
+
+  @override
   String get settingsPinInvalidFormatError =>
       'PIN mora imeti od 4 do 12 številk';
 
@@ -15925,6 +15929,18 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get authVerifyEmailContinue => 'Nadaljuj';
+
+  @override
+  String authVerifyEmailContinueAs(String email) {
+    return 'Nadaljuj kot $email';
+  }
+
+  @override
+  String get authVerifyEmailChooseAccountBody =>
+      'Ta naslov je potrjen. Želiš nadaljevati s tem računom?';
+
+  @override
+  String get authVerifyEmailNotMe => 'To nisem jaz';
 
   @override
   String get authVerifyEmailSessionFailed =>

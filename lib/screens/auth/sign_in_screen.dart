@@ -13,6 +13,7 @@ import '../settings_entry_screen.dart';
 import '../../config/config.dart';
 import '../../services/auth_redirect_controller.dart';
 import '../../providers/deferred_onboarding_provider.dart';
+import '../../providers/security_gate_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../widgets/security/close_on_account_change.dart';
 import '../../widgets/security/secure_screen.dart';
@@ -541,6 +542,14 @@ class _SignInScreenState extends State<SignInScreen>
           if (decoded is Map && decoded['requiresEmailVerification'] == true) {
             if (widget.embedded) {
               widget.onVerificationRequired?.call(email);
+            } else if (context
+                    .read<SecurityGateProvider?>()
+                    ?.isSigningInFromLock ==
+                true) {
+              Navigator.of(context).pushNamed(
+                '/verify-email',
+                arguments: {'email': email},
+              );
             } else {
               Navigator.of(context).pushReplacementNamed(
                 '/verify-email',
@@ -940,6 +949,8 @@ class _SignInScreenState extends State<SignInScreen>
     final enableEmail = AppConfig.enableEmailAuth;
     final enableGoogle = alternatives.googleEnabled;
     final enablePasskey = AppConfig.isFeatureEnabled('passkeySignIn') && kIsWeb;
+    final signingInFromLock = context.select<SecurityGateProvider?, bool>(
+        (gate) => gate?.isSigningInFromLock ?? false);
 
     // A wallet asked to sign is the one request Back may call off.
     final awaitingSignature = context.select<WalletProvider?, bool>(
@@ -985,10 +996,11 @@ class _SignInScreenState extends State<SignInScreen>
                 onPressed: _busy ? null : _navigateToRegister,
                 child: Text(l10n.authNeedAccountRegister),
               ),
-              TextButton(
-                onPressed: _busy ? null : _continueAsGuest,
-                child: Text(l10n.commonSkip),
-              ),
+              if (!signingInFromLock)
+                TextButton(
+                  onPressed: _busy ? null : _continueAsGuest,
+                  child: Text(l10n.commonSkip),
+                ),
             ]
           : const <Widget>[],
       form: form,
@@ -1027,6 +1039,10 @@ class _SignInScreenState extends State<SignInScreen>
       _completeInlineWalletFlow();
     } else if (_showCompactEmailForm) {
       _closeEmailForm();
+    } else if (context.read<SecurityGateProvider?>()?.isSigningInFromLock ==
+        true) {
+      final navigator = Navigator.of(context);
+      if (navigator.canPop()) navigator.pop();
     } else {
       widget.confirmingOnly
           ? Navigator.of(context).pop(false)
@@ -1387,6 +1403,11 @@ class _SignInScreenState extends State<SignInScreen>
 
   void _continueAsGuest() {
     _hideEmailPassword();
+    if (context.read<SecurityGateProvider?>()?.isSigningInFromLock == true) {
+      final navigator = Navigator.of(context);
+      if (navigator.canPop()) navigator.pop();
+      return;
+    }
     // Continuing as a guest is not an authentication. Reporting it as a
     // sign-in success made unauthenticated sessions indistinguishable from
     // real ones in the funnel.

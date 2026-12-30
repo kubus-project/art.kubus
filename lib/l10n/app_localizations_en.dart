@@ -3554,6 +3554,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsPinSetFailedToast => 'Failed to set PIN';
 
   @override
+  String get settingsPinRecoveryPhraseRetainedToast =>
+      'While local security cleanup is pending, this device has no app PIN.';
+
+  @override
   String get settingsPinInvalidFormatError => 'A PIN must be 4 to 12 digits';
 
   @override
@@ -15732,6 +15736,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authVerifyEmailContinue => 'Continue';
+
+  @override
+  String authVerifyEmailContinueAs(String email) {
+    return 'Continue as $email';
+  }
+
+  @override
+  String get authVerifyEmailChooseAccountBody =>
+      'This address is confirmed. Do you want to continue with this account?';
+
+  @override
+  String get authVerifyEmailNotMe => 'Not me';
 
   @override
   String get authVerifyEmailSessionFailed =>

@@ -29,6 +29,7 @@ import 'package:art_kubus/services/browser_session/browser_session_api.dart';
 import 'package:art_kubus/services/browser_session/browser_session_controller.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -111,6 +112,9 @@ class _ResetWallet extends _WalletlessWallet {
 
   @override
   Future<bool> cachedMnemonicMayRemain() async => false;
+
+  @override
+  Future<void> clearPin({Duration? timeout}) async {}
 }
 
 class _ResetBrowserSessionApi implements BrowserSessionApi {
@@ -238,6 +242,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
     BackendApiService()
       ..resetCredentialStoreForTesting(
         store: AuthCredentialStore(web: true),

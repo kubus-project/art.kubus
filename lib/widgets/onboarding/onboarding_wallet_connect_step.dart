@@ -305,6 +305,16 @@ class _OnboardingWalletConnectStepState
         }
         return;
       }
+      if (error is LocalSecurityCleanupPendingException) {
+        if (mounted && attempt.current) {
+          setState(() {
+            _phase = OnboardingWalletLinkPhase.failed;
+            _error = AppLocalizations.of(context)!
+                .settingsPinRecoveryPhraseRetainedToast;
+          });
+        }
+        return;
+      }
       // Roll back wallet/session pollution and stay on this step. The guard
       // stays active so a refresh recovers into WalletConnect, never sign-in.
       await _restoreSnapshot(snapshot, attempt);

@@ -1,13 +1,21 @@
+import 'dart:async';
+
 import 'package:art_kubus/models/user.dart';
+import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/security/pin_auth_service.dart';
+import 'package:art_kubus/services/security/pin_management.dart';
 import 'package:art_kubus/services/settings_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/services/user_service.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
+
+final Map<String, int> _secureStorageDeleteFailures = <String, int>{};
 
 /// Everything a sign-out must leave behind on this device, and everything it
 /// must keep. Account data (email, verification, status, privacy mirrors) goes;
@@ -44,6 +52,11 @@ Map<String, String> _installSecureStorage() {
         values[key!] = args['value'] as String;
         return null;
       case 'delete':
+        final failures = _secureStorageDeleteFailures[key] ?? 0;
+        if (failures > 0) {
+          _secureStorageDeleteFailures[key!] = failures - 1;
+          throw PlatformException(code: 'unavailable');
+        }
         values.remove(key);
         return null;
     }
@@ -74,16 +87,55 @@ Map<String, Object> _signedInPrefs() => <String, Object>{
       'share_last_visited_location': true,
       'show_collection': false,
       'profile_critical_cache_v3': '{"0xabc":{}}',
+      'requirePin': true,
+      'biometricAuth': true,
+      'useBiometricsOnUnlock': true,
+      'lock_timeout_seconds': 300,
     };
 
 class _Wallet extends WalletProvider {
   _Wallet() : super(deferInit: true);
 
-  @override
-  Future<bool> hasPin() async => false;
+  bool phraseMayRemain = true;
+  bool phraseCheckThrows = false;
+  bool pinPresent = true;
+  bool clearPinThrowsAfterDelete = false;
+  bool pinStoreHangs = false;
+  int clearPinCalls = 0;
 
   @override
-  Future<bool> hasPinOrThrow() async => false;
+  Future<bool> cachedMnemonicMayRemain() async {
+    if (phraseCheckThrows) {
+      throw StateError('recovery phrase status unavailable');
+    }
+    return phraseMayRemain;
+  }
+
+  @override
+  Future<void> disconnectWallet(
+      {bool preserveAuthenticatedWallet = true}) async {}
+
+  @override
+  Future<void> clearAccountSessionKeepWallet() async {}
+
+  @override
+  Future<void> clearPin({Duration? timeout}) async {
+    clearPinCalls += 1;
+    pinPresent = false;
+    if (clearPinThrowsAfterDelete) {
+      throw StateError('PIN counters could not be cleared');
+    }
+  }
+
+  @override
+  Future<bool> hasPin() async => pinPresent;
+
+  @override
+  Future<bool> hasPinOrThrow() =>
+      pinStoreHangs ? Completer<bool>().future : Future.value(pinPresent);
+
+  @override
+  Future<bool> hasStoredPinOrThrow() => hasPinOrThrow();
 
   @override
   Future<bool> canUseBiometrics() async => false;
@@ -138,6 +190,7 @@ void main() {
     late Map<String, String> secureValues;
 
     setUp(() {
+      _secureStorageDeleteFailures.clear();
       BackendApiService().resetCredentialStoreForTesting();
       SharedPreferences.setMockInitialValues(_signedInPrefs());
       secureValues = _installSecureStorage();
@@ -164,7 +217,194 @@ void main() {
       expect(prefs.getBool('has_wallet'), isTrue);
       expect(secureValues['cached_mnemonic'], 'alpha beta gamma');
       expect(wallet.currentWalletAddress, 'WalletAddr111');
+      expect(wallet.clearPinCalls, 0);
+      expect(prefs.getBool('requirePin'), isTrue);
+      expect(prefs.getBool('biometricAuth'), isTrue);
+      expect(prefs.getBool('useBiometricsOnUnlock'), isTrue);
+      expect(prefs.getInt('lock_timeout_seconds'), 300);
+      expect(
+        prefs.getBool(WalletProvider.localSecurityPurgeOwedKey),
+        isNull,
+        reason: 'server-ended sign-out preserves, but does not owe, security',
+      );
     });
+
+    test(
+        'user sign-out clears the local PIN and lock switches without a phrase',
+        () async {
+      final wallet = _Wallet()..phraseMayRemain = false;
+
+      await SettingsService.logout(
+        walletProvider: wallet,
+        backendApi: BackendApiService(),
+      );
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(wallet.clearPinCalls, 1);
+      expect(wallet.pinPresent, isFalse);
+      expect(prefs.getBool('requirePin'), isNull);
+      expect(prefs.getBool('biometricAuth'), isNull);
+      expect(prefs.getBool('useBiometricsOnUnlock'), isNull);
+      expect(prefs.getInt('lock_timeout_seconds'), isNull);
+    });
+
+    test(
+        'a removed PIN does not leave the lock switches after counter cleanup fails',
+        () async {
+      final wallet = _Wallet()
+        ..phraseMayRemain = false
+        ..clearPinThrowsAfterDelete = true;
+
+      await SettingsService.logout(
+        walletProvider: wallet,
+        backendApi: BackendApiService(),
+      );
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(wallet.clearPinCalls, 1);
+      expect(wallet.pinPresent, isFalse);
+      expect(prefs.getBool('requirePin'), isNull);
+      expect(prefs.getBool('biometricAuth'), isNull);
+      expect(prefs.getBool('useBiometricsOnUnlock'), isNull);
+    });
+
+    test('a PIN store that never answers does not hold up the sign-out',
+        () async {
+      final wallet = _Wallet()
+        ..phraseMayRemain = false
+        ..pinStoreHangs = true;
+
+      await SettingsService.logout(
+        walletProvider: wallet,
+        backendApi: BackendApiService(),
+      ).timeout(const Duration(seconds: 20));
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('jwt_token'), isNull);
+      expect(prefs.getBool('requirePin'), isNull);
+      expect(prefs.getBool(WalletProvider.localSecurityPurgeOwedKey), isTrue,
+          reason: 'nobody knows whether the PIN is gone');
+    });
+
+    test('reset keeps the PIN, not the lock switches, while a phrase remains',
+        () async {
+      final wallet = _Wallet();
+
+      await SettingsService.resetApp(
+        walletProvider: wallet,
+        backendApi: BackendApiService(),
+      );
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(wallet.clearPinCalls, 0);
+      expect(wallet.pinPresent, isTrue);
+      expect(prefs.getBool('requirePin'), isNull);
+      expect(prefs.getBool('biometricAuth'), isNull);
+      expect(prefs.getBool('useBiometricsOnUnlock'), isNull);
+      expect(
+        prefs.getBool(WalletProvider.localSecurityPurgeOwedKey),
+        isTrue,
+      );
+    });
+
+    test('reset keeps the PIN when phrase removal is unknown', () async {
+      final wallet = _Wallet()..phraseCheckThrows = true;
+
+      await SettingsService.resetApp(
+        walletProvider: wallet,
+        backendApi: BackendApiService(),
+      );
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(wallet.clearPinCalls, 0);
+      expect(wallet.pinPresent, isTrue);
+      expect(prefs.getBool('requirePin'), isNull);
+      expect(prefs.getBool('biometricAuth'), isNull);
+      expect(prefs.getBool('useBiometricsOnUnlock'), isNull);
+      expect(
+        prefs.getBool(WalletProvider.localSecurityPurgeOwedKey),
+        isTrue,
+      );
+    });
+
+    for (final failedDeleteKey in <String>[
+      PinAuthService.pinHashKey,
+      PinAuthService.lockoutUntilMsKey,
+    ]) {
+      test(
+        'reset keeps owed PIN cleanup after deleting $failedDeleteKey fails',
+        () async {
+          await PinAuthService.resetQueueForTesting();
+          addTearDown(PinAuthService.resetQueueForTesting);
+          secureValues.clear();
+          final pinAuth = PinAuthService(
+            store: SecureStoragePinStore(const FlutterSecureStorage()),
+          );
+          final wallet = WalletProvider(
+            deferInit: true,
+            pinAuthService: pinAuth,
+          );
+          addTearDown(wallet.dispose);
+          await wallet.setPin('1234');
+          secureValues[PinAuthService.failedAttemptsKey] = '4';
+          secureValues[PinAuthService.lockoutStageKey] = '2';
+          secureValues[PinAuthService.lockoutUntilMsKey] = '1900000000000';
+          secureValues[PinAuthService.lockoutWrittenMsKey] = '1800000000000';
+          _secureStorageDeleteFailures[failedDeleteKey] = 1;
+
+          await SettingsService.resetApp(
+            walletProvider: wallet,
+            backendApi: BackendApiService(),
+          );
+
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.reload();
+          expect(
+            prefs.getBool(WalletProvider.localSecurityPurgeOwedKey),
+            isTrue,
+          );
+          expect(prefs.getBool('requirePin'), isNull);
+          expect(
+            secureValues[PinAuthService.pinHashKey],
+            isNotNull,
+            reason: 'a failed removal leaves the PIN available for retry',
+          );
+          expect(
+            secureValues[PinAuthService.failedAttemptsKey],
+            failedDeleteKey == PinAuthService.pinHashKey ? isNull : '4',
+            reason: 'counter cleanup runs before the hash deletion',
+          );
+
+          final reloaded = WalletProvider(
+            deferInit: true,
+            pinAuthService: PinAuthService(
+              store: SecureStoragePinStore(const FlutterSecureStorage()),
+            ),
+          );
+          addTearDown(reloaded.dispose);
+          final gate = SecurityGateProvider();
+          addTearDown(gate.dispose);
+          final result = await PinManagement(wallet: reloaded, gate: gate)
+              .setOrReplacePin('5678', '5678');
+
+          expect(result.isSuccess, isTrue);
+          expect(await reloaded.matchesStoredPin('5678'), isTrue);
+          expect(await reloaded.matchesStoredPin('1234'), isFalse);
+          for (final counterKey in <String>[
+            PinAuthService.failedAttemptsKey,
+            PinAuthService.lockoutStageKey,
+            PinAuthService.lockoutUntilMsKey,
+            PinAuthService.lockoutWrittenMsKey,
+          ]) {
+            expect(secureValues[counterKey], isNull, reason: counterKey);
+          }
+          expect(
+            prefs.getBool(WalletProvider.localSecurityPurgeOwedKey),
+            isNull,
+          );
+        },
+      );
+    }
 
     test('clearAuth ends the session epoch and removes the account status',
         () async {

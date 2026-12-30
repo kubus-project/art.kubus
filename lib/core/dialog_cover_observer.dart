@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+/// A further step of the page below it, such as the code of a two-step sign-in.
+/// It has no name of its own, so the web address stays that of the page.
+class SignInStepRoute<T> extends MaterialPageRoute<T> {
+  SignInStepRoute({required super.builder});
+}
+
 /// Tells whether a dialog or bottom sheet is open over the page on show. A full
 /// page pushed over a dialog is not covered; a menu over a dialog still is.
 class DialogCoverObserver extends NavigatorObserver {
@@ -17,6 +23,50 @@ class DialogCoverObserver extends NavigatorObserver {
   /// and onboarding routes must finish first.
   bool get topIsResumeOfferPage {
     return topRoute is PageRoute<dynamic> && !_onEntryPage;
+  }
+
+  static const _signInPages = {
+    '/sign-in',
+    '/forgot-password',
+    '/reset-password',
+    '/verify-email',
+    '/verify-email/success',
+  };
+
+  /// True while the page on show is one a person signs in or registers with.
+  /// A dialog or a further step counts as part of the page it stands on.
+  bool get topIsSignInPage {
+    for (final route in _routes.reversed) {
+      if (route is! PageRoute<dynamic> || route is SignInStepRoute<dynamic>) {
+        continue;
+      }
+      final settings = route.settings;
+      final path = Uri.tryParse(settings.name ?? '')?.path;
+      if (path == '/register') {
+        // Without a sign-in page below, this address opens the introduction.
+        final arguments = settings.arguments;
+        return arguments is Map && arguments['signInBelow'] == true;
+      }
+      return _signInPages.contains(path);
+    }
+    return false;
+  }
+
+  /// True while any sign-in step remains in this navigator's page stack.
+  /// A help page above it does not end the sign-in attempt; popping the final
+  /// sign-in page does.
+  bool get hasSignInPage => _routes.any(_isSignInPageRoute);
+
+  bool _isSignInPageRoute(Route<dynamic> route) {
+    if (route is! PageRoute<dynamic> || route is SignInStepRoute<dynamic>) {
+      return false;
+    }
+    final path = Uri.tryParse(route.settings.name ?? '')?.path;
+    if (path == '/register') {
+      final arguments = route.settings.arguments;
+      return arguments is Map && arguments['signInBelow'] == true;
+    }
+    return _signInPages.contains(path);
   }
 
   static const _entryNames = [

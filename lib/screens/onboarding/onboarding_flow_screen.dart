@@ -1279,9 +1279,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       _verificationDraftKey: draft == null || !draft.hasContent
           ? null
           : jsonEncode(draft.toJson()),
-      _verificationEmailDraftKey: email.isEmpty ? null : email,
       _pendingAccountCreationForVerificationKey:
           email.isEmpty ? null : _pendingAccountCreationForVerification,
+      _verificationEmailDraftKey: email.isEmpty ? null : email,
       _verificationPendingFlagKey: _pendingEmailVerification,
       _verificationSignupMethodKey:
           _pendingVerificationSignupMethod.trim().isEmpty
@@ -1306,9 +1306,15 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       final key = _localDraftPreferenceKey(entry.key, accountKey);
       final value = entry.value;
       if (value is bool) {
-        await prefs.setBool(key, value);
+        if (!await prefs.setBool(key, value)) {
+          await prefs.reload();
+          return false;
+        }
       } else if (value is String && value.isNotEmpty) {
-        await prefs.setString(key, value);
+        if (!await prefs.setString(key, value)) {
+          await prefs.reload();
+          return false;
+        }
       } else {
         await prefs.remove(key);
       }
@@ -2926,23 +2932,43 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   }
 
   Future<void> _handleEmbeddedSignInNeedsVerification(String email) async {
-    final owner = _actionOwner();
     await _setPendingVerificationAndRoute(
       email,
       completeAccountStep: false,
+      pendingAccountCreation: false,
     );
-    if (!owner.current) return;
-    _pendingAccountCreationForVerification = false;
-    if (!await _persistLocalDrafts(owner)) return;
   }
 
   Future<void> _setPendingVerificationAndRoute(
     String email, {
     required bool completeAccountStep,
+    bool? pendingAccountCreation,
   }) async {
     final owner = _actionOwner();
     _setPendingEmailVerification(email);
-    if (!await _persistLocalDrafts(owner) || !owner.current) return;
+    if (pendingAccountCreation != null) {
+      _pendingAccountCreationForVerification = pendingAccountCreation;
+    }
+    final writeBefore = _draftWrite;
+    final accountKey = AccountIdentity.accountKey.trim();
+    try {
+      await _persistLocalDrafts(owner);
+    } catch (_) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.reload();
+      } catch (_) {}
+    }
+    if (!owner.current ||
+        !mounted ||
+        accountKey != _draftOwnerAccountKey ||
+        (_pendingVerificationEmail ?? '').trim().toLowerCase() !=
+            email.trim().toLowerCase() ||
+        _draftWrite != writeBefore + 1) {
+      return;
+    }
+    // A refused write keeps this address in the current flow; owner and write
+    // generation above distinguish it from a cancelled or superseded attempt.
     _refreshAuthDerivedSteps();
     await _jumpToVerifyStep();
     if (!owner.current) return;

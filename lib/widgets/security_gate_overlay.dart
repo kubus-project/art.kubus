@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'inline_loading.dart';
 import 'package:provider/provider.dart';
 
+import '../core/dialog_cover_observer.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/security_gate_provider.dart';
 import '../providers/wallet_provider.dart';
@@ -15,9 +16,12 @@ import 'forms/kubus_form.dart';
 import 'kubus_button.dart';
 
 class SecurityGateOverlay extends StatefulWidget {
-  const SecurityGateOverlay({super.key, required this.child});
+  const SecurityGateOverlay({super.key, required this.child, this.routes});
 
   final Widget child;
+
+  /// The pages of the navigator below. Without it the lock never steps aside.
+  final DialogCoverObserver? routes;
 
   @override
   State<SecurityGateOverlay> createState() => _SecurityGateOverlayState();
@@ -25,12 +29,53 @@ class SecurityGateOverlay extends StatefulWidget {
 
 class _SecurityGateOverlayState extends State<SecurityGateOverlay> {
   @override
+  void initState() {
+    super.initState();
+    context
+        .read<SecurityGateProvider>()
+        .setSignInPageObserverAttached(widget.routes != null);
+    widget.routes?.revision.addListener(_pageChanged);
+  }
+
+  @override
+  void didUpdateWidget(SecurityGateOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.routes == widget.routes) return;
+    oldWidget.routes?.revision.removeListener(_pageChanged);
+    context
+        .read<SecurityGateProvider>()
+        .setSignInPageObserverAttached(widget.routes != null);
+    widget.routes?.revision.addListener(_pageChanged);
+    _pageChanged();
+  }
+
+  @override
+  void dispose() {
+    widget.routes?.revision.removeListener(_pageChanged);
+    super.dispose();
+  }
+
+  void _pageChanged() {
+    if (!mounted) return;
+    context.read<SecurityGateProvider>().onSignInPageStackChanged(
+          widget.routes?.hasSignInPage ?? false,
+        );
+    setState(() {});
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Consumer<SecurityGateProvider>(
       builder: (context, gate, child) {
         // While locked or still deciding, the app underneath is covered: it
         // is excluded from semantics and focus and receives no pointers.
-        final covering = gate.isLocked || gate.isLockDecisionPending;
+        // Only a sign-in page opened from the lock stands above it; any other
+        // page that comes to the top is covered again.
+        final signingIn = gate.isLocked &&
+            gate.isSigningInFromLock &&
+            (widget.routes?.topIsSignInPage ?? false);
+        final covering =
+            (gate.isLocked || gate.isLockDecisionPending) && !signingIn;
         return Listener(
           behavior: HitTestBehavior.translucent,
           onPointerDown: (_) => gate.onUserInteraction(),
@@ -49,16 +94,20 @@ class _SecurityGateOverlayState extends State<SecurityGateOverlay> {
                 child: IgnorePointer(
                   ignoring: !covering,
                   // No cross-fade: the ground is opaque from the first frame.
-                  child: gate.isLocked
-                      ? const _SecurityLockOverlay(
-                          key: ValueKey('security_locked'))
-                      : gate.isLockDecisionPending
-                          ? _LockDecisionCover(
+                  child: !covering
+                      ? const SizedBox.shrink(
+                          key: ValueKey('security_unlocked'))
+                      : gate.isLocked
+                          // The PIN field draws its cursor handles in an
+                          // overlay, and the navigator's lies below the lock.
+                          ? Overlay.wrap(
+                              key: const ValueKey('security_locked'),
+                              child: const _SecurityLockOverlay(),
+                            )
+                          : _LockDecisionCover(
                               key: const ValueKey('security_deciding'),
                               color: KubusFamilyColors.of(context).ground,
-                            )
-                          : const SizedBox.shrink(
-                              key: ValueKey('security_unlocked')),
+                            ),
                 ),
               ),
             ],
@@ -89,7 +138,7 @@ class _LockDecisionCover extends StatelessWidget {
 }
 
 class _SecurityLockOverlay extends StatefulWidget {
-  const _SecurityLockOverlay({super.key});
+  const _SecurityLockOverlay();
 
   @override
   State<_SecurityLockOverlay> createState() => _SecurityLockOverlayState();
@@ -135,9 +184,13 @@ class _SecurityLockOverlayState extends State<_SecurityLockOverlay> {
   }
 
   Future<void> _refreshLockout() async {
+    final gate = context.read<SecurityGateProvider>();
+    if (gate.isLoggingOut) return;
     final wallet = context.read<WalletProvider>();
+    if (wallet.hasPendingPinLockoutRead) return;
     final remaining = await wallet.getPinLockoutRemainingSeconds();
     if (!mounted) return;
+    if (gate.isLoggingOut) return;
     if (remaining == _lockoutRemainingSeconds) return;
     setState(() => _lockoutRemainingSeconds = remaining);
   }
@@ -151,17 +204,25 @@ class _SecurityLockOverlayState extends State<_SecurityLockOverlay> {
   Future<void> _maybeAutoPromptBiometrics() async {
     if (_autoBiometricAttempted) return;
     final gate = context.read<SecurityGateProvider>();
+    // Asked once: not again for somebody who comes back from the sign-in page.
+    if (gate.isLoggingOut || gate.requiresSignIn || gate.isSigningInFromLock) {
+      return;
+    }
+    if (!gate.beginAutomaticBiometricPrompt()) return;
+    _autoBiometricAttempted = true;
     final show = await _canShowBiometrics(gate);
     if (!mounted) return;
     if (!show) return;
 
-    _autoBiometricAttempted = true;
     final l10n = AppLocalizations.of(context)!;
     final outcome = await gate.unlockWithBiometrics(
       localizedReason: _reasonMessageForBiometric(gate, l10n),
     );
     if (!mounted) return;
-    if (outcome == BiometricAuthOutcome.success) return;
+    if (outcome == BiometricAuthOutcome.success) {
+      if (gate.requiresSignIn) unawaited(gate.unlockWithSignIn());
+      return;
+    }
     if (outcome == BiometricAuthOutcome.cancelled) return;
 
     setState(() {
@@ -197,7 +258,10 @@ class _SecurityLockOverlayState extends State<_SecurityLockOverlay> {
       localizedReason: _reasonMessageForBiometric(gate, l10n),
     );
     if (!mounted) return;
-    if (outcome == BiometricAuthOutcome.success) return;
+    if (outcome == BiometricAuthOutcome.success) {
+      if (gate.requiresSignIn) unawaited(gate.unlockWithSignIn());
+      return;
+    }
     if (outcome == BiometricAuthOutcome.cancelled) return;
     setState(() => _error = _biometricErrorMessage(outcome, l10n));
   }
@@ -218,7 +282,10 @@ class _SecurityLockOverlayState extends State<_SecurityLockOverlay> {
 
     final result = await gate.unlockWithPin(pin);
     if (!mounted) return;
-    if (result.isSuccess) return;
+    if (result.isSuccess) {
+      if (gate.requiresSignIn) unawaited(gate.unlockWithSignIn());
+      return;
+    }
 
     if (result.outcome == PinVerifyOutcome.lockedOut) {
       await _refreshLockout();

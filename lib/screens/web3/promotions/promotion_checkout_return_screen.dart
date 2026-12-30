@@ -1,42 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
-import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/promotion/promotion_parts.dart';
 
+/// Where a payment page returns to. The address it is opened with proves
+/// nothing about the payment, so the page only leads back into the app.
 class PromotionCheckoutReturnScreen extends StatelessWidget {
-  const PromotionCheckoutReturnScreen({
-    super.key,
-    this.status,
-    this.sessionId,
-  });
-
-  final String? status;
-  final String? sessionId;
-
-  bool get _isSuccess => (status ?? '').trim().toLowerCase() == 'success';
-  bool get _isCancelled => (status ?? '').trim().toLowerCase() == 'cancelled';
+  const PromotionCheckoutReturnScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final title = _isSuccess
-        ? l10n.promotionCheckoutReturnSuccessTitle
-        : _isCancelled
-            ? l10n.promotionCheckoutReturnCancelledTitle
-            : l10n.promotionCheckoutReturnDefaultTitle;
-    final body = _isSuccess
-        ? l10n.promotionCheckoutReturnSuccessBody
-        : _isCancelled
-            ? l10n.promotionCheckoutReturnCancelledBody
-            : l10n.promotionCheckoutReturnDefaultBody;
     final colors = KubusFamilyColors.of(context);
     final grid = KubusGrid.of(context);
-    // Ink for a payment received, the error colour for none, an open square
-    // while the answer is not known. The title says it in words.
-    final tone = _isCancelled ? KubusColorRoles.of(context).error : colors.ink;
-    final session = (sessionId ?? '').trim();
 
     void open(String route) =>
         Navigator.of(context).pushNamedAndRemoveUntil(route, (route) => false);
@@ -52,31 +29,20 @@ class PromotionCheckoutReturnScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  PromotionSquare(
-                    filled: _isSuccess || _isCancelled,
-                    color: tone,
-                  ),
+                  PromotionSquare(filled: false, color: colors.ink),
                   const SizedBox(height: KubusSpace.s21),
                   Semantics(
                     header: true,
                     child: Text(
-                      title,
+                      l10n.promotionCheckoutReturnDefaultTitle,
                       style: promotionText(context, 24, FontWeight.w800),
                     ),
                   ),
                   const SizedBox(height: KubusSpace.s13),
                   Text(
-                    body,
+                    l10n.promotionCheckoutReturnDefaultBody,
                     style: promotionText(context, 17, FontWeight.w500),
                   ),
-                  if (session.isNotEmpty) ...[
-                    const SizedBox(height: KubusSpace.s13),
-                    SelectableText(
-                      l10n.promotionCheckoutReturnSessionLabel(session),
-                      style: promotionText(context, 15, FontWeight.w500,
-                          muted: true),
-                    ),
-                  ],
                   const SizedBox(height: KubusSpace.s34),
                   KubusButton(
                     label: l10n.promotionCheckoutOpenAppButton,

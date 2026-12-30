@@ -1666,7 +1666,12 @@ class _ConnectWalletState extends State<ConnectWallet>
           _isLoading = false;
         });
         if (!isCalledOffByPerson(e)) {
-          _fail(messenger, l10n.connectWalletImportFailedToast);
+          _fail(
+            messenger,
+            e is LocalSecurityCleanupPendingException
+                ? l10n.settingsPinRecoveryPhraseRetainedToast
+                : l10n.connectWalletImportFailedToast,
+          );
         }
       }
     } finally {
@@ -2052,7 +2057,12 @@ class _ConnectWalletState extends State<ConnectWallet>
           _isLoading = false;
         });
         if (!isCalledOffByPerson(e)) {
-          _fail(messenger, l10n.connectWalletCreateFailedToast);
+          _fail(
+            messenger,
+            e is LocalSecurityCleanupPendingException
+                ? l10n.settingsPinRecoveryPhraseRetainedToast
+                : l10n.connectWalletCreateFailedToast,
+          );
         }
       }
     } finally {
