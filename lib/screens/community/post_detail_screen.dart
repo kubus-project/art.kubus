@@ -568,6 +568,19 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     _commentDialog = null;
   }
 
+  void _handleAccountChange(bool hadAccount) {
+    _resetRecordCommentForAccountChange();
+    if (!hadAccount || _post == null || _readSession == -1) return;
+    setState(() {
+      _post = null;
+      _readSession = -1;
+      _postFlagsReady = false;
+      _error = null;
+      _errorNotFound = false;
+      _loading = false;
+    });
+  }
+
   CommunityHubProvider? _readCommunityHub() {
     try {
       return Provider.of<CommunityHubProvider>(context, listen: false);
@@ -1826,7 +1839,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   @override
   Widget build(BuildContext context) => KubusAccountWatch(
-        onChanged: (_, __) => _resetRecordCommentForAccountChange(),
+        onChanged: (_, hadAccount) => _handleAccountChange(hadAccount),
         child: LayoutBuilder(
           builder: (context, constraints) =>
               _buildDetail(context, constraints.maxWidth),

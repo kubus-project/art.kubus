@@ -402,9 +402,11 @@ class _MainAppState extends State<MainApp> {
         if (!PublicEntryNavigation.instance.entryRouteIsActive) {
           _deferInitialMapForEntityEntry =
               kIsWeb && ShellRoutes.shouldDeferInitialMapForEntityEntry(target);
+          PublicEntryNavigation.instance.holdEntry();
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
             if (DesktopBreakpoints.isDesktop(context)) {
+              PublicEntryNavigation.instance.letEntryGo();
               _resumeMapAfterEntityEntry();
               return;
             }

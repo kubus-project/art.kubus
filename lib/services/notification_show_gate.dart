@@ -4,7 +4,9 @@ import 'package:flutter/foundation.dart';
 /// display whose account generation is no longer current.
 class NotificationShowGate {
   int _generation = 0;
-  Future<void> _tail = Future<void>.value();
+
+  /// The call the next one waits for; null when nothing was started yet.
+  Future<void>? _tail;
 
   int capture() => _generation;
 
@@ -14,19 +16,20 @@ class NotificationShowGate {
 
   /// A call left pending by an earlier test must not hold up the next one.
   @visibleForTesting
-  void resetForTesting() => _tail = Future<void>.value();
+  void resetForTesting() => _tail = null;
 
   Future<void> show(int generation, Future<void> Function() display) {
-    final operation = _tail.then((_) async {
+    return _next(() async {
       if (!isCurrent(generation)) return;
       await display();
     });
-    _tail = operation.then<void>((_) {}, onError: (Object _, StackTrace __) {});
-    return operation;
   }
 
-  Future<void> afterPending(Future<void> Function() cleanup) {
-    final operation = _tail.then((_) => cleanup());
+  Future<void> afterPending(Future<void> Function() cleanup) => _next(cleanup);
+
+  Future<void> _next(Future<void> Function() call) {
+    final before = _tail;
+    final operation = before == null ? call() : before.then((_) => call());
     _tail = operation.then<void>((_) {}, onError: (Object _, StackTrace __) {});
     return operation;
   }

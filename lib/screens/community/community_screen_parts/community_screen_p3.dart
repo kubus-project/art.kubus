@@ -121,279 +121,269 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
         initialBody: hub.draftBody,
         initialDetails: hub.draft,
         builder: (pageContext, composerDraft, setPageState) =>
-            KubusAccountWatch(
-          onChanged: (changedContext, hadAccount) {
-            if (!hadAccount) return;
-            if (composerFence.isCurrent) hub.resetDraft();
-            closeKubusRoute(changedContext);
-          },
-          child: Consumer<CommunityHubProvider>(
-            builder: (context, provider, _) {
-              final draft = composerDraft.details;
-              final l10n = AppLocalizations.of(context)!;
-              final failure = composerDraft.failureMessage ??
-                  (composerDraft.media.publishError == null
-                      ? null
-                      : communityComposerFailureMessage(
-                          l10n,
-                          composerDraft.media.publishError!,
-                          unuploadedMediaCount:
-                              composerDraft.media.hasFailedUploads
-                                  ? composerDraft.media.unuploadedCount
-                                  : null,
-                        ));
-              // The post that is being sent is the one that was on the page when
-              // it was sent, and the page closes with it: nothing can be added
-              // in between and be lost.
-              Widget stillWhileSending(Widget child) => IgnorePointer(
-                    ignoring: composerDraft.isSubmitting,
-                    child: ExcludeFocus(
-                      excluding: composerDraft.isSubmitting,
-                      child: child,
-                    ),
-                  );
-              return KubusSendHold(
-                busy: composerDraft.isPosting,
-                builder: (context, held) => PopScope(
-                  canPop: false,
-                  onPopInvokedWithResult: (didPop, result) {
-                    if (!didPop && !held) {
-                      unawaited(_closeComposer(pageContext, composerDraft));
-                    }
-                  },
-                  child: KubusPage(
-                    title: l10n.communityComposerPageTitle,
-                    place: KubusPlace.community,
-                    slant: KubusSlant.rising,
-                    // A focused task: the island would leave past the
-                    // question about typed words.
-                    island: false,
-                    backHeld: held,
-                    onBack: () =>
-                        unawaited(_closeComposer(pageContext, composerDraft)),
-                    underHighEnd: stillWhileSending(_buildComposerGroupSelector(
-                      pageContext,
-                      draft,
-                      composerDraft,
-                      setPageState,
-                    )),
-                    contentGap: KubusSpace.s34,
-                    slivers: [
-                      // The page already holds its 21 px gutter.
-                      SliverToBoxAdapter(
-                        child: CommunityComposerFormBody(
-                          category:
-                              stillWhileSending(_buildComposerCategorySelector(
-                            pageContext,
-                            draft,
-                            composerDraft,
-                            setPageState,
-                          )),
-                          textField:
-                              stillWhileSending(CommunityComposerTextField(
-                            label: l10n.communityComposerTextLabel,
-                            hint: l10n.communityComposerTextHint,
+            Consumer<CommunityHubProvider>(
+          builder: (context, provider, _) {
+            final draft = composerDraft.details;
+            final l10n = AppLocalizations.of(context)!;
+            final failure = composerDraft.failureMessage ??
+                (composerDraft.media.publishError == null
+                    ? null
+                    : communityComposerFailureMessage(
+                        l10n,
+                        composerDraft.media.publishError!,
+                        unuploadedMediaCount:
+                            composerDraft.media.hasFailedUploads
+                                ? composerDraft.media.unuploadedCount
+                                : null,
+                      ));
+            // The post that is being sent is the one that was on the page when
+            // it was sent, and the page closes with it: nothing can be added
+            // in between and be lost.
+            Widget stillWhileSending(Widget child) => IgnorePointer(
+                  ignoring: composerDraft.isSubmitting,
+                  child: ExcludeFocus(
+                    excluding: composerDraft.isSubmitting,
+                    child: child,
+                  ),
+                );
+            return KubusSendHold(
+              busy: composerDraft.isPosting,
+              builder: (context, held) => PopScope(
+                canPop: false,
+                onPopInvokedWithResult: (didPop, result) {
+                  if (!didPop && !held) {
+                    unawaited(_closeComposer(pageContext, composerDraft));
+                  }
+                },
+                child: KubusPage(
+                  title: l10n.communityComposerPageTitle,
+                  place: KubusPlace.community,
+                  slant: KubusSlant.rising,
+                  // A focused task: the island would leave past the
+                  // question about typed words.
+                  island: false,
+                  backHeld: held,
+                  onBack: () =>
+                      unawaited(_closeComposer(pageContext, composerDraft)),
+                  underHighEnd: stillWhileSending(_buildComposerGroupSelector(
+                    pageContext,
+                    draft,
+                    composerDraft,
+                    setPageState,
+                  )),
+                  contentGap: KubusSpace.s34,
+                  slivers: [
+                    // The page already holds its 21 px gutter.
+                    SliverToBoxAdapter(
+                      child: CommunityComposerFormBody(
+                        category:
+                            stillWhileSending(_buildComposerCategorySelector(
+                          pageContext,
+                          draft,
+                          composerDraft,
+                          setPageState,
+                        )),
+                        textField: stillWhileSending(CommunityComposerTextField(
+                          label: l10n.communityComposerTextLabel,
+                          hint: l10n.communityComposerTextHint,
+                          controller: composerDraft.bodyController,
+                          counter: CommunityComposerCharacterCounter(
                             controller: composerDraft.bodyController,
-                            counter: CommunityComposerCharacterCounter(
-                              controller: composerDraft.bodyController,
-                            ),
-                          )),
-                          attachments: stillWhileSending(Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              CommunityComposerAddActions(
-                                children: [
-                                  CommunityComposerMediaAddAction(
-                                    controller: composerDraft.media,
-                                    glyph: KubusGlyph.camera,
-                                    label: l10n.communityComposerMediaAddPhotos,
-                                    onPressed: composerDraft.isPosting
-                                        ? null
-                                        : () => _addComposerPhotos(
-                                              pageContext,
-                                              composerDraft,
-                                              setPageState,
-                                            ),
-                                  ),
-                                  CommunityComposerMediaAddAction(
-                                    controller: composerDraft.media,
-                                    glyph: KubusGlyph.video,
-                                    label: l10n.communityComposerMediaAddVideo,
-                                    onPressed: composerDraft.isPosting
-                                        ? null
-                                        : () => _addComposerVideo(
-                                              pageContext,
-                                              composerDraft,
-                                              setPageState,
-                                            ),
-                                  ),
-                                  CommunityComposerAddAction(
-                                    glyph: KubusGlyph.link,
-                                    label: l10n.communitySubjectSelectPrompt,
-                                    onPressed: composerDraft.isPosting
-                                        ? null
-                                        : () => _selectComposerSubject(
-                                              pageContext,
-                                              draft,
-                                              composerDraft,
-                                              setPageState,
-                                            ),
-                                  ),
-                                  CommunityComposerAddAction(
-                                    glyph: KubusGlyph.locate,
-                                    label: l10n
-                                        .desktopCommunityComposerAddLocationTooltip,
-                                    onPressed: composerDraft.isPosting
-                                        ? null
-                                        : () => _captureDraftLocation(
-                                              pageContext,
-                                              composerDraft,
-                                              setPageState,
-                                            ),
-                                  ),
-                                ],
-                              ),
-                              _buildComposerSubjectSelector(
-                                pageContext,
-                                draft,
-                                composerDraft,
-                                setPageState,
-                              ),
-                              _buildComposerLocationSection(
-                                pageContext,
-                                composerDraft,
-                                draft,
-                                setPageState,
-                              ),
-                            ],
-                          )),
-                          media: CommunityComposerMediaTray(
-                            controller: composerDraft.media,
-                            showFailure: false,
                           ),
-                          metadata: stillWhileSending(Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _buildChipEditor(
-                                pageContext: pageContext,
-                                label: l10n.communityComposerTagsLabel,
-                                hint: l10n.communityComposerTagsHint,
-                                values: draft.tags,
-                                controller: composerDraft.tagController,
-                                prefix: '#',
-                                onAdd: (value) {
-                                  final tag =
-                                      value.replaceFirst('#', '').trim();
-                                  if (tag.isEmpty || draft.tags.contains(tag)) {
-                                    return;
-                                  }
-                                  _updateComposerDetails(
-                                    composerDraft,
-                                    setPageState,
-                                    (current) => current.copyWith(
-                                      tags: [...current.tags, tag],
-                                    ),
-                                  );
-                                },
-                                onRemove: (value) => _updateComposerDetails(
-                                  composerDraft,
-                                  setPageState,
-                                  (current) => current.copyWith(
-                                    tags: current.tags
-                                        .where((tag) => tag != value)
-                                        .toList(),
-                                  ),
-                                ),
-                              ),
-                              _buildChipEditor(
-                                pageContext: pageContext,
-                                label: l10n.communityComposerMentionsLabel,
-                                hint: l10n.communityComposerMentionsHint,
-                                values: draft.mentions,
-                                controller: composerDraft.mentionController,
-                                prefix: '@',
-                                onAdd: (value) {
-                                  final mention = value.startsWith('@')
-                                      ? value.substring(1).trim()
-                                      : value.trim();
-                                  if (mention.isEmpty ||
-                                      draft.mentions.contains(mention)) {
-                                    return;
-                                  }
-                                  _updateComposerDetails(
-                                    composerDraft,
-                                    setPageState,
-                                    (current) => current.copyWith(
-                                      mentions: [...current.mentions, mention],
-                                    ),
-                                  );
-                                },
-                                onRemove: (value) => _updateComposerDetails(
-                                  composerDraft,
-                                  setPageState,
-                                  (current) => current.copyWith(
-                                    mentions: current.mentions
-                                        .where((mention) => mention != value)
-                                        .toList(),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          )),
-                          failure: failure == null
-                              ? null
-                              : KubusProblemLine(
-                                  failure,
-                                  retryLabel: l10n.commonRetry,
-                                  onRetry: composerDraft.isPosting
+                        )),
+                        attachments: stillWhileSending(Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            CommunityComposerAddActions(
+                              children: [
+                                CommunityComposerMediaAddAction(
+                                  controller: composerDraft.media,
+                                  glyph: KubusGlyph.camera,
+                                  label: l10n.communityComposerMediaAddPhotos,
+                                  onPressed: composerDraft.isPosting
                                       ? null
-                                      : () => _submitComposer(
-                                            pageContext: pageContext,
-                                            composerDraft: composerDraft,
-                                            setPageState: setPageState,
-                                            hub: provider,
-                                            onPublished: (_) {
-                                              postPublished = true;
-                                              if (!mounted &&
-                                                  pageContext.mounted) {
-                                                Provider.of<
-                                                    AppRefreshProvider?>(
-                                                  pageContext,
-                                                  listen: false,
-                                                )?.triggerCommunity();
-                                              }
-                                            },
+                                      : () => _addComposerPhotos(
+                                            pageContext,
+                                            composerDraft,
+                                            setPageState,
                                           ),
                                 ),
-                          action: CommunityComposerSubmitAction(
-                            label: l10n.communityComposerSubmitPostButton,
-                            isLoading: composerDraft.isPosting,
-                            onPressed: composerDraft.isPosting
-                                ? null
-                                : () => _submitComposer(
-                                      pageContext: pageContext,
-                                      composerDraft: composerDraft,
-                                      setPageState: setPageState,
-                                      hub: provider,
-                                      onPublished: (_) {
-                                        postPublished = true;
-                                        if (!mounted && pageContext.mounted) {
-                                          Provider.of<AppRefreshProvider?>(
+                                CommunityComposerMediaAddAction(
+                                  controller: composerDraft.media,
+                                  glyph: KubusGlyph.video,
+                                  label: l10n.communityComposerMediaAddVideo,
+                                  onPressed: composerDraft.isPosting
+                                      ? null
+                                      : () => _addComposerVideo(
                                             pageContext,
-                                            listen: false,
-                                          )?.triggerCommunity();
-                                        }
-                                      },
-                                    ),
-                          ),
+                                            composerDraft,
+                                            setPageState,
+                                          ),
+                                ),
+                                CommunityComposerAddAction(
+                                  glyph: KubusGlyph.link,
+                                  label: l10n.communitySubjectSelectPrompt,
+                                  onPressed: composerDraft.isPosting
+                                      ? null
+                                      : () => _selectComposerSubject(
+                                            pageContext,
+                                            draft,
+                                            composerDraft,
+                                            setPageState,
+                                          ),
+                                ),
+                                CommunityComposerAddAction(
+                                  glyph: KubusGlyph.locate,
+                                  label: l10n
+                                      .desktopCommunityComposerAddLocationTooltip,
+                                  onPressed: composerDraft.isPosting
+                                      ? null
+                                      : () => _captureDraftLocation(
+                                            pageContext,
+                                            composerDraft,
+                                            setPageState,
+                                          ),
+                                ),
+                              ],
+                            ),
+                            _buildComposerSubjectSelector(
+                              pageContext,
+                              draft,
+                              composerDraft,
+                              setPageState,
+                            ),
+                            _buildComposerLocationSection(
+                              pageContext,
+                              composerDraft,
+                              draft,
+                              setPageState,
+                            ),
+                          ],
+                        )),
+                        media: CommunityComposerMediaTray(
+                          controller: composerDraft.media,
+                          showFailure: false,
+                        ),
+                        metadata: stillWhileSending(Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildChipEditor(
+                              pageContext: pageContext,
+                              label: l10n.communityComposerTagsLabel,
+                              hint: l10n.communityComposerTagsHint,
+                              values: draft.tags,
+                              controller: composerDraft.tagController,
+                              prefix: '#',
+                              onAdd: (value) {
+                                final tag = value.replaceFirst('#', '').trim();
+                                if (tag.isEmpty || draft.tags.contains(tag)) {
+                                  return;
+                                }
+                                _updateComposerDetails(
+                                  composerDraft,
+                                  setPageState,
+                                  (current) => current.copyWith(
+                                    tags: [...current.tags, tag],
+                                  ),
+                                );
+                              },
+                              onRemove: (value) => _updateComposerDetails(
+                                composerDraft,
+                                setPageState,
+                                (current) => current.copyWith(
+                                  tags: current.tags
+                                      .where((tag) => tag != value)
+                                      .toList(),
+                                ),
+                              ),
+                            ),
+                            _buildChipEditor(
+                              pageContext: pageContext,
+                              label: l10n.communityComposerMentionsLabel,
+                              hint: l10n.communityComposerMentionsHint,
+                              values: draft.mentions,
+                              controller: composerDraft.mentionController,
+                              prefix: '@',
+                              onAdd: (value) {
+                                final mention = value.startsWith('@')
+                                    ? value.substring(1).trim()
+                                    : value.trim();
+                                if (mention.isEmpty ||
+                                    draft.mentions.contains(mention)) {
+                                  return;
+                                }
+                                _updateComposerDetails(
+                                  composerDraft,
+                                  setPageState,
+                                  (current) => current.copyWith(
+                                    mentions: [...current.mentions, mention],
+                                  ),
+                                );
+                              },
+                              onRemove: (value) => _updateComposerDetails(
+                                composerDraft,
+                                setPageState,
+                                (current) => current.copyWith(
+                                  mentions: current.mentions
+                                      .where((mention) => mention != value)
+                                      .toList(),
+                                ),
+                              ),
+                            ),
+                          ],
+                        )),
+                        failure: failure == null
+                            ? null
+                            : KubusProblemLine(
+                                failure,
+                                retryLabel: l10n.commonRetry,
+                                onRetry: composerDraft.isPosting
+                                    ? null
+                                    : () => _submitComposer(
+                                          pageContext: pageContext,
+                                          composerDraft: composerDraft,
+                                          setPageState: setPageState,
+                                          hub: provider,
+                                          onPublished: (_) {
+                                            postPublished = true;
+                                            if (!mounted &&
+                                                pageContext.mounted) {
+                                              Provider.of<AppRefreshProvider?>(
+                                                pageContext,
+                                                listen: false,
+                                              )?.triggerCommunity();
+                                            }
+                                          },
+                                        ),
+                              ),
+                        action: CommunityComposerSubmitAction(
+                          label: l10n.communityComposerSubmitPostButton,
+                          isLoading: composerDraft.isPosting,
+                          onPressed: composerDraft.isPosting
+                              ? null
+                              : () => _submitComposer(
+                                    pageContext: pageContext,
+                                    composerDraft: composerDraft,
+                                    setPageState: setPageState,
+                                    hub: provider,
+                                    onPublished: (_) {
+                                      postPublished = true;
+                                      if (!mounted && pageContext.mounted) {
+                                        Provider.of<AppRefreshProvider?>(
+                                          pageContext,
+                                          listen: false,
+                                        )?.triggerCommunity();
+                                      }
+                                    },
+                                  ),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              );
-            },
-          ),
+              ),
+            );
+          },
         ),
       ),
     );

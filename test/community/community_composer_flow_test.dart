@@ -18,6 +18,7 @@ import 'package:art_kubus/models/community_group.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/socket_service.dart';
+import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/widgets/community/community_composer_media_tray.dart';
 import 'package:art_kubus/widgets/community/community_composer_layout.dart';
 import 'package:art_kubus/widgets/community/community_composer_controls.dart';
@@ -67,6 +68,20 @@ String _jwt() {
 }
 
 const _accountId = '6f1c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f';
+
+class _CommunityWallet extends WalletProvider {
+  _CommunityWallet() : super(deferInit: true);
+
+  String? _address;
+
+  @override
+  String? get currentWalletAddress => _address;
+
+  void setAddress(String? value) {
+    _address = value;
+    notifyListeners();
+  }
+}
 
 /// A signed-in account with no wallet: the token names the account id only.
 String _walletlessJwt() {
@@ -479,6 +494,11 @@ void main() {
             const ValueKey<String>('community_composer_submit'),
           );
 
+      Finder bodyField() => find.descendant(
+            of: find.byType(CommunityComposerTextField).last,
+            matching: find.byType(EditableText),
+          );
+
       Finder repostButton() => postButton().last;
 
       // The button of the form says the same word.
@@ -487,9 +507,7 @@ void main() {
             matching: find.text(_l10n.postDetailRepostTitle),
           );
 
-      setUp(() {
-        SharedPreferences.setMockInitialValues(
-            <String, Object>{'wallet': _wallet});
+      setUp(() async {
         api = _Api();
         picker = _FakePicker();
         ImagePickerPlatform.instance = picker;
@@ -499,6 +517,11 @@ void main() {
           ..setHttpClient(MockClient.streaming(api.handle))
           ..setPreferredWalletAddress(_wallet, persist: false)
           ..setAuthTokenForTesting(_jwt());
+        // Last: the session above makes the app-wide block list open the
+        // storage, and a storage opened here never answers on a test's clock.
+        await pumpEventQueue();
+        SharedPreferences.setMockInitialValues(
+            <String, Object>{'wallet': _wallet});
       });
 
       tearDown(() => BackendApiService()
@@ -945,6 +968,8 @@ void main() {
             'a real account switch clears open composer media sending=$sending',
             (tester) async {
           await openComposer(tester, 1);
+          await tester.enterText(bodyField(), 'A private post');
+          await _settle(tester, 5);
           final tray = tester
               .widget<CommunityComposerMediaTray>(
                   find.byType(CommunityComposerMediaTray).last)
@@ -964,9 +989,90 @@ void main() {
           await _settle(tester);
           expect(stillVisible, isFalse);
           expect(tray.isNotEmpty, isFalse);
+          expect(find.text('A private post'), findsNothing);
+          expect(find.byType(CommunityComposerFormBody), findsNothing);
           await flush(tester);
         });
       }
+      testWidgets(
+          'session and wallet changes keep a private post draft on $surface',
+          (tester) async {
+        AccountIdentity.resetForTesting();
+        addTearDown(AccountIdentity.resetForTesting);
+        AccountSessionFixture.start(accountId: _accountId);
+        final profile = ProfileProvider()
+          ..setCurrentUser(
+            qaOwner().copyWith(userId: _accountId, walletAddress: ''),
+          );
+        addTearDown(profile.dispose);
+        final wallet = _CommunityWallet();
+        addTearDown(wallet.dispose);
+        await openComposer(tester, 1, profileProvider: profile);
+
+        // On a phone the open post covers the feed.
+        final root = surface == 'mobile'
+            ? find.byType(CommunityScreen, skipOffstage: false)
+            : find.byType(DesktopCommunityScreen);
+        final rootContext = tester.element(root.first);
+        final hub = Provider.of<CommunityHubProvider>(
+          rootContext,
+          listen: false,
+        );
+        hub.bindWalletProvider(wallet);
+        final media = tester
+            .widget<CommunityComposerMediaTray>(
+              find.byType(CommunityComposerMediaTray).last,
+            )
+            .controller;
+        const draftText = 'A post across the session gap.';
+        await tester.enterText(bodyField(), draftText);
+        await _settle(tester, 5);
+        for (final address in <String?>[
+          'first-wallet-address',
+          'changed-wallet-address',
+          null,
+        ]) {
+          wallet.setAddress(address);
+          await tester.pump();
+          expect(media.isNotEmpty, isTrue);
+        }
+
+        api.holdCreate = Completer<void>();
+        await _press(tester, postButton());
+        for (var i = 0; i < 30 && api.creates.isEmpty; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(api.creates, hasLength(1));
+
+        await BackendApiService().clearAuth();
+        profile.signOut();
+        api.holdCreate!.complete();
+        await _settle(tester, 30);
+        expect(api.creates, hasLength(1));
+        expect(find.text(draftText), findsOneWidget,
+            reason: 'the words stay with the person who typed them');
+
+        AccountSessionFixture.start(accountId: _accountId);
+        profile.setCurrentUser(
+          qaOwner().copyWith(userId: _accountId, walletAddress: ''),
+        );
+        AccountIdentity.notifyListenersChanged();
+        await _settle(tester, 8);
+        expect(find.text(draftText), findsOneWidget);
+        expect(media.isNotEmpty, isTrue);
+        expect(api.creates, hasLength(1));
+
+        await AccountIdentity.runCleanup(
+          AccountCleanupKind.signOut,
+          BackendApiService().clearAuthWithinCleanup,
+        );
+        profile.signOut();
+        await _settle(tester, 8);
+        expect(media.isNotEmpty, isFalse);
+        expect(find.text(draftText), findsNothing);
+        expect(find.byType(CommunityComposerFormBody), findsNothing);
+        await flush(tester);
+      }, skip: surface != 'mobile' && surface != 'inline');
       testWidgets('mobile Back asks before discarding a draft', (tester) async {
         await openComposer(tester, 2);
         await _press(
@@ -1155,13 +1261,7 @@ void main() {
           (tester) async {
         api.holdCreate = Completer<void>();
         await openComposer(tester, 0);
-        final field = find.byKey(const ValueKey('community_composer_body'));
-        final words = find.descendant(
-          of: field.evaluate().isEmpty
-              ? find.byType(CommunityComposerTextField)
-              : field,
-          matching: find.byType(EditableText),
-        );
+        final words = bodyField();
         await tester.enterText(words, 'The first words');
         await _settle(tester, 5);
         await _press(tester, postButton());

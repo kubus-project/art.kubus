@@ -235,9 +235,22 @@ class _SecureAccountScreenState extends State<SecureAccountScreen>
         final payload = response['data'] is Map<String, dynamic>
             ? response['data'] as Map<String, dynamic>
             : response;
+        final securityStatus = payload['securityStatus'] is Map<String, dynamic>
+            ? payload['securityStatus'] as Map<String, dynamic>
+            : <String, dynamic>{};
         final emailVerificationSent = payload['emailVerificationSent'] == true;
         if (!mounted || !attempt.current) return;
-        if (emailVerificationSent) {
+        if (payload['requiresEmailVerification'] == false) {
+          _emailController.clear();
+          _passwordController.clear();
+          _confirmPasswordController.clear();
+          _clearErrors();
+          setState(() => _verificationSent = false);
+          _applyStatus(securityStatus);
+          messenger.showKubusSnackBar(
+            SnackBar(content: Text(l10n.authSecureAccountPasswordAddedToast)),
+          );
+        } else if (emailVerificationSent) {
           setState(() => _verificationSent = true);
           messenger.showKubusSnackBar(
             SnackBar(content: Text(l10n.authVerifyEmailRegistrationToast)),

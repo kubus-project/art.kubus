@@ -5,6 +5,7 @@ import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -21,19 +22,29 @@ import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/account_session_fixture.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/product_v5_qa_fixtures.dart';
 
 Finder _likeAction() => find.bySemanticsLabel(RegExp(r'^Like,'));
 
-/// A signed-in viewer opens a post by its route. As in the browser run, the
-/// post read is anonymous (isLiked false) and the viewer's own like arrives
-/// from the interaction state, authenticated.
+/// A signed-in viewer opens a post by its route. The owner session can affect
+/// post visibility; the viewer's own like still arrives from interaction state.
 class _Backend {
-  _Backend({required this.likedForViewer, this.viewerState});
+  _Backend({
+    required this.likedForViewer,
+    this.viewerState,
+    this.postId = 'post-1',
+    this.privateForGuests = false,
+    this.postContent = 'A mural on the riverside wall.',
+  });
 
   final bool likedForViewer;
   final Completer<http.Response>? viewerState;
+  final String postId;
+  final bool privateForGuests;
+  final String postContent;
+  final List<String?> postReaders = <String?>[];
   bool interactionStateRequested = false;
 
   http.Response _json(Object body, [int status = 200]) => http.Response(
@@ -44,17 +55,23 @@ class _Backend {
 
   Future<http.Response> handle(http.Request request) async {
     final path = request.url.path;
-    if (request.method == 'GET' && path == '/api/community/posts/post-1') {
+    if (request.method == 'GET' && path == '/api/community/posts/$postId') {
+      if (request.url.queryParameters['source'] != 'orbit') {
+        postReaders.add(request.headers['Authorization']);
+      }
+      if (privateForGuests && request.headers['Authorization'] == null) {
+        return _json(<String, dynamic>{'success': false}, 404);
+      }
       return _json(<String, dynamic>{
         'success': true,
         'data': <String, dynamic>{
-          'id': 'post-1',
+          'id': postId,
           'authorId': 'user-1',
           'authorName': 'Ana Umetnica',
-          'content': 'A mural on the riverside wall.',
+          'content': postContent,
           'createdAt': '2026-10-01T12:00:00.000Z',
           'likeCount': 4,
-          // The anonymous read never carries the viewer's like.
+          // Viewer interaction state supplies the like state separately.
           'isLiked': false,
         },
       });
@@ -68,7 +85,7 @@ class _Backend {
         'success': true,
         'data': <String, dynamic>{
           'posts': <String, dynamic>{
-            'post-1': <String, dynamic>{
+            postId: <String, dynamic>{
               'isLiked': likedForViewer,
               'likeCount': 4,
             },
@@ -184,6 +201,184 @@ void main() {
           headers: const {'content-type': 'application/json'},
         ));
       }
+      collab.stopInvitePolling();
+      chat.dispose();
+      SocketService().disconnect();
+    }
+  });
+
+  testWidgets(
+      'a private by-ID post disappears when its signed-in reader leaves in place',
+      (tester) async {
+    final backend = _Backend(
+      likedForViewer: false,
+      postId: 'private-group-post',
+      privateForGuests: true,
+      postContent: 'Words from the bound post.',
+    );
+    BackendApiService().setHttpClient(MockClient(backend.handle));
+    final profile = ProfileProvider();
+    addTearDown(profile.dispose);
+    final collab = CollabProvider();
+    final chat = _SilentChat();
+    try {
+      final previousOnError = FlutterError.onError;
+      final errors = await pumpProductSurface(
+        tester,
+        child: const PostDetailScreen(postId: 'private-group-post'),
+        signedInProfile: qaOwner(),
+        profileProvider: profile,
+        extraProviders: <SingleChildWidget>[
+          ChangeNotifierProvider<CollabProvider>.value(value: collab),
+          ChangeNotifierProvider<ChatProvider>.value(value: chat),
+        ],
+        settle: Duration.zero,
+      );
+      FlutterError.onError = previousOnError;
+      expect(errors, isEmpty);
+      for (var frame = 0; frame < 20 && backend.postReaders.isEmpty; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(backend.postReaders, hasLength(1));
+      expect(backend.postReaders.single, startsWith('Bearer '));
+      expect(find.text('Words from the bound post.'), findsOneWidget);
+
+      AccountSessionFixture.end();
+      profile.signOut();
+      for (var frame = 0;
+          frame < 20 && backend.postReaders.length < 2;
+          frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      // The answer reaches the page.
+      for (var frame = 0; frame < 5; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(PostDetailScreen)),
+      )!;
+      expect(backend.postReaders, hasLength(2));
+      expect(backend.postReaders.last, isNull);
+      expect(find.text('Words from the bound post.'), findsNothing);
+      expect(
+        find.text(l10n.activationActionTargetUnavailableToast),
+        findsOneWidget,
+      );
+      expect(errors, isEmpty);
+    } finally {
+      collab.stopInvitePolling();
+      chat.dispose();
+      SocketService().disconnect();
+    }
+  });
+
+  testWidgets('a public by-ID post is read again for the guest after sign-out',
+      (tester) async {
+    final backend = _Backend(
+      likedForViewer: false,
+      postId: 'public-post',
+      privateForGuests: false,
+      postContent: 'Words from the bound post.',
+    );
+    BackendApiService().setHttpClient(MockClient(backend.handle));
+    final profile = ProfileProvider();
+    addTearDown(profile.dispose);
+    final collab = CollabProvider();
+    final chat = _SilentChat();
+    try {
+      final previousOnError = FlutterError.onError;
+      final errors = await pumpProductSurface(
+        tester,
+        child: const PostDetailScreen(postId: 'public-post'),
+        signedInProfile: qaOwner(),
+        profileProvider: profile,
+        extraProviders: <SingleChildWidget>[
+          ChangeNotifierProvider<CollabProvider>.value(value: collab),
+          ChangeNotifierProvider<ChatProvider>.value(value: chat),
+        ],
+        settle: Duration.zero,
+      );
+      FlutterError.onError = previousOnError;
+      expect(errors, isEmpty);
+      for (var frame = 0; frame < 20 && backend.postReaders.isEmpty; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(backend.postReaders, hasLength(1));
+      expect(backend.postReaders.single, startsWith('Bearer '));
+      expect(find.text('Words from the bound post.'), findsOneWidget);
+
+      AccountSessionFixture.end();
+      profile.signOut();
+      for (var frame = 0;
+          frame < 20 && backend.postReaders.length < 2;
+          frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      // The answer reaches the page.
+      for (var frame = 0; frame < 5; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      expect(backend.postReaders, hasLength(2));
+      expect(backend.postReaders.last, isNull);
+      expect(find.text('Words from the bound post.'), findsOneWidget);
+      expect(errors, isEmpty);
+    } finally {
+      collab.stopInvitePolling();
+      chat.dispose();
+      SocketService().disconnect();
+    }
+  });
+
+  testWidgets('a guest first sign-in does not reload a by-ID public post',
+      (tester) async {
+    AccountSessionFixture.end();
+    final backend = _Backend(
+      likedForViewer: false,
+      postId: 'guest-post',
+      privateForGuests: false,
+      postContent: 'Words from the bound post.',
+    );
+    BackendApiService().setHttpClient(MockClient(backend.handle));
+    final profile = ProfileProvider();
+    addTearDown(profile.dispose);
+    final collab = CollabProvider();
+    final chat = _SilentChat();
+    try {
+      final previousOnError = FlutterError.onError;
+      final errors = await pumpProductSurface(
+        tester,
+        child: const PostDetailScreen(postId: 'guest-post'),
+        profileProvider: profile,
+        extraProviders: <SingleChildWidget>[
+          ChangeNotifierProvider<CollabProvider>.value(value: collab),
+          ChangeNotifierProvider<ChatProvider>.value(value: chat),
+        ],
+        settle: Duration.zero,
+      );
+      FlutterError.onError = previousOnError;
+      expect(errors, isEmpty);
+      for (var frame = 0; frame < 20 && backend.postReaders.isEmpty; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(backend.postReaders, <String?>[null]);
+      expect(find.text('Words from the bound post.'), findsOneWidget);
+
+      final owner = qaOwner();
+      AccountSessionFixture.start(
+        accountId: owner.userId ?? owner.id,
+        wallet: owner.walletAddress,
+      );
+      profile.setCurrentUser(owner);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(backend.postReaders, <String?>[null]);
+      expect(find.text('Words from the bound post.'), findsOneWidget);
+      expect(errors, isEmpty);
+    } finally {
+      AccountSessionFixture.end();
       collab.stopInvitePolling();
       chat.dispose();
       SocketService().disconnect();

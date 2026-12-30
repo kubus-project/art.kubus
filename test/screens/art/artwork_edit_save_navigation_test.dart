@@ -27,6 +27,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:provider/provider.dart';
 import '../../support/account_session_fixture.dart';
+import '../../support/product_v5_qa_fixtures.dart';
 
 /// Pressing Save on an existing artwork must leave the app usable.
 ///
@@ -164,7 +165,9 @@ class _Rig {
         ChangeNotifierProvider<ArtworkProvider>.value(value: artworks),
         ChangeNotifierProvider<ProfileProvider>.value(value: profile),
         ChangeNotifierProvider<AppRefreshProvider>.value(value: refresh),
-        ChangeNotifierProvider<CollabProvider>(create: (_) => CollabProvider()),
+        // The panel beside the work reads its team; this work has none.
+        ChangeNotifierProvider<CollabProvider>(
+            create: (_) => CollabProvider(api: QaFixtureCollabApi())),
         ChangeNotifierProvider<NotificationProvider>(
             create: (_) => NotificationProvider()),
       ],

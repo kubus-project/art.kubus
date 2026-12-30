@@ -302,6 +302,9 @@ void main() {
     });
     var postCursorReads = 0;
     api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/blocks') {
+        return http.Response('{"success":true,"data":[]}', 200);
+      }
       if (request.url.path == '/api/community/posts/following') {
         if (request.url.queryParameters['cursor'] == null) {
           return http.Response(

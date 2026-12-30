@@ -489,7 +489,6 @@ void main() {
           role: 'viewer',
         ),
       );
-    AccountIdentity.setAccountKey('creator-account-a');
     await toPublish(tester, drafts, id);
     await press(tester, find.byKey(const Key('creator_publish')));
     for (var i = 0; i < 30 && !inviteStarted.isCompleted; i++) {
@@ -519,6 +518,61 @@ void main() {
     expect(find.byType(SnackBar), findsNothing);
   });
 
+  testWidgets(
+      'the invitation loop stops when A ends the session while its first answer is held',
+      (tester) async {
+    final inviteStarted = Completer<void>();
+    final heldInvite = Completer<http.Response>();
+    server(heldInvite: heldInvite, inviteStarted: inviteStarted);
+    final (drafts, id) = await open(tester);
+    drafts
+      ..setCover(draftId: id, bytes: _png, fileName: 'cover.png')
+      ..addDraftCollaborationInvite(
+        draftId: id,
+        invite: const DraftCollaborationInvite(
+          invitedIdentifier: 'first@example.com',
+          role: 'viewer',
+        ),
+      )
+      ..addDraftCollaborationInvite(
+        draftId: id,
+        invite: const DraftCollaborationInvite(
+          invitedIdentifier: 'second@example.com',
+          role: 'viewer',
+        ),
+      );
+    await toPublish(tester, drafts, id);
+    await press(tester, find.byKey(const Key('creator_publish')));
+    for (var i = 0; i < 30 && !inviteStarted.isCompleted; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(inviteStarted.isCompleted, isTrue);
+
+    AccountIdentity.setAccountKey('');
+    AccountIdentity.notifyListenersChanged();
+    heldInvite.complete(http.Response(
+      jsonEncode(
+          <String, Object?>{'success': true, 'data': <String, Object?>{}}),
+      200,
+      headers: const <String, String>{'content-type': 'application/json'},
+    ));
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(inviteCreates, 1);
+    expect(drafts.getDraft(id), isNotNull,
+        reason: 'the same account can retry after signing in again');
+    expect(drafts.getDraft(id)!.isSubmitting, isFalse);
+    expect(
+        find.text(AppLocalizations.of(
+          tester.element(find.byType(ArtworkCreatorScreen)),
+        )!
+            .artworkCreatorInviteSentSingular),
+        findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
   for (final leaveWithDone in <bool>[true, false]) {
     testWidgets(
         'same-account ${leaveWithDone ? 'Done' : 'Back'} finishes both invitations',
@@ -543,7 +597,6 @@ void main() {
             role: 'viewer',
           ),
         );
-      AccountIdentity.setAccountKey('creator-account-a');
       await toPublish(tester, drafts, id);
       await press(tester, find.byKey(const Key('creator_publish')));
       for (var i = 0; i < 30 && !inviteStarted.isCompleted; i++) {

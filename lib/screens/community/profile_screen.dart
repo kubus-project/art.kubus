@@ -967,6 +967,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         sections = await ProfilePackageService.loadProfileArtworkSections(
           walletAddress,
           limit: 6,
+          asOwner: context.read<ProfileProvider>().preferences.isPrivate,
           authorProfileId: authorProfileId,
           legacyWalletAddress:
               linkedWallet.isNotEmpty ? linkedWallet : legacyWallet,
@@ -1125,6 +1126,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         authorKey.profileId ??
                         authorKey.accountId!,
                     knownTotal: _artistDocumentedTotal,
+                    asOwner: true,
                   ),
           onOpen: (id) => openArtwork(context, id, source: 'profile_showcase'),
         ),

@@ -87,6 +87,7 @@ import 'core/browser_history_step.dart';
 import 'core/public_entry_navigation.dart';
 import 'core/startup_trace.dart';
 import 'core/app_navigator.dart';
+import 'core/account_route_observer.dart';
 import 'core/dialog_cover_observer.dart';
 import 'core/shell_routes.dart';
 import 'widgets/navigation/kubus_place.dart';
@@ -1080,6 +1081,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     pageState: () => PublicEntryNavigation.instance.shellPlaceState,
   );
   final DialogCoverObserver _dialogCover = DialogCoverObserver();
+  final AccountRouteObserver _accountRouteObserver = AccountRouteObserver();
   late final BrowserEntryRouterDelegate _webRouterDelegate =
       BrowserEntryRouterDelegate(
     navigatorKey: appNavigatorKey,
@@ -1092,6 +1094,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       _urlCoherenceObserver,
       _documentTitleObserver,
       _dialogCover,
+      _accountRouteObserver,
     ],
     restoreRoute: _restoreBrowserRoute,
     confirmLeave: CreatorUnsavedGuard.confirmLeave,
@@ -1761,6 +1764,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _urlCoherenceObserver.dispose();
+    _accountRouteObserver.dispose();
     if (kIsWeb) {
       GestureBinding.instance.pointerRouter
           .removeGlobalRoute(_noteVisitorPointer);
@@ -1826,6 +1830,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
           _urlCoherenceObserver,
           _documentTitleObserver,
           _dialogCover,
+          _accountRouteObserver,
         ];
         Widget buildApp(BuildContext context, Widget? child) {
           // Report the resolved UI locale so the funnel can compare the

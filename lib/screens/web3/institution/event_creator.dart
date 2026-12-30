@@ -17,6 +17,7 @@ import '../../../providers/exhibitions_provider.dart';
 import '../../../providers/account_verification_provider.dart';
 import '../../../providers/institution_provider.dart';
 import '../../../services/backend_api_service.dart';
+import '../../../services/account_identity.dart';
 import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/collaboration_panel.dart';
@@ -478,8 +479,14 @@ class _EventCreatorState extends State<EventCreator> {
   /// Syncs exhibition links and the POAP badge after the event save
   /// succeeded. Returns true when everything synced; the caller surfaces a
   /// secondary warning otherwise without failing the main save.
-  Future<bool> _syncRelationsAndPoap(KubusEvent saved) async {
+  Future<bool> _syncRelationsAndPoap(
+    KubusEvent saved,
+    int accountEpoch,
+  ) async {
     final eventsProvider = context.read<EventsProvider>();
+    // Leaving the page stops nothing: what was saved is finished. Only another
+    // account does.
+    bool accountIsCurrent() => AccountIdentity.accountEpoch == accountEpoch;
     var allSynced = true;
 
     final toAdd = _linkedExhibitions
@@ -487,18 +494,24 @@ class _EventCreatorState extends State<EventCreator> {
         .map((e) => e.id)
         .toList();
     if (toAdd.isNotEmpty) {
+      if (!accountIsCurrent()) return true;
       try {
         await eventsProvider.linkEventExhibitions(saved.id, toAdd);
+        if (!accountIsCurrent()) return true;
       } catch (e) {
+        if (!accountIsCurrent()) return true;
         debugPrint('EventCreator: link exhibitions sync failed: $e');
         allSynced = false;
       }
     }
 
     for (final exhibitionId in _removedExhibitionIds) {
+      if (!accountIsCurrent()) return true;
       try {
         await eventsProvider.unlinkEventExhibition(saved.id, exhibitionId);
+        if (!accountIsCurrent()) return true;
       } catch (e) {
+        if (!accountIsCurrent()) return true;
         debugPrint('EventCreator: unlink exhibition sync failed: $e');
         allSynced = false;
       }
@@ -508,21 +521,25 @@ class _EventCreatorState extends State<EventCreator> {
       try {
         String? uploadedIconUrl;
         if (_poapConfig.iconBytes != null) {
+          if (!accountIsCurrent()) return true;
           final result = await BackendApiService().uploadFile(
             fileBytes: _poapConfig.iconBytes!,
             fileName: _poapConfig.iconFileName ?? 'poap_icon.png',
             fileType: 'image',
             metadata: const <String, String>{'folder': 'events/poap'},
           );
+          if (!accountIsCurrent()) return true;
           final url = result['uploadedUrl']?.toString();
           if (url != null && url.trim().isNotEmpty) {
             uploadedIconUrl = url.trim();
           }
         }
+        if (!accountIsCurrent()) return true;
         await eventsProvider.upsertEventPoap(
           saved.id,
           _poapConfig.toPayload(uploadedIconUrl: uploadedIconUrl),
         );
+        if (!accountIsCurrent()) return true;
         _poapPreviouslyConfigured = _poapConfig.enabled;
         // The icon is up; a second save does not upload it again.
         if (uploadedIconUrl != null) {
@@ -532,6 +549,7 @@ class _EventCreatorState extends State<EventCreator> {
             ..iconFileName = null;
         }
       } catch (e) {
+        if (!accountIsCurrent()) return true;
         debugPrint('EventCreator: POAP sync failed: $e');
         allSynced = false;
       }
@@ -828,10 +846,13 @@ class _EventCreatorState extends State<EventCreator> {
       _submitting = true;
       _problem = null;
     });
+    final accountEpoch = AccountIdentity.accountEpoch;
     try {
+      if (AccountIdentity.accountEpoch != accountEpoch) return;
       final saved = target != null
           ? await eventsProvider.updateEvent(target.id, payload)
           : await eventsProvider.createEvent(payload);
+      if (AccountIdentity.accountEpoch != accountEpoch) return;
 
       if (saved == null) {
         throw const BackendApiRequestException(
@@ -853,7 +874,8 @@ class _EventCreatorState extends State<EventCreator> {
       // The event itself is saved; linked exhibitions and POAP sync are
       // secondary. A sync failure shows a warning but never turns the save
       // into a failure.
-      final relationsSynced = await _syncRelationsAndPoap(saved);
+      final relationsSynced = await _syncRelationsAndPoap(saved, accountEpoch);
+      if (AccountIdentity.accountEpoch != accountEpoch) return;
       if (!mounted) return;
       setState(() {
         _syncFailed = !relationsSynced;
@@ -861,6 +883,7 @@ class _EventCreatorState extends State<EventCreator> {
         _showSaved = true;
       });
     } catch (e) {
+      if (AccountIdentity.accountEpoch != accountEpoch) return;
       if (kDebugMode) {
         debugPrint('EventCreator: Failed to save event: $e');
       }

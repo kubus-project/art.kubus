@@ -71,6 +71,8 @@ void main() {
     // on a token. None of them decides what identity is shown.
     const credentialFlows = <String>{
       'lib/features/analytics/unified_analytics_screen.dart',
+      // A closed account's device key goes only while nobody is signed in.
+      'lib/screens/account_closure_status_screen.dart',
       'lib/screens/auth/email_verification_success_screen.dart',
       'lib/screens/auth/sign_in_screen.dart',
       'lib/screens/community/community_screen_parts/community_screen_p4.dart',
@@ -361,10 +363,27 @@ void main() {
       // The offer to finish that introduction goes when the account changes.
       'lib/providers/deferred_onboarding_provider.dart',
       'lib/widgets/auth/interrupted_introduction_offer.dart',
+      // Pages one account has opened leave when another signs in.
+      'lib/core/account_route_observer.dart',
+      // An open profile form belongs to the account that opened it: what was
+      // typed is never saved into another account's profile.
+      'lib/screens/community/profile_edit_screen.dart',
+      'lib/screens/desktop/community/desktop_profile_edit_screen.dart',
       // The block list the story rows wait for belongs to one account.
       'lib/widgets/home/home_stories.dart',
       // Drops the answer of a nearby read the account before asked for.
       'lib/widgets/detail/close_by_row.dart',
+      // Whose unfinished artwork, saved list, own works, claims and visit
+      // counts these are; another account never meets them.
+      'lib/providers/artwork_drafts_provider.dart',
+      'lib/providers/navigation_provider.dart',
+      'lib/providers/portfolio_provider.dart',
+      'lib/providers/street_art_claims_provider.dart',
+      'lib/services/saved_items_repository.dart',
+      // Wipes the recovery phrase when the account changes.
+      'lib/screens/web3/wallet/mnemonic_reveal_screen.dart',
+      // Reads the people of a work again after another account signs in.
+      'lib/widgets/detail/artwork_engagement_sections.dart',
     };
     expect(
       filesMatching(

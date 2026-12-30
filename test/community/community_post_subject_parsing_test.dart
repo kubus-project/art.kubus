@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('Community post artworkId maps to subject fields', () async {
     final api = BackendApiService();
     api.setAuthTokenForTesting('token');

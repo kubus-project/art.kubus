@@ -1068,9 +1068,14 @@ class ProfilePackageService {
   /// Authored and documented artwork sections of a profile. Older backends
   /// ignore `relationship` and answer with the legacy mixed list; that list is
   /// kept as authored and documented stays empty so nothing is double-counted.
+  ///
+  /// Read as a visitor, so that what is shown is what others see and drafts do
+  /// not use up the few places. Only the owner of a private profile reads as
+  /// themselves ([asOwner]): a visitor's answer would be empty.
   static Future<ProfileArtworkSections> loadProfileArtworkSections(
     String walletAddress, {
     int limit = 6,
+    bool asOwner = false,
     User? user,
     String? authorProfileId,
     String legacyWalletAddress = '',
@@ -1091,7 +1096,7 @@ class ProfilePackageService {
           profileId,
           relationship: 'documented',
           limit: limit,
-          includeAuth: false,
+          includeAuth: asOwner,
         );
       } catch (_) {}
       final rawItems = authored
@@ -1129,7 +1134,7 @@ class ProfilePackageService {
           linkedWallet.isNotEmpty ? linkedWallet : walletAddress,
           relationship: 'authored',
           limit: limit,
-          includeAuth: false,
+          includeAuth: asOwner,
         )
         .then<ProfileArtworksPage?>(
           (page) => page,
@@ -1141,7 +1146,7 @@ class ProfilePackageService {
           linkedWallet.isNotEmpty ? linkedWallet : walletAddress,
           relationship: 'documented',
           limit: limit,
-          includeAuth: false,
+          includeAuth: asOwner,
         )
         .then<ProfileArtworksPage?>(
           (page) => page,

@@ -931,21 +931,35 @@ class ProfileProvider extends foundation.ChangeNotifier {
         sessionEpoch == _accountSessionEpoch &&
         (isCurrent?.call() ?? true);
     try {
-      final snapshot = await _statsApi.fetchSnapshot(
-        entityType: 'user',
-        entityId: walletAddress,
-        metrics: const [
-          'collections',
-          'followers',
-          'following',
-          'posts',
-          'artworks',
-          'nftsMinted',
-          'achievementsUnlocked',
-        ],
-        scope: 'public',
-        forceRefresh: forceRefresh,
-      );
+      final api = BackendApiService();
+      final currentUser = _currentUser;
+      final accountKey = api.authAccountKey;
+      final isOwnerSession = currentUser != null &&
+          accountKey.isNotEmpty &&
+          WalletUtils.sameIdentity(currentUser.accountId, accountKey) &&
+          WalletUtils.sameIdentity(currentUser.walletAddress, walletAddress);
+      final metrics = const [
+        'collections',
+        'followers',
+        'following',
+        'posts',
+        'artworks',
+        'nftsMinted',
+        'achievementsUnlocked',
+      ];
+      final snapshot = isOwnerSession
+          ? await _statsApi.fetchOwnerSnapshot(
+              entityType: 'user',
+              entityId: walletAddress,
+              metrics: metrics,
+            )
+          : await _statsApi.fetchSnapshot(
+              entityType: 'user',
+              entityId: walletAddress,
+              metrics: metrics,
+              scope: 'public',
+              forceRefresh: forceRefresh,
+            );
       // A sign-out or account switch while the request was in flight must not
       // apply the previous account's counts.
       if (!isCurrentRequest()) return;

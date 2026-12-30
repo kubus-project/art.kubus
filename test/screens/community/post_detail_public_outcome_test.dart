@@ -53,6 +53,7 @@ Future<PublicEntityTakeoverProvider> _pumpPost(
     ],
   );
   FlutterError.onError = prior;
+  await letSessionReadsAnswer(tester);
   return takeover;
 }
 
@@ -149,6 +150,7 @@ void main() {
       ],
     );
     FlutterError.onError = prior;
+    await letSessionReadsAnswer(tester);
     await tester.pumpAndSettle();
 
     final l10n = lookupAppLocalizations(const Locale('en'));
@@ -166,6 +168,7 @@ void main() {
     // changes once this press is in progress, before the tap is delivered.
     retryStarted = true;
     await gesture.up();
+    await letSessionReadsAnswer(tester);
     await tester.pumpAndSettle();
 
     expect(postReads, greaterThan(readsBeforeRetry));

@@ -14,6 +14,7 @@ import '../../../models/artwork.dart';
 import '../../../models/collectible.dart';
 import '../../../providers/app_refresh_provider.dart';
 import '../../../providers/artwork_drafts_provider.dart';
+import '../../../services/account_identity.dart';
 import '../../../providers/collab_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/wallet_provider.dart';
@@ -511,7 +512,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
       drafts.updateBasics(draftId: widget.draftId, authoredBySelf: false);
     }
 
-    final generation = drafts.accountGeneration;
+    final accountEpoch = AccountIdentity.accountEpoch;
     final created = await drafts.submitDraft(
       draftId: widget.draftId,
       walletAddress: wallet,
@@ -519,7 +520,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     );
     // A failure stands on the page, in draft.submitError; nothing is cleared.
     if (!mounted) return;
-    if (!drafts.isAccountGenerationCurrent(generation) ||
+    if (AccountIdentity.accountEpoch != accountEpoch ||
         !identical(drafts.getDraft(widget.draftId), draft)) {
       return;
     }
@@ -533,10 +534,10 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
       drafts: drafts,
       draft: draft,
       artworkId: created.id,
-      accountGeneration: generation,
+      accountEpoch: accountEpoch,
     );
     if (!mounted ||
-        !drafts.isAccountGenerationCurrent(generation) ||
+        AccountIdentity.accountEpoch != accountEpoch ||
         !identical(drafts.getDraft(widget.draftId), draft)) {
       return;
     }
@@ -555,11 +556,12 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     required ArtworkDraftsProvider drafts,
     required ArtworkDraftState draft,
     required String artworkId,
-    required int accountGeneration,
+    required int accountEpoch,
   }) async {
     if (!AppConfig.isFeatureEnabled('collabInvites')) return null;
-    bool accountIsCurrent() =>
-        drafts.isAccountGenerationCurrent(accountGeneration);
+    // Leaving the page stops nothing: every invitation still goes out. Only another
+    // account does.
+    bool accountIsCurrent() => AccountIdentity.accountEpoch == accountEpoch;
     if (!accountIsCurrent()) return null;
     final pending = List<DraftCollaborationInvite>.from(
       draft.collaborationInvites,

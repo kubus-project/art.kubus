@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/cache_provider.dart';
 import 'package:art_kubus/providers/locale_provider.dart';
@@ -9,16 +11,19 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/auth/sign_in_screen.dart';
 import 'package:art_kubus/screens/auth/two_factor_challenge_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/device_identity_service.dart';
 import 'package:art_kubus/services/google_auth_service.dart';
 import 'package:art_kubus/widgets/auth_methods_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/secure_storage_absent.dart';
+import '../support/account_session_fixture.dart';
 import '../support/two_factor_answers.dart';
 
 Widget _buildApp({
@@ -62,16 +67,19 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   final asked = <String>[];
+  late Future<http.Response> Function(http.BaseRequest request) answer;
 
   setUp(() {
     installEmptySecureStorage();
     SharedPreferences.setMockInitialValues(<String, Object>{});
     DeviceIdentityService.instance = DeviceIdentityService();
     asked.clear();
+    answer = (_) async => twoFactorChallenge();
     BackendApiService().setAuthTokenForTesting(null);
+    AccountIdentity.resetForTesting();
     BackendApiService().setHttpClient(MockClient((request) async {
       asked.add(request.url.path);
-      return twoFactorChallenge();
+      return answer(request);
     }));
     GoogleAuthService().setSignInOverrideForTesting(null);
   });
@@ -79,6 +87,7 @@ void main() {
   tearDown(() {
     GoogleAuthService().setSignInOverrideForTesting(null);
     BackendApiService().setAuthTokenForTesting(null);
+    AccountIdentity.resetForTesting();
   });
 
   Future<AppLocalizations> open(WidgetTester tester) async {
@@ -156,5 +165,68 @@ void main() {
     await tester.tap(google);
 
     await expectChallenge(tester, '/api/auth/login/google');
+  });
+
+  testWidgets(
+      'B completes two-step sign-in while A credentials stay behind the challenge',
+      (tester) async {
+    BackendApiService().setAuthTokenForTesting(
+      AccountSessionFixture.jwt(accountId: 'account-a'),
+    );
+    final held = Completer<http.Response>();
+    answer = (request) async {
+      if (request.url.path == '/api/auth/login/email') {
+        return twoFactorChallenge();
+      }
+      if (request.url.path == '/api/auth/two-factor/sign-in') {
+        return held.future;
+      }
+      return jsonAnswer(200, {'success': true, 'data': <String, Object?>{}});
+    };
+
+    final l = await open(tester);
+    await tester.tap(find.text(l.authContinueWithEmail));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), 'b@example.test');
+    await tester.enterText(find.byType(TextField).at(1), 'password-for-test');
+    await tester.tap(find.text(l.authSignInWithEmail));
+    await settle(tester);
+    expect(find.byType(TwoFactorChallengeScreen), findsOneWidget);
+    expect(BackendApiService().authAccountKey, 'account-a');
+
+    await tester.enterText(find.byType(TextField).last, '123456');
+    await tester.pump();
+    for (var i = 0;
+        i < 20 && !asked.contains('/api/auth/two-factor/sign-in');
+        i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(asked.where((path) => path == '/api/auth/two-factor/sign-in'),
+        hasLength(1));
+    expect(BackendApiService().authAccountKey, 'account-a');
+
+    held.complete(jsonAnswer(200, {
+      'success': true,
+      'data': {
+        'token': AccountSessionFixture.jwt(accountId: 'account-b'),
+        'user': {
+          'id': 'profile-b',
+          'user_id': 'account-b',
+          'email': 'b@example.test',
+        },
+      },
+    }));
+    await settle(tester);
+
+    expect(BackendApiService().authAccountKey, 'account-b');
+    expect(
+      asked.where((path) => path == '/api/auth/login/email'),
+      hasLength(1),
+    );
+    expect(
+      asked.where((path) => path == '/api/auth/two-factor/sign-in'),
+      hasLength(1),
+    );
+    expect(find.byType(TwoFactorChallengeScreen), findsNothing);
   });
 }

@@ -10,6 +10,7 @@ import 'wallet_backup_passkey_service.dart';
 import 'account_cache_store.dart';
 import '../utils/wallet_utils.dart';
 import '../widgets/common/kubus_account_watch.dart';
+import '../widgets/kubus_snackbar.dart';
 import '../widgets/wallet_backup_prompts.dart';
 
 enum WalletRecoveryResultKind {
@@ -571,8 +572,9 @@ class WalletRecoveryFlowService {
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (l10n == null || messenger == null) return;
-    messenger.showSnackBar(
+    messenger.showKubusSnackBar(
       SnackBar(content: Text(l10n.walletImportRecoveryPhraseStorageFailed)),
+      tone: KubusSnackBarTone.error,
     );
   }
 

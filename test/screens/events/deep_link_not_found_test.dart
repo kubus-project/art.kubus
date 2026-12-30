@@ -7,7 +7,6 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/public_entity_load_outcome.dart';
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
-import 'package:art_kubus/widgets/profile/profile_gone_body.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -85,7 +84,9 @@ void main() {
       await _settleNetwork(tester);
 
       expect(find.byType(UnavailableEntityScaffold), findsOneWidget);
-      expect(find.textContaining('Check your connection'), findsOneWidget);
+      expect(
+          find.text('The page may be available in a moment.'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
       expect(find.textContaining('removed'), findsNothing);
     });
 
@@ -107,7 +108,8 @@ void main() {
           settle: Duration.zero);
       await _settleNetwork(tester);
 
-      expect(find.byType(ProfileGoneBody), findsOneWidget);
+      expect(find.byType(UnavailableEntityScaffold), findsOneWidget);
+      expect(find.textContaining('removed or made private'), findsOneWidget);
       expect(find.text('This did not load.'), findsNothing);
     });
 
@@ -121,7 +123,7 @@ void main() {
 
       // The institution may exist: a failed lookup must not claim it does not.
       expect(find.text('This did not load.'), findsOneWidget);
-      expect(find.byType(ProfileGoneBody), findsNothing);
+      expect(find.textContaining('removed'), findsNothing);
     });
   });
 }

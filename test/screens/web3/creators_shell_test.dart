@@ -587,6 +587,7 @@ void main() {
     tester,
   ) async {
     final drafts = ArtworkDraftsProvider();
+    await app(tester, drafts: drafts);
     final id = drafts.createDraft();
     drafts.setCover(
       draftId: id,
@@ -595,7 +596,6 @@ void main() {
       ),
       fileName: 'cover.png',
     );
-    await app(tester, drafts: drafts);
     scope(tester).pushScreen(ArtworkCreator(draftId: id));
     await settleCreator(tester);
     await tester.enterText(find.byType(TextFormField).first, 'Field');

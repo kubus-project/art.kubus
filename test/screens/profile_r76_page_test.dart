@@ -475,7 +475,7 @@ void main() {
     expectNoUnexpectedRenderErrors();
   });
 
-  testWidgets('without works, two latest desktop posts share the two columns',
+  testWidgets('without works, the latest desktop posts keep the works column',
       (tester) async {
     final user = ProfileFixtures.user(postsCount: 2);
     await pumpProfileSurface(
@@ -499,11 +499,11 @@ void main() {
       closeTo(419, 1),
     );
     // Each card is set back by its action's reach, so words start on the edge.
-    expect(
-      second.left + CommunityPostCard.flatActionReach,
-      closeTo(920, 1),
-    );
-    expect(second.top, closeTo(first.top, 1));
+    expect(second.left, closeTo(first.left, 1));
+    expect(second.right, closeTo(first.right, 1));
+    expect(second.top, greaterThanOrEqualTo(first.bottom));
+    // The second column stays free for lists and badges.
+    expect(first.right, lessThan(920));
     expect(find.text('View all posts'), findsNothing);
     expectNoUnexpectedRenderErrors();
   });

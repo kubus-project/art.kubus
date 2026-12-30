@@ -38,6 +38,10 @@ import '../../support/product_surface_harness.dart';
 
 const _postId = 'post-resize-1';
 
+/// Tall enough for the links below the work to be laid out.
+const _tallPhone = Size(390, 3200);
+const _tallDesktop = Size(1200, 3200);
+
 Future<void> _pumpUntil(
   WidgetTester tester,
   bool Function() ready, {
@@ -45,6 +49,9 @@ Future<void> _pumpUntil(
 }) async {
   for (var i = 0; i < 40; i++) {
     if (ready()) return;
+    // A read made as the reader first loads the stored session.
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
     await tester.pump(const Duration(milliseconds: 50));
   }
   expect(ready(), isTrue, reason: reason);
@@ -81,6 +88,20 @@ Future<void> _waitForBrowserAt(WidgetTester tester, String address) =>
           PublicEntryNavigation.instance.browserUriForTesting?.toString() ==
           address,
       reason: 'the address bar should show $address',
+    );
+
+/// A page names its record once it has painted, which may be a frame later.
+Future<void> _waitForVisibleEntity(WidgetTester tester, String address) =>
+    _pumpUntil(
+      tester,
+      () => PublicEntryNavigation.instance.visibleEntityUrl == address,
+      reason: 'the visible page should be $address',
+    );
+
+Future<void> _waitForNearbyLink(WidgetTester tester) => _pumpUntil(
+      tester,
+      () => find.text('Stone Gate').evaluate().length == 1,
+      reason: 'the nearby work of the arrival should be linked once',
     );
 
 Future<void> _waitForPost(WidgetTester tester, {required bool desktop}) async {
@@ -159,6 +180,9 @@ void main() {
     navigation.clock = DateTime.now;
     RecordPageMemory.resetForTest();
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    // Never the real server: this runs in a browser with a network.
+    BackendApiService()
+        .setHttpClient(MockClient((_) async => http.Response('{}', 404)));
   });
 
   tearDown(() {
@@ -217,6 +241,9 @@ void main() {
         ChangeNotifierProvider<DeepLinkProvider>.value(value: deepLinks),
         ChangeNotifierProvider<PublicEntityTakeoverProvider>.value(
           value: takeover,
+        ),
+        ChangeNotifierProvider<ActivationPromptProvider>(
+          create: (_) => ActivationPromptProvider(),
         ),
       ],
     );
@@ -342,7 +369,7 @@ void main() {
     final reportError = FlutterError.onError;
     final errors = await pumpProductSurface(
       tester,
-      size: const Size(390, 844),
+      size: _tallPhone,
       profileProvider: fixture.profile,
       signedInProfile: fixture.profile.currentUser,
       useLiveMediaQuery: true,
@@ -375,13 +402,13 @@ void main() {
     expect(viewed, <String>[artworkKey]);
     expect(
         fixture.provider.calls.where((call) => call == 'view'), hasLength(1));
-    expect(find.text('Stone Gate'), findsOneWidget);
+    await _waitForNearbyLink(tester);
     await _waitForBrowserAt(tester, browserUri.toString());
 
     now = start.add(const Duration(minutes: 11));
     await _resizeUntil(
       tester,
-      const Size(1200, 900),
+      _tallDesktop,
       () =>
           find.byType(DesktopShell).evaluate().isNotEmpty &&
           find.text('Resize artwork').evaluate().isNotEmpty,
@@ -390,7 +417,7 @@ void main() {
     expect(viewed, <String>[artworkKey]);
     expect(
         fixture.provider.calls.where((call) => call == 'view'), hasLength(1));
-    expect(find.text('Stone Gate'), findsOneWidget);
+    await _waitForNearbyLink(tester);
     expect(
       takeover.publicLinksForCanonicalPath(
         type: 'artwork',
@@ -436,7 +463,7 @@ void main() {
     expect(
         fixture.provider.calls.where((call) => call == 'view'), hasLength(1));
     const slovene = '/sl/umetnine/$artworkKey?ref=share#details';
-    expect(navigation.visibleEntityUrl, slovene);
+    await _waitForVisibleEntity(tester, slovene);
     await _waitForBrowserAt(tester, slovene);
     expect(
       takeover.publicLinksForCanonicalPath(
@@ -449,17 +476,17 @@ void main() {
 
     fixture.provider.notifyListeners();
     await tester.pump();
-    expect(navigation.visibleEntityUrl, slovene);
+    await _waitForVisibleEntity(tester, slovene);
     await _waitForBrowserAt(tester, slovene);
     await _resizeUntil(
       tester,
-      const Size(390, 844),
+      _tallPhone,
       () =>
           find.byType(DesktopShell).evaluate().isEmpty &&
           find.text('Resize artwork').evaluate().isNotEmpty,
     );
     await _waitForArtwork(tester, desktop: false);
-    expect(navigation.visibleEntityUrl, slovene);
+    await _waitForVisibleEntity(tester, slovene);
     await _waitForBrowserAt(tester, slovene);
     expect(
       ModalRoute.of(tester.element(find.byType(ArtworkDetailPage)))
@@ -468,19 +495,19 @@ void main() {
       browserUri.toString(),
       reason: 'the phone route keeps the address the visitor came with',
     );
-    expect(find.text('Stone Gate'), findsOneWidget);
+    await _waitForNearbyLink(tester);
 
     await _resizeUntil(
       tester,
-      const Size(1200, 900),
+      _tallDesktop,
       () =>
           find.byType(DesktopShell).evaluate().isNotEmpty &&
           find.text('Resize artwork').evaluate().isNotEmpty,
     );
     await _waitForArtwork(tester, desktop: true);
-    expect(navigation.visibleEntityUrl, slovene);
+    await _waitForVisibleEntity(tester, slovene);
     await _waitForBrowserAt(tester, slovene);
-    expect(find.text('Stone Gate'), findsOneWidget);
+    await _waitForNearbyLink(tester);
     await tester.tap(find.byKey(const Key('page_back')));
     await tester.pumpAndSettle();
     expect(errors, isEmpty);

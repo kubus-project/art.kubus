@@ -16,6 +16,7 @@ import '../../../providers/themeprovider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/saved_items_provider.dart';
 import '../../../providers/community_hub_provider.dart';
+import '../../../services/account_identity.dart';
 import '../../../providers/chat_provider.dart';
 import '../../../providers/app_mode_provider.dart';
 import '../../../providers/app_refresh_provider.dart';
@@ -399,6 +400,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       _ensureActiveTabLoaded();
     });
     final groupHub = context.read<CommunityHubProvider>();
+    AccountIdentity.addAnotherAccountListener(_forgetComposerDraft);
     _groupSearchController =
         TextEditingController(text: groupHub.requestedGroupSearchQuery);
     _composeController.text = groupHub.draftBody;
@@ -411,8 +413,6 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       for (final list in _tagFeeds.values) {
         list.reset();
       }
-      _showComposeDialog = false;
-      _isComposerExpanded = false;
       _createOpen = false;
       _arOnly.clear();
       _trendingTopics = [];
@@ -427,20 +427,15 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       _deleteInFlightPostIds.clear();
       _groupSearchDebounce?.cancel();
       _groupSearchController.clear();
-      _composeController.clear();
       _isPosting = false;
       _endBackHold();
       _composerFailureMessage = null;
       _composerSubmitInFlight = false;
-      _tagController.clear();
-      _mentionController.clear();
-      _selectedLocation = null;
-      _selectedCategory = 'post';
-      _composerMedia.clear(accountChanged: true);
       for (final controller in _inlineCommentControllers.values) {
         controller.clear();
       }
       _inlineReplyToCommentIds.clear();
+      AccountIdentity.whenLeavingOnPurpose(_forgetComposerDraft);
       scheduleMicrotask(() {
         if (!mounted) return;
         _communitySearchController.clearQueryWithContext(context);
@@ -487,6 +482,23 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     });
   }
 
+  void _forgetComposerDraft() {
+    if (!mounted) return;
+    _showComposeDialog = false;
+    _isComposerExpanded = false;
+    _composeController.clear();
+    _isPosting = false;
+    _composerFailureMessage = null;
+    _composerSubmitInFlight = false;
+    _tagController.clear();
+    _mentionController.clear();
+    _selectedLocation = null;
+    _selectedCategory = 'post';
+    _composerMedia.clear(accountChanged: true);
+    _endBackHold();
+    setState(() {});
+  }
+
   bool _selectFeedForProfile(bool isSignedIn) {
     _lastObservedProfileSignedIn = isSignedIn;
     final targetIndex = isSignedIn ? 1 : 0;
@@ -523,6 +535,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     _feedScroll.dispose();
     _tabController.dispose();
     _stopGroupResetListener();
+    AccountIdentity.removeAnotherAccountListener(_forgetComposerDraft);
     _groupSearchDebounce?.cancel();
     _groupSearchController.dispose();
     _communitySearchController

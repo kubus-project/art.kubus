@@ -106,14 +106,21 @@ class _Pages<T> {
 
 class CommunityHubProvider extends CommunitySession {
   CommunityHubProvider({BackendApiService? apiService})
-      : _apiService = apiService ?? BackendApiService();
+      : _apiService = apiService ?? BackendApiService() {
+    AccountIdentity.addAnotherAccountListener(_forgetDraft);
+  }
 
   @override
   void dispose() {
     _artFeedSession.start();
     _artFeedRequest = null;
     _artFeedRequestPage = null;
+    AccountIdentity.removeAnotherAccountListener(_forgetDraft);
     super.dispose();
+  }
+
+  void _forgetDraft() {
+    if (!isDisposed) resetDraft();
   }
 
   final BackendApiService _apiService;
@@ -428,9 +435,7 @@ class CommunityHubProvider extends CommunitySession {
   void clearAccount() {
     if (isDisposed) return;
     _deletedPostIds.clear();
-    _draft = const CommunityPostDraft();
-    _draftRevision++;
-    draftBody = '';
+    AccountIdentity.whenLeavingOnPurpose(_forgetDraft);
     final nextAccountKey = AccountIdentity.accountKey;
     if ((_pendingCommentDraftAccountKey ?? '').isEmpty &&
         nextAccountKey.isNotEmpty &&

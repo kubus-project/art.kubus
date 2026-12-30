@@ -16,6 +16,7 @@ import 'package:art_kubus/providers/exhibitions_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/events/exhibition_creator_screen.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/widgets/creator/creator_poap_section.dart';
 import 'package:art_kubus/widgets/creator/flat/unsaved_guard.dart';
 import 'package:file_picker/file_picker.dart';
@@ -31,7 +32,10 @@ import '../../support/qa_font_loader.dart';
 
 class _Shows extends ExhibitionsProvider {
   int creates = 0, updates = 0, linkedWorks = 0, linkedEvents = 0;
+  int badgeUpdates = 0;
   bool failSave = false, failLink = false;
+  Completer<void>? badgeUploadStarted;
+  Completer<String?>? heldBadgeUpload;
   Map<String, dynamic>? payload;
   final program = <KubusEvent>[];
 
@@ -73,6 +77,25 @@ class _Shows extends ExhibitionsProvider {
       {String? relationType, int? sortOrder}) async {
     expect(eventIds, ['event-1']);
     linkedEvents++;
+  }
+
+  @override
+  Future<String?> uploadExhibitionCover({
+    required Uint8List bytes,
+    required String fileName,
+  }) async {
+    final held = heldBadgeUpload;
+    if (held == null) return '/uploads/exhibitions/badge.png';
+    badgeUploadStarted?.complete();
+    return held.future;
+  }
+
+  @override
+  Future<void> upsertExhibitionPoap(
+    String exhibitionId,
+    Map<String, dynamic> payload,
+  ) async {
+    badgeUpdates++;
   }
 
   @override
@@ -346,6 +369,48 @@ void main() {
     await tester.pumpAndSettle();
     await _tap(tester, find.byTooltip('Close'));
     expect(find.text('Leave without saving?'), findsOneWidget);
+  });
+
+  testWidgets(
+      'badge upload answer after an account change cannot send exhibition badge settings',
+      (tester) async {
+    AccountIdentity.resetForTesting();
+    addTearDown(AccountIdentity.resetForTesting);
+    AccountIdentity.setAccountKey('exhibition-account-a');
+    AccountIdentity.notifyListenersChanged();
+    final shows = _Shows()
+      ..badgeUploadStarted = Completer<void>()
+      ..heldBadgeUpload = Completer<String?>();
+    await _pump(tester, shows, forceDraft: true);
+    await tester.enterText(_title, 'Rooms for listening');
+    for (var i = 0; i < 3; i++) {
+      await _tap(tester, _next);
+    }
+    final badge = tester.widget<CreatorPoapSection>(
+      find.byType(CreatorPoapSection),
+    );
+    badge
+      ..config.enabled = true
+      ..config.titleController.text = 'A badge'
+      ..config.iconBytes = _onePixel
+      ..config.iconFileName = 'badge.png'
+      ..onChanged();
+    await tester.pump();
+    await _tap(tester, _next);
+    for (var i = 0; i < 30 && !shows.badgeUploadStarted!.isCompleted; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(shows.badgeUploadStarted!.isCompleted, isTrue);
+
+    AccountIdentity.setAccountKey('exhibition-account-b');
+    AccountIdentity.notifyListenersChanged();
+    shows.heldBadgeUpload!.complete('/uploads/exhibitions/badge.png');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(shows.creates, 1);
+    expect(shows.badgeUpdates, 0);
+    expect(find.byType(SnackBar), findsNothing);
   });
 
   testWidgets('after Keep editing, the phone Back steps back again, each time',

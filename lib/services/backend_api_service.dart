@@ -2633,6 +2633,16 @@ class BackendApiService
     // A refusal of the action proof says nothing about the live session.
     if (proof != null) return response;
 
+    // Optional public reads can proceed without a session when the server is
+    // temporarily unable to look it up. Classify that refusal here so raw
+    // response readers and JSON readers share the same single guest retry.
+    if (response.statusCode == 503 &&
+        Zone.current[_optionalSessionZoneKey] == true &&
+        _decodeResponseJsonObject(response)?['errorCode'] ==
+            'AUTH_UNAVAILABLE') {
+      throw StateError(_authUnavailableRefusal);
+    }
+
     if (response.statusCode == 401 &&
         includeAuth &&
         isIdempotent &&
@@ -3339,6 +3349,7 @@ class BackendApiService
         isIdempotent: true,
       );
     } catch (e) {
+      if (e is StateError && e.message == _authUnavailableRefusal) rethrow;
       if (!allowOrbitFallback) {
         _debugLogThrottled(
           'fetch_json_error:${uri.path}',
@@ -3384,15 +3395,6 @@ class BackendApiService
             retryAfter:
                 retryAfter ?? _rateLimitResets[key]?.difference(DateTime.now()),
           );
-        }
-
-        // The session could not be checked, which is not an outage of the
-        // read: [_readWithOptionalSession] asks again without one.
-        if (status == 503 &&
-            Zone.current[_optionalSessionZoneKey] == true &&
-            _decodeResponseJsonObject(primaryResponse)?['errorCode'] ==
-                'AUTH_UNAVAILABLE') {
-          throw StateError(_authUnavailableRefusal);
         }
 
         if (_isExhibitionsRootPath(uri) &&
@@ -5541,20 +5543,27 @@ class BackendApiService
       final uri = Uri.parse(
         '$baseUrl/api/profiles/$walletAddress/artworks',
       ).replace(queryParameters: queryParams);
-      final response = await _get(
-        uri,
-        includeAuth: false,
-        headers: _getHeaders(includeAuth: false),
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        return List<Map<String, dynamic>>.from(data['data'] as List);
-      } else {
+      return await _readWithOptionalSession((includeAuth) async {
+        final response = await _get(
+          uri,
+          includeAuth: includeAuth,
+          headers: _getHeaders(includeAuth: includeAuth),
+        );
+        if (response.statusCode == 200) {
+          final data = jsonDecode(response.body) as Map<String, dynamic>;
+          return List<Map<String, dynamic>>.from(data['data'] as List);
+        }
+        if (response.statusCode == 401 || response.statusCode == 403) {
+          throw BackendApiRequestException(
+            statusCode: response.statusCode,
+            path: uri.path,
+            body: response.body,
+          );
+        }
         throw Exception(
           'Failed to get artist artworks: ${response.statusCode}',
         );
-      }
+      });
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.getArtistArtworks failed: $e');
       rethrow;
@@ -5586,29 +5595,36 @@ class BackendApiService
       };
       if (status != null) queryParams['status'] = status;
 
-      if (includeAuth) {
-        await _ensureAuthBeforeRequest();
-      }
       final uri = Uri.parse(
         '$baseUrl/api/profiles/$walletAddress/artworks',
       ).replace(queryParameters: queryParams);
-      final response = await _get(
-        uri,
-        includeAuth: includeAuth,
-        headers: _getHeaders(includeAuth: includeAuth),
-      );
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        return ProfileArtworksPage.fromJson(
-          data,
-          requestedRelationship: relationship,
+      Future<ProfileArtworksPage> read(bool useSession) async {
+        final response = await _get(
+          uri,
+          includeAuth: useSession,
+          headers: _getHeaders(includeAuth: useSession),
         );
-      } else {
+        if (response.statusCode == 200) {
+          final data = jsonDecode(response.body) as Map<String, dynamic>;
+          return ProfileArtworksPage.fromJson(
+            data,
+            requestedRelationship: relationship,
+          );
+        }
+        if (response.statusCode == 401 || response.statusCode == 403) {
+          throw BackendApiRequestException(
+            statusCode: response.statusCode,
+            path: uri.path,
+            body: response.body,
+          );
+        }
         throw Exception(
           'Failed to get profile artworks: ${response.statusCode}',
         );
       }
+
+      return includeAuth ? _readWithOptionalSession(read) : read(false);
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.getProfileArtworks failed: $e');
       rethrow;
@@ -5619,22 +5635,76 @@ class BackendApiService
   /// GET /api/profiles/:walletAddress/stats
   Future<Map<String, dynamic>> getUserStats(String walletAddress) async {
     try {
-      final response = await _get(
-        Uri.parse('$baseUrl/api/profiles/$walletAddress/stats'),
-        includeAuth: false,
-        headers: _getHeaders(includeAuth: false),
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        return data['data'] as Map<String, dynamic>;
-      } else {
+      final uri = Uri.parse('$baseUrl/api/profiles/$walletAddress/stats');
+      return await _readWithOptionalSession((includeAuth) async {
+        final response = await _get(
+          uri,
+          includeAuth: includeAuth,
+          headers: _getHeaders(includeAuth: includeAuth),
+        );
+        if (response.statusCode == 200) {
+          final data = jsonDecode(response.body) as Map<String, dynamic>;
+          return data['data'] as Map<String, dynamic>;
+        }
+        if (response.statusCode == 401 || response.statusCode == 403) {
+          throw BackendApiRequestException(
+            statusCode: response.statusCode,
+            path: uri.path,
+            body: response.body,
+          );
+        }
         throw Exception('Failed to get user stats: ${response.statusCode}');
-      }
+      });
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.getUserStats failed: $e');
       rethrow;
     }
+  }
+
+  /// Read public metric definitions for the signed-in profile owner. This is
+  /// intentionally uncached: the shared snapshot cache does not include the
+  /// viewer identity in its key.
+  Future<Map<String, dynamic>> getOwnerStatsSnapshot({
+    required String entityType,
+    required String entityId,
+    List<String> metrics = const [],
+    String? groupBy,
+  }) async {
+    final queryParams = <String, String>{};
+    if (metrics.isNotEmpty) queryParams['metrics'] = metrics.join(',');
+    queryParams['scope'] = 'public';
+    if (groupBy != null && groupBy.trim().isNotEmpty) {
+      queryParams['groupBy'] = groupBy.trim();
+    }
+    final encodedId = Uri.encodeComponent(entityId);
+    final uri = Uri.parse(
+      '$baseUrl/api/stats/$entityType/$encodedId',
+    ).replace(queryParameters: queryParams);
+
+    return _readWithOptionalSession((includeAuth) async {
+      final response = await _get(
+        uri,
+        includeAuth: includeAuth,
+        headers: _getHeaders(includeAuth: includeAuth),
+        timeout: const Duration(seconds: 12),
+      );
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic>) {
+          final data = decoded['data'];
+          if (data is Map<String, dynamic>) return data;
+        }
+        throw Exception('Unexpected stats snapshot payload');
+      }
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        throw BackendApiRequestException(
+          statusCode: response.statusCode,
+          path: uri.path,
+          body: response.body,
+        );
+      }
+      throw Exception('Failed to get stats snapshot (${response.statusCode})');
+    });
   }
 
   /// Get aggregate storage statistics through the central backend transport.
@@ -5844,12 +5914,14 @@ class BackendApiService
       return await _performPublicRead<List<ArtMarker>>(
         allowSnapshot: allowSnapshot,
         liveRead: (candidateBaseUrl) async {
-          final data = await _fetchJsonFromBaseUrl(
-            candidateBaseUrl,
-            '/api/art-markers',
-            queryParameters: qp,
-            includeAuth: false,
-            allowOrbitFallback: true,
+          final data = await _readWithOptionalSession(
+            (includeAuth) => _fetchJsonFromBaseUrl(
+              candidateBaseUrl,
+              '/api/art-markers',
+              queryParameters: qp,
+              includeAuth: includeAuth,
+              allowOrbitFallback: true,
+            ),
           );
           final dynamic maybeList =
               data['data'] ?? data['markers'] ?? data['artMarkers'];
@@ -5961,12 +6033,14 @@ class BackendApiService
       return await _performPublicRead<List<ArtMarker>>(
         allowSnapshot: allowSnapshot,
         liveRead: (candidateBaseUrl) async {
-          final data = await _fetchJsonFromBaseUrl(
-            candidateBaseUrl,
-            '/api/art-markers',
-            queryParameters: qp,
-            includeAuth: false,
-            allowOrbitFallback: true,
+          final data = await _readWithOptionalSession(
+            (includeAuth) => _fetchJsonFromBaseUrl(
+              candidateBaseUrl,
+              '/api/art-markers',
+              queryParameters: qp,
+              includeAuth: includeAuth,
+              allowOrbitFallback: true,
+            ),
           );
           final dynamic maybeList =
               data['data'] ?? data['markers'] ?? data['artMarkers'];
@@ -6043,12 +6117,14 @@ class BackendApiService
       // the snapshot may not hold the marker and must not turn it into null.
       snapshotMissIsFailure: true,
       liveRead: (candidateBaseUrl) async {
-        final data = await _fetchJsonFromBaseUrl(
-          candidateBaseUrl,
-          '/api/art-markers/$id',
-          includeAuth: false,
-          allowOrbitFallback: allowOrbitFallback,
-          orbitAnswerIsAuthoritative: true,
+        final data = await _readWithOptionalSession(
+          (includeAuth) => _fetchJsonFromBaseUrl(
+            candidateBaseUrl,
+            '/api/art-markers/$id',
+            includeAuth: includeAuth,
+            allowOrbitFallback: allowOrbitFallback,
+            orbitAnswerIsAuthoritative: true,
+          ),
         );
 
         final payload =
@@ -6107,15 +6183,17 @@ class BackendApiService
       return await _performPublicRead<List<ArtMarker>>(
         allowSnapshot: !requireLive,
         liveRead: (candidateBaseUrl) async {
-          final data = await _fetchJsonFromBaseUrl(
-            candidateBaseUrl,
-            '/api/art-markers/by-artwork/${Uri.encodeComponent(id)}',
-            includeAuth: false,
-            // This additive relation endpoint is not guaranteed to be
-            // present on every deployed API version. If it is unavailable,
-            // _performPublicRead can deterministically use the public marker
-            // snapshot below rather than treating a 404 as an empty result.
-            allowOrbitFallback: false,
+          final data = await _readWithOptionalSession(
+            (includeAuth) => _fetchJsonFromBaseUrl(
+              candidateBaseUrl,
+              '/api/art-markers/by-artwork/${Uri.encodeComponent(id)}',
+              includeAuth: includeAuth,
+              // This additive relation endpoint is not guaranteed to be
+              // present on every deployed API version. If it is unavailable,
+              // _performPublicRead can deterministically use the public marker
+              // snapshot below rather than treating a 404 as an empty result.
+              allowOrbitFallback: false,
+            ),
           );
           final dynamic payload =
               data['data'] ?? data['markers'] ?? data['artMarkers'];
@@ -7107,11 +7185,13 @@ class BackendApiService
     try {
       return await _performPublicRead<Artwork>(
         liveRead: (candidateBaseUrl) async {
-          final data = await _fetchJsonFromBaseUrl(
-            candidateBaseUrl,
-            '/api/artworks/$artworkId',
-            includeAuth: false,
-            allowOrbitFallback: true,
+          final data = await _readWithOptionalSession(
+            (includeAuth) => _fetchJsonFromBaseUrl(
+              candidateBaseUrl,
+              '/api/artworks/$artworkId',
+              includeAuth: includeAuth,
+              allowOrbitFallback: true,
+            ),
           );
           final payload = data['artwork'] ?? data['data'] ?? data;
           if (payload is Map<String, dynamic>) {
@@ -8016,12 +8096,14 @@ class BackendApiService
             'limit': limit.toString(),
           },
         );
-        final response = await _request(
-          'GET',
-          uri,
-          includeAuth: false,
-          headers: _getHeaders(includeAuth: false),
-          isIdempotent: true,
+        final response = await _readWithOptionalSession(
+          (includeAuth) => _request(
+            'GET',
+            uri,
+            includeAuth: includeAuth,
+            headers: _getHeaders(includeAuth: includeAuth),
+            isIdempotent: true,
+          ),
         );
         if (response.statusCode != 200) {
           throw BackendApiRequestException(
@@ -8276,6 +8358,14 @@ class BackendApiService
       if (arOnly != null) queryParams['arOnly'] = arOnly.toString();
       if (authorWallet != null) queryParams['authorWallet'] = authorWallet;
       final normalizedAuthorUserId = authorUserId?.trim() ?? '';
+      final hasAuthorWallet = (authorWallet ?? '').trim().isNotEmpty;
+      final hasAuthorUserId = normalizedAuthorUserId.isNotEmpty;
+      final hasAuthorFilter = hasAuthorWallet || hasAuthorUserId;
+      if (!publicOnly && hasAuthorFilter && followingOnly != true) {
+        try {
+          await ensureAuthLoaded();
+        } catch (_) {}
+      }
       if (normalizedAuthorUserId.isNotEmpty) {
         // Older backends ignore unknown parameters; callers that cannot
         // trust the response must filter client-side.
@@ -8308,17 +8398,33 @@ class BackendApiService
       final normalizedSort = (sort ?? '').trim().toLowerCase();
       final allowOrbitFallback =
           followingOnly != true && normalizedSort == 'recent';
+      final authorWalletMatchesSession = !hasAuthorWallet ||
+          WalletUtils.sameIdentity(authorWallet, authWalletAddress);
+      final authorUserIdMatchesSession = !hasAuthorUserId ||
+          WalletUtils.sameIdentity(normalizedAuthorUserId, authAccountKey);
+      final authorNamesSession = hasAuthorFilter &&
+          authorWalletMatchesSession &&
+          authorUserIdMatchesSession;
       return await _performPublicRead<List<CommunityPost>>(
         liveRead: (candidateBaseUrl) async {
-          final data = await _fetchJsonFromBaseUrl(
-            candidateBaseUrl,
-            '/api/community/posts',
-            queryParameters: queryParams,
-            includeAuth: !publicOnly &&
-                (followingOnly == true ||
-                    ((surface == 'discover' || tag != null) && hasAuthSession)),
-            allowOrbitFallback: allowOrbitFallback,
-          );
+          Future<Map<String, dynamic>> fetchPosts(bool includeAuth) =>
+              _fetchJsonFromBaseUrl(
+                candidateBaseUrl,
+                '/api/community/posts',
+                queryParameters: queryParams,
+                includeAuth: includeAuth,
+                allowOrbitFallback: allowOrbitFallback,
+              );
+          final ownerAuthorRead =
+              !publicOnly && authorNamesSession && followingOnly != true;
+          final data = ownerAuthorRead
+              ? await _readWithOptionalSession(fetchPosts)
+              : await fetchPosts(
+                  !publicOnly &&
+                      (followingOnly == true ||
+                          ((surface == 'discover' || tag != null) &&
+                              hasAuthSession)),
+                );
           final posts = data['data'] as List<dynamic>? ?? <dynamic>[];
           onRawPageCount?.call(posts.length);
           final validPosts = filterRowsWithNonEmptyStringIds(
@@ -8474,11 +8580,13 @@ class BackendApiService
     try {
       return await _performPublicRead<CommunityPost>(
         liveRead: (candidateBaseUrl) async {
-          final data = await _fetchJsonFromBaseUrl(
-            candidateBaseUrl,
-            '/api/community/posts/$postId',
-            includeAuth: false,
-            allowOrbitFallback: true,
+          final data = await _readWithOptionalSession(
+            (includeAuth) => _fetchJsonFromBaseUrl(
+              candidateBaseUrl,
+              '/api/community/posts/$postId',
+              includeAuth: includeAuth,
+              allowOrbitFallback: true,
+            ),
           );
           final payload = data['data'] ?? data;
           if (payload is Map<String, dynamic>) {
@@ -8883,10 +8991,12 @@ class BackendApiService
       final uri = Uri.parse(
         '$baseUrl/api/community/art-feed',
       ).replace(queryParameters: params);
-      final data = await _fetchJson(
-        uri,
-        includeAuth: false,
-        allowOrbitFallback: false,
+      final data = await _readWithOptionalSession(
+        (includeAuth) => _fetchJson(
+          uri,
+          includeAuth: includeAuth,
+          allowOrbitFallback: false,
+        ),
       );
       final posts = data['data'] as List<dynamic>? ?? <dynamic>[];
       onRawPageCount?.call(posts.length);
@@ -9514,12 +9624,14 @@ class BackendApiService
               'limit': limit.toString(),
             },
           );
-          final response = await _request(
-            'GET',
-            uri,
-            includeAuth: false,
-            headers: _getHeaders(includeAuth: false),
-            isIdempotent: true,
+          final response = await _readWithOptionalSession(
+            (includeAuth) => _request(
+              'GET',
+              uri,
+              includeAuth: includeAuth,
+              headers: _getHeaders(includeAuth: includeAuth),
+              isIdempotent: true,
+            ),
           );
           if (response.statusCode != 200) {
             throw BackendApiRequestException(
@@ -9667,23 +9779,32 @@ class BackendApiService
         },
       );
 
-      final response = await _get(
-        uri,
-        includeAuth: false,
-        headers: _getHeaders(includeAuth: false),
-      );
-      if (response.statusCode == 200) {
-        final payload = jsonDecode(response.body);
-        if (payload is Map<String, dynamic> && payload['data'] is List) {
-          final list = payload['data'] as List<dynamic>;
-          return list
-              .whereType<Map<String, dynamic>>()
-              .map(_communityLikeUserFromBackendJson)
-              .toList();
+      return await _readWithOptionalSession((includeAuth) async {
+        final response = await _get(
+          uri,
+          includeAuth: includeAuth,
+          headers: _getHeaders(includeAuth: includeAuth),
+        );
+        if (response.statusCode == 200) {
+          final payload = jsonDecode(response.body);
+          if (payload is Map<String, dynamic> && payload['data'] is List) {
+            final list = payload['data'] as List<dynamic>;
+            return list
+                .whereType<Map<String, dynamic>>()
+                .map(_communityLikeUserFromBackendJson)
+                .toList();
+          }
+          return <CommunityLikeUser>[];
         }
-        return <CommunityLikeUser>[];
-      }
-      throw Exception('Failed to fetch post likes (${response.statusCode})');
+        if (response.statusCode == 401 || response.statusCode == 403) {
+          throw BackendApiRequestException(
+            statusCode: response.statusCode,
+            path: uri.path,
+            body: response.body,
+          );
+        }
+        throw Exception('Failed to fetch post likes (${response.statusCode})');
+      });
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.getPostLikes failed: $e');
       rethrow;
@@ -9705,23 +9826,34 @@ class BackendApiService
         },
       );
 
-      final response = await _get(
-        uri,
-        includeAuth: false,
-        headers: _getHeaders(includeAuth: false),
-      );
-      if (response.statusCode == 200) {
-        final payload = jsonDecode(response.body);
-        if (payload is Map<String, dynamic> && payload['data'] is List) {
-          final list = payload['data'] as List<dynamic>;
-          return list
-              .whereType<Map<String, dynamic>>()
-              .map(_communityLikeUserFromBackendJson)
-              .toList();
+      return await _readWithOptionalSession((includeAuth) async {
+        final response = await _get(
+          uri,
+          includeAuth: includeAuth,
+          headers: _getHeaders(includeAuth: includeAuth),
+        );
+        if (response.statusCode == 200) {
+          final payload = jsonDecode(response.body);
+          if (payload is Map<String, dynamic> && payload['data'] is List) {
+            final list = payload['data'] as List<dynamic>;
+            return list
+                .whereType<Map<String, dynamic>>()
+                .map(_communityLikeUserFromBackendJson)
+                .toList();
+          }
+          return <CommunityLikeUser>[];
         }
-        return <CommunityLikeUser>[];
-      }
-      throw Exception('Failed to fetch comment likes (${response.statusCode})');
+        if (response.statusCode == 401 || response.statusCode == 403) {
+          throw BackendApiRequestException(
+            statusCode: response.statusCode,
+            path: uri.path,
+            body: response.body,
+          );
+        }
+        throw Exception(
+          'Failed to fetch comment likes (${response.statusCode})',
+        );
+      });
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.getCommentLikes failed: $e');
       rethrow;
@@ -10042,10 +10174,12 @@ class BackendApiService
     Uri uri,
     String kind,
   ) {
-    final key = uri.toString();
+    final scope = AccountCacheScope.capture();
+    final key =
+        '${scope.account.length}:${scope.account}:${scope.generation}:$uri';
     final pending = _pendingCommunityPeopleReads[key];
     if (pending != null) return pending;
-    final future = _readCommunityPeoplePage(uri, kind);
+    final future = _readCommunityPeoplePage(uri, kind, scope);
     _pendingCommunityPeopleReads[key] = future;
     return future.whenComplete(() {
       if (identical(_pendingCommunityPeopleReads[key], future)) {
@@ -10057,13 +10191,17 @@ class BackendApiService
   Future<List<Map<String, dynamic>>> _readCommunityPeoplePage(
     Uri uri,
     String kind,
+    AccountCacheScope scope,
   ) async {
     try {
-      final payload = await _fetchJson(
-        uri,
-        includeAuth: false,
-        allowOrbitFallback: false,
+      final payload = await _readWithOptionalSession(
+        (includeAuth) => _fetchJson(
+          uri,
+          includeAuth: includeAuth,
+          allowOrbitFallback: false,
+        ),
       );
+      if (!scope.isCurrent) throw StateError('Authentication session changed');
       final raw = payload['data'] ??
           payload[kind] ??
           payload['result'] ??
@@ -10763,16 +10901,27 @@ class BackendApiService
   /// reported as "claims are closed" and nothing is advertised on a guess.
   Future<bool?> institutionClaimsAvailable() async {
     try {
-      final response = await _get(
-        Uri.parse('$baseUrl/api/institutions/claims/mine'),
-        includeAuth: false,
-        headers: _getHeaders(includeAuth: false),
-        timeout: const Duration(seconds: 8),
-      );
-      final code = response.statusCode;
-      if (code == 200 || code == 401 || code == 403) return true;
-      if (code == 503 || code == 404) return false;
-      return null;
+      final uri = Uri.parse('$baseUrl/api/institutions/claims/mine');
+      return await _readWithOptionalSession((includeAuth) async {
+        final response = await _get(
+          uri,
+          includeAuth: includeAuth,
+          headers: _getHeaders(includeAuth: includeAuth),
+          timeout: const Duration(seconds: 8),
+        );
+        final code = response.statusCode;
+        if (code == 401 || code == 403) {
+          if (!includeAuth) return true;
+          throw BackendApiRequestException(
+            statusCode: code,
+            path: uri.path,
+            body: response.body,
+          );
+        }
+        if (code == 200) return true;
+        if (code == 503 || code == 404) return false;
+        return null;
+      });
     } catch (e) {
       AppConfig.debugPrint(
         'BackendApiService.institutionClaimsAvailable failed: $e',
@@ -12859,20 +13008,28 @@ class BackendApiService
   /// GET /api/achievements/stats/:walletAddress
   Future<Map<String, dynamic>> getAchievementStats(String walletAddress) async {
     try {
-      final response = await _get(
-        Uri.parse('$baseUrl/api/achievements/stats/$walletAddress'),
-        includeAuth: false,
-        headers: _getHeaders(includeAuth: false),
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        return data['stats'] as Map<String, dynamic>;
-      } else {
+      final uri = Uri.parse('$baseUrl/api/achievements/stats/$walletAddress');
+      return await _readWithOptionalSession((includeAuth) async {
+        final response = await _get(
+          uri,
+          includeAuth: includeAuth,
+          headers: _getHeaders(includeAuth: includeAuth),
+        );
+        if (response.statusCode == 200) {
+          final data = jsonDecode(response.body) as Map<String, dynamic>;
+          return data['stats'] as Map<String, dynamic>;
+        }
+        if (response.statusCode == 401 || response.statusCode == 403) {
+          throw BackendApiRequestException(
+            statusCode: response.statusCode,
+            path: uri.path,
+            body: response.body,
+          );
+        }
         throw Exception(
           'Failed to get achievement stats: ${response.statusCode}',
         );
-      }
+      });
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.getAchievementStats failed: $e');
       return {

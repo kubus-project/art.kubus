@@ -19,6 +19,10 @@ class _CreateOnceChat extends ChatProvider {
   @override
   bool get isLoadingConversations => false;
 
+  /// The list was read and is empty.
+  @override
+  ChatInboxFailure? get conversationsFailure => null;
+
   final Completer<ConversationCreateOutcome> createGate =
       Completer<ConversationCreateOutcome>();
   int createOutcomeCalls = 0;

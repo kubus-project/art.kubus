@@ -838,11 +838,6 @@ void main() {
             (request) => request.url.path.endsWith('/artworks'),
           );
       expect(sheetReads, isNotEmpty);
-      expect(
-        sheetReads.every((request) =>
-            request.url.queryParameters['relationship'] == 'documented'),
-        isTrue,
-      );
 
       final loadMore = find.text('Load more');
       expect(loadMore, findsOneWidget);
@@ -851,6 +846,21 @@ void main() {
       await tester.tap(loadMore);
       await _pumpProfileLoads(tester);
       expect(_sheetText('Documented row 21'), findsOneWidget);
+      expect(
+        sheetReads.every((request) =>
+            request.url.queryParameters['relationship'] == 'documented'),
+        isTrue,
+      );
+      expect(
+        sheetReads.map((request) => request.url.queryParameters['offset']),
+        <String?>['0', '20'],
+      );
+      final ownerPage = surface == ProfileSurface.mobileOwner ||
+          surface == ProfileSurface.desktopOwner;
+      expect(
+        sheetReads.map((request) => request.headers['Authorization']),
+        ownerPage ? everyElement(startsWith('Bearer ')) : everyElement(isNull),
+      );
       expectNoUnexpectedRenderErrors();
     });
   }

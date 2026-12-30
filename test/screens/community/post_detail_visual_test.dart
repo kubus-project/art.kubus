@@ -17,7 +17,7 @@ import 'package:art_kubus/widgets/common/kubus_square_button.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
-import 'package:art_kubus/widgets/home/home_parts.dart' show HomeLink;
+import 'package:art_kubus/widgets/states/kubus_product_states.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -559,7 +559,7 @@ void main() {
     );
   }
 
-  testWidgets('a failed post read offers Retry as the blue family link', (
+  testWidgets('a failed post read offers Retry as the family button', (
     tester,
   ) async {
     for (final size in [const Size(390, 844), const Size(1440, 900)]) {
@@ -575,19 +575,12 @@ void main() {
       )!;
       final message = find.text(l10n.commonDidNotLoad);
       expect(message, findsOneWidget);
-      final retry = find.byType(HomeLink);
+      final retry = find.widgetWithText(KubusStateAction, l10n.commonRetry);
       expect(retry, findsOneWidget);
-      expect(tester.widget<HomeLink>(retry).ink, isFalse);
-      final textFinder =
-          find.descendant(of: retry, matching: find.byType(Text));
-      final text = tester.widget<Text>(textFinder);
-      final active = KubusColorRoles.of(tester.element(retry)).active;
-      expect(text.style?.decoration, TextDecoration.underline);
-      expect(text.style?.decorationColor, active);
-      expect(text.style?.color, active);
+      expect(tester.widget<KubusStateAction>(retry).primary, isTrue);
       expect(
         tester.getRect(message).left,
-        closeTo(tester.getRect(textFinder).left, .01),
+        closeTo(tester.getRect(retry).left, .01),
       );
       if (size.width < 900) {
         expect(tester.getRect(message).left, closeTo(21, .01));

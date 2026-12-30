@@ -45,6 +45,7 @@ Future<List<String>> _pump(
     child: child,
   );
   FlutterError.onError = prior;
+  await letSessionReadsAnswer(tester);
   return errors;
 }
 

@@ -67,6 +67,22 @@ class FiguresApi implements StatsApiService {
   }
 
   @override
+  Future<StatsSnapshot> fetchOwnerSnapshot({
+    required String entityType,
+    required String entityId,
+    List<String> metrics = const [],
+    String? groupBy,
+  }) =>
+      fetchSnapshot(
+        entityType: entityType,
+        entityId: entityId,
+        metrics: metrics,
+        scope: 'public',
+        groupBy: groupBy,
+        forceRefresh: true,
+      );
+
+  @override
   Future<StatsSeries> fetchSeries({
     required String entityType,
     required String entityId,

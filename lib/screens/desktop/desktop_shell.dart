@@ -537,16 +537,8 @@ class _DesktopShellState extends State<DesktopShell> {
     return true;
   }
 
-  /// The account whose pages stand here; kept while nobody is signed in.
-  String _pagesAccount = AccountIdentity.accountKey;
-
-  /// What one account has typed is not shown to the next one.
-  void _onAccountChanged() {
-    final account = AccountIdentity.accountKey;
-    if (account.isEmpty || account == _pagesAccount) return;
-    final another = _pagesAccount.isNotEmpty;
-    _pagesAccount = account;
-    if (!another || !CreatorUnsavedGuard.isHolding) return;
+  /// What one account has opened or typed is not shown to the next one.
+  void _onAnotherAccount() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(_clearScreens);
     });
@@ -646,8 +638,7 @@ class _DesktopShellState extends State<DesktopShell> {
   @override
   void initState() {
     super.initState();
-    AccountIdentity.addListener(_onAccountChanged);
-    AccountIdentity.addSessionStartListener(_onAccountChanged);
+    AccountIdentity.addAnotherAccountListener(_onAnotherAccount);
     _tutorialOverlayController = TutorialOverlayController();
     final initialRoute =
         _initialRoutes[widget.initialIndex.clamp(0, _initialRoutes.length - 1)];
@@ -678,8 +669,7 @@ class _DesktopShellState extends State<DesktopShell> {
     _tutorialOverlayController.dispose();
     _backSteps.forEach(PublicEntryNavigation.instance.releaseBackStep);
     PublicEntryNavigation.instance.releaseShellPlace(_openPlaceNamed);
-    AccountIdentity.removeListener(_onAccountChanged);
-    AccountIdentity.removeSessionStartListener(_onAccountChanged);
+    AccountIdentity.removeAnotherAccountListener(_onAnotherAccount);
     final navigation = PublicEntryNavigation.instance;
     for (final shellEntry in _screenStack) {
       navigation.forgetShellItem(shellEntry);

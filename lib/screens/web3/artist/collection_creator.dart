@@ -12,6 +12,7 @@ import '../../../providers/artwork_provider.dart';
 import '../../../providers/collections_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/web3provider.dart';
+import '../../../services/account_identity.dart';
 import '../../../utils/artwork_author_key.dart';
 import '../../../utils/artwork_authorship.dart';
 import '../../../utils/creator_shell_navigation.dart';
@@ -210,16 +211,19 @@ class _CollectionCreatorState extends State<CollectionCreator> {
     }
     if (nameProblem != null || aboutProblem != null) return;
 
+    final accountEpoch = AccountIdentity.accountEpoch;
     setState(() => _isSubmitting = true);
 
     try {
       String? thumbnailUrl;
       if (_coverBytes != null) {
+        if (AccountIdentity.accountEpoch != accountEpoch) return;
         final safeName = (_coverFileName ?? 'cover.jpg').trim();
         thumbnailUrl = await collectionsProvider.uploadCollectionThumbnail(
           bytes: _coverBytes!,
           fileName: safeName.isEmpty ? 'cover.jpg' : safeName,
         );
+        if (AccountIdentity.accountEpoch != accountEpoch) return;
         if (!mounted) return;
         if (thumbnailUrl == null || thumbnailUrl.isEmpty) {
           messenger.showKubusSnackBar(
@@ -231,6 +235,7 @@ class _CollectionCreatorState extends State<CollectionCreator> {
 
       // Create collection through provider with false-failure fallback handling
       final createStartedAt = DateTime.now().toUtc();
+      if (AccountIdentity.accountEpoch != accountEpoch) return;
       final createResult = await collectionsProvider.createCollection(
         name: _nameController.text.trim(),
         description: _descriptionController.text.trim().isEmpty
@@ -243,6 +248,7 @@ class _CollectionCreatorState extends State<CollectionCreator> {
           wallet: web3Provider.walletAddress,
         ),
       );
+      if (AccountIdentity.accountEpoch != accountEpoch) return;
 
       if (!mounted) return;
 
@@ -260,10 +266,12 @@ class _CollectionCreatorState extends State<CollectionCreator> {
           wallet: web3Provider.walletAddress,
         );
         if (createResult.refreshRequired) {
+          if (AccountIdentity.accountEpoch != accountEpoch) return;
           await collectionsProvider.loadCollections(
             refresh: true,
             walletAddress: walletAddress,
           );
+          if (AccountIdentity.accountEpoch != accountEpoch) return;
           if (!mounted) return;
         }
         final likelyCollection =
@@ -291,11 +299,14 @@ class _CollectionCreatorState extends State<CollectionCreator> {
       bool artworkAttachmentFailed = false;
       if (_selectedArtworkIds.isNotEmpty) {
         try {
+          if (AccountIdentity.accountEpoch != accountEpoch) return;
           await collectionsProvider.addArtworks(
             collectionId: collectionId,
             artworkIds: _selectedArtworkIds.toList(),
           );
+          if (AccountIdentity.accountEpoch != accountEpoch) return;
         } catch (_) {
+          if (AccountIdentity.accountEpoch != accountEpoch) return;
           // Non-fatal: collection was created, artworks may fail to attach.
           artworkAttachmentFailed = true;
         }
@@ -344,6 +355,7 @@ class _CollectionCreatorState extends State<CollectionCreator> {
         Navigator.of(context).pop(collectionId);
       }
     } catch (e) {
+      if (AccountIdentity.accountEpoch != accountEpoch) return;
       if (!mounted) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.collectionCreatorCreateFailedWithError)),

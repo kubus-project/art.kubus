@@ -515,16 +515,24 @@ void main() {
     expect(sources.top - host.bottom, 89);
   });
 
+  // The panel is there and reads the team; with nobody on it a reader is told
+  // nothing.
+  void expectQuietPanel(WidgetTester tester) {
+    final panel = find.byType(CollaborationPanel, skipOffstage: false);
+    expect(panel, findsOneWidget);
+    expect(tester.getSize(panel).height, 0);
+  }
+
   testWidgets('7 a signed-in reader gets the panel on both pages',
       (tester) async {
     await _pumpEvent(tester, _event(), profile: _visitorAccount());
-    expect(find.byType(CollaborationPanel), findsOneWidget);
+    expectQuietPanel(tester);
     await tester.pump(const Duration(seconds: 10));
   });
 
   testWidgets('7 a signed-in reader gets the exhibition panel', (tester) async {
     await _pumpExhibition(tester, _exhibition(), profile: _visitorAccount());
-    expect(find.byType(CollaborationPanel), findsOneWidget);
+    expectQuietPanel(tester);
     await tester.pump(const Duration(seconds: 10));
   });
 

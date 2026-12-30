@@ -418,6 +418,7 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
     if (entry != null && entry.matches(claim.type, claim.entityId)) {
       final firstClaim = !_entryWasClaimed;
       _entryWasClaimed = true;
+      entry.heldAddress = null;
       final original = Uri.tryParse(entry.browserRoute);
       final localized = Uri.tryParse(claim.defaultUrl);
       if (original == null ||
@@ -473,8 +474,23 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
   /// Keeps the original address while its exact entry has not painted yet.
   /// This prevents the shell's internal route from replacing a canonical URL
   /// while data is still loading and the readiness wrapper is not mounted.
-  String? get pendingEntryUrl =>
-      _entry != null && !_entryWasClaimed ? _entry!.browserRoute : null;
+  String? get pendingEntryUrl => _entry != null && !_entryWasClaimed
+      ? _entry!.heldAddress ?? _entry!.browserRoute
+      : null;
+
+  /// The entry's page is leaving this layout and opens again in the other one:
+  /// until it has, the address stays what it is.
+  void holdEntry() {
+    _entry?.heldAddress = visibleEntityUrl;
+    _entryWasClaimed = false;
+  }
+
+  /// The held entry does not open again after all.
+  void letEntryGo() {
+    if (_entry == null || _entryWasClaimed) return;
+    _entryWasClaimed = true;
+    notifyListeners();
+  }
 
   /// Returns the shell route beneath a completed public entry when the shell's
   /// Navigator route still carries the entry's canonical name.
@@ -579,7 +595,7 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
 
     // Keep the entry alive while this route releases its claim. The desktop
     // screen will claim it after the shell dispatch below.
-    _entryWasClaimed = false;
+    holdEntry();
     route.navigator!.removeRoute(route);
     return true;
   }
@@ -702,6 +718,10 @@ class _Entry {
   final String shellRoute;
   Object? shellItemIdentity;
   Route<dynamic>? route;
+
+  /// The address shown when the page left one layout for the other, which may
+  /// be the one in the other language. Until the page is back it stays.
+  String? heldAddress;
 
   bool matches(ShareEntityType candidateType, String candidateId) =>
       candidateType == type && candidateId == entityId;

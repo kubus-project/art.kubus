@@ -46,6 +46,16 @@ import 'package:provider/single_child_widget.dart';
 
 import 'account_session_fixture.dart';
 
+/// A read made as the reader first loads the stored session, which the test
+/// clock alone does not finish.
+Future<void> letSessionReadsAnswer(WidgetTester tester) async {
+  for (var i = 0; i < 5; i++) {
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 /// Renders any real PRODUCT surface inside the app's provider set for the
 /// visual-QA matrices.
 ///

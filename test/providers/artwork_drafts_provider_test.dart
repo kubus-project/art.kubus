@@ -93,7 +93,9 @@ void main() {
     expect(createCalls, 0);
   });
 
-  test('drafts outlive sign-in and a wallet link, and go at sign-out', () {
+  test(
+      'drafts outlive sign-in, a wallet link and an expired session, and go '
+      'when another person takes over', () {
     final provider = ArtworkDraftsProvider();
     addTearDown(provider.dispose);
     final draftId = provider.createDraft();
@@ -104,9 +106,19 @@ void main() {
     AccountIdentity.notifyListenersChanged();
     expect(provider.getDraft(draftId), isNotNull);
 
+    provider.updateBasics(draftId: draftId, title: 'Morning wall');
     AccountIdentity.setAccountKey('');
     AccountIdentity.notifyListenersChanged();
+    AccountIdentity.setAccountKey('account-a');
+    expect(provider.getDraft(draftId)?.title, 'Morning wall');
+
+    AccountIdentity.setAccountKey('');
+    AccountIdentity.notifyListenersChanged();
+    final visitorDraft = provider.createDraft();
+    AccountIdentity.setAccountKey('account-b');
     expect(provider.getDraft(draftId), isNull);
+    expect(provider.getDraft(visitorDraft), isNotNull,
+        reason: 'written signed out, by the person who then signs in');
   });
 
   test('submitDraft keeps publish failed UX when artwork creation throws',

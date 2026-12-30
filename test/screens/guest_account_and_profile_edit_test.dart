@@ -11,11 +11,14 @@ import 'package:art_kubus/screens/community/profile_edit_screen.dart' as mobile;
 import 'package:art_kubus/screens/desktop/community/desktop_profile_edit_screen.dart'
     as desktop;
 import 'package:art_kubus/services/event_bus.dart';
+import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/user_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/account_session_fixture.dart';
 import '../support/product_surface_harness.dart';
 import '../support/qa_font_loader.dart';
 
@@ -101,6 +104,8 @@ Future<List<String>> _pumpEdit(
   double textScale = 1,
 }) async {
   await tester.runAsync(QaFontLoader.ensureLoaded);
+  AccountIdentity.setAccountKey(user?.userId ?? 'profile-1');
+  AccountIdentity.notifyListenersChanged();
   return _keepingErrors(() => pumpProductSurface(
         tester,
         child: child ?? const mobile.ProfileEditScreen(),
@@ -139,7 +144,11 @@ void _near(double actual, double wanted, String what) =>
     expect(actual, closeTo(wanted, 1), reason: what);
 
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    AccountIdentity.resetForTesting();
+    BackendApiService().setAuthTokenForTesting(null);
+  });
 
   group('guest account', () {
     Future<List<String>> pumpGuest(
@@ -262,6 +271,61 @@ void main() {
       provider.pending!.complete(true);
       await tester.pump(const Duration(seconds: 1));
     });
+
+    for (final desktopPage in <bool>[false, true]) {
+      testWidgets(
+          'a profile response after session end stays with A on desktop=$desktopPage',
+          (tester) async {
+        final provider = _EditProvider()..pending = Completer<bool>();
+        await _pumpEdit(
+          tester,
+          provider,
+          child: desktopPage ? const desktop.ProfileEditScreen() : null,
+          size: desktopPage ? const Size(1440, 900) : const Size(390, 844),
+        );
+        final bio = find.byKey(const Key('profile_edit_field_bio'));
+        const draftBio = 'A keeps this bio.';
+        await tester.enterText(bio, draftBio);
+        // The field scrolls its caret into view; let that finish first.
+        await tester.pump(const Duration(seconds: 1));
+        await _tap(tester, find.byKey(const Key('profile_edit_save_top')));
+        for (var i = 0; i < 20 && provider.saves.isEmpty; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(provider.saves, hasLength(1));
+
+        AccountSessionFixture.end();
+        AccountIdentity.notifyListenersChanged();
+        provider.signOut();
+        provider.pending!.complete(true);
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(provider.saves, hasLength(1));
+        expect(find.byType(ProfileEditFormBody), findsOneWidget);
+        expect(find.text(draftBio), findsOneWidget);
+        expect(find.byType(SnackBar), findsNothing);
+
+        await _tap(tester, find.byKey(const Key('profile_edit_save_top')));
+        expect(provider.saves, hasLength(1),
+            reason: 'Save cannot send A’s words while no account is present');
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(ProfileEditFormBody)),
+        )!;
+        expect(find.text(l10n.activationGateHaveAccount), findsOneWidget);
+        await tester.tap(find.text(l10n.activationGateNotNow));
+        await tester.pumpAndSettle();
+
+        AccountSessionFixture.start(accountId: 'profile-1');
+        provider.setCurrentUser(_profile());
+        AccountIdentity.notifyListenersChanged();
+        provider.pending = null;
+        await _tap(tester, find.byKey(const Key('profile_edit_save_top')));
+        expect(provider.saves, hasLength(2),
+            reason: 'returning A gets a fresh cache scope for Save');
+        expect(provider.preferenceUpdates, hasLength(2));
+      });
+    }
 
     testWidgets('status off never saves a shared location', (tester) async {
       final provider = _EditProvider();

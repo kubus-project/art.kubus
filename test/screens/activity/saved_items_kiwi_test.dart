@@ -24,6 +24,9 @@ void main() {
     addTearDown(saved.dispose);
     final errors = await pumpProductSurface(
       tester,
+      // Tall enough for the whole drawing: on a shorter phone it gives way to
+      // the words and the button.
+      size: const Size(390, 1000),
       child: const SavedItemsScreen(),
       extraProviders: [
         ChangeNotifierProvider<SavedItemsProvider>.value(value: saved),

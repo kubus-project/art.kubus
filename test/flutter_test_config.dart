@@ -21,7 +21,7 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   setUp(() {
     AccountCacheStore.discardQueueForTesting();
     // Nobody is signed in, and no clean-up of an earlier test is still owed.
-    AccountIdentity.resetForTesting();
+    AccountIdentity.resetForTesting(startupDone: true);
     notificationShowGate.resetForTesting();
     PinAuthService.resetQueueForTesting();
     // Test-level teardowns run before a file's own tearDown callbacks. That tearDown may

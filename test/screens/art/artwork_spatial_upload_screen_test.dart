@@ -244,7 +244,7 @@ void main() {
   // it never read back. Before the write gates followed the live token, the
   // next chunk was sent under the other account's bearer.
   testWidgets(
-      'a chunk answered while another account holds the live token is not followed by a write',
+      'a chunk answered before the owner is signed in again is not followed by a write',
       (tester) async {
     installEmptySecureStorage();
     api.resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
@@ -300,8 +300,9 @@ void main() {
         reason: "the owner's credential reaches the store");
     expect(api.pendingAuthAccountKey, 'spatial-upload-owner',
         reason: 'the precondition: the owner is the commit target');
-    expect(api.authAccountKey, otherAccount,
-        reason: 'the precondition: the other account holds the live token');
+    expect(api.authAccountKey, isEmpty,
+        reason: 'the precondition: the other account has left and the owner '
+            'is not in yet');
 
     chunkGate.complete();
     for (var i = 0; i < 40; i++) {
@@ -310,7 +311,7 @@ void main() {
       await tester.pump();
     }
     expect(writes.length, writesBefore,
-        reason: 'no write is sent while the other account holds the token');
+        reason: 'no write is sent before the owner is signed in again');
 
     ownerStore.release.complete();
     await _untilTrue(tester, () => ownerRestored,

@@ -1,12 +1,17 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/event.dart';
+import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/providers/account_verification_provider.dart';
 import 'package:art_kubus/providers/events_provider.dart';
+import 'package:art_kubus/providers/exhibitions_provider.dart';
 import 'package:art_kubus/providers/institution_provider.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/screens/web3/institution/event_creator.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
@@ -22,6 +27,78 @@ import 'package:timezone/timezone.dart' as tz;
 import '../../support/creator_fixtures.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/verification_fixtures.dart';
+
+class _HeldEventRelations extends EventsProvider {
+  final oldExhibition = const Exhibition(
+    id: 'old-exhibition',
+    title: 'Old exhibition',
+    myRole: 'owner',
+  );
+  final linkStarted = Completer<void>();
+  final releaseLink = Completer<void>();
+  var linkCalls = 0;
+  var unlinkCalls = 0;
+  var badgeCalls = 0;
+
+  @override
+  Future<List<Exhibition>> loadEventExhibitions(
+    String eventId, {
+    bool refresh = true,
+    int limit = 50,
+    int offset = 0,
+  }) async =>
+      [oldExhibition];
+
+  @override
+  Future<void> linkEventExhibitions(
+    String eventId,
+    List<String> exhibitionIds, {
+    String? relationType,
+  }) async {
+    linkCalls++;
+    linkStarted.complete();
+    await releaseLink.future;
+  }
+
+  @override
+  Future<void> unlinkEventExhibition(
+      String eventId, String exhibitionId) async {
+    unlinkCalls++;
+  }
+
+  @override
+  Future<void> upsertEventPoap(
+    String eventId,
+    Map<String, dynamic> payload,
+  ) async {
+    badgeCalls++;
+  }
+}
+
+class _LinkableExhibitions extends ExhibitionsProvider {
+  @override
+  List<Exhibition> get myExhibitions => const [
+        Exhibition(
+          id: 'new-exhibition',
+          title: 'New exhibition',
+          myRole: 'owner',
+        ),
+      ];
+
+  @override
+  Future<void> loadExhibitions({
+    bool refresh = false,
+    bool mine = false,
+    String? eventId,
+    String? from,
+    String? to,
+    double? lat,
+    double? lng,
+    double? radiusKm,
+    int limit = 20,
+    int offset = 0,
+  }) async {}
+}
 
 /// Third review of the creators: the clock a person chose is the clock every
 /// page shows, nothing unchosen is saved, refusals are said in our own words
@@ -100,7 +177,12 @@ void main() {
 
   Finder key(String name) => find.byKey(Key(name));
 
-  Future<void> open(WidgetTester tester, Widget page) async {
+  Future<void> open(
+    WidgetTester tester,
+    Widget page, {
+    EventsProvider? events,
+    ExhibitionsProvider? exhibitions,
+  }) async {
     final institutions = InstitutionProvider();
     await institutions.initialize();
     final verification = await readyVerificationProvider(
@@ -113,7 +195,12 @@ void main() {
         ChangeNotifierProvider<InstitutionProvider>.value(value: institutions),
         ChangeNotifierProvider<AccountVerificationProvider>.value(
             value: verification),
-        ChangeNotifierProvider<EventsProvider>.value(value: EventsProvider()),
+        ChangeNotifierProvider<ExhibitionsProvider>(
+          create: (_) => exhibitions ?? ExhibitionsProvider(),
+        ),
+        ChangeNotifierProvider<EventsProvider>(
+          create: (_) => events ?? EventsProvider(),
+        ),
       ],
       child: Builder(
         builder: (context) => TextButton(
@@ -385,5 +472,60 @@ void main() {
     expect(limit('Badge title'), 100);
     expect(limit('Badge description'), 10000);
     await end(tester);
+  });
+
+  testWidgets(
+      'event relation answer after an account change cannot unlink or send its badge',
+      (tester) async {
+    AccountIdentity.resetForTesting();
+    addTearDown(AccountIdentity.resetForTesting);
+    AccountIdentity.setAccountKey('event-account-a');
+    AccountIdentity.notifyListenersChanged();
+    final events = _HeldEventRelations();
+    await open(
+      tester,
+      EventCreator(initialEvent: KubusEvent.fromJson(stored)),
+      events: events,
+      exhibitions: _LinkableExhibitions(),
+    );
+    await next(tester);
+    await next(tester);
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(EventCreator)),
+    )!;
+    await pressInCreator(tester, find.text(l10n.eventCreatorAddExhibition));
+    await tester.pumpAndSettle();
+    await pressInCreator(tester, find.text('New exhibition'));
+    await pressInCreator(tester, find.text(l10n.commonLink));
+    await pressInCreator(
+      tester,
+      find.byTooltip(l10n.commonRemove).first,
+    );
+    await pressInCreator(tester, key('event_badge'));
+    final badgeName = find.descendant(
+      of: find.widgetWithText(CreatorTextBox, l10n.creatorPoapTitleLabel),
+      matching: find.byType(EditableText),
+    );
+    await tester.enterText(badgeName, 'A badge');
+    await tester.pump(const Duration(seconds: 1));
+    await next(tester);
+    await publish(tester);
+    for (var i = 0; i < 30 && !events.linkStarted.isCompleted; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(events.linkStarted.isCompleted, isTrue);
+
+    AccountIdentity.setAccountKey('event-account-b');
+    AccountIdentity.notifyListenersChanged();
+    events.releaseLink.complete();
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(events.linkCalls, 1);
+    expect(events.unlinkCalls, 0);
+    expect(events.badgeCalls, 0);
+    expect(find.byType(SnackBar), findsNothing);
   });
 }

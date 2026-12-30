@@ -68,6 +68,9 @@ class DraftCollaborationInvite {
 }
 
 class ArtworkDraftState {
+  /// Whose words these are; empty for a visitor.
+  String accountKey = AccountIdentity.accountKey;
+
   String title = '';
 
   /// The cultural author of the work, exactly as the user typed it. It is
@@ -158,28 +161,31 @@ class ArtworkDraftsProvider extends ChangeNotifier {
   ArtworkDraftsProvider({BackendApiService? api, TelemetryService? telemetry})
       : _api = api ?? BackendApiService(),
         _telemetry = telemetry ?? TelemetryService() {
-    AccountIdentity.addListener(_handleAccountIdentityChanged);
-    AccountIdentity.addSessionStartListener(_handleAccountIdentityChanged);
+    AccountIdentity.addSessionStartListener(_adoptVisitorDrafts);
+    AccountIdentity.addAnotherAccountListener(_forgetDrafts);
   }
 
-  String _heldAccountKey = AccountIdentity.accountKey;
-  int _accountEpoch = 0;
+  /// What a visitor wrote stays with them when they sign in.
+  void _adoptVisitorDrafts() {
+    for (final draft in _drafts.values) {
+      if (draft.accountKey.isEmpty) {
+        draft.accountKey = AccountIdentity.accountKey;
+      }
+    }
+  }
 
-  void _handleAccountIdentityChanged() {
-    final previous = _heldAccountKey;
-    _heldAccountKey = AccountIdentity.accountKey;
-    // A visitor's draft stays when they sign in, and a wallet linked to the
-    // same account changes nothing.
-    if (previous.isEmpty || previous == _heldAccountKey) return;
-    _accountEpoch += 1;
-    _drafts.clear();
+  /// Another person took over. After an expired session its own person finds
+  /// the words again.
+  void _forgetDrafts() {
+    _drafts.removeWhere(
+        (_, draft) => draft.accountKey != AccountIdentity.accountKey);
     notifyListeners();
   }
 
   @override
   void dispose() {
-    AccountIdentity.removeListener(_handleAccountIdentityChanged);
-    AccountIdentity.removeSessionStartListener(_handleAccountIdentityChanged);
+    AccountIdentity.removeSessionStartListener(_adoptVisitorDrafts);
+    AccountIdentity.removeAnotherAccountListener(_forgetDrafts);
     super.dispose();
   }
 
@@ -198,10 +204,10 @@ class ArtworkDraftsProvider extends ChangeNotifier {
 
   ArtworkDraftState? getDraft(String draftId) => _drafts[draftId];
 
-  int get accountGeneration => _accountEpoch;
+  int get accountGeneration => AccountIdentity.accountEpoch;
 
   bool isAccountGenerationCurrent(int generation) =>
-      generation == _accountEpoch;
+      generation == AccountIdentity.accountEpoch;
 
   void clearSubmitError(String draftId) {
     final draft = _drafts[draftId];
@@ -523,8 +529,9 @@ class ArtworkDraftsProvider extends ChangeNotifier {
     // the backend takes the owner from the token. The caller decides whether
     // a session exists (a guest never reaches this point).
     final wallet = walletAddress.trim();
-    // Each step asks again, so nothing more is sent for another account.
-    final epoch = _accountEpoch;
+    // Each step asks again: once this person's session has ended, nothing more
+    // of the work is sent.
+    final epoch = AccountIdentity.accountEpoch;
 
     draft.isSubmitting = true;
     draft.submitError = null;
@@ -545,7 +552,7 @@ class ArtworkDraftsProvider extends ChangeNotifier {
       }
 
       await _api.ensureAuthLoaded(walletAddress: wallet);
-      if (epoch != _accountEpoch) return null;
+      if (epoch != AccountIdentity.accountEpoch) return null;
 
       draft.uploadProgress = 0.05;
       notifyListeners();
@@ -562,7 +569,7 @@ class ArtworkDraftsProvider extends ChangeNotifier {
             walletAddress: wallet,
           )
           .timeout(const Duration(minutes: 3));
-      if (epoch != _accountEpoch) return null;
+      if (epoch != AccountIdentity.accountEpoch) return null;
 
       final coverUrl = coverUpload['uploadedUrl'] as String? ??
           coverUpload['data']?['url'] as String?;
@@ -593,7 +600,7 @@ class ArtworkDraftsProvider extends ChangeNotifier {
               walletAddress: wallet,
             )
             .timeout(const Duration(minutes: 3));
-        if (epoch != _accountEpoch) return null;
+        if (epoch != AccountIdentity.accountEpoch) return null;
 
         final url = uploaded['uploadedUrl'] as String? ??
             uploaded['data']?['url'] as String?;
@@ -690,7 +697,7 @@ class ArtworkDraftsProvider extends ChangeNotifier {
                 walletAddress: wallet,
               )
               .timeout(const Duration(minutes: 3));
-          if (epoch != _accountEpoch) return null;
+          if (epoch != AccountIdentity.accountEpoch) return null;
           poapImageUrl = uploaded['uploadedUrl'] as String? ??
               uploaded['data']?['url'] as String?;
           if (poapImageUrl == null || poapImageUrl.trim().isEmpty) {
@@ -752,7 +759,7 @@ class ArtworkDraftsProvider extends ChangeNotifier {
           'source': 'artwork_creator_v2',
         },
       );
-      if (epoch != _accountEpoch) return null;
+      if (epoch != AccountIdentity.accountEpoch) return null;
 
       if (artwork == null) {
         draft.submitError = l10n.artworkDraftPublishFailed;

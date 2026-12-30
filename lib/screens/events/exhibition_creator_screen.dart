@@ -25,6 +25,7 @@ import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/common/kubus_cached_image.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../providers/exhibitions_provider.dart';
+import '../../services/account_identity.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../desktop/desktop_shell.dart';
@@ -368,26 +369,37 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
   /// Syncs program links and the POAP badge after the exhibition save
   /// succeeded. Returns true when everything synced; the caller surfaces a
   /// secondary warning otherwise without failing the main save.
-  Future<bool> _syncRelationsAndPoap(Exhibition saved) async {
+  Future<bool> _syncRelationsAndPoap(
+    Exhibition saved,
+    int accountEpoch,
+  ) async {
     final provider = context.read<ExhibitionsProvider>();
+    // Leaving the page stops nothing: what was saved is finished. Only another
+    // account does.
+    bool accountIsCurrent() => AccountIdentity.accountEpoch == accountEpoch;
     var allSynced = true;
     if (_worksToLink.isNotEmpty) {
+      if (!accountIsCurrent()) return true;
       try {
         await provider.linkExhibitionArtworks(
             saved.id, _worksToLink.keys.toList());
-        if (!mounted) return false;
+        if (!accountIsCurrent()) return true;
         _persistedWorkIds.addAll(_worksToLink.keys);
         _worksToLink.clear();
       } catch (_) {
+        if (!accountIsCurrent()) return true;
         allSynced = false;
       }
     }
     for (final id in _worksToUnlink.toList()) {
+      if (!accountIsCurrent()) return true;
       try {
         await provider.unlinkExhibitionArtwork(saved.id, id);
+        if (!accountIsCurrent()) return true;
         _persistedWorkIds.remove(id);
         _worksToUnlink.remove(id);
       } catch (_) {
+        if (!accountIsCurrent()) return true;
         allSynced = false;
       }
     }
@@ -402,25 +414,31 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       byRelation.putIfAbsent(relation, () => <String>[]).add(event.id);
     }
     for (final entry in byRelation.entries) {
+      if (!accountIsCurrent()) return true;
       try {
         await provider.linkExhibitionEvents(
           saved.id,
           entry.value,
           relationType: entry.key,
         );
+        if (!accountIsCurrent()) return true;
         _initiallyLinkedEventIds.addAll(entry.value);
       } catch (e) {
+        if (!accountIsCurrent()) return true;
         debugPrint('ExhibitionCreator: link events sync failed: $e');
         allSynced = false;
       }
     }
 
     for (final eventId in _removedEventIds.toList()) {
+      if (!accountIsCurrent()) return true;
       try {
         await provider.unlinkExhibitionEvent(saved.id, eventId);
+        if (!accountIsCurrent()) return true;
         _removedEventIds.remove(eventId);
         _initiallyLinkedEventIds.remove(eventId);
       } catch (e) {
+        if (!accountIsCurrent()) return true;
         debugPrint('ExhibitionCreator: unlink event sync failed: $e');
         allSynced = false;
       }
@@ -430,17 +448,22 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       try {
         String? uploadedIconUrl;
         if (_poapConfig.iconBytes != null) {
+          if (!accountIsCurrent()) return true;
           uploadedIconUrl = await provider.uploadExhibitionCover(
             bytes: _poapConfig.iconBytes!,
             fileName: _poapConfig.iconFileName ?? 'poap_icon.png',
           );
+          if (!accountIsCurrent()) return true;
         }
+        if (!accountIsCurrent()) return true;
         await provider.upsertExhibitionPoap(
           saved.id,
           _poapConfig.toPayload(uploadedIconUrl: uploadedIconUrl),
         );
+        if (!accountIsCurrent()) return true;
         _poapPreviouslyConfigured = _poapConfig.enabled;
       } catch (e) {
+        if (!accountIsCurrent()) return true;
         debugPrint('ExhibitionCreator: POAP sync failed: $e');
         allSynced = false;
       }
@@ -1205,6 +1228,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
 
   Future<void> _submit() async {
     if (_submitting || !_validateThrough(_CreatorStep.publish)) return;
+    final accountEpoch = AccountIdentity.accountEpoch;
 
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
@@ -1220,11 +1244,13 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     try {
       String? coverUrl = _uploadedCoverUrl;
       if (_coverBytes != null && coverUrl == null) {
+        if (AccountIdentity.accountEpoch != accountEpoch) return;
         final safeFileName = (_coverFileName ?? 'cover.jpg').trim();
         coverUrl = await provider.uploadExhibitionCover(
           bytes: _coverBytes!,
           fileName: safeFileName.isEmpty ? 'cover.jpg' : safeFileName,
         );
+        if (AccountIdentity.accountEpoch != accountEpoch) return;
         if (!mounted) return;
         if (coverUrl == null || coverUrl.isEmpty) {
           messenger.showKubusSnackBar(
@@ -1261,6 +1287,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       final Exhibition? saved = existing == null
           ? await provider.createExhibition(payload)
           : await provider.updateExhibition(existing.id, payload);
+      if (AccountIdentity.accountEpoch != accountEpoch) return;
       if (!mounted) return;
 
       if (saved == null) {
@@ -1273,7 +1300,8 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       // secondary. A sync failure shows a warning but never turns the save
       // into a failure.
       setState(() => _createdExhibition = saved);
-      final relationsSynced = await _syncRelationsAndPoap(saved);
+      final relationsSynced = await _syncRelationsAndPoap(saved, accountEpoch);
+      if (AccountIdentity.accountEpoch != accountEpoch) return;
       if (!mounted) return;
       if (!relationsSynced) {
         messenger.showKubusSnackBar(
@@ -1287,6 +1315,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       setState(() => _savedSnapshot = _snapshot());
 
       // Keep the "My exhibitions" list in sync without blocking the save UX.
+      if (AccountIdentity.accountEpoch != accountEpoch) return;
       unawaited(provider.loadExhibitions(mine: true, refresh: true));
 
       if (widget.embedded) {
@@ -1339,6 +1368,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
         replace: true,
       );
     } catch (e) {
+      if (AccountIdentity.accountEpoch != accountEpoch) return;
       if (!mounted) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.exhibitionCreatorCreateFailedWithError)),

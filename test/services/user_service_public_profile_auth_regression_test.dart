@@ -335,4 +335,37 @@ void main() {
       hasLength(1),
     );
   });
+
+  test('single public profile parsing drops an unverified profile ID',
+      () async {
+    const profileId = '22222222-2222-4222-8222-222222222223';
+    const accountId = '33333333-3333-4333-8333-333333333334';
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path != '/api/profiles/$profileId') {
+        return http.Response('Not found', 404);
+      }
+      return http.Response(
+        jsonEncode(<String, Object?>{
+          'data': <String, Object?>{
+            'id': profileId,
+            'profileId': 'not-an-account-uuid',
+            'userId': accountId,
+            'username': 'verified_profile',
+          },
+        }),
+        200,
+        headers: const <String, String>{'content-type': 'application/json'},
+      );
+    }));
+
+    final user = await UserService.getUserById(
+      profileId,
+      forceRefresh: true,
+      includeAchievements: false,
+    );
+
+    expect(user, isNotNull);
+    expect(user!.profileId, isNull);
+    expect(user.userId, accountId);
+  });
 }

@@ -75,6 +75,7 @@ import '../web3/achievements/achievements_page.dart';
 import '../../community/community_interactions.dart';
 import '../../community/community_post_media.dart';
 import '../../community/community_composer_media.dart';
+import '../../services/account_identity.dart';
 import '../../community/community_post_text_limits.dart';
 import '../../community/community_upload_feedback.dart';
 import '../../widgets/community/community_composer_character_counter.dart';
@@ -220,16 +221,29 @@ class _CommunityPostComposerPageState
   @override
   void initState() {
     super.initState();
-    _stopAccountReset =
-        context.read<CommunityHubProvider>().listenForAccountReset(() {
-      _draft.clearForAccountChange();
-      if (mounted) setState(() {});
+    AccountIdentity.addAnotherAccountListener(_clearAndClose);
+    _stopAccountReset = context
+        .read<CommunityHubProvider>()
+        .listenForAccountReset(
+            () => AccountIdentity.whenLeavingOnPurpose(_clearAndClose));
+  }
+
+  /// Nobody finds the words of the person before. A session that merely ended
+  /// keeps them on the page: Post asks for the sign-in.
+  void _clearAndClose() {
+    if (!mounted) return;
+    _draft.clearForAccountChange();
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) closeKubusRoute(context);
     });
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   @override
   void dispose() {
     _stopAccountReset();
+    AccountIdentity.removeAnotherAccountListener(_clearAndClose);
     _draft.dispose();
     super.dispose();
   }

@@ -37,6 +37,7 @@ Future<List<String>> _pump(
   final prior = FlutterError.onError;
   final errors = await pumpProductSurface(tester, size: size, child: child);
   FlutterError.onError = prior;
+  await letSessionReadsAnswer(tester);
   return errors;
 }
 
