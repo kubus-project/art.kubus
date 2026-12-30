@@ -585,7 +585,7 @@
   "activationGateSaveArtworkTitle": "Save this artwork to your collection",
   "activationGateSaveEventTitle": "Save this event to your collection",
   "activationGateSaveInstitutionTitle": "Save this institution to your collection",
-  "activationGateSaveExhibitionTitle": "Add this place to your collection",
+  "activationGateSaveExhibitionTitle": "Save this exhibition to your collection",
   "activationGateSaveCollectionTitle": "Save this collection for later",
   "activationGateSavePostTitle": "Save this post to your collection",
   "activationGateLikeArtworkTitle": "Like this artwork",
@@ -5055,6 +5055,11 @@
   "homeRailArtistsTitle": "Artists",
   "homeRailInstitutionsTitle": "Institutions",
   "homeRailEventsTitle": "Events",
+  "homeFollowEventsTitle": "Their events",
+  "@homeFollowEventsTitle": {
+    "description": "Heading of the events of the places a person follows, inside the chapter Follow on Home. It stands beside a choice of period, so it is short."
+  },
+  "homeRailMoreEventsTitle": "More events",
   "homeRailExhibitionsTitle": "Exhibitions",
   "desktopHomePostsCount": "{count, plural, =1{1 post} other{{count} posts}}",
   "@desktopHomePostsCount": {
@@ -7591,6 +7596,8 @@
   "kubusConnectionIdentityMismatch": "Node identity verification failed. The connection was refused and your saved identity was preserved.",
   "kubusNetworkStagingExplanation": "Network processing currently uses your kubus Node to securely stage the encrypted capture.",
   "kubusMyNodesDiscoveryFailed": "Could not load your Nodes. Check your connection and sign in, then retry.",
+  "kubusMyNodesGuest": "Sign in to see the Nodes on your account.",
+  "kubusMyNodesGuestAction": "See the Nodes on your account",
   "kubusMyNodesEmpty": "This account has no registered Nodes. Set up a kubus Node to continue.",
   "kubusMyNodesAvailable": "Available to connect remotely",
   "kubusMyNodesUnavailable": "Remote connection is unavailable. Start your Node and check that it has current software and signaling permissions.",
@@ -9661,7 +9668,7 @@
   "@workPosted": {
     "description": "Artwork detail. workPosted"
   },
-  "workSignInForLike": "Sign in to like this comment.",
+  "workSignInForLike": "Like this comment",
   "@workSignInForLike": {
     "description": "Artwork detail. workSignInForLike"
   },

@@ -10,6 +10,9 @@ import '../../community/community_post_text_limits.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/community_interactions_provider.dart';
 import '../../providers/community_session.dart';
+import '../../providers/public_entity_takeover_provider.dart';
+import '../../services/contextual_auth_gate.dart';
+import '../../services/share/share_types.dart';
 import '../../utils/profile_identity_navigation.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_account_watch.dart';
@@ -27,15 +30,29 @@ enum CommunityRepostChoice { quick, withComment, undo }
 
 /// Shared repost entry flow for feeds, groups and the post detail page.
 /// The caller supplies the existing post actions; this owns the one choice
-/// sheet and its dispatch, including undo-only menus.
+/// sheet and its dispatch, including undo-only menus. N206: a guest is asked
+/// for an account before any choice, never told afterwards that it failed.
 Future<CommunityRepostChoice?> showCommunityRepostFlow(
   BuildContext context, {
+  required CommunityPost post,
   required FutureOr<void> Function() onQuickRepost,
   required FutureOr<void> Function() onWriteRepost,
   FutureOr<void> Function()? onUndo,
   bool undoOnly = false,
 }) async {
   final l10n = AppLocalizations.of(context)!;
+  final signedIn = await const ContextualAuthGate().ensureAuthenticated(
+    context,
+    actionLabel: l10n.communityRepostButtonLabel,
+    returnRoute: PublicEntityTakeoverProvider.returnRouteOr(
+      context,
+      ShareEntityType.post,
+      post.id,
+      '/p/${Uri.encodeComponent(post.id)}',
+    ),
+    sourceScreen: 'repost',
+  );
+  if (!signedIn || !context.mounted) return null;
   final choice = await showKubusSheet<CommunityRepostChoice>(
     context: context,
     title: l10n.communityRepostButtonLabel,

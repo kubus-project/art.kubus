@@ -1,4 +1,5 @@
 import 'package:art_kubus/widgets/community/community_post_delete.dart';
+import '../../utils/kubus_date_format.dart';
 import 'dart:async';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/report_content_dialog.dart';
@@ -682,18 +683,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     }
   }
 
-  String _timeAgo(DateTime timestamp) {
-    final l10n = AppLocalizations.of(context)!;
-    final now = DateTime.now();
-    final diff = now.difference(timestamp);
-    if (diff.inDays > 7) {
-      return l10n.commonTimeAgoWeeks((diff.inDays / 7).floor());
-    }
-    if (diff.inDays > 0) return l10n.commonTimeAgoDays(diff.inDays);
-    if (diff.inHours > 0) return l10n.commonTimeAgoHours(diff.inHours);
-    if (diff.inMinutes > 0) return l10n.commonTimeAgoMinutes(diff.inMinutes);
-    return l10n.commonTimeAgoJustNow;
-  }
+  String _timeAgo(DateTime timestamp) =>
+      KubusDateFormat.relative(AppLocalizations.of(context)!, timestamp);
 
   String _subjectTypeLabel(AppLocalizations l10n, String type) {
     switch (type.toLowerCase()) {
@@ -1679,6 +1670,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     if (post == null || !mounted) return;
     await showCommunityRepostFlow(
       context,
+      post: post,
       onQuickRepost: () => _quickRepost(post),
       onWriteRepost: () => _writeRepost(post),
     );
@@ -2590,6 +2582,18 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                       ? () => showHistory(c)
                       : null,
                   onToggleLike: () async {
+                    final authenticated =
+                        await const ContextualAuthGate().ensureAuthenticated(
+                      context,
+                      actionLabel: l10n.workSignInForLike,
+                      returnRoute: PublicEntityTakeoverProvider.returnRouteOr(
+                        context,
+                        ShareEntityType.post,
+                        post.id,
+                        '/p/${Uri.encodeComponent(post.id)}',
+                      ),
+                    );
+                    if (!authenticated || !mounted || !context.mounted) return;
                     final messenger = ScaffoldMessenger.of(context);
                     try {
                       await context

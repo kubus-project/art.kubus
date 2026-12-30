@@ -329,10 +329,12 @@ class _WalletHomeState extends State<WalletHome>
           onPressed: _showWalletSettings,
           child: Text(l10n.settingsTitle),
         ),
-        MenuItemButton(
-          onPressed: () => openConnectWallet(context),
-          child: Text(l10n.walletHomeConnectAnotherAction),
-        ),
+        // The page's own button connects the first one.
+        if (walletAddress.isNotEmpty)
+          MenuItemButton(
+            onPressed: () => openConnectWallet(context),
+            child: Text(l10n.walletHomeConnectAnotherAction),
+          ),
         MenuItemButton(
           onPressed: () => openConnectWallet(context, import: true),
           child: Text(l10n.walletHomeImportWalletAction),
@@ -347,14 +349,15 @@ class _WalletHomeState extends State<WalletHome>
               Navigator.of(context).pushNamed('/wallet/availability-node'),
           child: KubusFamilyBrandText(l10n.availabilityNodeNavTitle),
         ),
-        MenuItemButton(
-          onPressed: walletProvider.toggleBalanceVisibility,
-          child: Text(
-            walletProvider.isBalanceVisible
-                ? l10n.walletHomeHideBalancesAction
-                : l10n.walletHomeShowBalancesAction,
+        if (walletAddress.isNotEmpty)
+          MenuItemButton(
+            onPressed: walletProvider.toggleBalanceVisibility,
+            child: Text(
+              walletProvider.isBalanceVisible
+                  ? l10n.walletHomeHideBalancesAction
+                  : l10n.walletHomeShowBalancesAction,
+            ),
           ),
-        ),
       ],
     );
   }

@@ -1692,7 +1692,7 @@ abstract class AppLocalizations {
   /// No description provided for @activationGateSaveExhibitionTitle.
   ///
   /// In en, this message translates to:
-  /// **'Add this place to your collection'**
+  /// **'Save this exhibition to your collection'**
   String get activationGateSaveExhibitionTitle;
 
   /// No description provided for @activationGateSaveCollectionTitle.
@@ -19887,6 +19887,18 @@ abstract class AppLocalizations {
   /// **'Events'**
   String get homeRailEventsTitle;
 
+  /// Heading of the events of the places a person follows, inside the chapter Follow on Home. It stands beside a choice of period, so it is short.
+  ///
+  /// In en, this message translates to:
+  /// **'Their events'**
+  String get homeFollowEventsTitle;
+
+  /// No description provided for @homeRailMoreEventsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'More events'**
+  String get homeRailMoreEventsTitle;
+
   /// No description provided for @homeRailExhibitionsTitle.
   ///
   /// In en, this message translates to:
@@ -30508,6 +30520,18 @@ abstract class AppLocalizations {
   /// **'Could not load your Nodes. Check your connection and sign in, then retry.'**
   String get kubusMyNodesDiscoveryFailed;
 
+  /// No description provided for @kubusMyNodesGuest.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to see the Nodes on your account.'**
+  String get kubusMyNodesGuest;
+
+  /// No description provided for @kubusMyNodesGuestAction.
+  ///
+  /// In en, this message translates to:
+  /// **'See the Nodes on your account'**
+  String get kubusMyNodesGuestAction;
+
   /// No description provided for @kubusMyNodesEmpty.
   ///
   /// In en, this message translates to:
@@ -36242,7 +36266,7 @@ abstract class AppLocalizations {
   /// Artwork detail. workSignInForLike
   ///
   /// In en, this message translates to:
-  /// **'Sign in to like this comment.'**
+  /// **'Like this comment'**
   String get workSignInForLike;
 
   /// Artwork detail. workARReady

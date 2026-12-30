@@ -749,19 +749,7 @@ String _timeAgo(
   final difference = now.difference(timestamp);
 
   if (localizations != null) {
-    if (difference.inDays > 7) {
-      return localizations.commonTimeAgoWeeks((difference.inDays / 7).floor());
-    }
-    if (difference.inDays > 0) {
-      return localizations.commonTimeAgoDays(difference.inDays);
-    }
-    if (difference.inHours > 0) {
-      return localizations.commonTimeAgoHours(difference.inHours);
-    }
-    if (difference.inMinutes > 0) {
-      return localizations.commonTimeAgoMinutes(difference.inMinutes);
-    }
-    return localizations.commonTimeAgoJustNow;
+    return KubusDateFormat.relative(localizations, timestamp);
   }
 
   // Fallback: English relative time.

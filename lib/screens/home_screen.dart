@@ -875,7 +875,7 @@ class _HomeScreenState extends State<HomeScreen> {
         (PromotionEntityType.profile, l.homeRailArtistsTitle),
         (PromotionEntityType.institution, l.homeRailInstitutionsTitle),
         (PromotionEntityType.exhibition, l.homeRailExhibitionsTitle),
-        (PromotionEntityType.event, l.homeRailEventsTitle),
+        (PromotionEntityType.event, l.homeRailMoreEventsTitle),
         (PromotionEntityType.artwork, l.homeRailArtworksTitle),
       ]) {
         final items = groups[kind];
@@ -916,7 +916,7 @@ class _HomeScreenState extends State<HomeScreen> {
       section('labs', l.homeBoardLabs, HomeReading(labs));
     }
     if (desktop == null) {
-      gallery(PromotionEntityType.event, l.homeRailEventsTitle);
+      gallery(PromotionEntityType.event, l.homeRailMoreEventsTitle);
       gallery(PromotionEntityType.artwork, l.homeRailArtworksTitle);
     }
     final actionTitle =

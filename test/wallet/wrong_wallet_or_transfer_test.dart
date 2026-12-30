@@ -926,6 +926,21 @@ void main() {
     expect(closed, isTrue);
   });
 
+  testWidgets('Back leaves the step the flow was opened at', (tester) async {
+    final wallet = _Wallet()..connected = false;
+    for (final step in [0, 1, 3]) {
+      var closed = 0;
+      final page = ConnectWallet(
+          key: ValueKey(step),
+          initialStep: step,
+          onRequestClose: () => closed++);
+      await _open(tester, page, wallet);
+      tester.widget<KubusPage>(find.byType(KubusPage)).onBack!();
+      await tester.pump();
+      expect(closed, 1, reason: 'opened at step $step');
+    }
+  });
+
   // Early signer events exposed Start exploring before createWallet returned.
   testWidgets('early signer cannot bypass recovery offer', (tester) async {
     final wallet = _Wallet()

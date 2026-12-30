@@ -783,7 +783,7 @@ void main() {
                   .dy,
               tester
                   .getTopLeft(
-                      find.text(l10n.homeRailEventsTitle, findRichText: true))
+                      find.text(l10n.homeFollowEventsTitle, findRichText: true))
                   .dy);
         }
       });
@@ -1389,7 +1389,7 @@ void main() {
 
       final l10n = _l10n(tester, HomeFollowingSection);
       final heading = tester.widget<HomeHeading>(find.byType(HomeHeading));
-      expect(heading.title, l10n.homeRailEventsTitle);
+      expect(heading.title, l10n.homeFollowEventsTitle);
       expect(heading.press, isNull);
       expect(heading.trailing, isA<KubusDropdown<HomeFollowingEventPeriod>>());
       expect(
@@ -1407,7 +1407,7 @@ void main() {
       final allWords = tester.getRect(
           find.descendant(of: all, matching: find.text(l10n.mapFilterAll)));
       final headingWords =
-          tester.getRect(find.text(l10n.homeRailEventsTitle).first);
+          tester.getRect(find.text(l10n.homeFollowEventsTitle).first);
       expect(allWords.left, closeTo(headingWords.left, 0.5));
 
       await tester.tap(all);

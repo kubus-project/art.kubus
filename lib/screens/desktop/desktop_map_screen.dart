@@ -3275,6 +3275,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   double get _islandInset =>
       KubusIslandScope.maybeOf(context)?.uprightInset ?? 0;
 
+  /// The clock row of an installed app on a tablet: the map runs under it, its
+  /// controls start below it, on the menu's own lines. Nothing in a browser.
+  double get _clockInset => MediaQuery.viewPaddingOf(context).top;
+
   /// The binding stays mounted for the whole walking intent, because it is
   /// what keeps the map's route line and follow camera in step with the
   /// session. [show] only decides whether the panel is drawn: it gives way
@@ -3288,7 +3292,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       builder: (context, navigation) {
         if (!show || !navigation.isVisible) return const SizedBox.shrink();
         return Positioned(
-          top: 122,
+          top: MapDesktopFrame.top + _clockInset,
           left: frame.left,
           width: frame.panelWidth,
           bottom: 40,
@@ -3914,7 +3918,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                     if (search)
                       Positioned(
                           left: frame.left,
-                          top: 122,
+                          top: MapDesktopFrame.top + _clockInset,
                           width: contextPanelWidth,
                           bottom: math.max(
                               40, MediaQuery.sizeOf(context).height - 783),
@@ -3938,7 +3942,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                           ? frame.left
                           : -(contextPanelWidth +
                               KubusMapMetrics.desktopChromeInset),
-                      top: 122,
+                      top: MapDesktopFrame.top + _clockInset,
                       bottom: 40,
                       width: contextPanelWidth,
                       child: MapOverlayBlocker(
@@ -3962,7 +3966,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                             ? math.max(0, frame.left - 19)
                             : frame.left,
                         right: _isCreateMarkerPanelOpen ? 0 : null,
-                        top: _isCreateMarkerPanelOpen ? 0 : 122,
+                        top: _isCreateMarkerPanelOpen
+                            ? 0
+                            : MapDesktopFrame.top + _clockInset,
                         bottom: _isCreateMarkerPanelOpen ? 0 : 40,
                         width:
                             _isCreateMarkerPanelOpen ? null : contextPanelWidth,
@@ -4039,7 +4045,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                           right: _isCreateMarkerPanelOpen
                               ? contextPanelWidth + 40
                               : _isDiscoveryExpanded &&
-                                      (MediaQuery.sizeOf(context).height <
+                                      (MediaQuery.sizeOf(context).height -
+                                                  _clockInset <
                                               900 ||
                                           MediaQuery.textScalerOf(context)
                                                   .scale(10) >
@@ -4057,13 +4064,14 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                     if (!_isCreateMarkerPanelOpen)
                       Positioned(
                           right: 40,
-                          top: 40,
+                          top: MapDesktopFrame.edge + _clockInset,
                           child: MapOverlayBlocker(
                               child: ConstrainedBox(
                                   constraints: BoxConstraints(
                                       maxHeight: math.max(
                                           48,
                                           MediaQuery.sizeOf(context).height -
+                                              _clockInset -
                                               142)),
                                   child: SingleChildScrollView(
                                       clipBehavior: Clip.none,
@@ -5389,7 +5397,13 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         child: Semantics(
           label: l10n.mapCreateMarkerHereTooltip,
           container: true,
-          child: MapOverlayBlocker(child: _buildCreateMarkerSidebar()),
+          // The form covers the whole height; its words start under the clock.
+          child: MapOverlayBlocker(
+              child: ColoredBox(
+                  color: KubusFamilyColors.of(context).ground,
+                  child: Padding(
+                      padding: EdgeInsets.only(top: _clockInset),
+                      child: _buildCreateMarkerSidebar()))),
         ),
       );
     }
@@ -6893,7 +6907,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         ),
         anchor: _selectedMarkerAnchorNotifier,
         cardLayout: _gangTipCardLayout,
-        topClearance: KubusMapMetrics.desktopContextPanelTopInset + 16,
+        topClearance:
+            KubusMapMetrics.desktopContextPanelTopInset + 16 + _clockInset,
         bottomClearance: 112,
         leftClearance: _isLeftPanelVisible || _isNearbyPanelOpen ? 340 : 96,
         rightClearance: _isRightSidebarOpen ? 380 : 112,

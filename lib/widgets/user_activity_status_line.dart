@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../utils/kubus_date_format.dart';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -233,24 +234,8 @@ class _UserActivityStatusLineState extends State<UserActivityStatusLine> {
     );
   }
 
-  String _timeAgo(AppLocalizations l10n, DateTime timestamp) {
-    final now = DateTime.now();
-    final difference = now.difference(timestamp);
-
-    if (difference.inDays > 7) {
-      return l10n.commonTimeAgoWeeks((difference.inDays / 7).floor());
-    }
-    if (difference.inDays > 0) {
-      return l10n.commonTimeAgoDays(difference.inDays);
-    }
-    if (difference.inHours > 0) {
-      return l10n.commonTimeAgoHours(difference.inHours);
-    }
-    if (difference.inMinutes > 0) {
-      return l10n.commonTimeAgoMinutes(difference.inMinutes);
-    }
-    return l10n.commonTimeAgoJustNow;
-  }
+  String _timeAgo(AppLocalizations l10n, DateTime timestamp) =>
+      KubusDateFormat.relative(l10n, timestamp);
 
   void _openLastVisited(
       BuildContext context, UserPresenceLastVisited lastVisited) {

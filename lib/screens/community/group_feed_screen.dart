@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../utils/kubus_date_format.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/community/community_post_delete.dart';
 import 'package:flutter/foundation.dart';
@@ -1414,6 +1415,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     if (!mounted) return;
     await showCommunityRepostFlow(
       context,
+      post: post,
       onQuickRepost: () => _quickRepost(post),
       onWriteRepost: () => _writeRepost(post),
     );
@@ -1480,6 +1482,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     if (!mounted) return;
     await showCommunityRepostFlow(
       context,
+      post: post,
       undoOnly: true,
       onQuickRepost: () {},
       onWriteRepost: () {},
@@ -1567,20 +1570,6 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     }
   }
 
-  String _getTimeAgo(DateTime timestamp) {
-    final l10n = AppLocalizations.of(context)!;
-    final difference = DateTime.now().difference(timestamp);
-    if (difference.inSeconds < 60) {
-      return l10n.commonTimeAgoJustNow;
-    } else if (difference.inMinutes < 60) {
-      return l10n.commonTimeAgoMinutes(difference.inMinutes);
-    } else if (difference.inHours < 24) {
-      return l10n.commonTimeAgoHours(difference.inHours);
-    } else if (difference.inDays < 7) {
-      return l10n.commonTimeAgoDays(difference.inDays);
-    } else {
-      final weeks = (difference.inDays / 7).floor();
-      return l10n.commonTimeAgoWeeks(weeks);
-    }
-  }
+  String _getTimeAgo(DateTime timestamp) =>
+      KubusDateFormat.relative(AppLocalizations.of(context)!, timestamp);
 }

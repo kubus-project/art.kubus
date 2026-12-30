@@ -7,6 +7,7 @@ import '../../models/account_verification.dart';
 import '../../config/config.dart';
 import '../../providers/account_verification_provider.dart';
 import '../../services/backend_api_service.dart';
+import '../../services/contextual_auth_gate.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_sheet.dart';
@@ -139,10 +140,17 @@ class ArtistVerificationPanel extends StatelessWidget {
 }
 
 /// Opens the artist application form. Returns true once an application was
-/// sent. The provider refuses to send a second one while an application is
+/// sent. A guest is asked for an account before writing one. The provider refuses to send a second one while an application is
 /// pending or approved, so a double tap or a replay cannot queue twice.
 Future<bool> showArtistApplicationSheet(BuildContext context) async {
   final provider = context.read<AccountVerificationProvider>();
+  final l10n = AppLocalizations.of(context)!;
+  final signedIn = await const ContextualAuthGate().ensureAuthenticated(
+    context,
+    actionLabel: l10n.verificationArtistCtaApply,
+    returnRoute: '/main',
+  );
+  if (!signedIn || !context.mounted) return false;
   final result = await showKubusSheet<bool>(
     context: context,
     title: AppLocalizations.of(context)!.verificationArtistFormTitle,

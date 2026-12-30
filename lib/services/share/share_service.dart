@@ -4,6 +4,7 @@ import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/config_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/contextual_auth_gate.dart';
 import 'package:art_kubus/utils/share_create_post_launcher.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -204,6 +205,20 @@ class ShareService {
               case ShareAction.sendMessage:
                 if (!continueFrom(sheetNavigator)) return;
                 sheetNavigator.pop();
+                // N206: asked before a guest chooses people and words.
+                final signedIn =
+                    await const ContextualAuthGate().ensureAuthenticated(
+                  context,
+                  actionLabel: l10n.shareOptionSendMessage,
+                  body: l10n.messagesGuestDescription,
+                  returnRoute: Uri.parse(shareUrl).path,
+                  sourceScreen: sourceScreen,
+                );
+                if (!signedIn ||
+                    !context.mounted ||
+                    canContinue?.call() == false) {
+                  return;
+                }
                 final outerMessenger = messenger;
                 final outerNavigator = Navigator.of(context);
                 final outerL10n = l10n;

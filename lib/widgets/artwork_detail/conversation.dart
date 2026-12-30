@@ -20,7 +20,7 @@ extension _Conversation on _ArtworkDetailState {
     if (_sending && !restoreRememberedDraft) return;
     final l = AppLocalizations.of(context)!;
     final session = _capturePageSession();
-    if (!await _auth(l.commonComments) ||
+    if (!await _auth(l.activationGateCommentTitle) ||
         !mounted ||
         !_pageSessionStillHolds(session) ||
         a.id != widget.artworkId ||
@@ -281,10 +281,7 @@ extension _Conversation on _ArtworkDetailState {
     final mine =
         context.read<ProfileProvider>().isCurrentAccount(comment.userId);
     final liked = comment.isLikedByCurrentUser;
-    final days = DateTime.now().difference(comment.createdAt).inDays;
-    final time = days > 0 && days < 31
-        ? l10n.commonDaysAgo(days)
-        : KubusDateFormat.dateTime(context, comment.createdAt);
+    final time = KubusDateFormat.relative(l10n, comment.createdAt);
     final name = KubusFamilyBrandText(comment.userName,
         key: ValueKey('work-author-${comment.id}'), style: type.rowTitle);
     final author = comment.userId.trim();
@@ -675,7 +672,7 @@ extension _Conversation on _ArtworkDetailState {
     final l10n = AppLocalizations.of(context)!;
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       context,
-      actionLabel: l10n.commonComments.toLowerCase(),
+      actionLabel: l10n.activationGateCommentTitle,
       returnRoute: _publicReturnRoute(context),
       returnArguments: _returnArguments,
     );

@@ -42,6 +42,7 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
     if (!mounted) return;
     await showCommunityRepostFlow(
       context,
+      post: post,
       onQuickRepost: () => _quickRepost(post),
       onWriteRepost: () => _writeRepost(post),
     );
@@ -118,6 +119,7 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
     );
     await showCommunityRepostFlow(
       context,
+      post: post,
       undoOnly: true,
       onQuickRepost: () {},
       onWriteRepost: () {},
@@ -350,21 +352,6 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
     _openGroupFeed(communityGroupSummaryFromReference(group));
   }
 
-  String _getTimeAgo(DateTime timestamp) {
-    final now = DateTime.now();
-    final difference = now.difference(timestamp);
-    final l10n = AppLocalizations.of(context)!;
-
-    if (difference.inDays > 7) {
-      return l10n.commonTimeAgoWeeks((difference.inDays / 7).floor());
-    } else if (difference.inDays > 0) {
-      return l10n.commonTimeAgoDays(difference.inDays);
-    } else if (difference.inHours > 0) {
-      return l10n.commonTimeAgoHours(difference.inHours);
-    } else if (difference.inMinutes > 0) {
-      return l10n.commonTimeAgoMinutes(difference.inMinutes);
-    } else {
-      return l10n.commonTimeAgoJustNow;
-    }
-  }
+  String _getTimeAgo(DateTime timestamp) =>
+      KubusDateFormat.relative(AppLocalizations.of(context)!, timestamp);
 }

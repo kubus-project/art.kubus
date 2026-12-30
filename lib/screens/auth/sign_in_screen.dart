@@ -107,7 +107,9 @@ class SignInScreen extends StatefulWidget {
   final bool embedded;
   final String googleAuthOrigin;
   final ValueChanged<String>? onVerificationRequired;
-  final VoidCallback? onSwitchToRegister;
+
+  /// The person goes over to making an account, with the address they typed.
+  final ValueChanged<String>? onSwitchToRegister;
   final bool requiresWalletSetup;
 
   /// The capability the originating action needs; an account alone by default.
@@ -256,7 +258,9 @@ class _SignInScreenState extends State<SignInScreen>
     }
     final seededEmail = (widget.initialEmail ?? '').trim();
     if (seededEmail.isNotEmpty) {
+      // An address typed on the page before stands ready in its open form.
       _emailController.text = seededEmail;
+      _showCompactEmailForm = true;
     }
     // Preload rate-limit cooldown so the Google sign-in click handler can
     // start the popup flow without awaiting (browser user-activation rules).
@@ -980,7 +984,13 @@ class _SignInScreenState extends State<SignInScreen>
         );
 
     if (widget.embedded) {
-      return form;
+      return widget.onSwitchToRegister == null || postAuthLoading != null
+          ? form
+          : AuthOtherForm(
+              form: form,
+              label: l10n.authNeedAccountRegister,
+              onPressed: _busy ? null : _navigateToRegister,
+            );
     }
 
     final shell = AuthEntryShell(
@@ -1379,7 +1389,7 @@ class _SignInScreenState extends State<SignInScreen>
   void _navigateToRegister() {
     _hideEmailPassword();
     if (widget.onSwitchToRegister != null) {
-      widget.onSwitchToRegister!.call();
+      widget.onSwitchToRegister!(_emailController.text.trim());
       return;
     }
     // Carry the redirect across: creating an account is the likelier branch for

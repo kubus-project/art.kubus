@@ -1008,7 +1008,7 @@ class _ConversationScreenState extends State<ConversationScreen>
     if (diff.inMinutes < 60) return l10n.commonTimeAgoMinutes(diff.inMinutes);
     if (diff.inHours < 24) return l10n.commonTimeAgoHours(diff.inHours);
     if (diff.inDays < 7) return l10n.commonTimeAgoDays(diff.inDays);
-    return '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+    return KubusDateFormat.dMMMy(l10n.localeName).format(dt.toLocal());
   }
 
   Future<void> _send() async {

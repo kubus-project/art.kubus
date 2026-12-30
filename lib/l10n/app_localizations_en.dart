@@ -1030,7 +1030,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get activationGateSaveExhibitionTitle =>
-      'Add this place to your collection';
+      'Save this exhibition to your collection';
 
   @override
   String get activationGateSaveCollectionTitle =>
@@ -11545,6 +11545,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeRailEventsTitle => 'Events';
 
   @override
+  String get homeFollowEventsTitle => 'Their events';
+
+  @override
+  String get homeRailMoreEventsTitle => 'More events';
+
+  @override
   String get homeRailExhibitionsTitle => 'Exhibitions';
 
   @override
@@ -17767,6 +17773,12 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not load your Nodes. Check your connection and sign in, then retry.';
 
   @override
+  String get kubusMyNodesGuest => 'Sign in to see the Nodes on your account.';
+
+  @override
+  String get kubusMyNodesGuestAction => 'See the Nodes on your account';
+
+  @override
   String get kubusMyNodesEmpty =>
       'This account has no registered Nodes. Set up a kubus Node to continue.';
 
@@ -21211,7 +21223,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get workPosted => 'Comment posted.';
 
   @override
-  String get workSignInForLike => 'Sign in to like this comment.';
+  String get workSignInForLike => 'Like this comment';
 
   @override
   String get workARReady => 'AR is ready';

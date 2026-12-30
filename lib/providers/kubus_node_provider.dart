@@ -82,6 +82,11 @@ class KubusNodeProvider extends ChangeNotifier {
   String? _discoveryError;
   String? get discoveryError => _discoveryError;
 
+  /// The account's Nodes were not read because there is no account yet: not a
+  /// failure, and nothing to try again (N206).
+  bool get ownedNodesNeedAccount =>
+      discoveryError != null && !BackendApiService().hasAuthSession;
+
   bool _ownedNodesRead = false;
 
   /// True once a read of this account's Nodes has answered: only then is an

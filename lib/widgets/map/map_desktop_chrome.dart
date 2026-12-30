@@ -45,7 +45,7 @@ class MapDesktopHeader extends StatelessWidget {
   final Widget? strip;
   @override
   Widget build(BuildContext context) => Positioned(
-      top: 40,
+      top: MapDesktopFrame.edge + MediaQuery.viewPaddingOf(context).top,
       left: frame.left,
       right: 109,
       child: Row(

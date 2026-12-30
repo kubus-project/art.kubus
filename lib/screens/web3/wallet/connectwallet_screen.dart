@@ -182,7 +182,7 @@ class _ConnectWalletState extends State<ConnectWallet>
   }
 
   void _goToStep(int step) => setState(() {
-        if (step == 0 && _currentStep != 0) {
+        if ((step == 0 || step == _firstStep) && _currentStep != step) {
           _attempt++;
           _isLoading = false;
         }
@@ -202,8 +202,8 @@ class _ConnectWalletState extends State<ConnectWallet>
       return true;
     }
     if (_signingIn) return true;
-    if (_currentStep > 0 && !(wallet?.canTransact ?? false)) {
-      _backToOptions();
+    if (_hasStepAbove && !(wallet?.canTransact ?? false)) {
+      _backToFirstStep();
       return true;
     }
     return false;
@@ -243,9 +243,7 @@ class _ConnectWalletState extends State<ConnectWallet>
   void initState() {
     super.initState();
     widget.back?._step = _stepBack;
-    _currentStep = widget.initialStep < 0
-        ? 0
-        : (widget.initialStep > 3 ? 3 : widget.initialStep);
+    _currentStep = _firstStep;
     _animationController = AnimationController(
       duration: const Duration(milliseconds: 800),
       vsync: this,
@@ -294,11 +292,11 @@ class _ConnectWalletState extends State<ConnectWallet>
   bool _handleShellBack() {
     if (_creating) return true;
     _leaveCreation();
-    if (_currentStep == 0 ||
+    if (!_hasStepAbove ||
         (context.read<WalletProvider?>()?.canTransact ?? false)) {
       return false;
     }
-    _backToOptions();
+    _backToFirstStep();
     return true;
   }
 
@@ -501,18 +499,25 @@ class _ConnectWalletState extends State<ConnectWallet>
   @visibleForTesting
   Future<void> debugConnectExternalWallet() => _connectExternalWallet();
 
+  /// The step the flow was opened at: the options, or import or an external
+  /// wallet where the link named one.
+  int get _firstStep => widget.initialStep.clamp(0, 3);
+
+  bool get _hasStepAbove => _currentStep != 0 && _currentStep != _firstStep;
+
   /// Every sub-step (import, create, external wallet) hangs directly off the
-  /// options screen, so Back goes UP to the options and never sideways to a
-  /// sibling step. `_currentStep--` used to land on the neighbouring index
-  /// (create -> import), which looked like the screens cycling.
-  void _backToOptions() => _goToStep(0);
+  /// first one, so Back goes UP to it and never sideways to a sibling step.
+  /// `_currentStep--` used to land on the neighbouring index (create ->
+  /// import), which looked like the screens cycling. From the first step Back
+  /// leaves: the options are not shown to somebody who never saw them.
+  void _backToFirstStep() => _goToStep(_firstStep);
 
   void _handlePrimaryBackOrClose() {
     if (_creating) return;
     _leaveCreation();
-    if (_currentStep > 0 &&
+    if (_hasStepAbove &&
         !(context.read<WalletProvider?>()?.canTransact ?? false)) {
-      _backToOptions();
+      _backToFirstStep();
       return;
     }
     if (widget.onRequestClose != null) {
@@ -892,10 +897,9 @@ class _ConnectWalletState extends State<ConnectWallet>
                 child: Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: IconButton(
-                    tooltip:
-                        _currentStep > 0 ? l10n.commonBack : l10n.commonClose,
+                    tooltip: _hasStepAbove ? l10n.commonBack : l10n.commonClose,
                     icon: KubusIcon(
-                      _currentStep > 0 ? KubusGlyph.back : KubusGlyph.close,
+                      _hasStepAbove ? KubusGlyph.back : KubusGlyph.close,
                     ),
                     onPressed: _handlePrimaryBackOrClose,
                   ),

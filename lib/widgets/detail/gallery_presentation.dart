@@ -945,12 +945,6 @@ class _GalleryEditor extends StatelessWidget {
           horizontal: KubusSpacing.md,
           vertical: KubusSpacing.lg,
         ),
-        contentPadding: const EdgeInsets.fromLTRB(
-          KubusSpacing.md,
-          KubusSpacing.md,
-          KubusSpacing.md,
-          KubusSpacing.lg,
-        ),
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,

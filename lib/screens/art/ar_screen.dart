@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:art_kubus/models/event.dart';
 import '../../models/art_marker.dart';
+import '../../utils/kubus_date_format.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -3368,13 +3369,7 @@ class _ARScreenState extends State<ARScreen>
 
   String _formatTimestamp(AppLocalizations l10n, Object? timestamp) {
     final dateTime = _parseArtworkTimestamp(timestamp);
-    final now = DateTime.now();
-    final diff = now.difference(dateTime);
-
-    if (diff.inMinutes < 1) return l10n.commonJustNow;
-    if (diff.inMinutes < 60) return l10n.commonMinutesAgo(diff.inMinutes);
-    if (diff.inHours < 24) return l10n.commonHoursAgo(diff.inHours);
-    return l10n.commonDaysAgo(diff.inDays);
+    return KubusDateFormat.relative(l10n, dateTime);
   }
 
   // Social interaction handlers

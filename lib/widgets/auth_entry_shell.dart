@@ -24,6 +24,34 @@ import '../providers/security_gate_provider.dart';
 /// The one drawing beside a desktop form, fixed for each page.
 enum AuthDrawing { frames, bunting, work1, work2, work3 }
 
+/// A form inside another page with the one line that leads to the other form.
+class AuthOtherForm extends StatelessWidget {
+  const AuthOtherForm({
+    super.key,
+    required this.form,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final Widget form;
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          form,
+          const SizedBox(height: KubusSpace.s21),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(onPressed: onPressed, child: Text(label)),
+          ),
+        ],
+      );
+}
+
 class AuthEntryShell extends StatefulWidget {
   const AuthEntryShell({
     super.key,

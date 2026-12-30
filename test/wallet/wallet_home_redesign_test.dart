@@ -791,6 +791,22 @@ void main() {
     expect(tester.getTopLeft(description).dy, lessThan(320));
     expect(find.text(l10n.authConnectWalletButton), findsOneWidget);
     expect(find.text(l10n.walletHomeSignedOutTitle), findsNothing);
+    // The menu offers what fits somebody without a wallet.
+    await tester.tap(find.byTooltip(l10n.commonMore));
+    await tester.pumpAndSettle();
+    expect(
+        find.widgetWithText(MenuItemButton, l10n.walletHomeImportWalletAction),
+        findsOneWidget);
+    for (final other in [
+      l10n.walletHomeConnectAnotherAction,
+      l10n.walletHomeHideBalancesAction,
+      l10n.walletHomeReceiveAction,
+    ]) {
+      expect(find.widgetWithText(MenuItemButton, other), findsNothing,
+          reason: other);
+    }
+    await tester.tap(find.byTooltip(l10n.commonMore));
+    await tester.pumpAndSettle();
     final before = routes.replacements;
     await tester.tap(find.text(l10n.authConnectWalletButton));
     await tester.pumpAndSettle();

@@ -529,7 +529,7 @@
   "activationGateSaveArtworkTitle": "Shrani to umetnino v svojo zbirko",
   "activationGateSaveEventTitle": "Shrani ta dogodek v svojo zbirko",
   "activationGateSaveInstitutionTitle": "Shrani to institucijo v svojo zbirko",
-  "activationGateSaveExhibitionTitle": "Dodaj ta kraj v svojo zbirko",
+  "activationGateSaveExhibitionTitle": "Shrani to razstavo v svojo zbirko",
   "activationGateSaveCollectionTitle": "Shrani to zbirko za pozneje",
   "activationGateSavePostTitle": "Shrani to objavo v svojo zbirko",
   "activationGateLikeArtworkTitle": "Všečkaj to umetnino",
@@ -4568,6 +4568,8 @@
   "homeRailArtistsTitle": "Umetniki",
   "homeRailInstitutionsTitle": "Institucije",
   "homeRailEventsTitle": "Dogodki",
+  "homeFollowEventsTitle": "Njihovi dogodki",
+  "homeRailMoreEventsTitle": "Več dogodkov",
   "homeRailExhibitionsTitle": "Razstave",
   "desktopHomePostsCount": "{count, plural, one{1 objava} two{2 objavi} few{{count} objave} other{{count} objav}}",
   "@desktopHomePostsCount": {
@@ -5583,7 +5585,7 @@
       "count": {}
     }
   },
-  "commonTimeAgoYears": "{count, plural, =1{pred 1 leto} other{pred {count} let}}",
+  "commonTimeAgoYears": "{count, plural, one{pred {count} letom} two{pred {count} letoma} few{pred {count} leti} other{pred {count} leti}}",
   "@commonTimeAgoYears": {
     "placeholders": {
       "count": {}
@@ -7352,6 +7354,8 @@
   "kubusConnectionIdentityMismatch": "Preverjanje identitete vozlišča ni uspelo. Povezava je bila zavrnjena, shranjena identiteta pa je ohranjena.",
   "kubusNetworkStagingExplanation": "Omrežna obdelava trenutno uporablja tvoje vozlišče kubus za varno pripravo šifriranega zajema.",
   "kubusMyNodesDiscoveryFailed": "Tvojih vozlišč nismo mogli naložiti. Preveri povezavo, prijavi se in poskusi znova.",
+  "kubusMyNodesGuest": "Prijavi se, da vidiš vozlišča svojega računa.",
+  "kubusMyNodesGuestAction": "Poglej vozlišča svojega računa",
   "kubusMyNodesEmpty": "Ta račun nima registriranih vozlišč. Za nadaljevanje nastavi vozlišče kubus.",
   "kubusMyNodesAvailable": "Na voljo za oddaljeno povezavo",
   "kubusMyNodesUnavailable": "Oddaljena povezava ni na voljo. Zaženi svoje vozlišče in preveri različico programske opreme ter dovoljenja za signalizacijo.",
@@ -8795,7 +8799,7 @@
   "workCoordinates": "Koordinate",
   "workPostComment": "Objavi komentar",
   "workPosted": "Komentar je objavljen.",
-  "workSignInForLike": "Za všečkanje komentarja se prijavi.",
+  "workSignInForLike": "Všečkaj ta komentar",
   "workARReady": "AR je pripravljen",
   "workARDraft": "Osnutek za AR",
   "workARAttention": "Preveriti je treba nastavitve AR",

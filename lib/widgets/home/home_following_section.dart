@@ -815,7 +815,7 @@ class _EventsColumn extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         HomeHeading.panel(
-          l10n.homeRailEventsTitle,
+          l10n.homeFollowEventsTitle,
           // Keep the popup owned by the list route during account changes.
           trailing: onPeriod == null
               ? null

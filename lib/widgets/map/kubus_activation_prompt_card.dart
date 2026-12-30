@@ -130,6 +130,7 @@ class _KubusActivationPromptCardState extends State<KubusActivationPromptCard> {
                               arguments: <String, Object?>{
                                 'initialStepId': 'account',
                                 'completionRoute': '/map',
+                                'makesAccount': true,
                                 'requirements': ProtectedActionRequirements
                                     .accountOnly.storageValue,
                                 'completionNavigation':

@@ -662,7 +662,7 @@ void main() {
       expect(find.text('Warm Following'), findsOneWidget);
       final column = tester.getTopLeft(find.text('Warm Following')).dx;
       final eventsBlock = find.byType(FollowedInstitutionEventsFeed);
-      expect(find.text(l10n.homeRailEventsTitle), findsNothing);
+      expect(find.text(l10n.homeFollowEventsTitle), findsNothing);
       expect(find.text(l10n.homeBoardNoEvents), findsNothing);
       final alone = tester.getRect(find.byType(CommunityPostCard).first).top;
 
@@ -679,7 +679,7 @@ void main() {
       );
       final eventsHead = find.descendant(
         of: eventsBlock,
-        matching: find.text(l10n.homeRailEventsTitle),
+        matching: find.text(l10n.homeFollowEventsTitle),
       );
       expect(tester.getTopLeft(eventsHead).dx, closeTo(column, .01),
           reason: 'the events stand on the column of the posts');
@@ -1773,6 +1773,8 @@ void main() {
 
     testWidgets('repost opens the repost sheet', (tester) async {
       final l10n = await openFeed(tester);
+      BackendApiService().setAuthTokenForTesting('signed-in');
+      addTearDown(() => BackendApiService().setAuthTokenForTesting(null));
       await tester.tap(inCard(_glyph(KubusGlyph.repost)));
       await _settleTabs(tester);
       expect(find.text(l10n.communityQuickRepostAction), findsOneWidget);
@@ -4239,6 +4241,32 @@ void main() {
       });
     }
 
+    testWidgets('the number of groups on Home opens Community at its groups',
+        (tester) async {
+      final hub = CommunityHubProvider();
+      final backend = _FakeBackend(const [])
+        ..groups = [
+          {'id': 'g', 'name': 'River walkers', 'isPublic': true}
+        ];
+      for (final asked in [true, false]) {
+        if (asked) hub.requestGroupsTab();
+        await _pumpCommunity(
+          tester,
+          size: const Size(1440, 1500),
+          backend: backend,
+          hub: hub,
+          desktopShell: true,
+        );
+        await _letFeedLoad(tester);
+        // Once: the next visit opens where Community always opens.
+        expect(find.byType(CommunityGroupCard),
+            asked ? findsWidgets : findsNothing,
+            reason: 'asked $asked');
+        await _closeFeed(tester);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+
     testWidgets(
       'opening a desktop group pushes one shell detail and delegates Back',
       (tester) async {
@@ -5767,6 +5795,64 @@ void main() {
       });
     }
 
+    // N204: whichever heading comes first in the right column stands on the
+    // line of the writing field beside it.
+    for (final first in ['messages', 'yours', 'coming', 'active']) {
+      testWidgets('the first heading, $first, stands on the field\'s line',
+          (tester) async {
+        await tester.runAsync(QaFontLoader.ensureLoaded);
+        final signed = first == 'messages' || first == 'yours';
+        final backend = _FakeBackend([
+          {
+            ..._photoPost(),
+            if (first == 'coming')
+              'subjects': [
+                {
+                  'id': 'e',
+                  'title': 'Opening',
+                  'type': 'event',
+                  'startsAt': '2026-03-12T19:00',
+                }
+              ],
+          }
+        ])
+          ..groups = [
+            {'id': 'g', 'name': 'River', 'isPublic': true, 'isMember': signed},
+          ]
+          ..trendingTags = <Map<String, dynamic>>[]
+          ..artists = <Map<String, dynamic>>[];
+        final chat = first == 'messages' ? _RailChat() : null;
+        final errors = await _pumpCommunity(tester,
+            size: const Size(1440, 1300),
+            backend: backend,
+            signedIn: signed ? _owner() : null,
+            chat: chat,
+            wrap: (_) =>
+                DesktopCommunityScreen(now: () => DateTime(2026, 3, 12, 18)));
+        await _letFeedLoad(tester);
+        final l = AppLocalizations.of(
+            tester.element(find.byType(DesktopCommunityScreen)))!;
+        final rail = find.byKey(const Key('desktop-feed-rail'));
+        final heading = find.descendant(
+            of: rail,
+            matching: find.text(switch (first) {
+              'messages' => l.messagesTitle,
+              'yours' => l.desktopCommunityYourGroups,
+              'coming' => l.desktopCommunityComingUp,
+              _ => l.desktopCommunityActiveCommunitiesTitle,
+            }));
+        final field =
+            tester.getRect(find.byKey(const Key('desktop-feed-composer')));
+        expect(tester.getRect(heading).center.dy, closeTo(field.top + 24, .6));
+        expect(tester.getRect(heading).top,
+            lessThan(tester.getRect(rail).top + kMinInteractiveDimension),
+            reason: '$first is the first one');
+        expect(errors, isEmpty);
+        await _closeFeed(tester);
+        chat?.dispose();
+      });
+    }
+
     testWidgets('review Coming up honours event times and civil dates at 18:00',
         (tester) async {
       final backend = _FakeBackend([
@@ -6039,13 +6125,6 @@ void main() {
             expect(title.height, lessThan(48), reason: heading);
             expect(tester.getSize(action).height, lessThan(42));
           }
-        }
-        // The first heading stands on the line of the writing field beside it.
-        if (width >= 1024) {
-          final field =
-              tester.getRect(find.byKey(const Key('desktop-feed-composer')));
-          expect(tester.getRect(item(l.messagesTitle)).center.dy,
-              closeTo(field.top + 24, .6));
         }
         final all = find.text(l.desktopCommunityFilterAllPosts);
         final ar = find.text(l.desktopCommunityFilterArOnly);
@@ -6442,6 +6521,79 @@ void main() {
       }
     }
 
+    for (final signed in [false, true]) {
+      testWidgets(
+          'scrolled words go under the writing field itself, signed=$signed',
+          (tester) async {
+        final errors = await _pumpCommunity(tester,
+            size: const Size(1440, 900),
+            signedIn: signed ? _owner() : null,
+            backend: _FakeBackend([
+              for (var i = 1; i <= 6; i++) _photoPost(id: 'post-$i'),
+            ])
+              ..groups = [
+                {'id': 'g', 'name': 'River', 'isPublic': true, 'isMember': true}
+              ]);
+        await _letFeedLoad(tester);
+        final l = AppLocalizations.of(
+            tester.element(find.byType(DesktopCommunityScreen)))!;
+        final composer = find.byKey(const Key('desktop-feed-composer'));
+        for (final tab in [
+          l.communityForYouTab,
+          l.communityGroupsTab,
+          l.communityArtTab,
+        ]) {
+          await tester.tap(find.text(tab).first);
+          await _letFeedLoad(tester);
+          final field = tester.getRect(composer).bottom;
+          final lists = find.descendant(
+              of: find.byType(TabBarView), matching: find.byType(ListView));
+          expect(lists, findsWidgets, reason: tab);
+          // The list begins at the field; its first line 34 px under it.
+          expect(tester.getRect(lists.first).top, closeTo(field, .01),
+              reason: tab);
+          final padding =
+              tester.widget<ListView>(lists.first).padding! as EdgeInsets;
+          expect(padding.top, 34, reason: tab);
+        }
+        await tester.tap(find.text(l.communityForYouTab).first);
+        await _letFeedLoad(tester);
+        expect(
+            tester.getTopLeft(find.byType(CommunityPostCard).first).dy -
+                tester.getRect(composer).bottom,
+            closeTo(34, .01));
+        expect(errors, isEmpty);
+        await _closeFeed(tester);
+      });
+    }
+
+    testWidgets('groups say in words that they load, on the column',
+        (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      final hub = _FirstLoadHub();
+      addTearDown(hub.dispose);
+      await _pumpCommunity(tester,
+          size: const Size(1440, 900),
+          hub: hub,
+          backend: _FakeBackend([_photoPost()]));
+      await _letFeedLoad(tester);
+      final l = AppLocalizations.of(
+          tester.element(find.byType(DesktopCommunityScreen)))!;
+      await tester.tap(find.text(l.communityGroupsTab).first);
+      await _letFeedLoad(tester);
+      final field =
+          tester.getRect(find.byKey(const Key('desktop-feed-composer')));
+      final words = tester.getRect(find.descendant(
+          of: find.byType(TabBarView),
+          matching: find.text(l.desktopCommunityLoadingGroupsLabel)));
+      expect(words.left, closeTo(field.left, .01));
+      expect(words.top - field.bottom, closeTo(34, .01));
+      await _closeFeed(tester);
+    });
+
     testWidgets('board leaves the open map and its island at the window edge',
         (tester) async {
       for (final width in [1440.0, 1920.0, 2560.0, 3840.0]) {
@@ -6699,6 +6851,8 @@ void main() {
         {..._photoPost(), 'shareCount': 7}
       ])
         ..comments = [];
+      BackendApiService().setAuthTokenForTesting('signed-in');
+      addTearDown(() => BackendApiService().setAuthTokenForTesting(null));
       final errors = await _pumpCommunity(tester,
           size: const Size(1440, 1400), backend: backend);
       await _letFeedLoad(tester);

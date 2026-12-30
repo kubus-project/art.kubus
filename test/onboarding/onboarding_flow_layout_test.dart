@@ -8,6 +8,9 @@ import 'dart:convert';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/preferred_auth_method.dart';
+import 'package:art_kubus/models/onboarding_completion_navigation.dart';
+import 'package:art_kubus/models/protected_action_requirements.dart';
 import 'package:art_kubus/models/user_persona.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/models/pending_action_intent.dart';
@@ -1721,6 +1724,170 @@ void main() {
     expect(findIntroductionTitle(l10n.introNewAccountTitle), findsNothing);
   });
 
+  for (final method in [
+    PreferredAuthMethod.email,
+    PreferredAuthMethod.google
+  ]) {
+    testWidgets(
+        'an action that asks for an account makes one by ${method.name}',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 1200));
+      addTearDown(() async => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(_buildTestApp(
+        child: OnboardingFlowScreen(
+          initialStepId: 'account',
+          requirements: ProtectedActionRequirements.accountOnly,
+          preferredAuthMethod: method,
+          completionNavigation: OnboardingCompletionNavigation.returnToOrigin,
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+      ));
+      await _pumpOnboardingReady(tester);
+      await tester.pump();
+      final l10n = _flowL10n(tester);
+
+      expect(findIntroductionTitle(l10n.introNewAccountTitle), findsOneWidget);
+      expect(find.byType(AuthMethodsPanel), findsOneWidget);
+      expect(find.byType(SignInScreen), findsNothing);
+      if (method == PreferredAuthMethod.email) {
+        // The way was chosen in the question: its form stands there at once.
+        expect(find.byType(TextField), findsNWidgets(4));
+      }
+
+      // Whoever has an account goes over to signing in, and back again.
+      Future<void> change(String link) async {
+        await tester.ensureVisible(find.text(link));
+        await tester.tap(find.text(link));
+        await tester.pump();
+        await tester.pump();
+      }
+
+      await change(l10n.authHaveAccountSignIn);
+      expect(findIntroductionTitle(l10n.commonSignIn), findsOneWidget);
+      expect(find.byType(SignInScreen), findsOneWidget);
+      expect(find.byType(AuthMethodsPanel), findsNothing);
+      await change(l10n.authNeedAccountRegister);
+      expect(findIntroductionTitle(l10n.introNewAccountTitle), findsOneWidget);
+      expect(find.byType(AuthMethodsPanel), findsOneWidget);
+    });
+  }
+
+  testWidgets('a button that promises an account opens the form that makes one',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_buildTestApp(
+      child: const OnboardingFlowScreen(
+        initialStepId: 'account',
+        requirements: ProtectedActionRequirements.accountOnly,
+        makesAccount: true,
+        completionNavigation: OnboardingCompletionNavigation.returnToOrigin,
+      ),
+      locale: const Locale('en'),
+      size: const Size(390, 1200),
+    ));
+    await _pumpOnboardingReady(tester);
+    final l10n = _flowL10n(tester);
+    expect(findIntroductionTitle(l10n.introNewAccountTitle), findsOneWidget);
+    expect(find.byType(AuthMethodsPanel), findsOneWidget);
+    expect(find.byType(SignInScreen), findsNothing);
+    // No way was named, so all of them stand there.
+    expect(find.text(l10n.authHaveAccountSignIn), findsOneWidget);
+  });
+
+  testWidgets('the typed address goes along to the other form and back',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_buildTestApp(
+      child: const OnboardingFlowScreen(
+        initialStepId: 'account',
+        requirements: ProtectedActionRequirements.accountOnly,
+        preferredAuthMethod: PreferredAuthMethod.email,
+        completionNavigation: OnboardingCompletionNavigation.returnToOrigin,
+      ),
+      locale: const Locale('en'),
+      size: const Size(390, 1200),
+    ));
+    await _pumpOnboardingReady(tester);
+    await tester.pump();
+    final l10n = _flowL10n(tester);
+
+    Future<void> change(String link) async {
+      await tester.ensureVisible(find.text(link));
+      await tester.tap(find.text(link));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    Finder address(String typed) => find.byWidgetPredicate(
+        (widget) => widget is EditableText && widget.controller.text == typed);
+
+    await tester.enterText(
+        find.byType(EditableText).first, 'neza@example.invalid');
+    await change(l10n.authHaveAccountSignIn);
+    expect(find.byType(SignInScreen), findsOneWidget);
+    expect(address('neza@example.invalid'), findsOneWidget);
+
+    await tester.enterText(
+        address('neza@example.invalid'), 'lan@example.invalid');
+    await change(l10n.authNeedAccountRegister);
+    expect(find.byType(AuthMethodsPanel), findsOneWidget);
+    expect(address('lan@example.invalid'), findsOneWidget);
+  });
+
+  testWidgets('an interrupted sign-in signs in and says so', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_buildTestApp(
+      child: const OnboardingFlowScreen(initialStepId: 'account'),
+      locale: const Locale('en'),
+      size: const Size(390, 1200),
+    ));
+    await _pumpOnboardingReady(tester);
+    final l10n = _flowL10n(tester);
+    expect(findIntroductionTitle(l10n.commonSignIn), findsOneWidget);
+    expect(findIntroductionTitle(l10n.introNewAccountTitle), findsNothing);
+    expect(find.byType(SignInScreen), findsOneWidget);
+    expect(find.text(l10n.authNeedAccountRegister), findsOneWidget);
+  });
+
+  testWidgets('Back on the first page returns to the page that asked',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_buildTestApp(
+      child: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => const OnboardingFlowScreen(
+              initialStepId: 'account',
+              requirements: ProtectedActionRequirements.accountOnly,
+              preferredAuthMethod: PreferredAuthMethod.email,
+              completionNavigation:
+                  OnboardingCompletionNavigation.returnToOrigin,
+            ),
+          )),
+          child: const Text('Ask me'),
+        ),
+      ),
+      locale: const Locale('en'),
+      size: const Size(390, 1200),
+    ));
+    await tester.tap(find.text('Ask me'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await _pumpOnboardingReady(tester);
+    expect(find.byType(AuthMethodsPanel), findsOneWidget);
+    await (tester.state(find.byType(OnboardingFlowScreen)) as dynamic)
+        .debugGoBackStep();
+    await tester.pumpAndSettle();
+    expect(find.byType(OnboardingFlowScreen), findsNothing);
+    expect(find.text('Ask me'), findsOneWidget);
+    expect(find.text('Main shell'), findsNothing);
+  });
+
   testWidgets('leaving after the first step resumes at New account',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 1200));
@@ -1820,7 +1987,7 @@ void main() {
     // The form itself goes there when the address already has an account.
     tester
         .widget<AuthMethodsPanel>(find.byType(AuthMethodsPanel))
-        .onSwitchToSignIn!();
+        .onSwitchToSignIn!('');
     await tester.pump();
     expect(find.byType(SignInScreen), findsOneWidget);
 
@@ -1967,7 +2134,7 @@ void main() {
     final l10n = _flowL10n(tester);
     tester
         .widget<AuthMethodsPanel>(find.byType(AuthMethodsPanel))
-        .onSwitchToSignIn!();
+        .onSwitchToSignIn!('');
     await tester.pump();
 
     final prefs = await SharedPreferences.getInstance();

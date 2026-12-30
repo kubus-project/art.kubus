@@ -1037,7 +1037,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get activationGateSaveExhibitionTitle =>
-      'Dodaj ta kraj v svojo zbirko';
+      'Shrani to razstavo v svojo zbirko';
 
   @override
   String get activationGateSaveCollectionTitle => 'Shrani to zbirko za pozneje';
@@ -11687,6 +11687,12 @@ class AppLocalizationsSl extends AppLocalizations {
   String get homeRailEventsTitle => 'Dogodki';
 
   @override
+  String get homeFollowEventsTitle => 'Njihovi dogodki';
+
+  @override
+  String get homeRailMoreEventsTitle => 'Več dogodkov';
+
+  @override
   String get homeRailExhibitionsTitle => 'Razstave';
 
   @override
@@ -14375,8 +14381,10 @@ class AppLocalizationsSl extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'pred $count let',
-      one: 'pred 1 leto',
+      other: 'pred $count leti',
+      few: 'pred $count leti',
+      two: 'pred $count letoma',
+      one: 'pred $count letom',
     );
     return '$_temp0';
   }
@@ -17984,6 +17992,13 @@ class AppLocalizationsSl extends AppLocalizations {
       'Tvojih vozlišč nismo mogli naložiti. Preveri povezavo, prijavi se in poskusi znova.';
 
   @override
+  String get kubusMyNodesGuest =>
+      'Prijavi se, da vidiš vozlišča svojega računa.';
+
+  @override
+  String get kubusMyNodesGuestAction => 'Poglej vozlišča svojega računa';
+
+  @override
   String get kubusMyNodesEmpty =>
       'Ta račun nima registriranih vozlišč. Za nadaljevanje nastavi vozlišče kubus.';
 
@@ -21464,7 +21479,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get workPosted => 'Komentar je objavljen.';
 
   @override
-  String get workSignInForLike => 'Za všečkanje komentarja se prijavi.';
+  String get workSignInForLike => 'Všečkaj ta komentar';
 
   @override
   String get workARReady => 'AR je pripravljen';

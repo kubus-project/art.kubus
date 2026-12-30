@@ -201,17 +201,23 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     return null;
   }
 
-  Widget _buildFeedList(String tabName, ThemeProvider themeProvider) {
+  /// [lead] is the gap under the writing field: it belongs to the list, so
+  /// that nothing is cut before it reaches the field.
+  EdgeInsets _listPadding(double lead) =>
+      EdgeInsets.only(top: lead, right: _scrollStrip, bottom: KubusSpace.s55);
+
+  Widget _buildFeedList(
+      String tabName, ThemeProvider themeProvider, double lead) {
     // Route to appropriate tab content
     switch (tabName) {
       case 'following':
-        return _timelinePosts(_following, tabName, themeProvider);
+        return _timelinePosts(_following, tabName, themeProvider, lead);
       case 'groups':
-        return _buildGroupsTab(themeProvider);
+        return _buildGroupsTab(themeProvider, lead);
       case 'art':
-        return _buildArtFeed(themeProvider);
+        return _buildArtFeed(themeProvider, lead);
       default:
-        return _timelinePosts(_discover, tabName, themeProvider);
+        return _timelinePosts(_discover, tabName, themeProvider, lead);
     }
   }
 
@@ -254,6 +260,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     CommunityTimeline list,
     String tab,
     ThemeProvider theme,
+    double lead,
   ) {
     final l = AppLocalizations.of(context)!;
     final posts = _sortPosts(
@@ -449,8 +456,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
       child: ListView.builder(
         key: PageStorageKey('desktop-timeline-$tab'),
         physics: const AlwaysScrollableScrollPhysics(),
-        padding:
-            const EdgeInsets.only(right: _scrollStrip, bottom: KubusSpace.s55),
+        padding: _listPadding(lead),
         itemCount: rows.length,
         itemBuilder: (context, index) =>
             OwnPlace(key: rows[index].key, child: rows[index]),
@@ -458,11 +464,10 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     );
   }
 
-  Widget _buildArtFeed(ThemeProvider themeProvider) {
+  Widget _buildArtFeed(ThemeProvider themeProvider, double lead) {
     final query = _feedQuery;
     return CommunityArtDiscoveryFeed(
-      padding:
-          const EdgeInsets.only(right: _scrollStrip, bottom: KubusSpace.s55),
+      padding: _listPadding(lead),
       columnInset: CommunityPostCard.flatActionReach,
       postBuilder: (context, post) => _buildPostCard(post, themeProvider),
       onRefresh: () => _loadArtFeed(force: true),
@@ -537,7 +542,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     );
   }
 
-  Widget _buildGroupsTab(ThemeProvider themeProvider) {
+  Widget _buildGroupsTab(ThemeProvider themeProvider, double lead) {
     return Consumer<CommunityHubProvider>(
       builder: (context, communityProvider, _) {
         final l10n = AppLocalizations.of(context)!;
@@ -554,7 +559,16 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
 
         communityProvider.showDirectory();
         if (!communityProvider.groupsInitialized) {
-          return _feedLoading(l10n.desktopCommunityLoadingGroupsLabel);
+          // Where the other sections show that they are loading.
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                    padding: _listPadding(lead)
+                        .copyWith(left: CommunityPostCard.flatActionReach),
+                    child:
+                        _feedLoading(l10n.desktopCommunityLoadingGroupsLabel)),
+              ]);
         }
 
         // The search row is the list's first item even when nothing matches,
@@ -569,10 +583,8 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
           },
           color: themeProvider.accentColor,
           child: ListView.builder(
-            padding: const EdgeInsets.only(
-                left: CommunityPostCard.flatActionReach,
-                right: _scrollStrip,
-                bottom: KubusSpace.s55),
+            padding: _listPadding(lead)
+                .copyWith(left: CommunityPostCard.flatActionReach),
             itemCount: 2 +
                 (matches &&
                         hasGroups &&
@@ -791,30 +803,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     ));
   }
 
-  String _formatTimeAgo(DateTime? dateTime) {
-    if (dateTime == null) return '';
-    final l10n = AppLocalizations.of(context)!;
-    final now = DateTime.now();
-    final difference = now.difference(dateTime);
-
-    if (difference.inDays >= 365) {
-      return l10n.commonTimeAgoYears((difference.inDays / 365).floor());
-    }
-    if (difference.inDays >= 30) {
-      return l10n.commonTimeAgoMonths((difference.inDays / 30).floor());
-    }
-    if (difference.inDays >= 7) {
-      return l10n.commonTimeAgoWeeks((difference.inDays / 7).floor());
-    }
-    if (difference.inDays > 0) {
-      return l10n.commonTimeAgoDays(difference.inDays);
-    }
-    if (difference.inHours > 0) {
-      return l10n.commonTimeAgoHours(difference.inHours);
-    }
-    if (difference.inMinutes > 0) {
-      return l10n.commonTimeAgoMinutes(difference.inMinutes);
-    }
-    return l10n.commonTimeAgoJustNow;
-  }
+  String _formatTimeAgo(DateTime? dateTime) => dateTime == null
+      ? ''
+      : KubusDateFormat.relative(AppLocalizations.of(context)!, dateTime);
 }

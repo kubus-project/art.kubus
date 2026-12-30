@@ -1345,6 +1345,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
               requiresWalletSetup: requiresWalletSetup,
               requirements: requirements,
               preferredAuthMethod: preferredAuthMethod,
+              makesAccount: args['makesAccount'] == true,
               completionNavigation: OnboardingCompletionNavigation.fromStorage(
                 args['completionNavigation']?.toString(),
               ),

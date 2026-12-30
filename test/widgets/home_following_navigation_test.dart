@@ -96,6 +96,13 @@ http.Response _json(Object body) => http.Response(
       headers: const {'content-type': 'application/json'},
     );
 
+void _desktopWindow(WidgetTester tester) {
+  tester.view
+    ..physicalSize = const Size(1440, 1000)
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
 void _phoneWindow(WidgetTester tester) {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
@@ -434,6 +441,7 @@ void main() {
 
   testWidgets('desktop Following list card actions stay in the shell',
       (tester) async {
+    _desktopWindow(tester);
     await startProvider(tester);
     _pushedScreen = null;
     await tester.pumpWidget(providers(
@@ -525,6 +533,7 @@ void main() {
 
   testWidgets('desktop All opens a shell hosted Following list',
       (tester) async {
+    _desktopWindow(tester);
     await startProvider(tester);
     _pushedScreen = null;
     _shellRoute = null;
@@ -546,7 +555,7 @@ void main() {
       desktop: true,
     ));
     expect(find.byType(AppBar), findsNothing);
-    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    expect(find.byType(CustomScrollView), findsOneWidget);
     expect(find.byType(DesktopPagePresentation), findsOneWidget);
     expect(find.byType(KubusBackSquare), findsOneWidget);
   });
@@ -609,7 +618,7 @@ void main() {
 
     testWidgets('$form address-open Following shows Home guest action',
         (tester) async {
-      if (!desktop) _phoneWindow(tester);
+      desktop ? _desktopWindow(tester) : _phoneWindow(tester);
       await startProvider(tester);
       AccountSessionFixture.end();
       AccountIdentity.notifyListenersChanged();

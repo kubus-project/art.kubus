@@ -673,12 +673,13 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     return request;
   }
 
-  Widget _buildPaneView(_PaneRoute route, ThemeProvider themeProvider) {
+  Widget _buildPaneView(_PaneRoute route, ThemeProvider themeProvider,
+      [double lead = 0]) {
     Widget child;
     switch (route.type) {
       case _PaneViewType.tagFeed:
         final tag = route.tag ?? '';
-        child = _buildTagFeedPane(tag, themeProvider);
+        child = _buildTagFeedPane(tag, themeProvider, lead);
         break;
       case _PaneViewType.postDetail:
         final post = route.post;
@@ -705,7 +706,7 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     });
   }
 
-  Widget _buildTagFeedPane(String tag, ThemeProvider theme) {
+  Widget _buildTagFeedPane(String tag, ThemeProvider theme, double lead) {
     final l = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
     // _openTagFeed validates the tag before pushing a route.
@@ -753,8 +754,7 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
       child: ListView.builder(
         key: PageStorageKey('tag-feed-$key'),
         physics: const AlwaysScrollableScrollPhysics(),
-        padding:
-            const EdgeInsets.only(right: _scrollStrip, bottom: KubusSpace.s55),
+        padding: _listPadding(lead),
         itemCount: posts.length + 1,
         itemBuilder: (_, index) => index == 0
             ? Padding(

@@ -797,6 +797,28 @@ Future<void> _openImportWalletFromActivity(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 1));
 }
 
+/// The wallet's own page with its three ways, gone on to the import.
+Future<void> _openImportFromTheWays(WidgetTester tester) async {
+  final opened = await ActivityNavigation.openDestination(
+    _desktopShellContext(tester),
+    ResolvedDestination(AppDestination.connectWallet),
+  );
+  expect(opened, isTrue);
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+  await _chooseImport(tester);
+}
+
+Future<void> _chooseImport(WidgetTester tester) async {
+  expect(_walletChoice(), findsOneWidget);
+  final way = find.text('Link existing wallet', findRichText: true);
+  await tester.ensureVisible(way);
+  await tester.tap(way);
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+  expect(_walletChoice(), findsNothing);
+}
+
 Future<void> _openSavedFromActivity(WidgetTester tester) async {
   final opened = await ActivityNavigation.openDestination(
     _desktopShellContext(tester),
@@ -3463,8 +3485,8 @@ void main() {
     }
   }
   for (final page in const <Widget>[
-    DesktopConnectWalletScreen(initialStep: 1),
-    ConnectWallet(initialStep: 1)
+    DesktopConnectWalletScreen(),
+    ConnectWallet()
   ]) {
     testWidgets(
         'the rail Back returns from a wallet step before popping ${page.runtimeType}',
@@ -3472,6 +3494,7 @@ void main() {
       await _openInRealShell(
           tester, DesktopSubScreen(title: 'Details', child: page));
       try {
+        await _chooseImport(tester);
         _oneRailBack(tester);
         // The import action and the step heading share the English label.
         final label = find.text('Import wallet', findRichText: true);
@@ -3498,12 +3521,31 @@ void main() {
     });
   }
 
-  testWidgets(
-      'system Back consumes the Activity import-wallet step then closes it',
+  testWidgets('one system Back closes the import opened from Activity',
       (tester) async {
     await _pumpDesktopShell(tester);
     try {
       await _openImportWalletFromActivity(tester);
+      expect(_walletChoice(), findsNothing);
+      expect(find.text('Import wallet', findRichText: true), findsNWidgets(2));
+
+      // The three ways were never shown, so Back does not lead to them.
+      await _systemBack(tester);
+      await tester.pump();
+
+      expect(find.byType(DesktopConnectWalletScreen), findsNothing);
+      expect(find.byType(DesktopSubScreen), findsNothing);
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
+  testWidgets(
+      'system Back returns from the import to the three ways, then closes',
+      (tester) async {
+    await _pumpDesktopShell(tester);
+    try {
+      await _openImportFromTheWays(tester);
       expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
       // The menu beside it says the word too.
       expect(
@@ -3635,7 +3677,7 @@ void main() {
       ),
     );
     try {
-      await _openImportWalletFromActivity(tester);
+      await _openImportFromTheWays(tester);
       tester.view.physicalSize = const Size(1100, 960);
       await tester.pump();
 
@@ -3934,7 +3976,7 @@ void main() {
     await _pumpDesktopShell(tester);
     try {
       await _openImportWalletFromActivity(tester);
-      await _openImportWalletFromActivity(tester);
+      await _openImportFromTheWays(tester);
       expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
 
       await _systemBack(tester);
@@ -3947,11 +3989,6 @@ void main() {
       expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
       expect(_walletChoice(), findsNothing);
       expect(find.text('Import wallet', findRichText: true), findsNWidgets(2));
-
-      await _systemBack(tester);
-      await tester.pump();
-      expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
-      expect(_walletChoice(), findsOneWidget);
 
       await _systemBack(tester);
       await tester.pump();

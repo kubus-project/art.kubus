@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/artwork_comment.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
@@ -128,6 +129,63 @@ void main() {
     await tester.tap(find.byTooltip(l10n.commonMore).first);
     await frames(tester);
     await closeThenFail(tester, provider);
+  });
+
+  testWidgets('a long name in the comments card keeps its line',
+      (tester) async {
+    final provider = _HeldEdit();
+    await showWork(tester, const Size(390, 844),
+        edited: true, sample: provider);
+    final artwork = provider.getArtworkById(artworkKey)!;
+    final viewer = provider.viewer;
+    const name = 'Neža Brezovar Kranjc iz Šentjerneja na Dolenjskem';
+    provider.discussion = [
+      ArtworkComment(
+        id: 'first',
+        artworkId: artworkKey,
+        userId: 'fixture-owner',
+        userName: name,
+        content: 'Šele z druge strani trga sem videla ves gozd.',
+        createdAt: DateTime.now().subtract(const Duration(days: 800)),
+        isEdited: true,
+        originalContent: 'Prej',
+      ),
+    ];
+    tester.view.physicalSize = const Size(360, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<ArtworkProvider>.value(value: provider),
+        ChangeNotifierProvider<ProfileProvider>.value(value: viewer),
+      ],
+      child: MaterialApp(
+        locale: const Locale('sl'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(1.6)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ArtworkCommentsExpandableCard(
+                artwork: artwork, isSignedIn: true),
+          ),
+        ),
+      ),
+    ));
+    await frames(tester);
+    expect(tester.takeException(), isNull);
+    final sl = lookupAppLocalizations(const Locale('sl'));
+    final row = tester.getRect(find.text(name));
+    expect(row.width, greaterThan(150));
+    // The time stands under the name, whole.
+    final time = find.textContaining(sl.commonTimeAgoYears(2));
+    expect(time, findsOneWidget);
+    expect(tester.getRect(time).top, greaterThanOrEqualTo(row.bottom));
+    expect(tester.getRect(time).left, closeTo(row.left, .5));
   });
 
   testWidgets('a held successful edit shows no notice after an account switch',

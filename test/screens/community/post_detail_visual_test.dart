@@ -256,6 +256,8 @@ void main() {
   testWidgets('optional repost remark does not end in an ellipsis', (
     tester,
   ) async {
+    BackendApiService().setAuthTokenForTesting('signed-in');
+    addTearDown(() => BackendApiService().setAuthTokenForTesting(null));
     for (final locale in const [Locale('en'), Locale('sl')]) {
       await _pumpDetail(
         tester,

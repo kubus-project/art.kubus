@@ -389,10 +389,15 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       isSignedIn = context.read<ProfileProvider>().isSignedIn;
     } catch (_) {}
     _lastObservedProfileSignedIn = isSignedIn;
+    final groupHub = context.read<CommunityHubProvider>();
     _tabController = TabController(
       length: _tabs.length,
       vsync: this,
-      initialIndex: isSignedIn ? 1 : 0,
+      initialIndex: groupHub.takeGroupsRequest()
+          ? _tabs.indexOf('groups')
+          : isSignedIn
+              ? 1
+              : 0,
     );
     _lastTabIndex = _tabController.index;
     _tabController.addListener(() {
@@ -406,7 +411,6 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       setState(() => _createOpen = false);
       _ensureActiveTabLoaded();
     });
-    final groupHub = context.read<CommunityHubProvider>();
     AccountIdentity.addAnotherAccountListener(_forgetComposerDraft);
     _groupSearchController =
         TextEditingController(text: groupHub.requestedGroupSearchQuery);

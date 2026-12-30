@@ -693,6 +693,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
       context,
       requirements: ProtectedActionRequirements.participant,
       actionLabel: l10n.userProfileMessageButtonLabel.toLowerCase(),
+      body: l10n.messagesGuestDescription,
       returnRoute: '/main',
       targetLabel: accountName,
       sourceScreen: 'institution_detail',

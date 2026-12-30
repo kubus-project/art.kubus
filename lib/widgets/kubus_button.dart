@@ -303,6 +303,13 @@ class KubusButton extends StatelessWidget {
         enabled: isEnabled,
         child: Container(
           decoration: BoxDecoration(
+            // Fill and edge of one colour are one surface: at a fractional
+            // width the ground would show between them (N216).
+            color: hasFill &&
+                    borderColor == effectiveBackground &&
+                    !(allowBlur && !unavailable)
+                ? borderColor.withValues(alpha: 1)
+                : null,
             borderRadius: radius,
             border: Border.all(
               color: borderColor,

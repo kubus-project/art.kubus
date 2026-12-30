@@ -160,6 +160,16 @@ class CommunityHubProvider extends CommunitySession {
       .where((g) => g.isPublic && !g.isMember && !g.isOwner)
       .toList(growable: false);
 
+  bool _groupsAsked = false;
+
+  /// Community opens at its groups the next time it is opened.
+  void requestGroupsTab() => _groupsAsked = true;
+  bool takeGroupsRequest() {
+    final asked = _groupsAsked;
+    _groupsAsked = false;
+    return asked;
+  }
+
   void showDirectory() =>
       _demand(_directory, () => loadGroups(loadMore: false, refresh: true));
 

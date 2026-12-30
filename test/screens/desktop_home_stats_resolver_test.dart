@@ -152,7 +152,7 @@ void main() {
         'groups': 0,
       },
       l10n: l10n,
-      onOpen: () {},
+      onOpen: (_) {},
     );
 
     await tester.pumpWidget(
@@ -165,6 +165,25 @@ void main() {
     expect(find.text(l10n.homeBoardGroups), findsNothing);
     expect(find.text(l10n.homeBoardArtworks), findsOneWidget);
     expect(find.text(l10n.homeBoardPosts), findsOneWidget);
+  });
+
+  test('every platform number names what it opens', () async {
+    final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+    final opened = <String>[];
+    final numbers = desktopHomePlatformNumbers(
+      counts: const <String, int>{
+        'artworks': 12,
+        'arEnabledArtworks': 3,
+        'posts': 4,
+        'groups': 2,
+      },
+      l10n: l10n,
+      onOpen: opened.add,
+    );
+    for (final number in numbers) {
+      number.press!();
+    }
+    expect(opened, ['artworks', 'arEnabledArtworks', 'posts', 'groups']);
   });
 
   testWidgets('mounted desktop Home omits a successful all-zero platform panel',

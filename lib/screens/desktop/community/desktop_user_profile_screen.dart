@@ -1391,6 +1391,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       requirements: ProtectedActionRequirements.participant,
       context,
       actionLabel: l10n.userProfileMessageButtonLabel.toLowerCase(),
+      body: l10n.messagesGuestDescription,
       returnRoute: UserProfileNavigation.profileReturnRoute(
         context,
         requestedId: widget.userId,

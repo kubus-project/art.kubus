@@ -388,10 +388,13 @@ void main() {
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues(<String, Object>{});
     FlutterSecureStorage.setMockInitialValues(<String, String>{});
-    BackendApiService().resetCredentialStoreForTesting();
+    BackendApiService()
+      ..resetCredentialStoreForTesting()
+      ..setAuthTokenForTesting('signed-in');
     AccountIdentity.resetForTesting();
     AccountIdentity.setAccountKey('group-undo-owner');
     addTearDown(() {
+      BackendApiService().setAuthTokenForTesting(null);
       AccountIdentity.notifyListenersChanged();
       AccountIdentity.resetForTesting();
     });

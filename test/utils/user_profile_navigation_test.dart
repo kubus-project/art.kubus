@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/models/profile_package.dart';
+import 'package:art_kubus/core/mobile_shell_registry.dart';
 import 'package:art_kubus/providers/main_tab_provider.dart';
 import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
@@ -695,6 +696,58 @@ void main() {
 
     expect(tabProvider.index, 4);
     expect(find.byType(visitor.UserProfileScreen), findsNothing);
+  });
+
+  testWidgets('your own name on a phone page opens over it, with a way back',
+      (tester) async {
+    final profile = ProfileProvider()..setCurrentUser(_ownerProfile());
+    addTearDown(profile.dispose);
+    final tabs = MainTabProvider()..setIndex(2);
+    addTearDown(tabs.dispose);
+    late BuildContext shell;
+    final pending =
+        Completer<PublicEntityLoadOutcome<ProfileCriticalPackage>>();
+    await pumpProductSurface(
+      tester,
+      size: const Size(390, 844),
+      profileProvider: profile,
+      extraProviders: [
+        ChangeNotifierProvider<MainTabProvider>.value(value: tabs),
+      ],
+      child: Builder(builder: (context) {
+        shell = context;
+        MobileShellRegistry.instance.register(context);
+        return const Scaffold(body: Text('the place'));
+      }),
+    );
+    addTearDown(() => MobileShellRegistry.instance.unregister(shell));
+    unawaited(Navigator.of(shell).push(MaterialPageRoute<void>(
+      builder: (_) => Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => UserProfileNavigation.open(
+              context,
+              userId: _accountId,
+              initialCriticalPackageFuture: pending.future,
+            ),
+            child: const Text('Your name under a post'),
+          ),
+        ),
+      ),
+    )));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Your name under a post'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(tabs.index, 2);
+    expect(find.byType(visitor.UserProfileScreen), findsOneWidget);
+    Navigator.of(tester.element(find.byType(visitor.UserProfileScreen))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Your name under a post'), findsOneWidget);
+    pending.complete(const PublicEntityNotFound());
+    await tester.pump();
   });
 
   testWidgets('current account ID opens the desktop shell owner profile',

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/dao.dart';
 import '../../providers/dao_provider.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_icon.dart';
 import 'governance_labels.dart';
@@ -119,16 +120,8 @@ class _TransactionRow extends StatelessWidget {
 
   final DAOTransaction tx;
 
-  String _ago(AppLocalizations l10n) {
-    final difference = DateTime.now().difference(tx.timestamp);
-    if (difference.inDays > 0) {
-      return l10n.commonTimeAgoDays(difference.inDays.toString());
-    }
-    if (difference.inHours > 0) {
-      return l10n.commonTimeAgoHours(difference.inHours.toString());
-    }
-    return l10n.commonTimeAgoMinutes(difference.inMinutes.toString());
-  }
+  String _ago(AppLocalizations l10n) =>
+      KubusDateFormat.relative(l10n, tx.timestamp);
 
   @override
   Widget build(BuildContext context) {

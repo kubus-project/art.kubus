@@ -358,51 +358,40 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
     final fence = CommunitySessionFence(
       context.read<CommunityInteractionsProvider>(),
     );
-    final l10n = AppLocalizations.of(context)!;
-    final withWords = await showKubusSheet<bool>(
-      context: context,
-      title: l10n.communityRepostButtonLabel,
-      builder: (sheetContext) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          KubusOptionRow(
-            label: l10n.communityQuickRepostAction,
-            onTap: () => Navigator.pop(sheetContext, false),
-          ),
-          KubusOptionRow(
-            label: l10n.communityRepostWithCommentAction,
-            onTap: () => Navigator.pop(sheetContext, true),
-          ),
-        ],
-      ),
+    await showCommunityRepostFlow(
+      context,
+      post: post,
+      onQuickRepost: () async {
+        if (!mounted || !fence.isCurrent) return;
+        await _createRepost(post, fence: fence);
+      },
+      onWriteRepost: () async {
+        if (!mounted || !fence.isCurrent) return;
+        final messenger = ScaffoldMessenger.of(context);
+        final l10n = AppLocalizations.of(context)!;
+        await showCommunityWriteRepost(
+          context,
+          post: post,
+          prepareToSend: _prepareRepostProfile,
+          onSent: (createdRepost, comment) {
+            if (!mounted || !fence.isCurrent) return;
+            _applyState(() {
+              _discoverPosts =
+                  _prependUniquePost(_discoverPosts, createdRepost);
+              _followingPosts =
+                  _prependUniquePost(_followingPosts, createdRepost);
+            });
+            messenger.showKubusSnackBar(
+              SnackBar(
+                content: Text(comment != null
+                    ? l10n.communityRepostedWithCommentToast
+                    : l10n.communityRepostedToast),
+              ),
+            );
+          },
+        );
+      },
     );
-    if (withWords == null || !mounted || !fence.isCurrent) return;
-    if (withWords) {
-      final messenger = ScaffoldMessenger.of(context);
-      final l10n = AppLocalizations.of(context)!;
-      await showCommunityWriteRepost(
-        context,
-        post: post,
-        prepareToSend: _prepareRepostProfile,
-        onSent: (createdRepost, comment) {
-          if (!mounted || !fence.isCurrent) return;
-          _applyState(() {
-            _discoverPosts = _prependUniquePost(_discoverPosts, createdRepost);
-            _followingPosts =
-                _prependUniquePost(_followingPosts, createdRepost);
-          });
-          messenger.showKubusSnackBar(
-            SnackBar(
-              content: Text(comment != null
-                  ? l10n.communityRepostedWithCommentToast
-                  : l10n.communityRepostedToast),
-            ),
-          );
-        },
-      );
-    } else {
-      await _createRepost(post, fence: fence);
-    }
   }
 
   Future<bool> _prepareRepostProfile() async {

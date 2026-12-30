@@ -155,6 +155,7 @@ class OnboardingFlowScreen extends StatefulWidget {
     this.isNewAccountJourney = false,
     this.hasKeptAction = false,
     this.preferredAuthMethod,
+    this.makesAccount = false,
     this.requirements,
     this.completionNavigation =
         OnboardingCompletionNavigation.replaceWithDestination,
@@ -194,6 +195,10 @@ class OnboardingFlowScreen extends StatefulWidget {
   /// sheet. When set, the embedded account step enters that method's state
   /// directly instead of showing the Google/email/wallet choice again.
   final PreferredAuthMethod? preferredAuthMethod;
+
+  /// The button that led here says that it makes an account, without naming a
+  /// way: the account step opens at the form that does.
+  final bool makesAccount;
 
   /// Whether completion should reveal the origin route still on the stack
   /// beneath onboarding, or navigate to [completionRoute] because that
@@ -287,6 +292,17 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   /// step (or a rebuild) does not re-trigger the preferred method's
   /// auto-entry a second time.
   PreferredAuthMethod? _pendingPreferredAuthMethod;
+
+  /// The form of the account step the person changed to, null until they do.
+  bool? _registersChosen;
+
+  /// A new journey registers, and so does whoever chose a way to make an
+  /// account when an action asked for one. An interrupted sign-in signs in.
+  bool get _registers =>
+      _registersChosen ??
+      (_isNewAccountJourney ||
+          widget.makesAccount ||
+          widget.preferredAuthMethod != null);
   WalletBackupStatusSnapshot _walletBackupStatus =
       const WalletBackupStatusSnapshot.noWallet();
 
@@ -653,6 +669,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     _verificationMailNotSent = false;
     _hasKeptAction = false;
     _pendingPreferredAuthMethod = null;
+    _registersChosen = null;
     _walletBackupStatus = const WalletBackupStatusSnapshot.noWallet();
   }
 
@@ -2201,9 +2218,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         _syncStepSideEffects();
         return;
       }
-      if (_hasKeptAction || (_isNewAccountJourney && profile.isSignedIn)) {
-        _navigateToCompletion();
-      }
+      // Nothing of the introduction stands before its first page: Back leaves
+      // it, to the page below or to where the journey was going.
+      _navigateToCompletion();
       return;
     }
     // Back can precede the bootstrap permission reads and the first call
@@ -4006,7 +4023,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         final currentProfile =
             Provider.of<ProfileProvider>(context, listen: false).heldProfile;
         return IntroductionFrame(
-          title: l10n.introNewAccountTitle,
+          title: _registers ? l10n.introNewAccountTitle : l10n.commonSignIn,
           desktopContentTop: 120,
           desktopContentMaxWidth: 610,
           desktopContentX: 500,
@@ -4022,7 +4039,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                 const SizedBox(height: KubusSpace.s21),
               ],
               _AccountStep(
-                newAccountOnly: _isNewAccountJourney,
+                registers: _registers,
                 profileDisplayName: _draftOwnerAccountKey.isEmpty
                     ? ''
                     : (_localProfileDraft['displayName'] ??
@@ -4038,14 +4055,16 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                 onSignInSuccess: _handleEmbeddedSignInSuccess,
                 onSignInNeedsVerification:
                     _handleEmbeddedSignInNeedsVerification,
-                onSwitchToSignIn: _clearPendingAccountCreationForVerification,
-                onSwitchToRegister: _clearPendingAccountCreationForVerification,
+                onRegisters: (registers) {
+                  _clearPendingAccountCreationForVerification();
+                  setState(() => _registersChosen = registers);
+                },
                 onBusyChanged: _setAuthBusy,
                 preferredAuthMethod: _pendingPreferredAuthMethod,
-                onPreferredAuthMethodConsumed: () {
-                  if (_pendingPreferredAuthMethod == null) return;
-                  setState(() => _pendingPreferredAuthMethod = null);
-                },
+                // The panel takes it while it is being built: nothing on this
+                // page changes by it, so nothing is drawn again.
+                onPreferredAuthMethodConsumed: () =>
+                    _pendingPreferredAuthMethod = null,
               ),
             ],
           ),
@@ -4713,10 +4732,9 @@ class _AccountStep extends StatefulWidget {
     required this.onVerificationRequired,
     required this.onSignInSuccess,
     required this.onSignInNeedsVerification,
-    required this.onSwitchToSignIn,
-    required this.onSwitchToRegister,
+    required this.onRegisters,
     required this.onBusyChanged,
-    required this.newAccountOnly,
+    required this.registers,
     this.preferredAuthMethod,
     this.onPreferredAuthMethodConsumed,
   });
@@ -4730,10 +4748,13 @@ class _AccountStep extends StatefulWidget {
   final Future<void> Function(String email) onVerificationRequired;
   final Future<void> Function(Map<String, dynamic>) onSignInSuccess;
   final Future<void> Function(String email) onSignInNeedsVerification;
-  final VoidCallback onSwitchToSignIn;
-  final VoidCallback onSwitchToRegister;
+
+  /// The person goes over to the other form: true to make an account.
+  final ValueChanged<bool> onRegisters;
   final ValueChanged<bool> onBusyChanged;
-  final bool newAccountOnly;
+
+  /// Whether the step makes an account or signs in to one.
+  final bool registers;
   final PreferredAuthMethod? preferredAuthMethod;
   final VoidCallback? onPreferredAuthMethodConsumed;
 
@@ -4742,22 +4763,10 @@ class _AccountStep extends StatefulWidget {
 }
 
 class _AccountStepState extends State<_AccountStep> {
-  late bool _showRegistration;
   bool _busy = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _showRegistration = widget.newAccountOnly;
-  }
-
-  @override
-  void didUpdateWidget(_AccountStep oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.newAccountOnly != widget.newAccountOnly) {
-      _showRegistration = widget.newAccountOnly;
-    }
-  }
+  /// The address typed in one form goes along to the other.
+  String _typedEmail = '';
 
   void _setBusy(bool busy) {
     widget.onBusyChanged(busy);
@@ -4766,7 +4775,14 @@ class _AccountStepState extends State<_AccountStep> {
 
   @override
   Widget build(BuildContext context) {
-    if (_showRegistration) {
+    final registers = widget.registers;
+    void change(String email) {
+      if (_busy) return;
+      _typedEmail = email;
+      widget.onRegisters(!registers);
+    }
+
+    if (registers) {
       return AuthMethodsPanel(
         embedded: true,
         googleAuthOrigin: 'onboarding',
@@ -4777,30 +4793,22 @@ class _AccountStepState extends State<_AccountStep> {
         preferredEmailGreetingName: widget.profileDisplayName.trim().isEmpty
             ? null
             : widget.profileDisplayName.trim(),
+        initialEmail: _typedEmail,
         onEmailRegistrationCaptured: widget.onEmailRegistrationCaptured,
         onEmailCredentialsCaptured: widget.onEmailCredentialsCaptured,
         onVerificationRequired: widget.onVerificationRequired,
-        onSwitchToSignIn: () {
-          if (!_busy) {
-            widget.onSwitchToSignIn();
-            setState(() => _showRegistration = false);
-          }
-        },
+        onSwitchToSignIn: change,
         onBusyChanged: _setBusy,
       );
     }
     return SignInScreen(
       embedded: true,
       googleAuthOrigin: 'onboarding',
+      initialEmail: _typedEmail,
       onAuthSuccess: widget.onSignInSuccess,
       onVerificationRequired: (email) =>
           unawaited(widget.onSignInNeedsVerification(email)),
-      onSwitchToRegister: () {
-        if (!_busy) {
-          widget.onSwitchToRegister();
-          setState(() => _showRegistration = true);
-        }
-      },
+      onSwitchToRegister: change,
       onBusyChanged: _setBusy,
     );
   }

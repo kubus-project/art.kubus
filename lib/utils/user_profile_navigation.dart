@@ -79,16 +79,19 @@ class UserProfileNavigation {
     Future<PublicEntityLoadOutcome<ProfileCriticalPackage>>?
         initialCriticalPackageFuture,
   }) async {
-    if (allowOwnerShortcut && isCurrentUser(context, userId)) {
-      await _openOwnerProfile(context);
-      return;
-    }
-    if (allowOwnerShortcut &&
-        userId.trim().isEmpty &&
-        username != null &&
-        isCurrentUsername(context, username)) {
-      await _openOwnerProfile(context);
-      return;
+    final own = allowOwnerShortcut &&
+        (isCurrentUser(context, userId) ||
+            userId.trim().isEmpty &&
+                username != null &&
+                isCurrentUsername(context, username));
+    if (own) {
+      if (!_readsPhonePage(context)) {
+        await _openOwnerProfile(context);
+        return;
+      }
+      if (userId.trim().isEmpty) {
+        userId = context.read<ProfileProvider>().currentUser?.id ?? userId;
+      }
     }
 
     final criticalFuture = initialCriticalPackageFuture ??
@@ -169,6 +172,16 @@ class UserProfileNavigation {
     }
   }
 
+  /// Whether a page stands over the phone's places. The Profile place is one
+  /// of those: going there would take the page away, and with it what was being
+  /// read. The person's page opens over it instead, as anybody else's does.
+  static bool _readsPhonePage(BuildContext context) {
+    if (MediaQuery.sizeOf(context).width >= 900) return false;
+    final shell = MobileShellRegistry.instance.context;
+    if (shell == null || !shell.mounted) return false;
+    return ModalRoute.of(shell)?.isCurrent == false;
+  }
+
   static Future<void> _openOwnerProfile(BuildContext context) async {
     final screenWidth = MediaQuery.of(context).size.width;
     if (screenWidth >= 900) {
@@ -191,15 +204,5 @@ class UserProfileNavigation {
       'profile',
       source: HomeQuickActionSurface.mobileHome,
     );
-    // A detail route may sit above the tab shell. Selecting a tab underneath
-    // it alone leaves the visitor looking at the old detail screen.
-    final shellContext = MobileShellRegistry.instance.context;
-    if (shellContext != null && shellContext.mounted) {
-      final shellRoute = ModalRoute.of(shellContext);
-      if (shellRoute != null) {
-        Navigator.of(shellContext)
-            .popUntil((route) => identical(route, shellRoute));
-      }
-    }
   }
 }

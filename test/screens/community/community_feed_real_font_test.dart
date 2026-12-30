@@ -426,7 +426,7 @@ void main() {
     }
 
     wholeName();
-    expect(find.text('pred 28 ted.'), findsOneWidget,
+    expect(find.text('pred 6 mes.'), findsOneWidget,
         reason: 'the age stands whole under the name');
     expect(errors, isEmpty);
     await _close(tester);

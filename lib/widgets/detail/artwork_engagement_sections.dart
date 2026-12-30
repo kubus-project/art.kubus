@@ -15,6 +15,7 @@ import '../../services/account_identity.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_date_format.dart';
 import '../identity/kubus_identity_avatar.dart';
 import '../collaboration_panel.dart';
 import '../glass_components.dart';
@@ -817,19 +818,28 @@ class _ArtworkCommentsExpandableCardState
               children: [
                 Row(
                   children: [
+                    // A long name keeps its line; the time then stands under it.
                     Expanded(
-                      child: Text(
-                        comment.userName,
-                        style: type.rowTitle,
-                        overflow: TextOverflow.ellipsis,
+                      child: Wrap(
+                        spacing: KubusSpace.s8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            comment.userName,
+                            style: type.rowTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            [
+                              KubusDateFormat.relative(l10n, comment.createdAt),
+                              if (comment.isEdited) l10n.commonEditedTag,
+                            ].join('  ·  '),
+                            style: type.small,
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: KubusSpace.s8),
-                    Text(comment.timeAgo, style: type.small),
-                    if (comment.isEdited) ...[
-                      const SizedBox(width: KubusSpace.s8),
-                      Text(l10n.commonEditedTag, style: type.small),
-                    ],
                     if (canModify)
                       PopupMenuButton<String>(
                         tooltip: l10n.commonMore,

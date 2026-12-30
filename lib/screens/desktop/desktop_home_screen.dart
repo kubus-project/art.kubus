@@ -58,7 +58,7 @@ int resolveArtworksDiscoveredCount({
 List<HomeNumber> desktopHomePlatformNumbers({
   required Map<String, int> counts,
   required AppLocalizations l10n,
-  required VoidCallback onOpen,
+  required void Function(String metric) onOpen,
 }) {
   const metrics = <String>['artworks', 'arEnabledArtworks', 'posts', 'groups'];
   final labels = <String>[
@@ -75,7 +75,7 @@ List<HomeNumber> desktopHomePlatformNumbers({
     numbers.add(HomeNumber(
       count == null ? l10n.commonNotAvailableShort : format.format(count),
       labels[index],
-      press: onOpen,
+      press: () => onOpen(metric),
     ));
   }
   return numbers;
@@ -418,6 +418,21 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
     ));
   }
 
+  /// A number leads to what it counts.
+  void _openCounted(String metric) {
+    switch (metric) {
+      case 'artworks':
+        _handleQuickAction('map');
+      case 'arEnabledArtworks':
+        DesktopShellScope.of(context)?.navigateToRoute('/ar');
+      case 'groups':
+        context.read<CommunityHubProvider>().requestGroupsTab();
+        _handleQuickAction('community');
+      default:
+        _handleQuickAction('community');
+    }
+  }
+
   void _pushDesktopSubScreen(String title, Widget screen) {
     final shellScope = DesktopShellScope.of(context);
     if (shellScope != null) {
@@ -684,7 +699,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
     final numbers = desktopHomePlatformNumbers(
       counts: counts,
       l10n: l10n,
-      onOpen: () => _handleQuickAction('community'),
+      onOpen: _openCounted,
     );
     if (numbers.isEmpty && statsError == null) return null;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

@@ -19,7 +19,7 @@ Widget _buildApp({
   Size size = const Size(390, 844),
   bool embedded = false,
   Map<String, WidgetBuilder> routes = const <String, WidgetBuilder>{},
-  VoidCallback? onSwitchToRegister,
+  ValueChanged<String>? onSwitchToRegister,
   Key? signInKey,
   WalletProvider? walletProvider,
   PostAuthCoordinator postAuthCoordinator = const PostAuthCoordinator(),
@@ -257,7 +257,7 @@ void main() {
     addTearDown(() async => tester.binding.setSurfaceSize(null));
     var registerOpened = false;
     await tester.pumpWidget(_buildApp(
-      onSwitchToRegister: () => registerOpened = true,
+      onSwitchToRegister: (_) => registerOpened = true,
     ));
     await tester.pump(const Duration(milliseconds: 700));
 

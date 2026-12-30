@@ -62,6 +62,9 @@ import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/map/controls/kubus_map_primary_controls.dart';
 import 'package:art_kubus/widgets/map/map_family_chrome.dart';
+import 'package:art_kubus/widgets/map_overlay_blocker.dart';
+import 'package:art_kubus/widgets/map/map_desktop_chrome.dart';
+import 'package:art_kubus/widgets/common/kubus_map_controls.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel_header.dart';
 import 'package:art_kubus/widgets/map/panels/kubus_create_marker_panel.dart';
@@ -328,6 +331,7 @@ Widget _wrapWithProviders({
   ProfileProvider? profileProvider,
   PendingActionProvider? pendingActionProvider,
   WalletProvider? walletProvider,
+  EdgeInsets viewPadding = EdgeInsets.zero,
 }) {
   final themes = ThemeProvider();
   final profile = profileProvider ?? ProfileProvider();
@@ -366,6 +370,8 @@ Widget _wrapWithProviders({
     ],
     child: MediaQuery(
       data: MediaQueryData(
+          padding: viewPadding,
+          viewPadding: viewPadding,
           size: size,
           disableAnimations: still,
           textScaler: TextScaler.linear(textScale)),
@@ -409,7 +415,8 @@ void main() {
       Map<String, WidgetBuilder> routes = const <String, WidgetBuilder>{},
       ProfileProvider? profileProvider,
       PendingActionProvider? pendingActionProvider,
-      WalletProvider? walletProvider}) async {
+      WalletProvider? walletProvider,
+      EdgeInsets viewPadding = EdgeInsets.zero}) async {
     final size = phone ? phoneSize : const Size(1440, 900);
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -430,7 +437,8 @@ void main() {
         routes: routes,
         profileProvider: profileProvider,
         pendingActionProvider: pendingActionProvider,
-        walletProvider: walletProvider));
+        walletProvider: walletProvider,
+        viewPadding: viewPadding));
     await tester.pump(const Duration(milliseconds: 500));
     return tester.state(find.byType(phone ? MapScreen : DesktopMapScreen));
   }
@@ -504,6 +512,30 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     return state;
   }
+
+  testWidgets('desktop: under a clock row the controls start below it',
+      (tester) async {
+    Future<List<double>> tops(EdgeInsets padding) async {
+      final state =
+          await mount(tester, phone: false, viewPadding: padding) as dynamic;
+      expect(state, isNotNull);
+      final found = [
+        tester.getTopLeft(find.byType(KubusMapControls)).dy,
+        tester
+            .getTopLeft(find
+                .descendant(
+                    of: find.byType(MapDesktopHeader),
+                    matching: find.byType(MapOverlayBlocker))
+                .first)
+            .dy,
+      ];
+      await done(tester);
+      return found;
+    }
+
+    expect(await tops(EdgeInsets.zero), [40, 40]);
+    expect(await tops(const EdgeInsets.only(top: 24)), [64, 64]);
+  });
 
   testWidgets('desktop: the drawing flies into the panel of a loaded work',
       (tester) async {
@@ -643,9 +675,12 @@ void main() {
       profileProvider: profile,
       pendingActionProvider: pending,
       walletProvider: wallet,
+      viewPadding: const EdgeInsets.only(top: 24),
     );
     final form = find.byType(KubusCreateMarkerPanel);
     await _pumpUntilMapForm(tester, form);
+    // The form stands under the clock row of an installed app (N214).
+    expect(tester.getTopLeft(form).dy, 24);
     final words =
         find.descendant(of: form, matching: find.byType(TextFormField)).first;
     await tester.enterText(words, 'My own words');

@@ -80,6 +80,20 @@ void main() {
     });
   }
 
+  test('years ago are counted in Slovene', () {
+    final sl = lookupAppLocalizations(const Locale('sl'));
+    final now = DateTime.utc(2026, 12, 22);
+    String ago(int years) => KubusDateFormat.relative(
+          sl,
+          now.subtract(Duration(days: years * 365 + 10)),
+          now: now,
+        );
+    expect(ago(1), 'pred 1 letom');
+    expect(ago(2), 'pred 2 letoma');
+    expect(ago(3), 'pred 3 leti');
+    expect(ago(5), 'pred 5 leti');
+  });
+
   testWidgets('an hour follows the clock the device or the browser asks for',
       (tester) async {
     final at = DateTime.utc(2026, 12, 20, 19, 5);

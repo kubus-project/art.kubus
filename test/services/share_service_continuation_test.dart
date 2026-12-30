@@ -166,6 +166,26 @@ void main() {
     );
   });
 
+  testWidgets('a guest is asked for an account before choosing people',
+      (tester) async {
+    AccountSessionFixture.end();
+    final canContinue = ValueNotifier(true);
+    final rejected = ValueNotifier(0);
+    await openShare(tester, canContinue: canContinue, rejected: rejected);
+
+    final l10n = AppLocalizations.of(tester.element(find.byType(ShareSheet)))!;
+    await tester.tap(find.text(l10n.shareOptionSendMessage));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ShareMessageSheet), findsNothing);
+    expect(find.text(l10n.messagesGuestDescription), findsOneWidget);
+    await tester.tap(find.text(l10n.activationGateNotNow));
+    await tester.pumpAndSettle();
+    expect(find.byType(ShareMessageSheet), findsNothing);
+    expect(rejected.value, 0);
+    expect(requestPaths.where((path) => path.contains('messages')), isEmpty);
+  });
+
   testWidgets('message send checks again after the message sheet opens',
       (tester) async {
     final canContinue = ValueNotifier(true);
