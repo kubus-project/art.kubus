@@ -6,6 +6,7 @@ import '../auth_entry_controls.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_square_title.dart';
 import '../navigation/kubus_page.dart';
+import '../navigation/kubus_page_corners.dart';
 import '../navigation/kubus_place.dart';
 import 'two_step_cube_wall.dart';
 
@@ -122,43 +123,37 @@ class _TwoStepEntryPageState extends State<TwoStepEntryPage> {
           return Scaffold(
             backgroundColor: colors.ground,
             body: SafeArea(
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: SingleChildScrollView(
-                      controller: _scroll,
-                      padding: EdgeInsets.fromLTRB(
-                          outside + grid.gutter,
-                          KubusSpace.s144,
-                          outside + grid.gutter,
-                          KubusSpace.s55),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            width: grid.span(4),
-                            child: Padding(
-                              padding:
-                                  const EdgeInsets.only(top: KubusSpace.s34),
-                              child: KubusSquareTitle(
-                                title: widget.title,
-                                square: 13,
-                                maxWidth: grid.span(4),
-                              ),
-                            ),
+              child: KubusPageCorners(
+                page: SingleChildScrollView(
+                  controller: _scroll,
+                  padding: EdgeInsets.fromLTRB(outside + grid.gutter,
+                      KubusSpace.s144, outside + grid.gutter, KubusSpace.s55),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: grid.span(4),
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: KubusSpace.s34),
+                          child: KubusSquareTitle(
+                            title: widget.title,
+                            square: 13,
+                            maxWidth: grid.span(4),
                           ),
-                          SizedBox(width: grid.gap),
-                          SizedBox(width: grid.span(4), child: column),
-                          SizedBox(width: grid.gap),
-                          SizedBox(
-                            width: grid.span(4),
-                            height: 610,
-                            child: TwoStepCubeWall(solved: widget.solved),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
+                      SizedBox(width: grid.gap),
+                      SizedBox(width: grid.span(4), child: column),
+                      SizedBox(width: grid.gap),
+                      SizedBox(
+                        width: grid.span(4),
+                        height: 610,
+                        child: TwoStepCubeWall(solved: widget.solved),
+                      ),
+                    ],
                   ),
+                ),
+                corners: [
                   PositionedDirectional(
                     start: outside + grid.gutter - 12,
                     top: KubusSpace.s21,

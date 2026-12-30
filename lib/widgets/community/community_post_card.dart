@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:art_kubus/models/community_group.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
@@ -13,6 +15,7 @@ import '../../utils/app_color_utils.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_distance_format.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/profile_identity_navigation.dart';
@@ -33,6 +36,7 @@ import '../../screens/desktop/desktop_shell_scope.dart';
 import 'post_like_settlement.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_stock_icon.dart';
+import '../common/kubus_whole_words.dart';
 
 part 'community_post_card_flat.dart';
 part 'community_post_card_interactions.dart';

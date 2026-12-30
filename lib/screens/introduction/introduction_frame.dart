@@ -18,6 +18,7 @@ import '../../widgets/kubus_button.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/navigation/kubus_family_header.dart';
 import '../../widgets/navigation/kubus_page.dart';
+import '../../widgets/navigation/kubus_page_corners.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/profile/family_page_measure.dart';
 import 'introduction_model_drawing.dart';
@@ -133,10 +134,9 @@ class IntroductionFrame extends StatelessWidget {
               ],
             );
             if (!desktop) {
-              return Stack(
-                clipBehavior: Clip.none,
-                children: <Widget>[
-                  Positioned.fill(child: page),
+              return KubusPageCorners(
+                page: page,
+                corners: <Widget>[
                   PositionedDirectional(
                     end: grid.gutter,
                     top: MediaQuery.paddingOf(context).top + 22,
@@ -164,10 +164,9 @@ class IntroductionFrame extends StatelessWidget {
               room: titleRoom,
             );
 
-            return Stack(
-              clipBehavior: Clip.none,
-              children: <Widget>[
-                Positioned.fill(child: page),
+            return KubusPageCorners(
+              page: page,
+              still: <Widget>[
                 Positioned(
                   left: 40,
                   top: desktopTitleTop + lower - (titleRamp?.drop ?? 0),
@@ -217,6 +216,8 @@ class IntroductionFrame extends StatelessWidget {
                       pageTop: 0,
                     ),
                   ),
+              ],
+              corners: const <Widget>[
                 Positioned(
                   right: 64,
                   top: 22,

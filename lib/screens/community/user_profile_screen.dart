@@ -943,6 +943,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
     return ProfileFacts(
       user: profile,
+      isOwn: _viewerIsSubject,
       postsCount: postsCount,
       followersCount: publicStats['followers'] ??
           (profile.followersCount > 0 ? profile.followersCount : null),

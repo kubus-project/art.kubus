@@ -49,6 +49,7 @@ class KubusPage extends StatefulWidget {
     this.beside,
     this.stair = const [],
     this.side = const [],
+    this.sideReads = false,
     this.controller,
     this.onRefresh,
     this.cover,
@@ -201,6 +202,10 @@ class KubusPage extends StatefulWidget {
   /// What belongs to the title: under it on desktop, between it and the content
   /// on a phone.
   final List<Widget> side;
+
+  /// Below desktop [side] is words and figures that stand on the reading
+  /// column's edge, not a stair that belongs to the title.
+  final bool sideReads;
   final ScrollController? controller;
   final Future<void> Function()? onRefresh;
 
@@ -222,11 +227,13 @@ class KubusPage extends StatefulWidget {
     // A picture runs behind the rail; only its words keep clear of it.
     final left = wide || cover != null ? 0.0 : uprightInset;
     final grid = KubusGrid.forWidth(constraints.maxWidth - left);
-    final phoneIsland = island &&
-        !embedded &&
+    // Phone and tablet: the head stands at one height, with the island at the
+    // bottom or without it.
+    final phonePage = !embedded &&
         !shellMenu &&
         media.size.width < KubusIslandMetrics.uprightFrom &&
         uprightInset == 0;
+    final phoneIsland = island && phonePage;
     final keyboard = KeyboardInsetResolver.isKeyboardVisible(context);
 
     // A page may stand alone, as after a sign-in or a restored address: with
@@ -259,7 +266,7 @@ class KubusPage extends StatefulWidget {
           (headAtWindowEdge
               ? 0
               : media.padding.top +
-                  (phoneIsland
+                  (phonePage
                       ? KubusSpace.s8 + (isTab ? 0 : KubusSpace.s13)
                       : KubusFamilySquare.top)),
       readingX: readingFromWindow && !grid.isDesktop
@@ -578,7 +585,8 @@ class KubusPage extends StatefulWidget {
         if (edgeHead != null) edgeHead,
         if (side.isNotEmpty)
           SliverPadding(
-            padding: EdgeInsets.symmetric(horizontal: grid.gutter),
+            padding: EdgeInsets.only(
+                left: sideReads ? readingX : grid.gutter, right: grid.gutter),
             sliver: SliverToBoxAdapter(child: sideColumn),
           ),
         content,

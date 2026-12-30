@@ -601,15 +601,13 @@ class _HomeScreenState extends State<HomeScreen> {
             HomeRow(HomeEntry(label, () => _action(key), id: key), arrow: true)
       ));
     }
-    final unlocked = !AppConfig.allowsDestination('wallet') ||
-        (wallet.isNotEmpty && web?.hasWalletIdentity == true);
     void requireWallet() => _showWalletOnboarding(context);
     final stair = homeStair(l,
-        studio: user?.isArtist == true
-            ? (unlocked ? () => _push(const ArtistStudio()) : requireWallet)
-            : null,
+        // Both open with the approval; neither needs a wallet.
+        studio:
+            user?.isArtist == true ? () => _push(const ArtistStudio()) : null,
         institution: user?.isInstitution == true
-            ? (unlocked ? () => _push(const InstitutionHub()) : requireWallet)
+            ? () => _push(const InstitutionHub())
             : null,
         // A guest gets no cubes; Node stays in the places menu.
         node: user != null && AppConfig.isFeatureEnabled('availabilityNodes')
@@ -827,12 +825,21 @@ class _HomeScreenState extends State<HomeScreen> {
         HomeChapter(
             l.commonYou,
             // A guest has no numbers and so no tabs: one sentence, then the
-            // feed.
+            // feed under its own name, for these are other people's posts.
             !profile.isSignedIn
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: KubusSpace.s34,
-                    children: [if (!platformCounted) metrics, feed])
+                    children: [
+                        if (!platformCounted) metrics,
+                        Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: KubusSpace.s13,
+                            children: [
+                              if (!allFailed) HomeHeading(l.commonFeed),
+                              feed
+                            ]),
+                      ])
                 : HomeTabs(
                     stats: desktop != null
                         ? metrics

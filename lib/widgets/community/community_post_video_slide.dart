@@ -8,6 +8,7 @@ import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/viewport_visibility.dart';
+import '../navigation/kubus_rail_ground.dart';
 import 'community_video_autoplay.dart';
 import 'community_video_controls.dart';
 import 'community_video_fullscreen.dart';
@@ -56,6 +57,7 @@ class CommunityPostVideoSlide extends StatefulWidget {
     required this.isActive,
     this.autoplay = true,
     this.onAspect,
+    this.aspect,
     this.videoAlignment = Alignment.center,
   });
 
@@ -65,6 +67,9 @@ class CommunityPostVideoSlide extends StatefulWidget {
   /// Reports the clip's real width / height once its player has loaded, so the
   /// stage around it can take the clip's own shape.
   final ValueChanged<double>? onAspect;
+
+  /// The clip's width / height when it is already known, else null.
+  final double? aspect;
   final AlignmentGeometry videoAlignment;
 
   /// Real aspect ratios already learned this session, by video source URL. A
@@ -644,17 +649,34 @@ class _CommunityPostVideoSlideState extends State<CommunityPostVideoSlide>
         onPressed: _startPlayback,
       );
     }
-    return GestureDetector(
+    // The still is the post's poster when it has one, and the neutral stage
+    // otherwise: the play button says what it is.
+    final still = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _failed ? null : _startPlayback,
-      // Before the clip loads its shape is unknown, so there is no player to
-      // frame yet. The still is the post's poster when it has one, and the
-      // neutral stage otherwise: the play button says what it is.
       child: _CommunityVideoStill(
         posterUrl: _failed ? null : _posterDisplayUrl(),
         alignment: widget.videoAlignment,
         child: content,
       ),
+    );
+    final aspect = widget.aspect;
+    if (aspect == null || _failed) return still;
+    // A clip whose shape is known stands in its player's frame from the start,
+    // so the play button sits on the picture and not beside it.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final frame = communityVideoFrameSize(constraints.biggest, aspect);
+        return Align(
+          alignment: widget.videoAlignment,
+          child: SizedBox(
+            key: const ValueKey<String>('community-video-still'),
+            width: frame.width,
+            height: frame.height,
+            child: KubusRailPicture(child: still),
+          ),
+        );
+      },
     );
   }
 
@@ -712,17 +734,25 @@ class _CommunityVideoStillState extends State<_CommunityVideoStill> {
         fit: StackFit.expand,
         children: [
           if (posterUrl != null)
-            Image.network(
-              posterUrl,
-              fit: BoxFit.contain,
-              alignment: widget.alignment,
-              width: double.infinity,
-              height: double.infinity,
-              gaplessPlayback: true,
-              errorBuilder: (context, error, stackTrace) {
-                _markPosterFailed();
-                return const SizedBox.shrink();
-              },
+            // The poster is a photograph for the rail even before the clip's
+            // own shape is known.
+            KubusRailPicture(
+              child: Image.network(
+                posterUrl,
+                fit: BoxFit.contain,
+                alignment: widget.alignment,
+                width: double.infinity,
+                height: double.infinity,
+                gaplessPlayback: true,
+                frameBuilder: (context, child, frame, _) {
+                  if (frame == 0) KubusRailPicture.arrived(context);
+                  return child;
+                },
+                errorBuilder: (context, error, stackTrace) {
+                  _markPosterFailed();
+                  return const SizedBox.shrink();
+                },
+              ),
             ),
           Center(child: widget.child),
         ],

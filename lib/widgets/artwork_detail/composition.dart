@@ -125,9 +125,16 @@ extension _Composition on _ArtworkDetailState {
               controller: _scrollController,
               coverFullWidth: true,
               cover: opening,
-              // Beside a tall picture Back stands on the ground, not on it.
-              coverHasPhoto:
-                  photos.count > 0 && !(columns && (_coverRatio ?? 1) < .9),
+              // Back lies on the picture only where that begins at the
+              // window's edge; beside a narrower one it stands on the ground.
+              coverHasPhoto: photos.count > 0 &&
+                  (!columns ||
+                      RecordOpeningGeometry.desktop(
+                            width: box.maxWidth,
+                            aspectRatio: _coverRatio ?? 16 / 9,
+                            artwork: true,
+                          ).pictureLeft ==
+                          0),
               slivers: [
             const SliverToBoxAdapter(child: SizedBox(height: KubusSpace.s21)),
             SliverToBoxAdapter(
@@ -319,9 +326,10 @@ extension _Composition on _ArtworkDetailState {
   void _noteCoverShape(Size size) {
     if (size.width <= 0 || size.height <= 0) return;
     final ratio = size.width / size.height;
-    final before = _coverRatio;
+    final before = _coverRatio ?? 16 / 9;
     _coverRatio = ratio;
-    if ((before ?? 1) < .9 != ratio < .9) {
+    // The two shapes at which the picture's left edge moves.
+    if (before < .9 != ratio < .9 || before < 1.2 != ratio < 1.2) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _update(() {});
       });
@@ -570,8 +578,7 @@ extension _Composition on _ArtworkDetailState {
     final l = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
     final date =
-        DateFormat(l.localeName == 'sl' ? 'd. MMM y' : 'd MMM y', l.localeName)
-            .format(a.createdAt.toLocal());
+        KubusDateFormat.dMMMy(l.localeName).format(a.createdAt.toLocal());
     final average = a.averageRating;
     final score = average == null || !average.isFinite
         ? null

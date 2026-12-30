@@ -18,6 +18,11 @@ double kubusWidestWord(BuildContext context, String text, TextStyle style) {
   return widest;
 }
 
+/// Text so large that a value no longer has room beside its name: it goes
+/// under it, on every row that carries both.
+bool kubusLargeText(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(17) > 22;
+
 /// [style] in the size at which every word of [text] is whole in [width].
 TextStyle kubusWholeWordsStyle(
     BuildContext context, String text, TextStyle style, double width) {

@@ -18,7 +18,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -528,7 +527,8 @@ void main() {
     await tester.pumpAndSettle();
 
     final message = l.securityHubTwoStepPasswordCooldown(
-        KubusDateFormat.dateTime(eligibleAt, locale: l.localeName));
+        KubusDateFormat.dateTime(
+            tester.element(find.byType(Scaffold).last), eligibleAt));
     expect(find.text(message), findsOneWidget);
     expect(find.text(l.twoStepUnavailable), findsNothing);
     final start =
@@ -647,9 +647,9 @@ void main() {
     await press(tester, l.twoStepRecoveryCompleteAction);
     await tester.pumpAndSettle();
 
-    final date = DateFormat.yMMMd('en')
-        .add_Hm()
-        .format(DateTime.utc(2027, 1, 4, 10).toLocal());
+    final date = KubusDateFormat.dateTime(
+        tester.element(find.byType(Scaffold).last),
+        DateTime.utc(2027, 1, 4, 10));
     expect(find.text(l.twoStepRecoveryNotReady(date)), findsOneWidget);
   });
 

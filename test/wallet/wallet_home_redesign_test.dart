@@ -182,6 +182,9 @@ void main() {
     }
 
     expectAt(const Key('wallet_home_title'), const Offset(144, 34));
+    // The network's name and the options beside it share one middle.
+    expect(tester.getCenter(find.text('Test network').first).dy,
+        closeTo(34 + 24, 1));
     expectAt(const Key('wallet_home_kub8_label'), const Offset(419, 72));
     expectAt(const Key('wallet_home_action_stair'), const Offset(419, 430));
     expectAt(const Key('wallet_home_safety_heading'), const Offset(920, 82));

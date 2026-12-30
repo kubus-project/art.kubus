@@ -42,7 +42,7 @@ class ProfileGoneBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return PublicEntityNotFoundBody(
-      sentence: l10n.activationActionTargetUnavailableToast,
+      sentence: l10n.publicEntityGoneReason,
       showBack: false,
       scrolls: scrolls,
       onOpenMap: () => _openMap(context),

@@ -2,6 +2,7 @@ import 'package:art_kubus/features/analytics/analytics_presets.dart';
 import 'package:art_kubus/features/analytics/unified_analytics_screen.dart';
 import 'package:art_kubus/features/analytics/widgets/analytics_period_bars.dart';
 import 'package:art_kubus/providers/analytics_filters_provider.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
@@ -69,6 +70,25 @@ void main() {
       await settleFigures(tester);
       expect(_filters(tester).timeframeFor(_profile), timeframe);
       expect(_key('analytics-chart'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('tablet: the figures and their history share one left edge',
+      (tester) async {
+    for (final width in const <double>[768, 834]) {
+      await pumpFigures(tester,
+          api: FiguresApi(filled: true), size: Size(width, 2400));
+      final l10n = figuresWords(tester);
+      final edge = KubusGrid.forWidth(width).readingX;
+      expect(
+          tester
+              .getTopLeft(find.descendant(
+                  of: _key('analytics-figure-followers'),
+                  matching: find.text(l10n.analyticsMetricFollowersLabel)))
+              .dx,
+          closeTo(edge, .5));
+      expect(tester.getTopLeft(_key('analytics-chart')).dx, closeTo(edge, .5));
       expect(tester.takeException(), isNull);
     }
   });

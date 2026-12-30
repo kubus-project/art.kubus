@@ -3,6 +3,7 @@ import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/utils/programme_schedule.dart';
 import 'package:art_kubus/utils/map_coordinate_rules.dart';
+import 'package:art_kubus/utils/kubus_date_format.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -658,28 +659,28 @@ void main() {
 
       expect(
         englishFrom.spokenRange,
-        'From · ${DateFormat.yMMMd('en').format(DateTime(2026, 7, 7))}',
+        'From · ${KubusDateFormat.dMMMy('en').format(DateTime(2026, 7, 7))}',
       );
       expect(
         sloveneFrom.spokenRange,
-        'Od · ${DateFormat.yMMMd('sl').format(DateTime(2026, 7, 7))}',
+        'Od · ${KubusDateFormat.dMMMy('sl').format(DateTime(2026, 7, 7))}',
       );
       expect(
         englishUntil.spokenRange,
-        'Until · ${DateFormat.yMMMd('en').format(DateTime(2026, 7, 8))}',
+        'Until · ${KubusDateFormat.dMMMy('en').format(DateTime(2026, 7, 8))}',
       );
       expect(
         sloveneUntil.spokenRange,
-        'Do · ${DateFormat.yMMMd('sl').format(DateTime(2026, 7, 8))}',
+        'Do · ${KubusDateFormat.dMMMy('sl').format(DateTime(2026, 7, 8))}',
       );
       expect(
         englishTimed.spokenRange,
-        '${DateFormat.yMMMd('en').format(DateTime(2026, 6, 7))}, '
+        '${KubusDateFormat.dMMMy('en').format(DateTime(2026, 6, 7))}, '
         '09:05–10:35',
       );
       expect(
         sloveneTimed.spokenRange,
-        '${DateFormat.yMMMd('sl').format(DateTime(2026, 6, 7))}, '
+        '${KubusDateFormat.dMMMy('sl').format(DateTime(2026, 6, 7))}, '
         '09:05–10:35',
       );
     });

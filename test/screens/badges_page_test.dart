@@ -137,7 +137,7 @@ void main() {
 
     expect(_text(tester, 'badges_earned'), '10');
     expect(_text(tester, 'badges_total'), 'of 20');
-    expect(_newest(tester), 'Newest: Scout 18 Dec');
+    expect(_newest(tester), 'Newest: Scout 18\u00a0Dec');
     expect(find.text('Found'), findsOneWidget);
     expect(find.text('4 of 6'), findsOneWidget);
     expect(find.text('Put on the map'), findsOneWidget);

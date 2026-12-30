@@ -14,6 +14,7 @@ import '../navigation/kubus_page.dart';
 import '../navigation/kubus_place.dart';
 import '../navigation/kubus_island.dart';
 import 'home_parts.dart';
+import '../../utils/kubus_date_format.dart';
 
 KubusGlyph activityGlyph(RecentActivity a) {
   final kind = (a.metadata['type'] ?? a.metadata['entityType'] ?? '')
@@ -45,7 +46,7 @@ String homeTime(AppLocalizations l, DateTime stamp, DateTime now) {
   }
   return (diff.inDays < 7
           ? DateFormat.E(l.localeName)
-          : DateFormat.yMMMd(l.localeName))
+          : KubusDateFormat.dMMMy(l.localeName))
       .format(local);
 }
 

@@ -146,8 +146,7 @@ void main() {
           .goneTitle,
     );
     expect(find.text('Retry'), findsNothing);
-    expect(
-        find.text(l10n.activationActionTargetUnavailableToast), findsOneWidget);
+    expect(find.text(l10n.publicEntityGoneReason), findsOneWidget);
     expect(find.text('Event'), findsNothing);
     expect(find.text(l10n.commonOpenMap), findsOneWidget);
 
@@ -222,7 +221,7 @@ void main() {
         await tester.pump();
         final words = reason == UnavailableEntityReason.loadFailed
             ? find.text(l10n.stateReadFailedTitle)
-            : find.text(l10n.activationActionTargetUnavailableToast);
+            : find.text(l10n.publicEntityGoneReason);
         expect(tester.getTopLeft(words).dx, closeTo(grid.readingX, .5));
         final back = find.byTooltip(l10n.commonBack);
         expect(back, findsOneWidget);

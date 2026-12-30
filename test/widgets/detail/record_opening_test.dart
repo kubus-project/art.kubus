@@ -3,6 +3,7 @@ import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:art_kubus/widgets/common/kubus_glyph.dart';
+import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/detail/record_opening.dart';
 import 'package:art_kubus/widgets/map/map_record_drawing.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
@@ -389,6 +390,55 @@ void main() {
     );
     expect(find.text('12 EUR'), findsOneWidget);
     expect(find.text('40 places'), findsOneWidget);
+  });
+
+  testWidgets('every head tool has one size, on the picture and beside it',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Future<Finder> centre(double width, double last) async {
+      tester.view.physicalSize = Size(width, 1200);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Material(
+            child: SingleChildScrollView(
+              child: RecordOpening(
+                square: const SizedBox.expand(),
+                kindLine: const Text('Collection'),
+                name: 'Doors of the old town',
+                pictureFallback: const ColoredBox(color: Colors.teal),
+                headTools: [
+                  const SizedBox.square(key: ValueKey('share'), dimension: 48),
+                  SizedBox.square(key: const ValueKey('more'), dimension: last),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      return find.byKey(const ValueKey('more'));
+    }
+
+    for (final width in [390.0, 1440.0]) {
+      final full = tester.getCenter(await centre(width, 48));
+      final share = tester.getCenter(find.byKey(const ValueKey('share')));
+      expect(tester.getCenter(await centre(width, 40)), full);
+      expect(tester.getCenter(find.byKey(const ValueKey('share'))), share);
+    }
+    // Over the photograph every plate is 48 px and two stand 21 apart.
+    await centre(390, 40);
+    final plates = [
+      for (final key in ['share', 'more'])
+        tester.getRect(find.ancestor(
+            of: find.byKey(ValueKey(key)),
+            matching: find.byType(KubusOffsetBlock))),
+    ];
+    expect([for (final plate in plates) plate.size],
+        everyElement(const Size(48, 48)));
+    expect(plates.last.left - plates.first.right, 21);
+    expect(plates.last.top, plates.first.top);
   });
 
   testWidgets('opening actions keep their own callbacks when tapped once',

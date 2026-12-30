@@ -71,6 +71,9 @@ class KubusPersonalPage extends StatelessWidget {
     final body = wide && desktopContent != null ? desktopContent! : column;
     Widget list = ListView(
       physics: const AlwaysScrollableScrollPhysics(),
+      // Beside the standing title the list begins at the page's margin, but what
+      // scrolls away leaves at the window's edge, as on every other page.
+      clipBehavior: titled ? Clip.none : Clip.hardEdge,
       padding: EdgeInsets.fromLTRB(
         wide ? 0 : KubusSpace.s21,
         wide ? 0 : KubusSpace.s21,

@@ -160,10 +160,40 @@ class HomeInfrastructure extends StatelessWidget {
                         inset: true),
                 ])))
     ];
-    return HomeGrid(
-        count: children.length == 2 ? 2 : 1,
-        minimum: 320,
-        gap: KubusSpace.s21,
-        children);
+    return LayoutBuilder(builder: (context, box) {
+      final scaler = MediaQuery.textScalerOf(context);
+      if (children.length < 2 ||
+          box.maxWidth < 2 * scaler.scale(320) + KubusSpace.s21) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: KubusSpace.s21,
+          children: children,
+        );
+      }
+      // Side by side the two boxes are one height: the taller list decides it.
+      final half = (box.maxWidth - KubusSpace.s21) / 2;
+      return Stack(children: [
+        Row(children: [
+          const Spacer(),
+          const SizedBox(width: KubusSpace.s21),
+          Expanded(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: scaler.scale(89)),
+              child: children.last,
+            ),
+          ),
+        ]),
+        Positioned.fill(
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: SizedBox(
+              width: half,
+              height: double.infinity,
+              child: children.first,
+            ),
+          ),
+        ),
+      ]);
+    });
   }
 }

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/page_address.dart';
@@ -60,7 +59,7 @@ import '../desktop/desktop_shell_scope.dart';
 
 /// The day a thing was saved: a date, never a clock time.
 String _formatDay(AppLocalizations l10n, DateTime time) =>
-    DateFormat.yMMMd(l10n.localeName).format(time.toLocal());
+    KubusDateFormat.dMMMy(l10n.localeName).format(time.toLocal());
 
 enum _Lookup { loading, gone, failed, done }
 
@@ -586,11 +585,8 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
     AppLocalizations l10n, {
     required bool desktop,
   }) {
-    // The cat belongs to every language (R78.4); only English names it.
     final showKiwi = _showAnimalsReady && SettingsService.showAnimals.value;
-    final named =
-        showKiwi && Localizations.localeOf(context).languageCode == 'en';
-    final message = named
+    final message = showKiwi
         ? '${l10n.savedItemsSummarySubtitleEmpty} ${l10n.savedKiwiLine}'
         : l10n.savedItemsSummarySubtitleEmpty;
     return KubusEmptyState(
@@ -801,7 +797,8 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
             MediaUrlResolver.resolveDisplayUrl(event?.coverUrl) ?? imageUrl;
         programme = ProgrammeCoverKind.event;
         if (event?.startsAt case final starts?) {
-          fact = DateFormat.MMMMEEEEd(l10n.localeName).format(starts.toLocal());
+          fact = KubusDateFormat.eeeeDMMMM(l10n.localeName)
+              .format(starts.toLocal());
         }
         break;
       case SavedItemType.collection:
@@ -831,7 +828,8 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
               ends.toLocal(),
               locale: l10n.localeName));
         } else if (exhibition?.startsAt case final starts?) {
-          fact = DateFormat.MMMMd(l10n.localeName).format(starts.toLocal());
+          fact =
+              KubusDateFormat.dMMMM(l10n.localeName).format(starts.toLocal());
         }
         break;
       case SavedItemType.institution:

@@ -101,7 +101,7 @@ void main() {
         'A canvas installation stretched between two facades.',
       );
       expect(detail.locationLabel, 'Kino Siska');
-      expect(detail.dateRangeLabel, 'Aug 1, 2026 → Aug 10, 2026');
+      expect(detail.dateRangeLabel, '1 Aug 2026 → 10 Aug 2026');
       expect(detail.categoryLabel, 'Group show');
       expect(detail.distanceLabel, '420 m');
       expect(detail.linkedSubjectUnavailable, isTrue);
@@ -232,7 +232,7 @@ void main() {
       );
       expect(find.textContaining('Kino Siska'), findsWidgets);
       expect(
-        find.textContaining('Aug 1, 2026 → Aug 10, 2026'),
+        find.textContaining('1 Aug 2026 → 10 Aug 2026'),
         findsWidgets,
       );
       expect(find.text('Group show'), findsOneWidget);

@@ -515,7 +515,7 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
       );
     } else if (_artworkGone || artwork == null) {
       content = PublicEntityNotFoundBody(
-        sentence: l10n.activationActionTargetUnavailableToast,
+        sentence: l10n.publicEntityGoneReason,
         showBack: !hosted,
         reserveCompactRail: true,
       );

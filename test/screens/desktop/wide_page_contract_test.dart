@@ -197,7 +197,7 @@ void main() {
       'a work that is gone',
       const DesktopArtworkDetailScreen(artworkId: 'gone'),
       back: true,
-      stateText: 'This is no longer available.',
+      stateText: 'It may have been removed or made private.',
     ),
     (
       'a work that did not load',

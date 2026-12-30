@@ -130,6 +130,28 @@ void main() {
     expect(tester.widget<Container>(field).decoration, isNotNull);
   });
 
+  testWidgets('on a tablet the composer spans the column under the head',
+      (tester) async {
+    for (final locale in AppLocalizations.supportedLocales) {
+      await _pump(tester, width: 834, locale: locale);
+      final head = tester.getRect(find.byType(CommunityFeedHeader));
+      final composer = tester.getRect(find.byType(CommunityFeedComposerEntry));
+      expect(composer.left, closeTo(head.left, .5));
+      expect(composer.right,
+          closeTo(head.right - CommunityFeedHeader.actionReach, .5));
+      expect(
+          composer.top,
+          greaterThanOrEqualTo(
+              tester.getRect(find.byType(CommunityFeedSections)).bottom + 13));
+      expect(composer.top - head.top, lessThan(281));
+      expect(tester.takeException(), isNull);
+      // On a phone it stays beside the sections.
+      await _pump(tester, width: 390, locale: locale);
+      expect(tester.getRect(find.byType(CommunityFeedComposerEntry)).right,
+          lessThan(tester.getRect(find.byType(CommunityFeedSections)).left));
+    }
+  });
+
   testWidgets('a guest composer has no empty portrait square', (tester) async {
     await _pump(tester, width: 360);
 

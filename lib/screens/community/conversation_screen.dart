@@ -1573,12 +1573,14 @@ class _ConversationScreenState extends State<ConversationScreen>
     };
     _seenReactions[message.id] = reactionCounts.keys.toSet();
 
+    // A Wrap leaves its own spacing out of the width it asks a message for, so
+    // the last of the row would drop to the next line.
     return Wrap(
-      spacing: KubusSpace.s8,
       runSpacing: KubusSpace.s8,
       alignment: isMe ? WrapAlignment.end : WrapAlignment.start,
-      children: reactionCounts.entries.map((entry) {
-        return ThreadReaction(
+      children: reactionCounts.entries.indexed.map((item) {
+        final (index, entry) = item;
+        final chip = ThreadReaction(
           key: ValueKey('reaction_${message.id}_${entry.key}'),
           emoji: entry.key,
           count: entry.value,
@@ -1594,6 +1596,13 @@ class _ConversationScreenState extends State<ConversationScreen>
               }
             }
           },
+        );
+        return Padding(
+          padding: EdgeInsetsDirectional.only(
+            start: isMe && index > 0 ? KubusSpace.s8 : 0,
+            end: !isMe && index < reactionCounts.length - 1 ? KubusSpace.s8 : 0,
+          ),
+          child: chip,
         );
       }).toList(),
     );
@@ -1696,7 +1705,14 @@ class _ConversationScreenState extends State<ConversationScreen>
     final colors = KubusFamilyColors.of(context);
     final isEmbedded = widget.presentation == ConversationPresentation.embedded;
     final wide = isEmbedded || MediaQuery.sizeOf(context).width >= 900;
-    final gutter = KubusGrid.of(context).gutter;
+    final grid = KubusGrid.of(context);
+    final gutter = grid.gutter;
+    // On a tablet the thread keeps the page's margin, as every page does; on
+    // a wider window without the list it is a column of its own.
+    final tablet = !isEmbedded &&
+        grid.width >= KubusGrid.tabletFrom &&
+        grid.width < KubusGrid.desktopFrom;
+    final margin = tablet ? gutter : KubusSpace.s21;
     final scaler = MediaQuery.textScalerOf(context);
     // Name and handle, or the avatar, whichever is taller.
     // At large text the name takes two lines, above a second line of its own.
@@ -1705,7 +1721,7 @@ class _ConversationScreenState extends State<ConversationScreen>
     final headHeight = headTop + headRow + (wide ? KubusSpace.s34 : 8.0);
     final sidePadding = isEmbedded
         ? EdgeInsets.only(right: gutter)
-        : const EdgeInsets.symmetric(horizontal: KubusSpace.s21);
+        : EdgeInsets.symmetric(horizontal: margin);
 
     Widget column(Widget child) => Align(
           alignment: isEmbedded ? Alignment.topLeft : Alignment.topCenter,
@@ -1713,7 +1729,9 @@ class _ConversationScreenState extends State<ConversationScreen>
             constraints: BoxConstraints(
               maxWidth: isEmbedded
                   ? ThreadMetrics.wideColumn + gutter
-                  : kMessagingColumnMaxWidth,
+                  : tablet
+                      ? grid.width
+                      : kMessagingColumnMaxWidth,
             ),
             child: child,
           ),
@@ -1732,8 +1750,14 @@ class _ConversationScreenState extends State<ConversationScreen>
             Padding(
               padding: EdgeInsets.only(
                 top: headTop,
-                left: isEmbedded ? 0 : 9,
-                right: isEmbedded ? math.max(0, gutter - 12) : 9,
+                // Without its own Back the portrait stands on the messages'
+                // edge.
+                left: isEmbedded
+                    ? 0
+                    : KubusIslandScope.railHasBackOf(context)
+                        ? margin
+                        : margin - 12,
+                right: isEmbedded ? math.max(0, gutter - 12) : margin - 12,
               ),
               child: SizedBox(
                 height: headRow,
@@ -1776,7 +1800,7 @@ class _ConversationScreenState extends State<ConversationScreen>
                   child: _buildMessagesList(sidePadding, wide: wide),
                 ),
               ),
-              _buildMessageInput(isEmbedded ? gutter : null),
+              _buildMessageInput(isEmbedded ? gutter : null, margin),
               if (_isUploading)
                 InlineLoading(
                   height: 4,
@@ -2375,33 +2399,31 @@ class _ConversationScreenState extends State<ConversationScreen>
           }
         },
         itemBuilder: (ctx) => [
-          PopupMenuItem(value: 'members', child: Text(l10n.commonMembers)),
-          PopupMenuItem(
-              value: 'add_member', child: Text(l10n.messagesMenuAddMember)),
+          _menuItem('members', Icons.people_outline, l10n.commonMembers),
+          _menuItem('add_member', Icons.person_add_outlined,
+              l10n.messagesMenuAddMember),
           // A conversation of two carries the other person's name and picture.
           if (widget.conversation.isGroup) ...[
-            PopupMenuItem(
-                value: 'rename',
-                child: Text(l10n.messagesMenuRenameConversation)),
-            PopupMenuItem(
-                value: 'change_group_avatar',
-                child: Text(l10n.messagesMenuChangeGroupAvatar)),
+            _menuItem('rename', Icons.edit_outlined,
+                l10n.messagesMenuRenameConversation),
+            _menuItem('change_group_avatar', Icons.image_outlined,
+                l10n.messagesMenuChangeGroupAvatar),
           ],
           // A group is left; a conversation of two is deleted for oneself.
           if (widget.conversation.isGroup)
-            _destructiveItem(
-                ctx, 'leave_group', Icons.logout, l10n.messagesLeaveGroup)
+            _menuItem('leave_group', Icons.logout, l10n.messagesLeaveGroup,
+                color: KubusColorRoles.of(ctx).destructive)
           else
-            _destructiveItem(ctx, 'delete_conversation', Icons.delete_outline,
-                l10n.messagesMenuDeleteConversation),
+            _menuItem('delete_conversation', Icons.delete_outline,
+                l10n.messagesMenuDeleteConversation,
+                color: KubusColorRoles.of(ctx).destructive),
         ],
       ),
     ];
   }
 
-  PopupMenuItem<String> _destructiveItem(
-      BuildContext context, String value, IconData icon, String label) {
-    final color = KubusColorRoles.of(context).destructive;
+  PopupMenuItem<String> _menuItem(String value, IconData icon, String label,
+      {Color? color}) {
     return PopupMenuItem<String>(
       value: value,
       child: Row(
@@ -3220,19 +3242,20 @@ class _ConversationScreenState extends State<ConversationScreen>
   }
 
   /// [wideGutter] is the side margin of the pane beside the list, where the
-  /// dock starts on the column's edge; null on a screen of its own.
-  Widget _buildMessageInput(double? wideGutter) {
+  /// dock starts on the column's edge; null on a screen of its own, whose
+  /// [margin] it keeps.
+  Widget _buildMessageInput(double? wideGutter, double margin) {
     final l10n = AppLocalizations.of(context)!;
     final padding = wideGutter == null
-        ? const EdgeInsets.fromLTRB(
-            KubusSpace.s8, KubusSpace.s8, KubusSpace.s21, KubusSpace.s13)
+        ? EdgeInsets.fromLTRB(
+            margin - 13, KubusSpace.s8, margin, KubusSpace.s13)
         : EdgeInsets.fromLTRB(0, KubusSpace.s8, wideGutter, wideGutter);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         _buildReplyPreview(wideGutter == null
-            ? const EdgeInsets.symmetric(horizontal: KubusSpace.s21)
+            ? EdgeInsets.symmetric(horizontal: margin)
             : EdgeInsets.only(right: wideGutter)),
         MessagingComposer(
           controller: _controller,

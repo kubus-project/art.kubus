@@ -71,6 +71,9 @@ class _HeldCollections extends CollectionsProvider {
 }
 
 class _CoverPicker extends FilePicker with MockPlatformInterfaceMixin {
+  /// Closed without a choice.
+  bool closes = false;
+
   @override
   Future<FilePickerResult?> pickFiles({
     String? dialogTitle,
@@ -86,9 +89,11 @@ class _CoverPicker extends FilePicker with MockPlatformInterfaceMixin {
     bool lockParentWindow = false,
     bool readSequential = false,
   }) async =>
-      FilePickerResult([
-        PlatformFile(name: 'cover.png', size: _png.length, bytes: _png),
-      ]);
+      closes
+          ? null
+          : FilePickerResult([
+              PlatformFile(name: 'cover.png', size: _png.length, bytes: _png),
+            ]);
 }
 
 class _ArtworkApi implements ArtworkBackendApi {
@@ -321,7 +326,8 @@ void main() {
     addTearDown(profileProvider.dispose);
     addTearDown(collectionsProvider.dispose);
     addTearDown(web3Provider.dispose);
-    FilePicker.platform = _CoverPicker();
+    final picker = _CoverPicker()..closes = true;
+    FilePicker.platform = picker;
 
     await _pumpCreator(
       tester,
@@ -337,6 +343,12 @@ void main() {
       ),
       'A collection',
     );
+    // Closing the picker is a change of mind and says nothing.
+    await tester.tap(find.byKey(const Key('collection_cover_pick')));
+    await tester.pumpAndSettle();
+    expect(find.text('Something went wrong. Please try again.'), findsNothing);
+
+    picker.closes = false;
     await tester.tap(find.byKey(const Key('collection_cover_pick')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('collection_save')));

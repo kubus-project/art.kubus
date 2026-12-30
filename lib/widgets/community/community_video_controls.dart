@@ -13,6 +13,7 @@ import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_problem_line.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../inline_loading.dart';
+import '../navigation/kubus_rail_ground.dart';
 import '../common/kubus_stock_icon.dart';
 
 /// `m:ss`, or `h:mm:ss` from one hour up. Negative values read as zero.
@@ -320,7 +321,9 @@ class _CommunityVideoPlayerSurfaceState
                   key: const ValueKey<String>('community-video-frame'),
                   width: frame.width,
                   height: frame.height,
-                  child: _buildFrame(context, roles, controller, fade),
+                  child: KubusRailPicture(
+                    child: _buildFrame(context, roles, controller, fade),
+                  ),
                 ),
               );
             },

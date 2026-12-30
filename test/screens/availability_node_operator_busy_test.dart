@@ -69,7 +69,23 @@ class _Profile extends ProfileProvider {
 }
 
 class _Operator extends AvailabilityOperatorProvider {
+  _Operator({this.kept = const <AvailabilityOperatorTokenRecord>[]});
+
+  final List<AvailabilityOperatorTokenRecord> kept;
   int creates = 0;
+  int revokes = 0;
+
+  @override
+  List<AvailabilityOperatorTokenRecord> get tokens => kept;
+
+  @override
+  Future<void> revokeToken({
+    required String tokenId,
+    required String walletAddress,
+  }) async {
+    revokes++;
+    throw StateError('refused');
+  }
 
   @override
   Future<void> loadTokens({required String walletAddress}) async {}
@@ -96,17 +112,65 @@ class _Operator extends AvailabilityOperatorProvider {
   }
 }
 
+/// The page with its tokens unfolded.
+Future<AppLocalizations> _openTokens(
+  WidgetTester tester,
+  _Wallet wallet,
+  _Operator operator,
+) async {
+  tester.view.physicalSize = const Size(1400, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  SharedPreferences.setMockInitialValues(const <String, Object>{});
+  final profile = _Profile();
+  addTearDown(wallet.dispose);
+  addTearDown(operator.dispose);
+  addTearDown(profile.dispose);
+
+  await tester.pumpWidget(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<WalletProvider>.value(value: wallet),
+        ChangeNotifierProvider<ProfileProvider>.value(value: profile),
+        ChangeNotifierProvider<AvailabilityOperatorProvider>.value(
+            value: operator),
+        ChangeNotifierProvider(create: (_) => KubusNodeProvider()),
+        ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider(create: (_) => NotificationProvider()),
+        ChangeNotifierProvider(create: (_) => CollabProvider()),
+        ChangeNotifierProvider(create: (_) => AppRefreshProvider()),
+        ChangeNotifierProvider(create: (_) => RecentActivityProvider()),
+        ChangeNotifierProvider(create: (_) => MainTabProvider()),
+      ],
+      child: const MaterialApp(
+        locale: Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: AvailabilityNodeOperatorScreen(),
+      ),
+    ),
+  );
+  await tester.pump();
+  final l10n = AppLocalizations.of(
+    tester.element(find.byType(AvailabilityNodeOperatorScreen)),
+  )!;
+  final setup = find.text(l10n.kubusNodeSecuritySetup);
+  await tester.ensureVisible(setup);
+  await tester.tap(setup);
+  await tester.pumpAndSettle();
+  final advanced = find.text(l10n.kubusNodeAdvancedOperatorSetup);
+  await tester.ensureVisible(advanced);
+  await tester.tap(advanced);
+  await tester.pumpAndSettle();
+  return l10n;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('one submit at a time through the result dialog and retry',
       (tester) async {
-    tester.view.physicalSize = const Size(1400, 2400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    SharedPreferences.setMockInitialValues(const <String, Object>{});
-
     final lookupStarted = Completer<void>();
     final releaseLookup = Completer<String?>();
     final wallet = _Wallet(accountWallet: () {
@@ -114,46 +178,7 @@ void main() {
       return releaseLookup.future;
     });
     final operator = _Operator();
-    final profile = _Profile();
-    addTearDown(wallet.dispose);
-    addTearDown(operator.dispose);
-    addTearDown(profile.dispose);
-
-    await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider<WalletProvider>.value(value: wallet),
-          ChangeNotifierProvider<ProfileProvider>.value(value: profile),
-          ChangeNotifierProvider<AvailabilityOperatorProvider>.value(
-              value: operator),
-          ChangeNotifierProvider(create: (_) => KubusNodeProvider()),
-          ChangeNotifierProvider(create: (_) => ThemeProvider()),
-          ChangeNotifierProvider(create: (_) => NotificationProvider()),
-          ChangeNotifierProvider(create: (_) => CollabProvider()),
-          ChangeNotifierProvider(create: (_) => AppRefreshProvider()),
-          ChangeNotifierProvider(create: (_) => RecentActivityProvider()),
-          ChangeNotifierProvider(create: (_) => MainTabProvider()),
-        ],
-        child: const MaterialApp(
-          locale: Locale('en'),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: AvailabilityNodeOperatorScreen(),
-        ),
-      ),
-    );
-    await tester.pump();
-    final l10n = AppLocalizations.of(
-      tester.element(find.byType(AvailabilityNodeOperatorScreen)),
-    )!;
-    final setup = find.text(l10n.kubusNodeSecuritySetup);
-    await tester.ensureVisible(setup);
-    await tester.tap(setup);
-    await tester.pumpAndSettle();
-    final advanced = find.text(l10n.kubusNodeAdvancedOperatorSetup);
-    await tester.ensureVisible(advanced);
-    await tester.tap(advanced);
-    await tester.pumpAndSettle();
+    final l10n = await _openTokens(tester, wallet, operator);
     final createNodeButton = find.byKey(
       const ValueKey<String>('availability-node-create'),
     );
@@ -177,8 +202,8 @@ void main() {
     releaseLookup.complete(_walletAddress);
     await tester.pumpAndSettle();
     expect(operator.creates, 1);
-    expect(find.textContaining(l10n.availabilityNodeCreateFailedToast),
-        findsOneWidget);
+    // The sentence alone, without the text of the error.
+    expect(find.text(l10n.availabilityNodeCreateFailedToast), findsOneWidget);
     expect(tester.widget<NodeButton>(createNodeButton).busy, isFalse);
     expect(tester.widget<NodeButton>(createNodeButton).onPressed, isNotNull);
 
@@ -199,5 +224,34 @@ void main() {
     expect(find.text(l10n.availabilityNodeCreatedTitle), findsNothing);
     expect(tester.widget<NodeButton>(createNodeButton).busy, isFalse);
     expect(tester.widget<NodeButton>(createNodeButton).onPressed, isNotNull);
+  });
+
+  testWidgets('a token that could not be revoked is said to be kept',
+      (tester) async {
+    final operator = _Operator(kept: const [
+      AvailabilityOperatorTokenRecord(
+        id: 'token-1',
+        label: 'Studio node',
+        walletAddress: _walletAddress,
+        tokenPrefix: 'kubus_node_test',
+        scopes: <String>['node:read'],
+        status: 'active',
+      ),
+    ]);
+    final l10n = await _openTokens(
+        tester, _Wallet(accountWallet: () async => _walletAddress), operator);
+
+    final revoke = find.text(l10n.commonDelete);
+    await tester.ensureVisible(revoke);
+    await tester.tap(revoke);
+    await tester.pumpAndSettle();
+    // The dialog stands above the row and has the same word.
+    await tester.tap(find.text(l10n.commonDelete).last);
+    await tester.pumpAndSettle();
+
+    expect(operator.revokes, 1);
+    expect(tester.takeException(), isNull);
+    expect(find.text(l10n.availabilityNodeRevokeFailedToast), findsOneWidget);
+    expect(find.text('Studio node'), findsOneWidget);
   });
 }

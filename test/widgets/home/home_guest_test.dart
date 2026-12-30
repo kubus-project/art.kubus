@@ -55,12 +55,13 @@ void main() {
 
     // The community once, at the end of the feed; under Follow the sentence
     // and Sign in. A guest's You has no tabs (review 2, finding 9): its
-    // sentence, then the feed.
+    // sentence, then the feed under its own name.
     final follow = find.ancestor(
         of: find.textContaining('Follow people and venues'),
         matching: find.byType(HomeMessage));
     expect(tester.widget<HomeMessage>(follow).action?.label, 'Sign in');
-    expect(find.text('Feed'), findsNothing);
+    expect(find.byType(HomeTabs), findsNothing);
+    expect(find.widgetWithText(HomeHeading, 'Feed'), findsOneWidget);
     expect(find.text('Explore the community', skipOffstage: false),
         findsOneWidget);
     expect(find.text('Use my location'), findsOneWidget);

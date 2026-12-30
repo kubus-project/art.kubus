@@ -49,12 +49,13 @@ CommunityPost _post({
   int comments = 3,
   int reposts = 2,
   String category = 'post',
+  String username = 'ana',
 }) =>
     CommunityPost(
       id: id,
       category: category,
       authorName: 'Ana Kos',
-      authorUsername: 'ana',
+      authorUsername: username,
       content: content,
       mediaUrls: media,
       timestamp: DateTime.now().subtract(const Duration(hours: 2)),
@@ -1220,6 +1221,26 @@ void main() {
       });
     }
 
+    testWidgets('double text keeps a handle whole and a name on two lines',
+        (tester) async {
+      await _pump(tester, _post(username: 'ana.umetnica'), textScale: 2);
+      final line = find.byKey(const ValueKey<String>('flat_post_context'));
+      final text = tester.widget<Text>(line);
+      final painter = TextPainter(
+        text: TextSpan(
+            text: text.data!.split('\n').first,
+            style: DefaultTextStyle.of(tester.element(line))
+                .style
+                .merge(text.style)),
+        textDirection: TextDirection.ltr,
+        textScaler: const TextScaler.linear(2),
+      )..layout();
+      expect(painter.width, lessThanOrEqualTo(tester.getSize(line).width + 1));
+      painter.dispose();
+      expect(text.style!.fontSize! * 2, greaterThanOrEqualTo(15));
+      expect(tester.widget<Text>(find.text('Ana Kos')).maxLines, 2);
+    });
+
     group('the context line under the author', () {
       String contextOf(WidgetTester tester) => tester
           .widget<Text>(find.byKey(const ValueKey<String>('flat_post_context')))
@@ -1524,7 +1545,7 @@ void main() {
           expect(tester.widget<Text>(numeral).style!.fontSize, 89);
           expect(find.text('Saturday, December'), findsOneWidget);
           expect(find.text('Bodies of Water: opening night'), findsOneWidget);
-          expect(find.text('19:00 \u00b7 Maistrova 3'), findsOneWidget);
+          expect(find.text('7:00 PM \u00b7 Maistrova 3'), findsOneWidget);
           // The cover runs the full column, 16:9, with square corners.
           final media = find.byType(CommunityPostMediaCarousel);
           expect(tester.getSize(media).width, 390 - 42);

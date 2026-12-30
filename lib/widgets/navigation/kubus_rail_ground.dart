@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
@@ -29,7 +31,35 @@ class KubusRailGround extends ChangeNotifier {
     final box = square.currentContext?.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return false;
     final middle = box.localToGlobal(box.size.center(Offset.zero));
-    return (picture.localToGlobal(Offset.zero) & picture.size).contains(middle);
+    return _painted(picture)
+        .shift(picture.localToGlobal(Offset.zero))
+        .contains(middle);
+  }
+
+  /// A picture shown whole leaves the page's ground beside it: only what the
+  /// photograph itself covers counts.
+  static Rect _painted(RenderBox picture) {
+    final whole = Offset.zero & picture.size;
+    final image = _imageIn(picture);
+    final photograph = image?.image;
+    if (image == null || photograph == null || !image.hasSize) return whole;
+    final room =
+        image.localToGlobal(Offset.zero, ancestor: picture) & image.size;
+    final fitted = applyBoxFit(
+      image.fit ?? BoxFit.scaleDown,
+      Size(photograph.width.toDouble(), photograph.height.toDouble()),
+      room.size,
+    );
+    return image.alignment
+        .resolve(image.textDirection)
+        .inscribe(fitted.destination, room);
+  }
+
+  static RenderImage? _imageIn(RenderObject object) {
+    if (object is RenderImage) return object;
+    RenderImage? found;
+    object.visitChildren((child) => found ??= _imageIn(child));
+    return found;
   }
 
   void _set(_KubusRailPictureState picture, bool under) {
@@ -63,13 +93,18 @@ class KubusRailPicture extends StatefulWidget {
 
   final Widget child;
 
+  /// The photograph under [context] has just arrived, with a shape of its own.
+  static void arrived(BuildContext context) =>
+      context.findAncestorStateOfType<_KubusRailPictureState>()?._ask();
+
   @override
   State<KubusRailPicture> createState() => _KubusRailPictureState();
 }
 
 class _KubusRailPictureState extends State<KubusRailPicture> {
   KubusRailGround? _ground;
-  ScrollPosition? _position;
+  // Its own row of pictures and the page around it.
+  List<ScrollPosition> _positions = const [];
   bool _onShow = true;
   bool _asked = false;
 
@@ -82,13 +117,27 @@ class _KubusRailPictureState extends State<KubusRailPicture> {
       _ground = ground;
       ground?._mounted.add(this);
     }
-    final position = Scrollable.maybeOf(context)?.position;
-    if (!identical(position, _position)) {
-      _position?.removeListener(_ask);
-      _position = position?..addListener(_ask);
+    final positions = <ScrollPosition>[];
+    for (var scroll = Scrollable.maybeOf(context);
+        scroll != null;
+        scroll = Scrollable.maybeOf(scroll.context)) {
+      positions.add(scroll.position);
+    }
+    if (!listEquals(positions, _positions)) {
+      _stopFollowing();
+      _positions = positions;
+      for (final position in positions) {
+        position.addListener(_ask);
+      }
     }
     // The shell keeps covered pages mounted, without their tickers.
     _onShow = TickerMode.valuesOf(context).enabled;
+  }
+
+  void _stopFollowing() {
+    for (final position in _positions) {
+      position.removeListener(_ask);
+    }
   }
 
   void _leave() {
@@ -114,7 +163,7 @@ class _KubusRailPictureState extends State<KubusRailPicture> {
 
   @override
   void dispose() {
-    _position?.removeListener(_ask);
+    _stopFollowing();
     _leave();
     super.dispose();
   }

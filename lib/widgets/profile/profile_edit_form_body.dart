@@ -349,12 +349,8 @@ class ProfileEditFormBody extends StatelessWidget {
                   ? l10n.profileEditVerifiedInstitutionTitle
                   : l10n.profileEditVerifiedArtistTitle,
               subtitle: isInstitution
-                  ? (AppConfig.enableWeb3
-                      ? l10n.profileEditVerifiedInstitutionSubtitle
-                      : l10n.profileEditVerifiedInstitutionReview)
-                  : (AppConfig.enableWeb3
-                      ? l10n.profileEditVerifiedArtistSubtitle
-                      : l10n.profileEditVerifiedArtistReview),
+                  ? l10n.profileEditVerifiedInstitutionReview
+                  : l10n.profileEditVerifiedArtistReview,
             ),
           ],
         ),

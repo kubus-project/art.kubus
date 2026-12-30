@@ -298,6 +298,10 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
         error: roles.error,
         onError: roles.onError,
       ),
+      // One geometry on every device: a control in a desktop browser is as
+      // large and stands where it stands on a phone.
+      visualDensity: VisualDensity.standard,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
       scaffoldBackgroundColor: family.ground,
       shadowColor: Colors.transparent,
       dividerTheme: const DividerThemeData(color: Colors.transparent),
@@ -438,9 +442,6 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
       ),
       iconButtonTheme: IconButtonThemeData(
         style: ButtonStyle(
-          // 48 px in a desktop browser too, so that an icon stands where it
-          // stands on a phone.
-          visualDensity: VisualDensity.standard,
           shape: _controlShape,
           side: _keyboardFocusSide(roles.focus),
         ),

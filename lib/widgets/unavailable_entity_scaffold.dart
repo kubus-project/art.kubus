@@ -83,7 +83,7 @@ class UnavailableEntityScaffold extends StatelessWidget {
                   constraints: const BoxConstraints(maxWidth: 560),
                   child: gone
                       ? PublicEntityNotFoundWords(
-                          sentence: l10n.activationActionTargetUnavailableToast,
+                          sentence: l10n.publicEntityGoneReason,
                           onOpenMap: onOpenMap,
                         )
                       : Padding(

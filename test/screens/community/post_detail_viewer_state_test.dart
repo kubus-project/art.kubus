@@ -262,7 +262,7 @@ void main() {
       expect(backend.postReaders.last, isNull);
       expect(find.text('Words from the bound post.'), findsNothing);
       expect(
-        find.text(l10n.activationActionTargetUnavailableToast),
+        find.text(l10n.publicEntityGoneReason),
         findsOneWidget,
       );
       expect(errors, isEmpty);

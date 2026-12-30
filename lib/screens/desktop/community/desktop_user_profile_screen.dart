@@ -564,6 +564,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
     return ProfileFacts(
       user: profile,
+      isOwn: _viewerIsSubject,
       postsCount: postsCount,
       followersCount: publicStats['followers'] ??
           (profile.followersCount > 0 ? profile.followersCount : null),
@@ -1067,10 +1068,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           children: [
             KubusOptionRow(
               label: l10n.profileAnalyticsProfileTitle,
+              subtitle: Text(l10n.desktopProfileAnalyticsProfileSubtitle),
               onTap: () => open(AnalyticsExperienceContext.profile),
             ),
             KubusOptionRow(
               label: l10n.profileAnalyticsCommunityTitle,
+              subtitle: Text(l10n.desktopProfileAnalyticsCommunitySubtitle),
               onTap: () => open(AnalyticsExperienceContext.community),
             ),
           ],

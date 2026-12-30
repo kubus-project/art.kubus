@@ -247,11 +247,10 @@ class _AvailabilityNodeOperatorBodyState
       );
       if (!mounted) return;
       context.read<AvailabilityOperatorProvider>().clearCreatedToken();
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-            content: Text('${l10n.availabilityNodeCreateFailedToast}: $e')),
+        SnackBar(content: Text(l10n.availabilityNodeCreateFailedToast)),
       );
     }
   }
@@ -278,10 +277,18 @@ class _AvailabilityNodeOperatorBodyState
       ),
     );
     if (confirmed != true || !mounted) return;
-    await context.read<AvailabilityOperatorProvider>().revokeToken(
-          tokenId: token.id,
-          walletAddress: wallet,
-        );
+    try {
+      await context.read<AvailabilityOperatorProvider>().revokeToken(
+            tokenId: token.id,
+            walletAddress: wallet,
+          );
+    } catch (_) {
+      // Said aloud: a token that still works must not look revoked.
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showKubusSnackBar(
+        SnackBar(content: Text(l10n.availabilityNodeRevokeFailedToast)),
+      );
+    }
   }
 
   Future<void> _pairLocalNode() async {
@@ -298,10 +305,10 @@ class _AvailabilityNodeOperatorBodyState
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.kubusNodePairedToast)),
       );
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text('${l10n.kubusNodePairFailed}: $error')),
+        SnackBar(content: Text(l10n.kubusNodePairRefused)),
       );
     }
   }
@@ -537,7 +544,7 @@ class _LocalNodeStanding extends StatelessWidget {
           severity: online ? NodeSeverity.good : NodeSeverity.neutral,
         ),
         Text(
-          online ? participationLabel : provider.error ?? participationLabel,
+          participationLabel,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: type.small,
@@ -737,10 +744,12 @@ class _ComputeSection extends StatelessWidget {
   ) async {
     try {
       await provider.updateComputeSettings(settings);
-    } catch (error) {
+    } catch (_) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(error.toString())),
+        SnackBar(
+            content:
+                Text(AppLocalizations.of(context)!.commonActionFailedToast)),
       );
     }
   }

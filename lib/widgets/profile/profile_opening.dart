@@ -581,8 +581,9 @@ class _ProfileOpeningState extends State<ProfileOpening> {
         final word = widget.word;
         final besideLeft = geometry.plateLeft + geometry.plate + KubusSpace.s13;
         final besideRoom = math.max(0.0, width - gutter - besideLeft);
+        // Where Back stands on every page that opens with a picture.
         final toolsTop = math.max(
-          KubusSpace.s34,
+          width >= KubusGrid.tabletFrom ? gutter : KubusSpace.s34,
           MediaQuery.paddingOf(context).top + KubusSpace.s8,
         );
         final tools = widget.tools?.call(onCover: _onPhotograph);

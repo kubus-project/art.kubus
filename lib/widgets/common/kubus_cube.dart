@@ -149,7 +149,8 @@ class KubusCube extends StatelessWidget {
   /// The edge of a cube that is [width] wide.
   static double edgeFor(double width) => width / math.sqrt(3);
 
-  static TextStyle _labelStyle([Color? color]) => TextStyle(
+  /// The words under every cube.
+  static TextStyle labelStyle([Color? color]) => TextStyle(
         fontFamily: KubusTypography.contentFamily,
         fontSize: 15,
         height: 18 / 15,
@@ -169,7 +170,7 @@ class KubusCube extends StatelessWidget {
     var longest = 0.0;
     for (final word in labels.expand((label) => label.split(RegExp(r'\s+')))) {
       final painter = TextPainter(
-        text: TextSpan(text: word, style: _labelStyle()),
+        text: TextSpan(text: word, style: labelStyle()),
         textDirection: Directionality.of(context),
         textScaler: TextScaler.linear(math.min(1, wanted)),
       )..layout();
@@ -188,7 +189,7 @@ class KubusCube extends StatelessWidget {
     final wanted = MediaQuery.textScalerOf(context).scale(15) / 15;
     for (final word in labels.expand((label) => label.split(RegExp(r'\s+')))) {
       final painter = TextPainter(
-        text: TextSpan(text: word, style: _labelStyle()),
+        text: TextSpan(text: word, style: labelStyle()),
         textDirection: Directionality.of(context),
         textScaler: TextScaler.linear(math.min(1, wanted)),
       )..layout();
@@ -211,7 +212,7 @@ class KubusCube extends StatelessWidget {
     var longest = 0.0;
     for (final word in label.split(RegExp(r'\s+'))) {
       final painter = TextPainter(
-        text: TextSpan(text: word, style: _labelStyle()),
+        text: TextSpan(text: word, style: labelStyle()),
         textDirection: Directionality.of(context),
       )..layout();
       longest = math.max(longest, painter.width);
@@ -254,7 +255,7 @@ class KubusCube extends StatelessWidget {
   }) {
     final room = width + 2 * (reach ?? labelOverhang);
     final painter = TextPainter(
-      text: TextSpan(text: label, style: _labelStyle()),
+      text: TextSpan(text: label, style: labelStyle()),
       textDirection: Directionality.of(context),
       textScaler: _labelScaler(context, label, room),
       maxLines: _linesFor(label),
@@ -278,7 +279,7 @@ class KubusCube extends StatelessWidget {
     var wider = false;
     if (shown && startsAtEdge) {
       final painter = TextPainter(
-        text: TextSpan(text: item.label, style: _labelStyle()),
+        text: TextSpan(text: item.label, style: labelStyle()),
         textDirection: Directionality.of(context),
         textScaler: _labelScaler(context, item.label, width + 2 * reach),
         maxLines: _linesFor(item.label),
@@ -377,7 +378,7 @@ class KubusCube extends StatelessWidget {
                 top: 2 * edge + labelGap,
                 child: Text(
                   item.label,
-                  style: _labelStyle(colors.ink),
+                  style: labelStyle(colors.ink),
                   textAlign: wider ? TextAlign.start : TextAlign.center,
                   textScaler: _labelScaler(
                     context,
@@ -449,7 +450,7 @@ class KubusCubeLinks extends StatelessWidget {
                     Flexible(
                       child: Text(
                         item.label,
-                        style: KubusCube._labelStyle(colors.ink)
+                        style: KubusCube.labelStyle(colors.ink)
                             .copyWith(decoration: TextDecoration.underline),
                       ),
                     ),

@@ -275,7 +275,8 @@ class _TwoFactorChallengeScreenState extends State<TwoFactorChallengeScreen>
             if (message != null) ...[
               const SizedBox(height: KubusSpace.s13),
               KubusProblemLine(message),
-              if (_failure!.kind == TwoFactorFailureKind.locked &&
+              // The sentence may be the wrong account's: then there is no failure.
+              if (_failure?.kind == TwoFactorFailureKind.locked &&
                   _failure!.recoveryCodeAllowed)
                 Text(l.twoStepLockedUseRecoveryCode, style: type.body),
             ],

@@ -96,7 +96,14 @@ enum KubusPlace {
         '/explore' => map,
         '/ar' => ar,
         '/community' || '/messages' => community,
-        '/artist-studio' => profile,
+        // What is one's own, or not among the five, belongs to Profile.
+        '/artist-studio' ||
+        '/institution' ||
+        '/kubus-node' ||
+        '/marketplace' ||
+        '/governance' ||
+        '/wallet' =>
+          profile,
         _ => home,
       };
 

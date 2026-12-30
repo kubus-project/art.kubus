@@ -2887,6 +2887,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                             key: ValueKey<String>(
                                                 'post-detail-opening-${currentPost.id}'),
                                             picture: RecordOpeningPicture(
+                                              fillsStage: false,
                                               url: postMediaUrls.first,
                                               semanticLabel: l10n
                                                   .communityMediaCarouselPosition(
@@ -2951,8 +2952,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                 KubusGlyph.bookmark(
                                                     currentPost.isBookmarked),
                                                 currentPost.isBookmarked
-                                                    ? l10n
-                                                        .communityPostStateSaved
+                                                    ? l10n.commonSavedToast
                                                     : l10n.commonSave,
                                                 () => unawaited(
                                                     _toggleBookmark()),

@@ -169,9 +169,10 @@ class _CollectionCreatorState extends State<CollectionCreator> {
       type: FileType.image,
       withData: true,
     );
-    final file = picked?.files.single;
-    final bytes = file?.bytes;
-    if (!mounted) return;
+    // Closing the picker is a change of mind, not a failure.
+    if (picked == null || !mounted) return;
+    final file = picked.files.single;
+    final bytes = file.bytes;
     if (bytes == null || bytes.isEmpty) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(failedToast)),
@@ -180,7 +181,7 @@ class _CollectionCreatorState extends State<CollectionCreator> {
     }
     setState(() {
       _coverBytes = bytes;
-      _coverFileName = (file?.name ?? '').trim();
+      _coverFileName = file.name.trim();
     });
   }
 

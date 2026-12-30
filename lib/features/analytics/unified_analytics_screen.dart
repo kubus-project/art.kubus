@@ -162,6 +162,7 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
           actions: actions,
           onRefresh: onRefresh,
           side: side,
+          sideReads: true,
           slivers: slivers,
         ),
       );

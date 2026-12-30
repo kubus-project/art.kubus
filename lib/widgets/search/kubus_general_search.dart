@@ -322,7 +322,10 @@ class KubusSearchResultsOverlay extends StatelessWidget {
         padding: const EdgeInsets.all(KubusSpace.s21),
         children: [
           if (state.failed) ...[
-            KubusSearchFailure(retry: () => controller.retry(context)),
+            KubusSearchFailure(
+              partly: groups.isNotEmpty,
+              retry: () => controller.retry(context),
+            ),
             if (groups.isNotEmpty) const SizedBox(height: KubusSpace.s21),
           ],
           ...groups,

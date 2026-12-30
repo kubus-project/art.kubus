@@ -10,6 +10,7 @@ import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/utils/kubus_date_format.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -119,7 +120,7 @@ void main() {
         ]) {
           expect(find.text(title), findsWidgets);
           if (saved) {
-            expect(find.text(DateFormat.yMMMd(language).format(date)),
+            expect(find.text(KubusDateFormat.dMMMy(language).format(date)),
                 findsWidgets);
           } else {
             final row = find

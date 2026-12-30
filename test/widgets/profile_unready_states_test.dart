@@ -156,7 +156,10 @@ void main() {
         final grid = KubusGrid.forWidth(size.width);
         expect(
             square.left, closeTo(grid.gutter - (grid.isDesktop ? 0 : 12), 1));
-        expect(square.top, closeTo(KubusFamilySquare.top, 0.5));
+        // The head of a phone or tablet page is one height, with the menu at
+        // the bottom or without it.
+        expect(square.top,
+            closeTo(grid.isDesktop ? KubusFamilySquare.top : 21, 0.5));
         expect(square.width, greaterThanOrEqualTo(44));
         expect(square.height, greaterThanOrEqualTo(44));
       }

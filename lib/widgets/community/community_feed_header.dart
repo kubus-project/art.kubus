@@ -186,6 +186,11 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
               maxWidth: maxWidth,
             );
 
+        // A tablet's column is wide enough for the composer to stand under the
+        // word and the sections, over the posts it leads to. On a phone it
+        // stays beside the sections: the head ends in the first third there.
+        final composerUnder =
+            MediaQuery.sizeOf(context).width >= KubusGrid.tabletFrom;
         final Widget body;
         if (twoColumns) {
           // Read and focused as the stacked layout is: actions, title and
@@ -217,8 +222,10 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             title(leftWidth > 300 ? 300 : leftWidth),
-                            const SizedBox(height: KubusSpacing.xs),
-                            _composerEntry(context),
+                            if (!composerUnder) ...[
+                              const SizedBox(height: KubusSpacing.xs),
+                              _composerEntry(context),
+                            ],
                           ],
                         ),
                       ),
@@ -286,12 +293,22 @@ class _CommunityFeedHeaderState extends State<CommunityFeedHeader> {
             mainAxisSize: MainAxisSize.min,
             children: [
               body,
+              if (twoColumns && composerUnder) ...[
+                const SizedBox(height: KubusSpace.s13),
+                Padding(
+                  padding: const EdgeInsets.only(right: reach),
+                  child: KubusReadingOrderPart(
+                    order: 3,
+                    child: _composerEntry(context),
+                  ),
+                ),
+              ],
               if (widget.search != null) ...[
                 const SizedBox(height: KubusSpacing.sm),
                 Padding(
                   padding: const EdgeInsets.only(right: reach),
                   child: KubusReadingOrderPart(
-                    order: 3,
+                    order: 4,
                     child: widget.search!,
                   ),
                 ),

@@ -114,7 +114,8 @@ void main() {
     final l = AppLocalizations.of(tester.element(find.byType(TextField)))!;
     expect(controller.state.failed, isTrue);
     expect(find.text('Map'), findsOneWidget);
-    expect(find.text(l.searchFailed), findsOneWidget);
+    expect(find.text(l.searchIncomplete), findsOneWidget);
+    expect(find.text(l.searchFailed), findsNothing);
     // Sentence-case content headings, one opaque square block.
     expect(find.text(l.communitySearchTypeScreens), findsOneWidget);
     final panel = tester.widget<Material>(

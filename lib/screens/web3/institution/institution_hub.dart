@@ -57,6 +57,7 @@ import '../../home_updates_screen.dart';
 import '../../support_center_screen.dart';
 import 'event_manager.dart';
 import 'institution_analytics.dart';
+import '../../../utils/kubus_date_format.dart';
 
 /// The programme counters of the `/api/stats` user snapshot. There is no
 /// revenue metric: `achievementTokensTotal` is an achievement reward sum, not
@@ -1168,7 +1169,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
               ? l10n.commonExhibition
               : l10n.hubExhibitionWorks(show.artworkIds.length),
           title: show.title,
-          until: l10n.hubUntil(DateFormat.MMMd(locale).format(last)),
+          until: l10n.hubUntil(KubusDateFormat.dMMM(locale).format(last)),
           onPressed: () => unawaited(
             CreatorShellNavigation.openExhibitionDetailWorkspace(
               context,
@@ -1186,7 +1187,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
           coverUrl: null,
           meta: l10n.commonExhibition,
           title: show.title,
-          until: l10n.hubUntil(DateFormat.MMMd(locale).format(last)),
+          until: l10n.hubUntil(KubusDateFormat.dMMM(locale).format(last)),
           onPressed: () => unawaited(
             CreatorShellNavigation.openExhibitionDetailWorkspace(
               context,
@@ -1201,11 +1202,11 @@ class _InstitutionHubState extends State<InstitutionHub> {
           kind: KubusEntityKind.event,
           recordId: event.id,
           coverUrl: event.coverUrl,
-          meta: _eventTime(event, locale, now),
+          meta: _eventTime(context, event, locale, now),
           spokenKind: l10n.commonEvent,
           title: event.title,
           until: last.isAfter(_civilDay(now))
-              ? l10n.hubUntil(DateFormat.MMMd(locale).format(last))
+              ? l10n.hubUntil(KubusDateFormat.dMMM(locale).format(last))
               : null,
           onPressed: () => unawaited(
             CreatorShellNavigation.openEventDetailWorkspace(
@@ -1283,16 +1284,17 @@ class _InstitutionHubState extends State<InstitutionHub> {
             )
           : EventScheduleTime.parse(instant);
 
-  static String _eventTime(KubusEvent event, String locale, DateTime now) {
+  static String _eventTime(
+      BuildContext context, KubusEvent event, String locale, DateTime now) {
     final start = event.startWall;
     if (start == null) return '';
     // A day of another month says which one.
     final day = (start.year == now.year && start.month == now.month
             ? DateFormat('E d', locale)
-            : DateFormat.MMMEd(locale))
+            : KubusDateFormat.eDMMM(locale))
         .format(start);
     return event.startSchedule!.hasTime
-        ? '$day · ${DateFormat.Hm(locale).format(start)}'
+        ? '$day · ${KubusDateFormat.wallClock(context, start)}'
         : day;
   }
 

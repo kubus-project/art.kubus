@@ -6544,8 +6544,10 @@ void main() {
       for (final label in [
         l.messagesTitle,
         'Thread 1',
-        'Thread 2',
-        'Thread 3',
+        // A conversation of two carries the other person's name; an address
+        // is never one.
+        'Maja Kos',
+        l.collabUnknownSender,
         l.desktopCommunityYourGroups,
         l.desktopCommunityNewGroup,
         'River painters',
@@ -7551,9 +7553,17 @@ UserProfile _owner({String suffix = '1'}) => UserProfile(
 class _RailChat extends _SilentChat {
   @override
   List<Conversation> get conversations => [
-        for (var i = 1; i <= 4; i++)
-          Conversation(
-              id: 'thread-$i', title: 'Thread $i', lastMessage: 'Hello')
+        Conversation(id: 'thread-1', title: 'Thread 1', lastMessage: 'Hello'),
+        Conversation(
+            id: 'thread-2',
+            lastMessage: 'Hello',
+            counterpartProfile: const ConversationMemberProfile(
+                wallet: '', userId: 'user-maja', displayName: 'Maja Kos')),
+        Conversation(
+            id: 'thread-3',
+            title: '9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin',
+            lastMessage: 'Hello'),
+        Conversation(id: 'thread-4', title: 'Thread 4', lastMessage: 'Hello'),
       ];
 }
 

@@ -105,6 +105,33 @@ void main() {
     expect(mapOpens, 1);
   });
 
+  testWidgets('Home never says there are no events while it shows them below',
+      (tester) async {
+    KubusEvent show(String id, String at) => KubusEvent.fromJson({
+          'id': id,
+          'title': id,
+          'status': 'published',
+          'scheduleStatus': 'scheduled',
+          'timeZone': 'Europe/Ljubljana',
+          'startsAt': at,
+        });
+    Future<void> pump(List<KubusEvent> events) async {
+      await tester.pumpWidget(_surface(HomeProgramme(events, (_) {},
+          now: DateTime(2026, 12, 13, 12), elsewhere: const {'followed'})));
+      await tester.pumpAndSettle();
+    }
+
+    final followed = show('followed', '2026-12-13T14:00');
+    // Beside another one it stands only in its own panel.
+    await pump([followed, show('other', '2026-12-13T16:00')]);
+    expect(find.text('other'), findsOneWidget);
+    expect(find.text('followed'), findsNothing);
+    // Alone it stands here too.
+    await pump([followed]);
+    expect(find.text('followed'), findsOneWidget);
+    expect(find.text('No events for this choice.'), findsNothing);
+  });
+
   testWidgets('Home does not call an already visible short list All',
       (tester) async {
     final event = KubusEvent.fromJson({

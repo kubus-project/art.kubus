@@ -387,27 +387,37 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
             ),
             const SizedBox(height: KubusSpace.s13),
           ],
-          ...children,
+          // Over the opening, 48 square at the page margin, and gone with it,
+          // as on the other records.
+          if (back != null && !backBeside && picture != null)
+            Stack(children: [
+              children.first,
+              Positioned(
+                left: grid.gutter,
+                // The profile's height on a phone, clear of the status bar.
+                top: grid.isPhone
+                    ? math.max(
+                        KubusSpace.s34 - media.padding.top, KubusSpace.s8)
+                    : KubusFamilySquare.top,
+                child: KubusBackSquare(
+                  onPressed: back,
+                  block: picture,
+                  size: const Size.square(48),
+                ),
+              ),
+            ])
+          else if (children.isNotEmpty)
+            children.first,
+          ...children.skip(1),
         ],
       );
-      if (back == null || !backBeside && picture == null) return list;
-      // Where the other records have it: 56 wide on the desktop, else 48
-      // square at the page margin.
+      if (back == null || !backBeside) return list;
       return Stack(children: [
         Positioned.fill(child: list),
         Positioned(
           left: _windowMargin + grid.gutter,
-          // The profile's height on a phone, clear of the status bar.
-          top: grid.isPhone
-              ? math.max(KubusSpace.s34, media.padding.top + KubusSpace.s8)
-              : media.padding.top + KubusFamilySquare.top,
-          child: grid.isDesktop
-              ? KubusBackSquare(onPressed: back)
-              : KubusBackSquare(
-                  onPressed: back,
-                  block: picture ?? false,
-                  size: const Size.square(48),
-                ),
+          top: media.padding.top + KubusFamilySquare.top,
+          child: KubusBackSquare(onPressed: back),
         ),
       ]);
     }

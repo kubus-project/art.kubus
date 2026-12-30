@@ -502,6 +502,7 @@ class _ProfileActionRow extends StatelessWidget {
       VoidCallback? onTap, {
       bool? toggled,
       Color? color,
+      String? tooltip,
       String? focusReturnKey,
     }) =>
         _InteractionButton(
@@ -510,6 +511,7 @@ class _ProfileActionRow extends StatelessWidget {
           icon: icon,
           iconStart: place * 7,
           semanticLabel: label,
+          tooltipLabel: tooltip,
           accentColor: card.accentColor,
           onTap: onTap,
           toggled: toggled,
@@ -573,6 +575,8 @@ class _ProfileActionRow extends StatelessWidget {
           ]),
           card.onToggleBookmark,
           toggled: post.isBookmarked,
+          tooltip:
+              post.isBookmarked ? l10n?.commonSavedToast : l10n?.commonSave,
           color: post.isBookmarked ? roles.active : null,
         ),
       ],
@@ -714,11 +718,23 @@ class _FlatPostAuthor extends StatelessWidget {
                   locale: Localizations.localeOf(context),
                 ) >
                 constraints.maxWidth;
+        // Large text is drawn a little smaller, down to its plain size, before
+        // a handle is cut in two.
+        final whole = kubusWholeWordsStyle(
+            context,
+            contextLine,
+            DefaultTextStyle.of(context).style.merge(contextStyle),
+            constraints.maxWidth - 2);
+        final plain = contextStyle.fontSize! *
+            contextStyle.fontSize! /
+            MediaQuery.textScalerOf(context).scale(contextStyle.fontSize!);
         return Text(
           split ? '$prefix\n$when' : contextLine,
           key: const ValueKey<String>('flat_post_context'),
           semanticsLabel: contextSemantics,
-          style: contextStyle,
+          style: whole.copyWith(
+              fontSize: math.max(
+                  whole.fontSize!, math.min(plain, contextStyle.fontSize!))),
         );
       },
     );
@@ -733,7 +749,7 @@ class _FlatPostAuthor extends StatelessWidget {
     );
     final label = Text(
       identity.label,
-      maxLines: desktop ? null : 1,
+      maxLines: desktop ? null : (kubusLargeText(context) ? 2 : 1),
       overflow: desktop ? TextOverflow.visible : TextOverflow.ellipsis,
       style: KubusTypography.content(
         fontSize: desktop ? 17 : 15,
@@ -1271,17 +1287,14 @@ class _FlatEventBlock extends StatelessWidget {
     // Already the wall-clock value to show (a calendar date is not shifted).
     final start = event.startsAt!;
     String weekdayMonth;
-    String time;
     try {
       weekdayMonth = DateFormat('EEEE, MMMM', localeName).format(start);
-      time = DateFormat.Hm(localeName).format(start);
     } catch (_) {
       weekdayMonth = DateFormat('EEEE, MMMM').format(start);
-      time = DateFormat.Hm().format(start);
     }
     final hasTime = event.startsAtHasTime;
     final timeAndVenue = [
-      if (hasTime) time,
+      if (hasTime) KubusDateFormat.wallClock(context, start),
       if ((event.venue ?? '').trim().isNotEmpty) event.venue!.trim(),
     ].join(' \u00b7 ');
     TextStyle muted() => KubusTypography.content(

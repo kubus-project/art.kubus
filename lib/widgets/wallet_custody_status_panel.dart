@@ -8,7 +8,7 @@ import 'package:art_kubus/widgets/common/kubus_flat_link.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import 'common/kubus_icon.dart';
+import 'common/kubus_whole_words.dart';
 import 'kubus_button.dart';
 
 class WalletCustodyStatusPanel extends StatelessWidget {
@@ -71,6 +71,7 @@ class WalletCustodyStatusPanel extends StatelessWidget {
           WalletStatusRow(
             label: l10n.walletSecurityStatusTitle,
             value: _stateLabel(l10n, isSignedIn: account.isSignedIn),
+            valueColor: authority.recoveryNeeded ? roles.negativeAction : null,
             narrow: narrow,
           ),
           WalletStatusRow(
@@ -113,24 +114,8 @@ class WalletCustodyStatusPanel extends StatelessWidget {
                     : l10n.walletSecurityUnknown,
             narrow: narrow,
           ),
-          if (authority.recoveryNeeded)
-            Padding(
-              padding: const EdgeInsets.only(bottom: KubusSpace.s13),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const KubusIcon(KubusGlyph.warning),
-                  const SizedBox(width: KubusSpace.s13),
-                  Expanded(
-                    child: Text(
-                      '${l10n.walletSessionStateRecoveryNeeded}.',
-                      style: type.body,
-                    ),
-                  ),
-                ],
-              ),
-            )
-          else
+          // The first row already says that recovery is needed.
+          if (!authority.recoveryNeeded)
             WalletStatusRow(
               label: l10n.walletSecurityRecoveryNeededLabel,
               value: l10n.walletSecurityRecoveryNotNeededValue,
@@ -331,24 +316,35 @@ class WalletStatusRow extends StatelessWidget {
     if (ruled) {
       // The name keeps its words whole, up to a little over half the row; a
       // long value takes the rest, on as many lines as it needs.
-      final facts = LayoutBuilder(
-        builder: (context, box) => Row(
-          children: <Widget>[
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: box.maxWidth * 0.56),
-              child: Text(label, style: type.body),
-            ),
-            const SizedBox(width: KubusSpace.s13),
-            Expanded(
-              child: Text(
-                value,
-                textAlign: TextAlign.end,
-                style: valueStyle.copyWith(fontSize: type.smallStrong.fontSize),
+      // With large text the value stands under its name.
+      final ruledValue =
+          valueStyle.copyWith(fontSize: type.smallStrong.fontSize);
+      final facts = kubusLargeText(context)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(label, style: type.body),
+                Text(value, style: ruledValue),
+              ],
+            )
+          : LayoutBuilder(
+              builder: (context, box) => Row(
+                children: <Widget>[
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: box.maxWidth * 0.56),
+                    child: Text(label, style: type.body),
+                  ),
+                  const SizedBox(width: KubusSpace.s13),
+                  Expanded(
+                    child: Text(
+                      value,
+                      textAlign: TextAlign.end,
+                      style: ruledValue,
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
-        ),
-      );
+            );
       return Container(
         constraints: const BoxConstraints(minHeight: KubusSpace.s55),
         padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),

@@ -243,10 +243,22 @@ class _KubusEmptyStateState extends State<KubusEmptyState> {
                       // a large drawing gives way instead of overflowing.
                       if (cubeSize > 0)
                         Flexible(
-                            child: Center(
+                            child: Align(
+                                // The words and the action start at the left
+                                // from the tablet on, and the cube with them.
+                                alignment: compact
+                                    ? AlignmentDirectional.topStart
+                                    : Alignment.topCenter,
                                 heightFactor: 1,
                                 child: FittedBox(
-                                    fit: BoxFit.scaleDown, child: cube))),
+                                    fit: BoxFit.scaleDown,
+                                    child: Transform.translate(
+                                        offset: Offset(
+                                            compact
+                                                ? (inkWidth - cubeSize) / 2
+                                                : 0,
+                                            0),
+                                        child: cube)))),
                       if (cubeSize > 0)
                         SizedBox(
                             height: _tight ? KubusSpace.s13 : KubusSpace.s34),

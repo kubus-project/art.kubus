@@ -61,6 +61,7 @@ import '../../../widgets/profile/family_page_measure.dart';
 import '../../../widgets/detail/record_opening.dart';
 import '../../../widgets/map/map_record_drawing.dart';
 import '../../../widgets/unavailable_entity_scaffold.dart';
+import '../../../widgets/common/subject_options_sheet.dart';
 import 'institution_claim_sheet.dart';
 import 'institution_programme.dart';
 import '../../../providers/activation_prompt_provider.dart';
@@ -1009,7 +1010,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
       label: address,
       mapAction: phoneMap,
     );
-    Widget lineUnderName(bool photoOnShow) => Column(
+    Widget lineUnderName(bool photoOnShow, {bool phone = true}) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1020,6 +1021,9 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
                 key: const ValueKey<String>('institution-address'),
                 style: type.body,
               ),
+            // On a phone the way to the map stands with the address; beside a
+            // photograph both stand at the square.
+            if (phone && !photoOnShow && phoneMap != null) phoneMap,
             if (disciplines.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: KubusSpace.s8),
@@ -1054,53 +1058,44 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
         );
     // On the phone only Back and More stand on the picture, so Share is the
     // first entry of More.
-    PopupMenuButton<int> moreMenu({required bool withShare}) =>
-        PopupMenuButton<int>(
+    Widget moreMenu({required bool withShare}) => IconButton(
           key: const ValueKey<String>('institution-more'),
           tooltip: l10n.commonMore,
           icon: const KubusIcon(KubusGlyph.more),
-          itemBuilder: (_) => [
-            if (withShare)
-              PopupMenuItem<int>(
-                key: const ValueKey<String>('institution-share'),
-                value: 0,
-                child: Text(l10n.commonShare, style: type.control),
-              ),
-            PopupMenuItem<int>(
-              value: 2,
-              child: Text(
-                isSaved
+          onPressed: () => showSubjectOptionsSheet(
+            context: context,
+            title: name,
+            actions: [
+              if (withShare)
+                SubjectOptionsAction(
+                  id: 'institution-share',
+                  label: l10n.commonShare,
+                  onSelected: () => _shareInstitution(institution),
+                ),
+              SubjectOptionsAction(
+                id: 'institution-save',
+                label: isSaved
                     ? l10n.institutionRemoveSavedActionTooltip
                     : l10n.institutionSaveActionTooltip,
-                style: type.control,
+                onSelected: venueActions.saveAction,
               ),
-            ),
-            PopupMenuItem<int>(
-              value: 1,
-              child: Text(l10n.commonRefresh, style: type.control),
-            ),
-            PopupMenuItem<int>(
-              key: const ValueKey<String>('institution-report'),
-              value: 3,
-              child: Text(l10n.reportContentTitle, style: type.control),
-            ),
-          ],
-          onSelected: (action) {
-            if (action == 0) {
-              _shareInstitution(institution);
-            } else if (action == 3) {
-              unawaited(reportRecord(
-                context,
-                type: ShareEntityType.institution,
-                id: institution.id,
-                title: name,
-              ));
-            } else if (action == 1) {
-              unawaited(_loadInstitution());
-            } else if (action == 2) {
-              venueActions.saveAction();
-            }
-          },
+              SubjectOptionsAction(
+                id: 'institution-refresh',
+                label: l10n.commonRefresh,
+                onSelected: () => unawaited(_loadInstitution()),
+              ),
+              SubjectOptionsAction(
+                id: 'institution-report',
+                label: l10n.reportContentTitle,
+                onSelected: () => unawaited(reportRecord(
+                  context,
+                  type: ShareEntityType.institution,
+                  id: institution.id,
+                  title: name,
+                )),
+              ),
+            ],
+          ),
         );
     final credit = institution.coverAttribution;
     final opening = RecordOpening(
@@ -1131,7 +1126,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
       name: name,
       nameTextKey: const ValueKey<String>('venue-name'),
       actions: [if (openingAction != null) openingAction],
-      lineUnderName: lineUnderName(false),
+      lineUnderName: lineUnderName(false, phone: false),
       lineUnderNameForPhoto: lineUnderName,
       description: institution.description.trim().isEmpty
           ? null
@@ -1145,7 +1140,6 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
       phoneFacts: [if (phoneVisitorFactTable != null) phoneVisitorFactTable],
       phoneBareFacts: [
         if (visitorFacts.isNotEmpty) RecordFactTable(facts: visitorFacts),
-        if (phoneMap != null) phoneMap,
       ],
       phoneTextBesideSquare: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1596,7 +1590,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
           headingLevel: 2,
         ),
         body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (var index = 0; index < links.length; index++)
               _TextLink(

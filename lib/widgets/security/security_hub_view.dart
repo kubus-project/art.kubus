@@ -22,6 +22,7 @@ import '../../services/security/pin_management.dart';
 import '../../services/settings_service.dart';
 import '../../services/wallet_backup_passkey_service.dart';
 import '../../services/wallet_recovery_flow_service.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/wallet_utils.dart';
@@ -871,12 +872,6 @@ class _SecurityHubViewState extends State<SecurityHubView> {
                 _formatDate(passkey.lastVerifiedAt, l10n),
               )
             : l10n.securityHubLastUsedNever;
-    final prfLabel = passkey.prfSupported
-        ? l10n.securityHubPrfSupported
-        : l10n.securityHubPrfNotSupported;
-    final recoveryMaterial = passkey.hasEncryptedRecoveryKey
-        ? l10n.securityHubRecoveryMaterialEncrypted
-        : l10n.securityHubNoEncryptedRecoveryMaterial;
     final canOpenBackup = _opensBackup(passkey);
 
     return Container(
@@ -907,14 +902,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
                       _formatDate(passkey.createdAt, l10n)),
                   style: type.small,
                 ),
-                Text(
-                  l10n.securityHubPasskeyStatusSummary(
-                    lastActivity,
-                    prfLabel,
-                    recoveryMaterial,
-                  ),
-                  style: type.small,
-                ),
+                Text(lastActivity, style: type.small),
                 if (!canOpenBackup) ...[
                   const SizedBox(height: KubusSpace.s8),
                   Text(
@@ -1229,10 +1217,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
 
   String _formatDate(DateTime? date, AppLocalizations l10n) {
     if (date == null) return l10n.securityHubNever;
-    final local = date.toLocal();
-    return '${local.year.toString().padLeft(4, '0')}-'
-        '${local.month.toString().padLeft(2, '0')}-'
-        '${local.day.toString().padLeft(2, '0')}';
+    return KubusDateFormat.dMMMy(l10n.localeName).format(date.toLocal());
   }
 
   Widget _buildRequiredSetupPanel() {
@@ -1637,13 +1622,6 @@ class _SecurityHubViewState extends State<SecurityHubView> {
             _formatDate(passkey.createdAt, l10n),
             _formatDate(passkey.lastUsedAt, l10n),
           ),
-          helper: passkey.prfSupported
-              ? l10n.securityHubPasskeyPurposePrfCapable(
-                  passkey.purpose ?? 'account_sign_in',
-                )
-              : l10n.securityHubPasskeyPurpose(
-                  passkey.purpose ?? 'account_sign_in',
-                ),
           actions: [
             SecurityMethodAction(
               label: l10n.commonRemove,

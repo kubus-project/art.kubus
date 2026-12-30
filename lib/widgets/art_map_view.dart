@@ -18,6 +18,7 @@ import '../services/web_maplibre_runtime.dart';
 import '../l10n/app_localizations.dart';
 import '../utils/design_tokens.dart';
 import '../utils/kubus_family_tokens.dart';
+import '../utils/map_touch_witness.dart';
 import '../utils/maplibre_style_utils.dart';
 import '../services/large_canvas_hold.dart';
 import 'common/kubus_offset_block.dart';
@@ -336,6 +337,7 @@ class _ArtMapViewState extends State<ArtMapView> {
       return true;
     }());
     if (kIsWeb) {
+      MapTouchWitness.watch();
       _webGLHealthy = webGLContextHealthy.value;
       _webGLRecovering = !_webGLHealthy;
       webGLContextHealthy.addListener(_handleWebGLHealthChanged);
@@ -892,7 +894,8 @@ class _ArtMapViewState extends State<ArtMapView> {
         return SizedBox.expand(
           child: Stack(
             children: [
-              ml.MapLibreMap(
+              MapTouchArea(
+                  child: ml.MapLibreMap(
                 key: ValueKey<String>('art_map_view_maplibre-$_mapViewEpoch'),
                 styleString: resolved,
                 // MapLibre is a platform view on all supported targets (incl.
@@ -1018,7 +1021,9 @@ class _ArtMapViewState extends State<ArtMapView> {
                 onMapClick: widget.onMapClick == null
                     ? null
                     : (math.Point<double> point, ml.LatLng latLng) {
-                        if (!_styleLoaded) return;
+                        if (!_styleLoaded || MapTouchWitness.clickIsAnEcho) {
+                          return;
+                        }
                         widget.onMapClick!(
                           point,
                           ll.LatLng(latLng.latitude, latLng.longitude),
@@ -1027,14 +1032,16 @@ class _ArtMapViewState extends State<ArtMapView> {
                 onMapLongClick: widget.onMapLongClick == null
                     ? null
                     : (math.Point<double> point, ml.LatLng latLng) {
-                        if (!_styleLoaded) return;
+                        if (!_styleLoaded || MapTouchWitness.clickIsAnEcho) {
+                          return;
+                        }
                         widget.onMapLongClick!(
                           point,
                           ll.LatLng(latLng.latitude, latLng.longitude),
                         );
                       },
                 trackCameraPosition: true,
-              ),
+              )),
               // On the web the map is a layer of the page and takes every tap
               // that nothing in front of it catches, also through a dialog, a
               // sheet or a menu. Always in the tree, so nothing after it moves.

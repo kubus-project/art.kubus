@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/common/kubus_focus_ring.dart';
 import '../analytics_time.dart';
+import '../../../utils/kubus_date_format.dart';
 
 /// The start of every column of [window], oldest first, in local time.
 List<DateTime> analyticsColumnDates(AnalyticsTimeWindow window) {
@@ -24,9 +25,7 @@ List<DateTime> analyticsColumnDates(AnalyticsTimeWindow window) {
 /// A column's date in words: the hour of a day, else the day and the month.
 String analyticsColumnName(DateTime date, String bucket, String locale) {
   if (bucket == 'hour') return DateFormat('HH:00', locale).format(date);
-  return locale.startsWith('sl')
-      ? DateFormat.MMMd(locale).format(date)
-      : DateFormat('d MMM', locale).format(date);
+  return KubusDateFormat.dMMM(locale).format(date);
 }
 
 /// Flat upright columns: this period in front, the one before it a step to the

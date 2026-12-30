@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
@@ -46,10 +48,15 @@ Future<bool?> showReportContentDialog(
   String returnRoute = '/community',
   Future<void> Function(ContentReportDraft draft)? onSubmit,
 }) async {
+  final l10n = AppLocalizations.of(context)!;
+  // The words of the entry that opened it.
+  final title = targetType == 'user'
+      ? l10n.userProfileMoreOptionsReportUser
+      : l10n.reportContentTitle;
   final authenticated = await const ContextualAuthGate().ensureAuthenticated(
     context,
     requirements: ProtectedActionRequirements.accountOnly,
-    actionLabel: AppLocalizations.of(context)!.reportContentTitle,
+    actionLabel: title,
     returnRoute: returnRoute,
     // What is reported stays open underneath and is there again afterwards.
     returnToOrigin: true,
@@ -59,6 +66,7 @@ Future<bool?> showReportContentDialog(
   return showKubusDialog<bool>(
     context: context,
     builder: (_) => _ReportContentDialog(
+      title: title,
       subject: subject,
       onSubmit: onSubmit ??
           (draft) => CommunityService.reportContent(
@@ -72,8 +80,10 @@ Future<bool?> showReportContentDialog(
 }
 
 class _ReportContentDialog extends StatefulWidget {
-  const _ReportContentDialog({this.subject, required this.onSubmit});
+  const _ReportContentDialog(
+      {required this.title, this.subject, required this.onSubmit});
 
+  final String title;
   final String? subject;
   final Future<void> Function(ContentReportDraft draft) onSubmit;
 
@@ -86,6 +96,7 @@ class _ReportContentDialogState extends State<_ReportContentDialog> {
   bool _goodFaith = false;
   bool _sending = false;
   bool _sendFailed = false;
+  final _problem = GlobalKey();
   final TextEditingController _details = TextEditingController();
   final TextEditingController _email = TextEditingController();
 
@@ -121,7 +132,13 @@ class _ReportContentDialogState extends State<_ReportContentDialog> {
       await widget.onSubmit(draft);
       sent = true;
     } catch (_) {
-      if (mounted) setState(() => _sendFailed = true);
+      if (!mounted) return;
+      setState(() => _sendFailed = true);
+      // The button stays in view, so its answer has to come into view too.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final line = _problem.currentContext;
+        if (line != null) unawaited(Scrollable.ensureVisible(line));
+      });
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -143,7 +160,7 @@ class _ReportContentDialogState extends State<_ReportContentDialog> {
       canPop: !_sending,
       child: KubusAlertDialog(
         scrollable: true,
-        title: Text(l10n.reportContentTitle),
+        title: Text(widget.title),
         content: KubusInputsWhileBusy(
           busy: _sending,
           child: Column(
@@ -233,7 +250,7 @@ class _ReportContentDialogState extends State<_ReportContentDialog> {
               Text(l10n.reportContentAccountNote,
                   style: Theme.of(context).textTheme.bodySmall),
               if (_sendFailed) ...[
-                const SizedBox(height: KubusSpacing.sm),
+                SizedBox(key: _problem, height: KubusSpacing.sm),
                 KubusProblemLine(
                   l10n.reportContentNotSent,
                   key: const ValueKey<String>('report-not-sent'),

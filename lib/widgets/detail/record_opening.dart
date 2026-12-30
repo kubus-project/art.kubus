@@ -10,6 +10,7 @@ import '../common/kubus_cached_image.dart';
 import '../common/kubus_offset_block.dart';
 import '../navigation/kubus_rail_ground.dart';
 import '../common/kubus_reading_order.dart';
+import '../common/kubus_whole_words.dart';
 import '../common/programme_detail_head.dart';
 import '../common/programme_load_failure.dart';
 import '../common/programme_place_row.dart';
@@ -27,6 +28,7 @@ class RecordOpeningPicture {
     this.headers = const <String, String>{},
     this.onPressed,
     this.builder,
+    this.fillsStage = true,
   });
 
   final String url;
@@ -39,6 +41,10 @@ class RecordOpeningPicture {
   /// the opening the file's size, and when it did not load.
   final Widget Function(BuildContext context, ValueChanged<Size> onSize,
       VoidCallback onFailed)? builder;
+
+  /// False when [builder] shows its pictures whole, with ground beside them.
+  /// Each of them then says itself where it lies ([KubusRailPicture]).
+  final bool fillsStage;
 }
 
 /// Marks the square that stands alone on the page, with no picture behind it:
@@ -150,7 +156,10 @@ class RecordFactTable extends StatelessWidget {
     final colors = KubusFamilyColors.of(context);
     final labelStyle = type.small.copyWith(color: colors.secondary);
     var labelWidth = 0.0;
+    var widestWord = 0.0;
     for (final fact in facts) {
+      widestWord = math.max(
+          widestWord, kubusWidestWord(context, fact.label, labelStyle));
       final painter = TextPainter(
         text: TextSpan(text: fact.label, style: labelStyle),
         textDirection: Directionality.of(context),
@@ -160,10 +169,12 @@ class RecordFactTable extends StatelessWidget {
       labelWidth = math.max(labelWidth, painter.width).toDouble();
       painter.dispose();
     }
-    // With large text on a narrow window the labels wrap, not the row.
+    // With large text on a narrow window the labels wrap, not the row; a
+    // single word stays whole.
     final window = MediaQuery.sizeOf(context).width;
     if (window > 0) {
-      labelWidth = math.min(labelWidth, window * .4).toDouble();
+      labelWidth = math.min(labelWidth,
+          math.max(window * .4, math.min(widestWord + 1, window * .6)));
     }
     final line = TextPainter(
       text: TextSpan(text: ' ', style: type.body),
@@ -689,13 +700,14 @@ class _RecordOpeningState extends State<RecordOpening> {
     final attempt = _attempt;
     final colors = KubusFamilyColors.of(context);
     if (picture.builder case final builder?) {
-      return KubusRailPicture(
-        key: const ValueKey<String>('record-opening-picture'),
-        child: KeyedSubtree(
-          key: ValueKey<int>(attempt),
-          child: builder(context, _reportSize, () => _reportFailure(attempt)),
-        ),
+      const key = ValueKey<String>('record-opening-picture');
+      final child = KeyedSubtree(
+        key: ValueKey<int>(attempt),
+        child: builder(context, _reportSize, () => _reportFailure(attempt)),
       );
+      return picture.fillsStage
+          ? KubusRailPicture(key: key, child: child)
+          : KeyedSubtree(key: key, child: child);
     }
     Widget image = KubusCachedImage(
       key: ValueKey<int>(attempt),
@@ -1120,15 +1132,23 @@ class _RecordOpeningState extends State<RecordOpening> {
   }) {
     final children = tools ?? widget.headTools;
     if (children.isEmpty) return null;
+    // One size for every tool: a menu button is only 40 px in a desktop
+    // browser, and its plate would be smaller than the one beside it.
+    Widget tool(Widget child) => ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          child: Center(widthFactor: 1, heightFactor: 1, child: child),
+        );
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         for (var index = 0; index < children.length; index++) ...[
-          if (index > 0) const SizedBox(width: KubusSpace.s8),
+          // Two plates with their blocks stand as far apart as on a profile.
+          if (index > 0)
+            SizedBox(width: onPicture ? KubusSpace.s21 : KubusSpace.s8),
           if (onPicture)
-            KubusOffsetBlock(child: children[index])
+            KubusOffsetBlock(child: tool(children[index]))
           else
-            children[index],
+            tool(children[index]),
         ],
       ],
     );

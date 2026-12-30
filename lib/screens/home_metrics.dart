@@ -22,6 +22,7 @@ import 'web3/institution/institution_analytics.dart';
 import 'activity/advanced_analytics_screen.dart';
 import '../widgets/common/kubus_account_watch.dart';
 import '../widgets/common/kubus_whole_words.dart';
+import '../utils/kubus_date_format.dart';
 import '../widgets/glass_components.dart' show KubusAlertDialog;
 
 bool homeHasPublicCounter(
@@ -207,7 +208,9 @@ class HomeMetrics extends StatelessWidget {
           wide ? l10n.homeBoardDiscovered : l10n.homeBoardFound,
         HomeActivityMetric.arSessions =>
           wide ? l10n.homeBoardArFound : l10n.homeBoardInAr,
-        _ => card.label,
+        // The drawn labels under the numbers begin with a small letter.
+        _ => card.label.replaceFirstMapped(
+            RegExp('^.'), (first) => first[0]!.toLowerCase()),
       };
       final known = switch (card.metric) {
         HomeActivityMetric.discovered => discoveredCount > 0 ||
@@ -430,7 +433,7 @@ class HomeMetrics extends StatelessWidget {
                                   ..sort()) ...[
                                   Text(
                                       [
-                                        DateFormat.MMMd(l10n.localeName)
+                                        KubusDateFormat.dMMM(l10n.localeName)
                                             .format(date),
                                         days[date].toString()
                                       ].join(' · '),

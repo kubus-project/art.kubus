@@ -14,6 +14,7 @@ import '../map_view_mode_prefs.dart';
 import '../../../models/art_marker.dart';
 import '../../../utils/debouncer.dart';
 import '../../../utils/map_tap_gating.dart';
+import '../../../utils/map_touch_witness.dart';
 import '../../../widgets/map_marker_style_config.dart';
 import 'camera_arrival_tracker.dart';
 import '../shared/map_marker_collision_config.dart';
@@ -1309,6 +1310,7 @@ class KubusMapController {
   void _handleMapFeatureTapped(dynamic point, dynamic coordinates, dynamic id,
       dynamic layerId, dynamic annotation,
       {dynamic clusterMemberIds}) {
+    if (MapTouchWitness.clickIsAnEcho) return;
     final tapPoint = _coerceScreenPoint(point);
     final tappedCoordinates = _coerceLatLng(coordinates);
     final featureId = id?.toString();

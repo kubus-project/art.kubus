@@ -61,6 +61,11 @@ class _Wallet extends WalletProvider {
       : super.authority;
 }
 
+class _UnreadWorks extends ArtworkProvider {
+  @override
+  bool get artworksReadFailed => true;
+}
+
 class _SignedIn extends ProfileProvider {
   @override
   bool get isSignedIn => true;
@@ -153,6 +158,7 @@ Future<void> _open(
   double textScale = 1,
   bool connected = true,
   CollectiblesProvider? collectibles,
+  ArtworkProvider? works,
   bool waitForCovers = true,
 }) async {
   SharedPreferences.setMockInitialValues(const <String, Object>{});
@@ -166,7 +172,7 @@ Future<void> _open(
   tester.platformDispatcher.accessibilityFeaturesTestValue =
       const FakeAccessibilityFeatures(disableAnimations: true);
   addTearDown(tester.platformDispatcher.clearAllTestValues);
-  final artworks = ArtworkProvider();
+  final artworks = works ?? ArtworkProvider();
   final data = collectibles ?? await _seed(artworks);
   final theme = ThemeProvider();
   _boundary = GlobalKey();
@@ -366,6 +372,14 @@ void main() {
       await _frame(tester, 'failed-$width-en');
       await _section(tester, 2);
       expect(find.byType(KubusProblemLine), findsOneWidget);
+    });
+
+    testWidgets('works that did not load are no empty Market $width',
+        (tester) async {
+      await _open(tester,
+          size: size, collectibles: _Collectibles(), works: _UnreadWorks());
+      expect(find.byType(KubusProblemLine), findsOneWidget);
+      expect(find.text('No editions here yet.'), findsNothing);
     });
 
     testWidgets('empty and no wallet $width', (tester) async {

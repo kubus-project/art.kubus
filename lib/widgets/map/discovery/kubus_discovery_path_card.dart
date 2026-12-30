@@ -6,6 +6,7 @@ import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/kubus_map_tokens.dart';
 import '../../common/kubus_offset_block.dart';
+import '../../common/kubus_whole_words.dart';
 import '../../inline_progress.dart';
 import '../kubus_map_chrome.dart';
 
@@ -167,7 +168,7 @@ class KubusDiscoveryPathCard extends StatelessWidget {
               Expanded(
                 child: Text.rich(
                   line > box.maxWidth ? compactWords : compactLine,
-                  maxLines: 1,
+                  maxLines: kubusLargeText(context) ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),

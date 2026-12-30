@@ -26,6 +26,7 @@ Future<void> _open(
   bool signedIn = true,
   Future<void> Function(ContentReportDraft)? onSubmit,
   bool realSend = false,
+  Size size = const Size(900, 1800),
 }) async {
   _result = null;
   _closed = false;
@@ -34,7 +35,7 @@ Future<void> _open(
     AccountSessionFixture.start(accountId: 'report-dialog-account');
   }
   addTearDown(AccountSessionFixture.end);
-  tester.view.physicalSize = const Size(900, 1800);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(MaterialApp(
@@ -93,6 +94,40 @@ void main() {
     expect(_submitEnabled(tester), isFalse);
     await _pick(tester, ReportCategory.spam);
     expect(_submitEnabled(tester), isTrue);
+  });
+
+  testWidgets(
+      'on a small phone the buttons and a failed answer stay in view, also '
+      'with the keyboard open', (tester) async {
+    await _open(tester,
+        size: const Size(360, 640),
+        onSubmit: (_) async => throw Exception('no line'));
+    bool inView(Finder finder) =>
+        finder.hitTestable().evaluate().isNotEmpty &&
+        tester.getRect(finder).bottom <= 640;
+    expect(inView(_submit()), isTrue);
+    expect(inView(find.text('Cancel')), isTrue);
+
+    // Typing keeps its field although the keyboard takes half of the screen.
+    final details = find.byKey(const ValueKey<String>('report-details'));
+    await _pick(tester, ReportCategory.spam);
+    await tester.ensureVisible(details);
+    await tester.tap(details);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    await tester.pumpAndSettle();
+    await tester.enterText(details, 'The same text three times.');
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(_submit()).bottom, lessThanOrEqualTo(360));
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await tester.pumpAndSettle();
+    expect(find.text('The same text three times.'), findsOneWidget);
+
+    // The answer to a press comes to where the button is.
+    await tester.ensureVisible(find.text('Subject'));
+    await tester.tap(_submit());
+    await tester.pumpAndSettle();
+    expect(inView(find.byKey(const ValueKey<String>('report-not-sent'))),
+        isTrue);
   });
 
   testWidgets('an ordinary category sends without a statement', (tester) async {

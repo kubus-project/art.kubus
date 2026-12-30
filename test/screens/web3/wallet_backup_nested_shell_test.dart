@@ -438,11 +438,16 @@ void main() {
     expect(navigator.canPop(), isTrue);
   });
 
+  // Beside the upright menu the title has three columns: the short word.
   for (final (address, pageTitle)
-      in <(String, String Function(AppLocalizations))>[
-    ('/wallet/backup', (l10n) => l10n.securityPageTitle),
-    ('/connect-wallet', (l10n) => l10n.connectWalletChooseTitle),
-    ('/import-wallet', (l10n) => l10n.connectWalletChooseTitle),
+      in <(String, String Function(AppLocalizations, bool wide))>[
+    ('/wallet/backup', (l10n, _) => l10n.securityPageTitle),
+    for (final address in ['/connect-wallet', '/import-wallet'])
+      (
+        address,
+        (l10n, wide) =>
+            wide ? l10n.walletHomeTitle : l10n.connectWalletChooseTitle
+      ),
   ]) {
     for (final size in const <Size>[Size(390, 820), Size(1440, 1000)]) {
       testWidgets(
@@ -491,7 +496,7 @@ void main() {
         expect(find.byType(KubusSquareTitle), findsOneWidget);
         expect(
           tester.widget<KubusSquareTitle>(find.byType(KubusSquareTitle)).title,
-          pageTitle(l10n),
+          pageTitle(l10n, size.width == 1440),
         );
         if (size.width == 1440) {
           expect(find.byKey(const ValueKey('shell-sidebar')), findsOneWidget);

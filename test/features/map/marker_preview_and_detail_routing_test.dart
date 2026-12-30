@@ -128,7 +128,7 @@ void main() {
       // Location + schedule fall back to the marker's own metadata.
       expect(presentation.linkedSubject.subtitle, contains('Kino Siska'));
       expect(presentation.linkedSubject.subtitle,
-          contains('Aug 1, 2026 → Aug 10, 2026'));
+          contains('1 Aug 2026 → 10 Aug 2026'));
       // The More info action still targets the exhibition surface.
       expect(
         presentation.primaryTarget,

@@ -871,7 +871,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                 KubusSpace.s34,
                 KubusSpace.s21,
                 KubusSpace.s34,
-                KubusSpace.s34,
+                KubusSpace.s21,
               ),
               body: CommunityComposerFormBody(
                 category: _buildCategorySelector(),
@@ -951,14 +951,21 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                         retryLabel: AppLocalizations.of(context)!.commonRetry,
                         onRetry: _isPosting ? null : _retryProfileThenPost,
                       ),
-                action: CommunityComposerSubmitAction(
-                  label: AppLocalizations.of(context)!
-                      .communityComposerSubmitPostButton,
-                  isLoading: _isPosting,
-                  width: 208,
-                  onPressed:
-                      !_canSubmitComposer || _isPosting ? null : _submitPost,
-                ),
+              ),
+              // On a low laptop window the form scrolls; Post stays in view.
+              footerPadding: const EdgeInsets.fromLTRB(
+                KubusSpace.s34,
+                0,
+                KubusSpace.s34,
+                KubusSpace.s34,
+              ),
+              footer: CommunityComposerSubmitAction(
+                label: AppLocalizations.of(context)!
+                    .communityComposerSubmitPostButton,
+                isLoading: _isPosting,
+                width: 208,
+                onPressed:
+                    !_canSubmitComposer || _isPosting ? null : _submitPost,
               ),
             ),
           ),

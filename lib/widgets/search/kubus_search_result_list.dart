@@ -101,7 +101,11 @@ class KubusSearchLoading extends StatelessWidget {
 
 /// A search that did not reach the server, with one action beside the sentence.
 class KubusSearchFailure extends StatelessWidget {
-  const KubusSearchFailure({super.key, required this.retry, this.message});
+  const KubusSearchFailure(
+      {super.key, required this.retry, this.message, this.partly = false});
+
+  /// Other parts of the search did answer and stand below.
+  final bool partly;
 
   /// What did not arrive; a search unless said otherwise.
   final String? message;
@@ -117,7 +121,8 @@ class KubusSearchFailure extends StatelessWidget {
       spacing: KubusSpace.s13,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        KubusSearchSentence(message ?? l10n.searchFailed),
+        KubusSearchSentence(
+            message ?? (partly ? l10n.searchIncomplete : l10n.searchFailed)),
         TextButton(
           style: TextButton.styleFrom(
             padding: EdgeInsets.zero,

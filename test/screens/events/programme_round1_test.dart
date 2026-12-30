@@ -301,7 +301,7 @@ void main() {
         }));
     expect(_key('public-event-day-number'), findsOneWidget);
     expect(find.text('19:00\u201301:00'), findsOneWidget);
-    expect(find.text('ends Mar 11, 2027'), findsOneWidget);
+    expect(find.text('ends 11 Mar 2027'), findsOneWidget);
     expect(_key('programme-schedule-end'), findsNothing);
     expect(find.textContaining(_zone), findsOneWidget);
   });
@@ -312,14 +312,14 @@ void main() {
       '2027-03-10T10:00:00+01:00',
       '2027-03-12T18:00:00+01:00',
       '10:00',
-      'ends Mar 12, 2027, 18:00'
+      'ends 12 Mar 2027, 18:00'
     ),
     (
       'overnight for 14 hours',
       '2027-03-10T19:00:00+01:00',
       '2027-03-11T09:00:00+01:00',
       '19:00',
-      'ends Mar 11, 2027, 09:00'
+      'ends 11 Mar 2027, 09:00'
     ),
   ]) {
     testWidgets('1b an event $name shows two endpoints', (tester) async {
@@ -354,7 +354,7 @@ void main() {
     expect(_key('public-event-day-number'), findsOneWidget);
     expect(_key('programme-schedule-start'), findsNothing);
     expect(_key('programme-schedule-end'), findsNothing);
-    expect(find.text('ends Mar 12, 2027'), findsOneWidget);
+    expect(find.text('ends 12 Mar 2027'), findsOneWidget);
   });
 
   testWidgets('3 a lone start of an exhibition is the word alone',
@@ -567,8 +567,8 @@ void main() {
         _exhibition({
           'venueInstitution': {'id': _venueId},
         }));
-    // R77: beside the square and, as a link, under the name.
-    expect(find.text('Institution'), findsNWidgets(2));
+    // Without a photograph the place stands once, as a link under the name.
+    expect(find.text('Institution'), findsOneWidget);
     expect(_key('exhibition-open-venue'), findsOneWidget);
     expect(_key('exhibition-open-venue'), findsOneWidget);
   });
@@ -594,7 +594,7 @@ void main() {
         }));
     // The square says its day; the words beside it say the hours and the zone.
     final node = tester.getSemantics(_key('programme-schedule-head'));
-    expect(node.label, 'Mar 10, 2027');
+    expect(node.label, '10 Mar 2027');
     expect(node.childrenCount, 0);
     final spoken = <String>[];
     void read(SemanticsNode part) {
@@ -608,7 +608,7 @@ void main() {
     read(tester.binding.rootPipelineOwner.semanticsOwner?.rootSemanticsNode ??
         tester.getSemantics(find.byType(EventDetailScreen)));
     final page = spoken.join('\n');
-    for (final said in ['Mar 10, 2027', '19:00', '21:00', _zone]) {
+    for (final said in ['10 Mar 2027', '19:00', '21:00', _zone]) {
       expect(said.allMatches(page).length, 1, reason: '$said in\n$page');
     }
     semantics.dispose();
@@ -713,6 +713,50 @@ void main() {
     await tester.tap(find.byKey(const Key('page_back')));
     await _settle(tester);
     expect(find.byType(ExhibitionDetailScreen), findsNothing);
+  });
+
+  testWidgets('what is over is shared, nobody is invited to it',
+      (tester) async {
+    for (final exhibition in [false, true]) {
+      for (final (at, over) in [
+        (
+          {
+            'startsAt': '2020-03-10T19:00:00+01:00',
+            'endsAt': '2020-03-10T21:00:00+01:00'
+          },
+          true
+        ),
+        (
+          {
+            'startsAt': '2099-03-10T19:00:00+01:00',
+            'endsAt': '2099-03-12T21:00:00+01:00'
+          },
+          false
+        ),
+        if (!exhibition)
+          (
+            {
+              'startsAt': '2099-03-10T19:00:00+01:00',
+              'scheduleStatus': 'cancelled'
+            },
+            true
+          ),
+      ]) {
+        if (exhibition) {
+          await _pumpExhibition(tester, _exhibition(at),
+              size: const Size(390, 2400));
+        } else {
+          await _pumpEvent(tester, _event(at), size: const Size(390, 2400));
+        }
+        final action = _key(
+            exhibition ? 'exhibition-invite-action' : 'event-invite-action');
+        Finder on(String text) =>
+            find.descendant(of: action, matching: find.text(text));
+        expect(on('Share'), over ? findsOneWidget : findsNothing);
+        expect(on('Invite'), over ? findsNothing : findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
   });
 
   for (final size in const [Size(390, 2400), Size(1440, 1600)]) {
@@ -1209,14 +1253,14 @@ void main() {
             'startsAt': '2027-03-10T19:00:00+01:00',
             'endsAt': '2027-03-10T21:00:00+01:00',
           },
-          'Mar 10, 2027 \u00b7 Published'
+          '10 Mar 2027 \u00b7 Published'
         ),
         (
           {
             'startsAt': '2027-03-10T19:00:00+01:00',
             'endsAt': '2027-05-30T18:00:00+02:00',
           },
-          'Mar 10, 2027 \u2013 May 30, 2027 \u00b7 Published'
+          '10 Mar 2027 \u2013 30 May 2027 \u00b7 Published'
         ),
       ]) {
         final record = _event({'myRole': 'owner'});

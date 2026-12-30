@@ -406,8 +406,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Laptop'), findsOneWidget);
-    expect(find.textContaining('Created 2026-01-01'), findsOneWidget);
-    expect(find.textContaining('PRF supported'), findsOneWidget);
+    expect(find.textContaining('Created 1 Jan 2026'), findsOneWidget);
+    expect(find.textContaining('PRF'), findsNothing);
 
     await tester.tap(find.byTooltip('Delete'));
     await tester.pumpAndSettle();

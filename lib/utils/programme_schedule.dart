@@ -214,6 +214,23 @@ class ProgrammeScheduleProjection {
     ).isEnded;
   }
 
+  /// The same question for an exhibition; one without an end is never over.
+  static bool exhibitionHasEnded(Exhibition exhibition, {DateTime? now}) =>
+      exhibition.endSchedule != null &&
+      ProgrammeScheduleProjection.forExhibition(
+        exhibition,
+        locale: 'en',
+        now: now ?? DateTime.now(),
+        use24HourFormat: true,
+        formatTime: (value, {required use24HourFormat}) => '',
+        words: const ProgrammeRangeWords(
+          fromDay: _same,
+          untilDay: _same,
+          untilTime: _same,
+        ),
+        formatZone: _same,
+      ).isEnded;
+
   static String _same(String value) => value;
 
   static ProgrammeScheduleProjection _create({
@@ -366,8 +383,8 @@ class ProgrammeScheduleProjection {
         otherValue != null && otherValue.year != displayValue.year;
     final yearShown = displayValue.year != yearInZone || crossingYears;
     final dateLabel = yearShown
-        ? DateFormat.yMMMd(locale).format(displayValue)
-        : DateFormat.MMMd(locale).format(displayValue);
+        ? KubusDateFormat.dMMMy(locale).format(displayValue)
+        : KubusDateFormat.dMMM(locale).format(displayValue);
     final numericDay = DateFormat.d(locale).format(displayValue);
     final numericDayLabel = locale.toLowerCase().startsWith('sl')
         ? (numericDay.endsWith('.') ? numericDay : '$numericDay.')

@@ -5,6 +5,7 @@ import 'package:art_kubus/models/profile_package.dart';
 import 'package:art_kubus/models/user.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/services/public_entity_load_outcome.dart';
+import 'package:art_kubus/providers/analytics_filters_provider.dart';
 import 'package:art_kubus/providers/account_verification_provider.dart';
 import 'package:art_kubus/providers/app_refresh_provider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
@@ -271,6 +272,8 @@ Future<void> pumpProfileSurface(
               create: (_) => AccountVerificationProvider()),
         ChangeNotifierProvider<DAOProvider>(create: (_) => DAOProvider()),
         ChangeNotifierProvider<StatsProvider>(create: (_) => StatsProvider()),
+        ChangeNotifierProvider<AnalyticsFiltersProvider>(
+            create: (_) => AnalyticsFiltersProvider()),
         ChangeNotifierProvider<ChatProvider>(create: (_) => ChatProvider()),
         ChangeNotifierProvider<WalletProvider>(create: (_) => WalletProvider()),
         ChangeNotifierProvider<Web3Provider>(create: (_) => Web3Provider()),

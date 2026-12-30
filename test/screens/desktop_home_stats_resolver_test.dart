@@ -2,14 +2,36 @@ import 'package:art_kubus/screens/desktop/desktop_home_screen.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/stats/stats_models.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
+import 'package:art_kubus/widgets/home/home_panels.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 
 import '../support/product_surface_harness.dart';
 import '../support/product_v5_qa_fixtures.dart' as qa;
+
+/// The panels stand on the page only once the first reads have ended. One of
+/// them asks where the visitor is, which needs an answer from the device.
+Future<void> _pumpPanels(WidgetTester tester) async {
+  for (var i = 0; i < 40; i++) {
+    final panels = tester
+        .widgetList<HomePanels>(find.byType(HomePanels, skipOffstage: false));
+    if (panels.any((panel) => panel.initialReadsComplete)) return;
+    await tester.pump(const Duration(milliseconds: 250));
+  }
+  fail('The panels never came.');
+}
+
+void _noLocation(WidgetTester tester) {
+  const channel = MethodChannel('flutter.baseflow.com/geolocator');
+  tester.binding.defaultBinaryMessenger
+      .setMockMethodCallHandler(channel, (_) async => false);
+  addTearDown(() => tester.binding.defaultBinaryMessenger
+      .setMockMethodCallHandler(channel, null));
+}
 
 class _PlatformStats extends StatsProvider {
   _PlatformStats(this.counters);
@@ -154,6 +176,7 @@ void main() {
       'groups': 0,
     });
     addTearDown(stats.dispose);
+    _noLocation(tester);
     final errors = await pumpProductSurface(
       tester,
       child: const DesktopHomeScreen(),
@@ -164,10 +187,41 @@ void main() {
       ],
     );
     expect(errors, isEmpty);
+    await _pumpPanels(tester);
     final l10n = AppLocalizations.of(
       tester.element(find.byType(DesktopHomeScreen)),
     )!;
-    expect(find.text(l10n.homeBoardPlatform), findsNothing);
+    expect(find.text(l10n.homeBoardPlatform, findRichText: true), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the panel On kubus carries the shared head of a panel',
+      (tester) async {
+    final stats = _PlatformStats(const <String, int>{
+      'artworks': 12,
+      'posts': 4,
+    });
+    addTearDown(stats.dispose);
+    _noLocation(tester);
+    final errors = await pumpProductSurface(
+      tester,
+      child: const DesktopHomeScreen(),
+      size: const Size(1440, 3000),
+      signedInProfile: qa.qaOwner(),
+      extraProviders: <SingleChildWidget>[
+        ChangeNotifierProvider<StatsProvider>.value(value: stats),
+      ],
+    );
+    expect(errors, isEmpty);
+    await _pumpPanels(tester);
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(DesktopHomeScreen)),
+    )!;
+    final platform = find.text(l10n.homeBoardPlatform, findRichText: true);
+    expect(platform, findsOneWidget);
+    expect(
+      find.ancestor(of: platform, matching: find.byType(HomePanelHead)),
+      findsOneWidget,
+    );
   });
 }

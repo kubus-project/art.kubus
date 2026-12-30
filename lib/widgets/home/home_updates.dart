@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_family_brand.dart';
@@ -7,6 +8,7 @@ import '../common/kubus_pressable.dart';
 
 import '../../models/user_profile.dart';
 import '../../config/config.dart';
+import '../../providers/promotion_provider.dart';
 import '../navigation/kubus_island.dart';
 import '../common/kubus_check_square.dart';
 import '../common/kubus_square_title.dart';
@@ -133,6 +135,8 @@ class UpdatePreferences extends StatelessWidget {
     final l = AppLocalizations.of(context)!;
     final c = KubusFamilyColors.of(context);
     final t = KubusFamilyType.of(context);
+    final promotionsOpen = AppConfig.web3Enabled &&
+        (context.watch<PromotionProvider?>()?.isOpen ?? false);
     Widget choice(String title, String detail, bool selected,
         NotificationPreferenceSettings next,
         {bool master = false}) {
@@ -208,11 +212,12 @@ class UpdatePreferences extends StatelessWidget {
               l.settingsInAppNotificationsAccountSubtitle,
               value.account,
               value.copyWith(account: !value.account)),
-          choice(
-              l.settingsInAppNotificationsPromotionTitle,
-              l.settingsInAppNotificationsPromotionSubtitle,
-              value.promotion,
-              value.copyWith(promotion: !value.promotion)),
+          if (promotionsOpen)
+            choice(
+                l.settingsInAppNotificationsPromotionTitle,
+                l.settingsInAppNotificationsPromotionSubtitle,
+                value.promotion,
+                value.copyWith(promotion: !value.promotion)),
           if (AppConfig.allowsDestination(AppDestination.governance))
             choice(
                 l.settingsInAppNotificationsDaoTitle,

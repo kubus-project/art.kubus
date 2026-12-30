@@ -31,6 +31,7 @@ import '../../../widgets/inline_loading.dart';
 import '../../../widgets/navigation/kubus_island.dart';
 import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
+import '../../../utils/kubus_date_format.dart';
 
 const List<String> _reachSnapshotMetrics = <String>[
   'viewsReceived',
@@ -952,7 +953,7 @@ List<String> _periodLabels(AnalyticsTimeWindow window, String locale) {
   final format = switch (window.timeframe) {
     '24h' => DateFormat.Hm(locale),
     '7d' => DateFormat.E(locale),
-    _ => DateFormat.Md(locale),
+    _ => KubusDateFormat.dM(locale),
   };
   final start = window.currentTo.subtract(window.step * window.expectedPoints);
   return List<String>.generate(

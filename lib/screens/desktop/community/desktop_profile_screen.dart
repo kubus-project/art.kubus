@@ -386,7 +386,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     .trim()
                     .isNotEmpty)
               HomeLink(
-                l10n.navigationScreenAnalytics,
+                l10n.profileFiguresAll,
                 () {
                   Navigator.of(sheetContext).pop();
                   _openFigures();

@@ -2,20 +2,31 @@ import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/gallery_presentation.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/common/artwork_wall.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
+import 'package:art_kubus/widgets/detail/record_columns.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/account_session_fixture.dart';
 
 const host = '11111111-1111-4111-8111-111111111111';
 const allowed = '22222222-2222-4222-8222-222222222222';
 const denied = '33333333-3333-4333-8333-333333333333';
+
+class _SignedIn extends ProfileProvider {
+  @override
+  bool get isSignedIn => true;
+}
 
 http.Response _json(Map<String, dynamic> data, [int status = 200]) {
   return http.Response(jsonEncode(data), status, headers: {
@@ -42,13 +53,21 @@ void main() {
     required Locale locale,
     bool exhibition = false,
     bool worksWall = false,
+    bool record = false,
+    bool signedIn = false,
   }) async {
+    Widget columns(Widget child) =>
+        record ? RecordColumns(child: child) : child;
+    Widget account(Widget child) => signedIn
+        ? ChangeNotifierProvider<ProfileProvider>(
+            create: (_) => _SignedIn(), child: child)
+        : child;
     tester.view.physicalSize = extent;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
+      account(MaterialApp(
         locale: locale,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -60,15 +79,15 @@ void main() {
                   ? GalleryHostType.exhibition
                   : GalleryHostType.profile,
               hostId: host,
-              builder: (_) => GalleryPanel(
+              builder: (_) => columns(GalleryPanel(
                 exhibitionDetail: exhibition,
                 worksWall: worksWall,
                 fallback: const Text('Legacy work'),
-              ),
+              )),
             ),
           ),
         ),
-      ),
+      )),
     );
     await tester.pumpAndSettle();
   }
@@ -228,6 +247,93 @@ void main() {
     expect(find.byType(KubusCachedImage), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  for (final width in const <double>[390, 768, 1440, 2000]) {
+    testWidgets('a venue word leaves Curate gallery whole at $width',
+        (tester) async {
+      const layout = GalleryLayout(
+        mode: GalleryMode.wall,
+        artworkOrder: [allowed],
+        artworkSizes: {},
+        leadArtworkId: null,
+        sectionOrder: [
+          'identity',
+          'work',
+          'stats',
+          'activity',
+          'recognition',
+          'publicArt'
+        ],
+        hiddenSections: [],
+      );
+      const items = [
+        {'type': 'artwork', 'id': allowed}
+      ];
+      AccountSessionFixture.start(accountId: 'account-a');
+      addTearDown(AccountSessionFixture.end);
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path.endsWith('/draft')) {
+          return _json({
+            'success': true,
+            'data': {
+              'revision': 1,
+              'publishedRevision': 1,
+              'draft': layout.toJson(),
+              'defaultLayout': layout.toJson(),
+              'canPublish': true,
+              'items': items,
+              'unavailableArtworkIds': <String>[],
+            },
+          });
+        }
+        if (request.url.path.endsWith('/gallery')) {
+          return _json({
+            'success': true,
+            'data': {
+              'source': 'postgresql',
+              'publishedRevision': 1,
+              'layout': layout.toJson(),
+              'items': items,
+            },
+          });
+        }
+        return _json({
+          'success': true,
+          'source': 'postgresql',
+          'mode': 'current-media',
+          'current': true,
+          'publicMediaAllowed': true,
+          'data': {'id': allowed, 'title': 'Mural', 'artist': 'Fixture'},
+        });
+      }));
+      await render(
+        tester,
+        extent: Size(width, 900),
+        brightness: Brightness.light,
+        locale: const Locale('sl'),
+        worksWall: true,
+        record: true,
+        signedIn: true,
+      );
+
+      final label = find.descendant(
+          of: find.byType(GalleryCurateButton),
+          matching: find.byType(RichText));
+      expect(label, findsOneWidget);
+      final line = tester.renderObject<RenderParagraph>(label);
+      expect(line.getMinIntrinsicWidth(double.infinity),
+          lessThanOrEqualTo(line.size.width),
+          reason: 'no word is cut');
+      // The narrow column of a tablet has room for its two words only.
+      if (width != 768) {
+        expect(line.size.height, lessThan(line.preferredLineHeight * 1.5));
+      }
+      final button = tester.getRect(find.byType(GalleryCurateButton));
+      expect(button.left, greaterThanOrEqualTo(0));
+      expect(button.right, lessThanOrEqualTo(width));
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('9 and 14: exhibition Works falls on the phone and names a fault',
       (tester) async {

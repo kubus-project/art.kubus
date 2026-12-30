@@ -226,9 +226,10 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
       type: FileType.image,
       withData: true,
     );
-    if (!mounted) return;
-    final file = picked?.files.single;
-    final bytes = file?.bytes;
+    // Closing the picker is a change of mind, not a failure.
+    if (picked == null || !mounted) return;
+    final file = picked.files.single;
+    final bytes = file.bytes;
     if (bytes == null || bytes.isEmpty) {
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.commonActionFailedToast)),
@@ -238,7 +239,7 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
 
     setState(() {
       _pickedCoverBytes = bytes;
-      _pickedCoverFileName = (file?.name ?? '').trim();
+      _pickedCoverFileName = file.name.trim();
     });
   }
 

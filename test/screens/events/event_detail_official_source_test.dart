@@ -24,6 +24,8 @@ import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
 import 'package:art_kubus/widgets/common/kubus_ink_numeral.dart';
+import 'package:art_kubus/utils/kubus_date_format.dart';
+import 'package:art_kubus/widgets/common/kubus_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -765,12 +767,15 @@ void main() {
     }, 'The independent event sections did not settle');
     expect(find.text(l10n.eventDetailLinkedExhibitionsTitle), findsNothing);
     expect(find.text(l10n.eventDetailLinkedExhibitionsEmpty), findsNothing);
-    // R77: on the phone Share is the first entry of More.
+    // R77: on the phone Share is the first entry of More. An event that is
+    // called off invites nobody: its button says Share too.
     expect(find.byTooltip(l10n.commonShare), findsNothing);
+    expect(find.text(l10n.commonShare), findsOneWidget);
     await tester.tap(find.byTooltip(l10n.commonMore));
     await tester.pumpAndSettle();
-    expect(find.text(l10n.commonShare), findsOneWidget);
-    Navigator.of(tester.element(find.text(l10n.commonShare))).pop();
+    final share = find.byKey(const ValueKey<String>('option-event-share'));
+    expect(share, findsOneWidget);
+    Navigator.of(tester.element(share)).pop();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey<String>('event-save-action')),
         findsOneWidget);
@@ -833,7 +838,8 @@ void main() {
     expect(find.text('Dogodek · Odpovedan'), findsOneWidget);
     expect(find.text(l10n.commonPublished), findsNothing);
     expect(find.text('Preverjeno prizorišče · Test Museum'), findsOneWidget);
-    expect(find.text(_credit), findsOneWidget);
+    // The credit is said in the page's own language.
+    expect(find.text(l10n.institutionDetailDataSourceOsm), findsOneWidget);
     expect(find.text('ODbL-1.0'), findsOneWidget);
     // The publisher is named once; its data set stands by its site.
     expect(find.text('Museum programme'), findsNothing);
@@ -1468,7 +1474,7 @@ void main() {
           isTrue);
       await tester.tap(more);
       await tester.pumpAndSettle();
-      final item = find.widgetWithText(PopupMenuItem<int>, label);
+      final item = find.widgetWithText(KubusOptionRow, label);
       expect(item, findsOneWidget);
       await tester.tap(item);
       await tester.pumpAndSettle();
@@ -1518,7 +1524,7 @@ void main() {
           await tester.tap(more);
           await tester.pumpAndSettle();
           expect(
-            find.widgetWithText(PopupMenuItem<int>, l10n.eventAddToCalendar),
+            find.widgetWithText(KubusOptionRow, l10n.eventAddToCalendar),
             findsNothing,
           );
         } else {
@@ -1570,10 +1576,13 @@ void main() {
         // names the day it ends.
         if (end != null) {
           final l10n = AppLocalizations.of(tester.element(_detail))!;
-          // R77: under the hours beside the square, not inside it.
+          final day = KubusDateFormat.dMMMy(locale.languageCode).format(end);
+          // R77: under the hours beside the square, not inside it; a wide page
+          // has the end as a fact of its own.
           expect(
-              find.text(l10n.programmeEndsDay(
-                  DateFormat.yMMMd(locale.languageCode).format(end))),
+              width >= 1024
+                  ? find.textContaining('$day, ')
+                  : find.text(l10n.programmeEndsDay(day)),
               findsOneWidget);
         }
       });
@@ -1950,8 +1959,8 @@ void main() {
                     .byKey(const ValueKey<String>('public-event-day-number')))
                 .text,
             '17');
-        expect(find.text('Dec 17, 2099'), findsNothing);
-        expect(find.textContaining('Dec 17, 2099 ·'), findsNothing);
+        expect(find.text('17 Dec 2099'), findsNothing);
+        expect(find.textContaining('17 Dec 2099 ·'), findsNothing);
         expect(find.textContaining('2099-12-17 ·'), findsNothing);
       }
       expect(event.endsAt, isNull);

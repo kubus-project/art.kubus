@@ -28,9 +28,13 @@ class ProfileFacts {
     this.onFollowers,
     this.onFollowing,
     this.onWorks,
+    this.isOwn = false,
   });
 
   final User user;
+
+  /// The reader's own page, seen as everybody sees it.
+  final bool isOwn;
   final int? postsCount;
   final int? followersCount;
   final int? followingCount;
@@ -259,7 +263,9 @@ class ProfileFactsStatistics extends StatelessWidget {
           onTap: visitorFacts.onFollowers,
         ),
         ProfileFactValue(
-          label: l10n.profileViewedFollowingCountLabel,
+          label: visitorFacts.isOwn
+              ? l10n.userProfileFollowingStatLabel
+              : l10n.profileViewedFollowingCountLabel,
           value: visitorFacts.followingCount,
           onTap: visitorFacts.onFollowing,
         ),

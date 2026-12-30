@@ -284,9 +284,7 @@ extension _Conversation on _ArtworkDetailState {
     final days = DateTime.now().difference(comment.createdAt).inDays;
     final time = days > 0 && days < 31
         ? l10n.commonDaysAgo(days)
-        : DateFormat.yMMMd(l10n.localeName)
-            .add_Hm()
-            .format(comment.createdAt.toLocal());
+        : KubusDateFormat.dateTime(context, comment.createdAt);
     final name = KubusFamilyBrandText(comment.userName,
         key: ValueKey('work-author-${comment.id}'), style: type.rowTitle);
     final author = comment.userId.trim();

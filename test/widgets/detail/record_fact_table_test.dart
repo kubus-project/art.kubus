@@ -59,4 +59,29 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a label of one word stays whole with large text on a phone',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(
+      home: MediaQuery(
+        data: MediaQueryData(
+            size: Size(390, 844), textScaler: TextScaler.linear(2)),
+        child: Scaffold(
+          body: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 21),
+            child: RecordFactTable(facts: [
+              RecordFact(label: 'Works', value: Text('One')),
+              RecordFact(label: 'Address', value: Text('Two')),
+            ]),
+          ),
+        ),
+      ),
+    ));
+    expect(tester.getSize(find.text('Address')).height,
+        tester.getSize(find.text('Works')).height);
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -610,8 +610,7 @@ List<_Case> _cases() => [
       const _Case('history', 'History', ViewHistoryScreen(embedded: true),
           strip: true),
       const _Case('achievements', 'Badges', AchievementsPage()),
-      const _Case(
-          'desktop-wallet', 'Connect wallet', DesktopConnectWalletScreen(),
+      const _Case('desktop-wallet', 'Wallet', DesktopConnectWalletScreen(),
           label: 'Details'),
       const _Case('wallet', 'Connect wallet', ConnectWallet(),
           label: 'Details'),
@@ -975,7 +974,7 @@ Finder _stateSays(_Case sample, _Read read) => switch ((sample.name, read)) {
       ('institution', _Read.loading) => saidOnPage('Institution'),
       // Its address answers 404 in both states.
       ('institution-gone', _Read.ready || _Read.failed) =>
-        find.textContaining('This is no longer available.'),
+        find.textContaining('It may have been removed or made private.'),
       ('institution-gone', _Read.loading) => saidOnPage('Institution'),
       ('marketplace', _) => saidOnPage('Market'),
       ('person-gone', _Read.loading) => find.byType(KubusPageLoading),
@@ -3465,7 +3464,11 @@ void main() {
     try {
       await _openImportWalletFromActivity(tester);
       expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
-      _oneTitle(tester, 'Connect wallet');
+      // The menu beside it says the word too.
+      expect(
+          find.byWidgetPredicate(
+              (w) => w is KubusSquareTitle && w.title == 'Wallet'),
+          findsOneWidget);
 
       await _systemBack(tester);
       await tester.pump();

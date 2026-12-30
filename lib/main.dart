@@ -4,6 +4,7 @@ import 'screens/settings_entry_screen.dart';
 import 'screens/desktop/desktop_shell_registry.dart';
 import 'utils/activity_navigation.dart';
 import 'utils/notification_navigation.dart';
+import 'utils/day_first_material.dart';
 import 'package:art_kubus/widgets/app_loading.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -475,7 +476,7 @@ class _AppLauncherState extends State<AppLauncher> {
               navigatorKey: appNavigatorKey,
               locale: localeProvider.locale,
               supportedLocales: AppLocalizations.supportedLocales,
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              localizationsDelegates: kubusLocalizationsDelegates,
               onGenerateTitle: (context) =>
                   publicEntityDocumentTitle() ??
                   localizedDocumentTitle(Localizations.localeOf(context)),
@@ -1850,7 +1851,15 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
               title: documentTitle ??
                   localizedDocumentTitle(Localizations.localeOf(context)),
               color: Theme.of(context).primaryColor,
-              child: shell!,
+              // A browser does not say which clock the visitor prefers, so
+              // every hour and every time picker is 24 hours there (R51.6).
+              child: kIsWeb
+                  ? MediaQuery(
+                      data: MediaQuery.of(context)
+                          .copyWith(alwaysUse24HourFormat: true),
+                      child: shell!,
+                    )
+                  : shell!,
             ),
             child: KubusProductBackground(
               child: SecurityGateOverlay(
@@ -1886,7 +1895,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
             routerDelegate: _webRouterDelegate,
             locale: localeProvider.locale,
             supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            localizationsDelegates: kubusLocalizationsDelegates,
             onGenerateTitle: (context) =>
                 _documentTitleObserver.title.value ??
                 publicEntityDocumentTitle() ??
@@ -1904,7 +1913,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
             navigatorObservers: navigatorObservers,
             locale: localeProvider.locale,
             supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            localizationsDelegates: kubusLocalizationsDelegates,
             onGenerateTitle: (context) =>
                 _documentTitleObserver.title.value ??
                 publicEntityDocumentTitle() ??

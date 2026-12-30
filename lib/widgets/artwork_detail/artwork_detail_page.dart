@@ -6,7 +6,7 @@ import 'dart:ui' as ui;
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' show DateFormat, NumberFormat;
+import 'package:intl/intl.dart' show NumberFormat;
 import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -105,6 +105,7 @@ import '../../widgets/common/kubus_account_watch.dart';
 import '../creator/flat/creator_fields.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_stock_icon.dart';
+import '../../utils/kubus_date_format.dart';
 
 part 'composition.dart';
 part 'conversation.dart';

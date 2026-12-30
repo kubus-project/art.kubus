@@ -207,7 +207,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeBoardGroups => 'active groups';
 
   @override
-  String get homeBoardYesterday => 'yesterday';
+  String get homeBoardYesterday => 'Yesterday';
 
   @override
   String homeBoardHours(int count) {
@@ -1007,7 +1007,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get modeUnavailableSnapshotBody =>
-      'This isn\'t available while you are seeing a saved public copy.';
+      'We cannot reach kubus right now. The map still shows what was saved earlier.';
 
   @override
   String get stateReadFailedTitle => 'This did not load.';
@@ -1886,10 +1886,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authStoreCommunity => 'Take part in the community';
-
-  @override
-  String get settingsStoreSecurityNote =>
-      'Critical account security emails are always enabled.';
 
   @override
   String get settingsStoreEssentialNote =>
@@ -3209,6 +3205,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsWalletConnectionNotConnected => 'Not connected';
 
   @override
+  String get settingsWalletConnectionViewOnly => 'View only';
+
+  @override
   String get walletSessionAccountSignedIn => 'Signed in';
 
   @override
@@ -3343,7 +3342,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsRequirePinTileTitle => 'Require PIN';
 
   @override
-  String get settingsRequirePinTileSubtitle => 'Require PIN to unlock the app';
+  String get settingsRequirePinTileSubtitle =>
+      'To unlock the app on this device';
 
   @override
   String get settingsSetPinTileTitle => 'Set app PIN';
@@ -3357,6 +3357,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsAutoLockNotSignOutHint =>
       'This locks the app. It does not sign you out.';
+
+  @override
+  String get settingsAutoLockNeedsPinHint =>
+      'Works once the app asks for your PIN.';
 
   @override
   String get settingsDataAnalyticsSectionTitle => 'Data & analytics';
@@ -3653,11 +3657,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsLogoutDialogBody =>
-      'Disconnect your wallet and clear your session on this device?';
+      'This disconnects your wallet and clears your session on this device.';
 
   @override
   String get settingsLogoutDialogBodyAccountOnly =>
-      'Clear your session on this device?';
+      'This clears your session on this device.';
 
   @override
   String get settingsLogoutButton => 'Log out';
@@ -3852,7 +3856,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsEmailPreferencesTransactionalNote =>
-      'Critical account and wallet security emails are always enabled.';
+      'Choose which emails you get.';
 
   @override
   String get settingsEmailPreferencesProductUpdatesTitle => 'Product updates';
@@ -3919,7 +3923,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsEmailPreferencesActivityPromotionSubtitle =>
-      'Status changes and lifecycle updates for your promotions';
+      'Changes to your promotions';
 
   @override
   String get settingsEmailPreferencesSecurityAlertsTitle => 'Security alerts';
@@ -3930,26 +3934,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsEmailPreferencesCriticalAccountSecurityTitle =>
-      'Critical account security';
+      'Account security';
 
   @override
   String get settingsEmailPreferencesCriticalAccountSecuritySubtitle =>
-      'Account security alerts and suspicious activity notices (always on)';
+      'Security alerts and notices about suspicious activity';
 
   @override
   String get settingsEmailPreferencesCriticalWalletSecurityTitle =>
-      'Critical wallet security';
+      'Wallet security';
 
   @override
   String get settingsEmailPreferencesCriticalWalletSecuritySubtitle =>
-      'Wallet and custody security alerts (always on)';
+      'Security alerts for your wallet';
 
   @override
   String get settingsEmailPreferencesTransactionalTitle => 'Account emails';
 
   @override
   String get settingsEmailPreferencesTransactionalSubtitle =>
-      'Transactional emails (verification, reset, and recovery) are always enabled';
+      'Confirming your address, resetting your password and recovering your account';
 
   @override
   String get settingsEmailGroupMarketing => 'Marketing';
@@ -3969,21 +3973,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAppNotificationsSectionSubtitle =>
-      'Push and in-app alerts on this device';
+      'Alerts on this device and in the app';
 
   @override
   String get settingsInAppNotificationsMasterTitle => 'All app notifications';
 
   @override
   String get settingsInAppNotificationsMasterSubtitle =>
-      'Master switch for in-app and push notification categories.';
+      'Turns every kind of notification below on or off.';
 
   @override
   String get settingsInAppNotificationsArtTitle => 'Art notifications';
 
   @override
   String get settingsInAppNotificationsArtSubtitle =>
-      'In-app notifications for artwork activity and badges.';
+      'What happens with your artworks, and your badges.';
 
   @override
   String get settingsInAppNotificationsCommunityTitle =>
@@ -3991,14 +3995,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsInAppNotificationsCommunitySubtitle =>
-      'In-app notifications for comments, likes, follows, and shares.';
+      'Comments, likes, follows and shares.';
 
   @override
   String get settingsInAppNotificationsDaoTitle => 'Governance notifications';
 
   @override
   String get settingsInAppNotificationsDaoSubtitle =>
-      'In-app notifications for governance review and platform decisions.';
+      'Reviews and decisions in governance.';
 
   @override
   String get settingsInAppNotificationsArtistHubTitle =>
@@ -4006,7 +4010,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsInAppNotificationsArtistHubSubtitle =>
-      'In-app notifications for artist workflow and studio updates.';
+      'News from your studio.';
 
   @override
   String get settingsInAppNotificationsInstitutionHubTitle =>
@@ -4014,14 +4018,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsInAppNotificationsInstitutionHubSubtitle =>
-      'In-app notifications for institution workflow and review updates.';
+      'News about your institution and its reviews.';
 
   @override
   String get settingsInAppNotificationsAccountTitle => 'Account notifications';
 
   @override
   String get settingsInAppNotificationsAccountSubtitle =>
-      'In-app notifications for security, access, and account updates.';
+      'Security, access and changes to your account.';
 
   @override
   String get settingsInAppNotificationsPromotionTitle =>
@@ -4029,7 +4033,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsInAppNotificationsPromotionSubtitle =>
-      'In-app notifications for promotion outcomes and upcoming campaign milestones.';
+      'Results of your promotions and what comes next.';
 
   @override
   String get settingsProfilePrivacySectionTitle => 'Profile privacy';
@@ -5200,7 +5204,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapToolsTitle => 'Map tools';
 
   @override
-  String get mapAttributionsTitle => 'Map attributions';
+  String get mapAttributionsTitle => 'Map credits';
 
   @override
   String get mapCreditsMapLibreDescription => 'Map rendering engine';
@@ -7368,9 +7372,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get kubusNodePairedToast => 'kubus Node paired';
 
   @override
-  String get kubusNodePairFailed => 'Pairing failed';
-
-  @override
   String get kubusNodeStateContributing => 'Contributing';
 
   @override
@@ -7870,6 +7871,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get availabilityNodeSigningRequiredToast =>
       'A wallet-signed session is required to create an operator token.';
+
+  @override
+  String get availabilityNodeRevokeFailedToast =>
+      'We could not confirm that this token was revoked. Try again.';
 
   @override
   String get availabilityNodeRevokeTitle => 'Revoke token?';
@@ -8467,6 +8472,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get publicEntityGoneSentence => 'This is no longer available.';
+
+  @override
+  String get publicEntityGoneReason =>
+      'It may have been removed or made private.';
 
   @override
   String get artDetailLoadingTitle => 'Loading artwork';
@@ -10201,6 +10210,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileFiguresLabel => 'Figures';
 
   @override
+  String get profileFiguresAll => 'All figures';
+
+  @override
   String profileCollectionKindLine(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -10775,7 +10787,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get communityComposerTagsHint =>
-      'Add topic (e.g. public-art, archive)';
+      'Add a tag (e.g. public-art, archive)';
 
   @override
   String get communityComposerMentionsLabel => 'Mentions';
@@ -11394,7 +11406,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'You might not see the latest notifications here yet.';
 
   @override
-  String get homeNoNotificationsTitle => 'No notifications';
+  String get homeNoNotificationsTitle => 'No notifications.';
 
   @override
   String get homeAllCaughtUpDescription => 'You\'re all caught up.';
@@ -11425,6 +11437,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get searchFailed => 'Search did not work.';
+
+  @override
+  String get searchIncomplete => 'Some results are missing.';
 
   @override
   String get searchTryAgain => 'Try again';
@@ -11850,7 +11865,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get walletSecurityBackendBackupClarifier =>
-      'Email or Google sign-in can restore account access only. Transfers still require Wallet access on this device or a connected external wallet. An encrypted copy on our server helps you recover; it never lets us use your wallet.';
+      'Email or Google sign-in can restore account access only. Transfers still require wallet access on this device or a connected external wallet. An encrypted copy on our server helps you recover; it never lets us use your wallet.';
 
   @override
   String get walletSecuritySignedOutMethod => 'Signed out';
@@ -12469,7 +12484,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get securityHubNever => 'Never';
 
   @override
-  String get securityHubLastUsedNever => 'Last used never';
+  String get securityHubLastUsedNever => 'Never used';
 
   @override
   String get securityHubLinkedDevice => 'Linked device';
@@ -12626,20 +12641,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'PIN stays on this device and protects sensitive wallet actions.';
 
   @override
-  String get securityHubPrfSupported => 'PRF supported';
-
-  @override
-  String get securityHubPrfNotSupported => 'PRF not supported';
-
-  @override
-  String get securityHubRecoveryMaterialEncrypted =>
-      'Recovery material encrypted';
-
-  @override
-  String get securityHubNoEncryptedRecoveryMaterial =>
-      'No encrypted recovery material';
-
-  @override
   String get securityHubWalletRecoveryPasskeyUnfinished =>
       'This passkey was not finished and cannot open the backup.';
 
@@ -12649,7 +12650,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get securityHubPrfUnsupportedBrowser =>
-      'This browser does not expose wallet-recovery PRF support.';
+      'This browser cannot restore a wallet with a passkey.';
 
   @override
   String get securityHubThisDeviceCanSign =>
@@ -12686,12 +12687,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String securityHubPasskeyStatusSummary(
-      Object lastActivity, Object prfLabel, Object recoveryMaterial) {
-    return '$lastActivity. $prfLabel. $recoveryMaterial.';
-  }
-
-  @override
   String securityHubPasskeyCounts(int accountCount, int recoveryCount) {
     return '$accountCount account / $recoveryCount recovery';
   }
@@ -12699,16 +12694,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String securityHubRegisteredCount(int count) {
     return '$count registered';
-  }
-
-  @override
-  String securityHubPasskeyPurpose(Object purpose) {
-    return 'Purpose: $purpose';
-  }
-
-  @override
-  String securityHubPasskeyPurposePrfCapable(Object purpose) {
-    return 'Purpose: $purpose - PRF capable';
   }
 
   @override
@@ -13507,7 +13492,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navigationScreenWallet => 'Wallet';
 
   @override
-  String get navigationScreenAnalytics => 'Analytics';
+  String get navigationScreenAnalytics => 'Figures';
 
   @override
   String get navigationScreenSettings => 'Settings';
@@ -13831,14 +13816,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileEditVerifiedInstitutionTitle => 'Verified institution';
-
-  @override
-  String get profileEditVerifiedArtistSubtitle =>
-      'The DAO confirms your artist status';
-
-  @override
-  String get profileEditVerifiedInstitutionSubtitle =>
-      'The DAO confirms your institution status';
 
   @override
   String get profileEditVerifiedArtistReview =>
@@ -14819,10 +14796,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileReportBugEmailSubject => 'Bug report';
 
   @override
-  String get profileAnalyticsProfileTitle => 'Profile analytics';
+  String get profileAnalyticsProfileTitle => 'Profile figures';
 
   @override
-  String get profileAnalyticsCommunityTitle => 'Community analytics';
+  String get profileAnalyticsCommunityTitle => 'Community figures';
 
   @override
   String get profileAboutTitle => 'About art.kubus';
@@ -15326,7 +15303,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recognitionBadgePanelEmpty =>
-      'No recognition yet. Visit events and take part in approvals to receive badges.';
+      'No badges in this wallet yet. Confirm a visit to an event and its badge appears here.';
 
   @override
   String get recognitionBadgePanelAttendance => 'Visits';
@@ -15531,7 +15508,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get exhibitionDetailPoapClaimFailedToast =>
-      'Unable to save attendance record right now.';
+      'The badge cannot be claimed right now.';
 
   @override
   String get scanProofDetectedToast => 'Scan detected.';
@@ -15566,7 +15543,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get exhibitionDetailPoapEligibilityClaimReadyHint =>
-      'Your attendance is verified. You can save this badge now.';
+      'Your attendance is verified. You can claim this badge now.';
 
   @override
   String get exhibitionDetailPoapEligibilityNotPublished => 'Not published';
@@ -16501,15 +16478,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopProfileAnalyticsDialogIntro =>
-      'Open the unified analytics experience and start in the context you want to review.';
+      'Which figures would you like to see?';
 
   @override
   String get desktopProfileAnalyticsProfileSubtitle =>
-      'Profile reach, follower growth, views, and owned signals.';
+      'How often you are seen and how your followers grow.';
 
   @override
   String get desktopProfileAnalyticsCommunitySubtitle =>
-      'Community posting, likes, and engagement in the same analytics UI.';
+      'Your posts, likes and comments.';
 
   @override
   String get profileAccountHealthTitle => 'Account health';
@@ -18465,14 +18442,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get supportFaqAnswer4 =>
-      'Choose Report a problem and describe the steps to reproduce it. You can follow the report under Your requests.';
+      'Choose “Report a problem” and describe the steps to reproduce it. You can follow the report under “Your requests”.';
 
   @override
   String get supportFaqQuestion5 => 'Where are support replies?';
 
   @override
   String get supportFaqAnswer5 =>
-      'Open Your requests and select a request to read replies and respond.';
+      'Open “Your requests” and select a request to read replies and respond.';
 
   @override
   String get supportFaqQuestion6 =>
@@ -18692,7 +18669,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String communityArtDiscoveryWithin(Object distance) {
-    return 'Within $distance';
+    return 'within $distance';
   }
 
   @override
@@ -21081,7 +21058,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get workEditionUnavailable => 'This digital edition isn’t available.';
 
   @override
-  String get workArtistUnknown => 'Artist unknown';
+  String get workArtistUnknown => 'Unknown artist';
 
   @override
   String get workAdded => 'Added';
@@ -24064,7 +24041,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String analyticsChartReadout(String date, String value, String previous) {
-    return '$date: $value, before that $previous';
+    return '$date: $value, $previous in the period before';
   }
 
   @override

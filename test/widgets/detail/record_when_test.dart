@@ -1,4 +1,5 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/utils/programme_schedule.dart';
 import 'package:art_kubus/widgets/detail/record_when.dart';
@@ -60,5 +61,34 @@ void main() {
     expect(before.timeLine, isNull);
     expect(before.facts, isEmpty);
     expect(when(DateTime(2027, 3, 1), hours: false).timeLine, 'On view');
+  });
+
+  test('an evening past midnight names its last day once', () {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    final evening = RecordWhen(
+      ProgrammeScheduleProjection.forEvent(
+        KubusEvent.fromJson({
+          'id': 'night',
+          'title': 'Late drawing',
+          'startsAt': '2027-01-01T21:30:00',
+          'endsAt': '2027-01-02T00:30:00',
+        }),
+        locale: 'en',
+        now: DateTime(2026, 12, 30),
+        use24HourFormat: true,
+        formatTime: (value, {required use24HourFormat}) =>
+            '${value.hour}:${value.minute.toString().padLeft(2, '0')}',
+        words: ProgrammeRangeWords.of(l10n),
+      ),
+      l10n,
+      exhibition: false,
+    );
+    expect(evening.projection.isOneEvening, isTrue);
+    String value(int i) => (evening.facts[i].value as Text).data!;
+    expect(value(0), '21:30');
+    expect(value(1), '2 Jan 2027, 0:30');
+    expect(evening.desktopNotes.where((note) => note.contains('Jan')), isEmpty);
+    expect(evening.timeLine, '21:30\u20130:30');
+    expect(evening.phoneNotes, contains('ends 2 Jan 2027'));
   });
 }

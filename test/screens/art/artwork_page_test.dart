@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/core/public_entry_navigation.dart';
@@ -144,6 +145,37 @@ void main() {
     PublicEntryNavigation.instance.clock = DateTime.now;
     RecordPageMemory.resetForTest();
   });
+  testWidgets('Back lies on a plate exactly where it lies on the picture',
+      (tester) async {
+    Future<ui.Image> picture(int width, int height) async {
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder).drawColor(const Color(0xff884422), BlendMode.src);
+      return recorder.endRecording().toImage(width, height);
+    }
+
+    for (final (size, width, height, plate) in const [
+      // On a tablet every picture begins at the window's edge.
+      (Size(834, 1112), 400, 600, true),
+      (Size(834, 1112), 600, 600, true),
+      (Size(1000, 1112), 400, 600, true),
+      // On a wide page only a wide one does.
+      (Size(1440, 900), 400, 600, false),
+      (Size(1440, 900), 600, 600, false),
+      (Size(1440, 900), 900, 600, true),
+    ]) {
+      final image = (await tester.runAsync(() => picture(width, height)))!;
+      await showWork(tester, size, images: [image, image, image, image]);
+      await tester.pumpAndSettle();
+      expect(
+          find.descendant(
+              of: find.byType(KubusBackSquare),
+              matching: find.byType(KubusOffsetBlock)),
+          plate ? findsOneWidget : findsNothing,
+          reason: '$size with $width x $height');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   test('equal and unknown creation dates sort by artwork id', () {
     final provider = SampleProvider();
     Artwork work(String id, {bool hasCreatedAt = true}) => Artwork(
@@ -1906,7 +1938,7 @@ void main() {
     testWidgets('no photograph, no place, guest, empty thread $size',
         (tester) async {
       await showWork(tester, size, sparse: true);
-      expect(find.text('Artist unknown'), findsOneWidget);
+      expect(find.text('Unknown artist'), findsOneWidget);
       // R77 (artwork-bare): the kind's drawing takes the large place and no
       // caption is drawn; the words are still spoken.
       expect(find.bySemanticsLabel('No photo yet'), findsOneWidget);

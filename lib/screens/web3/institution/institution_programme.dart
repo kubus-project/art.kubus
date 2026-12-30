@@ -27,6 +27,7 @@ import '../../../widgets/common/programme_relation_row.dart';
 import '../../../widgets/common/programme_source_credit.dart';
 import '../../../widgets/institution/venue_opening.dart';
 import '../../../widgets/inline_loading.dart';
+import '../../../utils/kubus_date_format.dart';
 
 /// The venue's programme: what is on now, and what is coming up. Shows come
 /// from the public venue read, events from the venue's paged list; a part with
@@ -420,7 +421,7 @@ class _VenueProgrammeState extends State<VenueProgramme> {
       spokenDate: date == null
           ? null
           : '${DateFormat.E(localeName).format(date)} '
-              '${DateFormat.MMMd(localeName).format(date)}',
+              '${KubusDateFormat.dMMM(localeName).format(date)}',
       kind: KubusEntityKind.event,
       lines: lines.isEmpty ? [l10n.mapMarkerSubjectTypeEvent] : lines,
       spokenLines: facts(written: false),

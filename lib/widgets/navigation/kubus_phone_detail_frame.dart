@@ -48,6 +48,9 @@ class KubusPhoneDetailFrame extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       resizeToAvoidBottomInset: false,
+      // The page runs on beneath the island, as on every other phone page; its
+      // last line keeps clear of it (KubusIslandMetrics.contentClearance).
+      extendBody: true,
       body: child,
       bottomNavigationBar: keyboardVisible
           ? null

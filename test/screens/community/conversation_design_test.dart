@@ -268,6 +268,36 @@ void main() {
     await _close(tester);
   });
 
+  testWidgets('the reactions of a short message stand in one row',
+      (tester) async {
+    for (final wallet in [threadOther, _mine]) {
+      await _pump(
+          tester,
+          ThreadChat(thread: <ChatMessage>[
+            threadMessage('m1', 'Ok.', wallet: wallet, reactions: const [
+              MessageReaction(emoji: '👍', count: 2, reactors: <String>[]),
+              MessageReaction(emoji: '🎨', count: 1, reactors: <String>[]),
+              MessageReaction(emoji: '👀', count: 1, reactors: <String>[]),
+            ]),
+          ]));
+      final chips = find.byType(ThreadReaction);
+      expect(chips, findsNWidgets(3));
+      final rects = [for (var i = 0; i < 3; i++) tester.getRect(chips.at(i))];
+      expect({for (final rect in rects) rect.top}, hasLength(1));
+      for (var i = 1; i < 3; i++) {
+        expect(rects[i].left - rects[i - 1].right,
+            moreOrLessEquals(KubusSpace.s8, epsilon: .5));
+      }
+      final bubble = tester.getRect(_key('thread_bubble_m1'));
+      wallet == _mine
+          ? expect(
+              rects.last.right, moreOrLessEquals(bubble.right, epsilon: .5))
+          : expect(
+              rects.first.left, moreOrLessEquals(bubble.left, epsilon: .5));
+      await _close(tester);
+    }
+  });
+
   testWidgets('a new reaction pops once', (tester) async {
     final chat = ThreadChat(thread: threadExchange(_mine));
     await _pump(tester, chat);

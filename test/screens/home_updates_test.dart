@@ -5,7 +5,9 @@ import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/screens/home_screen.dart';
 import 'package:art_kubus/models/recent_activity.dart';
 import 'package:art_kubus/providers/app_mode_provider.dart';
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/promotion_provider.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/home/home_activity.dart';
@@ -704,6 +706,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(UpdatePreferences), findsOneWidget);
   });
+  testWidgets('a choice about promotions stands only while there are any',
+      (tester) async {
+    Future<void> show(bool open) async {
+      await tester.pumpWidget(ChangeNotifierProvider<PromotionProvider>(
+        key: ValueKey(open),
+        create: (_) => _Promotions(open),
+        child: surface(
+            UpdatePreferences(const NotificationPreferenceSettings(), (_) {})),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    final l = lookupAppLocalizations(const Locale('en'));
+    final choice = find.text(l.settingsInAppNotificationsPromotionTitle);
+    await show(false);
+    expect(find.text(l.settingsInAppNotificationsArtTitle), findsOneWidget);
+    expect(choice, findsNothing);
+    await show(true);
+    expect(choice, AppConfig.web3Enabled ? findsOneWidget : findsNothing);
+  });
+
   testWidgets('preference retry asks the provider to replay its pending save',
       (tester) async {
     int retried = 0;
@@ -768,4 +791,12 @@ void main() {
     expect(next!.art, isTrue);
     expect(next!.enabled, isTrue);
   });
+}
+
+class _Promotions extends PromotionProvider {
+  _Promotions(this._open);
+  final bool _open;
+
+  @override
+  bool get isOpen => _open;
 }

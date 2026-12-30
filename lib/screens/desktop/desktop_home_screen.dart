@@ -615,7 +615,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
 
   Widget _panelNotice(String title, HomeMessage message) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [HomeHeading(title), message]);
+      children: [HomePanelHead(title), message]);
 
   HomeEntry _artist(Map<String, dynamic> row, AppLocalizations l) {
     final identity = desktopArtistIdentity(row,
@@ -688,7 +688,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
     );
     if (numbers.isEmpty && statsError == null) return null;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      HomeHeading(l10n.homeBoardPlatform),
+      HomePanelHead(l10n.homeBoardPlatform),
       if (numbers.isNotEmpty) HomeNumbers(numbers, platform: true),
     ]);
   }

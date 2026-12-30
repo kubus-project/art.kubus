@@ -863,6 +863,7 @@ class _ConnectWalletState extends State<ConnectWallet>
     final connected = context.watch<WalletProvider?>()?.canTransact ?? false;
     final flow =
         connected && !_creating ? _buildConnectedView() : _buildStepContent();
+    _startStepAtTop();
     // Inside the desktop shell the shell draws Back.
     final hosted = DesktopPagePresentation.maybeOf(context) != null ||
         DesktopShellScope.of(context) != null;
@@ -901,9 +902,9 @@ class _ConnectWalletState extends State<ConnectWallet>
       island: true,
       showBack: !hosted,
       onBack: _handlePrimaryBackOrClose,
+      controller: _inlineScroll,
       slivers: <Widget>[
-        SliverFillRemaining(
-          hasScrollBody: true,
+        SliverToBoxAdapter(
           child: Align(
             alignment: AlignmentDirectional.topCenter,
             child: ConstrainedBox(
@@ -1420,6 +1421,18 @@ class _ConnectWalletState extends State<ConnectWallet>
   /// already has one, so the text stays at the column edge there.
   double get _sideInset => widget.embedded ? KubusSpace.s21 : 0;
 
+  /// Inside a host of fixed height a step scrolls by itself; on its own page
+  /// it scrolls with the title, so that no line is cut under it.
+  Widget _stepScroll({required Widget child}) {
+    final padding = EdgeInsets.symmetric(
+      horizontal: _sideInset,
+      vertical: KubusSpace.s21,
+    );
+    return widget.embedded
+        ? SingleChildScrollView(padding: padding, child: child)
+        : Padding(padding: padding, child: child);
+  }
+
   Widget _buildStepContent() {
     switch (_currentStep) {
       case 0:
@@ -1448,11 +1461,7 @@ class _ConnectWalletState extends State<ConnectWallet>
         scale: _scaleAnimation,
         child: SafeArea(
           top: false,
-          child: SingleChildScrollView(
-            padding: EdgeInsets.symmetric(
-              horizontal: _sideInset,
-              vertical: KubusSpace.s21,
-            ),
+          child: _stepScroll(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1522,11 +1531,7 @@ class _ConnectWalletState extends State<ConnectWallet>
       child: FadeTransition(
         opacity: _fadeAnimation,
         child: SafeArea(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.symmetric(
-              horizontal: _sideInset,
-              vertical: KubusSpace.s21,
-            ),
+          child: _stepScroll(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1780,11 +1785,7 @@ class _ConnectWalletState extends State<ConnectWallet>
     return FadeTransition(
       opacity: _fadeAnimation,
       child: SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.symmetric(
-            horizontal: _sideInset,
-            vertical: KubusSpace.s21,
-          ),
+        child: _stepScroll(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1829,11 +1830,7 @@ class _ConnectWalletState extends State<ConnectWallet>
     return FadeTransition(
       opacity: _fadeAnimation,
       child: SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.symmetric(
-            horizontal: _sideInset,
-            vertical: KubusSpace.s21,
-          ),
+        child: _stepScroll(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'dart:async';
 import 'dart:typed_data';
 
+import '../../utils/kubus_date_format.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 
 import '../../config/config.dart';
@@ -657,10 +658,10 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                       Expanded(
                           child: Text(
                               [
-                                DateFormat('EEE d MMM', l10n.localeName)
+                                KubusDateFormat.eDMMM(l10n.localeName)
                                     .format(date),
                                 if (event.startsAtHasTime)
-                                  DateFormat.Hm(l10n.localeName).format(date),
+                                  KubusDateFormat.wallClock(context, date),
                               ].join(' · '),
                               textAlign: TextAlign.end)),
                     const KubusStockIcon(Icons.chevron_right, size: 18),

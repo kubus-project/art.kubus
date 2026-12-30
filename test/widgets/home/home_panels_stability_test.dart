@@ -1,4 +1,6 @@
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/home/home_panels.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -52,7 +54,45 @@ void main() {
     expect(activityTop, greaterThan(platformTop));
     expect(find.byType(HomePanelPair), findsNWidgets(2));
   });
+
+  testWidgets('a head without a link stands level with a head that has one',
+      (tester) async {
+    for (final scale in [1.0, 1.4]) {
+      final errors = await pumpProductSurface(
+        tester,
+        size: const Size(1440, 1000),
+        textScale: scale,
+        child: HomePanelPair(
+          _headed(const HomePanelHead('On kubus'), const ValueKey('left')),
+          _headed(
+            Column(children: [
+              HomeHeading('Lately', press: () {}),
+              const SizedBox(height: KubusSpace.s8),
+            ]),
+            const ValueKey('right'),
+          ),
+        ),
+      );
+      expect(errors, isEmpty);
+      expect(
+        tester.getCenter(find.text('On kubus', findRichText: true)).dy,
+        moreOrLessEquals(
+            tester.getCenter(find.text('Lately', findRichText: true)).dy,
+            epsilon: .5),
+      );
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('left'))).dy,
+        tester.getTopLeft(find.byKey(const ValueKey('right'))).dy,
+      );
+    }
+  });
 }
+
+/// The one test below that needs real heads.
+Widget _headed(Widget head, Key content) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [head, SizedBox(key: content, height: 40)],
+    );
 
 class _Panel extends StatelessWidget {
   const _Panel(this.label, {super.key});

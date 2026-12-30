@@ -1,6 +1,7 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/l10n/app_localizations_en.dart';
 import 'package:art_kubus/providers/locale_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
@@ -9,6 +10,7 @@ import 'package:art_kubus/screens/web3/wallet/connectwallet_screen.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -83,9 +85,11 @@ void main() {
     int step, {
     String words = _words,
     bool submit = true,
+    bool embedded = true,
+    Size size = const Size(800, 1600),
     Locale locale = const Locale('en'),
   }) async {
-    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -96,6 +100,7 @@ void main() {
         ChangeNotifierProvider(create: (_) => SecurityGateProvider()),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ChangeNotifierProvider(create: (_) => LocaleProvider()),
+        ChangeNotifierProvider(create: (_) => NotificationProvider()),
       ],
       child: MaterialApp(
         locale: locale,
@@ -107,7 +112,8 @@ void main() {
                     '${(ModalRoute.of(context)?.settings.arguments as Map?)?['initialStepId']}'),
               ),
         },
-        home: Scaffold(body: ConnectWallet(initialStep: step, embedded: true)),
+        home: Scaffold(
+            body: ConnectWallet(initialStep: step, embedded: embedded)),
       ),
     ));
     await tester.pump(const Duration(seconds: 1));
@@ -154,6 +160,19 @@ void main() {
     final wallet = _Wallet(_wordsWallet);
     await press(tester, wallet, 1);
     expect(wallet.calls, ['import']);
+  });
+
+  testWidgets('on its own page a step scrolls together with the title',
+      (tester) async {
+    await press(tester, _Wallet(null), 2,
+        submit: false, embedded: false, size: const Size(360, 560));
+    final title = find.byType(KubusSquareTitle);
+    final before = tester.getTopLeft(title).dy;
+    // From inside the words of the step, below the title.
+    await tester.dragFrom(const Offset(180, 380), const Offset(0, -120));
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.getTopLeft(title).dy, lessThan(before - 60));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('wallet page accepts 24 words and rejects other counts',

@@ -27,8 +27,10 @@ String inboxTime(BuildContext context, DateTime at, {DateTime? now}) {
       .inDays;
   if (days == 0) return KubusDateFormat.clock(context, local);
   if (days > 0 && days < 7) return DateFormat.E(language).format(local);
-  if (local.year == today.year) return DateFormat.MMMd(language).format(local);
-  return DateFormat.yMMMd(language).format(local);
+  return (local.year == today.year
+          ? KubusDateFormat.dMMM(language)
+          : KubusDateFormat.dMMMy(language))
+      .format(local);
 }
 
 /// The count of unread messages and the one way to a new one, under the high

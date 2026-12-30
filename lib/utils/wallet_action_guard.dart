@@ -79,9 +79,10 @@ class WalletSessionAccessSnapshot {
   }
 
   String walletStatusLabel(AppLocalizations l10n) {
-    return hasWalletIdentity
+    if (!hasWalletIdentity) return l10n.settingsWalletConnectionNotConnected;
+    return canTransact
         ? l10n.settingsWalletConnectionConnected
-        : l10n.settingsWalletConnectionNotConnected;
+        : l10n.settingsWalletConnectionViewOnly;
   }
 
   String signerStatusLabel(AppLocalizations l10n) {

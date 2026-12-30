@@ -163,8 +163,8 @@ void main() {
   });
 
   for (final (label, size, at) in const [
-    ('phone', Size(390, 1600), Offset(21, 34)),
-    ('tablet', Size(768, 1600), Offset(40, 40)),
+    ('phone', Size(390, 700), Offset(21, 34)),
+    ('tablet', Size(768, 700), Offset(40, 40)),
   ]) {
     testWidgets('on a $label Back stands over the picture, at the margin',
         (tester) async {
@@ -190,6 +190,18 @@ void main() {
       expect(back.size, const Size(48, 48));
       expect(find.byKey(const ValueKey<String>('collection-save-action')),
           findsOneWidget);
+
+      // It leaves with the picture and never lies over the words below.
+      await tester.drag(find.byType(ListView).first, const Offset(0, -200));
+      await tester.pump();
+      final gone = picture.top -
+          tester
+              .getRect(
+                  find.byKey(const ValueKey<String>('record-opening-picture')))
+              .top;
+      expect(gone, greaterThan(100));
+      expect(tester.getRect(find.byType(KubusBackSquare)).top,
+          moreOrLessEquals(at.dy - gone, epsilon: .5));
       expect(tester.takeException(), isNull);
     });
   }

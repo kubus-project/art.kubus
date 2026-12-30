@@ -169,7 +169,9 @@ void main() {
       (tester) async {
     final l = await searched(tester, _PartlyRefused());
     expect(find.text('River wall'), findsOneWidget);
-    expect(find.text(l.searchFailed), findsOneWidget);
+    // Rows stand there, so it does not say that the search did not work.
+    expect(find.text(l.searchIncomplete), findsOneWidget);
+    expect(find.text(l.searchFailed), findsNothing);
     expect(find.text(l.searchTryAgain), findsOneWidget);
   });
 

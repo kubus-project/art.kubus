@@ -502,7 +502,7 @@ void main() {
   });
 
   testWidgets(
-      'public empty states follow filtering only after private duplicate IDs arrive',
+      'what also stands under Follow never makes Home say that there is nothing',
       (tester) async {
     final postsReply = Completer<http.Response>();
     final eventsReply = Completer<http.Response>();
@@ -550,7 +550,7 @@ void main() {
         find.descendant(
             of: find.byType(HomeProgramme),
             matching: find.text('Shared event')),
-        findsNothing);
+        findsOneWidget);
     expect(
         find.descendant(
             of: find.byType(HomeFollowingSection),
@@ -560,8 +560,8 @@ void main() {
         find.descendant(
             of: find.byType(HomeFeed), matching: find.text('Shared post')),
         findsNothing);
-    expect(find.text(l10n.homeBoardNoEvents), findsOneWidget);
-    expect(find.text(l10n.userProfileNoPostsTitle), findsOneWidget);
+    expect(find.text(l10n.homeBoardNoEvents), findsNothing);
+    expect(find.text(l10n.userProfileNoPostsTitle), findsNothing);
   });
 
   testWidgets(

@@ -21,9 +21,11 @@ import '../../utils/share_deep_link_navigation.dart';
 import '../common/kubus_flat_tap.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
+import '../common/kubus_whole_words.dart';
 import '../common/programme_cover_fallback.dart';
 import '../community/community_post_card.dart';
 import '../community/community_post_media_carousel.dart';
+import '../../utils/kubus_date_format.dart';
 import '../navigation/kubus_island.dart';
 import 'home_flow.dart';
 import 'home_panels.dart';
@@ -642,7 +644,7 @@ class HomePostAuthor extends StatelessWidget {
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               KubusFamilyBrandText(identity.label,
                   style: type.rowTitle,
-                  maxLines: 1,
+                  maxLines: kubusLargeText(context) ? 2 : 1,
                   overflow: TextOverflow.ellipsis),
               Text(CommunityPostCard.age(context, post), style: type.small),
             ]),
@@ -905,8 +907,7 @@ class _FollowedEventRow extends StatelessWidget {
         : MaterialLocalizations.of(context).formatShortDate(starts);
     final time = starts == null || !record.startsAtHasTime
         ? null
-        : MaterialLocalizations.of(context)
-            .formatTimeOfDay(TimeOfDay.fromDateTime(starts));
+        : KubusDateFormat.wallClock(context, starts);
     final venue = [record.venue?['name'] ?? event.locationName, event.city]
         .whereType<String>()
         .map((value) => value.trim())
@@ -942,10 +943,11 @@ class _FollowedEventRow extends StatelessWidget {
             : null,
         detail: [
           if (starts == null) date,
-          if (venue.isNotEmpty) venue,
+          // A line never begins with the dot.
+          if (venue.isNotEmpty) venue.replaceAll(' · ', '\u00a0· '),
           // Keep the day period with the hour even in a narrow text column.
           if (time != null) time.replaceAll(' ', '\u00a0'),
-        ].join(' · '),
+        ].join('\u00a0· '),
       ),
     );
   }

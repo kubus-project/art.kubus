@@ -558,7 +558,7 @@ void main() {
       final page = find.byType(
           studio ? DesktopArtistStudioScreen : DesktopInstitutionHubScreen);
       final original = t.element(page);
-      final named = key(studio ? 'island_profile' : 'island_home');
+      final named = key('island_profile');
       for (var i = 0; i < 8; i++) {
         await t.sendKeyEvent(LogicalKeyboardKey.tab);
         await t.pump();
@@ -609,8 +609,7 @@ void main() {
           Duration.zero);
       await t.sendKeyEvent(LogicalKeyboardKey.enter);
       await advance(t);
-      expect(find.byType(studio ? ProfileScreen : DesktopHomeScreen),
-          findsOneWidget);
+      expect(find.byType(ProfileScreen), findsOneWidget);
       await finish(t, errors);
     });
   }

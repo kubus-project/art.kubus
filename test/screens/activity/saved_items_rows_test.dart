@@ -404,7 +404,7 @@ void main() {
 
   testWidgets('dates carry no clock time', (tester) async {
     await _pump(tester, [SavedItemType.artist]);
-    expect(find.textContaining('Saved Dec 18, 2026'), findsOneWidget);
+    expect(find.textContaining('Saved 18 Dec 2026'), findsOneWidget);
     expect(find.textContaining('2:30'), findsNothing);
     expect(find.textContaining('14:30'), findsNothing);
   });
@@ -429,8 +429,8 @@ void main() {
   });
 
   for (final (until, days) in [
-    (DateTime(2026, 12, 19, 20), 'Dec 19, 2026'),
-    (DateTime(2026, 12, 21, 20), 'Dec 19, 2026 \u2192 Dec 21, 2026'),
+    (DateTime(2026, 12, 19, 20), '19 Dec 2026'),
+    (DateTime(2026, 12, 21, 20), '19 Dec 2026 \u2192 21 Dec 2026'),
   ]) {
     for (final type in [SavedItemType.event, SavedItemType.exhibition]) {
       testWidgets('a saved ${type.name} names its days once ($days)',
@@ -438,7 +438,7 @@ void main() {
         await _pump(tester, [type],
             lookup: _Lookup.found, until: until, exhibitionUntil: until);
         expect(find.text(days), findsOneWidget);
-        expect(find.textContaining('Dec 19, 2026'), findsOneWidget);
+        expect(find.textContaining('19 Dec 2026'), findsOneWidget);
       });
     }
   }
@@ -469,7 +469,7 @@ void main() {
     expect(find.text('Not available'), findsNothing);
     expect(find.text('No longer available.'), findsNothing);
     expect(find.text('event record'), findsOneWidget);
-    expect(find.textContaining('Saved Dec 18, 2026'), findsWidgets);
+    expect(find.textContaining('Saved 18 Dec 2026'), findsWidgets);
     final line = find.text('This did not load.');
     expect(line, findsOneWidget);
     expect(tester.getTopLeft(line).dy,
@@ -497,7 +497,7 @@ void main() {
     }
     // The last heading is the markers'; its one row ends the list.
     final last = tester.getRect(find.byTooltip('Remove').last).bottom;
-    final words = tester.getRect(find.textContaining('Saved Dec').last).bottom;
+    final words = tester.getRect(find.textContaining('Saved 18 Dec').last).bottom;
     final island = tester.getRect(find.byType(KubusPhoneIsland));
     final plate = island.bottom -
         KubusIslandMetrics.bottomGap(

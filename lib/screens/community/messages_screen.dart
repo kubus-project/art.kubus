@@ -1062,7 +1062,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  KubusFamilyBrandText(
                     l10n.modeUnavailableSnapshotBody,
                     style: KubusFamilyType.of(context).body,
                   ),

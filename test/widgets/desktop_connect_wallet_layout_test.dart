@@ -143,7 +143,7 @@ void main() {
     // The options step used to say "Connect wallet" three times (column, header, hero card).
     // The one heading is now the painted page title.
     final heading = find.byWidgetPredicate(
-      (w) => w is KubusSquareTitle && w.title == 'Connect wallet',
+      (w) => w is KubusSquareTitle && w.title == 'Wallet',
     );
     expect(heading, findsOneWidget);
     expect(find.text('Connect wallet'), findsNothing);

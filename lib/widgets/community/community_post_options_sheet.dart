@@ -6,7 +6,6 @@ import '../../community/community_interactions.dart';
 import '../../providers/community_interactions_provider.dart';
 import '../../providers/community_session.dart';
 import '../common/kubus_sheet.dart';
-import '../home/home_parts.dart';
 import 'community_block_dialog.dart';
 
 /// Shared post "more" options sheet.
@@ -40,19 +39,18 @@ Future<CommunityPostOptionsAction?> showCommunityPostOptionsSheet({
         CommunityPostOptionsAction action, {
         bool destructive = false,
       }) =>
-          HomeLink(
-            label,
-            () {
+          KubusOptionRow(
+            label: label,
+            destructive: destructive,
+            onTap: () {
               if (selectionMade) return;
               selectionMade = true;
               Navigator.pop(sheetContext, action);
             },
-            start: true,
-            destructive: destructive,
           );
       return Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: isOwner
             ? [
                 option(l10n.commonEdit, CommunityPostOptionsAction.edit),

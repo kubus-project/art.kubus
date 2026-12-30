@@ -265,9 +265,9 @@ class _AccountClosureStatusScreenState
                                   ClipboardData(text: receipt.encode()));
                             },
                     ),
+                    Text(l10n.accountClosureReceiptPrivacy, style: type.small),
+                    const SizedBox(height: KubusSpace.s34),
                   ],
-                  Text(l10n.accountClosureReceiptPrivacy, style: type.small),
-                  const SizedBox(height: KubusSpace.s34),
                   ExcludeSemantics(
                     child: Text(l10n.accountClosurePasteReceipt,
                         style: type.smallStrong),

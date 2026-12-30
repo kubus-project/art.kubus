@@ -685,11 +685,11 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         type: FileType.image,
         withData: true,
       );
-      final file = picked?.files.single;
-      final bytes = file?.bytes;
-      final fileName = (file?.name ?? '').trim();
-
-      if (left()) return;
+      // Closing the picker is a change of mind, not a failure.
+      if (picked == null || left()) return;
+      final file = picked.files.single;
+      final bytes = file.bytes;
+      final fileName = file.name.trim();
 
       if (bytes == null || bytes.isEmpty) {
         messenger.showKubusSnackBar(
@@ -1162,13 +1162,17 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
             form: true,
             horizontalPadding: KubusSpace.s8,
           );
+          // Nobody is invited to what is over; its page can still be sent.
+          final isOver = ProgrammeScheduleProjection.exhibitionHasEnded(ex);
+          final inviteLabel =
+              isOver ? l10n.commonShare : l10n.recordOpeningInvite;
           final inviteAction = KubusButton(
             key: const ValueKey<String>('exhibition-invite-action'),
             // Inviting is sending this exhibition to somebody. The
             // invitations one has received are a page of their own.
             onPressed: exactExhibition == null ? null : () => _share(ex),
-            label: l10n.recordOpeningInvite,
-            glyph: KubusGlyph.mail,
+            label: inviteLabel,
+            glyph: isOver ? KubusGlyph.share : KubusGlyph.mail,
             variant: KubusButtonVariant.secondary,
             isFullWidth: true,
             form: true,
@@ -1179,7 +1183,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
             first: Semantics(toggled: saved, child: saveAction),
             firstLabel: saved ? l10n.commonSavedToast : l10n.commonSave,
             second: inviteAction,
-            secondLabel: l10n.recordOpeningInvite,
+            secondLabel: inviteLabel,
           );
           // On the phone only Back and More stand on the picture, so Share is
           // the first entry of More.
@@ -1219,7 +1223,8 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
             showAttendanceHint:
                 (widget.attendanceMarkerId ?? '').trim().isNotEmpty,
             actionPair: actionPair,
-            share: share,
+            // What is over has Share as its button.
+            share: isOver ? null : share,
             more: moreButton(withShare: false),
             phoneMore: moreButton(withShare: true),
             attendance: _buildAttendanceConfirmSection(),
@@ -1511,7 +1516,7 @@ class _ExhibitionDetails extends StatelessWidget {
   final bool canManage;
   final VoidCallback? onRetryPoap;
   final Widget actionPair;
-  final Widget share;
+  final Widget? share;
   final Widget? more;
   final Widget phoneMore;
   final Widget attendance;
@@ -1685,7 +1690,8 @@ class _ExhibitionDetails extends StatelessWidget {
     final phonePlace = hasPlace
         ? RecordOpeningPhonePlace(
             key: const ValueKey<String>('exhibition-place'),
-            label: placeLabel,
+            // Without a photograph the place stands under the name only.
+            label: coverUrl == null ? '' : placeLabel,
             mapAction: mapProjection != null && mapInstitutionId != null
                 ? PublicVenueMapAction(
                     institutionId: mapInstitutionId,
@@ -1800,7 +1806,7 @@ class _ExhibitionDetails extends StatelessWidget {
                 if (phonePlace != null) phonePlace,
               ],
             ),
-      headTools: [share, if (more != null) more!],
+      headTools: [if (share != null) share!, if (more != null) more!],
       phoneHeadTools: [phoneMore],
       lineUnderName: placeLabel.isEmpty
           ? null

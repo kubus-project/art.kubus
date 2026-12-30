@@ -8,7 +8,6 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/wallet_custody_status_panel.dart';
 import 'package:art_kubus/widgets/common/kubus_flat_panel.dart';
-import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -280,7 +279,6 @@ void main() {
     final bodySize = KubusFamilyType.of(context).body.fontSize;
 
     expect(find.byType(KubusFlatPanel), findsNothing);
-    expect(find.byType(KubusIcon), findsOneWidget);
     for (final label in <String>[
       l10n.walletSecurityStatusTitle,
       l10n.walletSecuritySignInMethodLabel,
@@ -290,8 +288,8 @@ void main() {
       l10n.walletSecurityExternalWalletLabel,
       l10n.walletSecurityEncryptedBackupLabel,
       l10n.walletSecurityPasskeyLabel,
-      // Stands beside the warning glyph, in the place of the last fact.
-      '${l10n.walletSessionStateRecoveryNeeded}.',
+      // Said once, as the first fact.
+      l10n.walletSessionStateRecoveryNeeded,
     ]) {
       final text = tester.widget<Text>(find.text(label));
       expect(text.style?.fontSize, bodySize, reason: label);

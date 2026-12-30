@@ -3,8 +3,8 @@ import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/exhibition.dart';
+import 'package:art_kubus/utils/kubus_date_format.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -139,7 +139,7 @@ void main() {
       expect(presentation.linkedSubject.subtitle, contains('Gallery K'));
       expect(
         presentation.linkedSubject.subtitle,
-        contains(DateFormat.yMMMd('en').format(DateTime(2025, 6, 1))),
+        contains(KubusDateFormat.dMMMy('en').format(DateTime(2025, 6, 1))),
       );
       expect(presentation.mediaUrl, 'https://example.test/exhibition.jpg');
       expect(presentation.mediaUpdatedAt, DateTime(2025, 5, 20));
@@ -174,7 +174,7 @@ void main() {
       expect(presentation.linkedSubject.subtitle, contains('Ljubljana'));
       expect(
         presentation.linkedSubject.subtitle,
-        contains(DateFormat.yMMMd('en').format(DateTime(2025, 5, 1))),
+        contains(KubusDateFormat.dMMMy('en').format(DateTime(2025, 5, 1))),
       );
       expect(presentation.mediaUrl, 'https://example.test/event.jpg');
       expect(presentation.mediaUpdatedAt, DateTime(2025, 4, 20));
@@ -208,7 +208,7 @@ void main() {
 
       expect(
         presentation.linkedSubject.subtitle,
-        contains(DateFormat.yMMMd('en').format(startsAt.toLocal())),
+        contains(KubusDateFormat.dMMMy('en').format(startsAt.toLocal())),
       );
     });
 
@@ -230,11 +230,11 @@ void main() {
 
       expect(
         presentation.linkedSubject.subtitle,
-        contains(DateFormat.yMMMd('en').format(startsAt.toLocal())),
+        contains(KubusDateFormat.dMMMy('en').format(startsAt.toLocal())),
       );
       expect(
         presentation.linkedSubject.subtitle,
-        contains(DateFormat.yMMMd('en').format(endsAt.toLocal())),
+        contains(KubusDateFormat.dMMMy('en').format(endsAt.toLocal())),
       );
     });
 

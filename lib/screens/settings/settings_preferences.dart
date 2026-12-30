@@ -58,7 +58,7 @@ extension _Preferences on _SettingsScreenState {
       String words = '',
       bool toast = true,
       bool underRow = false,
-      String? resolved}) {
+      KubusGlyph icon = KubusGlyph.settings}) {
     final id = account ? 'account:$name' : name;
     final generation = _generation;
     void change(bool v) {
@@ -71,9 +71,12 @@ extension _Preferences on _SettingsScreenState {
         value != null &&
         !_pending.contains(id) &&
         (!account || !_changing);
-    return _Entry(
-        name, title, name == 'effects' ? KubusGlyph.eye : KubusGlyph.check,
-        value: resolved, words: words, help: help, group: group, body: () {
+    return _Entry(name, title, icon,
+        tick: name != 'effects',
+        value: value == null ? null : (value ? l.commonOn : l.commonOff),
+        words: words,
+        help: help,
+        group: group, body: () {
       final check = _feedback(
           id,
           active ? () => change(_failed[id]! as bool) : null,
@@ -138,6 +141,7 @@ extension _Preferences on _SettingsScreenState {
             words: words,
             help: help,
             group: group,
+            icon: KubusGlyph.lock,
             enabled: enabled && available,
             key: ValueKey(
                 '${widget.desktop ? 'desktop_' : ''}settings_privacy_$name'));
@@ -262,6 +266,7 @@ extension _Preferences on _SettingsScreenState {
       _pushNotifications, _togglePushNotifications,
       key: const Key('settings_device_notifications'),
       help: l.settingsPushNotificationsSubtitle,
+      icon: KubusGlyph.phone,
       enabled: !_pushNotificationsUpdating,
       account: false,
       toast: false);
@@ -286,6 +291,7 @@ extension _Preferences on _SettingsScreenState {
                 await provider.updatePreferences(next(v)),
             help: help,
             group: group,
+            icon: KubusGlyph.mail,
             enabled: provider.canEdit);
     _Entry category(String id, String title, String help, bool value,
             NotificationPreferenceSettings Function(bool) next) =>
@@ -298,6 +304,7 @@ extension _Preferences on _SettingsScreenState {
                 await profile.updateNotificationPreferences(next(v),
                     rollbackOnFailure: true),
             help: help,
+            icon: KubusGlyph.bell,
             enabled: _current(profile, key) &&
                 !profile.isSavingPreferences &&
                 (id == 'enabled' || app.enabled));
@@ -312,10 +319,7 @@ extension _Preferences on _SettingsScreenState {
                 KubusGlyph.mail,
                 group: l.settingsEmailPreferencesSectionTitle,
                 body: () => _column([
-                      Text(
-                          wallet
-                              ? l.settingsEmailPreferencesTransactionalNote
-                              : l.settingsStoreSecurityNote,
+                      Text(l.settingsEmailPreferencesTransactionalNote,
                           style: type.small),
                       if (provider.isLoading)
                         const InlineLoading(height: 2)
@@ -398,6 +402,7 @@ extension _Preferences on _SettingsScreenState {
                 l.settingsEmailPreferencesCriticalAccountSecurityTitle,
                 true,
                 null,
+                icon: KubusGlyph.shield,
                 help:
                     l.settingsEmailPreferencesCriticalAccountSecuritySubtitle),
             if (wallet)
@@ -406,10 +411,12 @@ extension _Preferences on _SettingsScreenState {
                   l.settingsEmailPreferencesCriticalWalletSecurityTitle,
                   true,
                   null,
+                  icon: KubusGlyph.wallet,
                   help:
                       l.settingsEmailPreferencesCriticalWalletSecuritySubtitle),
             _toggle('Transactional',
                 l.settingsEmailPreferencesTransactionalTitle, true, null,
+                icon: KubusGlyph.mail,
                 help: l.settingsEmailPreferencesTransactionalSubtitle),
           ],
           _Entry('app', l.settingsAppNotificationsSectionTitle, KubusGlyph.bell,
@@ -490,7 +497,11 @@ extension _Preferences on _SettingsScreenState {
           _loaded ? _requirePin : null, (v) async {
         await _toggleRequirePin(v);
         return _requirePin == v;
-      }, help: l.settingsRequirePinTileSubtitle, toast: false, underRow: true),
+      },
+          help: l.settingsRequirePinTileSubtitle,
+          icon: KubusGlyph.key,
+          toast: false,
+          underRow: true),
       if (_hasPin)
         _toggle('biometric', l.settingsBiometricTileTitle, _biometricAuth,
             (v) async {
@@ -501,6 +512,7 @@ extension _Preferences on _SettingsScreenState {
                 ? l.settingsBiometricTileSubtitle
                 : l.settingsBiometricUnavailableToast,
             enabled: _biometricsSupported,
+            icon: KubusGlyph.fingerprint,
             underRow: true,
             toast: false),
       if (_hasPin && _biometricsSupported && _biometricAuth)
@@ -514,10 +526,15 @@ extension _Preferences on _SettingsScreenState {
                 () => _useBiometricsOnUnlock = saved.useBiometricsOnUnlock);
           }
           return saved.useBiometricsOnUnlock == v;
-        }, help: l.settingsUseBiometricsOnUnlockSubtitle, underRow: true),
+        },
+            help: l.settingsUseBiometricsOnUnlockSubtitle,
+            icon: KubusGlyph.fingerprint,
+            underRow: true),
       _Entry('autoLock', l.settingsAutoLockTileTitle, KubusGlyph.time,
           value: _loaded ? _autoLockTimes(l)[_autoLockTime] : null,
-          help: l.settingsAutoLockNotSignOutHint,
+          help: !_loaded || _requirePin || _biometricAuth
+              ? l.settingsAutoLockNotSignOutHint
+              : l.settingsAutoLockNeedsPinHint,
           action: _changing || !_loaded ? null : _showAutoLockDialog),
     ];
   }

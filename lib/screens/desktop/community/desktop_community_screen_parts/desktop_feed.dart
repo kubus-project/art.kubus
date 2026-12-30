@@ -563,7 +563,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
           return Semantics(
             toggled: saved,
             child: IconButton(
-              tooltip: saved ? l.commonRemove : l.commonSave,
+              tooltip: saved ? l.commonSavedToast : l.commonSave,
               style: IconButton.styleFrom(
                   shape: const RoundedRectangleBorder(),
                   minimumSize: const Size.square(48)),
@@ -629,15 +629,13 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
           for (final (index, item) in chat.conversations.take(3).indexed)
             Padding(
                 padding: EdgeInsets.only(top: index == 0 ? 0 : KubusSpace.s13),
-                child: _railEntry(
-                    item.title ?? l.messagesFallbackConversationTitle,
-                    item.lastMessage ?? '',
-                    () => _openMessages(item.id),
+                child: _railEntry(_conversationName(item, l),
+                    item.lastMessage ?? '', () => _openMessages(item.id),
                     unread: (chat.unreadCounts[item.id] ?? 0) > 0,
                     leading: KubusIdentityAvatar(
                         wallet: _resolveConversationOtherWallet(item),
                         avatarUrl: item.displayAvatar,
-                        displayName: item.title,
+                        displayName: _conversationName(item, l),
                         radius: 24,
                         cornerRadiusFactor: 0,
                         showStatusIndicator: false,
@@ -666,7 +664,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                           ref.title!,
                           [
                             if (ref.startsAtHasTime)
-                              DateFormat.Hm().format(ref.startsAt!),
+                              KubusDateFormat.wallClock(context, ref.startsAt!),
                             if (ref.venue != null) ref.venue!
                           ].join(' · '),
                           () => CommunitySubjectNavigation.open(context,

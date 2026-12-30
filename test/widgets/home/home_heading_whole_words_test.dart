@@ -327,6 +327,45 @@ void main() {
       });
     }
   }
+
+  testWidgets('a long word in a narrow gallery column is not broken',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 500);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      theme: ThemeData(extensions: const [KubusColorRoles.light]),
+      home: Scaffold(
+        body: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 21),
+          child: HomeGallery('Events', [
+            for (final title in const [
+              'RoboShow',
+              'Highlightführung',
+              'Landesgemäldesammlungsführungen',
+            ])
+              HomeEntry(title, () {}, id: title),
+          ]),
+        ),
+      ),
+    ));
+    final context = tester.element(find.byType(HomeGallery));
+    KubusFamilyBrandText title(String text) =>
+        tester.widget<KubusFamilyBrandText>(find.byWidgetPredicate(
+            (widget) => widget is KubusFamilyBrandText && widget.data == text));
+    final column = (390 - 42 - 2 * 13) / 3;
+    expect(title('RoboShow').style!.fontSize, 15);
+    expect(
+        kubusWidestWord(
+            context, 'Highlightführung', title('Highlightführung').style!),
+        lessThanOrEqualTo(column));
+    expect(title('Highlightführung').style!.fontSize, greaterThanOrEqualTo(13));
+    // Never small print: a word twice as long as the column goes on two lines.
+    expect(title('Landesgemäldesammlungsführungen').style!.fontSize, 15);
+  });
 }
 
 bool _textHasOneLine(WidgetTester tester, Finder finder) {

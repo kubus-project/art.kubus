@@ -329,10 +329,7 @@ void main() {
   });
 
   for (final (locale, expected) in <(String, List<String>)>[
-    (
-      'en',
-      ['00:00', 'Thu', 'Sat', 'Dec 25, 2026', 'Jan 1, 2027', 'Mar 5, 2024']
-    ),
+    ('en', ['00:00', 'Thu', 'Sat', '25 Dec 2026', '1 Jan 2027', '5 Mar 2024']),
     (
       'sl',
       ['00:00', 'čet.', 'sob.', '25. dec. 2026', '1. jan. 2027', '5. mar. 2024']

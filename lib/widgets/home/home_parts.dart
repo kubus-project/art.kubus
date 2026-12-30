@@ -281,6 +281,26 @@ class HomeHeading extends StatelessWidget {
   }
 }
 
+/// The head of a panel without a link. It is as tall as a head with one, so
+/// that two panels side by side begin on one line and their contents too.
+class HomePanelHead extends StatelessWidget {
+  const HomePanelHead(this.title, {super.key});
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: KubusSpace.s8),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            heightFactor: 1,
+            child: HomeHeading(title),
+          ),
+        ),
+      );
+}
+
 double _homeLinkWidth(BuildContext context, String label) {
   final painter = TextPainter(
     text: TextSpan(text: label, style: KubusFamilyType.of(context).link),
@@ -559,7 +579,7 @@ class HomeRow extends StatelessWidget {
   Widget build(BuildContext context) =>
       LayoutBuilder(builder: (context, rowBox) {
         final type = KubusFamilyType.of(context);
-        final compact = MediaQuery.textScalerOf(context).scale(17) > 22;
+        final compact = kubusLargeText(context);
         final schedule = programme;
         if (schedule != null) {
           final date = [
@@ -719,10 +739,12 @@ class HomeGrid extends StatelessWidget {
   final double gap, minimum, rowGap;
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (_, box) {
-        final n = ((box.maxWidth + gap) /
+        final fit = ((box.maxWidth + gap) /
                 (MediaQuery.textScalerOf(context).scale(minimum) + gap))
             .floor()
             .clamp(1, count);
+        // Four that do not fit one row stand two and two, never three and one.
+        final n = count == 4 && children.length == 4 && fit == 3 ? 2 : fit;
         final width = (box.maxWidth - (n - 1) * gap) / n;
         return Wrap(spacing: gap, runSpacing: rowGap, children: [
           for (final child in children) SizedBox(width: width, child: child)
@@ -809,7 +831,16 @@ class _HomeGalleryState extends State<HomeGallery> {
                                 )
                               : item.photo ?? const HomePhoto(null)),
                       const SizedBox(height: KubusSpace.s8),
-                      KubusFamilyBrandText(item.title, style: type.smallStrong),
+                      // One long word in a narrow column is set a little
+                      // smaller rather than broken before its last letter.
+                      LayoutBuilder(builder: (context, box) {
+                        final whole = kubusWholeWordsStyle(context, item.title,
+                            type.smallStrong, box.maxWidth);
+                        return KubusFamilyBrandText(item.title,
+                            style: whole.fontSize! >= 12
+                                ? whole
+                                : type.smallStrong);
+                      }),
                       if (item.detail case final detail?)
                         // A handle is one word: it is cut, never broken.
                         KubusFamilyBrandText(detail,

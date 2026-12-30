@@ -7,6 +7,8 @@ import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/community/community_post_caption.dart';
 import 'package:art_kubus/widgets/home/home_flow.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
+import 'package:art_kubus/widgets/home/home_panels.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -177,6 +179,95 @@ void main() {
       expect(action.bottom, lessThanOrEqualTo(720));
     });
   }
+
+  testWidgets('four figures stand in one row or two and two', (tester) async {
+    for (final width in [240.0, 318.0, 340.0, 400.0, 900.0]) {
+      await _pump(
+          tester,
+          SizedBox(
+              width: width,
+              child: const HomeNumbers([
+                HomeNumber('1', 'works'),
+                HomeNumber('2', 'visits'),
+                HomeNumber('3', 'saved'),
+                HomeNumber('4', 'badges'),
+              ])),
+          size: Size(width + 42, 720));
+      final rows = <double, int>{};
+      for (final value in ['1', '2', '3', '4']) {
+        final top = tester.getTopLeft(find.text(value)).dy;
+        rows[top] = (rows[top] ?? 0) + 1;
+      }
+      expect(rows.values.toSet(), hasLength(1), reason: '$width: $rows');
+    }
+  });
+
+  testWidgets('the two boxes about the network are one height', (tester) async {
+    for (final locale in AppLocalizations.supportedLocales) {
+      for (final (width, scale) in [
+        (900.0, 1.0),
+        (700.0, 1.0),
+        (1340.0, 2.0)
+      ]) {
+        await _pump(
+            tester,
+            Builder(
+              builder: (context) => Localizations.override(
+                  context: context,
+                  locale: locale,
+                  child: MediaQuery(
+                    data: MediaQueryData(
+                        size: Size(width, 720),
+                        textScaler: TextScaler.linear(scale)),
+                    child: SizedBox(
+                        width: width,
+                        child: HomeInfrastructure(
+                            node: () {}, editions: () {}, governance: () {})),
+                  )),
+            ),
+            size: Size(width, 720));
+        final node = tester.getRect(find
+            .ancestor(
+                of: find.byWidgetPredicate(
+                    (w) => w is KubusIcon && w.glyph == KubusGlyph.node),
+                matching: find.byType(Container))
+            .first);
+        final labs = tester.getRect(find
+            .descendant(
+                of: find.byType(HomeInfrastructure),
+                matching: find.byType(DecoratedBox))
+            .last);
+        expect(node.top, closeTo(labs.top, .5));
+        expect(node.bottom, closeTo(labs.bottom, .5));
+        expect(labs.left - node.right, closeTo(21, .5));
+        expect(tester.takeException(), isNull);
+      }
+    }
+  });
+
+  testWidgets('from a tablet on the open cube starts where the words start',
+      (tester) async {
+    for (final (width, starts) in [(834.0, true), (390.0, false)]) {
+      await _pump(
+          tester,
+          KubusEmptyState(
+              message: 'Nothing here yet.',
+              actionLabel: 'Open the map',
+              onAction: () {}),
+          size: Size(width, 1112));
+      await tester.pump();
+      final cube =
+          tester.getRect(find.byKey(const ValueKey('kubus-empty-open-cube')));
+      // The cube's ink is narrower than the square it is drawn in.
+      final ink = cube.center.dx - cube.width * 1.7320508 / 2.12 / 2;
+      final words = tester.getRect(find.text('Nothing here yet.')).left;
+      if (starts) {
+        expect(ink, closeTo(words, .5));
+      } else {
+        expect(cube.center.dx, closeTo(width / 2, .5));
+      }
+    }
+  });
 
   testWidgets('a tablet keeps the button compact', (tester) async {
     await _pump(

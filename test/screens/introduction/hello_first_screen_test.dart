@@ -2,6 +2,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/locale_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/introduction/hello_page.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
@@ -85,6 +86,28 @@ void main() {
         expect(box.height, closeTo(3 * line, 2), reason: 'no line wraps');
       });
     }
+
+    testWidgets('360 x 669 $locale: the corner icons never cross the words',
+        (tester) async {
+      await _pump(tester, const Size(360, 669), locale);
+      final icons = [KubusGlyph.globe, KubusGlyph.dark];
+      final page = tester.state<ScrollableState>(find.byType(Scrollable).first);
+      final end = page.position.maxScrollExtent;
+      expect(end, greaterThan(0));
+      for (var at = 0.0; at <= end; at += 8) {
+        page.position.jumpTo(at);
+        await tester.pump();
+        for (final glyph in icons) {
+          final icon = find.byWidgetPredicate(
+              (widget) => widget is KubusIcon && widget.glyph == glyph);
+          expect(icon, findsOneWidget);
+          expect(
+              tester.getRect(icon).overlaps(tester.getRect(_headline(locale))),
+              isFalse,
+              reason: 'scrolled $at');
+        }
+      }
+    });
   }
 
   testWidgets('2560 x 1440: the page stands in the middle of the height',

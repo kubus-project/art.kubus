@@ -229,7 +229,8 @@ void main() {
         language: language,
       );
       final cooldown = l.securityHubTwoStepPasswordCooldown(
-          KubusDateFormat.dateTime(eligibleAt, locale: l.localeName));
+          KubusDateFormat.dateTime(
+              tester.element(find.byType(Scaffold).last), eligibleAt));
 
       // The row's help is one text of several sentences.
       expect(find.textContaining(cooldown), findsOneWidget);
@@ -264,7 +265,8 @@ void main() {
       await tester.pumpAndSettle();
 
       final cooldown = l.securityHubTwoStepPasswordCooldown(
-          KubusDateFormat.dateTime(eligibleAt, locale: l.localeName));
+          KubusDateFormat.dateTime(
+              tester.element(find.byType(Scaffold).last), eligibleAt));
       expect(find.text(cooldown), findsOneWidget);
       expect(find.text(l.twoStepUnavailable), findsNothing);
       expect(tester.widget<KubusButton>(submit).onPressed, isNull);
@@ -292,7 +294,8 @@ void main() {
     await tester.pumpAndSettle();
 
     final cooldown = l.securityHubTwoStepPasswordCooldown(
-        KubusDateFormat.dateTime(eligibleAt, locale: l.localeName));
+        KubusDateFormat.dateTime(
+            tester.element(find.byType(Scaffold).last), eligibleAt));
     expect(find.text(cooldown), findsOneWidget);
     expect(find.text(l.twoStepUnavailable), findsNothing);
   });

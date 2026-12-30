@@ -273,9 +273,10 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
       type: FileType.image,
       withData: true,
     );
-    final file = picked?.files.single;
-    final bytes = file?.bytes;
-    if (!mounted) return;
+    // Closing the picker is a change of mind, not a failure.
+    if (picked == null || !mounted) return;
+    final file = picked.files.single;
+    final bytes = file.bytes;
 
     if (bytes == null || bytes.isEmpty) {
       messenger.showKubusSnackBar(
@@ -314,7 +315,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     drafts.setCover(
       draftId: widget.draftId,
       bytes: bytes,
-      fileName: (file?.name ?? '').trim().isEmpty ? 'cover.png' : file!.name,
+      fileName: file.name.trim().isEmpty ? 'cover.png' : file.name,
       width: width,
       height: height,
     );
@@ -328,9 +329,10 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
       type: FileType.image,
       withData: true,
     );
-    final file = picked?.files.single;
-    final bytes = file?.bytes;
-    if (!mounted) return;
+    // Closing the picker is a change of mind, not a failure.
+    if (picked == null || !mounted) return;
+    final file = picked.files.single;
+    final bytes = file.bytes;
     if (bytes == null || bytes.isEmpty) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonActionFailedToast)),
@@ -360,7 +362,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     drafts.setPoapImage(
       draftId: widget.draftId,
       bytes: bytes,
-      fileName: (file?.name ?? '').trim().isEmpty ? 'badge.png' : file!.name,
+      fileName: file.name.trim().isEmpty ? 'badge.png' : file.name,
       width: width,
       height: height,
     );

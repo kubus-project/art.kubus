@@ -102,7 +102,7 @@ void main() {
     expect(find.text('Explore the map'), findsOneWidget);
   });
 
-  testWidgets('Slovene Saved has the cat without naming it (R78.4)',
+  testWidgets('Slovene Saved says its line about the cat as well',
       (tester) async {
     await SettingsService.loadShowAnimals();
     final saved = _SavedRead();
@@ -117,7 +117,8 @@ void main() {
     );
 
     expect(_kiwi, findsOneWidget);
-    expect(find.text('Nič še ni shranjeno.'), findsOneWidget);
+    expect(find.text('Nič še ni shranjeno. Kiwi ti medtem greje prostor.'),
+        findsOneWidget);
   });
 
   testWidgets('reduced motion keeps Kiwi on the still pose', (tester) async {

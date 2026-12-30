@@ -121,7 +121,7 @@ void main() {
     )!;
     expect(find.text('Retry'), findsNothing);
     expect(find.text('Event'), findsNothing);
-    final sentence = find.text(l10n.activationActionTargetUnavailableToast);
+    final sentence = find.text(l10n.publicEntityGoneReason);
     expect(sentence, findsOneWidget);
     expect(tester.getTopLeft(sentence).dx,
         closeTo(KubusGrid.forWidth(1440).readingX, 0.5));

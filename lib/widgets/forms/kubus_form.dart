@@ -7,6 +7,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_focus_ring.dart';
+import '../../utils/kubus_date_format.dart';
 import '../common/kubus_password_visibility_toggle.dart';
 import '../glass_components.dart';
 import '../common/kubus_icon.dart';
@@ -860,10 +861,9 @@ class KubusFormDateField extends StatelessWidget {
 
   String _format(BuildContext context, DateTime? date) {
     if (date == null) return '';
-    final material = MaterialLocalizations.of(context);
     return mode == KubusDateFieldMode.date
-        ? material.formatMediumDate(date)
-        : material.formatTimeOfDay(TimeOfDay.fromDateTime(date));
+        ? MaterialLocalizations.of(context).formatMediumDate(date)
+        : KubusDateFormat.wallClock(context, date);
   }
 
   Future<void> _pick(BuildContext context) async {

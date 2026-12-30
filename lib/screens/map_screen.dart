@@ -1571,17 +1571,35 @@ class _MapScreenState extends State<MapScreen>
 
   Future<void> _moveNearbySheet(double target) async {
     if (!mounted || !_sheetController.isAttached) return;
-    final extent =
-        target.clamp(_nearbySheetMinExtent, _nearbySheetMax).toDouble();
     final motion = KubusMapMotion.fromMediaQuery(
       animationTheme: context.animationTheme,
       mediaQuery: MediaQuery.of(context),
     ).panelEnter;
+    Future<void> move(double extent) async {
+      if (motion.duration == Duration.zero) {
+        _sheetController.jumpTo(extent);
+      } else {
+        await _sheetController.animateTo(extent,
+            duration: motion.duration, curve: motion.curve);
+      }
+    }
+
+    final toMiddle = target == _nearbySheetMiddleExtent;
+    final extent =
+        target.clamp(_nearbySheetMinExtent, _nearbySheetMax).toDouble();
+    await move(extent);
+    if (!toMiddle) return;
+    // Its real height is known only once the sheet has risen: a taller title
+    // would leave the first row cut.
     if (motion.duration == Duration.zero) {
-      _sheetController.jumpTo(extent);
-    } else {
-      await _sheetController.animateTo(extent,
-          duration: motion.duration, curve: motion.curve);
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    final middle = _nearbySheetMiddleExtent;
+    if (mounted &&
+        _sheetController.isAttached &&
+        middle > extent + 0.0001 &&
+        (_sheetController.size - extent).abs() <= 0.012) {
+      await move(middle);
     }
   }
 
@@ -7484,9 +7502,11 @@ class _MapScreenState extends State<MapScreen>
                           child: SingleChildScrollView(
                               clipBehavior: Clip.none,
                               child: KubusMapPrimaryControls(
-                                showCreate:
-                                    !route && AppConfig.markerWritesEnabled,
                                 // The open sheet never cuts a button in two.
+                                showCreate: !route &&
+                                    AppConfig.markerWritesEnabled &&
+                                    room >=
+                                        KubusMapPrimaryControls.createHeight,
                                 showZoomControls: !route &&
                                     room >= KubusMapPrimaryControls.phoneHeight,
                                 controller: _kubusMapController,

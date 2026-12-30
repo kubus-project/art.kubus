@@ -402,7 +402,7 @@ void main() {
         tester.element(find.byType(InstitutionDetailScreen)),
       )!;
       final target = failureStatus == 404
-          ? find.text(l10n.activationActionTargetUnavailableToast)
+          ? find.text(l10n.publicEntityGoneReason)
           : failureStatus == null
               // The first line under the opening: the page's reading edge.
               ? find.textContaining('OpenStreetMap contributors')
@@ -984,7 +984,7 @@ void main() {
     expect(errors, isEmpty);
     expect(find.text('Viri podatkov'), findsOneWidget);
     expect(
-      find.text('Podatki © OpenStreetMap contributors (ODbL)'),
+      find.text('Podatki © sodelavci OpenStreetMap (ODbL)'),
       findsOneWidget,
     );
     expect(find.text('Licenca ODbL 1.0'), findsOneWidget);

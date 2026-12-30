@@ -1040,6 +1040,32 @@ void main() {
     );
   });
 
+  testWidgets('one\'s own page says whom I follow, another\'s whom they do',
+      (tester) async {
+    for (final own in [true, false]) {
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('sl'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: ProfileFactsStatistics(
+              facts: ProfileFacts(
+            user: ProfileFixtures.user(),
+            isOwn: own,
+            postsCount: null,
+            followersCount: 2,
+            followingCount: 3,
+            worksCount: null,
+            hasPublicWork: false,
+          )),
+        ),
+      ));
+      await tester.pump();
+      expect(find.text('Sledim'), own ? findsOneWidget : findsNothing);
+      expect(find.text('Sledi'), own ? findsNothing : findsOneWidget);
+    }
+  });
+
   testWidgets('gone and private public profiles use the no-retry gone state',
       (tester) async {
     for (final state in const <String>['gone', 'private']) {

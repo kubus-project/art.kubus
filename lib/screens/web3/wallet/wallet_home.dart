@@ -40,6 +40,7 @@ import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/common/kubus_ink_numeral.dart';
 import '../../../widgets/common/kubus_sheet.dart';
 import '../../../widgets/common/kubus_square_title.dart';
+import '../../../widgets/common/kubus_whole_words.dart';
 import '../../../widgets/profile/profile_opening_geometry.dart';
 import '../../../widgets/home/home_parts.dart';
 
@@ -556,12 +557,13 @@ class _WalletHomeState extends State<WalletHome>
           step: 88,
         );
         final edge = KubusCube.edgeFor(steps.column);
-        final type = KubusFamilyType.of(context);
+        final labelStyle =
+            KubusCube.labelStyle(KubusFamilyColors.of(context).ink);
         final textScaler = MediaQuery.textScalerOf(context);
         var height = 0.0;
         for (final (index, item) in items.indexed) {
           final label = TextPainter(
-            text: TextSpan(text: item.label, style: type.small),
+            text: TextSpan(text: item.label, style: labelStyle),
             textDirection: Directionality.of(context),
             textScaler: textScaler,
             maxLines: 2,
@@ -612,7 +614,7 @@ class _WalletHomeState extends State<WalletHome>
                           width: steps.column + 2 * KubusCube.labelOverhang,
                           child: Text(
                             item.label,
-                            style: type.small,
+                            style: labelStyle,
                             textAlign: TextAlign.center,
                             textScaler: textScaler,
                             maxLines: 2,
@@ -1038,9 +1040,23 @@ class _WalletHomeState extends State<WalletHome>
                           Positioned(
                             right: offset + 40 * scale + 48 + KubusSpace.s13,
                             top: 34 * scale,
-                            child: Text(
-                              l10n.walletHomeTestNetworkLabel,
-                              style: KubusFamilyType.of(context).small,
+                            // On the middle of the square beside it; large
+                            // text needs that room over the lines below.
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                  minHeight: MediaQuery.textScalerOf(context)
+                                              .scale(1) >
+                                          1.3
+                                      ? 0
+                                      : 48),
+                              child: Align(
+                                widthFactor: 1,
+                                heightFactor: 1,
+                                child: Text(
+                                  l10n.walletHomeTestNetworkLabel,
+                                  style: KubusFamilyType.of(context).small,
+                                ),
+                              ),
                             ),
                           ),
                       ],
@@ -1315,10 +1331,13 @@ class _WalletHomeState extends State<WalletHome>
     required double scale,
   }) {
     final type = KubusFamilyType.of(context);
+    // With large text the value stands under its name, whole.
+    final under = kubusLargeText(context);
     final entry = HomeEntry(
       title,
       onPressed ?? _inertRowPress,
       id: 'wallet_home_safety_$id',
+      detail: under ? value : null,
       trailing: value,
       inert: onPressed == null,
     );
@@ -1330,23 +1349,23 @@ class _WalletHomeState extends State<WalletHome>
           trailingControl: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Flexible(
-                child: Text(
-                  value,
-                  textAlign: TextAlign.end,
-                  style: type.smallStrong.copyWith(color: roles.foreground),
+              if (!under) ...<Widget>[
+                Flexible(
+                  child: Text(
+                    value,
+                    textAlign: TextAlign.end,
+                    style: type.smallStrong.copyWith(color: roles.foreground),
+                  ),
                 ),
-              ),
-              if (done) ...<Widget>[
                 const SizedBox(width: KubusSpace.s8),
+              ],
+              if (done)
                 KubusIcon(
                   KubusGlyph.check,
                   key: Key('wallet_home_security_${id}_check'),
-                ),
-              ] else if (onPressed != null) ...<Widget>[
-                const SizedBox(width: KubusSpace.s8),
-                const KubusIcon(KubusGlyph.chevron, quarterTurns: 3),
-              ],
+                )
+              else if (onPressed != null)
+                const KubusIcon(KubusGlyph.chevron, size: 16, quarterTurns: 3),
             ],
           ),
         ),

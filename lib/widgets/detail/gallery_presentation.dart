@@ -309,12 +309,9 @@ class GalleryPanel extends StatelessWidget {
               headingLevel: 2,
               slant: KubusSlant.falling,
               square: titleSquare,
-              overLowEnd: worksWall && editor != null
-                  ? GalleryCurateButton(controller: controller)
-                  : null,
-              beside: !worksWall && editor != null
-                  ? GalleryCurateButton(controller: controller)
-                  : null,
+              beside: editor == null
+                  ? null
+                  : GalleryCurateButton(controller: controller),
             );
       final body = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

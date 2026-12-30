@@ -310,6 +310,46 @@ void main() {
     expect(result, isTrue);
   });
 
+  testWidgets('two-step: a lock that runs out under a wrong account',
+      (tester) async {
+    answers['/api/auth/login/email'] = () => twoFactorChallenge();
+    answers['/api/auth/two-factor/sign-in'] = () => jsonAnswer(429, {
+          'errorCode': 'TWO_FACTOR_LOCKED',
+          'retryAfterSeconds': 30,
+          'recoveryCodeAllowed': true,
+        });
+    final l = await open(tester);
+    await confirmWithPassword(tester);
+    await tester.enterText(
+        find.descendant(
+            of: find.byType(TwoFactorChallengeScreen),
+            matching: find.byType(TextField)),
+        '123456');
+    await settle(tester);
+    expect(find.text(l.twoStepLockedUseRecoveryCode), findsOneWidget);
+
+    answers['/api/auth/two-factor/sign-in'] = () => session('someone-else');
+    final recovery = find.text(l.twoStepChallengeUseRecoveryCode);
+    await tester.ensureVisible(recovery);
+    await tester.tap(recovery);
+    await settle(tester);
+    await tester.enterText(
+        find.byKey(const ValueKey('two_step_recovery_field')), 'aaaaa-11111');
+    await settle(tester);
+    final next = find.text(l.commonContinue);
+    await tester.ensureVisible(next);
+    await tester.tap(next);
+    await settle(tester);
+    expect(find.text(l.reauthSheetWrongAccount), findsOneWidget);
+
+    // The lock of the first code ends while that sentence stands.
+    await tester.pump(const Duration(seconds: 31));
+
+    expect(tester.takeException(), isNull);
+    expect(find.text(l.reauthSheetWrongAccount), findsOneWidget);
+    expect(result, isNull);
+  });
+
   testWidgets('the sign-in page from the sheet only confirms or cancels',
       (tester) async {
     final l = await open(tester);

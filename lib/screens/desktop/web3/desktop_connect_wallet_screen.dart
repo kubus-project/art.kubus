@@ -61,7 +61,8 @@ class DesktopConnectWalletScreen extends StatelessWidget
     );
 
     return KubusPage(
-      title: l10n.connectWalletChooseTitle,
+      // "Connect wallet" is wider than the title's columns.
+      title: l10n.walletHomeTitle,
       place: KubusPlace.wallet,
       shellMenu: true,
       island: false,

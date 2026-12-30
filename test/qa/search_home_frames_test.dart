@@ -1272,8 +1272,12 @@ void _repairs() {
         (tester) async {
       _homeContent();
       final l = await _home(tester, size);
-      // A guest's You has no tabs: the feed stands under its sentence.
-      expect(find.text(l.commonFeed), findsNothing);
+      // A guest's You has no tabs: under its sentence stands the feed with a
+      // name of its own, for these are other people's posts.
+      expect(find.byType(HomeTabs), findsNothing);
+      expect(
+          find.widgetWithText(HomeHeading, l.commonFeed, skipOffstage: false),
+          findsOneWidget);
       final post = find.textContaining('Open studio on Friday');
       final explore = find.text(l.homeExploreCommunity);
       final feedLinks = find.descendant(
@@ -1317,6 +1321,8 @@ void _repairs() {
         // "You." stays; a guest's has no tabs (review 2, finding 9).
         expect(find.byType(HomeTabs), findsNothing);
         expect(find.text(l.homeGuestNotCounted), findsOneWidget);
+        // No name stands over a feed that has nothing to say.
+        expect(find.text(l.commonFeed, skipOffstage: false), findsNothing);
         // The one Retry reloads everything.
         await PublicFallbackService().resetForTesting();
         _homeContent();
@@ -1324,6 +1330,8 @@ void _repairs() {
         await _settle(tester);
         expect(find.text(line), findsNothing);
         expect(find.text('A walk by the river'), findsWidgets);
+        // Other people's posts carry their own name under "You.".
+        expect(find.text(l.commonFeed, skipOffstage: false), findsOneWidget);
         await _close(tester);
         await PublicFallbackService().resetForTesting();
       });

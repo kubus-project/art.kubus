@@ -234,7 +234,7 @@ class CommunityComposerFormBody extends StatelessWidget {
   const CommunityComposerFormBody({
     super.key,
     required this.textField,
-    required this.action,
+    this.action,
     this.category,
     this.target,
     this.metadata,
@@ -246,7 +246,9 @@ class CommunityComposerFormBody extends StatelessWidget {
   });
 
   final Widget textField;
-  final Widget action;
+
+  /// Null where the surface holds it in its footer.
+  final Widget? action;
   final Widget? category;
   final Widget? target;
   final Widget? metadata;

@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -29,6 +28,7 @@ import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../desktop/desktop_shell_scope.dart';
+import '../../utils/kubus_date_format.dart';
 
 /// The badges of the Found series and the finds each one asks for.
 const Set<String> _foundSeries = {
@@ -484,9 +484,7 @@ class _FoundScreenState extends State<FoundScreen>
     final find = widget.find;
     final line = _line(context);
     final secondary = line.copyWith(color: colors.secondary);
-    final date = l10n.localeName == 'en'
-        ? DateFormat('d MMMM', 'en').format(find.at)
-        : DateFormat.MMMMd(l10n.localeName).format(find.at);
+    final date = KubusDateFormat.dMMMM(l10n.localeName).format(find.at);
     final rewards = visitRewards(find.result, l10n);
     final badge = find.badge;
     return [

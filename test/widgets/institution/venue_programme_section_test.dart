@@ -10,6 +10,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/utils/kubus_date_format.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -282,7 +283,7 @@ void main() {
     final row = tester.widget<KubusPressable>(find.ancestor(
         of: find.text('Artist talk'), matching: find.byType(KubusPressable)));
     // R48.5: nothing is written or said for an ordinary future event.
-    expect(row.label, 'Artist talk, Event, Thu Dec 10');
+    expect(row.label, 'Artist talk, Event, Thu 10 Dec');
     expect(find.text('Scheduled'), findsNothing);
   });
 
@@ -323,7 +324,7 @@ void main() {
       final eventContext = tester.element(find.text('Midnight event'));
       final localDay = DateTime(2100, 1, 1);
       final weekday = DateFormat.E(locale.toString()).format(localDay);
-      final monthDay = DateFormat.MMMd(locale.toString()).format(localDay);
+      final monthDay = KubusDateFormat.dMMM(locale.toString()).format(localDay);
       final month = DateFormat.MMM(locale.toString()).format(localDay);
       final time = MaterialLocalizations.of(eventContext).formatTimeOfDay(
         const TimeOfDay(hour: 0, minute: 30),

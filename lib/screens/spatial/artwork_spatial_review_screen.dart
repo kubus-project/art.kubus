@@ -26,6 +26,7 @@ import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
 import '../../widgets/kubus_button.dart';
 import '../../widgets/navigation/kubus_page.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/spatial/spatial_account_rebuild.dart';
 import '../../widgets/spatial/spatial_viewer.dart';
@@ -1040,7 +1041,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                               variant: KubusButtonVariant.secondary,
                               label: _captureDate == null
                                   ? l10n.spatialReviewDate
-                                  : '${MaterialLocalizations.of(context).formatMediumDate(_captureDate!)} · ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(_captureDate!))}',
+                                  : '${MaterialLocalizations.of(context).formatMediumDate(_captureDate!)} · ${KubusDateFormat.wallClock(context, _captureDate!)}',
                               onPressed: _busy
                                   ? null
                                   : () async {

@@ -172,18 +172,10 @@ void main() {
           _Harness().body(isArtist: !institution, isInstitution: institution),
           locale: locale);
       final line = switch ((locale.languageCode, institution)) {
-        ('en', false) => AppConfig.enableWeb3
-            ? 'The DAO confirms your artist status'
-            : 'Your artist status is confirmed after a review.',
-        ('en', true) => AppConfig.enableWeb3
-            ? 'The DAO confirms your institution status'
-            : 'Your institution status is confirmed after a review.',
-        ('sl', false) => AppConfig.enableWeb3
-            ? 'Tvoj status umetnika potrdi DAO'
-            : 'Tvoj status umetnika potrdimo po pregledu.',
-        _ => AppConfig.enableWeb3
-            ? 'Status tvoje institucije potrdi DAO'
-            : 'Status tvoje institucije potrdimo po pregledu.',
+        ('en', false) => 'Your artist status is confirmed after a review.',
+        ('en', true) => 'Your institution status is confirmed after a review.',
+        ('sl', false) => 'Tvoj status umetnika potrdimo po pregledu.',
+        _ => 'Status tvoje institucije potrdimo po pregledu.',
       };
       expect(find.text(line), findsOneWidget);
       expect(find.byKey(const Key('profile_edit_privacy_show_collection')),

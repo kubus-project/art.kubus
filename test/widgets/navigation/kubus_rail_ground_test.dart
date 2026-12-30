@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
@@ -19,6 +21,7 @@ void main() {
     bool shown = true,
     bool back = true,
     ScrollController? scroll,
+    Widget picture = const ColoredBox(color: Colors.teal),
   }) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;
@@ -45,8 +48,7 @@ void main() {
                         top: 0,
                         width: 800,
                         height: 600,
-                        child: const KubusRailPicture(
-                            child: ColoredBox(color: Colors.teal)),
+                        child: KubusRailPicture(child: picture),
                       ),
                   ]),
                 ),
@@ -122,6 +124,32 @@ void main() {
     scroll.jumpTo(0);
     await tester.pump();
     await tester.pump();
+    expect(block(KubusBackSquare), findsOneWidget);
+  });
+
+  testWidgets('beside a picture shown whole the arrow is alone',
+      (tester) async {
+    Future<void> picture(double width, double height) async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawPaint(Paint());
+      final image = (await tester.runAsync(() =>
+          recorder.endRecording().toImage(width.toInt(), height.toInt())))!;
+      addTearDown(image.dispose);
+      await show(
+        tester,
+        pictureLeft: 0,
+        picture: RawImage(
+          image: image,
+          fit: BoxFit.contain,
+          alignment: Alignment.centerRight,
+        ),
+      );
+    }
+
+    // 600 of the stage's 800 px: the ground beside it is the page's own.
+    await picture(100, 100);
+    expect(block(KubusBackSquare), findsNothing);
+    await picture(120, 90);
     expect(block(KubusBackSquare), findsOneWidget);
   });
 

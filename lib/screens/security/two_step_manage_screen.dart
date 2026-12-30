@@ -273,7 +273,7 @@ class _TwoStepManageScreenState extends State<TwoStepManageScreen>
     final cooldown = cooldownAt == null
         ? null
         : l.securityHubTwoStepPasswordCooldown(
-            KubusDateFormat.dateTime(cooldownAt, locale: l.localeName));
+            KubusDateFormat.dateTime(context, cooldownAt));
     final codeLabel = _useRecoveryCode
         ? l.twoStepRecoveryCodeLabel
         : l.twoStepSetupConfirmTitle;

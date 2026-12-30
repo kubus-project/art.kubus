@@ -189,6 +189,31 @@ void main() {
     expect(tester.getRect(find.byKey(_last)).bottom, 844 - 336 - 21);
   });
 
+  for (final width in const <double>[360, 390, 834]) {
+    testWidgets('$width: Back stands as high without the island',
+        (tester) async {
+      double height() => tester
+          .getCenter(
+              find.descendant(of: back, matching: find.byType(KubusIcon)))
+          .dy;
+      final size = Size(width, 1112);
+      await pumpWithIsland(tester, _page(), size: size);
+      final withIsland = height();
+      await pumpWithIsland(
+        tester,
+        KubusPage(
+          title: 'Sign in',
+          place: KubusPlace.home,
+          island: false,
+          slivers: _rows(3),
+        ),
+        size: size,
+      );
+      expect(withIsland, 45);
+      expect(height(), withIsland);
+    });
+  }
+
   testWidgets('large text does not break the frame', (tester) async {
     await pumpWithIsland(
       tester,

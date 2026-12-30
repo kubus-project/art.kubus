@@ -66,6 +66,7 @@ extension _SettingsCatalog on _SettingsScreenState {
           },
               account: false,
               help: l.settingsAnalyticsTileSubtitle,
+              icon: KubusGlyph.chart,
               showTitle: false),
         _Entry('cache', l.settingsPageClear, KubusGlyph.trash,
             words: 'cache predpomnilnik',
@@ -356,11 +357,7 @@ extension _SettingsCatalog on _SettingsScreenState {
                       return effects.reduceEffectsUserOverride == v;
                     },
               account: false,
-              resolved: effects?.isInitialized == true
-                  ? (effects!.reduceEffectsUserOverride
-                      ? l.commonOn
-                      : l.commonOff)
-                  : null,
+              icon: KubusGlyph.eye,
               help: effects?.autoReduceEffectsApplied == true
                   ? l.settingsReduceEffectsAutoSubtitle
                   : l.settingsReduceEffectsSubtitle),
@@ -370,6 +367,7 @@ extension _SettingsCatalog on _SettingsScreenState {
             SettingsService.showAnimals.value,
             SettingsService.setShowAnimals,
             account: false,
+            icon: KubusGlyph.community,
           ),
         ]);
   }
@@ -385,7 +383,8 @@ extension _SettingsCatalog on _SettingsScreenState {
     final summary = _walletBackupSummary(l);
     final address = context
         .watch<Web3Provider?>()
-        ?.formatAddress(wallet.currentWalletAddress ?? '');
+        // As in the panel below.
+        ?.formatAddress(wallet.currentWalletAddress ?? '', endChars: 6);
     return _Entry('wallet', l.settingsWalletSectionTitle, KubusGlyph.wallet,
         items: [
           _Entry('connection', l.settingsWalletConnectionTileTitle,

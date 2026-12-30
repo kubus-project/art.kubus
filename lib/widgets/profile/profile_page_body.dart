@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../community/community_interactions.dart';
@@ -28,6 +27,7 @@ import '../common/kubus_offset_block.dart';
 import '../common/programme_cover_fallback.dart';
 import '../common/programme_load_failure.dart';
 import '../detail/gallery_presentation.dart';
+import '../common/kubus_sheet.dart';
 import '../home/home_parts.dart';
 import '../navigation/kubus_island.dart';
 import '../states/kubus_product_states.dart';
@@ -41,6 +41,7 @@ import 'profile_opening.dart';
 import 'profile_opening_geometry.dart';
 import '../user_activity_status_line.dart';
 import '../avatar_widget.dart';
+import '../../utils/kubus_date_format.dart';
 
 @immutable
 class ProfileHeadAction {
@@ -959,8 +960,8 @@ class ProfileCollectionRelationRow extends StatelessWidget {
 /// where it is not this one.
 String profileEventDayLabel(DateTime day, String locale) =>
     (day.year == DateTime.now().year
-            ? DateFormat.MMMMd(locale)
-            : DateFormat.yMMMMd(locale))
+            ? KubusDateFormat.dMMMM(locale)
+            : KubusDateFormat.dMMMMy(locale))
         .format(day);
 
 /// A profile event uses the same relation row as a venue programme.
@@ -1281,17 +1282,21 @@ class ProfileMoreActionsSheet extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (onShare != null)
-          HomeLink(l10n.userProfileShareTooltip, onShare!, start: true),
+          KubusOptionRow(label: l10n.userProfileShareTooltip, onTap: onShare),
         if (onCopyLink != null)
-          HomeLink(l10n.userProfileMoreOptionsCopyLink, onCopyLink!,
-              start: true),
-        HomeLink(l10n.userProfileMoreOptionsReportUser, onReport,
-            start: true, destructive: true),
-        HomeLink(l10n.userProfileMoreOptionsBlockUser, onBlock,
-            start: true, destructive: true),
+          KubusOptionRow(
+              label: l10n.userProfileMoreOptionsCopyLink, onTap: onCopyLink),
+        KubusOptionRow(
+            label: l10n.userProfileMoreOptionsReportUser,
+            destructive: true,
+            onTap: onReport),
+        KubusOptionRow(
+            label: l10n.userProfileMoreOptionsBlockUser,
+            destructive: true,
+            onTap: onBlock),
       ],
     );
   }

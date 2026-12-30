@@ -619,7 +619,8 @@ class _Newest extends StatelessWidget {
         badgeEarnedSentence(
                 l10n, newest.code, newest.needed, newest.definition.description)
             .replaceAll(RegExp(r'\.$'), ''),
-      if (date != null) date,
+      // A date never breaks between its day and its month.
+      if (date != null) date.replaceAll(' ', '\u00a0'),
     ].where((s) => s.isNotEmpty).join(', ');
     return MergeSemantics(
       child: Text.rich(
@@ -703,7 +704,7 @@ class _BadgeDetailPageState extends State<BadgeDetailPage> {
               // Another badge of the series starts from its top.
               key: ValueKey(_code),
               padding: EdgeInsets.fromLTRB(
-                  grid.gutter, KubusSpace.s13, grid.gutter, KubusSpace.s55),
+                  grid.gutter, KubusSpace.s21, grid.gutter, KubusSpace.s55),
               children: [
                 Align(
                   alignment: AlignmentDirectional.centerStart,

@@ -27,6 +27,28 @@ void main() {
     }
   });
 
+  testWidgets('a control is as large in a desktop browser as on a phone',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(const <String, Object>{});
+    final provider = ThemeProvider();
+    addTearDown(provider.dispose);
+    await tester.pumpWidget(MaterialApp(
+      theme: provider.lightTheme,
+      home: Material(
+        child: Column(children: [
+          IconButton(onPressed: () {}, icon: const Icon(Icons.add)),
+          const TextField(key: Key('plain')),
+          const TextField(
+              key: Key('icon'),
+              decoration: InputDecoration(prefixIcon: Icon(Icons.add))),
+        ]),
+      ),
+    ));
+    expect(tester.getSize(find.byType(IconButton)), const Size(48, 48));
+    expect(tester.getSize(find.byKey(const Key('plain'))).height,
+        tester.getSize(find.byKey(const Key('icon'))).height);
+  }, variant: TargetPlatformVariant.all());
+
   testWidgets('what is typed and what a menu says is set without tracking',
       (tester) async {
     SharedPreferences.setMockInitialValues(const <String, Object>{});

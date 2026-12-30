@@ -198,6 +198,40 @@ void main() {
     expect(find.text('These credits apply to the photograph.'), findsNothing);
   });
 
+  testWidgets('a shortened credit keeps its words and its brackets whole',
+      (tester) async {
+    for (final (credit, license, shown) in const [
+      (
+        'Wikimedia Commons (Ana Novak, CC BY 2.0)',
+        'CC BY 2.0',
+        'Ana Novak \u00b7 CC BY 2.0 \u00b7 Wikimedia Commons'
+      ),
+      (
+        'Ana Novak (Mestni muzej (MGML))',
+        null,
+        'Ana Novak \u00b7 (Mestni muzej (MGML))'
+      ),
+      (
+        'Ana Novakovi\u0107, CC BY-SA 4.0',
+        'CC BY',
+        'Ana Novak \u00b7 CC BY \u00b7 Ana Novakovi\u0107, CC BY-SA 4.0'
+      ),
+    ]) {
+      await tester.pumpWidget(_app(ArtworkProvenanceSection(
+        key: ValueKey(credit),
+        artwork: _artwork(metadata: {
+          'imageAuthor': 'Ana Novak',
+          if (license != null) 'imageLicense': license,
+          'imageAttribution': credit,
+        }).copyWith(imageUrl: 'https://photos.example/cover.jpg'),
+        compact: true,
+        runOn: true,
+      )));
+
+      expect(find.text(shown), findsOneWidget, reason: credit);
+    }
+  });
+
   testWidgets('8 the note is hidden only when it repeats the app or credit',
       (tester) async {
     for (final (note, shown) in const [

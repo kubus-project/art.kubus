@@ -11,11 +11,15 @@ class _Entry {
       this.help,
       this.key,
       this.words = '',
+      this.tick = false,
       this.group});
   final String id, title, words;
   final KubusGlyph icon;
   final String? value, help, group;
   final Key? key;
+
+  /// One tick box that carries its own words.
+  final bool tick;
   final List<_Entry> items;
   final Widget Function()? body;
   final VoidCallback? action;
@@ -752,8 +756,7 @@ extension _SettingsLayout on _SettingsScreenState {
   /// Rows stand close together, a part with its own heading stands apart.
   double _gap(_Entry before, _Entry after) {
     bool task(_Entry e) => e.body == null && e.items.isEmpty;
-    bool part(_Entry e) =>
-        !task(e) && (e.icon != KubusGlyph.check || e.items.isNotEmpty);
+    bool part(_Entry e) => !task(e) && (!e.tick || e.items.isNotEmpty);
     if (part(before) || part(after)) return 34;
     return task(before) && task(after) ? 0 : 8;
   }
@@ -769,8 +772,7 @@ extension _SettingsLayout on _SettingsScreenState {
         page.id != 'effects' &&
         !task;
     return _column([
-      if ((!wide && page.id == 'analytics') ||
-          showLabel && page.icon != KubusGlyph.check)
+      if ((!wide && page.id == 'analytics') || showLabel && !page.tick)
         _heading(page.title),
       if (page.body != null) page.body!(),
       if (task) ...[

@@ -10,6 +10,7 @@ import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
+import 'package:art_kubus/widgets/navigation/kubus_page_corners.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -177,47 +178,45 @@ class _AuthEntryShellState extends State<AuthEntryShell> {
     return Scaffold(
       backgroundColor: colors.ground,
       body: SafeArea(
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.only(top: top, bottom: KubusSpace.s55),
-                child: Center(
-                    child: SizedBox(
-                  width: grid.width,
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: grid.gutter),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(
-                          width: grid.span(4),
-                          child: Transform.translate(
-                            offset: Offset(0, lift),
-                            child: KubusSquareTitle(
-                              title: widget.title,
-                              square: 13,
-                              maxWidth: grid.span(4),
-                            ),
-                          ),
+        child: KubusPageCorners(
+          page: SingleChildScrollView(
+            padding: EdgeInsets.only(top: top, bottom: KubusSpace.s55),
+            child: Center(
+                child: SizedBox(
+              width: grid.width,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: grid.gutter),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: grid.span(4),
+                      child: Transform.translate(
+                        offset: Offset(0, lift),
+                        child: KubusSquareTitle(
+                          title: widget.title,
+                          square: 13,
+                          maxWidth: grid.span(4),
                         ),
-                        SizedBox(width: grid.gap),
-                        SizedBox(
-                          width: grid.span(4),
-                          child: _content(context, desktop: true),
-                        ),
-                        SizedBox(width: grid.gap),
-                        SizedBox(
-                          width: grid.span(4),
-                          height: 610,
-                          child: _Drawing(widget.drawing),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                )),
+                    SizedBox(width: grid.gap),
+                    SizedBox(
+                      width: grid.span(4),
+                      child: _content(context, desktop: true),
+                    ),
+                    SizedBox(width: grid.gap),
+                    SizedBox(
+                      width: grid.span(4),
+                      height: 610,
+                      child: _Drawing(widget.drawing),
+                    ),
+                  ],
+                ),
               ),
-            ),
+            )),
+          ),
+          corners: [
             if (widget.onBack != null)
               PositionedDirectional(
                 start: outside + grid.gutter - 12,

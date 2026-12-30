@@ -82,11 +82,11 @@ void main() {
       '/ar': KubusPlace.ar,
       '/community': KubusPlace.community,
       '/home': KubusPlace.home,
-      '/institution': KubusPlace.home,
-      '/kubus-node': KubusPlace.home,
-      '/wallet': KubusPlace.home,
-      '/marketplace': KubusPlace.home,
-      '/governance': KubusPlace.home,
+      '/institution': KubusPlace.profile,
+      '/kubus-node': KubusPlace.profile,
+      '/wallet': KubusPlace.profile,
+      '/marketplace': KubusPlace.profile,
+      '/governance': KubusPlace.profile,
     }.entries) {
       expect(KubusPlace.ofRoute(entry.key), entry.value);
     }

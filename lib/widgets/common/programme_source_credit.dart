@@ -68,6 +68,11 @@ class ProgrammeCreditEntry extends StatelessWidget {
   const ProgrammeCreditEntry(
       {super.key, required this.label, this.uri, this.linkKey});
 
+  /// The map data's own credit, which the server sends in English with every
+  /// record that has it.
+  static const String mapDataCredit =
+      'Data \u00a9 OpenStreetMap contributors (ODbL)';
+
   final String label;
   final Uri? uri;
   final Key? linkKey;
@@ -80,12 +85,15 @@ class ProgrammeCreditEntry extends StatelessWidget {
           letterSpacing: 0,
         );
     final target = uri;
+    final l10n = AppLocalizations.of(context)!;
+    final label = this.label.trim() == mapDataCredit
+        ? l10n.institutionDetailDataSourceOsm
+        : this.label;
     final child = target == null
         ? Text(label, style: style)
         : Semantics(
             link: true,
-            label: AppLocalizations.of(context)!
-                .institutionDetailDataSourceLinkSemantics(label),
+            label: l10n.institutionDetailDataSourceLinkSemantics(label),
             child: TextButton(
               key: linkKey,
               onPressed: () => unawaited(

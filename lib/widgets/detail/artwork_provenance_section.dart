@@ -353,16 +353,30 @@ class ArtworkProvenanceSection extends StatelessWidget {
     var rest = credit.trim().replaceFirst(_creditPrefix, '').trim();
     var took = false;
     for (final said in [creator, license].whereType<String>()) {
-      final at = rest.toLowerCase().indexOf(said.toLowerCase());
-      if (at < 0) continue;
-      rest = rest.replaceRange(at, at + said.length, ' ');
+      // Only as words of its own: "CC BY" is not the start of "CC BY-SA 4.0".
+      final at = RegExp(
+        r'(?<![\p{L}\p{N}]|[\p{L}\p{N}][-.])' +
+            RegExp.escape(said) +
+            r'(?![\p{L}\p{N}]|[-.][\p{L}\p{N}])',
+        caseSensitive: false,
+        unicode: true,
+      ).firstMatch(rest);
+      if (at == null) continue;
+      rest = rest.replaceRange(at.start, at.end, ' ');
       took = true;
     }
     if (!took) return credit;
     rest = rest
-        .replaceAll(RegExp(r'\s*[/|\u00b7,;]\s*(?=[/|\u00b7,;(]|$)'), ' ')
+        .replaceAll(RegExp(r'\s*[/|\u00b7,;]\s*(?=[/|\u00b7,;()]|$)'), ' ')
+        .replaceAll(RegExp(r'\([\s/|\u00b7,;]+'), '(')
+        .replaceAll(RegExp(r'\(\s*\)'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
-        .replaceAll(RegExp(r'^[\s/|\u00b7,;:.(\-]+|[\s/|\u00b7,;:.)\-]+$'), '');
+        .replaceAll(' )', ')')
+        .replaceAll(RegExp(r'^[\s/|\u00b7,;:.\-]+|[\s/|\u00b7,;:.\-]+$'), '')
+        .replaceFirstMapped(RegExp(r'^\(([^()]*)\)$'), (m) => m[1]!);
+    if ('('.allMatches(rest).length != ')'.allMatches(rest).length) {
+      return credit;
+    }
     return rest.isEmpty || rest.toLowerCase() == source?.toLowerCase()
         ? null
         : rest;

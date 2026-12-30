@@ -13,6 +13,8 @@ import 'package:art_kubus/providers/home_following_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_home_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/screens/home_screen.dart';
+import 'package:art_kubus/screens/web3/artist/artist_studio.dart';
+import 'package:art_kubus/screens/web3/institution/institution_hub.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/home/desktop_home_opening.dart';
@@ -21,6 +23,7 @@ import 'package:art_kubus/widgets/home/home_flow.dart';
 import 'package:art_kubus/widgets/home/home_stories.dart';
 import 'package:art_kubus/widgets/home/home_search.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
+import 'package:art_kubus/widgets/common/kubus_cube.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/config/config.dart';
@@ -96,6 +99,7 @@ void main() {
     RecordingStatsProvider? stats,
     HomeFollowingProvider? followingProvider,
     double desktopWidth = 1440,
+    ValueChanged<String>? onRoute,
   }) async {
     // pumpProductSurface collects render errors through FlutterError.onError; a
     // failing expect while it is installed hangs the test, so it is handed
@@ -103,8 +107,9 @@ void main() {
     final prior = FlutterError.onError;
     addTearDown(() => FlutterError.onError = prior);
     final size = desktop ? Size(desktopWidth, 4000) : const Size(390, 2400);
-    final child =
-        desktop ? qaShellHost(const DesktopHomeScreen()) : const HomeScreen();
+    final child = desktop
+        ? qaShellHost(const DesktopHomeScreen(), onRoute: onRoute)
+        : const HomeScreen();
     if (signedIn) {
       final owner = qaOwner(isArtist: !institution, isInstitution: institution);
       // The fixture's account id is its wallet; without one it needs its own.
@@ -488,6 +493,38 @@ void main() {
         expect(find.text(l10n.homeGuestNotCounted), findsNothing);
         expect(find.text(l10n.homeNumbersNotCounted), findsOneWidget);
       });
+
+      for (final institution in [false, true]) {
+        testWidgets(
+            'without a wallet the ${institution ? 'hub' : 'Studio'} cube still opens it',
+            (tester) async {
+          final prior = FlutterError.onError;
+          final routes = <String>[];
+          await pumpHome(tester,
+              desktop: desktop,
+              signedIn: true,
+              walletless: true,
+              institution: institution,
+              onRoute: routes.add);
+          final label =
+              institution ? l10n.commonInstitution : l10n.homeBoardStudio;
+          final cube = find.byWidgetPredicate(
+              (widget) => widget is KubusCube && widget.item.label == label);
+          expect(cube, findsOneWidget);
+          FlutterError.onError = (_) {};
+          tester.widget<KubusCube>(cube).item.onPressed!();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          FlutterError.onError = prior;
+          if (desktop) {
+            // The shell opens its own page for it.
+            expect(routes, [institution ? '/institution' : '/artist-studio']);
+            return;
+          }
+          expect(find.byType(institution ? InstitutionHub : ArtistStudio),
+              findsOneWidget);
+        });
+      }
 
       testWidgets('with Search open, Home under it is out of reach',
           (tester) async {
