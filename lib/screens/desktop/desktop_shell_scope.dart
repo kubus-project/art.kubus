@@ -18,6 +18,7 @@ import '../../widgets/navigation/kubus_family_header.dart';
 import '../../providers/public_entity_takeover_provider.dart';
 import '../../services/share/share_deep_link_parser.dart';
 import '../../services/share/share_types.dart';
+import '../../widgets/common/kubus_ground.dart';
 
 /// Pages that draw their own heading implement this contract. Unmarked
 /// content uses the ordinary shell strip. Public-view data semantics do not
@@ -794,8 +795,7 @@ class _TitledPage extends StatelessWidget {
         );
         final top = media.padding.top + KubusFamilySquare.top;
         return KubusStatusGround(
-            child: ColoredBox(
-          color: KubusFamilyColors.of(context).ground,
+            child: KubusGround(
           child: Padding(
             padding: EdgeInsets.only(left: left),
             child: Flex(

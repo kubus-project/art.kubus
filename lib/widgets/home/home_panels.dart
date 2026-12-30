@@ -6,6 +6,7 @@ import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_pressable.dart';
 import 'home_parts.dart';
+import '../common/kubus_reading_order.dart';
 
 class HomePanels extends StatefulWidget {
   const HomePanels(
@@ -91,19 +92,24 @@ class HomePanelPair extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-        builder: (_, box) =>
-            box.maxWidth < MediaQuery.textScalerOf(context).scale(610)
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: KubusSpace.s55,
-                    children: [first, if (second != null) second!])
-                : Row(
+        builder: (_, box) => box.maxWidth <
+                MediaQuery.textScalerOf(context).scale(610)
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: KubusSpace.s55,
+                children: [first, if (second != null) second!])
+            : KubusReadingOrder(
+                child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: KubusSpace.s21,
                     children: [
-                        Expanded(child: first),
-                        Expanded(child: second ?? const SizedBox.shrink())
-                      ]),
+                    Expanded(
+                        child: KubusReadingOrderPart(order: 0, child: first)),
+                    Expanded(
+                        child: second == null
+                            ? const SizedBox.shrink()
+                            : KubusReadingOrderPart(order: 1, child: second!))
+                  ])),
       );
 }
 

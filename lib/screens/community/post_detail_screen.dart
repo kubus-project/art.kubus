@@ -83,6 +83,7 @@ import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/common/kubus_sheet.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/common/kubus_ground.dart';
 
 enum PostDetailInitialAction {
   edit,
@@ -3053,8 +3054,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           )
         : upright == 0
             ? content
-            : ColoredBox(
-                color: KubusFamilyColors.of(context).ground,
+            : KubusGround(
                 child: Padding(
                   padding: EdgeInsets.only(left: upright),
                   child: content,

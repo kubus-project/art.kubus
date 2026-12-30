@@ -2,8 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../common/kubus_ground.dart';
 import '../common/kubus_margin_scroll.dart';
-import '../../utils/kubus_family_tokens.dart';
 
 /// A family page on a very wide window: the 1440 grid, centred on the ground.
 class FamilyPageMeasure extends StatelessWidget {
@@ -15,8 +15,7 @@ class FamilyPageMeasure extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final page = ColoredBox(
-      color: KubusFamilyColors.of(context).ground,
+    final page = KubusGround(
       // One tree at every width: a resize keeps the page's state.
       child: LayoutBuilder(
         builder: (context, constraints) => Padding(

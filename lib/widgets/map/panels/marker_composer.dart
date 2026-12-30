@@ -14,6 +14,7 @@ import '../../common/kubus_square_title.dart';
 import '../../creator/creator_kit.dart';
 import '../../creator/flat/creator_fields.dart';
 import '../map_family_chrome.dart';
+import '../../common/kubus_ground.dart';
 
 part 'marker_composer_controls.dart';
 
@@ -380,8 +381,7 @@ class MarkerComposer extends StatelessWidget {
                     icon: KubusGlyph.edit,
                     child: details)),
           ]));
-      return ColoredBox(
-        color: c.ground,
+      return KubusGround(
         child: scrollable
             ? SingleChildScrollView(
                 primary: false,

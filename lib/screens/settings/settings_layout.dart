@@ -130,70 +130,77 @@ extension _SettingsLayout on _SettingsScreenState {
     final sub = active ? ink : colors.secondary;
     return ColoredBox(
         color: active ? colors.ink : Colors.transparent,
-        child: _target(
-            Padding(
-                padding: EdgeInsets.symmetric(
-                    horizontal: inset ? 13 : 0,
-                    vertical: lines.isEmpty ? 0 : 8),
-                child: Row(
-                    crossAxisAlignment: lines.isEmpty
-                        ? CrossAxisAlignment.center
-                        : CrossAxisAlignment.start,
-                    children: [
-                      atFirstLine(
-                          20,
-                          KubusIcon(item.icon,
-                              size: 20,
-                              color: item.id == 'delete'
-                                  ? KubusColorRoles.of(context).destructive
-                                  : ink)),
-                      const SizedBox(width: 13),
-                      Expanded(child: LayoutBuilder(builder: (context, box) {
-                        final name = KubusFamilyBrandText(item.title,
-                            style: (active ? _bold : _rowStyle)
-                                .copyWith(color: ink));
-                        Widget explain(Widget first) => lines.isEmpty
-                            ? first
-                            : _column([
-                                first,
-                                for (final line in lines)
-                                  Text(line,
-                                      style: type.small.copyWith(color: sub))
-                              ]);
-                        if (item.value == null ||
-                            item.id == 'privacy' && lines.isNotEmpty) {
-                          return explain(name);
-                        }
-                        final value = Text(item.value!,
-                            style: type.small.copyWith(color: sub));
-                        if (box.maxWidth < 230 ||
-                            MediaQuery.textScalerOf(context).scale(17) > 21) {
-                          return explain(_column([name, value]));
-                        }
-                        return explain(Row(
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
-                            children: [
-                              Expanded(child: name),
-                              const SizedBox(width: 13),
-                              ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                      maxWidth: box.maxWidth * .46),
-                                  child: DefaultTextStyle.merge(
-                                      textAlign: TextAlign.end, child: value))
-                            ]));
-                      })),
-                      if (tap != null) ...[
-                        const SizedBox(width: 13),
-                        atFirstLine(
-                            16,
-                            KubusIcon(KubusGlyph.chevron,
-                                size: 16, quarterTurns: 3, color: sub))
-                      ]
-                    ])),
-            tap,
-            key: item.key ?? ValueKey('settings_row_${item.id}'),
-            selected: selected));
+        // The keyboard's mark is painted on the bar, not under it.
+        child: Material(
+            type: MaterialType.transparency,
+            child: _target(
+                Padding(
+                    padding: EdgeInsets.symmetric(
+                        horizontal: inset ? 13 : 0,
+                        vertical: lines.isEmpty ? 0 : 8),
+                    child: Row(
+                        crossAxisAlignment: lines.isEmpty
+                            ? CrossAxisAlignment.center
+                            : CrossAxisAlignment.start,
+                        children: [
+                          atFirstLine(
+                              20,
+                              KubusIcon(item.icon,
+                                  size: 20,
+                                  color: item.id == 'delete'
+                                      ? KubusColorRoles.of(context).destructive
+                                      : ink)),
+                          const SizedBox(width: 13),
+                          Expanded(
+                              child: LayoutBuilder(builder: (context, box) {
+                            final name = KubusFamilyBrandText(item.title,
+                                style: (active ? _bold : _rowStyle)
+                                    .copyWith(color: ink));
+                            Widget explain(Widget first) => lines.isEmpty
+                                ? first
+                                : _column([
+                                    first,
+                                    for (final line in lines)
+                                      Text(line,
+                                          style:
+                                              type.small.copyWith(color: sub))
+                                  ]);
+                            if (item.value == null ||
+                                item.id == 'privacy' && lines.isNotEmpty) {
+                              return explain(name);
+                            }
+                            final value = Text(item.value!,
+                                style: type.small.copyWith(color: sub));
+                            if (box.maxWidth < 230 ||
+                                MediaQuery.textScalerOf(context).scale(17) >
+                                    21) {
+                              return explain(_column([name, value]));
+                            }
+                            return explain(Row(
+                                crossAxisAlignment: CrossAxisAlignment.baseline,
+                                textBaseline: TextBaseline.alphabetic,
+                                children: [
+                                  Expanded(child: name),
+                                  const SizedBox(width: 13),
+                                  ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                          maxWidth: box.maxWidth * .46),
+                                      child: DefaultTextStyle.merge(
+                                          textAlign: TextAlign.end,
+                                          child: value))
+                                ]));
+                          })),
+                          if (tap != null) ...[
+                            const SizedBox(width: 13),
+                            atFirstLine(
+                                16,
+                                KubusIcon(KubusGlyph.chevron,
+                                    size: 16, quarterTurns: 3, color: sub))
+                          ]
+                        ])),
+                tap,
+                key: item.key ?? ValueKey('settings_row_${item.id}'),
+                selected: selected)));
   }
 
   /// Who this is, and the line under the name.
@@ -660,105 +667,113 @@ extension _SettingsLayout on _SettingsScreenState {
     };
     return Padding(
         padding: EdgeInsets.fromLTRB(grid.titleX, 40, 40, 111),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        child: KubusReadingOrder(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(
               width: grid.span(3),
-              child: _column([
-                Stack(children: [
-                  Padding(
-                      padding: EdgeInsets.only(top: tight ? 89 : 0),
-                      child: KubusSquareTitle(
-                          title: l.settingsTitle,
-                          square: square,
-                          contentGap: 0)),
-                  Padding(
-                      padding: EdgeInsets.only(
-                          left: tight ? 0 : grid.column + 21,
-                          top: tight ? 0 : 232),
-                      child: tight ? const SizedBox() : _identity()),
-                  _lift(SizedBox(
-                      width: tight ? grid.span(3) : 196, child: search)),
-                ]),
-                if (tight) _identity(),
-                SizedBox(
-                    height: tight
-                        ? 34
-                        : l.localeName == "sl"
-                            ? 26
-                            : 21 + high.floorToDouble() - high),
-                for (final e in groups) ...[
-                  if (e != groups.first)
-                    SizedBox(height: e.id == 'exit' ? 34 : 8),
-                  _target(
-                      Row(children: [
-                        // Odd in an even row: one pixel above it keeps the
-                        // square on whole pixels.
-                        Padding(
-                            padding: const EdgeInsets.only(top: 1),
-                            child: ColoredBox(
-                                color: e == group
-                                    ? colors.ink
-                                    : Colors.transparent,
-                                child: SizedBox.square(
-                                    key: e == group
-                                        ? const Key('settings_marker')
-                                        : null,
-                                    dimension: 13))),
-                        const SizedBox(width: 13),
-                        Expanded(
-                            child: Text(e.title,
-                                style: e == group
-                                    ? _bold
-                                    : _rowStyle.copyWith(
-                                        color: colors.secondary)))
-                      ]),
-                      () => _go(e.items.first.id, wide: true),
-                      selected: e == group,
-                      key: ValueKey('settings_category_${e.id}'))
-                ]
-              ])),
-          const SizedBox(width: 21),
-          SizedBox(
-              width: grid.span(4),
-              child: Padding(
-                  padding: const EdgeInsets.only(top: 165),
+              child: KubusReadingOrderPart(
+                  order: 0,
                   child: _column([
-                    Padding(
-                        padding: const EdgeInsets.only(left: 13),
-                        child: _heading(head)),
-                    for (final e in group.items) ...[
-                      if (e != group.items.first)
-                        SizedBox(height: e.id == 'delete' ? 34 : 8),
-                      _row(e, () => _go(e.id, wide: true),
-                          selected: e == page, inset: true)
+                    Stack(children: [
+                      Padding(
+                          padding: EdgeInsets.only(top: tight ? 89 : 0),
+                          child: KubusSquareTitle(
+                              title: l.settingsTitle,
+                              square: square,
+                              contentGap: 0)),
+                      Padding(
+                          padding: EdgeInsets.only(
+                              left: tight ? 0 : grid.column + 21,
+                              top: tight ? 0 : 232),
+                          child: tight ? const SizedBox() : _identity()),
+                      _lift(SizedBox(
+                          width: tight ? grid.span(3) : 196, child: search)),
+                    ]),
+                    if (tight) _identity(),
+                    SizedBox(
+                        height: tight
+                            ? 34
+                            : l.localeName == "sl"
+                                ? 26
+                                : 21 + high.floorToDouble() - high),
+                    for (final e in groups) ...[
+                      if (e != groups.first)
+                        SizedBox(height: e.id == 'exit' ? 34 : 8),
+                      _target(
+                          Row(children: [
+                            // Odd in an even row: one pixel above it keeps the
+                            // square on whole pixels.
+                            Padding(
+                                padding: const EdgeInsets.only(top: 1),
+                                child: ColoredBox(
+                                    color: e == group
+                                        ? colors.ink
+                                        : Colors.transparent,
+                                    child: SizedBox.square(
+                                        key: e == group
+                                            ? const Key('settings_marker')
+                                            : null,
+                                        dimension: 13))),
+                            const SizedBox(width: 13),
+                            Expanded(
+                                child: Text(e.title,
+                                    style: e == group
+                                        ? _bold
+                                        : _rowStyle.copyWith(
+                                            color: colors.secondary)))
+                          ]),
+                          () => _go(e.items.first.id, wide: true),
+                          selected: e == group,
+                          key: ValueKey('settings_category_${e.id}'))
                     ]
                   ]))),
           const SizedBox(width: 21),
+          SizedBox(
+              width: grid.span(4),
+              child: KubusReadingOrderPart(
+                  order: 1,
+                  child: Padding(
+                      padding: const EdgeInsets.only(top: 165),
+                      child: _column([
+                        Padding(
+                            padding: const EdgeInsets.only(left: 13),
+                            child: _heading(head)),
+                        for (final e in group.items) ...[
+                          if (e != group.items.first)
+                            SizedBox(height: e.id == 'delete' ? 34 : 8),
+                          _row(e, () => _go(e.id, wide: true),
+                              selected: e == page, inset: true)
+                        ]
+                      ])))),
+          const SizedBox(width: 21),
           Expanded(
-              child: Padding(
-                  padding: EdgeInsets.only(
-                      top: 194 +
-                          selectedIndex * 56.0 +
-                          (page.id == 'delete' ? 26 : 0)),
-                  child: _anchor(
-                      page.id,
-                      Column(
-                          key: const Key("settings_detail"),
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            ConstrainedBox(
-                                key: const Key("settings_heading"),
-                                constraints:
-                                    const BoxConstraints(minHeight: 48),
-                                child: Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: KubusFamilyBrandText(page.title,
-                                        style: _bold))),
-                            _detail(page, true),
-                            if (guest && page.id == 'language') _invite(true)
-                          ]))))
-        ]));
+              child: KubusReadingOrderPart(
+                  order: 2,
+                  child: Padding(
+                      padding: EdgeInsets.only(
+                          top: 194 +
+                              selectedIndex * 56.0 +
+                              (page.id == 'delete' ? 26 : 0)),
+                      child: _anchor(
+                          page.id,
+                          Column(
+                              key: const Key("settings_detail"),
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                ConstrainedBox(
+                                    key: const Key("settings_heading"),
+                                    constraints:
+                                        const BoxConstraints(minHeight: 48),
+                                    child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: KubusFamilyBrandText(page.title,
+                                            style: _bold))),
+                                _detail(page, true),
+                                if (guest && page.id == 'language')
+                                  _invite(true)
+                              ])))))
+        ])));
   }
 
   /// Rows stand close together, a part with its own heading stands apart.
