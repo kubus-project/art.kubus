@@ -31,7 +31,7 @@ class _RepostInnerCard extends StatelessWidget {
 
     if (flat) return _buildFlat(context, openAuthorProfile);
 
-    return GestureDetector(
+    return KubusTapArea(
       onTap: () => onOpenPostDetail(post),
       child: Container(
         // A quoted reference inside the post, not a second card.

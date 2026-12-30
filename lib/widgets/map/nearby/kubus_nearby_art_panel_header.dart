@@ -5,6 +5,7 @@ import '../../../utils/kubus_family_tokens.dart';
 import '../../common/kubus_icon.dart';
 import '../../common/kubus_pressable.dart';
 import '../../common/kubus_square_title.dart';
+import '../../common/kubus_tap_area.dart';
 import '../map_family_chrome.dart';
 import 'kubus_nearby_art_panel_types.dart';
 
@@ -155,7 +156,7 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
                 button: true,
                 label: l10n.commonCollapse,
                 onTap: onExpand,
-                child: GestureDetector(
+                child: KubusTapArea(
                     behavior: HitTestBehavior.opaque,
                     excludeFromSemantics: true,
                     onTap: onExpand,

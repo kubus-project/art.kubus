@@ -20,6 +20,7 @@ import '../../../utils/kubus_family_tokens.dart';
 import '../../common/kubus_icon.dart';
 import '../../common/kubus_offset_block.dart';
 import '../../common/kubus_pressable.dart';
+import '../../common/kubus_tap_area.dart';
 import '../../map/map_family_chrome.dart';
 import '../../navigation/kubus_rail_ground.dart';
 import 'walk_around_mount.dart';
@@ -704,7 +705,7 @@ class _WalkStageFrameState extends State<WalkStageFrame> {
                 if (ready && !_interactive)
                   Positioned.fill(
                     child: PointerInterceptor(
-                      child: GestureDetector(
+                      child: KubusTapArea(
                         key: const Key('walk-resume'),
                         behavior: HitTestBehavior.opaque,
                         onTap: () {

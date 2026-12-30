@@ -1,0 +1,1 @@
+void setWebPageThemeImpl(bool dark) {}

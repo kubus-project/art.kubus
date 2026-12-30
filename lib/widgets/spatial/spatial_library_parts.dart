@@ -12,6 +12,7 @@ import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_offset_block.dart';
 import '../common/kubus_pressable.dart';
+import '../common/kubus_tap_area.dart';
 import '../kubus_button.dart';
 
 /// The action's name, made specific by what actually failed.
@@ -163,7 +164,7 @@ class SpatialLeadRecord extends StatelessWidget {
               left: 0,
               right: 0,
               child: SpatialFullWidth(
-                builder: (_, __) => GestureDetector(
+                builder: (_, __) => KubusTapArea(
                   onTap: onOpen,
                   child: SpatialArtworkThumbnail(
                     record: record,

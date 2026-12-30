@@ -7,6 +7,7 @@ import '../../utils/media_url_resolver.dart';
 import '../common/kubus_cached_image.dart';
 import 'detail_shell_tokens.dart';
 import '../common/kubus_stock_icon.dart';
+import '../common/kubus_tap_area.dart';
 
 /// A standard section container with header and content.
 class DetailSection extends StatelessWidget {
@@ -289,7 +290,7 @@ class CollaboratorsRow extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final resolvedAvatar = MediaUrlResolver.resolveDisplayUrl(collab.avatarUrl);
 
-    return GestureDetector(
+    return KubusTapArea(
       onTap: onTap != null ? () => onTap!(collab) : null,
       child: Container(
         width: avatarSize,
