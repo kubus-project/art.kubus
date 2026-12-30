@@ -25,15 +25,21 @@ import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/common/kubus_whole_words.dart';
 import 'package:art_kubus/widgets/detail/place_square.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
+import 'package:art_kubus/widgets/states/kubus_product_states.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/account_session_fixture.dart';
 import '../../support/artwork_page_fixture.dart';
 import '../../support/qa_font_loader.dart';
 
@@ -391,6 +397,18 @@ void main() {
         // 8 more: the drawn room under Talk. on a narrow window.
         check('figures', 21, 2157.8, 348, 166);
       }
+      final galleryCountFinder = part('gallery-total');
+      expect(galleryCountFinder, findsOneWidget);
+      final galleryCount = tester.widget<Text>(galleryCountFinder);
+      final countContext = tester.element(galleryCountFinder);
+      final countPainter = TextPainter(
+        text: TextSpan(text: galleryCount.data, style: galleryCount.style),
+        textDirection: Directionality.of(countContext),
+        textScaler: MediaQuery.textScalerOf(countContext),
+      )..layout(maxWidth: tester.getSize(galleryCountFinder).width);
+      expect(countPainter.computeLineMetrics(), hasLength(1),
+          reason: 'the rendered gallery count stays on one line');
+      countPainter.dispose();
       final l = AppLocalizations.of(
           tester.element(find.byKey(const Key('work-name'))))!;
       for (final id in [
@@ -494,14 +512,22 @@ void main() {
         ..threadFailed = true;
       await showWork(tester, size, sample: p);
       expect(find.byKey(const Key('work-name')), findsNothing);
-      expect(part('retry'), findsNothing);
+      expect(find.text('Retry'), findsNothing);
       ready.complete();
       await tester.pumpAndSettle();
-      expect(part('retry'), findsOneWidget);
+      final retry = find.text(
+        AppLocalizations.of(tester.element(find.byType(ArtworkDetailPage)))!
+            .commonRetry,
+      );
+      expect(retry, findsOneWidget);
       expect(viewedArtworkIds, isEmpty);
       expect(p.calls.where((s) => s == 'view'), isEmpty);
       p.offline = false;
-      await press(tester, 'retry');
+      await Scrollable.ensureVisible(tester.element(retry), alignment: .5);
+      await tester.pump();
+      await tester.tap(retry);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
       expect(find.byKey(const Key('work-name')), findsOneWidget);
       expect(viewedArtworkIds, [artworkKey]);
       expect(p.calls.where((s) => s == 'view'), hasLength(1));
@@ -512,13 +538,14 @@ void main() {
       expect(part('root-first'), findsOneWidget);
       expect(part('empty'), findsNothing);
       // Round 2: a failed read is the shared sentence with a Retry link.
-      final retry = find.descendant(
+      final threadRetry = find.descendant(
           of: part('retry-thread'),
           matching: find.byType(TextButton, skipOffstage: false),
           matchRoot: true);
-      await Scrollable.ensureVisible(tester.element(retry), alignment: .5);
+      await Scrollable.ensureVisible(tester.element(threadRetry),
+          alignment: .5);
       await tester.pump();
-      await tester.tap(retry);
+      await tester.tap(threadRetry);
       await tester.pumpAndSettle();
       expect(part('retry-thread'), findsNothing);
       expect(p.calls, contains('refresh'));
@@ -1844,6 +1871,230 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.getSize(part('picture')), frame.size);
     });
+  }
+  for (final size in const <Size>[Size(768, 1400), Size(1440, 1200)]) {
+    testWidgets(
+        'a signed-in nonmanager gets no empty collaboration section $size',
+        (tester) async {
+      if (!AppConfig.isFeatureEnabled('collabInvites')) return;
+      final provider = SampleProvider()..collaborators = const <CollabMember>[];
+      await showWork(tester, size,
+          sample: provider, viewerOwns: false, viewerSignedIn: true);
+      final l10n = AppLocalizations.of(
+        tester.element(find.byKey(const Key('work-name'))),
+      )!;
+
+      // The list is read when the section is opened; a successful empty answer
+      // then takes the whole section away.
+      expect(find.byKey(const Key('work-team')), findsOneWidget);
+      await press(tester, 'team');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(provider.calls, contains('members:artworks:$artworkKey'));
+      expect(find.byKey(const Key('work-team')), findsNothing);
+      expect(find.text(l10n.collectionSettingsCollaboration), findsNothing);
+      expect(find.text(l10n.collabPanelNoCollaborators), findsNothing);
+      expect(find.byTooltip(l10n.commonRefresh), findsNothing);
+      expect(tester.takeException(), isNull);
+    }, skip: !AppConfig.isFeatureEnabled('collabInvites'));
+  }
+  testWidgets(
+      'an empty collaborator result is scoped to the work and current manager',
+      (tester) async {
+    final provider = SampleProvider()..collaborators = const <CollabMember>[];
+    await showWork(
+      tester,
+      const Size(768, 1200),
+      sample: provider,
+      viewerOwns: false,
+      viewerSignedIn: true,
+    );
+    int reads() =>
+        provider.calls.where((call) => call.startsWith('members:')).length;
+    Future<void> settle() async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+    }
+
+    // A new viewer finds the section closed; opened, it is read for them and
+    // an empty answer takes it away.
+    Future<void> opensAndGoes(String who) async {
+      final before = reads();
+      expect(part('team'), findsOneWidget, reason: who);
+      await press(tester, 'team');
+      await settle();
+      expect(reads(), greaterThan(before), reason: who);
+      expect(part('team'), findsNothing, reason: who);
+    }
+
+    Future<void> becomes(String account, String wallet,
+        {bool owner = false}) async {
+      // A change of account signs the viewer of before out first.
+      provider.viewer.signOut();
+      await settle();
+      AccountSessionFixture.start(accountId: account, wallet: wallet);
+      provider.viewer
+        ..owner = owner
+        ..signedIn = true
+        ..notifyListeners();
+      await settle();
+    }
+
+    await opensAndGoes('first viewer');
+    await becomes('second-viewer', 'second');
+    await opensAndGoes('second viewer');
+
+    // The same work learns its owner: the answer of before no longer counts.
+    final beforeOwner = reads();
+    provider.addOrUpdateArtwork(provider
+        .getArtworkById(artworkKey)!
+        .copyWith(walletAddress: 'hydrated-owner'));
+    await settle();
+    expect(reads(), greaterThan(beforeOwner));
+    expect(part('team'), findsNothing);
+    provider.addOrUpdateArtwork(provider
+        .getArtworkById(artworkKey)!
+        .copyWith(walletAddress: 'fixture-owner'));
+    await settle();
+
+    // The manager keeps the section, empty or not: people are added there.
+    await becomes('owner-again', 'fixture-owner', owner: true);
+    await press(tester, 'team');
+    await settle();
+    expect(part('team'), findsOneWidget);
+
+    await becomes('second-visitor', 'second');
+    await opensAndGoes('visitor after the owner');
+    await becomes('first-visitor', 'first');
+    await opensAndGoes('first visitor again');
+    expect(tester.takeException(), isNull);
+  }, skip: !AppConfig.isFeatureEnabled('collabInvites'));
+  for (final width in const <double>[761, 768]) {
+    for (final scale in const <double>[1, 1.3, 2]) {
+      testWidgets(
+          'real artwork collaborator heading keeps the control clear at $width x$scale',
+          (tester) async {
+        await showWork(
+          tester,
+          Size(width, 1200),
+          scale: scale,
+          viewerOwns: true,
+        );
+        final l10n = AppLocalizations.of(
+          tester.element(find.byKey(const Key('work-name'))),
+        )!;
+        await press(tester, 'team');
+
+        final section = find.byKey(const Key('work-team'));
+        final heading = find.descendant(
+          of: section,
+          matching: find.byType(HomeHeading),
+        );
+        final word = find.descendant(
+          of: heading,
+          matching: find.byType(KubusFamilyBrandText),
+        );
+        final chevron = find.descendant(
+          of: heading,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is KubusIcon && widget.glyph == KubusGlyph.chevron,
+          ),
+        );
+        final control = find
+            .ancestor(
+              of: chevron,
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is SizedBox &&
+                    widget.width == 48 &&
+                    widget.height == 48,
+              ),
+            )
+            .first;
+        expect(find.text(l10n.workCollaborators), findsOneWidget);
+        expect(word, findsOneWidget);
+        expect(chevron, findsOneWidget);
+        expect(control, findsOneWidget);
+
+        final context = tester.element(word);
+        final style = tester.widget<KubusFamilyBrandText>(word).style!;
+        final titleRect = tester.getRect(word);
+        final controlRect = tester.getRect(control);
+        final headingRect = tester.getRect(heading);
+        final availableForWord = controlRect.top >= titleRect.bottom
+            ? headingRect.width
+            : controlRect.left - headingRect.left - KubusSpace.s13;
+        expect(style.fontSize, greaterThanOrEqualTo(15));
+        expect(
+          kubusWidestWord(context, l10n.workCollaborators, style),
+          lessThanOrEqualTo(availableForWord + 1),
+        );
+        expect(tester.takeException(), isNull);
+      }, skip: !AppConfig.isFeatureEnabled('collabInvites'));
+    }
+  }
+  for (final (label, size) in const <(String, Size)>[
+    ('320 square', Size(320, 320)),
+    ('390 phone', Size(390, 320)),
+    ('1440 short desktop', Size(1440, 400)),
+  ]) {
+    for (final sl in const <bool>[false, true]) {
+      for (final missing in const <bool>[true, false]) {
+        testWidgets(
+            'work ${missing ? 'missing' : 'failed'} action survives drag at $label in ${sl ? 'sl' : 'en'} with large text',
+            (tester) async {
+          final provider =
+              missing ? _CachedNotFoundProvider() : SampleProvider()
+                ..offline = true;
+          await showWork(
+            tester,
+            size,
+            sample: provider,
+            scale: 2,
+            sl: sl,
+            extras: 0,
+          );
+          await tester.pumpAndSettle();
+          final l10n = AppLocalizations.of(
+            tester.element(find.byType(ArtworkDetailPage)),
+          )!;
+          final action = find.text(
+            missing ? l10n.commonOpenMap : l10n.commonRetry,
+          );
+          expect(action, findsOneWidget);
+          final scrollable = find
+              .ancestor(of: action, matching: find.byType(Scrollable))
+              .first;
+          await tester.dragUntilVisible(
+            action,
+            scrollable,
+            const Offset(0, -80),
+          );
+          await tester.pumpAndSettle();
+          expect(action.hitTestable(), findsOneWidget);
+          if (missing) {
+            // The map itself needs the whole app; the page's part is the way.
+            final button = tester.widget<KubusStateAction>(
+              find.ancestor(
+                of: action,
+                matching: find.byType(KubusStateAction),
+              ),
+            );
+            expect(button.onPressed, isNotNull);
+          } else {
+            provider.offline = false;
+            await tester.tap(action.hitTestable());
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 600));
+            expect(find.byKey(const Key('work-name')), findsOneWidget);
+          }
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
   }
   test('the written place of a full record reaches the page', () {
     final work = parseArtworkFromBackendJson({

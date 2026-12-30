@@ -6,6 +6,7 @@ import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_empty_state.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../inline_loading.dart';
@@ -261,31 +262,13 @@ class InboxEmpty extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final type = KubusFamilyType.of(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          guest
-              ? l10n.messagesGuestTitle
-              : l10n.desktopCommunityMessagesEmptyTitle,
-          style: type.heading,
-        ),
-        const SizedBox(height: KubusSpace.s13),
-        Text(
-          guest
-              ? l10n.messagesGuestDescription
-              : l10n.messagesEmptyNoConversationsDescription,
-          style: type.body,
-        ),
-        const SizedBox(height: KubusSpace.s21),
-        _InboxTextAction(
-          label:
-              guest ? l10n.commonSignIn : l10n.desktopCommunityNewMessageTitle,
-          onPressed: onAction,
-        ),
-      ],
+    return KubusEmptyState(
+      message: guest
+          ? l10n.messagesGuestDescription
+          : l10n.messagesEmptyNoConversationsDescription,
+      actionLabel:
+          guest ? l10n.commonSignIn : l10n.desktopCommunityNewMessageTitle,
+      onAction: onAction,
     );
   }
 }

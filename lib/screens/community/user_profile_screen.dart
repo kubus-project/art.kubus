@@ -36,10 +36,11 @@ import '../../providers/saved_items_provider.dart';
 import '../../providers/profile_package_controller.dart';
 import '../../providers/pending_action_provider.dart';
 import '../../providers/public_entity_takeover_provider.dart';
-import '../../widgets/profile/profile_gone_body.dart';
+import '../../widgets/unavailable_entity_scaffold.dart';
 import '../../widgets/profile/profile_page_body.dart';
 import '../../widgets/profile/profile_facts.dart';
 import '../../widgets/profile/profile_opening.dart';
+import '../../widgets/detail/record_columns.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/home/home_parts.dart';
@@ -564,7 +565,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         elevation: 0,
         scrolledUnderElevation: 0,
       ),
-      body: body,
+      // The gutter of the phone opening, which this page keeps at every width.
+      body: RecordColumns(contentEdge: KubusSpace.s21, child: body),
     ));
   }
 
@@ -626,12 +628,16 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         body: isLoading
             ? const KubusPageLoading.reading()
             : _profileController.criticalLoadFailedTransiently
-                ? KubusStateView.reading(
-                    kind: KubusFailureKind.unknown,
-                    title: l10n.stateReadFailedTitle,
+                ? UnavailableEntityScaffold(
+                    reason: UnavailableEntityReason.loadFailed,
                     onRetry: _retryCriticalLoad,
+                    embedded: true,
                   )
-                : const ProfileGoneBody(),
+                : UnavailableEntityScaffold(
+                    reason: UnavailableEntityReason.notFound,
+                    onRetry: _retryCriticalLoad,
+                    embedded: true,
+                  ),
       );
     }
 

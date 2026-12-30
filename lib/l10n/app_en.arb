@@ -581,6 +581,7 @@
   "modeUnavailableBody": "This isn't available right now.",
   "modeUnavailableSnapshotBody": "This isn't available while you are seeing a saved public copy.",
   "stateReadFailedTitle": "This did not load.",
+  "stateReadFailedSentence": "The page may be available in a moment.",
   "activationGateSaveArtworkTitle": "Save this artwork to your collection",
   "activationGateSaveEventTitle": "Save this event to your collection",
   "activationGateSaveInstitutionTitle": "Save this institution to your collection",
@@ -1124,7 +1125,7 @@
   "onboardingStepWalletSetupTitle": "Set up your wallet",
   "onboardingStepWalletSecurityTitle": "Secure your wallet",
   "onboardingFlowWalletBackupIntroRecoveryPhraseLabel": "Recovery phrase",
-  "onboardingFlowWalletBackupIntroRecoveryPhraseBody": "Copy the recovery phrase and store it safely offline. It is the only way to restore this wallet if you lose the device.",
+  "onboardingFlowWalletBackupIntroRecoveryPhraseBody": "Back up your wallet by copying its recovery phrase and storing it safely offline.",
   "onboardingFlowWalletBackupIntroEncryptedBackupLabel": "Encrypted server backup",
   "onboardingFlowWalletBackupIntroEncryptedBackupBody": "Create an encrypted server backup as a second recovery path, then store the recovery password separately and just as carefully.",
   "onboardingFlowWalletBackupIntroPasskeyLabel": "Passkey protection",
@@ -2156,6 +2157,10 @@
   "mapAddMapMarkerTooltip": "Add map marker",
   "mapToolsTitle": "Map tools",
   "mapAttributionsTitle": "Map attributions",
+  "mapCreditsMapLibreDescription": "Map rendering engine",
+  "mapCreditsOpenFreeMapDescription": "Basemap vector tiles and fonts",
+  "mapCreditsOpenMapTilesDescription": "Basemap tile schema",
+  "mapCreditsOpenStreetMapDescription": "Map data contributors",
   "mapZoomInTooltip": "Zoom in",
   "mapIsometricViewEnableTooltip": "Tilt the map",
   "@mapIsometricViewEnableTooltip": {
@@ -2185,7 +2190,7 @@
   "@mapTutorialStepMarkersTitle": {
     "description": "Title for the markers/types step of the interactive map tutorial."
   },
-  "mapTutorialStepMarkersBody": "Markers can represent artworks, exhibitions, events, institutions, and more. Colors/icons help you spot what's what.",
+  "mapTutorialStepMarkersBody": "Shape and color tell you what the marker represents.",
   "@mapTutorialStepMarkersBody": {
     "description": "Body text for the markers/types step of the interactive map tutorial."
   },
@@ -2221,11 +2226,11 @@
   "@mapTutorialStepFiltersTitle": {
     "description": "Title for the filters step of the interactive map tutorial."
   },
-  "mapTutorialStepFiltersBody": "Use filters to narrow down what you see on the map and in the list.",
+  "mapTutorialStepFiltersBody": "Filters narrow the map and list by place kind, distance, and discovery state.",
   "@mapTutorialStepFiltersBody": {
     "description": "Body text for the filters step of the interactive map tutorial (mobile)."
   },
-  "mapTutorialStepFiltersDesktopBody": "Open the Filters panel to refine results (type, distance, discovery status, and more).",
+  "mapTutorialStepFiltersDesktopBody": "Filters narrow places by kind, distance, and discovery state.",
   "@mapTutorialStepFiltersDesktopBody": {
     "description": "Body text for the filters step of the interactive map tutorial (desktop)."
   },
@@ -2468,7 +2473,7 @@
       }
     }
   },
-  "messagesEmptyNoConversationsDescription": "Your private conversations with artists, institutions and other members appear here.",
+  "messagesEmptyNoConversationsDescription": "No conversations yet; your private conversations with artists, institutions and other members appear here.",
   "messagesEmptyStartChatAction": "Start a chat",
   "messagesFallbackGroupTitle": "Group",
   "messagesFallbackConversationTitle": "Conversation",
@@ -3169,7 +3174,7 @@
   "kubusNodeEntryFeatureArchive": "Keep the public archive available",
   "kubusNodeEntryFeatureSpatial": "Process spatial captures locally",
   "kubusNodeEntryFeatureNetwork": "Use network GPU capacity when needed",
-  "kubusNodeEntryFeatureContribution": "Receive verified KUB8 contribution records",
+  "kubusNodeEntryFeatureContribution": "Once connected, your Node shows its pending KUB8 contributions.",
   "kubusNodeEntryConnectCta": "Connect or set up a kubus Node",
   "kubusNodeEntryOpenCta": "Open kubus Node",
   "kubusNodeEntryAttention": "Node needs attention",
@@ -3592,6 +3597,7 @@
   "commentUnlikeTooltip": "Unlike comment",
   "artworkNotFound": "Artwork not found",
   "publicEntityNotFoundMessage": "Oops, this is no longer on kubus. But there is a lot of art that is. Come and find some.",
+  "publicEntityGoneSentence": "This is no longer available.",
   "web3DashboardComingSoon": "Web3 dashboard - coming soon",
   "artDetailLoadingTitle": "Loading artwork",
   "artDetailTitle": "Artwork",
@@ -7310,7 +7316,8 @@
   },
   "spatialLibraryFilterNoHit": "No recording fits this filter.",
   "spatialLibraryFilterClear": "Clear the filter",
-  "spatialLibraryEmpty": "Nothing recorded yet.",
+  "spatialLibraryEmpty": "Your scans are saved here.",
+  "spatialLibraryEmptyNoAr": "Your scans are saved here; start one on an AR-capable phone or tablet.",
   "spatialLibraryFilterAll": "All",
   "spatialLibraryFilterCaptured": "Captured",
   "spatialLibraryFilterProcessing": "Processing",
@@ -7853,6 +7860,9 @@
   },
   "studioNotionPractice": "Practice",
   "institutionNotionProgramme": "Programme",
+  "venueProgrammeExhibitionsDidNotLoad": "Exhibitions did not load.",
+  "venueProgrammeEventsDidNotLoad": "Events did not load.",
+  "venueProgrammeBothDidNotLoad": "Exhibitions and events did not load.",
   "venueProgrammeExhibitionsCount": "{count, plural, =1{1 exhibition} other{{count} exhibitions}}",
   "@venueProgrammeExhibitionsCount": {
     "placeholders": {
@@ -8174,10 +8184,10 @@
   "arMarkerManagerDownloadButton": "Download marker",
   "arMarkerManagerSavedToast": "AR setup saved.",
   "arMarkerManagerSaveFailedToast": "The AR setup was not saved. Your selection is still here. Try again.",
-  "promotionCheckoutOpenAppButton": "Open app",
+  "promotionCheckoutOpenAppButton": "Home",
   "arCreateArtworkLocationMarkerTitle": "Create artwork location marker",
   "mnemonicRevealCopyUnavailableToast": "Unable to copy the recovery phrase on this device.",
-  "promotionCheckoutReturnAppBarTitle": "Promotion Checkout",
+  "promotionCheckoutReturnAppBarTitle": "Promotion",
   "@promotionCheckoutReturnAppBarTitle": {
     "description": "App bar title of the screen shown after returning from Stripe promotion checkout."
   },
@@ -8189,7 +8199,7 @@
   "@promotionCheckoutReturnSuccessTitle": {
     "description": "Status title after a successful promotion checkout return."
   },
-  "promotionCheckoutReturnSuccessBody": "Your payment was received. The promotion request is now waiting for admin review.",
+  "promotionCheckoutReturnSuccessBody": "Check your promotion request to see whether payment went through.",
   "@promotionCheckoutReturnSuccessBody": {
     "description": "Explanatory body text after a successful promotion checkout return."
   },
@@ -8197,11 +8207,11 @@
   "@promotionCheckoutReturnCancelledTitle": {
     "description": "Status title when the user cancels promotion checkout."
   },
-  "promotionCheckoutReturnCancelledBody": "No payment was captured. You can return to the app and submit the promotion again when ready.",
+  "promotionCheckoutReturnCancelledBody": "Check your promotion request to see whether payment went through.",
   "@promotionCheckoutReturnCancelledBody": {
     "description": "Explanatory body text when the user cancels promotion checkout."
   },
-  "promotionCheckoutReturnDefaultBody": "Return to the app to review the current status of your promotion request.",
+  "promotionCheckoutReturnDefaultBody": "Check your promotion request to see whether payment went through.",
   "@promotionCheckoutReturnDefaultBody": {
     "description": "Explanatory body text when the promotion checkout return status is unknown or still pending."
   },
@@ -11340,7 +11350,7 @@
   "introWalletCreate": "Create a wallet",
   "introWalletConnect": "Connect a wallet",
   "introWalletLater": "Continue without a wallet",
-  "introWalletBackupTitle": "Back up your wallet",
+  "introWalletBackupTitle": "Backup",
   "introWalletPhrase": "Recovery phrase",
   "introWalletStorePhrase": "Keep your recovery phrase somewhere safe and offline.",
   "introWalletBackupDone": "Backup complete",

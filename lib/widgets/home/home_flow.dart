@@ -356,11 +356,13 @@ class HomeFlow extends StatefulWidget {
       this.desktopRailInset,
       this.sectionFocusController,
       this.programmeHeadingFocusNode,
+      this.refreshFailed = false,
       this.refresh});
 
   /// Null on the phone route, zero where the host already keeps the rail clear.
   final double? desktopRailInset;
   final VoidCallback? refresh;
+  final bool refreshFailed;
   final Widget header;
   final Widget? opening;
   final List<HomeSection> sections, shortcuts;
@@ -700,10 +702,14 @@ class _HomeFlowState extends State<HomeFlow> {
                           : section.child));
           index++;
         }
-        if (widget.refresh != null) {
+        if (widget.refreshFailed && widget.refresh != null) {
           content.add(HomeReading(Align(
               alignment: Alignment.centerLeft,
-              child: HomeLink(l.commonRefresh, widget.refresh!))));
+              child: HomeLink(
+                l.commonRetry,
+                widget.refresh!,
+                key: const ValueKey<String>('home-global-refresh'),
+              ))));
         }
         content
           ..add(const SizedBox(height: KubusSpace.s34))

@@ -15,6 +15,7 @@ import '../utils/profile_package_prefetcher.dart';
 import '../utils/user_profile_navigation.dart';
 import '../utils/wallet_utils.dart';
 import '../utils/kubus_family_tokens.dart';
+import 'profile/profile_portrait_photo_visibility.dart';
 import 'identity/default_portrait.dart';
 
 class AvatarWidget extends StatefulWidget {
@@ -90,6 +91,7 @@ class AvatarWidget extends StatefulWidget {
 class _AvatarWidgetState extends State<AvatarWidget>
     with SingleTickerProviderStateMixin {
   String? _effectiveUrl;
+  bool _photoOnShow = false;
   bool _loading = false;
   late AnimationController _shimmerController;
   String? _currentHeroTag;
@@ -119,6 +121,7 @@ class _AvatarWidgetState extends State<AvatarWidget>
 
   Future<void> _setup() async {
     final setupGeneration = ++_setupGeneration;
+    _clearPhotoVisibility(setupGeneration);
     final walletId = WalletUtils.normalize(widget.wallet);
     final cacheKey = walletId.isNotEmpty ? walletId : widget.wallet;
     // Never paint a previous account's URL in a reused list row.
@@ -187,6 +190,28 @@ class _AvatarWidgetState extends State<AvatarWidget>
     }
   }
 
+  void _clearPhotoVisibility(int setupGeneration) {
+    if (!_photoOnShow) return;
+    _photoOnShow = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || setupGeneration != _setupGeneration) return;
+      ProfilePortraitPhotoVisibility.report(context, false);
+    });
+  }
+
+  void _reportPhotoVisibility(bool visible, int setupGeneration, String url) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          setupGeneration != _setupGeneration ||
+          _effectiveUrl != url ||
+          _photoOnShow == visible) {
+        return;
+      }
+      setState(() => _photoOnShow = visible);
+      ProfilePortraitPhotoVisibility.report(context, visible);
+    });
+  }
+
   /// Background refresh for an expired cache entry. Does not show loading and
   /// does not bump [_setupGeneration], so it cannot cancel an in-flight setup.
   Future<void> _refreshExpiredAvatar(
@@ -206,6 +231,7 @@ class _AvatarWidgetState extends State<AvatarWidget>
         aliases: [widget.wallet, ...widget.walletAliases],
       ));
       if (_isUsableNetworkUrl(next) && next != _effectiveUrl) {
+        _clearPhotoVisibility(setupGeneration);
         setState(() => _effectiveUrl = next);
       }
     } catch (_) {
@@ -253,6 +279,7 @@ class _AvatarWidgetState extends State<AvatarWidget>
     // flight. Applying the saved cache and advancing the generation prevents
     // that older request from painting its stale URL over the new one.
     _setupGeneration++;
+    _clearPhotoVisibility(_setupGeneration);
     final resolved = UserService.resolveAvatarUrl(
       wallet: cacheKey,
       aliases: [widget.wallet, ...widget.walletAliases],
@@ -381,9 +408,19 @@ class _AvatarWidgetState extends State<AvatarWidget>
                   width: size - imageMargin * 2,
                   height: size - imageMargin * 2,
                   fit: BoxFit.cover,
-                  frameBuilder: (_, child, frame, __) =>
-                      frame == null ? _portrait(size) : child,
-                  errorBuilder: (context, error, stack) => _portrait(size),
+                  frameBuilder: (_, child, frame, __) {
+                    if (frame == null) {
+                      _reportPhotoVisibility(
+                          false, _setupGeneration, effective);
+                      return _portrait(size);
+                    }
+                    _reportPhotoVisibility(true, _setupGeneration, effective);
+                    return child;
+                  },
+                  errorBuilder: (context, error, stack) {
+                    _reportPhotoVisibility(false, _setupGeneration, effective);
+                    return _portrait(size);
+                  },
                 ),
               ),
             ),
@@ -464,8 +501,10 @@ class _AvatarWidgetState extends State<AvatarWidget>
     final bool? effectiveOnline = presence == null
         ? widget.isOnline
         : (presenceFreshOnline ? true : false);
+    final photoOnShow = ProfilePortraitPhotoVisibility.photoOnShowOf(context);
     final bool shouldShowPresence = AppConfig.isFeatureEnabled('presence') &&
         widget.showStatusIndicator &&
+        (photoOnShow == null || photoOnShow) &&
         ((presenceVisible &&
                 (presenceFreshOnline || presence?.isOnline == false)) ||
             (presence == null && widget.isOnline == false));

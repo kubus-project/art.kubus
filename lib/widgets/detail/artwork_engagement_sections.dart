@@ -11,6 +11,7 @@ import '../../models/pending_action_intent.dart';
 import '../../providers/artwork_provider.dart';
 import '../../providers/pending_action_provider.dart';
 import '../../providers/profile_provider.dart';
+import '../../services/account_identity.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../utils/design_tokens.dart';
@@ -64,6 +65,8 @@ class ArtworkCollaboratorsExpandableCard extends StatefulWidget {
 class _ArtworkCollaboratorsExpandableCardState
     extends State<ArtworkCollaboratorsExpandableCard> {
   late bool _expanded;
+  String? _successfulEmptyScope;
+  String? _activeScope;
 
   @override
   void initState() {
@@ -81,66 +84,109 @@ class _ArtworkCollaboratorsExpandableCardState
 
   @override
   Widget build(BuildContext context) {
+    final profile = context.watch<ProfileProvider>();
+    final canManage = profile.isCurrentAccount(widget.artwork.walletAddress);
+    final scope = _scopeKey(
+      widget.artwork.id,
+      widget.artwork.walletAddress,
+      AccountIdentity.accountKey,
+      canManage,
+    );
+    if (_activeScope != scope) {
+      _activeScope = scope;
+      _successfulEmptyScope = null;
+    }
+    if (_successfulEmptyScope == scope) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context)!;
-    final isOwner = context
-        .read<ProfileProvider>()
-        .isCurrentAccount(widget.artwork.walletAddress);
 
     final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
     // A ruled section on the panel's ground, not a card.
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: colors.offset, width: 2)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Semantics(
-            button: true,
-            expanded: _expanded,
-            child: InkWell(
-              onTap: () {
-                setState(() {
-                  _expanded = !_expanded;
-                });
-              },
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: KubusSpace.s55),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        l10n.collectionSettingsCollaboration,
-                        style: type.subheading,
-                      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: colors.offset, width: 2)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                button: true,
+                expanded: _expanded,
+                child: InkWell(
+                  onTap: () {
+                    setState(() {
+                      _expanded = !_expanded;
+                    });
+                  },
+                  child: ConstrainedBox(
+                    constraints:
+                        const BoxConstraints(minHeight: KubusSpace.s55),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            l10n.collectionSettingsCollaboration,
+                            style: type.subheading,
+                          ),
+                        ),
+                        KubusIcon(KubusGlyph.chevron,
+                            quarterTurns: _expanded ? 2 : 0),
+                      ],
                     ),
-                    KubusIcon(KubusGlyph.chevron,
-                        quarterTurns: _expanded ? 2 : 0),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ),
-          AnimatedCrossFade(
-            duration: const Duration(milliseconds: 220),
-            crossFadeState: _expanded
-                ? CrossFadeState.showFirst
-                : CrossFadeState.showSecond,
-            firstChild: Padding(
-              padding: const EdgeInsets.only(bottom: KubusSpace.s13),
-              child: CollaborationPanel(
-                entityType: 'artworks',
-                entityId: widget.artwork.id,
-                myRole: isOwner ? 'owner' : null,
-                embedded: true,
+              AnimatedCrossFade(
+                duration: const Duration(milliseconds: 220),
+                crossFadeState: _expanded
+                    ? CrossFadeState.showFirst
+                    : CrossFadeState.showSecond,
+                firstChild: Padding(
+                  padding: const EdgeInsets.only(bottom: KubusSpace.s13),
+                  child: CollaborationPanel(
+                    key: ValueKey<String>('collaborators:$scope'),
+                    entityType: 'artworks',
+                    entityId: widget.artwork.id,
+                    myRole: canManage ? 'owner' : null,
+                    embedded: true,
+                    onSuccessfulEmpty: () {
+                      if (!mounted) return;
+                      final currentCanManage = context
+                          .read<ProfileProvider>()
+                          .isCurrentAccount(widget.artwork.walletAddress);
+                      final currentScope = _scopeKey(
+                        widget.artwork.id,
+                        widget.artwork.walletAddress,
+                        AccountIdentity.accountKey,
+                        currentCanManage,
+                      );
+                      if (currentScope == scope) {
+                        setState(() => _successfulEmptyScope = scope);
+                      }
+                    },
+                  ),
+                ),
+                secondChild: const SizedBox.shrink(),
               ),
-            ),
-            secondChild: const SizedBox.shrink(),
+            ],
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: KubusSpacing.md),
+      ],
     );
+  }
+
+  static String _scopeKey(
+    String artworkId,
+    String? ownerWallet,
+    String accountKey,
+    bool canManage,
+  ) {
+    final normalizedOwner = ownerWallet?.trim().toLowerCase() ?? '';
+    return '$artworkId|$normalizedOwner|$accountKey|$canManage';
   }
 }
 

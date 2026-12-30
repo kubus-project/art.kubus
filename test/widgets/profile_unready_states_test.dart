@@ -10,7 +10,9 @@ import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.
     as desktop;
 import 'package:art_kubus/services/public_entity_load_outcome.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/isometric_pulse.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/states/kubus_product_states.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,6 +29,7 @@ void main() {
     Brightness brightness = Brightness.light,
     double textScale = 1,
     String locale = 'en',
+    bool inShell = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -49,8 +52,13 @@ void main() {
             child: child!,
           ),
           home: wide
-              ? desktop.UserProfileScreen(
-                  userId: id, initialCriticalPackageFuture: load.future)
+              ? KubusIslandScope(
+                  uprightInset:
+                      inShell ? KubusIslandMetrics.uprightInset(size.width) : 0,
+                  openPlaces: () {},
+                  child: desktop.UserProfileScreen(
+                      userId: id, initialCriticalPackageFuture: load.future),
+                )
               : mobile.UserProfileScreen(
                   userId: id, initialCriticalPackageFuture: load.future),
         ),
@@ -67,10 +75,11 @@ void main() {
 
   for (final spec in <(bool, Size, double)>[
     (false, const Size(390, 844), 21),
-    (true, const Size(1440, 900), 500.33),
+    (true, const Size(768, 900), 138),
+    (true, const Size(1440, 900), 419),
   ]) {
     final (wide, size, left) = spec;
-    final name = wide ? 'desktop' : 'phone';
+    final name = wide ? 'desktop ${size.width.toInt()}' : 'phone';
 
     testWidgets('$name failure says what happened and offers Retry',
         (tester) async {
@@ -81,6 +90,7 @@ void main() {
       final title = find.text('This did not load.');
       expect(title, findsOneWidget);
       expect(tester.getTopLeft(title).dx, closeTo(left, 1));
+      if (wide) expect(tester.getTopLeft(title).dy, closeTo(34, 0.5));
       // The family's failed read is one sentence and Retry, with no second
       // line under it.
       expect(find.text('Check the connection and try again.'), findsNothing);
@@ -89,9 +99,11 @@ void main() {
       // One head (R11): no "Profile" above the sentence.
       expect(find.text('Profile'), findsNothing);
       expect(find.byType(KubusBackSquare), findsNothing);
-      final style = tester.widget<Text>(title).style!;
-      expect(style.fontSize, 21);
-      expect(style.fontWeight, FontWeight.w800);
+      final style = tester.widget<Text>(title).textSpan!.style!;
+      // The heading of every record that did not load.
+      final heading = KubusFamilyType.of(tester.element(title)).heading;
+      expect(style.fontSize, heading.fontSize);
+      expect(style.fontWeight, heading.fontWeight);
     });
 
     // R60.2: gone, private or unknown is the "Oops." page; no Retry.
@@ -154,6 +166,48 @@ void main() {
       expect(find.text('Profile'), findsNothing);
       expect(find.byType(KubusGlassAppBarBackdrop), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  // The loaded profile's own edge: it runs under the rail, and is centred on a
+  // very wide window.
+  for (final spec in <(bool, double, double)>[
+    (false, 768, 21),
+    (true, 900, 204),
+    (true, 1440, 419),
+    (true, 2560, 979),
+  ]) {
+    final (wide, width, left) = spec;
+    testWidgets(
+        '${wide ? 'shell' : 'phone page'} $width: every state keeps the '
+        "profile's edge", (tester) async {
+      for (final gone in [false, true]) {
+        final load = await open(tester,
+            wide: wide, size: Size(width, 900), inShell: wide);
+        expect(tester.getTopLeft(find.byType(IsometricPulse)).dx,
+            closeTo(left, 1));
+        load.complete(gone
+            ? const PublicEntityNotFound()
+            : const PublicEntityTransientFailure(reason: 'offline'));
+        await settle(tester);
+        final words = gone
+            ? find.textContaining('no longer on', findRichText: true)
+            : find.text('This did not load.');
+        expect(tester.getTopLeft(words).dx, closeTo(left, 1));
+        if (wide) {
+          for (final part in [
+            words,
+            if (gone) find.byType(KubusSquareTitle),
+          ]) {
+            expect(
+              tester.getTopLeft(part).dx,
+              greaterThanOrEqualTo(KubusIslandMetrics.uprightInset(width) - .5),
+            );
+          }
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
     });
   }
 

@@ -8,7 +8,7 @@ import '../navigation/kubus_island.dart';
 import 'kubus_family_brand.dart';
 
 /// A successful empty read: one open cube, one sentence and one action.
-class KubusEmptyState extends StatelessWidget {
+class KubusEmptyState extends StatefulWidget {
   const KubusEmptyState({
     super.key,
     required this.message,
@@ -34,6 +34,46 @@ class KubusEmptyState extends StatelessWidget {
   static const double actionWidth = 234;
 
   @override
+  State<KubusEmptyState> createState() => _KubusEmptyStateState();
+}
+
+class _KubusEmptyStateState extends State<KubusEmptyState> {
+  final _rootKey = GlobalKey();
+  final _copyKey = GlobalKey();
+  bool _measureScheduled = false;
+  double? _phoneCubeSize;
+
+  void _measurePhoneSpace(BuildContext context) {
+    if (_measureScheduled) return;
+    _measureScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measureScheduled = false;
+      if (!mounted) return;
+      final root = _rootKey.currentContext?.findRenderObject();
+      final copy = _copyKey.currentContext?.findRenderObject();
+      if (root is! RenderBox ||
+          copy is! RenderBox ||
+          !root.hasSize ||
+          !copy.hasSize) {
+        return;
+      }
+      final rootTop = root.localToGlobal(Offset.zero).dy;
+      final bottom = MediaQuery.sizeOf(context).height -
+          KubusIslandMetrics.contentClearance(context);
+      final topPadding = KubusSpace.s34;
+      final drawingGap = KubusSpace.s34;
+      final available =
+          bottom - rootTop - topPadding - drawingGap - copy.size.height;
+      final next = available < 89
+          ? 0.0
+          : available.clamp(89.0, KubusEmptyState.phoneCube).toDouble();
+      if (_phoneCubeSize == null || (_phoneCubeSize! - next).abs() >= 0.5) {
+        setState(() => _phoneCubeSize = next);
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, constraints) {
           // The window decides: beside the rail a page is handed less than it.
@@ -42,39 +82,14 @@ class KubusEmptyState extends StatelessWidget {
               KubusGrid.desktopFrom;
           final media = MediaQuery.of(context);
           final scale = media.textScaler.scale(1);
-          var cubeSize = desktop ? desktopCube : phoneCube;
-          if (!desktop && media.size.height <= 720 && scale <= 1) {
-            final copyStyle = KubusFamilyType.of(context).body.copyWith(
-                  fontSize: 19,
-                  color: KubusFamilyColors.of(context).ink,
-                );
-            final copyPainter = TextPainter(
-              text: TextSpan(text: message, style: copyStyle),
-              textDirection: Directionality.of(context),
-              textScaler: media.textScaler,
-            )..layout(
-                maxWidth: constraints.maxWidth.isFinite
-                    ? constraints.maxWidth
-                    : media.size.width,
-              );
-            final pageTop = media.padding.top +
-                KubusSpace.s8 +
-                KubusSpace.s13 +
-                KubusSpace.s89 +
-                KubusSpace.s55 +
-                KubusSpace.s8;
-            final actionHeight = actionLabel != null && onAction != null
-                ? KubusSpace.s21 + 55
-                : 0.0;
-            final fixedHeight =
-                KubusSpace.s34 * 2 + copyPainter.height + actionHeight;
-            copyPainter.dispose();
-            final availableCube = media.size.height -
-                pageTop -
-                KubusIslandMetrics.contentClearance(context) -
-                fixedHeight;
-            cubeSize = availableCube.clamp(89.0, phoneCube).toDouble();
-          }
+          final message = widget.message;
+          final actionLabel = widget.actionLabel;
+          final onAction = widget.onAction;
+          final decoration = widget.decoration;
+          final cubeSize = desktop
+              ? KubusEmptyState.desktopCube
+              : (_phoneCubeSize ?? KubusEmptyState.phoneCube);
+          if (!desktop) _measurePhoneSpace(context);
           final beside = desktop && constraints.maxWidth >= 800 && scale < 1.5;
           final colors = KubusFamilyColors.of(context);
           final inkWidth = cubeSize * math.sqrt(3) / 2.12;
@@ -105,13 +120,14 @@ class KubusEmptyState extends StatelessWidget {
           final action = actionLabel == null || onAction == null
               ? null
               : HomeLink(
-                  actionLabel!,
-                  onAction!,
+                  actionLabel,
+                  onAction,
                   ink: true,
                   fullWidth: true,
                   minimumHeight: 55,
                 );
           final copy = Column(
+            key: _copyKey,
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -123,11 +139,15 @@ class KubusEmptyState extends StatelessWidget {
               ),
               if (action != null) ...[
                 const SizedBox(height: KubusSpace.s21),
-                beside ? SizedBox(width: actionWidth, child: action) : action,
+                beside
+                    ? SizedBox(
+                        width: KubusEmptyState.actionWidth, child: action)
+                    : action,
               ],
             ],
           );
           return Padding(
+            key: _rootKey,
             padding: EdgeInsets.only(
                 top:
                     desktop ? KubusSpace.s89 + KubusSpace.s13 : KubusSpace.s34),
@@ -158,8 +178,8 @@ class KubusEmptyState extends StatelessWidget {
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Center(child: cube),
-                      const SizedBox(height: KubusSpace.s34),
+                      if (cubeSize > 0) Center(child: cube),
+                      if (cubeSize > 0) const SizedBox(height: KubusSpace.s34),
                       copy,
                     ],
                   ),

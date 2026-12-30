@@ -11,6 +11,7 @@ import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/home/home_activity.dart';
 import 'package:art_kubus/screens/home_updates_screen.dart';
 import 'package:art_kubus/core/place_navigation.dart';
+import 'package:art_kubus/utils/notification_navigation.dart';
 import 'package:provider/provider.dart';
 import '../support/account_session_fixture.dart';
 import '../support/product_surface_harness.dart';
@@ -19,10 +20,11 @@ import 'package:art_kubus/widgets/home/home_updates.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/services/notification_handler.dart';
-import 'package:art_kubus/utils/notification_navigation.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -134,19 +136,29 @@ void main() {
           ]);
       FlutterError.onError = previous;
       expect(errors, isEmpty);
-      final l = AppLocalizations.of(tester.element(find.byType(HomeMessage)))!;
-      String status() =>
-          tester.widget<HomeMessage>(find.byType(HomeMessage)).text;
+      final localizationsTarget =
+          updates ? find.byType(HomeUpdatesScreen) : find.byType(HomeMessage);
+      final l = AppLocalizations.of(tester.element(localizationsTarget))!;
+      String? status() {
+        final messages = find.byType(HomeMessage);
+        return messages.evaluate().isEmpty
+            ? null
+            : tester.widget<HomeMessage>(messages.first).text;
+      }
+
       expect(status(), l.commonLoading);
       p.isLoading = false;
       p.initialized = true;
       p.update();
       await tester.pump();
-      expect(
-          status(),
-          updates
-              ? l.homeNoNotificationsTitle
-              : l.homeNoRecentActivityDescription);
+      if (updates) {
+        expect(status(), isNull);
+        expect(find.byType(KubusEmptyState), findsOneWidget);
+        expect(find.text(l.homeNoNotificationsTitle), findsOneWidget);
+        expect(find.text(l.commonOpenMap), findsOneWidget);
+      } else {
+        expect(status(), l.homeNoRecentActivityDescription);
+      }
       if (updates) {
         p.initialized = false;
         p.update();
@@ -155,7 +167,8 @@ void main() {
         p.initialized = true;
         p.update();
         await tester.pump();
-        expect(status(), l.homeNoNotificationsTitle);
+        expect(status(), isNull);
+        expect(find.byType(KubusEmptyState), findsOneWidget);
       }
       p.error = 'test unavailable';
       p.update();
@@ -186,7 +199,7 @@ void main() {
     });
   }
 
-  testWidgets('guest Updates has a sign-in link and no empty state',
+  testWidgets('guest Updates uses the empty page and sign-in action',
       (tester) async {
     final provider = _Recent()
       ..isLoading = false
@@ -209,8 +222,11 @@ void main() {
     final l = AppLocalizations.of(
       tester.element(find.byType(HomeUpdatesScreen)),
     )!;
-    final signIn = find.text(l.communityUpdatesSignIn);
+    final message = find.text(l.communityUpdatesSignIn);
+    final signIn = find.text(l.commonSignIn);
+    expect(message, findsOneWidget);
     expect(signIn, findsOneWidget);
+    expect(find.byType(KubusEmptyState), findsOneWidget);
     expect(
       find.byWidgetPredicate(
         (widget) =>
@@ -228,6 +244,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('sign-in destination'), findsOneWidget);
   });
+
+  for (final scale in const <double>[1, 1.3, 2]) {
+    testWidgets(
+        'guest Updates keeps its real action above the island at x$scale',
+        (tester) async {
+      final provider = _Recent()
+        ..isLoading = false
+        ..initialized = true;
+      addTearDown(provider.dispose);
+      final errors = await pumpProductSurface(
+        tester,
+        child: const HomeUpdatesScreen(),
+        size: const Size(360, 669),
+        textScale: scale,
+        routes: <String, WidgetBuilder>{
+          '/sign-in': (_) => const Scaffold(body: Text('sign-in destination')),
+        },
+        extraProviders: [
+          ChangeNotifierProvider<RecentActivityProvider>.value(value: provider),
+        ],
+      );
+      expect(errors, isEmpty);
+      final l = AppLocalizations.of(
+        tester.element(find.byType(HomeUpdatesScreen)),
+      )!;
+      final action = find.text(l.commonSignIn);
+      final island = find.byType(KubusPhoneIsland);
+      expect(find.byType(KubusEmptyState), findsOneWidget);
+      expect(action.hitTestable(), findsOneWidget);
+      expect(island, findsOneWidget);
+      expect(
+          tester.getRect(action).bottom, lessThan(tester.getRect(island).top));
+
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(find.text('sign-in destination'), findsOneWidget);
+    });
+  }
 
   testWidgets('unrestorable signed-in session shows failed read and Retry',
       (tester) async {

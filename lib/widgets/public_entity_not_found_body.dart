@@ -9,6 +9,8 @@ import '../screens/desktop/desktop_shell_scope.dart';
 import '../utils/kubus_family_tokens.dart';
 import 'common/kubus_account_watch.dart';
 import 'common/kubus_square_title.dart';
+import 'detail/record_columns.dart';
+import 'navigation/kubus_page.dart';
 import 'navigation/kubus_island.dart';
 import 'navigation/kubus_place.dart';
 import 'states/kubus_product_states.dart';
@@ -26,7 +28,8 @@ class PublicEntityNotFoundBody extends StatelessWidget {
       this.onOpenMap,
       this.onAccountChanged,
       this.showBack = true,
-      this.reserveCompactRail = false});
+      this.reserveCompactRail = false,
+      this.scrolls = true});
 
   /// Reads the record again, once for each change of account: it may be the
   /// new account's to see.
@@ -44,6 +47,9 @@ class PublicEntityNotFoundBody extends StatelessWidget {
 
   /// The two bare shell states keep the compact rail clear here.
   final bool reserveCompactRail;
+
+  /// Off when a real enclosing scroll view owns vertical movement.
+  final bool scrolls;
 
   static final RegExp _brandWord = RegExp(
     r'\bkubus(?:u)?\b',
@@ -154,14 +160,31 @@ class PublicEntityNotFoundBody extends StatelessWidget {
             room: width,
             inShell: inShell,
           );
+          final recordEdge = RecordColumns.readingEdgeOf(context, width: width);
+          final placedByPage = KubusPage.contains(context);
           final beside = grid.isDesktop &&
               (width >= 900 || inShell && window >= KubusGrid.desktopFrom);
 
           Widget page;
-          if (beside) {
+          if (placedByPage) {
+            page = Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                KubusSquareTitle(title: l10n.goneTitle),
+                const SizedBox(height: KubusSpace.s8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: words,
+                ),
+              ],
+            );
+          } else if (beside) {
             final titleStart =
                 (grid.titleX - offset).clamp(KubusSpace.s21, window);
-            final textStart = (grid.readingX - offset)
+            final textStart = (recordEdge == null
+                    ? grid.readingX - offset
+                    : KubusGrid.outside(width) + recordEdge)
                 .clamp(titleStart + KubusSpace.s21, window);
             page = Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -195,24 +218,33 @@ class PublicEntityNotFoundBody extends StatelessWidget {
                   gutter: KubusSpace.s21,
                 ),
                 Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
+                  padding: EdgeInsetsDirectional.only(
+                    start: recordEdge ?? KubusSpace.s21,
+                    end: KubusSpace.s21,
+                  ),
                   child: words,
                 ),
               ],
             );
           }
 
-          return Align(
+          final placed = Align(
             alignment: Alignment.topCenter,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.only(
-                  top: KubusSpace.s89, bottom: KubusSpace.s34),
-              child: Padding(
-                padding: EdgeInsets.only(left: compactInset),
-                child: SizedBox(width: contentWidth, child: page),
+            child: Padding(
+              padding: EdgeInsets.only(left: compactInset),
+              child: SizedBox(width: contentWidth, child: page),
+            ),
+          );
+          if (!scrolls) return placed;
+          return SingleChildScrollView(
+            padding: EdgeInsets.only(
+              top: KubusSpace.s89,
+              bottom: kubusStateScrollBottomClearance(
+                context,
+                minimum: KubusSpace.s34,
               ),
             ),
+            child: placed,
           );
         },
       ),

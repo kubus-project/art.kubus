@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../utils/kubus_family_tokens.dart';
+import 'navigation/kubus_island.dart';
 import 'public_entity_not_found_body.dart';
 import 'states/kubus_product_states.dart';
 
@@ -22,24 +23,21 @@ enum UnavailableEntityReason {
 class UnavailableEntityScaffold extends StatelessWidget {
   const UnavailableEntityScaffold({
     super.key,
-    required this.entityLabel,
     required this.reason,
     required this.onRetry,
-    this.publicEntityView = false,
+    this.embedded = false,
     this.showAppBar = true,
-    this.showBack = true,
     this.onOpenMap,
+    this.scrolls = true,
   });
 
-  /// The entity kind shown as the title, for example "Event".
-  final String entityLabel;
   final UnavailableEntityReason reason;
   final VoidCallback onRetry;
-  final bool publicEntityView;
+  final bool embedded;
   final bool showAppBar;
 
-  /// Off where the page around it already has Back; the bar here has its own.
-  final bool showBack;
+  /// Off when a real enclosing scroll view owns vertical movement.
+  final bool scrolls;
 
   /// Where a record that is gone leads; the map tab by default.
   final VoidCallback? onOpenMap;
@@ -47,39 +45,73 @@ class UnavailableEntityScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final ground = KubusFamilyColors.of(context).ground;
-    final title = KubusFamilyType.of(context).rowTitle;
-    return Scaffold(
-      backgroundColor: ground,
-      appBar: showAppBar
-          ? AppBar(
-              backgroundColor: ground,
-              surfaceTintColor: Colors.transparent,
-              elevation: 0,
-              scrolledUnderElevation: 0,
-              title: publicEntityView ? null : Text(entityLabel, style: title),
-            )
-          : null,
-      body: reason == UnavailableEntityReason.notFound
-          // Gone or private: trying again cannot help, the map can.
-          ? PublicEntityNotFoundBody(
-              showBack: showBack && !showAppBar,
-              sentence: l10n.activationActionTargetUnavailableToast,
-              onOpenMap: onOpenMap,
-              onAccountChanged: onRetry,
-            )
-          // The read failed; the record may well be there.
-          : KubusStateView(
-              kind: KubusFailureKind.server,
-              title: l10n.stateReadFailedTitle,
-              description: l10n.entityUnavailableBody,
-              onRetry: onRetry,
-              onBack: showBack &&
-                      !showAppBar &&
-                      (Navigator.maybeOf(context)?.canPop() ?? false)
-                  ? () => Navigator.of(context).maybePop()
-                  : null,
-            ),
+    final Widget body;
+    if (reason == UnavailableEntityReason.notFound) {
+      body = PublicEntityNotFoundBody(
+        sentence: l10n.activationActionTargetUnavailableToast,
+        onOpenMap: onOpenMap,
+        onAccountChanged: onRetry,
+        showBack: !embedded && !showAppBar,
+        scrolls: scrolls,
+      );
+    } else {
+      final canBack = !embedded &&
+          !showAppBar &&
+          !KubusIslandScope.railHasBackOf(context) &&
+          (Navigator.maybeOf(context)?.canPop() ?? false);
+      body = Semantics(
+        liveRegion: true,
+        child: KubusStateSlot(
+          scrolls: scrolls,
+          child: KubusStateBody(
+            title: l10n.stateReadFailedTitle,
+            description: l10n.stateReadFailedSentence,
+            actions: [
+              KubusStateAction(
+                label: l10n.commonRetry,
+                onPressed: onRetry,
+              ),
+              if (canBack)
+                KubusStateAction(
+                  label: l10n.commonBack,
+                  primary: false,
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+    final Widget page;
+    if (embedded) {
+      page = body;
+    } else {
+      final ground = KubusFamilyColors.of(context).ground;
+      page = Scaffold(
+        backgroundColor: ground,
+        appBar: showAppBar
+            ? AppBar(
+                backgroundColor: ground,
+                surfaceTintColor: Colors.transparent,
+                elevation: 0,
+                scrolledUnderElevation: 0,
+              )
+            : null,
+        body: body,
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final available = constraints.hasBoundedWidth
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        final width =
+            available < KubusGrid.widest ? available : KubusGrid.widest;
+        return Align(
+          alignment: AlignmentDirectional.topCenter,
+          child: SizedBox(width: width, child: page),
+        );
+      },
     );
   }
 }

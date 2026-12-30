@@ -55,6 +55,33 @@ int resolveArtworksDiscoveredCount({
 }
 
 @visibleForTesting
+List<HomeNumber> desktopHomePlatformNumbers({
+  required Map<String, int> counts,
+  required AppLocalizations l10n,
+  required VoidCallback onOpen,
+}) {
+  const metrics = <String>['artworks', 'arEnabledArtworks', 'posts', 'groups'];
+  final labels = <String>[
+    l10n.homeBoardArtworks,
+    l10n.homeBoardReady,
+    l10n.homeBoardPosts,
+    l10n.homeBoardGroups,
+  ];
+  final format = NumberFormat.decimalPattern(l10n.localeName);
+  final numbers = <HomeNumber>[];
+  for (final (index, metric) in metrics.indexed) {
+    final count = counts[metric];
+    if (count == 0) continue;
+    numbers.add(HomeNumber(
+      count == null ? l10n.commonNotAvailableShort : format.format(count),
+      labels[index],
+      press: onOpen,
+    ));
+  }
+  return numbers;
+}
+
+@visibleForTesting
 double desktopArtworkTrendingScore(Artwork artwork, {required DateTime now}) {
   final engagement = (artwork.reportedLikesCount ?? 0) * 2 +
       (artwork.reportedViewsCount ?? 0) +
@@ -654,24 +681,15 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
       }
       return null;
     }
-    final format = NumberFormat.decimalPattern(l10n.localeName);
-    final labels = [
-      l10n.homeBoardArtworks,
-      l10n.homeBoardReady,
-      l10n.homeBoardPosts,
-      l10n.savedItemsGroupLabel
-    ];
+    final numbers = desktopHomePlatformNumbers(
+      counts: counts,
+      l10n: l10n,
+      onOpen: () => _handleQuickAction('community'),
+    );
+    if (numbers.isEmpty && statsError == null) return null;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       HomeHeading(l10n.homeBoardPlatform),
-      HomeNumbers([
-        for (final (i, k) in metrics.indexed)
-          HomeNumber(
-              counts[k] == null
-                  ? l10n.commonNotAvailableShort
-                  : format.format(counts[k]),
-              labels[i],
-              press: () => _handleQuickAction('community'))
-      ], platform: true)
+      if (numbers.isNotEmpty) HomeNumbers(numbers, platform: true),
     ]);
   }
 

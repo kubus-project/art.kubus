@@ -11,11 +11,14 @@ import '../providers/presence_provider.dart';
 import '../utils/artwork_navigation.dart';
 import '../utils/creator_shell_navigation.dart';
 import '../screens/art/collection_detail_screen.dart';
+import '../utils/kubus_family_tokens.dart';
+import 'profile/profile_portrait_photo_visibility.dart';
 
 class UserActivityStatusLine extends StatefulWidget {
   final String walletAddress;
   final TextAlign textAlign;
   final TextStyle? textStyle;
+  final bool portraitIsDrawing;
 
   /// Room around the line; it takes none while there is nothing to say.
   final EdgeInsetsGeometry padding;
@@ -25,6 +28,7 @@ class UserActivityStatusLine extends StatefulWidget {
     required this.walletAddress,
     this.textAlign = TextAlign.start,
     this.textStyle,
+    this.portraitIsDrawing = false,
     this.padding = EdgeInsets.zero,
   });
 
@@ -130,8 +134,30 @@ class _UserActivityStatusLineState extends State<UserActivityStatusLine> {
 
     final p = presenceEntry;
     final isOnline = p.isFreshOnline();
+    final visiblePhoto = ProfilePortraitPhotoVisibility.photoOnShowOf(context);
+    final portraitIsDrawing =
+        visiblePhoto == null ? widget.portraitIsDrawing : !visiblePhoto;
     if (isOnline) {
       _stopToggleTimer();
+      if (portraitIsDrawing) {
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ColoredBox(
+              key: const ValueKey<String>('profile-online-square'),
+              color: scheme.tertiary,
+              child: const SizedBox.square(dimension: 8),
+            ),
+            const SizedBox(width: KubusSpace.s8),
+            Text(
+              l10n.presenceOnlineLabel,
+              style: baseStyle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        );
+      }
       return Text(
         l10n.presenceOnlineLabel,
         textAlign: widget.textAlign,

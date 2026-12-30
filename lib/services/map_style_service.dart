@@ -55,6 +55,8 @@ class MapStyleService {
   static Future<String> resolveStyleString(
     String styleRef, {
     bool globe = false,
+    bool isDarkMode = false,
+    required String groundColorHex,
   }) {
     final trimmed = styleRef.trimLeft();
     if (trimmed.isEmpty) return Future<String>.value(styleRef);
@@ -64,7 +66,13 @@ class MapStyleService {
       // the bundled style is loaded and stamped here. Remote style URLs are
       // left untouched: they keep whatever projection their owner defined.
       if (trimmed.startsWith('{')) {
-        return Future<String>.value(withGlobeProjection(styleRef));
+        return Future<String>.value(
+          withGlobeProjection(
+            styleRef,
+            isDarkMode: isDarkMode,
+            groundColorHex: groundColorHex,
+          ),
+        );
       }
       final lower = trimmed.toLowerCase();
       final isRemote = lower.startsWith('http://') ||
@@ -73,8 +81,14 @@ class MapStyleService {
           lower.startsWith('file://');
       if (!isRemote && !trimmed.startsWith('[')) {
         return rootBundle
-            .loadString(_toWebAssetKey(trimmed))
-            .then(withGlobeProjection);
+            .loadString(_toWebAssetKey(trimmed), cache: false)
+            .then(
+              (styleJson) => withGlobeProjection(
+                styleJson,
+                isDarkMode: isDarkMode,
+                groundColorHex: groundColorHex,
+              ),
+            );
       }
     }
 
@@ -164,7 +178,11 @@ class MapStyleService {
   /// A style that already declares a projection is left as its owner wrote it,
   /// and anything that is not a JSON object is returned unchanged, so a bad
   /// document still fails in MapLibre with its own error rather than here.
-  static String withGlobeProjection(String styleJson) {
+  static String withGlobeProjection(
+    String styleJson, {
+    required bool isDarkMode,
+    required String groundColorHex,
+  }) {
     try {
       final decoded = jsonDecode(styleJson);
       if (decoded is! Map<String, dynamic>) return styleJson;
@@ -189,6 +207,7 @@ class MapStyleService {
       final dark = value != null &&
           (((value >> 16) & 255) + ((value >> 8) & 255) + (value & 255)) < 384;
       final ground = dark ? '#000000' : '#ffffff';
+      final themeGroundHex = groundColorHex;
       if (layers is List) {
         for (final layer in layers.whereType<Map>()) {
           if (layer['type'] != 'background') continue;
@@ -200,17 +219,21 @@ class MapStyleService {
           }
         }
       }
-      // A globe's sky otherwise paints over the canvas background. Theme
-      // controls that ground only; astronomical illumination has its own owner.
+      applyMapWorldStyle(
+        decoded,
+        dark: dark,
+        groundColorHex: themeGroundHex,
+      );
+      // The globe's sky otherwise paints over the page ground. Keep the
+      // existing world layers and solar treatment, and match the current theme.
       decoded['sky'] = <String, Object>{
-        'sky-color': ground,
-        'horizon-color': ground,
-        'fog-color': ground,
+        'sky-color': themeGroundHex,
+        'horizon-color': themeGroundHex,
+        'fog-color': themeGroundHex,
         'sky-horizon-blend': 0,
         'horizon-fog-blend': 0,
         'atmosphere-blend': 0,
       };
-      applyMapWorldStyle(decoded, dark: dark);
       return jsonEncode(decoded);
     } on FormatException {
       return styleJson;

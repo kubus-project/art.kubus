@@ -35,6 +35,7 @@ Future<List<int>> _pump(
   Locale locale = const Locale('en'),
   double textScale = 1,
   int selected = 0,
+  Widget? composerAvatar,
 }) async {
   tester.view.physicalSize = Size(width, 900);
   tester.view.devicePixelRatio = 1;
@@ -75,6 +76,7 @@ Future<List<int>> _pump(
               selectedIndex: selected,
               onSelectSection: taps.add,
               composerLabel: l10n.communityFeedComposerEntry,
+              composerAvatar: composerAvatar,
               onComposer: () {},
               actions: [
                 for (final name in ['a', 'b', 'c', 'd'])
@@ -95,6 +97,30 @@ Future<List<int>> _pump(
 }
 
 void main() {
+  testWidgets('the phone composer portrait fills a spoken 44 px target',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    try {
+      await _pump(
+        tester,
+        width: 390,
+        composerAvatar: const ColoredBox(color: Colors.black),
+      );
+
+      final portrait = find.byKey(
+        const ValueKey<String>('community-feed-composer-portrait'),
+      );
+      expect(tester.getSize(portrait), const Size(44, 44));
+      final header = find.byType(CommunityFeedHeader);
+      final label = AppLocalizations.of(tester.element(header))!
+          .communityFeedComposerEntry;
+      final target = find.bySemanticsLabel(label);
+      expect(tester.getSemantics(target).flagsCollection.isButton, isTrue);
+    } finally {
+      handle.dispose();
+    }
+  });
+
   testWidgets('a guest composer has no empty portrait square', (tester) async {
     await _pump(tester, width: 360);
 

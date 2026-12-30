@@ -158,9 +158,7 @@ void main() {
   shot('g-gone-1440', gone, size: wide);
   shot('g-gone-320-text2-sl', gone, size: narrow, scale: 2, locale: sl);
   Widget dead(UnavailableEntityReason reason) => UnavailableEntityScaffold(
-        entityLabel: 'Event',
         reason: reason,
-        publicEntityView: true,
         onRetry: () {},
       );
   shot('g-private-390-sl', dead(UnavailableEntityReason.notFound), locale: sl);

@@ -56,6 +56,7 @@ class CommunityPostVideoSlide extends StatefulWidget {
     required this.isActive,
     this.autoplay = true,
     this.onAspect,
+    this.videoAlignment = Alignment.center,
   });
 
   final String url;
@@ -64,6 +65,7 @@ class CommunityPostVideoSlide extends StatefulWidget {
   /// Reports the clip's real width / height once its player has loaded, so the
   /// stage around it can take the clip's own shape.
   final ValueChanged<double>? onAspect;
+  final AlignmentGeometry videoAlignment;
 
   /// Real aspect ratios already learned this session, by video source URL. A
   /// post seen again (scrolling back, opening its detail) starts at the right
@@ -619,6 +621,7 @@ class _CommunityPostVideoSlideState extends State<CommunityPostVideoSlide>
               onReplay: _replay,
               onRetry: _retry,
               onToggleFullscreen: _toggleFullscreen,
+              videoAlignment: widget.videoAlignment,
             ),
     );
   }
@@ -649,6 +652,7 @@ class _CommunityPostVideoSlideState extends State<CommunityPostVideoSlide>
       // neutral stage otherwise: the play button says what it is.
       child: _CommunityVideoStill(
         posterUrl: _failed ? null : _posterDisplayUrl(),
+        alignment: widget.videoAlignment,
         child: content,
       ),
     );
@@ -671,10 +675,12 @@ class _CommunityVideoStill extends StatefulWidget {
   const _CommunityVideoStill({
     required this.posterUrl,
     required this.child,
+    required this.alignment,
   });
 
   final String? posterUrl;
   final Widget child;
+  final AlignmentGeometry alignment;
 
   @override
   State<_CommunityVideoStill> createState() => _CommunityVideoStillState();
@@ -709,6 +715,7 @@ class _CommunityVideoStillState extends State<_CommunityVideoStill> {
             Image.network(
               posterUrl,
               fit: BoxFit.contain,
+              alignment: widget.alignment,
               width: double.infinity,
               height: double.infinity,
               gaplessPlayback: true,

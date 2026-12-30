@@ -5,7 +5,12 @@ import 'package:art_kubus/main.dart' show ArtKubus;
 import 'package:art_kubus/screens/auth/email_verification_success_screen.dart';
 import 'package:art_kubus/screens/auth/sign_in_screen.dart';
 import 'package:art_kubus/screens/web3/promotions/promotion_checkout_return_screen.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_registry.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -50,32 +55,29 @@ void main() {
         expect(find.byType(PromotionCheckoutReturnScreen), findsOneWidget);
         expect(find.byType(AppBar), findsNothing);
         expect(
-            find.text(l.promotionCheckoutReturnDefaultTitle), findsOneWidget);
+          tester.widget<KubusSquareTitle>(find.byType(KubusSquareTitle)).title,
+          l.promotionCheckoutReturnAppBarTitle,
+        );
         expect(find.text(l.promotionCheckoutReturnDefaultBody), findsOneWidget);
         expect(find.text(l.promotionCheckoutReturnSuccessTitle), findsNothing);
-        expect(find.text(l.promotionCheckoutReturnSuccessBody), findsNothing);
         expect(
             find.text(l.promotionCheckoutReturnCancelledTitle), findsNothing);
-        expect(find.text(l.promotionCheckoutReturnCancelledBody), findsNothing);
         expect(find.textContaining('made-up-session'), findsNothing);
+        expect(find.byType(SelectableText), findsNothing);
+        expect(find.byType(KubusButton), findsOneWidget);
         expect(find.text(l.promotionCheckoutOpenAppButton), findsOneWidget);
-        expect(find.text(l.commonSignIn), findsOneWidget);
+        expect(find.text(l.commonSignIn), findsNothing);
       });
     }
   }
 
-  testWidgets('the return page is Slovenian throughout', (tester) async {
-    await _open(tester, '/promotions?status=success', language: 'sl');
-
-    expect(find.text('Plačilo promocije'), findsOneWidget);
-    expect(
-      find.text(
-        'Vrni se v aplikacijo in preveri trenutno stanje zahteve za promocijo.',
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('Odpri aplikacijo'), findsOneWidget);
-    expect(find.text('Prijava'), findsOneWidget);
+  test('the body names where to look, and claims nothing', () async {
+    final en = await AppLocalizations.delegate.load(const Locale('en'));
+    final sl = await AppLocalizations.delegate.load(const Locale('sl'));
+    expect(en.promotionCheckoutReturnDefaultBody,
+        'Check your promotion request to see whether payment went through.');
+    expect(sl.promotionCheckoutReturnDefaultBody,
+        'Pri zahtevi za promocijo preveri, ali je bilo plačilo uspešno.');
   });
 
   for (final language in const ['en', 'sl']) {
@@ -95,6 +97,82 @@ void main() {
         expect(find.bySemanticsLabel(l.commonSignIn), findsOneWidget);
         expect(find.text(l.authVerifyEmailSuccessBodyManual), findsNothing);
         expect(find.textContaining('made-up@example.invalid'), findsNothing);
+      });
+    }
+  }
+
+  for (final width in const <double>[390, 1440]) {
+    for (final cold in const <bool>[true, false]) {
+      testWidgets(
+          '${cold ? 'cold return' : 'return above Community'} selects Home at $width',
+          (tester) async {
+        tester.view.physicalSize = Size(width, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final places = <KubusPlace>[];
+        late BuildContext shell;
+        var current = cold ? 'checkout' : 'community';
+        await tester.pumpWidget(MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: StatefulBuilder(
+            builder: (context, setState) => DesktopShellScope(
+              pushScreen: (_) {},
+              popScreen: () {},
+              navigateToRoute: (_) {},
+              openPlace: (place) {
+                places.add(place);
+                setState(() => current = 'home');
+              },
+              openNotifications: () {},
+              openFunctionsPanel: (_, {content}) {},
+              setFunctionsPanelContent: (_) {},
+              closeFunctionsPanel: () {},
+              canPop: true,
+              child: Builder(
+                builder: (context) {
+                  shell = context;
+                  DesktopShellRegistry.instance.register(context);
+                  if (cold && current == 'checkout') {
+                    return const PromotionCheckoutReturnScreen();
+                  }
+                  if (!cold && current == 'community') {
+                    return TextButton(
+                      onPressed: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const PromotionCheckoutReturnScreen(),
+                        ),
+                      ),
+                      child: Text(current),
+                    );
+                  }
+                  return Text(current);
+                },
+              ),
+            ),
+          ),
+        ));
+        addTearDown(() => DesktopShellRegistry.instance.unregister(shell));
+
+        if (!cold) {
+          await tester.tap(find.text('community'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 600));
+        }
+        expect(find.byType(PromotionCheckoutReturnScreen), findsOneWidget);
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(PromotionCheckoutReturnScreen)),
+        )!;
+        await tester.tap(find.text(l10n.promotionCheckoutOpenAppButton));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+
+        expect(places, <KubusPlace>[KubusPlace.home]);
+        expect(find.byType(PromotionCheckoutReturnScreen), findsNothing);
+        expect(find.text('home'), findsOneWidget);
+        await Navigator.of(shell).maybePop();
+        await tester.pump();
+        expect(find.byType(PromotionCheckoutReturnScreen), findsNothing);
       });
     }
   }

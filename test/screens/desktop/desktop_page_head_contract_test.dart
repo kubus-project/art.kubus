@@ -14,6 +14,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'package:art_kubus/widgets/detail/record_opening.dart';
 import 'package:art_kubus/widgets/community/community_composer_media_tray.dart';
 import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/services/share/share_deep_link_parser.dart';
@@ -66,7 +67,6 @@ import 'package:art_kubus/screens/community/messages_screen.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/screens/community/profile_posts_screen.dart';
 import 'package:art_kubus/screens/community/profile_people_screen.dart';
-import 'package:art_kubus/screens/community/profile_screen.dart';
 import 'package:art_kubus/screens/community/user_profile_screen.dart' as phone;
 import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.dart';
 import 'package:art_kubus/screens/desktop/community/desktop_profile_screen.dart'
@@ -480,7 +480,9 @@ List<_Case> _cases() => [
           strip: true),
       const _Case('saved', 'Saved', SavedItemsScreen(embedded: true),
           strip: true),
-      const _Case('owner', _artist, ProfileScreen(), label: 'Profile'),
+      // The shell opens the desktop page; the phone's stays with the phone.
+      const _Case('owner', _artist, desktop_owner.ProfileScreen(),
+          label: 'Profile'),
       const _Case(
         'profile-people',
         'Followers',
@@ -1563,6 +1565,7 @@ void main() {
               // What names the page in this state, still there at both widths.
               final anchor = switch ((sample.name, read)) {
                 ('institution', _Read.ready) => '"River gallery" [1]',
+                ('institution', _Read.failed) => '"This did not load." [1]',
                 ('institution', _) => '"Institution" [1]',
                 ('institution-gone', _Read.ready || _Read.failed) =>
                   '"${lookupAppLocalizations(const Locale('en')).publicEntityNotFoundMessage.split('. ').first}." [1]',
@@ -1591,9 +1594,14 @@ void main() {
                 );
                 final map = find.ancestor(
                   of: mapLabel,
-                  matching: find.byType(FilledButton),
+                  matching: find.byType(KubusStateAction),
                 );
-                final reading = KubusGrid.forWidth(width).readingX;
+                // The line on which the loaded page starts its text.
+                final reading = RecordOpeningGeometry.desktop(
+                  width: width,
+                  aspectRatio: 16 / 9,
+                  artwork: false,
+                ).contentLeft;
                 expect(message.left, closeTo(reading, .6),
                     reason: '$width ${sample.name} message');
                 expect(map, findsOneWidget,

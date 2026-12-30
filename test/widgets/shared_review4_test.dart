@@ -24,7 +24,7 @@ import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
-import 'package:art_kubus/widgets/public_entity_not_found_body.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -130,7 +130,6 @@ void main() {
     (
       'profile, event or exhibition',
       UnavailableEntityScaffold(
-        entityLabel: 'Event',
         reason: UnavailableEntityReason.notFound,
         onRetry: () {},
       ),
@@ -178,14 +177,18 @@ void main() {
             LocalHistoryEntry(onRemove: () => wentBack++));
         Navigator.of(shell).push(MaterialPageRoute<void>(builder: (_) => page));
         await _frames(tester);
-        expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
+        expect(find.byType(UnavailableEntityScaffold), findsOneWidget);
+        final title = tester.widget<KubusSquareTitle>(
+          find.byType(KubusSquareTitle),
+        );
+        expect(title.title, _l10n.goneTitle);
         expect(find.byTooltip('Back'), findsOneWidget);
         expect(find.text('Back'), findsNothing);
         await tester.tap(find.text(_l10n.commonOpenMap));
         await _frames(tester);
         expect(places, [KubusPlace.map]);
         expect(wentBack, 0, reason: 'the shell keeps its own pages');
-        expect(find.byType(PublicEntityNotFoundBody), findsNothing);
+        expect(find.byType(UnavailableEntityScaffold), findsNothing);
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(seconds: 30));
       });
@@ -238,8 +241,6 @@ void main() {
       expect(unavailable, findsOneWidget);
       expect(tester.widget<UnavailableEntityScaffold>(unavailable).showAppBar,
           isFalse);
-      expect(tester.widget<UnavailableEntityScaffold>(unavailable).showBack,
-          isFalse);
       expect(
         find.ancestor(of: unavailable, matching: find.byType(KubusPage)),
         findsOneWidget,
@@ -278,12 +279,7 @@ void main() {
 
     final unavailable = find.byType(UnavailableEntityScaffold);
     expect(unavailable, findsOneWidget);
-    expect(
-        tester.widget<UnavailableEntityScaffold>(unavailable).publicEntityView,
-        isTrue);
     expect(tester.widget<UnavailableEntityScaffold>(unavailable).showAppBar,
-        isFalse);
-    expect(tester.widget<UnavailableEntityScaffold>(unavailable).showBack,
         isFalse);
     expect(
       find.ancestor(of: unavailable, matching: find.byType(KubusPage)),

@@ -10,6 +10,7 @@ import '../common/artwork_cover_fallback.dart';
 import '../common/programme_cover_fallback.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_pressable.dart';
+import '../common/kubus_whole_words.dart';
 import '../identity/kubus_identity_avatar.dart';
 
 import '../../utils/media_url_resolver.dart';
@@ -194,45 +195,176 @@ class HomeHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
-    final heading = Semantics(
-        header: true,
-        child: KubusFamilyBrandText(title, style: type.subheading));
     final link = press == null
         ? null
         : HomeLink(
             action ?? AppLocalizations.of(context)!.mapFilterAll, press!);
-    if (panel) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        spacing: KubusSpace.s13,
-        children: [
-          Expanded(child: heading),
-          if (trailing != null) Flexible(child: trailing!),
-          if (link != null) link,
-          // A zero-width line of link type keeps both panels on the same
-          // baseline and depth when one heading has no control.
-          if (trailing == null && link == null)
-            SizedBox(
-              width: 0,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 44),
-                child: Center(
-                    child:
-                        ExcludeSemantics(child: Text(' ', style: type.link))),
-              ),
-            ),
-        ],
+    final linkWidth = link == null ? 0.0 : _homeLinkWidth(context, link.label);
+
+    Widget fittedHeading(double width) {
+      final base = type.subheading;
+      final fontSize = base.fontSize ?? 21;
+      final widest = kubusWidestWord(context, title, base);
+      final factor = widest > width && widest > 0
+          ? ((width - 1) / widest).clamp(0.0, 1.0)
+          : 1.0;
+      final fittedSize = math.max(15, fontSize * factor).toDouble();
+      return Semantics(
+        header: true,
+        child: KubusFamilyBrandText(
+          title,
+          style: fittedSize < fontSize
+              ? base.copyWith(fontSize: fittedSize)
+              : base,
+        ),
       );
     }
-    return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-      Expanded(child: heading),
-      if (link != null)
-        Flexible(
-            fit: FlexFit.loose,
-            child: Align(alignment: Alignment.centerRight, child: link)),
-    ]);
+
+    return LayoutBuilder(builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      final trailingWidth = trailing == null
+          ? 0.0
+          : _homeTrailingWidth(context, trailing!, width);
+      final controlCount = (link == null ? 0 : 1) + (trailing == null ? 0 : 1);
+      final controlsWidth =
+          linkWidth + trailingWidth + (controlCount > 1 ? KubusSpace.s13 : 0);
+      final titleRoom =
+          (width - controlsWidth - (controlCount > 0 ? KubusSpace.s13 : 0))
+              .clamp(0.0, width);
+      Widget controls() {
+        final parts = <Widget>[
+          if (trailing != null) SizedBox(width: trailingWidth, child: trailing),
+          if (link != null) link,
+        ];
+        if (parts.isEmpty) return const SizedBox.shrink();
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var index = 0; index < parts.length; index++) ...[
+              if (index > 0) const SizedBox(width: KubusSpace.s13),
+              parts[index],
+            ],
+          ],
+        );
+      }
+
+      final minimumStyle = type.subheading.copyWith(fontSize: 15);
+      final wordBreaksBesideControl = controlCount > 0 &&
+          kubusWidestWord(context, title, minimumStyle) > titleRoom;
+      if (wordBreaksBesideControl) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            fittedHeading(width),
+            const SizedBox(height: KubusSpace.s8),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: controls(),
+            ),
+          ],
+        );
+      }
+      return Row(
+        crossAxisAlignment:
+            panel ? CrossAxisAlignment.baseline : CrossAxisAlignment.center,
+        textBaseline: panel ? TextBaseline.alphabetic : null,
+        children: [
+          Expanded(child: fittedHeading(titleRoom)),
+          if (controlCount > 0) ...[
+            const SizedBox(width: KubusSpace.s13),
+            controls(),
+          ] else if (panel)
+            controls(),
+        ],
+      );
+    });
   }
+}
+
+double _homeLinkWidth(BuildContext context, String label) {
+  final painter = TextPainter(
+    text: TextSpan(text: label, style: KubusFamilyType.of(context).link),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+  )..layout();
+  final width = math.max(44.0, painter.width).ceilToDouble();
+  painter.dispose();
+  return width;
+}
+
+double _homeTrailingWidth(
+  BuildContext context,
+  Widget trailing,
+  double sectionWidth,
+) {
+  if (trailing is SizedBox) {
+    final explicitWidth = trailing.width;
+    if (explicitWidth != null) {
+      return math.min(sectionWidth, explicitWidth).toDouble();
+    }
+    final child = trailing.child;
+    if (child != null) return _homeTrailingWidth(context, child, sectionWidth);
+  }
+  if (trailing is Text) {
+    return _homeTextWidth(context, trailing.data ?? '',
+        DefaultTextStyle.of(context).style.merge(trailing.style), sectionWidth);
+  }
+  if (trailing is DropdownButton) {
+    String? selectedLabel;
+    final items = trailing.items ?? const [];
+    final selectedBuilder = trailing.selectedItemBuilder;
+    if (selectedBuilder != null) {
+      final value = trailing.value;
+      final index = items.indexWhere((item) => item.value == value);
+      final selectedItems = selectedBuilder(context);
+      if (index >= 0 && index < selectedItems.length) {
+        final selected = selectedItems[index];
+        if (selected is HomeChoiceLabel) selectedLabel = selected.label;
+      }
+    }
+    if (selectedLabel == null) {
+      final value = trailing.value;
+      for (final item in items) {
+        if (item.value == value && item.child is Text) {
+          selectedLabel = (item.child as Text).data;
+          break;
+        }
+      }
+    }
+    if (selectedLabel != null) {
+      final textWidth = _homeTextWidth(
+        context,
+        selectedLabel,
+        KubusFamilyType.of(context).link,
+        sectionWidth,
+      );
+      return math
+          .min(
+            sectionWidth,
+            math.max(44.0, textWidth + KubusSpace.s8 + 16),
+          )
+          .toDouble();
+    }
+  }
+  return sectionWidth;
+}
+
+double _homeTextWidth(
+  BuildContext context,
+  String label,
+  TextStyle style,
+  double sectionWidth,
+) {
+  final painter = TextPainter(
+    text: TextSpan(text: label, style: style),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  )..layout(maxWidth: sectionWidth);
+  final width =
+      math.min(sectionWidth, painter.maxIntrinsicWidth).ceilToDouble();
+  painter.dispose();
+  return width;
 }
 
 class HomePhoto extends StatelessWidget {

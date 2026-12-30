@@ -597,7 +597,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final wallet = user?.walletAddress ?? '';
     final displayName = user?.displayName ?? user?.username ?? 'Art Enthusiast';
     return ProfileOpening(
-      portraitIsDrawing: user?.avatar.trim().isNotEmpty != true,
       desktop: useDesktopBoard,
       coverImageUrl: media.imageUrl,
       figuresKey: _figuresKey,
@@ -668,11 +667,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         desktop: useDesktopBoard,
       ),
       below: useDesktopBoard
-          ? (context, overhang) => _buildBoardSections(
-                themeProvider: themeProvider,
-                isArtist: isArtist,
-                isInstitution: isInstitution,
-                overhang: overhang,
+          ? (context, overhang) => FutureBuilder<List<CommunityPost>>(
+                future: _postsFuture ?? _loadUserPosts(),
+                builder: (context, postsSnapshot) => _buildBoardSections(
+                  themeProvider: themeProvider,
+                  isArtist: isArtist,
+                  isInstitution: isInstitution,
+                  overhang: overhang,
+                  postsSnapshot: postsSnapshot,
+                ),
               )
           : null,
     );
@@ -684,7 +687,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required bool isArtist,
     required bool isInstitution,
     required double overhang,
+    required AsyncSnapshot<List<CommunityPost>> postsSnapshot,
   }) {
+    final l10n = AppLocalizations.of(context)!;
+    final successfulEmptyPosts =
+        postsSnapshot.connectionState == ConnectionState.done &&
+            postsSnapshot.hasData &&
+            postsSnapshot.data!.isEmpty &&
+            !postsSnapshot.hasError;
     final loadingRelations = _artistDataLoading && !_artistDataLoaded;
     final documentedIsVisible = _artistDocumentedArtworks.isNotEmpty ||
         _artistDocumentedUnavailable ||
@@ -744,12 +754,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
       overhang: overhang,
       hasWorks: hasWorks,
       works: works,
-      posts: _buildPostsSection(
-        themeProvider,
-        desktop: true,
-        sideBySideDesktop: !hasWorks,
-        showHeading: false,
-      ),
+      posts: successfulEmptyPosts
+          ? null
+          : _buildPostsSection(
+              themeProvider,
+              desktop: true,
+              showHeading: false,
+            ),
+      emptyPosts: successfulEmptyPosts
+          ? ProfilePostsPreviewBlock(
+              posts: const <CommunityPost>[],
+              isLoading: false,
+              error: null,
+              totalCount: 0,
+              emptyText: l10n.profileNoPostsYetDescription,
+              accentColor: themeProvider.accentColor,
+              onRetry: () async => setState(() {
+                _postsFuture = _loadUserPosts()..ignore();
+              }),
+              onOpenPost: (post) =>
+                  _openDesktopShellAwareScreen(PostDetailScreen(post: post)),
+              onViewAll: () {},
+              desktop: true,
+              showHeading: false,
+            )
+          : null,
       lists: lists,
       badges: badges,
       account: Column(
@@ -828,7 +857,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final posts = _buildPostsSection(
       themeProvider,
       desktop: false,
-      sideBySideDesktop: false,
       showHeading: true,
     );
     final badges = <Widget>[
@@ -1237,7 +1265,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _buildPostsSection(
     ThemeProvider themeProvider, {
     bool desktop = true,
-    bool sideBySideDesktop = false,
     bool showHeading = true,
   }) {
     final l10n = AppLocalizations.of(context)!;
@@ -1248,7 +1275,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final posts = snapshot.data ?? const <CommunityPost>[];
         return ProfilePostsPreviewBlock(
           desktop: desktop,
-          sideBySideDesktop: sideBySideDesktop,
           showHeading: showHeading,
           posts: posts,
           isLoading: snapshot.connectionState == ConnectionState.waiting &&
@@ -1258,8 +1284,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               complete: posts.length < ownerPostsPageSize),
           emptyText: l10n.profileNoPostsYetDescription,
           accentColor: themeProvider.accentColor,
-          onRetry: () async =>
-              setState(() => _postsFuture = _loadUserPosts()..ignore()),
+          onRetry: () async => setState(() {
+            _postsFuture = _loadUserPosts()..ignore();
+          }),
           onOpenPost: (post) =>
               _openDesktopShellAwareScreen(PostDetailScreen(post: post)),
           onViewAll: () {

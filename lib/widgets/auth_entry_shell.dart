@@ -4,6 +4,7 @@ import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'package:art_kubus/utils/keyboard_inset_resolver.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/auth_entry_controls.dart';
+import 'package:art_kubus/widgets/analytics_consent_prompt.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
@@ -293,6 +294,11 @@ class _AuthEntryShellState extends State<AuthEntryShell> {
           const SizedBox(height: KubusSpace.s34),
           for (final item in widget.footer)
             Align(alignment: AlignmentDirectional.centerStart, child: item),
+          if (AnalyticsConsentQuestionShown.isShowing(context))
+            SizedBox(
+              key: const ValueKey<String>('auth-entry-consent-reserve'),
+              height: AnalyticsConsentQuestionShown.reservedHeightOf(context),
+            ),
         ],
       ],
     );

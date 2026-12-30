@@ -31,12 +31,37 @@ class RecordColumnsData {
 
 /// Gives a record page its columns, where its opening has its desktop ones.
 class RecordColumns extends StatefulWidget {
-  const RecordColumns({super.key, required this.child});
+  const RecordColumns({
+    super.key,
+    required this.child,
+    this.contentEdge,
+  });
 
   final Widget child;
 
+  /// An opening with its own existing reading edge, such as a flat post page.
+  final double? contentEdge;
+
   static RecordColumnsData? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_RecordColumnsScope>()?.data;
+
+  /// The opening's content edge at every width, including its single-column
+  /// phone layout where [maybeOf] intentionally has no two-column data.
+  static double? readingEdgeOf(
+    BuildContext context, {
+    required double width,
+  }) {
+    final scope =
+        context.dependOnInheritedWidgetOfExactType<_RecordColumnsScope>();
+    if (scope == null) return null;
+    if (scope.contentEdge != null) return scope.contentEdge;
+    return scope.data?.contentLeft ??
+        RecordOpeningGeometry.phone(
+          width: width,
+          aspectRatio: 16 / 9,
+          artwork: false,
+        ).contentLeft;
+  }
 
   /// Whether [context] stands on a record page, on any width.
   static bool isRecordPage(BuildContext context) =>
@@ -83,6 +108,7 @@ class _RecordColumnsState extends State<RecordColumns> {
           }
           return _RecordColumnsScope(
             data: data,
+            contentEdge: widget.contentEdge,
             pictureFailed: _pictureFailed,
             child: widget.child,
           );
@@ -93,18 +119,21 @@ class _RecordColumnsState extends State<RecordColumns> {
 class _RecordColumnsScope extends InheritedWidget {
   const _RecordColumnsScope({
     required this.data,
+    required this.contentEdge,
     required this.pictureFailed,
     required super.child,
   });
 
   final RecordColumnsData? data;
+  final double? contentEdge;
   final ValueNotifier<bool> pictureFailed;
 
   @override
   bool updateShouldNotify(_RecordColumnsScope oldWidget) =>
       data?.wordLeft != oldWidget.data?.wordLeft ||
       data?.contentLeft != oldWidget.data?.contentLeft ||
-      data?.end != oldWidget.data?.end;
+      data?.end != oldWidget.data?.end ||
+      contentEdge != oldWidget.contentEdge;
 }
 
 /// A part of the page that stands in the content column.

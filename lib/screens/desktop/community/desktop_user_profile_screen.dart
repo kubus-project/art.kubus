@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:art_kubus/models/gallery_presentation.dart';
 import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
 import 'dart:async';
@@ -43,10 +45,11 @@ import '../../../providers/profile_provider.dart';
 import '../../../providers/wallet_provider.dart';
 import '../../../services/socket_service.dart';
 import '../../../screens/community/profile_screen_methods.dart';
-import '../../../widgets/profile/profile_gone_body.dart';
 import '../../../widgets/profile/profile_page_body.dart';
 import '../../../widgets/profile/profile_facts.dart';
 import '../../../widgets/profile/profile_opening.dart';
+import '../../../widgets/profile/profile_opening_geometry.dart';
+import '../../../widgets/detail/record_columns.dart';
 import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/home/home_parts.dart';
 import '../../../utils/user_profile_navigation.dart';
@@ -66,6 +69,7 @@ import '../../../widgets/community/community_post_media_carousel.dart';
 import '../../../utils/creator_shell_navigation.dart';
 import '../../../widgets/common/kubus_account_watch.dart';
 import '../../../widgets/common/kubus_sheet.dart';
+import '../../../widgets/unavailable_entity_scaffold.dart';
 
 /// Desktop user profile screen - viewing another user's profile
 /// Clean card-based layout with follow/message actions
@@ -419,13 +423,14 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       // The lookup may have failed while the profile exists: offer a retry
       // instead of reporting it as not found.
       return _unreadyPage(
-        _profileController.criticalLoadFailedTransiently
-            ? KubusStateView.reading(
-                kind: KubusFailureKind.unknown,
-                title: l10n.stateReadFailedTitle,
-                onRetry: _retryCriticalLoad,
-              )
-            : const ProfileGoneBody(),
+        UnavailableEntityScaffold(
+          reason: _profileController.criticalLoadFailedTransiently
+              ? UnavailableEntityReason.loadFailed
+              : UnavailableEntityReason.notFound,
+          onRetry: _retryCriticalLoad,
+          embedded: true,
+          showAppBar: false,
+        ),
       );
     }
 
@@ -962,6 +967,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             (ModalRoute.of(context)?.canPop ?? false));
     final window = MediaQuery.sizeOf(context).width;
     final outside = KubusGrid.outside(window);
+    final inset = KubusIslandScope.maybeOf(context)?.uprightInset ?? 0.0;
     return _holdProfileUrl(Scaffold(
       backgroundColor: KubusFamilyColors.of(context).ground,
       body: Column(
@@ -984,11 +990,24 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               ),
             ),
           Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(
-                left: KubusIslandScope.maybeOf(context)?.uprightInset ?? 0,
-              ),
-              child: body,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                // The edge the loaded profile has in this room. It runs under
+                // the rail; these states stand beside it, on the same edge.
+                final width = box.maxWidth;
+                final edge = width >= KubusGrid.desktopFrom
+                    ? KubusGrid.outside(width) +
+                        ProfileOpeningGeometry.desktop(width: width).contentLeft
+                    : (width - math.min(width, 534)) / 2 + KubusSpace.s21;
+                return Padding(
+                  padding: EdgeInsets.only(left: inset),
+                  child: RecordColumns(
+                    contentEdge:
+                        edge - inset - KubusGrid.outside(width - inset),
+                    child: body,
+                  ),
+                );
+              },
             ),
           ),
           // Public view keeps its way out while the page is read, or failed.

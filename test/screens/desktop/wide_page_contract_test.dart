@@ -148,7 +148,6 @@ void main() {
       'a plain unavailable record',
       FamilyPageMeasure(
         child: UnavailableEntityScaffold(
-          entityLabel: 'Record',
           reason: UnavailableEntityReason.loadFailed,
           onRetry: () {},
         ),
@@ -196,13 +195,13 @@ void main() {
       'a work that is gone',
       const DesktopArtworkDetailScreen(artworkId: 'gone'),
       back: true,
-      stateText: 'This artwork isn’t available.',
+      stateText: 'This is no longer available.',
     ),
     (
       'a work that did not load',
       const DesktopArtworkDetailScreen(artworkId: 'broken'),
       back: true,
-      stateText: 'We couldn’t load this artwork.',
+      stateText: 'This did not load.',
     ),
     (
       'a record that is gone',

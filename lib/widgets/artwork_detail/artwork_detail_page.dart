@@ -77,6 +77,7 @@ import '../map_marker_style_config.dart';
 import '../map/map_record_drawing.dart';
 import '../map/marker_model.dart';
 import '../navigation/kubus_page.dart';
+import '../unavailable_entity_scaffold.dart';
 import '../kubus_button.dart';
 import '../common/kubus_reading_order.dart';
 import '../common/kubus_pressable.dart';
@@ -182,6 +183,8 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
   int _sessionGeneration = 0;
   bool _expandedTeam = false, _writing = false;
   bool _memoryWasSending = false;
+  bool _teamReadEmpty = false;
+  Object? _teamScope;
   final Map<String, Object> _pendingArtworkSaveTokens = <String, Object>{};
   final Map<String, Object> _pendingAttendanceTokens = <String, Object>{};
   final _visitFocus = FocusNode(debugLabel: 'work-visit');
@@ -658,6 +661,7 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
         _writing = false;
         _memoryWasSending = false;
         _expandedTeam = false;
+        _teamReadEmpty = false;
         _commentsRead = false;
         _allComments = false;
         _closeByKey = GlobalKey();
@@ -679,6 +683,16 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
       _session = session;
       // Owning an artwork is an account fact: nobody owns it without a session.
       final isOwner = profileProvider.isCurrentAccount(artwork?.walletAddress);
+      final teamScope = (
+        artworkId: widget.artworkId,
+        ownerWallet: artwork?.walletAddress?.trim().toLowerCase(),
+        session: session,
+        canManage: isOwner,
+      );
+      if (_teamScope != teamScope) {
+        _teamScope = teamScope;
+        _teamReadEmpty = false;
+      }
 
       final host = DesktopPagePresentation.maybeOf(context);
       Widget frame(Widget Function(KubusGrid grid, double outer) content) =>
@@ -735,34 +749,26 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
         final failed = _artworkError != null;
         final content = frame(
           (g, outer) => Padding(
-            padding: EdgeInsets.only(
-              top: 144,
-              left: outer + g.readingX,
-              right: outer + g.gutter,
-            ),
-            child: Semantics(
-              liveRegion: true,
-              child: _stack([
-                if (_artworkLoading) ...[
-                  const InlineLoading(),
-                  const SizedBox(height: 13),
-                  Text(l10n.artDetailLoadingTitle)
-                ] else if (failed) ...[
-                  Text(_artworkError!),
-                  const SizedBox(height: 21),
-                  _action(
-                    context,
-                    'retry',
-                    KubusGlyph.refresh,
-                    l10n.commonRetry,
-                    _loadArtworkDetails,
-                    text: l10n.commonRetry,
-                  )
-                ] else
-                  Text(widget.publicEntityType == ShareEntityType.nft
-                      ? l10n.workEditionUnavailable
-                      : l10n.workUnavailable)
-              ]),
+            padding: EdgeInsets.only(top: 144, left: outer, right: outer),
+            child: RecordColumns(
+              child: Semantics(
+                liveRegion: true,
+                child: _stack([
+                  if (_artworkLoading) ...[
+                    const InlineLoading(),
+                    const SizedBox(height: 13),
+                    Text(l10n.artDetailLoadingTitle)
+                  ] else
+                    UnavailableEntityScaffold(
+                      reason: failed
+                          ? UnavailableEntityReason.loadFailed
+                          : UnavailableEntityReason.notFound,
+                      onRetry: _loadArtworkDetails,
+                      embedded: true,
+                      scrolls: false,
+                    )
+                ]),
+              ),
             ),
           ),
         );

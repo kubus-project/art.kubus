@@ -17,14 +17,15 @@ import '../../services/stored_wallet_address.dart';
 import '../../models/user.dart';
 import '../../models/conversation.dart';
 import '../../core/conversation_navigator.dart';
+import '../../core/place_navigation.dart';
 import '../../core/public_entry_navigation.dart';
 import 'conversation_screen.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/user_activity_status_line.dart';
-import '../../widgets/app_mode_unavailable_state.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_square_title.dart';
+import '../../widgets/states/kubus_product_states.dart';
 import '../../widgets/messaging/inbox_search.dart';
 import '../../widgets/messaging/inbox_widgets.dart';
 import '../../widgets/messaging/thread_widgets.dart';
@@ -1048,15 +1049,33 @@ class _MessagesScreenState extends State<MessagesScreen> {
     final l10n = AppLocalizations.of(context)!;
     final appModeProvider = context.watch<AppModeProvider?>();
     final isIpfsFallbackMode = appModeProvider?.isIpfsFallbackMode ?? false;
-    final colors = KubusFamilyColors.of(context);
     if (isIpfsFallbackMode) {
-      return Scaffold(
-        backgroundColor: colors.ground,
-        body: AppModeUnavailableState(
-          featureLabel: l10n.messagesTitle,
-          title: l10n.messagesTitle,
-          icon: Icons.chat_bubble_outline,
-        ),
+      return KubusPage(
+        title: l10n.messagesTitle,
+        place: KubusPlace.community,
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: KubusSpace.s55),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.modeUnavailableSnapshotBody,
+                    style: KubusFamilyType.of(context).body,
+                  ),
+                  const SizedBox(height: KubusSpace.s21),
+                  KubusStateAction(
+                    label: l10n.commonOpenMap,
+                    onPressed: () => unawaited(
+                      openKubusPlace(context, KubusPlace.map),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       );
     }
     // Without a session there is nothing to know about anyone's messages.

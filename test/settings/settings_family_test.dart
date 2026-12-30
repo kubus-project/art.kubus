@@ -2,10 +2,12 @@ import 'dart:ui' as ui;
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/screens/settings_screen.dart';
+import 'package:art_kubus/services/telemetry/optional_analytics_consent.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../support/settings_fixture.dart';
@@ -89,6 +91,62 @@ void main() {
           closeTo(t.getTopLeft(title.last).dy, 1));
       expect(t.getTopLeft(title.last).dx, closeTo(960.67, .01));
     });
+    for (final size in const <Size>[Size(390, 844), Size(1440, 900)]) {
+      testWidgets(
+          'Analytics is one real settings detail and toggles by name '
+          '$language $size', (t) async {
+        final semantics = t.ensureSemantics();
+        await settingsFixture(t, size, language: language);
+        final desktop = size.width >= 1024;
+        await openSetting(
+            t, desktop ? 'settings_category_data' : 'settings_row_data');
+        if (desktop) await openSetting(t, 'settings_row_analytics');
+
+        final l = AppLocalizations.of(t.element(find.byType(SettingsScreen)))!;
+        final title = l.settingsAnalyticsTileTitle;
+        final detail = find.byKey(desktop
+            ? const Key('settings_detail')
+            : const Key('settings_body'));
+        expect(detail, findsOneWidget);
+
+        final toggle = settingsCheck(title);
+        expect(toggle, findsOneWidget);
+        expect(
+          find.descendant(of: detail, matching: toggle),
+          findsOneWidget,
+        );
+        if (desktop) {
+          expect(
+            find.descendant(
+              of: detail,
+              matching: find.text(title, findRichText: true),
+            ),
+            findsOneWidget,
+          );
+        } else {
+          expect(t.widget<SettingsCheck>(toggle).showTitle, isFalse);
+        }
+        final before = t.widget<SettingsCheck>(toggle).value;
+        expect(before, isNotNull);
+        final node = t.getSemantics(toggle);
+        expect(node.getSemanticsData().label, contains(title));
+        expect(
+          RegExp(RegExp.escape(title))
+              .allMatches(node.getSemanticsData().label)
+              .length,
+          1,
+        );
+        expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+        await t.tap(toggle);
+        await t.pumpAndSettle();
+        expect(t.widget<SettingsCheck>(toggle).value, isNot(before));
+        expect(t.takeException(), isNull);
+        semantics.dispose();
+        // The consent authority is one per process, and its write queue ends on
+        // this test's clock: empty it here, or the next write waits behind it.
+        await OptionalAnalyticsConsent.instance.resetForTesting();
+      });
+    }
     testWidgets('no promotion choices while promotion is off $language',
         (t) async {
       await settingsFixture(t, const Size(1440, 900),

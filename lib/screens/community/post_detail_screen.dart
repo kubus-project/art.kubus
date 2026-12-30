@@ -62,6 +62,7 @@ import '../../widgets/profile/profile_opening_geometry.dart';
 import '../../widgets/community/community_post_options_sheet.dart';
 import '../../widgets/community/community_subject_picker.dart';
 import '../../widgets/public_entity_not_found_body.dart';
+import '../../widgets/unavailable_entity_scaffold.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
 import '../../models/community_subject.dart';
 import '../../models/community_group.dart';
@@ -2745,42 +2746,53 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             : _loading
                 ? const Center(child: InlineLoading(width: 40, height: 40))
                 : _error != null
-                    ? (_errorNotFound
-                        // A removed post shows the owner's copy, not the failed load (ruling 27).
-                        // The bar above already has Back.
-                        ? const Center(
-                            child: PublicEntityNotFoundBody(showBack: false))
-                        : Center(
+                    ? LayoutBuilder(
+                        builder: (context, constraints) {
+                          final minHeight = constraints.hasBoundedHeight
+                              ? (constraints.maxHeight - 2 * KubusSpace.s21)
+                                  .clamp(0.0, constraints.maxHeight)
+                                  .toDouble()
+                              : 0.0;
+                          return SingleChildScrollView(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: KubusSpace.s21,
+                            ),
                             child: ConstrainedBox(
-                              constraints: const BoxConstraints(
-                                maxWidth: CommunityPostCard.detailMaxWidth,
+                              constraints: BoxConstraints(
+                                minHeight: minHeight,
                               ),
-                              child: Padding(
-                                padding: EdgeInsetsDirectional.only(
-                                  start: phoneLayout
-                                      ? KubusSpace.s21
-                                      : CommunityPostCard.detailContentStart,
-                                  end: KubusSpace.s21,
-                                ),
+                              child: Center(
                                 child: SizedBox(
-                                  width: double.infinity,
-                                  child: HomeMessage(
-                                    l10n.commonDidNotLoad,
-                                    action: HomeLink(
-                                      l10n.commonRetry,
-                                      () {
+                                  width: desktopGeometry?.pageWidth ??
+                                      constraints.maxWidth,
+                                  child: RecordColumns(
+                                    contentEdge: desktopGrid
+                                        ? desktopGeometry!.contentLeft
+                                        : phoneLayout
+                                            ? KubusSpace.s21
+                                            : KubusSpacing.md +
+                                                CommunityPostCard
+                                                    .detailContentStart,
+                                    child: UnavailableEntityScaffold(
+                                      reason: _errorNotFound
+                                          ? UnavailableEntityReason.notFound
+                                          : UnavailableEntityReason.loadFailed,
+                                      embedded: true,
+                                      scrolls: false,
+                                      onRetry: () {
                                         final id = (widget.postId ?? '').trim();
                                         if (id.isNotEmpty) {
                                           unawaited(_fetchPost(id));
                                         }
                                       },
-                                      start: true,
                                     ),
                                   ),
                                 ),
                               ),
                             ),
-                          ))
+                          );
+                        },
+                      )
                     : Column(
                         children: [
                           Expanded(

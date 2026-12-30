@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:art_kubus/l10n/app_localizations_en.dart';
 import 'package:art_kubus/l10n/app_localizations_sl.dart';
+import 'package:art_kubus/utils/app_color_utils.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -92,5 +94,49 @@ void main() {
     final en = AppLocalizationsEn();
     expect(en.mapTaskNameBecomeArtMaster, 'Become an art master');
     expect(en.mapTaskNameWeb3Patron, 'Web3 art patron');
+  });
+
+  test('marker kind, not discovery state, selects color in both themes', () {
+    for (final scheme in <ColorScheme>[
+      ColorScheme.light(),
+      ColorScheme.dark(),
+    ]) {
+      final undiscovered = AppColorUtils.markerSubjectColor(
+        markerType: 'artwork',
+        metadata: const <String, dynamic>{'discoveryState': 'undiscovered'},
+        scheme: scheme,
+      );
+      final discovered = AppColorUtils.markerSubjectColor(
+        markerType: 'artwork',
+        metadata: const <String, dynamic>{'discoveryState': 'discovered'},
+        scheme: scheme,
+      );
+      final institution = AppColorUtils.markerSubjectColor(
+        markerType: 'institution',
+        metadata: const <String, dynamic>{'discoveryState': 'discovered'},
+        scheme: scheme,
+      );
+      expect(discovered, undiscovered);
+      expect(institution, isNot(undiscovered));
+    }
+  });
+
+  test('map guide explains marker shapes, colors, and filters in both locales',
+      () {
+    final en = AppLocalizationsEn();
+    final sl = AppLocalizationsSl();
+
+    expect(en.mapTutorialStepMarkersBody,
+        'Shape and color tell you what the marker represents.');
+    expect(en.mapTutorialStepFiltersBody,
+        'Filters narrow the map and list by place kind, distance, and discovery state.');
+    expect(en.mapTutorialStepFiltersDesktopBody,
+        'Filters narrow places by kind, distance, and discovery state.');
+    expect(sl.mapTutorialStepFiltersDesktopBody, contains('po vrsti'));
+    expect(sl.mapTutorialStepFiltersDesktopBody, contains('stanju odkritja'));
+    expect(sl.mapTutorialStepMarkersBody,
+        'Oblika in barva označevalca ti povesta, kaj je na tem mestu.');
+    expect(sl.mapTutorialStepFiltersBody,
+        'Filtri zožijo zemljevid in seznam po vrsti, razdalji in stanju odkritja.');
   });
 }

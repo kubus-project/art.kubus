@@ -15,6 +15,7 @@ import '../utils/notification_activity_filter.dart';
 import '../widgets/home/home_activity.dart';
 import '../widgets/home/home_parts.dart';
 import '../widgets/home/home_updates.dart';
+import '../widgets/common/kubus_empty_state.dart';
 import '../widgets/navigation/kubus_island.dart';
 import '../widgets/navigation/kubus_island_mount.dart';
 import '../widgets/navigation/kubus_family_header.dart';
@@ -23,6 +24,7 @@ import '../widgets/navigation/kubus_place.dart';
 import '../widgets/profile/family_page_measure.dart';
 import 'desktop/desktop_shell_scope.dart';
 import '../widgets/kubus_snackbar.dart';
+import '../utils/map_navigation.dart';
 
 void openHomeUpdates(BuildContext context) {
   final shell = DesktopShellScope.of(context);
@@ -174,7 +176,10 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
                 HomeMessage(l.commonSomethingWentWrong,
                     retry: marking ? null : _mark),
               if (!signedIn)
-                HomeLink(l.communityUpdatesSignIn, _openSignIn, start: true)
+                KubusEmptyState(
+                    message: l.communityUpdatesSignIn,
+                    actionLabel: l.commonSignIn,
+                    onAction: _openSignIn)
               else if (offline)
                 HomeMessage(l.commonOffline)
               else if (provider.error != null)
@@ -183,7 +188,10 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
                   (provider.isLoading || !provider.initialized))
                 HomeMessage(l.commonLoading)
               else if (rows.isEmpty)
-                HomeMessage(l.homeNoNotificationsTitle)
+                KubusEmptyState(
+                    message: l.homeNoNotificationsTitle,
+                    actionLabel: l.commonOpenMap,
+                    onAction: () => MapNavigation.open(context))
               else if (!unread)
                 HomeMessage(l.homeBoardAllRead),
               if (signedIn && rows.isNotEmpty)

@@ -525,6 +525,7 @@
   "modeUnavailableBody": "To trenutno ni na voljo.",
   "modeUnavailableSnapshotBody": "To ni na voljo, dokler gledaš shranjeno javno kopijo.",
   "stateReadFailedTitle": "To se ni naložilo.",
+  "stateReadFailedSentence": "Stran bo morda kmalu spet na voljo.",
   "activationGateSaveArtworkTitle": "Shrani to umetnino v svojo zbirko",
   "activationGateSaveEventTitle": "Shrani ta dogodek v svojo zbirko",
   "activationGateSaveInstitutionTitle": "Shrani to institucijo v svojo zbirko",
@@ -1010,7 +1011,7 @@
   "onboardingStepWalletSetupTitle": "Nastavi denarnico",
   "onboardingStepWalletSecurityTitle": "Zavaruj denarnico",
   "onboardingFlowWalletBackupIntroRecoveryPhraseLabel": "Obnovitvena fraza",
-  "onboardingFlowWalletBackupIntroRecoveryPhraseBody": "Obnovitveno frazo kopiraj in jo varno shrani brez povezave. To je edini način, da denarnico obnoviš, če izgubiš napravo.",
+  "onboardingFlowWalletBackupIntroRecoveryPhraseBody": "Varnostno kopijo denarnice ustvari tako, da obnovitveno frazo kopiraš in varno shraniš brez povezave.",
   "onboardingFlowWalletBackupIntroEncryptedBackupLabel": "Šifrirana strežniška varnostna kopija",
   "onboardingFlowWalletBackupIntroEncryptedBackupBody": "Ustvari šifrirano strežniško varnostno kopijo kot drugo pot za obnovitev, obnovitveno geslo pa shrani posebej in enako skrbno.",
   "onboardingFlowWalletBackupIntroPasskeyLabel": "Zaščita s passkeyem",
@@ -2001,6 +2002,10 @@
   "mapAddMapMarkerTooltip": "Dodaj označevalec",
   "mapToolsTitle": "Orodja zemljevida",
   "mapAttributionsTitle": "Avtorstvo zemljevida",
+  "mapCreditsMapLibreDescription": "Mehanizem za izris zemljevida",
+  "mapCreditsOpenFreeMapDescription": "Vektorske ploščice zemljevida in pisave",
+  "mapCreditsOpenMapTilesDescription": "Shema ploščic zemljevida",
+  "mapCreditsOpenStreetMapDescription": "Sodelavci pri podatkih zemljevida",
   "mapZoomInTooltip": "Približaj",
   "mapIsometricViewEnableTooltip": "Nagni zemljevid",
   "@mapIsometricViewEnableTooltip": {
@@ -2030,7 +2035,7 @@
   "@mapTutorialStepMarkersTitle": {
     "description": "Naslov koraka o označevalcih/vrstah v interaktivnem vodiču po zemljevidu."
   },
-  "mapTutorialStepMarkersBody": "Označevalci lahko predstavljajo umetnine, razstave, dogodke, institucije in drugo. Barve/ikone pomagajo razlikovati vrste.",
+  "mapTutorialStepMarkersBody": "Oblika in barva označevalca ti povesta, kaj je na tem mestu.",
   "@mapTutorialStepMarkersBody": {
     "description": "Opis koraka o označevalcih/vrstah v interaktivnem vodiču po zemljevidu."
   },
@@ -2066,11 +2071,11 @@
   "@mapTutorialStepFiltersTitle": {
     "description": "Naslov koraka o filtrih v interaktivnem vodiču po zemljevidu."
   },
-  "mapTutorialStepFiltersBody": "S filtri zoži, kaj vidiš na zemljevidu in v seznamu.",
+  "mapTutorialStepFiltersBody": "Filtri zožijo zemljevid in seznam po vrsti, razdalji in stanju odkritja.",
   "@mapTutorialStepFiltersBody": {
     "description": "Opis koraka o filtrih (mobilno) v interaktivnem vodiču po zemljevidu."
   },
-  "mapTutorialStepFiltersDesktopBody": "Odpri panel s filtri za natančnejšo izbiro (vrsta, razdalja, odkrito/neodkrito …).",
+  "mapTutorialStepFiltersDesktopBody": "S filtri zoži prikaz po vrsti, razdalji in stanju odkritja.",
   "@mapTutorialStepFiltersDesktopBody": {
     "description": "Opis koraka o filtrih (namizno) v interaktivnem vodiču po zemljevidu."
   },
@@ -2294,7 +2299,7 @@
   "messagesGuestTitle": "Prijavi se in piši drugim",
   "messagesGuestDescription": "Ko se prijaviš, lahko pišeš umetnikom, institucijam in drugim članom.",
   "messagesLoadFailed": "Sporočila se niso naložila.",
-  "messagesEmptyNoConversationsDescription": "Tu se prikažejo tvoji zasebni pogovori z umetniki, institucijami in drugimi člani.",
+  "messagesEmptyNoConversationsDescription": "Pogovorov še ni; tukaj bodo prikazani tvoji zasebni pogovori z umetniki, institucijami in drugimi člani.",
   "messagesEmptyStartChatAction": "Začni klepet",
   "messagesFallbackGroupTitle": "Skupina",
   "messagesFallbackConversationTitle": "Pogovor",
@@ -3160,6 +3165,7 @@
   "commentUnlikeTooltip": "Odstrani všeček s komentarja",
   "artworkNotFound": "Umetnina ni najdena",
   "publicEntityNotFoundMessage": "Ups, tega na kubusu ni več. Je pa tu še veliko umetnosti. Pridi in jo razišči.",
+  "publicEntityGoneSentence": "To ni več na voljo.",
   "web3DashboardComingSoon": "Web3 nadzorna plošča – kmalu",
   "artDetailLoadingTitle": "Nalaganje umetnine",
   "artDetailTitle": "Umetnina",
@@ -6329,7 +6335,7 @@
   "kubusNodeEntryFeatureArchive": "Ohranjaj javni arhiv dostopen",
   "kubusNodeEntryFeatureSpatial": "Prostorske zajeme obdelaj lokalno",
   "kubusNodeEntryFeatureNetwork": "Po potrebi uporabi zmogljivost GPU v omrežju",
-  "kubusNodeEntryFeatureContribution": "Prejmi preverjene zapise prispevka KUB8",
+  "kubusNodeEntryFeatureContribution": "Ko se Node poveže, prikaže čakajoče prispevke KUB8.",
   "kubusNodeEntryConnectCta": "Poveži ali nastavi kubus Node",
   "kubusNodeEntryOpenCta": "Odpri kubus Node",
   "kubusNodeEntryAttention": "Vozlišče potrebuje pozornost",
@@ -7083,7 +7089,8 @@
   "spatialLibraryStorageSentence": "Posneto {raw}, dokončano {finished}, skupaj {all}.",
   "spatialLibraryFilterNoHit": "Temu filtru ne ustreza noben posnetek.",
   "spatialLibraryFilterClear": "Počisti filter",
-  "spatialLibraryEmpty": "Tu še ni posnetkov.",
+  "spatialLibraryEmpty": "Tukaj vidiš svoje posnetke.",
+  "spatialLibraryEmptyNoAr": "Tukaj vidiš svoje posnetke; novega začni v telefonu ali tablici z AR.",
   "spatialLibraryFilterAll": "Vse",
   "spatialLibraryFilterCaptured": "Zajeto",
   "spatialLibraryFilterProcessing": "Obdelava",
@@ -7613,6 +7620,9 @@
   },
   "studioNotionPractice": "Ustvarjanje",
   "institutionNotionProgramme": "Program",
+  "venueProgrammeExhibitionsDidNotLoad": "Razstav ni bilo mogoče naložiti.",
+  "venueProgrammeEventsDidNotLoad": "Dogodkov ni bilo mogoče naložiti.",
+  "venueProgrammeBothDidNotLoad": "Razstav in dogodkov ni bilo mogoče naložiti.",
   "venueProgrammeExhibitionsCount": "{count, plural, one{{count} razstava} two{{count} razstavi} few{{count} razstave} other{{count} razstav}}",
   "@venueProgrammeExhibitionsCount": {
     "placeholders": {
@@ -7913,16 +7923,16 @@
   "arMarkerManagerDownloadButton": "Prenesi označevalec",
   "arMarkerManagerSavedToast": "AR nastavitev je shranjena.",
   "arMarkerManagerSaveFailedToast": "AR-nastavitev ni shranjena. Tvoja izbira je še tukaj. Poskusi znova.",
-  "promotionCheckoutOpenAppButton": "Odpri aplikacijo",
+  "promotionCheckoutOpenAppButton": "Domov",
   "arCreateArtworkLocationMarkerTitle": "Ustvari lokacijski označevalec umetnine",
   "mnemonicRevealCopyUnavailableToast": "Obnovitvene fraze na tej napravi ni mogoče kopirati.",
-  "promotionCheckoutReturnAppBarTitle": "Plačilo promocije",
+  "promotionCheckoutReturnAppBarTitle": "Promocija",
   "promotionCheckoutReturnDefaultTitle": "Plačilo promocije",
   "promotionCheckoutReturnSuccessTitle": "Plačilo za promocijo je prejeto",
-  "promotionCheckoutReturnSuccessBody": "Plačilo je prejeto. Zahteva za promocijo zdaj čaka na pregled administratorja.",
+  "promotionCheckoutReturnSuccessBody": "Pri zahtevi za promocijo preveri, ali je bilo plačilo uspešno.",
   "promotionCheckoutReturnCancelledTitle": "Plačilo za promocijo je preklicano",
-  "promotionCheckoutReturnCancelledBody": "Plačilo ni bilo izvedeno. Ko boste pripravljeni, se vrnite v aplikacijo in promocijo znova oddajte.",
-  "promotionCheckoutReturnDefaultBody": "Vrni se v aplikacijo in preveri trenutno stanje zahteve za promocijo.",
+  "promotionCheckoutReturnCancelledBody": "Pri zahtevi za promocijo preveri, ali je bilo plačilo uspešno.",
+  "promotionCheckoutReturnDefaultBody": "Pri zahtevi za promocijo preveri, ali je bilo plačilo uspešno.",
   "promotionCheckoutReturnSessionLabel": "Seja Stripe: {sessionId}",
   "@promotionCheckoutReturnSessionLabel": {
     "placeholders": {
@@ -9952,7 +9962,7 @@
   "introWalletCreate": "Ustvari denarnico",
   "introWalletConnect": "Poveži denarnico",
   "introWalletLater": "Nadaljuj brez denarnice",
-  "introWalletBackupTitle": "Varnostna kopija denarnice",
+  "introWalletBackupTitle": "Kopija",
   "introWalletPhrase": "Obnovitvena fraza",
   "introWalletStorePhrase": "Obnovitveno frazo shrani na varno mesto brez povezave.",
   "introWalletBackupDone": "Kopija je pripravljena",

@@ -32,7 +32,6 @@ import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/user_profile_navigation.dart';
 import 'package:art_kubus/widgets/common/artwork_cover_fallback.dart';
 import 'package:art_kubus/widgets/common/artwork_wall.dart';
-import 'package:art_kubus/widgets/profile/profile_gone_body.dart';
 import 'package:art_kubus/widgets/common/kubus_ink_numeral.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
@@ -42,6 +41,7 @@ import 'package:art_kubus/widgets/creator/creator_kit.dart';
 import 'package:art_kubus/widgets/public_entity_not_found_body.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -357,7 +357,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(observer.pushes, pushesBeforeProfile + 1);
-    expect(find.byType(ProfileGoneBody), findsOneWidget);
+    expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
     expect(backend.searchReads, 1);
     expect(backend.profileReads, 0,
         reason: 'a partial username result cannot open another profile');
@@ -475,7 +475,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(observer.pushes, pushesBeforeProfile + 1);
-    expect(find.byType(ProfileGoneBody), findsOneWidget);
+    expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
     expect(backend.searchReads, 1);
     expect(backend.profileReads, 0,
         reason: 'a partial username result cannot open another profile');
@@ -1027,6 +1027,73 @@ void _review() {
     expect(
         tester.getSize(find.byType(InkWell)).height, greaterThanOrEqualTo(48));
   });
+
+  for (final (label, size) in const <(String, Size)>[
+    ('320 square', Size(320, 320)),
+    ('390 phone', Size(390, 320)),
+    ('1440 short desktop', Size(1440, 400)),
+  ]) {
+    for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+      for (final status in const <int>[404, 503]) {
+        testWidgets(
+            'collection $status action survives drag at $label in ${locale.languageCode} with large text',
+            (tester) async {
+          _view(tester, size);
+          final harness = _CollectionHarness(
+            loadError: BackendApiRequestException(
+              statusCode: status,
+              path: '/api/collections/collection-1',
+            ),
+            seed: false,
+          );
+          addTearDown(harness.dispose);
+          final places = <KubusPlace>[];
+          await tester.pumpWidget(harness.app(
+            DesktopShellScope(
+              pushScreen: (_) {},
+              popScreen: () {},
+              navigateToRoute: (_) {},
+              openPlace: places.add,
+              openNotifications: () {},
+              openFunctionsPanel: (_, {Widget? content}) {},
+              setFunctionsPanelContent: (_) {},
+              closeFunctionsPanel: () {},
+              canPop: true,
+              child: const CollectionDetailScreen(
+                collectionId: 'collection-1',
+              ),
+            ),
+            locale: locale,
+            textScale: 2,
+          ));
+          await tester.pumpAndSettle();
+          final l10n = AppLocalizations.of(
+            tester.element(find.byType(CollectionDetailScreen)),
+          )!;
+          final action = find.text(
+            status == 404 ? l10n.commonOpenMap : l10n.commonRetry,
+          );
+          expect(action, findsOneWidget);
+          final scrollable = find
+              .ancestor(of: action, matching: find.byType(Scrollable))
+              .first;
+          await tester.dragUntilVisible(
+            action,
+            scrollable,
+            const Offset(0, -80),
+          );
+          await tester.pumpAndSettle();
+          expect(action.hitTestable(), findsOneWidget);
+          await tester.tap(action.hitTestable());
+          await tester.pumpAndSettle();
+          if (status == 404) {
+            expect(places, contains(KubusPlace.map));
+          }
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+  }
 }
 
 double _contrast(Color a, Color b) {
@@ -1097,6 +1164,7 @@ class _CollectionHarness {
     Widget child, {
     ThemeData? theme,
     Locale locale = const Locale('en'),
+    double textScale = 1,
   }) =>
       MultiProvider(
         providers: [
@@ -1117,6 +1185,12 @@ class _CollectionHarness {
           locale: locale,
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(textScale),
+            ),
+            child: child!,
+          ),
           home: child,
         ),
       );

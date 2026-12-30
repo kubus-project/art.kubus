@@ -28,7 +28,7 @@ import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/services/public_entity_load_outcome.dart';
 import 'package:art_kubus/utils/share_deep_link_navigation.dart';
 import 'package:art_kubus/utils/user_profile_navigation.dart';
-import 'package:art_kubus/widgets/profile/profile_gone_body.dart';
+import 'package:art_kubus/widgets/public_entity_not_found_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -636,7 +636,7 @@ void main() {
       await refresh;
       await tester.pump();
       expect(profileReads, greaterThan(readsBeforeRefresh));
-      expect(find.byType(ProfileGoneBody), findsOneWidget);
+      expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
 
       if (surface == ProfileSurface.desktopPublicInShellStack) {
         await tester.tap(find.byKey(const Key('page_back')));

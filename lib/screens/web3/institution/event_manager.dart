@@ -585,9 +585,9 @@ class _EventManagerState extends State<EventManager> {
       slivers: [
         SliverToBoxAdapter(
           child: _accountId == null
-              ? _signInState()
+              ? _signInState(scrolls: false)
               : unauthorized
-                  ? _signInState()
+                  ? _signInState(scrolls: false)
                   : LayoutBuilder(
                       builder: (context, _) => _buildRecordContent(
                         provider,
@@ -655,9 +655,10 @@ class _EventManagerState extends State<EventManager> {
         ));
   }
 
-  Widget _signInState() => KubusStateView(
+  Widget _signInState({bool scrolls = true}) => KubusStateView(
         kind: KubusFailureKind.authentication,
         onSignIn: _openSignIn,
+        scrolls: scrolls,
       );
 
   bool _isUnauthorized(Object? error) =>

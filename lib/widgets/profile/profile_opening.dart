@@ -13,6 +13,7 @@ import '../common/kubus_square_button.dart';
 import '../common/kubus_square_title.dart';
 import 'profile_facts.dart' show ProfileJoinedDateLabel;
 import 'profile_opening_geometry.dart';
+import 'profile_portrait_photo_visibility.dart';
 
 /// A slanted word that is exactly as wide as its drawing, so other content can
 /// stand beside it.
@@ -83,15 +84,10 @@ class ProfileOpening extends StatefulWidget {
     this.addCover,
     this.figuresKey,
     this.below,
-    this.portraitIsDrawing = true,
   });
 
   final bool desktop;
   final String? coverImageUrl;
-
-  /// A drawn portrait (no photograph) starts lower on a wide window: its last
-  /// square stands below its grid and has to keep the drawing's lower line.
-  final bool portraitIsDrawing;
 
   /// The portrait at [side]; [onCover] is true where it looks over the cover
   /// and needs its own paper around it.
@@ -172,9 +168,21 @@ class _ProfileOpeningState extends State<ProfileOpening> {
     setState(() => _coverFailed = true);
   }
 
+  void _reportPortraitPhoto(bool photoOnShow) {
+    if (_portraitPhotoOnShow == photoOnShow) return;
+    setState(() => _portraitPhotoOnShow = photoOnShow);
+  }
+
+  bool _portraitPhotoOnShow = false;
+
   @override
-  Widget build(BuildContext context) =>
-      widget.desktop ? _desktop(context) : _phone(context);
+  Widget build(BuildContext context) => widget.desktop
+      ? _desktop(context)
+      : ProfilePortraitPhotoVisibility(
+          photoOnShow: _portraitPhotoOnShow,
+          onChanged: _reportPortraitPhoto,
+          child: _phone(context),
+        );
 
   Widget _cover(double width, double height) {
     final url = _coverUrl;
@@ -242,7 +250,7 @@ class _ProfileOpeningState extends State<ProfileOpening> {
             geometry.coverWidth - geometry.contentLeft - KubusSpace.s34,
             floor -
                 KubusSpace.s34 -
-                (widget.portraitIsDrawing
+                (!_portraitPhotoOnShow
                     ? _drawnTop * geometry.scale
                     : KubusSpace.s34),
           ),
@@ -289,6 +297,26 @@ class _ProfileOpeningState extends State<ProfileOpening> {
           ),
         );
 
+        final opening = ProfilePortraitPhotoVisibility(
+          photoOnShow: _portraitPhotoOnShow,
+          onChanged: _reportPortraitPhoto,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              left,
+              const SizedBox(width: KubusSpace.s21),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 40),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: floor + _labelTail),
+                    child: _personColumn(context),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
         return Align(
           alignment: Alignment.topCenter,
           child: SizedBox(
@@ -296,23 +324,7 @@ class _ProfileOpeningState extends State<ProfileOpening> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    left,
-                    const SizedBox(width: KubusSpace.s21),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 40),
-                        child: ConstrainedBox(
-                          constraints:
-                              BoxConstraints(minHeight: floor + _labelTail),
-                          child: _personColumn(context),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                opening,
                 if (widget.below case final below?) ...[
                   const SizedBox(height: KubusSpace.s55 - _labelTail),
                   below(context, overhang),

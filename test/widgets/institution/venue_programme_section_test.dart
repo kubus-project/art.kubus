@@ -9,6 +9,7 @@ import 'package:art_kubus/screens/web3/institution/institution_programme.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -167,7 +168,15 @@ void main() {
       {'id': 'e1', 'status': 'published', 'title': 'Artist talk'}
     ]);
     expect(await _pump(tester), isEmpty);
-    expect(find.text('This did not load.'), findsOneWidget);
+    final programmeTitle = tester.widget<KubusSquareTitle>(
+      find.byType(KubusSquareTitle),
+    );
+    expect(
+      programmeTitle.title,
+      AppLocalizations.of(tester.element(find.byType(KubusSquareTitle)))!
+          .institutionNotionProgramme,
+    );
+    expect(find.text('Exhibitions and events did not load.'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
     broken = false;
     requests.clear();
@@ -175,7 +184,7 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
     expect(find.text('Artist talk'), findsOneWidget);
-    expect(find.text('This did not load.'), findsNothing);
+    expect(find.text('Exhibitions and events did not load.'), findsNothing);
     expect(requests.map((u) => u.path), contains('/api/public-map/venues'));
     expect(
         requests.map((u) => u.path), contains('/api/institutions/$_id/events'));

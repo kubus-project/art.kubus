@@ -4487,11 +4487,14 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     if (selectedArtwork == null) {
       return const SizedBox.shrink();
     }
-    final hydratedArtwork = panel.select<ArtworkProvider, Artwork?>(
-      (provider) => provider.getArtworkById(selectedArtwork.id),
-    );
+    final hydrated = panel
+        .select<ArtworkProvider, ({Artwork? artwork, String? ownerWallet})>(
+            (provider) {
+      final work = provider.getArtworkById(selectedArtwork.id);
+      return (artwork: work, ownerWallet: work?.walletAddress);
+    });
     // Get the latest artwork from provider to ensure like/save states are updated
-    final artwork = hydratedArtwork ?? selectedArtwork;
+    final artwork = hydrated.artwork ?? selectedArtwork;
     final artworkCreatedAt = desktopMapArtworkCreatedAt(artwork);
     final artworkProvider = context.read<ArtworkProvider>();
     final savedItemsProvider = context.read<SavedItemsProvider>();
@@ -4724,8 +4727,6 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                 artwork: artwork,
                 initiallyExpanded: false,
               ),
-            if (AppConfig.isFeatureEnabled('collabInvites') && isSignedIn)
-              const SizedBox(height: KubusSpacing.md),
             ArtworkCommentsExpandableCard(
               artwork: artwork,
               isSignedIn: isSignedIn,

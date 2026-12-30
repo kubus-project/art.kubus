@@ -427,6 +427,42 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  bool _hasFailedHomeMetricReads(String walletAddress) {
+    if (walletAddress.isEmpty) return false;
+    final statsProvider = context.watch<StatsProvider>();
+    final exhibitionsProvider = context.watch<ExhibitionsProvider>();
+    final nowUtc = DateTime.now().toUtc();
+    final from = homeActivityProgramViewsFromUtc().toIso8601String();
+    final to = homeActivityProgramViewsToUtc(nowUtc).toIso8601String();
+    return statsProvider.snapshotError(
+              entityType: 'user',
+              entityId: walletAddress,
+              metrics: homeActivityPublicSnapshotMetrics,
+              scope: 'public',
+            ) !=
+            null ||
+        statsProvider.snapshotError(
+              entityType: 'user',
+              entityId: walletAddress,
+              metrics: homeActivityPrivateSnapshotMetrics,
+              scope: 'private',
+            ) !=
+            null ||
+        statsProvider.seriesError(
+              entityType: 'user',
+              entityId: walletAddress,
+              metric: 'viewsReceived',
+              bucket: 'month',
+              timeframe: 'all',
+              from: from,
+              to: to,
+              groupBy: 'targetType',
+              scope: 'private',
+            ) !=
+            null ||
+        exhibitionsProvider.myExhibitionsError != null;
+  }
+
   void _action(String key) {
     unawaited(
       HomeQuickActionExecutor.execute(
@@ -573,10 +609,16 @@ class _HomeScreenState extends State<HomeScreen> {
             .contains(_nearRead);
     final offline =
         allFailed && [_eventsError, rails.error, _nearError].any(_unreached);
-    final hasLately = context.select<RecentActivityProvider, bool>((p) =>
-        p.activities.isNotEmpty ||
-        p.isLoading ||
-        (p.error != null && !allFailed));
+    final recentActivity = context.watch<RecentActivityProvider>();
+    final hasLately = recentActivity.activities.isNotEmpty ||
+        recentActivity.isLoading ||
+        (recentActivity.error != null && !allFailed);
+    final hasReadFailure = railsFailed ||
+        _eventsError != null ||
+        _nearError != null ||
+        recentActivity.error != null ||
+        desktop?.leadFailed == true ||
+        _hasFailedHomeMetricReads(wallet);
     final recent =
         context.watch<NavigationProvider>().getQuickActionScreens(maxItems: 12);
     final keys = recent.isEmpty
@@ -913,6 +955,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                                       .width)
                                           : homeNoSpacing,
                                   refresh: _refresh,
+                                  refreshFailed: hasReadFailure && !allFailed,
                                   header: header,
                                   opening: opening,
                                   sections: sections,

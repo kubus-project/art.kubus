@@ -1665,6 +1665,12 @@ abstract class AppLocalizations {
   /// **'This did not load.'**
   String get stateReadFailedTitle;
 
+  /// No description provided for @stateReadFailedSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'The page may be available in a moment.'**
+  String get stateReadFailedSentence;
+
   /// No description provided for @activationGateSaveArtworkTitle.
   ///
   /// In en, this message translates to:
@@ -4308,7 +4314,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingFlowWalletBackupIntroRecoveryPhraseBody.
   ///
   /// In en, this message translates to:
-  /// **'Copy the recovery phrase and store it safely offline. It is the only way to restore this wallet if you lose the device.'**
+  /// **'Back up your wallet by copying its recovery phrase and storing it safely offline.'**
   String get onboardingFlowWalletBackupIntroRecoveryPhraseBody;
 
   /// No description provided for @onboardingFlowWalletBackupIntroEncryptedBackupLabel.
@@ -9076,6 +9082,30 @@ abstract class AppLocalizations {
   /// **'Map attributions'**
   String get mapAttributionsTitle;
 
+  /// No description provided for @mapCreditsMapLibreDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Map rendering engine'**
+  String get mapCreditsMapLibreDescription;
+
+  /// No description provided for @mapCreditsOpenFreeMapDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Basemap vector tiles and fonts'**
+  String get mapCreditsOpenFreeMapDescription;
+
+  /// No description provided for @mapCreditsOpenMapTilesDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Basemap tile schema'**
+  String get mapCreditsOpenMapTilesDescription;
+
+  /// No description provided for @mapCreditsOpenStreetMapDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Map data contributors'**
+  String get mapCreditsOpenStreetMapDescription;
+
   /// No description provided for @mapZoomInTooltip.
   ///
   /// In en, this message translates to:
@@ -9127,7 +9157,7 @@ abstract class AppLocalizations {
   /// Body text for the markers/types step of the interactive map tutorial.
   ///
   /// In en, this message translates to:
-  /// **'Markers can represent artworks, exhibitions, events, institutions, and more. Colors/icons help you spot what\'s what.'**
+  /// **'Shape and color tell you what the marker represents.'**
   String get mapTutorialStepMarkersBody;
 
   /// Title for the create-marker step of the interactive map tutorial.
@@ -9181,13 +9211,13 @@ abstract class AppLocalizations {
   /// Body text for the filters step of the interactive map tutorial (mobile).
   ///
   /// In en, this message translates to:
-  /// **'Use filters to narrow down what you see on the map and in the list.'**
+  /// **'Filters narrow the map and list by place kind, distance, and discovery state.'**
   String get mapTutorialStepFiltersBody;
 
   /// Body text for the filters step of the interactive map tutorial (desktop).
   ///
   /// In en, this message translates to:
-  /// **'Open the Filters panel to refine results (type, distance, discovery status, and more).'**
+  /// **'Filters narrow places by kind, distance, and discovery state.'**
   String get mapTutorialStepFiltersDesktopBody;
 
   /// Title for the recenter step of the interactive map tutorial (mobile).
@@ -10051,7 +10081,7 @@ abstract class AppLocalizations {
   /// No description provided for @messagesEmptyNoConversationsDescription.
   ///
   /// In en, this message translates to:
-  /// **'Your private conversations with artists, institutions and other members appear here.'**
+  /// **'No conversations yet; your private conversations with artists, institutions and other members appear here.'**
   String get messagesEmptyNoConversationsDescription;
 
   /// No description provided for @messagesEmptyStartChatAction.
@@ -12865,7 +12895,7 @@ abstract class AppLocalizations {
   /// No description provided for @kubusNodeEntryFeatureContribution.
   ///
   /// In en, this message translates to:
-  /// **'Receive verified KUB8 contribution records'**
+  /// **'Once connected, your Node shows its pending KUB8 contributions.'**
   String get kubusNodeEntryFeatureContribution;
 
   /// No description provided for @kubusNodeEntryConnectCta.
@@ -14568,6 +14598,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Oops, this is no longer on kubus. But there is a lot of art that is. Come and find some.'**
   String get publicEntityNotFoundMessage;
+
+  /// No description provided for @publicEntityGoneSentence.
+  ///
+  /// In en, this message translates to:
+  /// **'This is no longer available.'**
+  String get publicEntityGoneSentence;
 
   /// No description provided for @web3DashboardComingSoon.
   ///
@@ -29168,8 +29204,14 @@ abstract class AppLocalizations {
   /// No description provided for @spatialLibraryEmpty.
   ///
   /// In en, this message translates to:
-  /// **'Nothing recorded yet.'**
+  /// **'Your scans are saved here.'**
   String get spatialLibraryEmpty;
+
+  /// No description provided for @spatialLibraryEmptyNoAr.
+  ///
+  /// In en, this message translates to:
+  /// **'Your scans are saved here; start one on an AR-capable phone or tablet.'**
+  String get spatialLibraryEmptyNoAr;
 
   /// No description provided for @spatialLibraryFilterAll.
   ///
@@ -31187,6 +31229,24 @@ abstract class AppLocalizations {
   /// **'Programme'**
   String get institutionNotionProgramme;
 
+  /// No description provided for @venueProgrammeExhibitionsDidNotLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Exhibitions did not load.'**
+  String get venueProgrammeExhibitionsDidNotLoad;
+
+  /// No description provided for @venueProgrammeEventsDidNotLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Events did not load.'**
+  String get venueProgrammeEventsDidNotLoad;
+
+  /// No description provided for @venueProgrammeBothDidNotLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Exhibitions and events did not load.'**
+  String get venueProgrammeBothDidNotLoad;
+
   /// No description provided for @venueProgrammeExhibitionsCount.
   ///
   /// In en, this message translates to:
@@ -32199,7 +32259,7 @@ abstract class AppLocalizations {
   /// No description provided for @promotionCheckoutOpenAppButton.
   ///
   /// In en, this message translates to:
-  /// **'Open app'**
+  /// **'Home'**
   String get promotionCheckoutOpenAppButton;
 
   /// No description provided for @arCreateArtworkLocationMarkerTitle.
@@ -32217,7 +32277,7 @@ abstract class AppLocalizations {
   /// App bar title of the screen shown after returning from Stripe promotion checkout.
   ///
   /// In en, this message translates to:
-  /// **'Promotion Checkout'**
+  /// **'Promotion'**
   String get promotionCheckoutReturnAppBarTitle;
 
   /// Status title when the promotion checkout return status is unknown or still pending.
@@ -32235,7 +32295,7 @@ abstract class AppLocalizations {
   /// Explanatory body text after a successful promotion checkout return.
   ///
   /// In en, this message translates to:
-  /// **'Your payment was received. The promotion request is now waiting for admin review.'**
+  /// **'Check your promotion request to see whether payment went through.'**
   String get promotionCheckoutReturnSuccessBody;
 
   /// Status title when the user cancels promotion checkout.
@@ -32247,13 +32307,13 @@ abstract class AppLocalizations {
   /// Explanatory body text when the user cancels promotion checkout.
   ///
   /// In en, this message translates to:
-  /// **'No payment was captured. You can return to the app and submit the promotion again when ready.'**
+  /// **'Check your promotion request to see whether payment went through.'**
   String get promotionCheckoutReturnCancelledBody;
 
   /// Explanatory body text when the promotion checkout return status is unknown or still pending.
   ///
   /// In en, this message translates to:
-  /// **'Return to the app to review the current status of your promotion request.'**
+  /// **'Check your promotion request to see whether payment went through.'**
   String get promotionCheckoutReturnDefaultBody;
 
   /// Label showing the Stripe checkout session id on the promotion checkout return screen.
@@ -39933,7 +39993,7 @@ abstract class AppLocalizations {
   /// No description provided for @introWalletBackupTitle.
   ///
   /// In en, this message translates to:
-  /// **'Back up your wallet'**
+  /// **'Backup'**
   String get introWalletBackupTitle;
 
   /// No description provided for @introWalletPhrase.

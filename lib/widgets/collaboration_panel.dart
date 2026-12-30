@@ -38,6 +38,7 @@ class CollaborationPanel extends StatefulWidget {
   /// no card and no own title, only the refresh control and the content.
   final bool embedded;
   final void Function(Route<dynamic>?)? onOwnedRouteOpened;
+  final VoidCallback? onSuccessfulEmpty;
 
   const CollaborationPanel({
     super.key,
@@ -46,6 +47,7 @@ class CollaborationPanel extends StatefulWidget {
     this.myRole,
     this.embedded = false,
     this.onOwnedRouteOpened,
+    this.onSuccessfulEmpty,
   });
 
   @override
@@ -71,6 +73,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
   bool _membersReadSucceeded = false;
   bool _membersLoadFailed = false;
   bool _membersReadRefused = false;
+  bool _reportedSuccessfulEmpty = false;
 
   bool _loadingSuggestions = false;
   List<_ProfileSuggestion> _suggestions = <_ProfileSuggestion>[];
@@ -96,6 +99,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.entityType != widget.entityType ||
         oldWidget.entityId != widget.entityId ||
+        oldWidget.myRole != widget.myRole ||
         _memberReadAccountKey != AccountIdentity.accountKey) {
       _resetForReadScope(AccountIdentity.accountKey);
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -186,6 +190,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     _membersReadSucceeded = false;
     _membersLoadFailed = false;
     _membersReadRefused = false;
+    _reportedSuccessfulEmpty = false;
     _requestSeq++;
     _debounce?.cancel();
     _memberProfileResolveDebounce?.cancel();
@@ -765,7 +770,13 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
           ? const SizedBox.shrink()
           : _failedMembersRead(l10n, retrying: _membersLoading));
     }
-    if (quiet && members.isEmpty) {
+    if (!canManageMembers && members.isEmpty) {
+      if (!_reportedSuccessfulEmpty) {
+        _reportedSuccessfulEmpty = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.onSuccessfulEmpty?.call();
+        });
+      }
       return watchAccount(const SizedBox.shrink());
     }
 

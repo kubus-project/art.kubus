@@ -5,6 +5,7 @@ import '../main_app.dart';
 import '../screens/activity/advanced_analytics_screen.dart';
 import '../screens/moderation/my_reports_screen.dart';
 import '../screens/settings_entry_screen.dart';
+import '../screens/desktop/desktop_shell.dart';
 import '../features/map/shared/map_entry_camera.dart';
 import '../services/share/share_deep_link_parser.dart';
 import '../services/share/share_types.dart';
@@ -224,9 +225,24 @@ class ShellRoutes {
     // their canonical `/m/<id>` route identity.
     map: (_) => const ShellEntryScreen.map(),
     community: (_) => const ShellEntryScreen.community(),
-    analytics: (_) => const AdvancedAnalyticsScreen(
-          statType: 'views',
-          initialContext: AnalyticsExperienceContext.profile,
-        ),
+    analytics: (_) => const _AnalyticsRouteEntry(),
   };
+}
+
+/// A direct analytics URL uses the desktop shell at desktop widths, just like
+/// opening Figures from a profile. Phones keep the compact page route.
+class _AnalyticsRouteEntry extends StatelessWidget {
+  const _AnalyticsRouteEntry();
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) {
+          final screen = const AdvancedAnalyticsScreen(
+            statType: 'views',
+            initialContext: AnalyticsExperienceContext.profile,
+          );
+          if (constraints.maxWidth < DesktopBreakpoints.medium) return screen;
+          return DesktopShell(initialScreen: screen);
+        },
+      );
 }

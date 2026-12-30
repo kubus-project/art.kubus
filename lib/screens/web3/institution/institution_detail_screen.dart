@@ -57,13 +57,11 @@ import '../../../widgets/navigation/kubus_place.dart';
 import '../../../widgets/navigation/kubus_family_header.dart';
 import '../../../widgets/navigation/kubus_island.dart';
 import '../../../widgets/navigation/kubus_page.dart';
-import '../../../widgets/common/programme_load_failure.dart';
 import '../../../widgets/institution/venue_opening.dart';
 import '../../../widgets/profile/family_page_measure.dart';
 import '../../../widgets/detail/record_opening.dart';
 import '../../../widgets/map/map_record_drawing.dart';
-import '../../../widgets/profile/profile_gone_body.dart';
-import '../../../widgets/states/kubus_product_states.dart';
+import '../../../widgets/unavailable_entity_scaffold.dart';
 import 'institution_claim_sheet.dart';
 import 'institution_programme.dart';
 import '../../../providers/activation_prompt_provider.dart';
@@ -1012,6 +1010,47 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
       label: address,
       mapAction: phoneMap,
     );
+    Widget lineUnderName(bool photoOnShow) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (logo != null) logo,
+            if (address.isNotEmpty && !photoOnShow)
+              Text(
+                address,
+                key: const ValueKey<String>('institution-address'),
+                style: type.body,
+              ),
+            if (disciplines.isNotEmpty)
+              Wrap(
+                spacing: KubusSpace.s13,
+                runSpacing: KubusSpace.s8,
+                children: [
+                  for (final value in disciplines)
+                    Text(value, style: type.small)
+                ],
+              ),
+            if (institution.verifiedAccountProfile case final account?)
+              if (ProfileHandle.normalize(account.username)
+                  case final String handle)
+                TextButton(
+                  key: const ValueKey<String>('institution-verified-handle'),
+                  onPressed: () => unawaited(
+                    UserProfileNavigation.open(context,
+                        userId: account.profileId),
+                  ),
+                  style: TextButton.styleFrom(
+                    alignment: AlignmentDirectional.centerStart,
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(44, 44),
+                    textStyle: type.small
+                        .copyWith(decoration: TextDecoration.underline),
+                    foregroundColor: KubusFamilyColors.of(context).active,
+                  ),
+                  child: Text(handle),
+                ),
+          ],
+        );
     // On the phone only Back and More stand on the picture, so Share is the
     // first entry of More.
     PopupMenuButton<int> moreMenu({required bool withShare}) =>
@@ -1080,46 +1119,8 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
       name: name,
       nameTextKey: const ValueKey<String>('venue-name'),
       actions: [if (openingAction != null) openingAction],
-      lineUnderName: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (logo != null) logo,
-          if (address.isNotEmpty)
-            Text(
-              address,
-              key: const ValueKey<String>('institution-address'),
-              style: type.body,
-            ),
-          if (disciplines.isNotEmpty)
-            Wrap(
-              spacing: KubusSpace.s13,
-              runSpacing: KubusSpace.s8,
-              children: [
-                for (final value in disciplines) Text(value, style: type.small)
-              ],
-            ),
-          if (institution.verifiedAccountProfile case final account?)
-            if (ProfileHandle.normalize(account.username)
-                case final String handle)
-              TextButton(
-                key: const ValueKey<String>('institution-verified-handle'),
-                onPressed: () => unawaited(
-                  UserProfileNavigation.open(context,
-                      userId: account.profileId),
-                ),
-                style: TextButton.styleFrom(
-                  alignment: AlignmentDirectional.centerStart,
-                  padding: EdgeInsets.zero,
-                  minimumSize: const Size(44, 44),
-                  textStyle:
-                      type.small.copyWith(decoration: TextDecoration.underline),
-                  foregroundColor: KubusFamilyColors.of(context).active,
-                ),
-                child: Text(handle),
-              ),
-        ],
-      ),
+      lineUnderName: lineUnderName(false),
+      lineUnderNameForPhoto: lineUnderName,
       description: institution.description.trim().isEmpty
           ? null
           : ExpandableDetailText(
@@ -1637,8 +1638,24 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
     } else if (institution == null) {
       listing = _takeoverOutcome(
         _error == null
-            ? _buildGoneFrame(context, const ProfileGoneBody())
-            : _buildStateFrame(context, _buildLoadFailure(context)),
+            ? _buildGoneFrame(
+                context,
+                UnavailableEntityScaffold(
+                  reason: UnavailableEntityReason.notFound,
+                  onRetry: _loadInstitution,
+                  embedded: true,
+                ),
+              )
+            : _buildStateFrame(
+                context,
+                UnavailableEntityScaffold(
+                  reason: UnavailableEntityReason.loadFailed,
+                  onRetry: _loadInstitution,
+                  embedded: true,
+                  scrolls: false,
+                ),
+                unavailable: true,
+              ),
         _error == null
             ? PublicEntityOutcome.notFound
             : PublicEntityOutcome.failed,
@@ -1662,53 +1679,51 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
         : listing;
   }
 
-  /// A failed read says so once, with Retry.
-  Widget _buildLoadFailure(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return Semantics(
-      liveRegion: true,
-      child: ProgrammeLoadFailure(
-        message: classifyKubusFailure(_error) == KubusFailureKind.offline
-            ? l10n.stateOfflineTitle
-            : l10n.stateReadFailedTitle,
-        onRetry: _loadInstitution,
-      ),
-    );
-  }
-
   /// Loading and failed keep the record page's opening and menu position.
-  Widget _buildStateFrame(BuildContext context, Widget child) {
+  Widget _buildStateFrame(
+    BuildContext context,
+    Widget child, {
+    bool unavailable = false,
+  }) {
     final l10n = AppLocalizations.of(context)!;
     final hosted = DesktopPagePresentation.maybeOf(context);
     return FamilyPageMeasure(
-      child: KubusPage(
-        title: l10n.mapMarkerSubjectTypeInstitution,
-        place: KubusPlace.map,
-        embedded: widget.embedded || hosted != null,
-        onBack: hosted?.onBack,
-        coverFullWidth: true,
-        coverHasPhoto: false,
-        cover: RecordOpening(
-          square: MapRecordDrawing(
-            type: ArtMarkerType.institution,
-            recordId: widget.institutionId.trim(),
-          ),
-          kindLine: Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: KubusSpace.s8,
-            children: [
-              const KubusKindSquare(kind: KubusEntityKind.institution),
-              Text(
-                l10n.mapMarkerSubjectTypeInstitution,
-                style: KubusFamilyType.of(context).smallStrong,
-              ),
-            ],
-          ),
-          name: l10n.mapMarkerSubjectTypeInstitution,
-          nameTextKey: const ValueKey<String>('institution-state-title'),
-          lineUnderName: child,
+      child: RecordColumns(
+        child: KubusPage(
+          title: l10n.mapMarkerSubjectTypeInstitution,
+          place: KubusPlace.map,
+          embedded: widget.embedded || hosted != null,
+          onBack: hosted?.onBack,
+          coverFullWidth: true,
+          coverHasPhoto: false,
+          showTitle: !unavailable,
+          cover: unavailable
+              ? null
+              : RecordOpening(
+                  square: MapRecordDrawing(
+                    type: ArtMarkerType.institution,
+                    recordId: widget.institutionId.trim(),
+                  ),
+                  kindLine: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: KubusSpace.s8,
+                    children: [
+                      const KubusKindSquare(kind: KubusEntityKind.institution),
+                      Text(
+                        l10n.mapMarkerSubjectTypeInstitution,
+                        style: KubusFamilyType.of(context).smallStrong,
+                      ),
+                    ],
+                  ),
+                  name: l10n.mapMarkerSubjectTypeInstitution,
+                  nameTextKey:
+                      const ValueKey<String>('institution-state-title'),
+                  lineUnderName: child,
+                ),
+          slivers: unavailable
+              ? <Widget>[SliverToBoxAdapter(child: child)]
+              : const <Widget>[],
         ),
-        slivers: const <Widget>[],
       ),
     );
   }
@@ -1722,17 +1737,20 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
     final onBack = hosted?.onBack;
     final back =
         rail == 0 && (onBack != null || !embedded && Navigator.canPop(context));
-    final gutter = KubusGrid.of(context).gutter;
+    final grid = KubusGrid.of(context);
+    final gutter = grid.gutter;
     final outside = KubusGrid.outside(MediaQuery.sizeOf(context).width);
     final page = Scaffold(
       backgroundColor: KubusFamilyColors.of(context).ground,
       body: SafeArea(
         bottom: false,
         child: Padding(
-          padding: EdgeInsets.only(left: rail),
+          // On twelve columns the rail stands in the first one, as on the
+          // loaded page; the columns are the window's, not the slot's.
+          padding: EdgeInsets.only(left: grid.isDesktop ? 0 : rail),
           child: Stack(
             children: [
-              Positioned.fill(child: child),
+              Positioned.fill(child: RecordColumns(child: child)),
               if (back)
                 PositionedDirectional(
                   start: outside + gutter,

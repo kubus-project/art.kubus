@@ -68,7 +68,6 @@ void main() {
     (
       'a failed read',
       UnavailableEntityScaffold(
-        entityLabel: 'Event',
         reason: UnavailableEntityReason.loadFailed,
         showAppBar: false,
         onRetry: () {},
@@ -105,20 +104,21 @@ void main() {
     view(tester, const Size(1440, 900));
     var opened = 0;
     await tester.pumpWidget(_app(UnavailableEntityScaffold(
-      entityLabel: 'Event',
       reason: UnavailableEntityReason.notFound,
-      publicEntityView: true,
       onRetry: () {},
       onOpenMap: () => opened++,
     )));
     await tester.pumpAndSettle();
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(UnavailableEntityScaffold)),
+    )!;
     expect(find.text('Retry'), findsNothing);
     expect(find.text('Event'), findsNothing);
-    final sentence = find.textContaining('removed or made private');
+    final sentence = find.text(l10n.activationActionTargetUnavailableToast);
     expect(sentence, findsOneWidget);
     expect(tester.getTopLeft(sentence).dx,
         closeTo(KubusGrid.forWidth(1440).readingX, 0.5));
-    await tester.tap(find.text('Open the map'));
+    await tester.tap(find.text(l10n.commonOpenMap));
     expect(opened, 1);
   });
 
@@ -127,14 +127,30 @@ void main() {
     view(tester, const Size(390, 844));
     var retried = 0;
     await tester.pumpWidget(_app(UnavailableEntityScaffold(
-      entityLabel: 'Event',
       reason: UnavailableEntityReason.loadFailed,
-      publicEntityView: true,
       onRetry: () => retried++,
     )));
     expect(find.text('Event'), findsNothing);
-    expect(find.textContaining('could not be loaded'), findsOneWidget);
+    expect(find.text('The page may be available in a moment.'), findsOneWidget);
     await tester.tap(find.text('Retry'));
     expect(retried, 1);
+  });
+
+  testWidgets('an embedded failed record uses the same state without a frame',
+      (tester) async {
+    view(tester, const Size(800, 900));
+    await tester.pumpWidget(_app(Scaffold(
+      body: UnavailableEntityScaffold(
+        reason: UnavailableEntityReason.loadFailed,
+        onRetry: () {},
+        embedded: true,
+      ),
+    )));
+
+    expect(find.byType(UnavailableEntityScaffold), findsOneWidget);
+    expect(find.byType(Scaffold), findsOneWidget);
+    expect(find.text('This did not load.'), findsOneWidget);
+    expect(find.text('The page may be available in a moment.'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
   });
 }

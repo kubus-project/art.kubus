@@ -288,6 +288,28 @@ void main() {
     expect(copied.endsAt, isNull);
   });
 
+  testWidgets('medium event pages place Open on map under the venue',
+      (tester) async {
+    _installProgrammeFixture(_event);
+    await _mountProgrammeOnPhone(tester, size: const Size(800, 2400));
+    await _openProgrammeDetail(tester);
+
+    final place = find.byKey(const ValueKey<String>('public-event-place'));
+    final venue = find.descendant(
+        of: place, matching: find.textContaining('Test Museum'));
+    final map = find.byKey(const ValueKey<String>('event-open-map'));
+    await _pumpUntil(
+      tester,
+      () => venue.evaluate().isNotEmpty && map.evaluate().isNotEmpty,
+      'The event place links did not render',
+    );
+    final venueRect = tester.getRect(venue);
+    final mapRect = tester.getRect(map);
+    expect(mapRect.top, greaterThanOrEqualTo(venueRect.bottom - 1));
+    expect(mapRect.left, closeTo(venueRect.left, 1));
+    expect(tester.takeException(), isNull);
+  });
+
   for (final (name, failPoap, failRelations) in [
     ('event badge', true, false),
     ('linked exhibitions', false, true),

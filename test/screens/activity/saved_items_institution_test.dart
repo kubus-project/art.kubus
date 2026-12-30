@@ -1,8 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:art_kubus/widgets/identity/default_portrait.dart';
-
+import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/saved_item.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/institution_provider.dart';
@@ -12,7 +11,10 @@ import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dar
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/saved_items_repository.dart';
-import 'package:art_kubus/widgets/profile/profile_gone_body.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/identity/default_portrait.dart';
+import 'package:art_kubus/widgets/institution/institution_logo_mark.dart';
+import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -305,8 +307,38 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(InstitutionDetailScreen), findsOneWidget);
-    expect(find.byType(ProfileGoneBody), findsOneWidget);
+    expect(find.byType(UnavailableEntityScaffold), findsOneWidget);
+    final goneTitle = tester.widget<KubusSquareTitle>(
+      find.byType(KubusSquareTitle),
+    );
+    expect(
+      goneTitle.title,
+      AppLocalizations.of(tester.element(find.byType(KubusSquareTitle)))!
+          .goneTitle,
+    );
     expect(find.byType(ErrorWidget), findsNothing);
+  });
+
+  testWidgets('saved institution picture is a square without a frame', (
+    tester,
+  ) async {
+    final provider = _InstitutionRecordsProvider([
+      _institutionRecord(
+        id: '00000000-0000-4000-8000-000000000003',
+        title: 'Synthetic Museum',
+        imageUrl: 'https://example.test/museum.png',
+      ),
+    ]);
+    addTearDown(provider.dispose);
+
+    final errors = await _pumpSavedItems(tester, provider: provider);
+
+    expect(errors, isEmpty);
+    final mark = tester.widget<InstitutionLogoMark>(
+      find.byType(InstitutionLogoMark),
+    );
+    expect(mark.plain, isTrue);
+    expect(mark.size, greaterThan(0));
   });
 
   testWidgets('profile-backed institution row opens its profile', (

@@ -1033,6 +1033,8 @@ class _FlatActionRow extends StatelessWidget {
                   ? l10n?.communityPostStateSaved
                   : l10n?.communityPostStateNotSaved,
             ]),
+            tooltipLabel:
+                post.isBookmarked ? l10n?.commonSavedToast : l10n?.commonSave,
             toggled: post.isBookmarked,
             onTap: card.onToggleBookmark,
             isActive: post.isBookmarked,

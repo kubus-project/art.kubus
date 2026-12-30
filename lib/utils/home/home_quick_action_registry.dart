@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../features/web3/web3_entry_gate.dart';
 import '../../screens/activity/advanced_analytics_screen.dart';
 import '../../screens/activity/advanced_stats_screen.dart';
-import '../../screens/community/profile_screen.dart';
+import '../../screens/desktop/community/desktop_profile_screen.dart';
 import '../../screens/desktop/desktop_settings_screen.dart';
 import '../../screens/settings_screen.dart';
 import '../../config/config.dart';
@@ -76,9 +76,9 @@ class HomeQuickActionRegistry {
         mobileTabIndex: 4,
       ),
       desktopTarget: HomeQuickActionTarget(
-        type: HomeQuickActionTargetType.pushDesktopSubscreen,
+        // The desktop page draws its own head, as when the shell opens it.
+        type: HomeQuickActionTargetType.pushScreen,
         screenBuilder: _buildProfileScreen,
-        title: 'Profile',
         // The owner's profile screen opens only with a live session. The mobile
         // tab shows the guest account screen itself, so it needs no gate.
         requiresSignedIn: true,

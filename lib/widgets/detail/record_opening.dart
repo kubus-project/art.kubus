@@ -497,6 +497,7 @@ class RecordOpening extends StatefulWidget {
     this.nameTextKey,
     this.nameSemanticsKey,
     this.lineUnderName,
+    this.lineUnderNameForPhoto,
     this.actions = const <Widget>[],
     this.description,
     this.facts = const <Widget>[],
@@ -547,6 +548,7 @@ class RecordOpening extends StatefulWidget {
   final Key? nameTextKey;
   final Key? nameSemanticsKey;
   final Widget? lineUnderName;
+  final Widget? Function(bool phonePlaceIsShown)? lineUnderNameForPhoto;
   final List<Widget> actions;
   final Widget? description;
   final List<Widget> facts;
@@ -604,8 +606,8 @@ class _RecordOpeningState extends State<RecordOpening> {
   }
 
   void _reportSize(Size size) {
-    if (widget.keepsShape) return;
     if (!mounted || _failed || size.width <= 0 || size.height <= 0) return;
+    if (widget.keepsShape) return;
     final ratio = size.width / size.height;
     if (!ratio.isFinite || (_ratio - ratio).abs() < .001) return;
     setState(() => _ratio = ratio);
@@ -761,6 +763,10 @@ class _RecordOpeningState extends State<RecordOpening> {
   }
 
   Widget _topHeader(BuildContext context, {required bool desktop}) {
+    final lineUnderName = desktop
+        ? widget.lineUnderName
+        : widget.lineUnderNameForPhoto?.call(_hasOpeningArt) ??
+            widget.lineUnderName;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -774,9 +780,9 @@ class _RecordOpeningState extends State<RecordOpening> {
           semanticsKey: widget.nameSemanticsKey,
           size: desktop ? 44 : 34,
         ),
-        if (widget.lineUnderName != null) ...[
+        if (lineUnderName != null) ...[
           const SizedBox(height: KubusSpace.s8),
-          widget.lineUnderName!,
+          lineUnderName,
         ],
         if (widget.actions.isNotEmpty) ...[
           const SizedBox(height: KubusSpace.s21),

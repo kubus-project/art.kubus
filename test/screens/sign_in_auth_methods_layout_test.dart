@@ -13,8 +13,10 @@ import 'package:art_kubus/screens/auth/sign_in_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/connectwallet_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/google_auth_service.dart';
+import 'package:art_kubus/services/telemetry/optional_analytics_consent.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/auth_methods_panel_sections.dart';
+import 'package:art_kubus/widgets/analytics_consent_prompt.dart';
 import 'package:art_kubus/widgets/auth_entry_controls.dart';
 import 'package:art_kubus/widgets/google_sign_in_button.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
@@ -31,6 +33,8 @@ Widget _buildApp({
   ThemeMode themeMode = ThemeMode.light,
   Size size = const Size(390, 844),
   Locale locale = const Locale('en'),
+  double textScale = 1,
+  Map<String, WidgetBuilder> routes = const <String, WidgetBuilder>{},
 }) {
   return MultiProvider(
     providers: [
@@ -52,11 +56,15 @@ Widget _buildApp({
       locale: locale,
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
+      routes: routes,
       themeMode: themeMode,
       theme: ThemeData.light(useMaterial3: true),
       darkTheme: ThemeData.dark(useMaterial3: true),
       home: MediaQuery(
-        data: MediaQueryData(size: size),
+        data: MediaQueryData(
+          size: size,
+          textScaler: TextScaler.linear(textScale),
+        ),
         child: Scaffold(body: child),
       ),
     ),
@@ -196,6 +204,70 @@ void main() {
         AppConfig.enableWeb3 ? findsOneWidget : findsNothing);
     expect(find.text('Show other options'), findsNothing);
   });
+
+  for (final height in const <double>[640, 900]) {
+    testWidgets(
+        'desktop sign-in reserves the measured consent overlay at $height',
+        (tester) async {
+      final size = Size(1440, height);
+      await _setSurfaceSize(tester, size);
+      tester.view.viewPadding = const FakeViewPadding(bottom: 24);
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final consent = OptionalAnalyticsConsent.forTesting(
+        preferencesGetter: SharedPreferences.getInstance,
+        familyContextGetter: () => null,
+      );
+      addTearDown(consent.dispose);
+
+      await tester.pumpWidget(
+        _buildApp(
+          child: AnalyticsConsentHost(
+            consent: consent,
+            collectionPossible: () => true,
+            child: const SignInScreen(
+              redirectRoute: '/guest-destination',
+            ),
+          ),
+          size: size,
+          textScale: 2,
+          routes: <String, WidgetBuilder>{
+            '/guest-destination': (_) => const Scaffold(
+                  body: Text('guest destination'),
+                ),
+          },
+        ),
+      );
+      await tester.runAsync(() => consent.refresh());
+      await tester.pumpAndSettle();
+
+      final reserve = find.byKey(
+        const ValueKey<String>('auth-entry-consent-reserve'),
+      );
+      final measured = find.byKey(
+        const ValueKey<String>('analytics-consent-measured-overlay'),
+      );
+      final card =
+          find.byKey(const ValueKey<String>('analytics-consent-prompt'));
+      final skip = find.text('Skip');
+      expect(reserve, findsOneWidget);
+      expect(measured, findsOneWidget);
+      expect(card, findsOneWidget);
+      expect(tester.getSize(reserve).height, greaterThan(0));
+      expect(tester.getSize(reserve).height, tester.getSize(measured).height);
+      await tester.ensureVisible(skip);
+      await tester.pump();
+      expect(skip.hitTestable(), findsOneWidget);
+      expect(tester.getRect(skip).bottom,
+          lessThanOrEqualTo(tester.getRect(card).top));
+
+      await tester.tap(skip);
+      await tester.pumpAndSettle();
+      expect(find.text('guest destination'), findsOneWidget);
+      expect(consent.needsChoice, isTrue);
+      expect(consent.choiceStored, isFalse);
+    });
+  }
 
   testWidgets('Google loading state disables interaction and shows progress',
       (tester) async {

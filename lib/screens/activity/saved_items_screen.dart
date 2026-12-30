@@ -2097,6 +2097,7 @@ class _InstitutionSavedTile extends StatelessWidget {
           imageUrl: image,
           size: size,
           semanticLabel: title,
+          plain: true,
           fallback: portrait,
         );
       },

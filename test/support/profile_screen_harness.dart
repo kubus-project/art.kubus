@@ -23,6 +23,7 @@ import 'package:art_kubus/providers/dao_provider.dart';
 import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/providers/exhibitions_provider.dart';
 import 'package:art_kubus/providers/platform_provider.dart';
+import 'package:art_kubus/providers/presence_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
@@ -154,6 +155,7 @@ Future<void> pumpProfileSurface(
   List<Map<String, dynamic>> artistEvents = const <Map<String, dynamic>>[],
   List<NavigatorObserver> navigatorObservers = const <NavigatorObserver>[],
   void Function(Widget screen)? onShellPush,
+  void Function(KubusPlace place)? onOpenPlace,
   Widget? shellRoot,
 
   /// Injected DAO state (for example an approved role review); a fresh
@@ -161,6 +163,7 @@ Future<void> pumpProfileSurface(
   AccountVerificationProvider? accountVerification,
   ProfileProvider? injectedProfileProvider,
   EventsProvider? eventsProvider,
+  PresenceProvider? presenceProvider,
 
   /// Badges with set numbers; a fresh [TaskProvider] otherwise.
   TaskProvider? taskProvider,
@@ -227,6 +230,7 @@ Future<void> pumpProfileSurface(
     artistCollections: artistCollections,
     artistEvents: artistEvents,
     onShellPush: onShellPush,
+    onOpenPlace: onOpenPlace,
     shellRoot: shellRoot,
     loadOutcome: loadOutcome,
     initialExtendedPackageFuture: initialExtendedPackageFuture,
@@ -253,6 +257,9 @@ Future<void> pumpProfileSurface(
       providers: [
         ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
         ChangeNotifierProvider<ProfileProvider>.value(value: profileProvider),
+        if (presenceProvider != null)
+          ChangeNotifierProvider<PresenceProvider>.value(
+              value: presenceProvider),
         ChangeNotifierProvider<PlatformProvider>.value(
             value: qaPlatformProvider()),
         if (accountVerification != null)
@@ -371,6 +378,7 @@ Widget _surfaceWidget(
   List<Map<String, dynamic>> artistCollections = const <Map<String, dynamic>>[],
   List<Map<String, dynamic>> artistEvents = const <Map<String, dynamic>>[],
   void Function(Widget screen)? onShellPush,
+  void Function(KubusPlace place)? onOpenPlace,
   Widget? shellRoot,
   Future<PublicEntityLoadOutcome<ProfileCriticalPackage>>? loadOutcome,
   Future<ProfileExtendedPackage?>? initialExtendedPackageFuture,
@@ -455,6 +463,7 @@ Widget _surfaceWidget(
           initialExtendedPackageFuture: extended,
         ),
         onPush: onShellPush,
+        onOpenPlace: onOpenPlace,
         railHasBack: true,
       );
     case ProfileSurface.mobilePublicInShellStack:
@@ -466,6 +475,7 @@ Widget _surfaceWidget(
           initialExtendedPackageFuture: extended,
         ),
         onPush: onShellPush,
+        onOpenPlace: onOpenPlace,
       );
     case ProfileSurface.mobileOwner:
       return const _PhoneProfileHarness(
@@ -532,12 +542,14 @@ class _ShellStackHost extends StatefulWidget {
     required this.root,
     this.initialScreen,
     this.onPush,
+    this.onOpenPlace,
     this.railHasBack = false,
   });
 
   final Widget root;
   final Widget? initialScreen;
   final void Function(Widget screen)? onPush;
+  final void Function(KubusPlace place)? onOpenPlace;
   final bool railHasBack;
 
   @override
@@ -576,6 +588,7 @@ class _ShellStackHostState extends State<_ShellStackHost> {
         if (_stack.isNotEmpty) setState(() => _stack.removeLast());
       },
       navigateToRoute: (_) {},
+      openPlace: widget.onOpenPlace,
       openNotifications: () {},
       openFunctionsPanel: (_, {content}) {},
       setFunctionsPanelContent: (_) {},

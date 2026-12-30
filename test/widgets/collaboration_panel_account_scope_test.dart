@@ -171,7 +171,7 @@ void main() {
       null
     ),
     ('the owner, the read failed', null, 'owner', false, true, null),
-    ('inside a section', const <CollabMember>[], null, true, true, null),
+    ('inside a section', const <CollabMember>[], null, true, false, null),
     for (final status in [401, 403, 404])
       ('a visitor was refused with $status', null, null, false, false, status),
   ]) {
@@ -226,6 +226,51 @@ void main() {
           failedRead ? findsOneWidget : findsNothing);
     });
   }
+
+  testWidgets(
+      'a successful empty visitor read removes the section heading and refresh',
+      (tester) async {
+    final collab = _Answer(const <CollabMember>[]);
+    final profile = _MutableProfile(_profile('account-a'));
+    var hidden = false;
+    addTearDown(() {
+      profile.dispose();
+      collab.dispose();
+    });
+    await tester.pumpWidget(MultiProvider(
+      providers: <SingleChildWidget>[
+        ChangeNotifierProvider<CollabProvider>.value(value: collab),
+        ChangeNotifierProvider<ProfileProvider>.value(value: profile),
+      ],
+      child: MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (!hidden) const Text('Collaborators'),
+                CollaborationPanel(
+                  entityType: 'artworks',
+                  entityId: 'artwork-empty',
+                  embedded: true,
+                  onSuccessfulEmpty: () => setState(() => hidden = true),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Collaborators'), findsNothing);
+    expect(find.byTooltip(l10n.commonRefresh), findsNothing);
+    expect(find.text(l10n.collabPanelNoCollaborators), findsNothing);
+  });
 
   testWidgets('someone known to manage may retry after a failed read',
       (tester) async {

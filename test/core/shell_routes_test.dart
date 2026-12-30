@@ -14,6 +14,8 @@ import 'package:art_kubus/services/share/share_deep_link_parser.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../features/analytics/figures_support.dart';
+
 void main() {
   test('the short institution address resolves to the institution detail', () {
     final destination = AppDestination.resolve(Uri.parse('/i/institution-1'));
@@ -382,25 +384,25 @@ void main() {
   testWidgets('analytics named builder keeps its default profile experience', (
     tester,
   ) async {
-    AdvancedAnalyticsScreen? built;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) {
-            built = ShellRoutes.builders[ShellRoutes.analytics]!(context)
-                as AdvancedAnalyticsScreen;
-            return const SizedBox.shrink();
-          },
-        ),
+    final errors = await pumpFigures(
+      tester,
+      api: FiguresApi(),
+      child: Builder(
+        builder: (context) =>
+            ShellRoutes.builders[ShellRoutes.analytics]!(context),
       ),
     );
+    await settleFigures(tester);
 
-    expect(built, isNotNull);
-    expect(built!.statType, 'views');
-    expect(built!.initialContext, AnalyticsExperienceContext.profile);
-    expect(built!.contexts, <AnalyticsExperienceContext>[
+    final screen = tester.widget<AdvancedAnalyticsScreen>(
+      find.byType(AdvancedAnalyticsScreen),
+    );
+    expect(screen.statType, 'views');
+    expect(screen.initialContext, AnalyticsExperienceContext.profile);
+    expect(screen.contexts, <AnalyticsExperienceContext>[
       AnalyticsExperienceContext.home,
     ]);
+    expect(errors, isEmpty);
   });
 
   group('notification clicks that cold-load the browser', () {

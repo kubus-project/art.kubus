@@ -466,7 +466,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
     return ProfileOpening(
       desktop: false,
-      portraitIsDrawing: user?.avatar.trim().isNotEmpty != true,
       coverImageUrl: cover.imageUrl,
       figuresKey: _figuresKey,
       portraitBuilder: (side, {required onCover}) => AvatarWidget(
@@ -875,8 +874,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
           emptyText: l10n.profileNoPostsYetDescription,
           accentColor:
               Provider.of<ThemeProvider>(context, listen: false).accentColor,
-          onRetry: () async =>
-              setState(() => _postsFuture = _loadUserPosts()..ignore()),
+          onRetry: () async {
+            setState(() {
+              _postsFuture = _loadUserPosts()..ignore();
+            });
+          },
           onOpenPost: (post) => Navigator.push(
             context,
             MaterialPageRoute<void>(

@@ -534,29 +534,31 @@ class _EventDetailScreenState extends State<EventDetailScreen>
             exactEvent == null &&
             !events.isDetailLoading)) {
       final unavailable = UnavailableEntityScaffold(
-        entityLabel: l10n.mapMarkerSubjectTypeEvent,
         reason: confirmedAbsent
             ? UnavailableEntityReason.notFound
             : _unavailableReason!,
-        publicEntityView: isPublicEntityView,
+        embedded: hosted || isPublicEntityView,
         showAppBar: !hosted && !isPublicEntityView,
-        showBack: false,
+        scrolls: !(hosted || isPublicEntityView),
         onRetry: () {
           setState(() => _unavailableReason = null);
           unawaited(_load());
         },
       );
       final unavailablePage = hosted || isPublicEntityView
-          ? KubusPage(
-              title: l10n.mapMarkerSubjectTypeEvent,
-              place: KubusPlace.map,
-              embedded: hosted,
-              onBack: DesktopPagePresentation.maybeOf(context)?.onBack,
-              slivers: [
-                SliverFillRemaining(hasScrollBody: false, child: unavailable),
-              ],
+          ? RecordColumns(
+              child: KubusPage(
+                title: l10n.mapMarkerSubjectTypeEvent,
+                place: KubusPlace.map,
+                embedded: hosted,
+                onBack: DesktopPagePresentation.maybeOf(context)?.onBack,
+                showTitle: false,
+                slivers: [
+                  SliverToBoxAdapter(child: unavailable),
+                ],
+              ),
             )
-          : unavailable;
+          : RecordColumns(child: unavailable);
       return PublicEntityTakeoverOutcome(
         type: ShareEntityType.event,
         entityId: widget.eventId,
@@ -1252,7 +1254,7 @@ class _PublicEventPlaceRow extends StatelessWidget {
               title: name.isEmpty ? label : name,
               recordOnly: true,
             );
-    if (compact) {
+    if (compact || MediaQuery.sizeOf(context).width <= 1100) {
       return RecordOpeningPhonePlace(
         key: const ValueKey<String>('public-event-place'),
         label: label,

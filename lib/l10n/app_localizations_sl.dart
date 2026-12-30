@@ -1022,6 +1022,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get stateReadFailedTitle => 'To se ni naložilo.';
 
   @override
+  String get stateReadFailedSentence => 'Stran bo morda kmalu spet na voljo.';
+
+  @override
   String get activationGateSaveArtworkTitle =>
       'Shrani to umetnino v svojo zbirko';
 
@@ -2513,7 +2516,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get onboardingFlowWalletBackupIntroRecoveryPhraseBody =>
-      'Obnovitveno frazo kopiraj in jo varno shrani brez povezave. To je edini način, da denarnico obnoviš, če izgubiš napravo.';
+      'Varnostno kopijo denarnice ustvari tako, da obnovitveno frazo kopiraš in varno shraniš brez povezave.';
 
   @override
   String get onboardingFlowWalletBackupIntroEncryptedBackupLabel =>
@@ -5250,6 +5253,20 @@ class AppLocalizationsSl extends AppLocalizations {
   String get mapAttributionsTitle => 'Avtorstvo zemljevida';
 
   @override
+  String get mapCreditsMapLibreDescription => 'Mehanizem za izris zemljevida';
+
+  @override
+  String get mapCreditsOpenFreeMapDescription =>
+      'Vektorske ploščice zemljevida in pisave';
+
+  @override
+  String get mapCreditsOpenMapTilesDescription => 'Shema ploščic zemljevida';
+
+  @override
+  String get mapCreditsOpenStreetMapDescription =>
+      'Sodelavci pri podatkih zemljevida';
+
+  @override
   String get mapZoomInTooltip => 'Približaj';
 
   @override
@@ -5277,7 +5294,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get mapTutorialStepMarkersBody =>
-      'Označevalci lahko predstavljajo umetnine, razstave, dogodke, institucije in drugo. Barve/ikone pomagajo razlikovati vrste.';
+      'Oblika in barva označevalca ti povesta, kaj je na tem mestu.';
 
   @override
   String get mapTutorialStepCreateMarkerTitle => 'Ustvari označevalec';
@@ -5309,11 +5326,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get mapTutorialStepFiltersBody =>
-      'S filtri zoži, kaj vidiš na zemljevidu in v seznamu.';
+      'Filtri zožijo zemljevid in seznam po vrsti, razdalji in stanju odkritja.';
 
   @override
   String get mapTutorialStepFiltersDesktopBody =>
-      'Odpri panel s filtri za natančnejšo izbiro (vrsta, razdalja, odkrito/neodkrito …).';
+      'S filtri zoži prikaz po vrsti, razdalji in stanju odkritja.';
 
   @override
   String get mapTutorialStepRecenterTitle => 'Nazaj na mojo lokacijo';
@@ -5847,7 +5864,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get messagesEmptyNoConversationsDescription =>
-      'Tu se prikažejo tvoji zasebni pogovori z umetniki, institucijami in drugimi člani.';
+      'Pogovorov še ni; tukaj bodo prikazani tvoji zasebni pogovori z umetniki, institucijami in drugimi člani.';
 
   @override
   String get messagesEmptyStartChatAction => 'Začni klepet';
@@ -7516,7 +7533,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get kubusNodeEntryFeatureContribution =>
-      'Prejmi preverjene zapise prispevka KUB8';
+      'Ko se Node poveže, prikaže čakajoče prispevke KUB8.';
 
   @override
   String get kubusNodeEntryConnectCta => 'Poveži ali nastavi kubus Node';
@@ -8530,6 +8547,9 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get publicEntityNotFoundMessage =>
       'Ups, tega na kubusu ni več. Je pa tu še veliko umetnosti. Pridi in jo razišči.';
+
+  @override
+  String get publicEntityGoneSentence => 'To ni več na voljo.';
 
   @override
   String get web3DashboardComingSoon => 'Web3 nadzorna plošča – kmalu';
@@ -17226,7 +17246,11 @@ class AppLocalizationsSl extends AppLocalizations {
   String get spatialLibraryFilterClear => 'Počisti filter';
 
   @override
-  String get spatialLibraryEmpty => 'Tu še ni posnetkov.';
+  String get spatialLibraryEmpty => 'Tukaj vidiš svoje posnetke.';
+
+  @override
+  String get spatialLibraryEmptyNoAr =>
+      'Tukaj vidiš svoje posnetke; novega začni v telefonu ali tablici z AR.';
 
   @override
   String get spatialLibraryFilterAll => 'Vse';
@@ -18412,6 +18436,18 @@ class AppLocalizationsSl extends AppLocalizations {
   String get institutionNotionProgramme => 'Program';
 
   @override
+  String get venueProgrammeExhibitionsDidNotLoad =>
+      'Razstav ni bilo mogoče naložiti.';
+
+  @override
+  String get venueProgrammeEventsDidNotLoad =>
+      'Dogodkov ni bilo mogoče naložiti.';
+
+  @override
+  String get venueProgrammeBothDidNotLoad =>
+      'Razstav in dogodkov ni bilo mogoče naložiti.';
+
+  @override
   String venueProgrammeExhibitionsCount(num count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -19026,7 +19062,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'AR-nastavitev ni shranjena. Tvoja izbira je še tukaj. Poskusi znova.';
 
   @override
-  String get promotionCheckoutOpenAppButton => 'Odpri aplikacijo';
+  String get promotionCheckoutOpenAppButton => 'Domov';
 
   @override
   String get arCreateArtworkLocationMarkerTitle =>
@@ -19037,7 +19073,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Obnovitvene fraze na tej napravi ni mogoče kopirati.';
 
   @override
-  String get promotionCheckoutReturnAppBarTitle => 'Plačilo promocije';
+  String get promotionCheckoutReturnAppBarTitle => 'Promocija';
 
   @override
   String get promotionCheckoutReturnDefaultTitle => 'Plačilo promocije';
@@ -19048,7 +19084,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get promotionCheckoutReturnSuccessBody =>
-      'Plačilo je prejeto. Zahteva za promocijo zdaj čaka na pregled administratorja.';
+      'Pri zahtevi za promocijo preveri, ali je bilo plačilo uspešno.';
 
   @override
   String get promotionCheckoutReturnCancelledTitle =>
@@ -19056,11 +19092,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get promotionCheckoutReturnCancelledBody =>
-      'Plačilo ni bilo izvedeno. Ko boste pripravljeni, se vrnite v aplikacijo in promocijo znova oddajte.';
+      'Pri zahtevi za promocijo preveri, ali je bilo plačilo uspešno.';
 
   @override
   String get promotionCheckoutReturnDefaultBody =>
-      'Vrni se v aplikacijo in preveri trenutno stanje zahteve za promocijo.';
+      'Pri zahtevi za promocijo preveri, ali je bilo plačilo uspešno.';
 
   @override
   String promotionCheckoutReturnSessionLabel(String sessionId) {
@@ -23899,7 +23935,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get introWalletLater => 'Nadaljuj brez denarnice';
 
   @override
-  String get introWalletBackupTitle => 'Varnostna kopija denarnice';
+  String get introWalletBackupTitle => 'Kopija';
 
   @override
   String get introWalletPhrase => 'Obnovitvena fraza';

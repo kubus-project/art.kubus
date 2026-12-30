@@ -4,8 +4,8 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'package:art_kubus/widgets/common/kubus_screen_header.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
-import 'package:art_kubus/widgets/public_entity_not_found_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -148,20 +148,24 @@ void main() {
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: UnavailableEntityScaffold(
-        entityLabel: 'Artwork',
         reason: UnavailableEntityReason.notFound,
         onRetry: () {},
-        publicEntityView: true,
       ),
     ));
     await tester.pump();
-    // Only the sentence names kubus, never a strip above it.
     expect(
         find.descendant(
             of: find.byType(AppBar), matching: find.byType(RichText)),
         findsNothing);
-    expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
-    expect(find.textContaining('Oops'), findsWidgets);
+    expect(find.byType(UnavailableEntityScaffold), findsOneWidget);
+    final title = tester.widget<KubusSquareTitle>(
+      find.byType(KubusSquareTitle),
+    );
+    expect(
+      title.title,
+      AppLocalizations.of(tester.element(find.byType(KubusSquareTitle)))!
+          .goneTitle,
+    );
   });
 
   test('brand-bearing pilot strings are never handed to a plain Text', () {

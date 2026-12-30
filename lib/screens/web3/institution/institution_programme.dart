@@ -131,8 +131,14 @@ class _VenueProgrammeState extends State<VenueProgramme> {
     final listed = _shows.where((item) => _isListed(item, now)).toList();
     final onNow = listed.where((item) => _hasOpened(item, now)).toList();
     final later = listed.where((item) => !_hasOpened(item, now)).toList();
+    final l10n = AppLocalizations.of(context)!;
     final eventsFailed = eventsShown && state == ProgrammeLoadState.failed;
     final failed = _showsFailed || eventsFailed;
+    final failureMessage = _showsFailed && eventsFailed
+        ? l10n.venueProgrammeBothDidNotLoad
+        : _showsFailed
+            ? l10n.venueProgrammeExhibitionsDidNotLoad
+            : l10n.venueProgrammeEventsDidNotLoad;
     final loading = _showsLoading ||
         eventsShown &&
             (programme == null || state == ProgrammeLoadState.loading);
@@ -140,7 +146,6 @@ class _VenueProgrammeState extends State<VenueProgramme> {
     final more = nextOffset != null &&
         state != ProgrammeLoadState.loading &&
         !eventsFailed;
-    final l10n = AppLocalizations.of(context)!;
     final liveEvents = <KubusEvent>[];
     final nextEvents = <KubusEvent>[];
     for (final event in events) {
@@ -201,7 +206,12 @@ class _VenueProgrammeState extends State<VenueProgramme> {
                   headingLevel: 2,
                   slant: KubusSlant.falling,
                 )
-              : const SizedBox.shrink(),
+              : failed
+                  ? KubusSquareTitle(
+                      title: l10n.institutionNotionProgramme,
+                      headingLevel: 2,
+                    )
+                  : const SizedBox.shrink(),
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -244,7 +254,7 @@ class _VenueProgrammeState extends State<VenueProgramme> {
                 Semantics(
                   liveRegion: true,
                   child: ProgrammeLoadFailure(
-                    message: l10n.stateReadFailedTitle,
+                    message: failureMessage,
                     onRetry: retry,
                   ),
                 ),

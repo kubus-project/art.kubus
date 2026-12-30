@@ -2,6 +2,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/profile/profile_facts.dart';
 import 'package:art_kubus/widgets/profile/profile_page_body.dart';
 import 'package:art_kubus/widgets/profile/profile_posts_preview_section.dart';
+import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -118,13 +119,13 @@ void main() {
   });
 
   group('the profile post preview is bounded', () {
-    // Two posts on a phone or in the desktop side-by-side pair. A desktop
-    // profile with works can show a third post in the narrower post column.
+    // Mobile keeps two posts. Desktop keeps the preview in one reading column;
+    // the profile board owns the adjacent column for public lists.
     for (final (surface, size, expectedCount, publicArt) in const [
       (ProfileSurface.mobilePublic, Size(390, 8000), 2, true),
-      (ProfileSurface.desktopPublic, Size(1440, 6000), 2, true),
-      (ProfileSurface.desktopPublicInShellStack, Size(1440, 6000), 2, true),
-      (ProfileSurface.desktopPublicInShellStack, Size(1440, 6000), 2, false),
+      (ProfileSurface.desktopPublic, Size(1440, 6000), 3, true),
+      (ProfileSurface.desktopPublicInShellStack, Size(1440, 6000), 3, true),
+      (ProfileSurface.desktopPublicInShellStack, Size(1440, 6000), 3, false),
     ]) {
       testWidgets(
           '${surface.name} shows a preview of $expectedCount '
@@ -149,6 +150,14 @@ void main() {
           find.textContaining('Mural study number'),
           findsNWidgets(expectedCount),
         );
+        final cards = find.byType(CommunityPostCard);
+        expect(cards, findsNWidgets(expectedCount));
+        var previousBottom = tester.getRect(cards.first).bottom;
+        for (var index = 1; index < expectedCount; index++) {
+          final rect = tester.getRect(cards.at(index));
+          expect(rect.top, greaterThanOrEqualTo(previousBottom));
+          previousBottom = rect.bottom;
+        }
 
         // And the complete history is explicitly reachable.
         expect(find.text(l10n.userProfileViewAllPostsLabel), findsOneWidget);

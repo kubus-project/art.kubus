@@ -145,7 +145,7 @@ class _SpatialLibraryDetailScreenState
                     : KubusEmptyState(
                         message: provider.hidesOthers
                             ? l10n.spatialLibraryOtherAccount
-                            : l10n.spatialLibraryEmpty,
+                            : l10n.publicEntityGoneSentence,
                       ),
           ),
         ],

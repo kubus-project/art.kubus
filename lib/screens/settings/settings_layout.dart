@@ -197,41 +197,45 @@ extension _SettingsLayout on _SettingsScreenState {
     final guest = !profile.isSignedIn;
     final name =
         guest ? l.settingsPageGuest : user?.displayName ?? l.settingsPageMe;
-    return ConstrainedBox(
-        key: const Key("settings_identity"),
-        constraints: const BoxConstraints(minHeight: 48),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          ExcludeSemantics(
-              child: SizedBox.square(
-                  key: const Key('settings_avatar'),
-                  dimension: 34,
-                  child: guest
-                      ? const Center(
-                          child: KubusIcon(KubusGlyph.profile, size: 24))
-                      // The same picture as everywhere else: the account's own,
-                      // or the square portrait drawn for it.
-                      : KubusIdentityAvatar(
-                          avatarUrl: user?.avatar,
-                          wallet: user?.walletAddress ?? '',
-                          displayName: user?.displayName,
-                          radius: 17,
-                          isArtist: user?.isArtist ?? false,
-                          isInstitution: user?.isInstitution ?? false,
-                          fetchMissingAvatar: false))),
-          const SizedBox(width: 13),
-          Flexible(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                Text(name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: type.rowTitle),
-                Text(guest ? l.settingsPageDevice : l.settingsPageMe,
-                    style: type.small)
-              ]))
-        ]));
+    return _target(
+      ConstrainedBox(
+          key: const Key("settings_identity"),
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            ExcludeSemantics(
+                child: SizedBox.square(
+                    key: const Key('settings_avatar'),
+                    dimension: 44,
+                    child: guest
+                        ? const Center(
+                            child: KubusIcon(KubusGlyph.profile, size: 24))
+                        // The same picture as everywhere else: the account's own,
+                        // or the square portrait drawn for it.
+                        : KubusIdentityAvatar(
+                            avatarUrl: user?.avatar,
+                            wallet: user?.walletAddress ?? '',
+                            displayName: user?.displayName,
+                            radius: 22,
+                            isArtist: user?.isArtist ?? false,
+                            isInstitution: user?.isInstitution ?? false,
+                            fetchMissingAvatar: false))),
+            const SizedBox(width: 13),
+            Flexible(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                  Text(name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: type.rowTitle),
+                  Text(guest ? l.settingsPageDevice : l.settingsPageMe,
+                      style: type.small)
+                ]))
+          ])),
+      guest ? null : () => _go('profile'),
+      key: const Key('settings_identity_target'),
+    );
   }
 
   Widget _invite(bool wide) => Padding(
@@ -739,7 +743,9 @@ extension _SettingsLayout on _SettingsScreenState {
         page.id != 'effects' &&
         !task;
     return _column([
-      if (showLabel && page.icon != KubusGlyph.check) _heading(page.title),
+      if ((!wide && page.id == 'analytics') ||
+          showLabel && page.icon != KubusGlyph.check)
+        _heading(page.title),
       if (page.body != null) page.body!(),
       if (task) ...[
         if (wide) ...[

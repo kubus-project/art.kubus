@@ -340,6 +340,9 @@ class CommunityPostCard extends StatelessWidget {
                           ? l10n?.communityPostStateSaved
                           : l10n?.communityPostStateNotSaved,
                     ]),
+                    tooltipLabel: post.isBookmarked
+                        ? l10n?.commonSavedToast
+                        : l10n?.commonSave,
                     toggled: post.isBookmarked,
                     onTap: onToggleBookmark,
                     isActive: post.isBookmarked,
@@ -480,6 +483,10 @@ class CommunityPostCard extends StatelessWidget {
                       CommunityPostMediaCarousel(
                         key: ValueKey<String>('media-${post.id}'),
                         mediaUrls: communityPostMediaUrls(post),
+                        videoAlignment: homePanel &&
+                                MediaQuery.sizeOf(context).width >= 1440
+                            ? AlignmentDirectional.centerStart
+                            : Alignment.center,
                         stageAspectRatio: 4 / 5,
                         onOpenMedia: mediaOpeningFor(context, post),
                         initialIndex: initialMediaIndex,
@@ -561,6 +568,10 @@ class CommunityPostCard extends StatelessWidget {
                         squareCorners: homePanel,
                         key: ValueKey<String>('media-${post.id}'),
                         mediaUrls: communityPostMediaUrls(post),
+                        videoAlignment: homePanel &&
+                                MediaQuery.sizeOf(context).width >= 1440
+                            ? AlignmentDirectional.centerStart
+                            : Alignment.center,
                         stageAspectRatio:
                             groupFeed && constraints.maxWidth > 600
                                 ? 4 / 5

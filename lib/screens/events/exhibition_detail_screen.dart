@@ -1076,11 +1076,6 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
   Widget _buildWithGallery(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final colors = KubusFamilyColors.of(context);
-    final isPublicEntityView = isCanonicalPublicEntityView(
-      context,
-      type: 'exhibition',
-      id: widget.exhibitionId,
-    );
     final hosted = DesktopPagePresentation.maybeOf(context) != null;
     final standalone = !widget.embedded && !hosted;
     final provider = context.watch<ExhibitionsProvider>();
@@ -1103,24 +1098,26 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     if (_unavailableReason == UnavailableEntityReason.notFound ||
         _unavailableReason != null && exactExhibition == null) {
       final unavailable = UnavailableEntityScaffold(
-        entityLabel: l10n.commonExhibition,
         reason: _unavailableReason!,
-        publicEntityView: isPublicEntityView,
+        embedded: true,
         showAppBar: false,
-        showBack: false,
+        scrolls: false,
         onRetry: () {
           setState(() => _unavailableReason = null);
           unawaited(_load());
         },
       );
-      final unavailablePage = KubusPage(
-        title: l10n.commonExhibition,
-        place: KubusPlace.map,
-        embedded: hosted,
-        onBack: DesktopPagePresentation.maybeOf(context)?.onBack,
-        slivers: [
-          SliverFillRemaining(hasScrollBody: false, child: unavailable),
-        ],
+      final unavailablePage = RecordColumns(
+        child: KubusPage(
+          title: l10n.commonExhibition,
+          place: KubusPlace.map,
+          embedded: hosted,
+          onBack: DesktopPagePresentation.maybeOf(context)?.onBack,
+          showTitle: false,
+          slivers: [
+            SliverToBoxAdapter(child: unavailable),
+          ],
+        ),
       );
       return PublicEntityTakeoverOutcome(
         type: ShareEntityType.exhibition,

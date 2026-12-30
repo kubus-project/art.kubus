@@ -1653,7 +1653,8 @@ void main() {
           matching: find.byType(KubusIdentityAvatar),
         );
         expect(avatar, findsOneWidget);
-        expect(tester.getSize(avatar), const Size(34, 34));
+        // The portrait is pressed as well: 44 on a phone.
+        expect(tester.getSize(avatar), const Size(44, 44));
         _expectSquareAvatar(tester, avatar);
         // A signed-in person lands on Following.
         expect(

@@ -72,6 +72,20 @@ class KubusPage extends StatefulWidget {
     this.familyHandle = true,
   });
 
+  /// Whether this context is below a page whose sliver places contents on
+  /// the page's reading edge.
+  static bool contains(BuildContext context) {
+    var found = false;
+    context.visitAncestorElements((element) {
+      if (element.widget is KubusPage) {
+        found = true;
+        return false;
+      }
+      return true;
+    });
+    return found;
+  }
+
   /// See [KubusSquareTitle.evenStair].
   final bool evenStair;
 
@@ -411,8 +425,13 @@ class KubusPage extends StatefulWidget {
     final rising = slant != null ? slant == KubusSlant.rising : !isTab;
     // On desktop a 48 px target over the word starts 12 px before it, so that
     // its drawing stands on the word's edge (R42.2).
-    final split =
-        grid.isDesktop || (splitFrom != null && grid.width >= splitFrom!);
+    final hasHeadContent = showTitle ||
+        beside != null ||
+        side.isNotEmpty ||
+        actions != null ||
+        underHighEnd != null;
+    final split = hasHeadContent &&
+        (grid.isDesktop || (splitFrom != null && grid.width >= splitFrom!));
     // Keep HEAD's desktop overlap; below it the split uses the creator grid.
     final hang = grid.isDesktop ? KubusSpace.s13 - 1 : 0.0;
     final heading = !showTitle
@@ -438,7 +457,8 @@ class KubusPage extends StatefulWidget {
             stopColor: stopColor,
           );
     // Over a falling word the corner is the count's; Back has its own line.
-    final backOver = back != null && !rising && !grid.isDesktop
+    // So it has on a page that draws no word.
+    final backOver = back != null && (!rising || !showTitle) && !grid.isDesktop
         ? Padding(
             padding: EdgeInsets.only(left: grid.gutter - KubusSpace.s13),
             child: Align(alignment: Alignment.centerLeft, child: back),
@@ -459,9 +479,14 @@ class KubusPage extends StatefulWidget {
                 ...slivers.skip(1),
               ]
             : slivers;
+    final recordEdge = RecordColumns.readingEdgeOf(context, width: grid.width);
     final content = SliverPadding(
       padding: EdgeInsets.only(
-          left: split ? 0 : math.max(0, readingX - contentReach),
+          left: recordEdge != null
+              ? math.max(0, recordEdge - contentReach)
+              : split
+                  ? 0
+                  : math.max(0, readingX - contentReach),
           right: grid.gutter),
       sliver: SliverMainAxisGroup(
         key: contentKey,
@@ -494,7 +519,7 @@ class KubusPage extends StatefulWidget {
         ],
       ),
     );
-    if (grid.isDesktop && holdSide) {
+    if (grid.isDesktop && holdSide && hasHeadContent) {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

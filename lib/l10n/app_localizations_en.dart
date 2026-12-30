@@ -1013,6 +1013,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stateReadFailedTitle => 'This did not load.';
 
   @override
+  String get stateReadFailedSentence =>
+      'The page may be available in a moment.';
+
+  @override
   String get activationGateSaveArtworkTitle =>
       'Save this artwork to your collection';
 
@@ -2492,7 +2496,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingFlowWalletBackupIntroRecoveryPhraseBody =>
-      'Copy the recovery phrase and store it safely offline. It is the only way to restore this wallet if you lose the device.';
+      'Back up your wallet by copying its recovery phrase and storing it safely offline.';
 
   @override
   String get onboardingFlowWalletBackupIntroEncryptedBackupLabel =>
@@ -5202,6 +5206,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapAttributionsTitle => 'Map attributions';
 
   @override
+  String get mapCreditsMapLibreDescription => 'Map rendering engine';
+
+  @override
+  String get mapCreditsOpenFreeMapDescription =>
+      'Basemap vector tiles and fonts';
+
+  @override
+  String get mapCreditsOpenMapTilesDescription => 'Basemap tile schema';
+
+  @override
+  String get mapCreditsOpenStreetMapDescription => 'Map data contributors';
+
+  @override
   String get mapZoomInTooltip => 'Zoom in';
 
   @override
@@ -5229,7 +5246,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mapTutorialStepMarkersBody =>
-      'Markers can represent artworks, exhibitions, events, institutions, and more. Colors/icons help you spot what\'s what.';
+      'Shape and color tell you what the marker represents.';
 
   @override
   String get mapTutorialStepCreateMarkerTitle => 'Add a marker';
@@ -5261,11 +5278,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mapTutorialStepFiltersBody =>
-      'Use filters to narrow down what you see on the map and in the list.';
+      'Filters narrow the map and list by place kind, distance, and discovery state.';
 
   @override
   String get mapTutorialStepFiltersDesktopBody =>
-      'Open the Filters panel to refine results (type, distance, discovery status, and more).';
+      'Filters narrow places by kind, distance, and discovery state.';
 
   @override
   String get mapTutorialStepRecenterTitle => 'Recenter';
@@ -5781,7 +5798,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get messagesEmptyNoConversationsDescription =>
-      'Your private conversations with artists, institutions and other members appear here.';
+      'No conversations yet; your private conversations with artists, institutions and other members appear here.';
 
   @override
   String get messagesEmptyStartChatAction => 'Start a chat';
@@ -7441,7 +7458,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get kubusNodeEntryFeatureContribution =>
-      'Receive verified KUB8 contribution records';
+      'Once connected, your Node shows its pending KUB8 contributions.';
 
   @override
   String get kubusNodeEntryConnectCta => 'Connect or set up a kubus Node';
@@ -8447,6 +8464,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get publicEntityNotFoundMessage =>
       'Oops, this is no longer on kubus. But there is a lot of art that is. Come and find some.';
+
+  @override
+  String get publicEntityGoneSentence => 'This is no longer available.';
 
   @override
   String get web3DashboardComingSoon => 'Web3 dashboard - coming soon';
@@ -17022,7 +17042,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spatialLibraryFilterClear => 'Clear the filter';
 
   @override
-  String get spatialLibraryEmpty => 'Nothing recorded yet.';
+  String get spatialLibraryEmpty => 'Your scans are saved here.';
+
+  @override
+  String get spatialLibraryEmptyNoAr =>
+      'Your scans are saved here; start one on an AR-capable phone or tablet.';
 
   @override
   String get spatialLibraryFilterAll => 'All';
@@ -18189,6 +18213,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get institutionNotionProgramme => 'Programme';
 
   @override
+  String get venueProgrammeExhibitionsDidNotLoad => 'Exhibitions did not load.';
+
+  @override
+  String get venueProgrammeEventsDidNotLoad => 'Events did not load.';
+
+  @override
+  String get venueProgrammeBothDidNotLoad =>
+      'Exhibitions and events did not load.';
+
+  @override
   String venueProgrammeExhibitionsCount(num count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -18798,7 +18832,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'The AR setup was not saved. Your selection is still here. Try again.';
 
   @override
-  String get promotionCheckoutOpenAppButton => 'Open app';
+  String get promotionCheckoutOpenAppButton => 'Home';
 
   @override
   String get arCreateArtworkLocationMarkerTitle =>
@@ -18809,7 +18843,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Unable to copy the recovery phrase on this device.';
 
   @override
-  String get promotionCheckoutReturnAppBarTitle => 'Promotion Checkout';
+  String get promotionCheckoutReturnAppBarTitle => 'Promotion';
 
   @override
   String get promotionCheckoutReturnDefaultTitle => 'Promotion checkout';
@@ -18820,7 +18854,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get promotionCheckoutReturnSuccessBody =>
-      'Your payment was received. The promotion request is now waiting for admin review.';
+      'Check your promotion request to see whether payment went through.';
 
   @override
   String get promotionCheckoutReturnCancelledTitle =>
@@ -18828,11 +18862,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get promotionCheckoutReturnCancelledBody =>
-      'No payment was captured. You can return to the app and submit the promotion again when ready.';
+      'Check your promotion request to see whether payment went through.';
 
   @override
   String get promotionCheckoutReturnDefaultBody =>
-      'Return to the app to review the current status of your promotion request.';
+      'Check your promotion request to see whether payment went through.';
 
   @override
   String promotionCheckoutReturnSessionLabel(String sessionId) {
@@ -23572,7 +23606,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get introWalletLater => 'Continue without a wallet';
 
   @override
-  String get introWalletBackupTitle => 'Back up your wallet';
+  String get introWalletBackupTitle => 'Backup';
 
   @override
   String get introWalletPhrase => 'Recovery phrase';

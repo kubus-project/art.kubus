@@ -204,6 +204,7 @@ void main() {
           headers: const {'content-type': 'application/json'});
     }));
 
+    final reportError = FlutterError.onError;
     final errors = await pumpProductSurface(
       tester,
       size: const Size(390, 844),
@@ -219,6 +220,8 @@ void main() {
         ),
       ],
     );
+    // From here on a failed expectation must say what it expected.
+    FlutterError.onError = reportError;
     expect(errors, isEmpty);
     await _waitForPost(tester, desktop: false);
     expect(navigation.visibleEntityUrl, browserUri.toString());
@@ -336,6 +339,7 @@ void main() {
       ArtworkDetailPage.artworkViewedRecorderForTesting = null;
     });
 
+    final reportError = FlutterError.onError;
     final errors = await pumpProductSurface(
       tester,
       size: const Size(390, 844),
@@ -364,6 +368,8 @@ void main() {
         ),
       ],
     );
+    // From here on a failed expectation must say what it expected.
+    FlutterError.onError = reportError;
     expect(errors, isEmpty);
     await _waitForArtwork(tester, desktop: false);
     expect(viewed, <String>[artworkKey]);
@@ -502,6 +508,7 @@ void main() {
       fixture.provider.dispose();
       fixture.attendance.dispose();
     });
+    final reportError = FlutterError.onError;
     final errors = await pumpProductSurface(
       tester,
       size: const Size(1200, 900),
@@ -530,6 +537,8 @@ void main() {
         ),
       ],
     );
+    // From here on a failed expectation must say what it expected.
+    FlutterError.onError = reportError;
     expect(errors, isEmpty);
     await _waitForArtwork(tester, desktop: true);
     expect(navigation.visibleEntityUrl, browserUri.toString());

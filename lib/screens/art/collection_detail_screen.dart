@@ -40,7 +40,7 @@ import '../../widgets/navigation/kubus_family_header.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_island_mount.dart';
 import '../../widgets/navigation/kubus_place.dart';
-import '../../widgets/public_entity_not_found_body.dart';
+import '../../widgets/unavailable_entity_scaffold.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
 import '../../widgets/search/kubus_search_result_list.dart';
 import '../../config/config.dart';
@@ -258,7 +258,6 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       );
 
   Widget _page(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
     final provider = context.watch<CollectionsProvider>();
     final cached = provider.getCollectionById(widget.collectionId);
     // Only the record that was asked for; never one made up in its place.
@@ -345,8 +344,15 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
           entityId: widget.collectionId,
           outcome: PublicEntityOutcome.notFound,
           child: frame([
-            PublicEntityNotFoundBody(
-                showBack: back == null, onAccountChanged: _reload)
+            RecordColumns(
+              contentEdge: grid.isDesktop ? null : grid.readingX,
+              child: UnavailableEntityScaffold(
+                reason: UnavailableEntityReason.notFound,
+                onRetry: _reload,
+                embedded: true,
+                scrolls: false,
+              ),
+            )
           ]),
         );
       }
@@ -355,7 +361,15 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
         entityId: widget.collectionId,
         outcome: PublicEntityOutcome.failed,
         child: frame([
-          HomeReading(HomeMessage(l10n.commonDidNotLoad, retry: _reload)),
+          RecordColumns(
+            contentEdge: grid.isDesktop ? null : grid.readingX,
+            child: UnavailableEntityScaffold(
+              reason: UnavailableEntityReason.loadFailed,
+              onRetry: _reload,
+              embedded: true,
+              scrolls: false,
+            ),
+          ),
         ]),
       );
     }

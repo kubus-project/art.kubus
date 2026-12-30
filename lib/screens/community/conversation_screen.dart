@@ -48,6 +48,7 @@ import '../../utils/media_url_resolver.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import '../../widgets/common/kubus_account_watch.dart';
+import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/common/kubus_whole_words.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
 import '../../widgets/common/kubus_family_brand.dart';
@@ -1723,7 +1724,8 @@ class _ConversationScreenState extends State<ConversationScreen>
                 height: headRow,
                 child: Row(
                   children: [
-                    if (!isEmbedded) ...[
+                    if (!isEmbedded &&
+                        !KubusIslandScope.railHasBackOf(context)) ...[
                       IconButton(
                         // Screen readers need a label for the icon-only
                         // control.

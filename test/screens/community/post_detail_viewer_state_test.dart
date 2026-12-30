@@ -1,14 +1,19 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/community/community_interactions.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -25,9 +30,11 @@ Finder _likeAction() => find.bySemanticsLabel(RegExp(r'^Like,'));
 /// post read is anonymous (isLiked false) and the viewer's own like arrives
 /// from the interaction state, authenticated.
 class _Backend {
-  _Backend({required this.likedForViewer});
+  _Backend({required this.likedForViewer, this.viewerState});
 
   final bool likedForViewer;
+  final Completer<http.Response>? viewerState;
+  bool interactionStateRequested = false;
 
   http.Response _json(Object body, [int status = 200]) => http.Response(
         jsonEncode(body),
@@ -37,7 +44,6 @@ class _Backend {
 
   Future<http.Response> handle(http.Request request) async {
     final path = request.url.path;
-    final authed = (request.headers['authorization'] ?? '').isNotEmpty;
     if (request.method == 'GET' && path == '/api/community/posts/post-1') {
       return _json(<String, dynamic>{
         'success': true,
@@ -49,14 +55,15 @@ class _Backend {
           'createdAt': '2026-10-01T12:00:00.000Z',
           'likeCount': 4,
           // The anonymous read never carries the viewer's like.
-          'isLiked': authed && likedForViewer,
+          'isLiked': false,
         },
       });
     }
     if (request.method == 'GET' &&
         path == '/api/community/interactions/state') {
-      // The viewer's state lands after the post is already on screen (browser order).
-      await Future<void>.delayed(const Duration(seconds: 2));
+      interactionStateRequested = true;
+      final held = viewerState;
+      if (held != null) return held.future;
       return _json(<String, dynamic>{
         'success': true,
         'data': <String, dynamic>{
@@ -81,20 +88,16 @@ class _SilentChat extends ChatProvider {
   Future<void> initialize({String? initialWallet}) async {}
 }
 
-Future<void> _drain(WidgetTester tester) async {
-  for (var i = 0; i < 30; i++) {
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 20)),
-    );
-    await tester.pump(const Duration(milliseconds: 500));
-  }
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() {
+  setUp(() async {
+    // Failed reads count towards the shared service's outage mode, which
+    // would answer a later test from the snapshot instead of the server.
+    await PublicFallbackService().resetForTesting();
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    // Unmocked, the store's platform channel answers only in real time.
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
     BackendApiService().setAuthTokenForTesting('test-token');
   });
 
@@ -105,13 +108,17 @@ void main() {
 
   testWidgets('a reopened post shows the viewer’s own like as filled',
       (tester) async {
-    BackendApiService()
-        .setHttpClient(MockClient(_Backend(likedForViewer: true).handle));
+    final viewerState = Completer<http.Response>();
+    final backend = _Backend(
+      likedForViewer: true,
+      viewerState: viewerState,
+    );
+    BackendApiService().setHttpClient(MockClient(backend.handle));
     final collab = CollabProvider();
     final chat = _SilentChat();
-    final prior = FlutterError.onError;
     try {
-      await pumpProductSurface(
+      final previousOnError = FlutterError.onError;
+      final errors = await pumpProductSurface(
         tester,
         child: PostDetailScreen(postId: 'post-1'),
         size: const Size(390, 844),
@@ -120,15 +127,34 @@ void main() {
           ChangeNotifierProvider<CollabProvider>.value(value: collab),
           ChangeNotifierProvider<ChatProvider>.value(value: chat),
         ],
-        settle: const Duration(milliseconds: 500),
+        settle: Duration.zero,
       );
-      FlutterError.onError = prior;
-      // The viewer's state lands on real time, after the page has built, and no
-      // further frame is forced by anything else: the card must repaint itself.
-      await _drain(tester);
-      await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 400)));
+      FlutterError.onError = previousOnError;
+      expect(errors, isEmpty);
       await tester.pump();
+      for (var frame = 0;
+          frame < 20 && !backend.interactionStateRequested;
+          frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(backend.interactionStateRequested, isTrue);
+      viewerState.complete(http.Response(
+        jsonEncode(<String, dynamic>{
+          'success': true,
+          'data': <String, dynamic>{
+            'posts': <String, dynamic>{
+              'post-1': <String, dynamic>{
+                'isLiked': true,
+                'likeCount': 4,
+              },
+            },
+          },
+        }),
+        200,
+        headers: const {'content-type': 'application/json'},
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
 
       final like = find.descendant(
         of: find.byType(CommunityPostCard),
@@ -139,7 +165,25 @@ void main() {
       final card =
           tester.widget<CommunityPostCard>(find.byType(CommunityPostCard));
       expect(card.post.isLiked, isTrue);
+      expect(errors, isEmpty);
     } finally {
+      if (!viewerState.isCompleted) {
+        viewerState.complete(http.Response(
+          jsonEncode(<String, dynamic>{
+            'success': true,
+            'data': <String, dynamic>{
+              'posts': <String, dynamic>{
+                'post-1': <String, dynamic>{
+                  'isLiked': false,
+                  'likeCount': 4,
+                },
+              },
+            },
+          }),
+          200,
+          headers: const {'content-type': 'application/json'},
+        ));
+      }
       collab.stopInvitePolling();
       chat.dispose();
       SocketService().disconnect();
@@ -168,9 +212,9 @@ void main() {
       originalPost: original,
     );
     final pushed = <Widget>[];
-    final prior = FlutterError.onError;
     try {
-      await pumpProductSurface(
+      final previousOnError = FlutterError.onError;
+      final errors = await pumpProductSurface(
         tester,
         child: DesktopShellScope(
           pushScreen: pushed.add,
@@ -191,17 +235,130 @@ void main() {
         ],
         settle: const Duration(milliseconds: 500),
       );
-      FlutterError.onError = prior;
+      FlutterError.onError = previousOnError;
+      expect(errors, isEmpty);
       await tester.tap(find.text(original.content));
       expect(pushed, hasLength(1));
       expect(pushed.single, isA<PostDetailScreen>());
       expect((pushed.single as PostDetailScreen).post?.id, original.id);
       // The viewer's own state still answers after two seconds.
       await tester.pump(const Duration(seconds: 2));
+      expect(errors, isEmpty);
     } finally {
       collab.stopInvitePolling();
       chat.dispose();
       SocketService().disconnect();
     }
   });
+
+  for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+    for (final (label, size) in const <(String, Size)>[
+      ('320 square', Size(320, 320)),
+      ('390 phone', Size(390, 320)),
+      ('1440 short desktop', Size(1440, 400)),
+    ]) {
+      for (final status in const <int>[404, 503]) {
+        testWidgets(
+            'a missing or failed post keeps its action scrollable at '
+            '$label, ${locale.languageCode}, $status, large text',
+            (tester) async {
+          var reads = 0;
+          BackendApiService().setHttpClient(MockClient((request) async {
+            if (request.method == 'GET' &&
+                request.url.path == '/api/community/posts/missing') {
+              if (request.url.queryParameters['source'] != 'orbit') {
+                reads += 1;
+              }
+              return http.Response('{}', status);
+            }
+            return http.Response('{}', 200,
+                headers: const {'content-type': 'application/json'});
+          }));
+          final places = <KubusPlace>[];
+          final l10n = lookupAppLocalizations(locale);
+          DesktopShellScope routeScope(Widget child) => DesktopShellScope(
+                pushScreen: (_) {},
+                popScreen: () {},
+                navigateToRoute: (_) {},
+                openPlace: places.add,
+                openNotifications: () {},
+                openFunctionsPanel: (_, {content}) {},
+                setFunctionsPanelContent: (_) {},
+                closeFunctionsPanel: () {},
+                canPop: true,
+                child: child,
+              );
+          final previousOnError = FlutterError.onError;
+          final errors = await pumpProductSurface(
+            tester,
+            size: size,
+            locale: locale,
+            textScale: 2,
+            child: routeScope(
+              Builder(
+                  builder: (context) => Scaffold(
+                        body: Center(
+                          child: TextButton(
+                            key: const ValueKey<String>('open-missing-post'),
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => routeScope(
+                                  const PostDetailScreen(postId: 'missing'),
+                                ),
+                              ),
+                            ),
+                            child: const Text('Open'),
+                          ),
+                        ),
+                      )),
+            ),
+            settle: Duration.zero,
+          );
+          FlutterError.onError = previousOnError;
+          expect(errors, isEmpty);
+          await tester
+              .tap(find.byKey(const ValueKey<String>('open-missing-post')));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 600));
+          for (var frame = 0; frame < 12; frame += 1) {
+            await tester.pump();
+          }
+
+          final action = find.text(
+            status == 404 ? l10n.commonOpenMap : l10n.commonRetry,
+          );
+          expect(action, findsOneWidget);
+          expect(find.byTooltip(l10n.commonBack), findsOneWidget);
+          final initialReads = reads;
+          if (status == 503) {
+            // A plain 503 is asked once; only the restriction reply is asked
+            // again by the read itself. The page's Retry adds exactly one.
+            expect(initialReads, 1);
+          }
+          final scrollable = find
+              .ancestor(of: action, matching: find.byType(Scrollable))
+              .first;
+          await tester.dragUntilVisible(
+            action,
+            scrollable,
+            const Offset(0, -80),
+          );
+          await tester.pumpAndSettle();
+          expect(action.hitTestable(), findsOneWidget);
+          await tester.tap(action);
+          for (var frame = 0; frame < 12; frame += 1) {
+            await tester.pump();
+          }
+          if (status == 404) {
+            expect(places, <KubusPlace>[KubusPlace.map]);
+          } else {
+            expect(reads - initialReads, 1);
+            expect(find.text(l10n.commonRetry), findsOneWidget);
+          }
+          expect(tester.takeException(), isNull);
+          expect(errors, isEmpty);
+        });
+      }
+    }
+  }
 }

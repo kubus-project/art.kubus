@@ -12,10 +12,12 @@ class SettingsCheck extends StatelessWidget {
       required this.value,
       required this.onChanged,
       this.help,
+      this.showTitle = true,
       this.swatch});
   final bool? value;
   final String title;
   final String? help;
+  final bool showTitle;
   final Color? swatch;
   final ValueChanged<bool>? onChanged;
   @override
@@ -48,12 +50,13 @@ class SettingsCheck extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                        KubusFamilyBrandText(title,
-                            style: type.body.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: tap == null
-                                    ? colors.secondary
-                                    : colors.ink)),
+                        if (showTitle)
+                          KubusFamilyBrandText(title,
+                              style: type.body.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: tap == null
+                                      ? colors.secondary
+                                      : colors.ink)),
                         if (help != null)
                           KubusFamilyBrandText(help!, style: type.small)
                       ])),

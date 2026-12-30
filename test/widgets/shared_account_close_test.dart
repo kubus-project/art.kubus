@@ -151,7 +151,6 @@ void main() {
     await tester.pumpWidget(_app(
         profile,
         UnavailableEntityScaffold(
-          entityLabel: 'Event',
           reason: UnavailableEntityReason.notFound,
           onRetry: () => reads++,
         )));
@@ -173,7 +172,6 @@ void main() {
     await tester.pumpWidget(_app(
         profile,
         UnavailableEntityScaffold(
-          entityLabel: 'Event',
           reason: UnavailableEntityReason.loadFailed,
           onRetry: () {},
         )));

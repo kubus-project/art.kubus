@@ -16,6 +16,7 @@ import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/attendance_provider.dart';
 import 'package:art_kubus/providers/artwork_ar_config_provider.dart';
 import 'package:art_kubus/providers/map_deep_link_provider.dart';
+import 'package:art_kubus/providers/main_tab_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
@@ -42,19 +43,23 @@ const longName = 'The garden on the wall beneath the last lamp in the old city';
 String photo(int i) => 'https://example.test/work-$i.jpg';
 
 class ArtworkPageViewer extends ProfileProvider {
-  ArtworkPageViewer(this.owner);
+  ArtworkPageViewer(this.owner, {bool? signedIn})
+      : signedIn = signedIn ?? owner;
   bool owner;
+  bool signedIn;
 
   @override
   void signOut() {
     owner = false;
+    signedIn = false;
     notifyListeners();
   }
 
   @override
-  bool get isSignedIn => owner;
+  bool get isSignedIn => signedIn;
   @override
-  bool isCurrentAccount(String? id) => owner && id == 'fixture-owner';
+  bool isCurrentAccount(String? id) =>
+      signedIn && owner && id == 'fixture-owner';
 }
 
 class _Place extends PublicEntityTakeoverProvider {
@@ -303,6 +308,7 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
     bool noPosition = false,
     bool noPhoto = false,
     bool? viewerOwns,
+    bool? viewerSignedIn,
     int spatialCaptureCount = 0,
     List<ArtworkComment>? thread,
     String? category,
@@ -325,7 +331,10 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
     addTearDown(AccountSessionFixture.end);
   }
   final desktop = size.width >= 1024;
-  final profile = ArtworkPageViewer(viewerOwns ?? !sparse);
+  final profile = ArtworkPageViewer(
+    viewerOwns ?? !sparse,
+    signedIn: viewerSignedIn,
+  );
   if (initialProfile != null) profile.setCurrentUser(initialProfile);
   final provider = sample ?? SampleProvider();
   provider.viewer = profile;
@@ -536,6 +545,8 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
         ChangeNotifierProvider<ProfileProvider>.value(value: profile),
         ChangeNotifierProvider<NotificationProvider>(
             create: (_) => NotificationProvider()),
+        ChangeNotifierProvider<MainTabProvider>(
+            create: (_) => MainTabProvider()),
         if (activationPromptProvider != null)
           ChangeNotifierProvider<ActivationPromptProvider>.value(
               value: activationPromptProvider),

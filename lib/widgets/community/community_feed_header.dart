@@ -477,8 +477,8 @@ class CommunityFeedComposerEntry extends StatelessWidget {
             if (composerAvatar != null) ...[
               SizedBox(
                 key: const ValueKey<String>('community-feed-composer-portrait'),
-                width: 34,
-                height: 34,
+                width: desktop ? 34 : 44,
+                height: desktop ? 34 : 44,
                 child: composerAvatar,
               ),
               SizedBox(width: desktop ? 13 : KubusSpacing.sm),

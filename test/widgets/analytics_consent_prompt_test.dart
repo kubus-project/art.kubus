@@ -140,11 +140,33 @@ void main() {
       (tester) async {
     await pumpHost(tester);
     expect(find.byKey(_prompt), findsOneWidget);
+    expect(
+      AnalyticsConsentQuestionShown.isShowing(
+        tester.element(find.byKey(_prompt)),
+      ),
+      isTrue,
+    );
     expect(find.text('Allow optional analytics?'), findsOneWidget);
     expect(find.byKey(_accept), findsOneWidget);
     expect(find.byKey(_decline), findsOneWidget);
     expect(consent.granted, isFalse);
     expect(storedReceipt(), isNull);
+  });
+
+  testWidgets('the shared question flag clears after a choice is saved',
+      (tester) async {
+    await pumpHost(tester);
+    final promptContext = tester.element(find.text('map'));
+    expect(AnalyticsConsentQuestionShown.isShowing(promptContext), isTrue);
+
+    await tapAndSettle(tester, _decline);
+
+    expect(
+      AnalyticsConsentQuestionShown.isShowing(
+        tester.element(find.text('map')),
+      ),
+      isFalse,
+    );
   });
 
   testWidgets('the app underneath stays usable while the question is open',

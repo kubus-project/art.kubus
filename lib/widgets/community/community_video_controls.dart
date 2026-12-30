@@ -168,6 +168,7 @@ class CommunityVideoPlayerSurface extends StatefulWidget {
     this.isFullscreen = false,
     this.showVideo = true,
     this.autofocus = false,
+    this.videoAlignment = Alignment.center,
   });
 
   final VideoPlayerController controller;
@@ -182,6 +183,7 @@ class CommunityVideoPlayerSurface extends StatefulWidget {
   /// platform view is never mounted twice.
   final bool showVideo;
   final bool autofocus;
+  final AlignmentGeometry videoAlignment;
 
   @override
   State<CommunityVideoPlayerSurface> createState() =>
@@ -312,7 +314,8 @@ class _CommunityVideoPlayerSurfaceState
                 constraints.biggest,
                 _aspect,
               );
-              return Center(
+              return Align(
+                alignment: widget.videoAlignment,
                 child: SizedBox(
                   key: const ValueKey<String>('community-video-frame'),
                   width: frame.width,

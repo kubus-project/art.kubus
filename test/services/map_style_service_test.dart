@@ -2,7 +2,16 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:art_kubus/services/map_style_service.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+String _styleColor(Color color) =>
+    '#${(color.toARGB32() & 0x00ffffff).toRadixString(16).padLeft(6, '0')}';
+
+String _themeGroundHex(bool dark) => _styleColor(
+      dark ? KubusFamilyColors.dark.ground : KubusFamilyColors.light.ground,
+    );
 
 void main() {
   group('MapStyleService web asset key normalization', () {
@@ -119,16 +128,29 @@ void main() {
     // These run on the VM (kIsWeb == false), so they cover the native branch.
     test('passes remote and raw-JSON styles through untouched', () async {
       const url = 'https://demotiles.maplibre.org/style.json';
-      expect(await MapStyleService.resolveStyleString(url), url);
+      expect(
+        await MapStyleService.resolveStyleString(
+          url,
+          groundColorHex: _themeGroundHex(false),
+        ),
+        url,
+      );
 
       const rawJson = '{"version":8,"sources":{},"layers":[]}';
-      expect(await MapStyleService.resolveStyleString(rawJson), rawJson);
+      expect(
+        await MapStyleService.resolveStyleString(
+          rawJson,
+          groundColorHex: _themeGroundHex(false),
+        ),
+        rawJson,
+      );
     });
 
     test('passes bundled asset refs through on native', () async {
       expect(
         await MapStyleService.resolveStyleString(
           MapStyleService.bundledLightStyleAsset,
+          groundColorHex: _themeGroundHex(false),
         ),
         'assets/map_styles/kubus_light.json',
       );
@@ -138,6 +160,7 @@ void main() {
       for (final isDark in <bool>[false, true]) {
         final resolved = await MapStyleService.resolveStyleString(
           MapStyleService.fallbackStyleRef(isDarkMode: isDark),
+          groundColorHex: _themeGroundHex(isDark),
         );
         expect(resolved.startsWith('assets/assets/'), isFalse);
       }
@@ -147,61 +170,105 @@ void main() {
     test('stamps a globe projection onto a style document', () {
       final stamped = MapStyleService.withGlobeProjection(
         '{"version":8,"sources":{},"layers":[]}',
+        isDarkMode: false,
+        groundColorHex: _themeGroundHex(false),
       );
       final decoded = jsonDecode(stamped) as Map<String, dynamic>;
       expect(decoded['projection'], <String, dynamic>{'type': 'globe'});
+      expect(decoded['sky']['sky-color'], _themeGroundHex(false));
       expect(decoded['version'], 8);
     });
 
-    test('globe ground is exactly black or white, independently of solar state',
-        () {
-      for (final entry
-          in {'#101418': '#000000', '#e5eff3': '#ffffff'}.entries) {
-        final stamped =
-            jsonDecode(MapStyleService.withGlobeProjection(jsonEncode({
-          'version': 8,
-          'sources': {},
-          'layers': [
-            {
-              'id': 'background',
-              'type': 'background',
-              'paint': {'background-color': entry.key}
-            }
-          ],
-        })));
-        expect(stamped['layers'][0]['paint']['background-color'], entry.value);
-        expect(stamped['sky']['sky-color'], entry.value);
+    test('globe sky uses the active theme ground token', () {
+      for (final input in <String, String>{
+        '#101418': '#000000',
+        '#e5eff3': '#ffffff',
+      }.entries) {
+        for (final isDarkMode in <bool>[false, true]) {
+          final ground = _themeGroundHex(isDarkMode);
+          final stamped = jsonDecode(
+            MapStyleService.withGlobeProjection(
+              jsonEncode({
+                'version': 8,
+                'sources': {},
+                'layers': [
+                  {
+                    'id': 'background',
+                    'type': 'background',
+                    'paint': {'background-color': input.key},
+                  },
+                ],
+              }),
+              isDarkMode: isDarkMode,
+              groundColorHex: ground,
+            ),
+          );
+          expect(
+              stamped['layers'][0]['paint']['background-color'], input.value);
+          expect(stamped['sky']['sky-color'], ground);
+          expect(stamped['sky']['horizon-color'], ground);
+          expect(stamped['sky']['fog-color'], ground);
+        }
       }
     });
 
-    test('a background layer without paint keeps the MapLibre default ground',
+    test('a missing background paint stays default while the sky follows theme',
         () {
       for (final layer in <Map<String, Object>>[
         {'id': 'background', 'type': 'background'},
         {'id': 'background', 'type': 'background', 'paint': <String, Object>{}},
       ]) {
-        final stamped =
-            jsonDecode(MapStyleService.withGlobeProjection(jsonEncode({
+        final source = jsonEncode({
           'version': 8,
           'sources': {},
           'layers': [layer],
-        })));
-        // MapLibre's default background is black, so the ground is black, and
-        // the paint object is created instead of throwing on a missing one.
+        });
+        final stamped = jsonDecode(
+          MapStyleService.withGlobeProjection(
+            source,
+            isDarkMode: true,
+            groundColorHex: _themeGroundHex(true),
+          ),
+        );
+        // MapLibre keeps a missing background black while the sky uses the token.
         expect(stamped['layers'][0]['paint']['background-color'], '#000000');
-        expect(stamped['sky']['sky-color'], '#000000');
+        expect(
+          stamped['sky']['sky-color'],
+          _themeGroundHex(true),
+        );
       }
     });
 
     test('leaves a style that already declares a projection alone', () {
       const own =
           '{"version":8,"projection":{"type":"mercator"},"sources":{},"layers":[]}';
-      expect(MapStyleService.withGlobeProjection(own), own);
+      expect(
+        MapStyleService.withGlobeProjection(
+          own,
+          isDarkMode: false,
+          groundColorHex: _themeGroundHex(false),
+        ),
+        own,
+      );
     });
 
     test('returns anything that is not a style object unchanged', () {
-      expect(MapStyleService.withGlobeProjection('not json'), 'not json');
-      expect(MapStyleService.withGlobeProjection('[1,2]'), '[1,2]');
+      expect(
+        MapStyleService.withGlobeProjection(
+          'not json',
+          isDarkMode: false,
+          groundColorHex: _themeGroundHex(false),
+        ),
+        'not json',
+      );
+      expect(
+        MapStyleService.withGlobeProjection(
+          '[1,2]',
+          isDarkMode: false,
+          groundColorHex: _themeGroundHex(false),
+        ),
+        '[1,2]',
+      );
     });
 
     test('native never receives a stamped style (globe is web-only)', () async {
@@ -211,6 +278,7 @@ void main() {
         await MapStyleService.resolveStyleString(
           MapStyleService.bundledLightStyleAsset,
           globe: true,
+          groundColorHex: _themeGroundHex(false),
         ),
         'assets/map_styles/kubus_light.json',
       );
@@ -225,15 +293,20 @@ void main() {
         final decoded = jsonDecode(raw) as Map<String, dynamic>;
         expect(decoded.containsKey('projection'), isFalse,
             reason: '$path must stay flat; globe is stamped at load time');
-        final stamped = jsonDecode(MapStyleService.withGlobeProjection(raw))
-            as Map<String, dynamic>;
+        final isDarkMode = path.endsWith('dark.json');
+        final stamped = jsonDecode(MapStyleService.withGlobeProjection(
+          raw,
+          isDarkMode: isDarkMode,
+          groundColorHex: _themeGroundHex(isDarkMode),
+        )) as Map<String, dynamic>;
         final layers = stamped['layers'] as List;
         expect(layers.last['id'], 'world-grid');
         expect(stamped['sky']['atmosphere-blend'], 0);
         expect(
             layers.singleWhere((l) => l['id'] == 'world-ocean')['paint']
                 ['fill-color'],
-            stamped['sky']['sky-color']);
+            _themeGroundHex(isDarkMode));
+        expect(stamped['sky']['sky-color'], _themeGroundHex(isDarkMode));
         expect(layers.last['maxzoom'], 3.5);
         expect(layers.singleWhere((l) => l['id'] == 'water')['minzoom'], 3.5);
         expect(

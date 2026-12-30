@@ -199,15 +199,15 @@ Future<void> _pumpOnboardingReady(
   WidgetTester tester, {
   Duration timeout = const Duration(seconds: 4),
 }) async {
-  final deadline = DateTime.now().add(timeout);
-  while (DateTime.now().isBefore(deadline)) {
+  final frameCount =
+      timeout.inMilliseconds <= 0 ? 1 : (timeout.inMilliseconds + 119) ~/ 120;
+  for (var frame = 0; frame < frameCount; frame++) {
     await tester.pump(const Duration(milliseconds: 120));
     final hasLoading = find.byType(InlineLoading).evaluate().isNotEmpty;
     if (!hasLoading) {
       return;
     }
   }
-  await tester.pump(const Duration(milliseconds: 120));
 }
 
 class _RecordingVerificationEmailWriteStore
@@ -2456,6 +2456,58 @@ void main() {
     expect(state.debugDeferredStepIds, contains('walletBackupIntro'));
   });
 
+  for (final (language, expectedTitle) in const <(String, String)>[
+    ('en', 'Backup'),
+    ('sl', 'Kopija'),
+  ]) {
+    for (final width in const <double>[320, 390]) {
+      testWidgets('$language Backup copy names both recovery paths at $width',
+          (tester) async {
+        if (!AppConfig.enableWeb3) return;
+        tester.view.physicalSize = Size(width, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        const walletAddress = '4Nd1m5sP3v1bE7c9Q2w6z8YkLmNoPrStUvWxYzABcDeF';
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          'wallet_address': walletAddress,
+          '${PreferenceKeys.walletMnemonicBackupRequiredV1Prefix}:$walletAddress':
+              true,
+        });
+        await tester.pumpWidget(
+          _buildTestApp(
+            child: const OnboardingFlowScreen(
+              initialStepId: 'walletBackupIntro',
+            ),
+            locale: Locale(language),
+            size: Size(width, 900),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final l10n = _flowL10n(tester);
+        final title = findIntroductionTitle(l10n.introWalletBackupTitle);
+        expect(l10n.introWalletBackupTitle, expectedTitle);
+        expect(title, findsOneWidget);
+        expect(
+          l10n.onboardingFlowWalletBackupIntroRecoveryPhraseBody,
+          language == 'en'
+              ? 'Back up your wallet by copying its recovery phrase and storing it safely offline.'
+              : 'Varnostno kopijo denarnice ustvari tako, da obnovitveno frazo kopiraš in varno shraniš brez povezave.',
+        );
+        expect(
+          find.text(l10n.onboardingFlowWalletBackupIntroRecoveryPhraseBody),
+          findsOneWidget,
+        );
+        expect(
+          find.text(l10n.onboardingFlowWalletBackupIntroEncryptedBackupBody),
+          findsOneWidget,
+        );
+        expect(find.text(l10n.introWalletBackupLater), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }, skip: !AppConfig.enableWeb3);
+    }
+  }
+
   for (final lateReply in [true, false]) {
     testWidgets(
         'wallet Retry completes despite stale reload, late POST $lateReply',
@@ -3305,6 +3357,8 @@ void main() {
         size: const Size(390, 1024),
       ),
     );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
     await _pumpOnboardingReady(tester);
     expect(find.text('I opened the link'), findsWidgets);
 
@@ -3737,17 +3791,26 @@ void main() {
     addTearDown(() async => tester.binding.setSurfaceSize(null));
 
     const email = 'verified-role@example.com';
-    final emailDraftKey = AccountIdentity.scopedKey(
+    const accountId = 'test';
+    final emailKey = AccountIdentity.scopedKey(
       OnboardingStateService.verificationEmailDraftKey,
-      accountKey: 'test',
+      accountKey: accountId,
+    )!;
+    final pendingKey = AccountIdentity.scopedKey(
+      OnboardingStateService.pendingEmailVerificationKey,
+      accountKey: accountId,
     )!;
     SharedPreferences.setMockInitialValues(<String, Object>{
-      emailDraftKey: email,
+      emailKey: email,
+      pendingKey: true,
     });
     // The held store starts empty: it gets the waiting address too.
     final progress = _RejectVerifyProgressOnce()..install();
-    await progress.setValue('String', 'flutter.$emailDraftKey', email);
+    await progress.setValue('String', 'flutter.$emailKey', email);
+    await progress.setValue('Bool', 'flutter.$pendingKey', true);
+    AccountIdentity.resetForTesting();
     BackendApiService().setAuthTokenForTesting(_buildJwt(email: email));
+    expect(AccountIdentity.accountKey, accountId);
 
     var statusChecks = 0;
     _installBackendMock((request) async {
@@ -3777,10 +3840,17 @@ void main() {
       ),
     );
     await _pumpOnboardingReady(tester);
-    await _pumpUntilFound(tester, find.text('I opened the link'));
-    await tester.tap(find.text('I opened the link').last);
-    await _pumpUntilFound(
-        tester, findIntroductionTitle(_flowL10n(tester).introYouTitle));
+    // The page can paint the next title before its status request reaches the
+    // mock. It asks only after its permission reads, and those plugin channels
+    // answer in real time: each frame yields to it once.
+    final youTitle = findIntroductionTitle(_flowL10n(tester).introYouTitle);
+    for (var frame = 0;
+        frame < 80 && (statusChecks == 0 || youTitle.evaluate().isEmpty);
+        frame++) {
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)));
+    }
     expect(statusChecks, greaterThanOrEqualTo(1));
     expect(progress.refused, isTrue);
 

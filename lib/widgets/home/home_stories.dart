@@ -969,6 +969,9 @@ class _HomeFeedPost extends StatelessWidget {
               CommunityPostMediaCarousel(
                 key: ValueKey<String>('home-media-${post.id}'),
                 mediaUrls: media,
+                videoAlignment: MediaQuery.sizeOf(context).width >= 1440
+                    ? AlignmentDirectional.centerStart
+                    : Alignment.center,
                 stageAspectRatio: 1,
                 squareCorners: true,
                 onOpenMedia: (selection) => CommunityPostNavigation.openPost(

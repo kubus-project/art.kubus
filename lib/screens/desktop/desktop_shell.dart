@@ -214,12 +214,14 @@ class DesktopShellFrame extends StatelessWidget {
 class DesktopShell extends StatefulWidget {
   final int initialIndex;
   final MapEntryCamera? initialMapCamera;
+  final Widget? initialScreen;
   final bool Function()? onPublicEntryResizeHandoffReady;
 
   const DesktopShell({
     super.key,
     this.initialIndex = 0,
     this.initialMapCamera,
+    this.initialScreen,
     this.onPublicEntryResizeHandoffReady,
   });
 
@@ -656,6 +658,9 @@ class _DesktopShellState extends State<DesktopShell> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (widget.initialScreen case final screen?) {
+        _pushScreenToStack(screen);
+      }
       _openReloadedPlace();
       _syncTelemetry();
       _syncRefreshVisibility(force: true);

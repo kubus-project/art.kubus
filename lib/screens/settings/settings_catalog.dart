@@ -63,7 +63,10 @@ extension _SettingsCatalog on _SettingsScreenState {
               (v) async {
             await config.setEnableAnalytics(v);
             return config.enableAnalytics == v && config.analyticsChoiceStored;
-          }, account: false, help: l.settingsAnalyticsTileSubtitle),
+          },
+              account: false,
+              help: l.settingsAnalyticsTileSubtitle,
+              showTitle: false),
         _Entry('cache', l.settingsPageClear, KubusGlyph.trash,
             words: 'cache predpomnilnik',
             help: l.settingsPageCacheA,

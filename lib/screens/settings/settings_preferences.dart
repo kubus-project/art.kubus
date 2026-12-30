@@ -53,6 +53,7 @@ extension _Preferences on _SettingsScreenState {
       String? group,
       bool enabled = true,
       bool account = true,
+      bool showTitle = true,
       Key? key,
       String words = '',
       bool toast = true,
@@ -80,6 +81,7 @@ extension _Preferences on _SettingsScreenState {
               key: key ?? ValueKey('settings_switch_$name'),
               title: title,
               help: help,
+              showTitle: showTitle,
               value: value,
               onChanged: active ? change : null));
       return underRow ? _underRow([check]) : check;

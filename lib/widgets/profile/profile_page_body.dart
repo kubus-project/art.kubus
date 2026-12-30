@@ -255,14 +255,16 @@ class ProfilePageBody extends StatelessWidget {
       }
     }
 
+    final presenceWallet = facts.user.walletAddress?.trim();
     final opening = ProfileOpening(
       desktop: wide,
-      portraitIsDrawing: facts.user.profileImageUrl?.trim().isNotEmpty != true,
       coverImageUrl: facts.cover.imageUrl,
       portraitBuilder: (side, {required onCover}) => AvatarWidget(
         subjectId: facts.cover.subjectId,
         isInstitution: facts.user.isInstitution,
-        wallet: facts.user.id,
+        wallet: presenceWallet == null || presenceWallet.isEmpty
+            ? facts.user.id
+            : presenceWallet,
         displayName: facts.user.name,
         avatarUrl: facts.user.profileImageUrl,
         radius: side / 2,
@@ -270,6 +272,7 @@ class ProfilePageBody extends StatelessWidget {
         borderWidth: 0,
         borderColor: Colors.transparent,
         enableProfileNavigation: false,
+        showStatusIndicator: true,
         heroTag: heroTag,
       ),
       identity: ProfileOpeningIdentity(
@@ -309,11 +312,15 @@ class ProfilePageBody extends StatelessWidget {
                                 : null,
                           )
                         : worksWidget),
-                posts: activity?.hasContent == true
+                posts: activity?.hasContent == true &&
+                        activity?.successfulEmpty != true
                     ? activity!.withoutHeading(
                         desktop: true,
-                        sideBySideDesktop: !hasWorks,
                       )
+                    : null,
+                emptyPosts: activity?.successfulEmpty == true &&
+                        activity?.emptyText != null
+                    ? activity!.withoutHeading(desktop: true)
                     : null,
                 lists: lists,
               )
@@ -359,7 +366,6 @@ class ProfilePageBody extends StatelessWidget {
             width: width,
             child: activity.withLayout(
               desktop: false,
-              sideBySideDesktop: false,
               showHeading: true,
             ),
           ),
@@ -1093,14 +1099,12 @@ class ProfilePostsPreviewBlock extends StatelessWidget {
     required this.onOpenPost,
     required this.onViewAll,
     this.desktop = false,
-    this.sideBySideDesktop = false,
     this.showHeading = true,
     this.emptyText,
   });
 
   /// Desktop uses the board's type scale and spacing for a post.
   final bool desktop;
-  final bool sideBySideDesktop;
   final bool showHeading;
 
   /// One short line for the owner, who is told that nothing is posted yet. A
@@ -1122,35 +1126,17 @@ class ProfilePostsPreviewBlock extends StatelessWidget {
       (totalCount ?? 0) > 0 ||
       emptyText != null;
 
-  ProfilePostsPreviewBlock withSideBySideDesktop(bool value) =>
-      ProfilePostsPreviewBlock(
-        posts: posts,
-        isLoading: isLoading,
-        error: error,
-        totalCount: totalCount,
-        accentColor: accentColor,
-        onRetry: onRetry,
-        onOpenPost: onOpenPost,
-        onViewAll: onViewAll,
-        desktop: desktop,
-        sideBySideDesktop: value,
-        showHeading: showHeading,
-        emptyText: emptyText,
-      );
+  bool get successfulEmpty =>
+      !isLoading && error == null && posts.isEmpty && (totalCount ?? 0) <= 0;
 
-  ProfilePostsPreviewBlock withoutHeading({
-    required bool desktop,
-    required bool sideBySideDesktop,
-  }) =>
+  ProfilePostsPreviewBlock withoutHeading({required bool desktop}) =>
       withLayout(
         desktop: desktop,
-        sideBySideDesktop: sideBySideDesktop,
         showHeading: false,
       );
 
   ProfilePostsPreviewBlock withLayout({
     required bool desktop,
-    required bool sideBySideDesktop,
     required bool showHeading,
   }) =>
       ProfilePostsPreviewBlock(
@@ -1163,7 +1149,6 @@ class ProfilePostsPreviewBlock extends StatelessWidget {
         onOpenPost: onOpenPost,
         onViewAll: onViewAll,
         desktop: desktop,
-        sideBySideDesktop: sideBySideDesktop,
         showHeading: showHeading,
         emptyText: emptyText,
       );
@@ -1202,16 +1187,14 @@ class ProfilePostsPreviewBlock extends StatelessWidget {
         ],
         if (empty)
           Padding(
-            // The side-by-side place is the column itself; a list is set back.
-            padding: EdgeInsets.only(
-              left: sideBySideDesktop ? 0 : CommunityPostCard.flatActionReach,
+            padding: const EdgeInsets.only(
+              left: CommunityPostCard.flatActionReach,
             ),
             child: Text(emptyText!, style: KubusFamilyType.of(context).small),
           )
         else
           ProfilePostsPreviewSection(
             desktop: desktop,
-            sideBySideDesktop: sideBySideDesktop,
             posts: visiblePosts,
             isLoading: isLoading,
             error: error,

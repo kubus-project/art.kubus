@@ -525,7 +525,7 @@ extension _Composition on _ArtworkDetailState {
         _conversation(a, provider, signed, reading)
       ),
       (gap, words(_figures(a))),
-      if (team)
+      if (team && (owner || !_teamReadEmpty))
         (
           gap,
           words(_stack([
@@ -548,12 +548,14 @@ extension _Composition on _ArtworkDetailState {
                 )),
             if (_expandedTeam)
               CollaborationPanel(
-                  key: ValueKey<Object?>((widget.artworkId, _session)),
-                  onOwnedRouteOpened: _ownedSurfaces.trackRoute,
-                  embedded: true,
-                  entityType: 'artworks',
-                  entityId: a.id,
-                  myRole: owner ? 'owner' : null)
+                key: ValueKey<Object?>((widget.artworkId, _session)),
+                onOwnedRouteOpened: _ownedSurfaces.trackRoute,
+                embedded: true,
+                entityType: 'artworks',
+                entityId: a.id,
+                myRole: owner ? 'owner' : null,
+                onSuccessfulEmpty: () => _update(() => _teamReadEmpty = true),
+              )
           ]))
         ),
     ]);
