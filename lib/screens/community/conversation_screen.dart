@@ -56,6 +56,7 @@ import '../../widgets/common/kubus_whole_words.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
+import '../../widgets/common/kubus_tap_area.dart';
 
 // Use AvatarWidget from widgets to render avatars safely
 
@@ -3170,7 +3171,7 @@ class _ConversationScreenState extends State<ConversationScreen>
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          GestureDetector(
+          KubusTapArea(
             onTap: open,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 400),

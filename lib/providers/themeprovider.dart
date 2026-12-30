@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:ui' show PlatformDispatcher;
 
+import '../services/web_page_theme.dart';
 import '../utils/app_animations.dart';
 import '../utils/app_color_utils.dart';
 import '../utils/kubus_color_roles.dart';
@@ -98,6 +99,7 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
           : Color(accentColorValue);
 
       _isInitialized = true;
+      _dressPage();
       notifyListeners();
     } catch (e) {
       debugPrint('Error loading theme preferences: $e');
@@ -130,8 +132,12 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
       debugPrint('Theme mode not stored: $e');
     }
     _themeMode = mode;
+    _dressPage();
     notifyListeners();
   }
+
+  void _dressPage() =>
+      setWebPageTheme(dark: getCurrentBrightness() == Brightness.dark);
 
   /// As [setThemeMode], for the accent colour.
   Future<void> setAccentColor(Color color, {bool mustStore = false}) async {
@@ -168,6 +174,7 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
   @override
   void didChangePlatformBrightness() {
     if (_themeMode == ThemeMode.system) {
+      _dressPage();
       notifyListeners();
     }
   }

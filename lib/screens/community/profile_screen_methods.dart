@@ -718,6 +718,7 @@ class _DocumentedArtworksSheetState extends State<_DocumentedArtworksSheet> {
             alignment: AlignmentDirectional.centerStart,
             child: InkWell(
               onTap: _loading ? null : () => unawaited(_loadPage()),
+              focusColor: colors.active.withValues(alpha: 0.16),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                 child: Align(

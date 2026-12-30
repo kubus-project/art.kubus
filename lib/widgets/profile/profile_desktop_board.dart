@@ -7,6 +7,7 @@ import '../../utils/kubus_family_tokens.dart';
 import 'profile_posts_preview_section.dart';
 import 'profile_opening.dart';
 import 'profile_opening_geometry.dart';
+import '../common/kubus_reading_order.dart';
 
 /// The shared two-column continuation below the owner or visitor opening.
 /// The opening owns the cover and person; this board only places public work,
@@ -88,18 +89,29 @@ class ProfileDesktopBoard extends StatelessWidget {
             if (posts != null || emptyPosts != null || lists != null) {
               sections.add(const SizedBox(height: KubusSpace.s89));
               sections.add(
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    (posts ?? emptyPosts) == null
-                        ? SizedBox(width: geometry.contentLeft)
-                        : wordColumn(l10n.userProfilePostsTitle),
-                    if ((posts ?? emptyPosts) case final shown?)
-                      shiftedPosts(shown, postWidth),
-                    SizedBox(width: columnGap),
-                    if (lists != null)
-                      SizedBox(width: sideWidth, child: lists!),
-                  ],
+                KubusReadingOrder(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      (posts ?? emptyPosts) == null
+                          ? SizedBox(width: geometry.contentLeft)
+                          : KubusReadingOrderPart(
+                              order: 0,
+                              child: wordColumn(l10n.userProfilePostsTitle),
+                            ),
+                      if ((posts ?? emptyPosts) case final shown?)
+                        KubusReadingOrderPart(
+                          order: 1,
+                          child: shiftedPosts(shown, postWidth),
+                        ),
+                      SizedBox(width: columnGap),
+                      if (lists != null)
+                        KubusReadingOrderPart(
+                          order: 2,
+                          child: SizedBox(width: sideWidth, child: lists!),
+                        ),
+                    ],
+                  ),
                 ),
               );
             }
@@ -112,27 +124,38 @@ class ProfileDesktopBoard extends StatelessWidget {
                 padding: EdgeInsets.only(
                   top: math.max(34, overhang + 34 - 55),
                 ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    wordColumn(l10n.userProfilePostsTitle),
-                    SizedBox(
-                      width: postWidth,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          shiftedPosts((posts ?? emptyPosts)!, postWidth),
-                          if (!hasLists && account != null) ...[
-                            const SizedBox(height: KubusSpace.s89),
-                            account!,
-                          ],
-                        ],
+                child: KubusReadingOrder(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      KubusReadingOrderPart(
+                        order: 0,
+                        child: wordColumn(l10n.userProfilePostsTitle),
                       ),
-                    ),
-                    SizedBox(width: columnGap),
-                    if (sideSection != null)
-                      SizedBox(width: sideWidth, child: sideSection),
-                  ],
+                      KubusReadingOrderPart(
+                        order: 1,
+                        child: SizedBox(
+                          width: postWidth,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              shiftedPosts((posts ?? emptyPosts)!, postWidth),
+                              if (!hasLists && account != null) ...[
+                                const SizedBox(height: KubusSpace.s89),
+                                account!,
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      SizedBox(width: columnGap),
+                      if (sideSection != null)
+                        KubusReadingOrderPart(
+                          order: 2,
+                          child: SizedBox(width: sideWidth, child: sideSection),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             );

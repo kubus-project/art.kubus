@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../community/messages_screen.dart';
 import 'package:flutter/semantics.dart';
-import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../widgets/creator/flat/unsaved_guard.dart';
@@ -66,6 +65,7 @@ import '../../widgets/navigation/kubus_upright_islands.dart';
 import '../../widgets/user_persona_onboarding_gate.dart';
 import '../../utils/share_deep_link_navigation.dart';
 import '../../services/share/share_deep_link_parser.dart';
+import '../../widgets/common/kubus_pointer_shield.dart';
 import '../home_updates_screen.dart';
 import '../../widgets/tutorial/tutorial_overlay_controller.dart';
 import '../../widgets/tutorial/tutorial_overlay_presenter.dart';
@@ -1524,7 +1524,7 @@ class _DesktopShellState extends State<DesktopShell> {
                                                       }
                                                       return RepaintBoundary(
                                                         child:
-                                                            PointerInterceptor(
+                                                            KubusPointerShield(
                                                           child: panel,
                                                         ),
                                                       );

@@ -17,6 +17,7 @@ import '../navigation/kubus_island.dart';
 import '../navigation/kubus_rail_ground.dart';
 import 'home_parts.dart';
 import '../../widgets/kubus_snackbar.dart';
+import '../common/kubus_ground.dart';
 
 const _homeHeaderCompactIdentityWidth = 150.0;
 const _homeHeaderSeparateIdentityWidth = 340.0;
@@ -781,8 +782,7 @@ class _HomeFlowState extends State<HomeFlow> {
             retryInk: !openingShown,
             child: HomeOpeningShown(
                 shown: openingShown,
-                child: ColoredBox(
-                    color: KubusFamilyColors.of(context).ground,
+                child: KubusGround(
                     child: MediaQuery(
                         data: MediaQuery.of(context)
                             .copyWith(size: Size(box.maxWidth, box.maxHeight)),

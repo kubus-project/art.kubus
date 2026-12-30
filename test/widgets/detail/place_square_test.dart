@@ -54,6 +54,13 @@ void main() {
     expect(find.bySemanticsLabel(l10n.commonOpenOnMap), findsOneWidget);
     await tester.tap(find.bySemanticsLabel(l10n.commonOpenOnMap));
     expect(opens, 1);
+    expect(
+      tester
+          .widgetList<MouseRegion>(find.descendant(
+              of: find.byType(PlaceSquare), matching: find.byType(MouseRegion)))
+          .where((region) => region.cursor == SystemMouseCursors.click),
+      isNotEmpty,
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
     expect(liveMaps.value, 0);

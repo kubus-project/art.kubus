@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_tap_area.dart';
 import 'badge_board.dart';
 import 'badge_cell.dart';
 import 'badge_copy.dart';
@@ -91,7 +92,7 @@ class _BadgeDetailState extends State<BadgeDetail> {
         LayoutBuilder(
           builder: (context, constraints) => Align(
             alignment: widget.centred ? Alignment.center : Alignment.centerLeft,
-            child: GestureDetector(
+            child: KubusTapArea(
               excludeFromSemantics: true,
               onTap: () => setState(() => _hop++),
               child: BadgeDrawing(

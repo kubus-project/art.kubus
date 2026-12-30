@@ -1,13 +1,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:pointer_interceptor/pointer_interceptor.dart';
+
+import 'common/kubus_pointer_shield.dart';
 
 /// A small helper for map overlays layered above the MapLibre platform view.
 ///
 /// Goals:
 /// - Make the overlay area hit-test opaque so pointer/scroll events don't leak
 ///   through to the map underneath.
-/// - On web, add a [PointerInterceptor] so events don't reach the map DOM node.
+/// - On web, add a [KubusPointerShield] so events don't reach the map DOM node.
 /// - Optionally override the mouse cursor for the overlay surface.
 class MapOverlayBlocker extends StatelessWidget {
   const MapOverlayBlocker({
@@ -27,7 +28,7 @@ class MapOverlayBlocker extends StatelessWidget {
   /// with their own [MouseRegion] or `mouseCursor` properties.
   final MouseCursor cursor;
 
-  /// Whether to insert a [PointerInterceptor] on web.
+  /// Whether to insert a [KubusPointerShield] on web.
   final bool interceptPlatformViews;
 
   @override
@@ -62,7 +63,7 @@ class MapOverlayBlocker extends StatelessWidget {
         defaultTargetPlatform == TargetPlatform.iOS ||
         defaultTargetPlatform == TargetPlatform.android;
     if (interceptPlatformViews && needsPlatformViewInterceptor) {
-      result = PointerInterceptor(child: result);
+      result = KubusPointerShield(child: result);
     }
 
     return result;

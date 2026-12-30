@@ -68,6 +68,7 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/utils/wallet_reconnect_action.dart';
 
 import '../widgets/common/kubus_icon.dart';
+import '../widgets/common/kubus_reading_order.dart';
 import '../widgets/common/kubus_problem_line.dart';
 import '../widgets/common/kubus_square_title.dart';
 import '../widgets/navigation/kubus_island.dart';

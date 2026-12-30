@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../support/covered_marks.dart';
 import '../support/settings_fixture.dart';
 import '../support/settings_navigation.dart';
 import '../support/qa_font_loader.dart';
@@ -469,6 +470,21 @@ void main() {
     await t.pumpAndSettle();
     expect(by('settings_row_profile'), findsOneWidget);
     expect(find.byType(SettingsScreen), findsOneWidget);
+  });
+  testWidgets('Tab goes down one column before the next, its mark on the bar',
+      (t) async {
+    await settingsFixture(t, const Size(1440, 900), rail: false);
+    expect(coveredMarks(t), isEmpty);
+    final columns = <int>[];
+    for (var i = 0; i < 40; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await t.pump();
+      final at = FocusManager.instance.primaryFocus!.rect;
+      final column = at.left < 490 ? 1 : (at.left < 950 ? 2 : 3);
+      if (columns.isEmpty || columns.last != column) columns.add(column);
+      if (columns.length > 3) break;
+    }
+    expect(columns.take(3), [1, 2, 3]);
   });
   testWidgets('a narrower window keeps the open control and one step back',
       (t) async {

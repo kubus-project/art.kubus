@@ -6,7 +6,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart' as ll;
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
-import 'package:pointer_interceptor/pointer_interceptor.dart';
 
 import '../config/config.dart';
 import '../features/map/map_view_mode_prefs.dart';
@@ -22,6 +21,7 @@ import '../utils/map_touch_witness.dart';
 import '../utils/maplibre_style_utils.dart';
 import '../services/large_canvas_hold.dart';
 import 'common/kubus_offset_block.dart';
+import 'common/kubus_pointer_shield.dart';
 import 'common/kubus_problem_line.dart';
 
 /// What [ArtMapView]'s style-load watchdog should do when it fires.
@@ -1047,7 +1047,7 @@ class _ArtMapViewState extends State<ArtMapView> {
               // sheet or a menu. Always in the tree, so nothing after it moves.
               Positioned.fill(
                 key: const ValueKey<String>('art_map_view_tap_shield'),
-                child: PointerInterceptor(
+                child: KubusPointerShield(
                   intercepting: kIsWeb &&
                       ArtMapView.yieldsTaps(
                         routeIsCurrent: ModalRoute.isCurrentOf(context) ?? true,

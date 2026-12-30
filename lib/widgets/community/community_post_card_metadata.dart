@@ -155,7 +155,7 @@ class _PostMetadataSection extends StatelessWidget {
         ],
         if (place != null) ...[
           const SizedBox(height: KubusSpacing.md),
-          GestureDetector(
+          KubusTapArea(
             onTap: onOpenLocation == null ||
                     post.location!.lat == null ||
                     post.location!.lng == null
@@ -221,7 +221,7 @@ class _PostMetadataSection extends StatelessWidget {
         ],
         if (post.group != null) ...[
           const SizedBox(height: KubusSpacing.md),
-          GestureDetector(
+          KubusTapArea(
             onTap: onOpenGroup == null ? null : () => onOpenGroup!(post.group!),
             child: Container(
               padding: const EdgeInsets.symmetric(
@@ -285,7 +285,7 @@ class _SubjectPreviewChip extends StatelessWidget {
 
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 280),
-      child: GestureDetector(
+      child: KubusTapArea(
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.all(KubusSpacing.sm),

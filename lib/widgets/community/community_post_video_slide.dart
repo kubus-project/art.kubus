@@ -8,6 +8,7 @@ import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/viewport_visibility.dart';
+import '../common/kubus_tap_area.dart';
 import '../navigation/kubus_rail_ground.dart';
 import 'community_video_autoplay.dart';
 import 'community_video_controls.dart';
@@ -651,9 +652,9 @@ class _CommunityPostVideoSlideState extends State<CommunityPostVideoSlide>
     }
     // The still is the post's poster when it has one, and the neutral stage
     // otherwise: the play button says what it is.
-    final still = GestureDetector(
+    final still = KubusTapArea(
       behavior: HitTestBehavior.opaque,
-      onTap: _failed ? null : _startPlayback,
+      onTap: _failed || _initializing ? null : _startPlayback,
       child: _CommunityVideoStill(
         posterUrl: _failed ? null : _posterDisplayUrl(),
         alignment: widget.videoAlignment,

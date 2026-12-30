@@ -9856,7 +9856,7 @@
   "@hubNewEvent": {"description": "Institution Hub page."},
   "hubNewExhibition": "Nova razstava",
   "@hubNewExhibition": {"description": "Institution Hub page."},
-  "hubMarkers": "Oznake na zemljevidu",
+  "hubMarkers": "Označevalci na zemljevidu",
   "@hubMarkers": {"description": "Institution Hub page."},
   "hubPromote": "Promoviraj: {name}",
   "@hubPromote": {"description": "Institution Hub page.", "placeholders": {"name": {"type": "String"}}},

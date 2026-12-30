@@ -27,6 +27,7 @@ import '../creator/flat/creator_fields.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_square_button.dart';
+import '../common/kubus_tap_area.dart';
 
 enum ArtworkCommentsLayoutMode { fill, compact }
 
@@ -870,7 +871,7 @@ class _ArtworkCommentsExpandableCardState
                   ],
                 ),
                 const SizedBox(height: KubusSpace.s8),
-                GestureDetector(
+                KubusTapArea(
                   behavior: HitTestBehavior.opaque,
                   onTap: (comment.isEdited && comment.originalContent != null)
                       ? showHistory

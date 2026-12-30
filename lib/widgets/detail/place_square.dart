@@ -12,6 +12,7 @@ import '../../models/art_marker.dart';
 import '../../providers/tile_providers.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../art_map_view.dart';
+import '../common/kubus_tap_area.dart';
 import '../map/dialogs/kubus_map_attribution_dialog.dart';
 import '../map/kubus_map_chrome.dart';
 import '../map/map_record_drawing.dart';
@@ -252,24 +253,27 @@ class _PlaceSquareState extends State<PlaceSquare> with RouteAware {
     if (tiles == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    return ArtMapView(
-      initialCenter: widget.marker.position,
-      initialZoom: 15,
-      initialTilt: _isometricPitch,
-      initialBearing: _isometricBearing,
-      minZoom: 15,
-      maxZoom: 15,
-      isDarkMode: isDark,
-      styleAsset: tiles.mapStyleAsset(isDarkMode: isDark),
-      attributionButtonPosition: ml.AttributionButtonPosition.bottomLeft,
-      onMapCreated: (controller) => _controller = controller,
-      onStyleLoaded: () => unawaited(_showWithoutNames()),
-      onStyleFailure: _onStyleFailure,
-      rotateGesturesEnabled: false,
-      scrollGesturesEnabled: false,
-      zoomGesturesEnabled: false,
-      tiltGesturesEnabled: false,
-      compassEnabled: false,
+    // A picture of the place: nothing in it answers the keyboard.
+    return ExcludeFocus(
+      child: ArtMapView(
+        initialCenter: widget.marker.position,
+        initialZoom: 15,
+        initialTilt: _isometricPitch,
+        initialBearing: _isometricBearing,
+        minZoom: 15,
+        maxZoom: 15,
+        isDarkMode: isDark,
+        styleAsset: tiles.mapStyleAsset(isDarkMode: isDark),
+        attributionButtonPosition: ml.AttributionButtonPosition.bottomLeft,
+        onMapCreated: (controller) => _controller = controller,
+        onStyleLoaded: () => unawaited(_showWithoutNames()),
+        onStyleFailure: _onStyleFailure,
+        rotateGesturesEnabled: false,
+        scrollGesturesEnabled: false,
+        zoomGesturesEnabled: false,
+        tiltGesturesEnabled: false,
+        compassEnabled: false,
+      ),
     );
   }
 
@@ -294,7 +298,7 @@ class _PlaceSquareState extends State<PlaceSquare> with RouteAware {
       button: true,
       label: l10n.commonOpenOnMap,
       onTap: widget.onOpenMap,
-      child: GestureDetector(
+      child: KubusTapArea(
         excludeFromSemantics: true,
         behavior: HitTestBehavior.opaque,
         onTap: widget.onOpenMap,
@@ -327,7 +331,7 @@ class _PlaceSquareState extends State<PlaceSquare> with RouteAware {
                     ),
                   if (mapMounted)
                     Positioned.fill(
-                      child: GestureDetector(
+                      child: KubusTapArea(
                         excludeFromSemantics: true,
                         behavior: HitTestBehavior.opaque,
                         onTap: widget.onOpenMap,

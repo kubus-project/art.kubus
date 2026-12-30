@@ -23531,7 +23531,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get hubNewExhibition => 'Nova razstava';
 
   @override
-  String get hubMarkers => 'Oznake na zemljevidu';
+  String get hubMarkers => 'Označevalci na zemljevidu';
 
   @override
   String hubPromote(String name) {

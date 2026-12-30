@@ -36,6 +36,7 @@ import '../../screens/desktop/desktop_shell_scope.dart';
 import 'post_like_settlement.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_stock_icon.dart';
+import '../common/kubus_tap_area.dart';
 import '../common/kubus_whole_words.dart';
 
 part 'community_post_card_flat.dart';

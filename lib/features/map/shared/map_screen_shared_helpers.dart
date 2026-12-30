@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../widgets/common/kubus_meter_bar.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../../config/config.dart';
@@ -36,6 +35,7 @@ import 'marker_overlay_card_metrics.dart';
 import '../map_layers_manager.dart';
 import '../controller/kubus_map_controller.dart';
 import '../../../screens/map_core/map_ui_state_coordinator.dart';
+import '../../../widgets/common/kubus_pointer_shield.dart';
 import '../../../widgets/common/kubus_stock_icon.dart';
 
 /// Shared helper utilities used by both MapScreen (mobile) and DesktopMapScreen.
@@ -50,11 +50,11 @@ import '../../../widgets/common/kubus_stock_icon.dart';
 class KubusMapWebPointerInterceptor {
   const KubusMapWebPointerInterceptor._();
 
-  /// Wraps [child] with [PointerInterceptor] on web to prevent pointer events
+  /// Wraps [child] with [KubusPointerShield] on web to prevent pointer events
   /// leaking through overlays to MapLibre's DOM surface.
   static Widget wrap({required Widget child, bool enabled = true}) {
     if (!kIsWeb || !enabled) return child;
-    return PointerInterceptor(child: child);
+    return KubusPointerShield(child: child);
   }
 }
 

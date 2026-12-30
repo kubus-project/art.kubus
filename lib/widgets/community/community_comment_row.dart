@@ -9,6 +9,7 @@ import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_icon.dart';
 import '../profile_identity_summary.dart';
 import '../common/kubus_stock_icon.dart';
+import '../common/kubus_tap_area.dart';
 
 /// One comment in a discussion thread (PRODUCT v5).
 ///
@@ -166,7 +167,7 @@ class CommunityCommentRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (!flat) const SizedBox(height: KubusSpace.s8),
-              GestureDetector(
+              KubusTapArea(
                 behavior: HitTestBehavior.opaque,
                 onTap: onShowHistory,
                 child: KubusFamilyBrandText(

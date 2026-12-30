@@ -45,6 +45,7 @@ import '../../../widgets/common/kubus_square_title.dart';
 import '../../../widgets/common/kubus_whole_words.dart';
 import '../../../widgets/profile/profile_opening_geometry.dart';
 import '../../../widgets/home/home_parts.dart';
+import '../../../widgets/common/kubus_ground.dart';
 
 class WalletHome extends StatefulWidget {
   const WalletHome({super.key});
@@ -752,8 +753,7 @@ class _WalletHomeState extends State<WalletHome>
 
   /// The wide pages are drawn from the window's top edge. Where a tablet has
   /// its clock there, they start and scroll away below it.
-  Widget _belowClock(Widget page) => ColoredBox(
-        color: KubusFamilyColors.of(context).ground,
+  Widget _belowClock(Widget page) => KubusGround(
         child: SafeArea(left: false, right: false, bottom: false, child: page),
       );
 

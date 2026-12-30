@@ -174,7 +174,10 @@ class _KubusDropdownState<T> extends State<KubusDropdown<T>> {
         onFocusChange: (value) {
           if (_focused != value) setState(() => _focused = value);
         },
-        focusColor: decoration == null ? widget.focusColor : Colors.transparent,
+        // The theme's strong fill would cover words in the active colour.
+        focusColor: decoration == null
+            ? widget.focusColor ?? colors.active.withValues(alpha: 0.16)
+            : Colors.transparent,
         hoverColor: decoration == null ? null : Colors.transparent,
         child: closed,
       ),

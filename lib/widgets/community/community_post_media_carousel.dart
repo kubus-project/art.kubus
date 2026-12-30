@@ -16,6 +16,7 @@ import '../inline_loading.dart';
 import '../navigation/kubus_rail_ground.dart';
 import 'community_post_video_slide.dart';
 import '../common/kubus_stock_icon.dart';
+import '../common/kubus_tap_area.dart';
 
 /// Default stage proportion. Feed cards may choose another stage; within one
 /// carousel every page keeps the same proportion so swiping never moves feed.
@@ -435,7 +436,7 @@ class _CommunityPostMediaCarouselState
         borderRadius: widget.squareCorners
             ? BorderRadius.zero
             : BorderRadius.circular(KubusRadius.md),
-        child: GestureDetector(
+        child: KubusTapArea(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onOpenMedia == null ? null : () => _openMediaAt(0),
           child: Stack(
@@ -787,7 +788,7 @@ class _CommunityMediaImageSlide extends StatelessWidget {
       ),
     );
 
-    return GestureDetector(
+    return KubusTapArea(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: ColoredBox(
