@@ -304,8 +304,8 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
         entry.publishState == PortfolioPublishState.draft
             ? l10n.commonDraft
             : _workKindLabel(l10n, entry.subtitle),
-      PortfolioEntryType.collection => l10n.userProfileCollectionsTitle,
-      PortfolioEntryType.exhibition => l10n.artistStudioTabExhibitions,
+      PortfolioEntryType.collection => l10n.commonCollection,
+      PortfolioEntryType.exhibition => l10n.commonExhibition,
     };
     final title =
         entry.title.trim().isEmpty ? l10n.commonUntitled : entry.title;
@@ -915,10 +915,10 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
       context: context,
       title: entry.title,
       subtitle: entry.type == PortfolioEntryType.artwork
-          ? l10n.userProfileArtworksTitle
+          ? l10n.commonArtwork
           : (entry.type == PortfolioEntryType.collection
-              ? l10n.userProfileCollectionsTitle
-              : l10n.artistStudioTabExhibitions),
+              ? l10n.commonCollection
+              : l10n.commonExhibition),
       actions: actions,
       presentation: presentation,
     );

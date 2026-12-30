@@ -19736,8 +19736,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get galleryUnavailable => 'Gallery unavailable.';
 
   @override
-  String get galleryWorksPartlyLoaded =>
-      'Some works could not be loaded.';
+  String get galleryWorksPartlyLoaded => 'Some works could not be loaded.';
 
   @override
   String get galleryArtworkUnavailable => 'Artwork unavailable';
