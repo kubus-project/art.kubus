@@ -3,10 +3,10 @@ import 'dart:math' as math;
 
 import 'package:art_kubus/models/event.dart';
 import '../../models/art_marker.dart';
+import '../../utils/keep_awake.dart';
 import '../../utils/kubus_date_format.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../config/config.dart';
 import '../../widgets/inline_loading.dart';
 import 'ar_loading_overlay.dart';
@@ -667,7 +667,7 @@ class _ARScreenState extends State<ARScreen>
     // the whole time this screen is mounted. Released in dispose() —
     // ARScreen is unmounted whenever the user leaves this tab, so this never
     // outlives AR/Spatial use.
-    unawaited(WakelockPlus.enable());
+    KeepAwake.start();
   }
 
   void _onCameraChanged() {
@@ -1227,7 +1227,7 @@ class _ARScreenState extends State<ARScreen>
   @override
   void dispose() {
     _recoveryRetry?.cancel();
-    unawaited(WakelockPlus.disable());
+    KeepAwake.stop();
     if (_subscribedRoute != null) appRouteObserver.unsubscribe(this);
     _captureSession?.dispose();
     _covering?.removeStatusListener(_onCovered);
