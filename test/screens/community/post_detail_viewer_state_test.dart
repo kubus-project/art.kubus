@@ -273,6 +273,64 @@ void main() {
     }
   });
 
+  testWidgets('a supplied owner-list post is dropped for a guest reader',
+      (tester) async {
+    final backend = _Backend(
+      likedForViewer: false,
+      postId: 'owner-list-post',
+      privateForGuests: true,
+      postContent: 'Words handed over from the owner list.',
+    );
+    BackendApiService().setHttpClient(MockClient(backend.handle));
+    final profile = ProfileProvider();
+    addTearDown(profile.dispose);
+    final collab = CollabProvider();
+    final chat = _SilentChat();
+    try {
+      final errors = await pumpProductSurface(
+        tester,
+        child: PostDetailScreen(
+          post: CommunityPost(
+            id: 'owner-list-post',
+            authorName: 'Ana Umetnica',
+            content: 'Words handed over from the owner list.',
+            timestamp: DateTime.utc(2026, 10, 1),
+          ),
+        ),
+        signedInProfile: qaOwner(),
+        profileProvider: profile,
+        extraProviders: <SingleChildWidget>[
+          ChangeNotifierProvider<CollabProvider>.value(value: collab),
+          ChangeNotifierProvider<ChatProvider>.value(value: chat),
+        ],
+        settle: Duration.zero,
+      );
+      await letSessionReadsAnswer(tester);
+      expect(errors, isEmpty);
+      expect(
+          find.text('Words handed over from the owner list.'), findsOneWidget);
+      expect(backend.postReaders, isEmpty,
+          reason: 'the supplied owner row is rendered without a by-ID read');
+
+      AccountSessionFixture.end();
+      profile.signOut();
+      for (var frame = 0; frame < 20 && backend.postReaders.isEmpty; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      for (var frame = 0; frame < 5; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      expect(backend.postReaders, <String?>[null]);
+      expect(find.text('Words handed over from the owner list.'), findsNothing);
+      expect(errors, isEmpty);
+    } finally {
+      collab.stopInvitePolling();
+      chat.dispose();
+      SocketService().disconnect();
+    }
+  });
+
   testWidgets('a public by-ID post is read again for the guest after sign-out',
       (tester) async {
     final backend = _Backend(

@@ -54,12 +54,14 @@ UserProfile _profile(String id) => UserProfile(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUp(() {
+  setUp(() async {
+    installCreatorServer();
+    // What the test before still had to say asks for the preferences too.
+    await pumpEventQueue();
     // The hub's first-visit introduction would stand over it.
     SharedPreferences.setMockInitialValues(<String, Object>{
       'Institution Hub_onboarding_completed': true,
     });
-    installCreatorServer();
   });
 
   Finder key(String name) => find.byKey(Key(name));
@@ -68,6 +70,7 @@ void main() {
 
   Future<ProfileProvider> shell(
     WidgetTester tester, {
+    Size size = const Size(1440, 2400),
     bool overAnotherRoute = false,
     Widget? home,
     ArtworkDraftsProvider? drafts,
@@ -83,7 +86,7 @@ void main() {
     final prior = FlutterError.onError;
     await pumpProductSurface(
       tester,
-      size: const Size(1440, 2400),
+      size: size,
       profileProvider: profiles,
       signedInProfile: _profile('u1'),
       extraProviders: [
@@ -492,11 +495,16 @@ void main() {
   }
 
   /// The app itself, wide, so that narrowing swaps the layouts.
-  Future<void> app(WidgetTester tester, {ArtworkDraftsProvider? drafts}) async {
+  Future<void> app(
+    WidgetTester tester, {
+    ArtworkDraftsProvider? drafts,
+    double width = 1440,
+  }) async {
     final tabs = MainTabProvider()..setIndex(3);
     addTearDown(tabs.dispose);
     await shell(
       tester,
+      size: Size(width, 900),
       drafts: drafts,
       home: ChangeNotifierProvider<MainTabProvider>.value(
         value: tabs,
@@ -509,8 +517,41 @@ void main() {
       ),
     );
     addTearDown(tester.view.resetPhysicalSize);
-    await resize(tester, 1440);
+    await resize(tester, width);
   }
+
+  testWidgets('a phone form holds its layout through widening until it leaves',
+      (tester) async {
+    await app(tester, width: 800);
+    expect(find.byType(MainApp), findsOneWidget);
+    expect(find.byType(DesktopShell), findsNothing);
+
+    Navigator.of(tester.element(find.byType(MainApp))).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const EventCreator(embedded: false),
+      ),
+    );
+    await settleCreator(tester);
+    await tester.enterText(find.byType(TextFormField).first, 'Night walk');
+    await settleCreator(tester);
+
+    await resize(tester, 1280);
+    expect(find.byType(MainApp, skipOffstage: false), findsOneWidget);
+    expect(find.byType(DesktopShell, skipOffstage: false), findsNothing);
+    expect(find.byType(EventCreator, skipOffstage: false), findsOneWidget);
+    expect(find.text('Night walk', skipOffstage: false), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await settleCreator(tester);
+    expect(find.text('Leave without saving?'), findsOneWidget);
+    await tester.tap(find.text('Leave'));
+    await settleCreator(tester);
+
+    expect(find.byType(EventCreator), findsNothing);
+    expect(find.byType(DesktopShell), findsOneWidget,
+        reason: 'the wide window takes effect after the hold ends');
+    await end(tester);
+  });
 
   /// Narrow, wide and narrow again: [shown] stays in the desktop shell.
   Future<void> turnsWith(WidgetTester tester, Finder shown) async {

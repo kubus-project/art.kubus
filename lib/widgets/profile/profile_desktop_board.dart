@@ -94,10 +94,8 @@ class ProfileDesktopBoard extends StatelessWidget {
                     posts == null
                         ? SizedBox(width: geometry.contentLeft)
                         : wordColumn(l10n.userProfilePostsTitle),
-                    if (posts != null) ...[
-                      shiftedPosts(posts!, postWidth),
-                    ] else if (emptyPosts != null)
-                      SizedBox(width: postWidth, child: emptyPosts!),
+                    if ((posts ?? emptyPosts) case final shown?)
+                      shiftedPosts(shown, postWidth),
                     SizedBox(width: columnGap),
                     if (lists != null)
                       SizedBox(width: sideWidth, child: lists!),
@@ -154,7 +152,8 @@ class ProfileDesktopBoard extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (emptyPosts != null) emptyPosts!,
+                          if (emptyPosts != null)
+                            shiftedPosts(emptyPosts!, sideWidth),
                           if (emptyPosts != null && lists != null)
                             const SizedBox(height: KubusSpace.s55),
                           if (lists != null) lists!,

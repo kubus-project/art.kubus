@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../community/community_interactions.dart';
+import '../core/record_page_memory.dart';
 import '../models/community_group.dart';
 import '../models/community_subject.dart';
 import 'community_session.dart';
@@ -120,6 +121,7 @@ class CommunityHubProvider extends CommunitySession {
   }
 
   void _forgetDraft() {
+    RecordPageMemory.forget();
     if (!isDisposed) resetDraft();
   }
 
@@ -795,6 +797,10 @@ class CommunityHubProvider extends CommunitySession {
 
   int _composerOpenNonce = 0;
   int get composerOpenNonce => _composerOpenNonce;
+
+  /// The last composer request a feed page has answered. A new page starts
+  /// from it, so it opens only for a request still waiting.
+  int answeredComposerNonce = 0;
 
   void resetDraft() {
     if (isDisposed) return;

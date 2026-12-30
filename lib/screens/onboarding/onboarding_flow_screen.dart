@@ -261,6 +261,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   UserPersona? _personaSelectionInFlight;
   Map<String, String> _localProfileDraft = <String, String>{};
   _VerificationDraftRecord? _verificationDraft;
+  IntroductionProfileDraft? _profileFormDraft;
+  IntroductionApprovalDraft? _approvalFormDraft;
   Uint8List? _pendingAvatarBytes;
   String? _pendingAvatarFileName;
   String? _pendingAvatarMimeType;
@@ -639,6 +641,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     _selectedPersona = null;
     _localProfileDraft = <String, String>{};
     _verificationDraft = null;
+    _profileFormDraft = null;
+    _approvalFormDraft = null;
     _pendingAvatarBytes = null;
     _pendingAvatarFileName = null;
     _pendingAvatarMimeType = null;
@@ -2186,6 +2190,17 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       return;
     }
     if (_currentIndex <= 0) {
+      if (_branch == _OnboardingBranch.guest &&
+          _currentStep == _OnboardingStep.guestPermissions) {
+        _stepGeneration++;
+        setState(() {
+          _branch = _OnboardingBranch.none;
+          _steps = _buildSteps();
+          _currentIndex = 0;
+        });
+        _syncStepSideEffects();
+        return;
+      }
       if (_hasKeptAction || (_isNewAccountJourney && profile.isSignedIn)) {
         _navigateToCompletion();
       }
@@ -2789,9 +2804,11 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       fieldOfWork: draft.practice,
       yearsActive: draft.yearsActive,
     );
-    return action.current && _completed.contains(_OnboardingStep.profile)
-        ? null
-        : failed;
+    if (action.current && _completed.contains(_OnboardingStep.profile)) {
+      _profileFormDraft = null;
+      return null;
+    }
+    return failed;
   }
 
   Future<String?> _chooseIntroductionPhoto() async {
@@ -4416,6 +4433,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       onChoosePhoto: _chooseIntroductionPhoto,
       onSave: _saveIntroductionProfile,
       onLater: _deferCurrentStep,
+      draft: _profileFormDraft,
+      onChanged: (draft) => _profileFormDraft = draft,
       stepIndex: stepIndex,
       stepCount: stepCount,
       stepAnnouncement: announcement,
@@ -4481,6 +4500,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         return owner.current ? null : l10n.introActionFailed;
       },
       onSend: _sendIntroductionApproval,
+      draft: _approvalFormDraft,
+      onChanged: (draft) => _approvalFormDraft = draft,
       onContinue: () async {
         final owner = _actionOwner();
         await _markCompleted(_OnboardingStep.verification);
@@ -4521,9 +4542,11 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     final failure = AppLocalizations.of(context)!.introApprovalSendFailed;
     if (!await _persistLocalDrafts(owner) || !owner.current) return failure;
     await _submitVerification(owner);
-    return action.current && _completed.contains(_OnboardingStep.verification)
-        ? null
-        : failure;
+    if (action.current && _completed.contains(_OnboardingStep.verification)) {
+      _approvalFormDraft = null;
+      return null;
+    }
+    return failure;
   }
 
   Widget _buildBackupPage(

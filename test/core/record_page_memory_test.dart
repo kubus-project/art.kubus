@@ -1,8 +1,11 @@
 import 'package:art_kubus/core/public_entry_navigation.dart';
 import 'package:art_kubus/core/record_page_memory.dart';
+import 'package:art_kubus/providers/community_hub_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/share/share_types.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/account_session_fixture.dart';
 
 void main() {
   final navigation = PublicEntryNavigation.instance;
@@ -10,11 +13,13 @@ void main() {
 
   setUp(() {
     originalAccount = AccountIdentity.accountKey;
+    AccountSessionFixture.end();
     RecordPageMemory.resetForTest();
     navigation.clock = DateTime.utc(2026, 12, 29, 12).toLocal;
   });
 
   tearDown(() {
+    AccountSessionFixture.end();
     AccountIdentity.setAccountKey(originalAccount);
     RecordPageMemory.resetForTest();
     navigation.clock = DateTime.now;
@@ -33,48 +38,74 @@ void main() {
     );
   });
 
-  test('account round trips invalidate memories without an intermediate lookup',
-      () {
-    AccountIdentity.setAccountKey('');
-    final guest = RecordPageMemory.of(ShareEntityType.post, 'post-1')
-      ..write(
-        text: 'guest words',
-        replyToCommentId: 'guest-parent',
-        replyToAuthorName: 'Guest',
-      );
-    guest.endSend(guest.beginSend()!,
-        confirmed: false, unsaid: RecordPageUnsaidFailure.unconfirmed);
-    guest.countsNow('view_count');
-
-    AccountIdentity.setAccountKey('account-a');
-    AccountIdentity.setAccountKey('');
-    final freshGuest = RecordPageMemory.of(ShareEntityType.post, 'post-1');
-    expect(freshGuest, isNot(same(guest)));
-    expect(freshGuest.draft, isNull);
-    expect(freshGuest.takeUnsaidFailure(), isNull);
-    expect(freshGuest.countsNow('view_count'), isTrue);
-
-    AccountIdentity.setAccountKey('account-a');
+  test('a session gap keeps A words and replies but B starts fresh', () {
+    AccountSessionFixture.start(accountId: 'account-a');
     final accountA = RecordPageMemory.of(ShareEntityType.post, 'post-1')
       ..write(
-        text: 'account A words',
-        replyToCommentId: 'account-parent',
-        replyToAuthorName: 'A',
+        text: 'A words through the gap',
+        replyToCommentId: 'a-parent',
+        replyToAuthorName: 'A reply author',
       );
-    accountA.endSend(accountA.beginSend()!,
-        confirmed: false, unsaid: RecordPageUnsaidFailure.failed);
-    accountA.countsNow('view_count');
 
-    AccountIdentity.setAccountKey('');
-    AccountIdentity.setAccountKey('account-a');
-    final freshAccountA = RecordPageMemory.of(ShareEntityType.post, 'post-1');
-    expect(freshAccountA, isNot(same(accountA)));
-    expect(freshAccountA.draft, isNull);
-    expect(freshAccountA.takeUnsaidFailure(), isNull);
-    expect(freshAccountA.countsNow('view_count'), isTrue);
+    AccountSessionFixture.end();
+    expect(
+      RecordPageMemory.of(ShareEntityType.post, 'post-1'),
+      same(accountA),
+    );
+    expect(accountA.draft?.text, 'A words through the gap');
+    expect(accountA.draft?.replyToCommentId, 'a-parent');
+    expect(accountA.draft?.replyToAuthorName, 'A reply author');
+
+    AccountSessionFixture.start(accountId: 'account-b');
+    final accountB = RecordPageMemory.of(ShareEntityType.post, 'post-1');
+    expect(accountB, isNot(same(accountA)));
+    expect(accountB.draft, isNull);
+  });
+
+  test('purposeful forget notifies open pages and clears guest memory', () {
+    AccountSessionFixture.start(accountId: 'account-a');
+    final memory = RecordPageMemory.of(ShareEntityType.post, 'post-1')
+      ..write(
+        text: 'A words before sign out',
+        replyToCommentId: 'a-parent',
+        replyToAuthorName: 'A reply author',
+      );
+    var notifications = 0;
+    memory.addListener(() => notifications++);
+
+    RecordPageMemory.forget();
+    expect(notifications, 1);
+    expect(memory.draft, isNull);
+
+    AccountSessionFixture.end();
+    final guest = RecordPageMemory.of(ShareEntityType.post, 'post-1');
+    expect(guest, isNot(same(memory)));
+    expect(guest.draft, isNull);
+  });
+
+  test('CommunityHubProvider forgets record words on purposeful sign out',
+      () async {
+    AccountSessionFixture.start(accountId: 'account-a');
+    final memory = RecordPageMemory.of(ShareEntityType.post, 'post-1')
+      ..write(
+        text: 'A words before sign out',
+        replyToCommentId: 'a-parent',
+        replyToAuthorName: 'A reply author',
+      );
+    final hub = CommunityHubProvider();
+    addTearDown(hub.dispose);
+
+    await AccountIdentity.runCleanup(AccountCleanupKind.signOut, () async {
+      hub.clearAccount();
+    });
+
+    expect(memory.draft, isNull);
+    AccountSessionFixture.end();
+    final guest = RecordPageMemory.of(ShareEntityType.post, 'post-1');
+    expect(guest.draft, isNull);
   });
   test('account changes discard guest and prior account memories', () {
-    AccountIdentity.setAccountKey('');
+    AccountSessionFixture.end();
     final guest = RecordPageMemory.of(ShareEntityType.post, 'post-1')
       ..countsNow('view_count')
       ..write(
@@ -82,7 +113,7 @@ void main() {
         replyToCommentId: null,
         replyToAuthorName: null,
       );
-    AccountIdentity.setAccountKey('account-a');
+    AccountSessionFixture.start(accountId: 'account-a');
     final firstAccount = RecordPageMemory.of(ShareEntityType.post, 'post-1')
       ..countsNow('view_count')
       ..write(
@@ -90,10 +121,11 @@ void main() {
         replyToCommentId: 'reply-a',
         replyToAuthorName: 'A',
       );
+    expect(firstAccount, isNot(same(guest)));
     expect(RecordPageMemory.of(ShareEntityType.post, 'post-1').draft?.text,
         'account A words');
     final sending = firstAccount.beginSend()!;
-    AccountIdentity.setAccountKey('account-b');
+    AccountSessionFixture.start(accountId: 'account-b');
     firstAccount.endSend(sending,
         confirmed: false, unsaid: RecordPageUnsaidFailure.failed);
     final secondAccount = RecordPageMemory.of(ShareEntityType.post, 'post-1');

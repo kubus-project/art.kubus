@@ -69,9 +69,11 @@ void main() {
                 value: following),
           ]);
       final before = following.refreshes;
-      // Home's one Retry and pull to refresh are the same read.
-      tester.widget<HomeFlow>(find.byType(HomeFlow)).refresh!();
-      await tester.pump();
+      // Pulling the page down is Home's one way to read it again.
+      await tester.fling(find.byType(HomeFlow), const Offset(0, 700), 1400);
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
       expect(following.refreshes, before + (signedIn ? 1 : 0));
       await _close(tester);
     });

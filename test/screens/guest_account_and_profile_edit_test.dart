@@ -28,6 +28,7 @@ class _EditProvider extends ProfileProvider {
   final saves = <Map<String, Object?>>[];
   final preferenceUpdates = <Map<String, bool?>>[];
   Completer<bool>? pending;
+  Completer<bool>? pendingPreferences;
 
   @override
   Future<bool> saveProfile({
@@ -47,6 +48,7 @@ class _EditProvider extends ProfileProvider {
   }) async {
     saves.add({
       'wallet': walletAddress,
+      'bio': bio,
       'website': social?['website'],
       'years': yearsActive,
     });
@@ -69,7 +71,7 @@ class _EditProvider extends ProfileProvider {
       'status': showActivityStatus,
       'location': shareLastVisitedLocation,
     });
-    return true;
+    return pendingPreferences?.future ?? Future<bool>.value(true);
   }
 }
 
@@ -274,6 +276,92 @@ void main() {
 
     for (final desktopPage in <bool>[false, true]) {
       testWidgets(
+          'inputs stay still through preferences and profile save on desktop=$desktopPage',
+          (tester) async {
+        final preferences = Completer<bool>();
+        final profileSave = Completer<bool>();
+        final provider = _EditProvider()
+          ..pendingPreferences = preferences
+          ..pending = profileSave;
+        await _pumpEdit(
+          tester,
+          provider,
+          child: desktopPage ? const desktop.ProfileEditScreen() : null,
+          size: desktopPage ? const Size(1440, 900) : const Size(390, 844),
+        );
+
+        final bio = find.byKey(const Key('profile_edit_field_bio'));
+        const draft = 'Keep these profile words.';
+        await tester.ensureVisible(bio);
+        await tester.enterText(bio, draft);
+        await tester.pump(const Duration(seconds: 1));
+        final switchKey = Key(desktopPage
+            ? 'desktop_profile_edit_privacy_private_profile'
+            : 'profile_edit_privacy_private_profile');
+        final switchFinder = find.descendant(
+          of: find.byKey(switchKey),
+          matching: find.byType(KubusCheckSquare),
+        );
+        final startingSwitch = tester.widget<KubusCheckSquare>(switchFinder);
+
+        await _tap(tester, find.byKey(const Key('profile_edit_save')));
+        for (var frame = 0;
+            frame < 20 && provider.preferenceUpdates.isEmpty;
+            frame++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(provider.preferenceUpdates, hasLength(1));
+        await tester.ensureVisible(switchFinder);
+        await tester.ensureVisible(switchFinder);
+        await tester.pump();
+        await tester.tap(switchFinder);
+        await tester.pump();
+        await tester.ensureVisible(bio);
+        await tester.enterText(bio, 'A late profile edit.');
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tester.widget<TextFormField>(bio).controller!.text, draft);
+        expect(tester.widget<KubusCheckSquare>(switchFinder).value,
+            startingSwitch.value);
+
+        preferences.complete(true);
+        for (var frame = 0; frame < 20 && provider.saves.isEmpty; frame++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(provider.saves, hasLength(1));
+        expect(provider.saves.single['bio'], draft);
+        await tester.ensureVisible(switchFinder);
+        await tester.pump();
+        await tester.tap(switchFinder);
+        await tester.pump();
+        await tester.enterText(bio, 'A late profile edit.');
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tester.widget<TextFormField>(bio).controller!.text, draft);
+        expect(tester.widget<KubusCheckSquare>(switchFinder).value,
+            startingSwitch.value);
+
+        profileSave.complete(false);
+        for (var frame = 0;
+            frame < 20 &&
+                tester.widget<KubusCheckSquare>(switchFinder).enabled == false;
+            frame++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tester.widget<TextFormField>(bio).controller!.text, draft);
+        await tester.ensureVisible(switchFinder);
+        await tester.pump();
+        await tester.tap(switchFinder);
+        await tester.pump();
+        expect(
+          tester.widget<KubusCheckSquare>(switchFinder).value,
+          isNot(startingSwitch.value),
+          reason: 'privacy input is available again after the failed save',
+        );
+      });
+    }
+
+    for (final desktopPage in <bool>[false, true]) {
+      testWidgets(
           'a profile response after session end stays with A on desktop=$desktopPage',
           (tester) async {
         final provider = _EditProvider()..pending = Completer<bool>();
@@ -324,6 +412,59 @@ void main() {
         expect(provider.saves, hasLength(2),
             reason: 'returning A gets a fresh cache scope for Save');
         expect(provider.preferenceUpdates, hasLength(2));
+      });
+    }
+
+    for (final desktopPage in <bool>[false, true]) {
+      testWidgets(
+          'Save from an open guest profile form returns to its words on desktop=$desktopPage',
+          (tester) async {
+        AccountSessionFixture.end();
+        final provider = _EditProvider();
+        Object? signInArguments;
+        final child = desktopPage
+            ? const desktop.ProfileEditScreen()
+            : const mobile.ProfileEditScreen();
+        await pumpProductSurface(
+          tester,
+          child: child,
+          size: desktopPage ? const Size(1440, 900) : const Size(390, 844),
+          profileProvider: provider,
+          routes: <String, WidgetBuilder>{
+            '/sign-in': (context) {
+              signInArguments = ModalRoute.of(context)?.settings.arguments;
+              return Scaffold(
+                body: TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('return from sign-in'),
+                ),
+              );
+            },
+          },
+        );
+        await letSessionReadsAnswer(tester);
+        final bio = find.byKey(const Key('profile_edit_field_bio'));
+        await tester.enterText(bio, 'Words stay in the profile form.');
+        await tester.pump(const Duration(seconds: 1));
+        await _tap(tester, find.byKey(const Key('profile_edit_save_top')));
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(ProfileEditFormBody)),
+        )!;
+        await _tap(tester, find.text(l10n.activationGateHaveAccount));
+
+        expect(find.text('return from sign-in'), findsOneWidget);
+        expect((signInArguments as Map?)?['returnToOrigin'], isTrue);
+        expect(
+          find.text('Words stay in the profile form.', skipOffstage: false),
+          findsOneWidget,
+          reason: 'the open form remains underneath sign-in',
+        );
+
+        AccountSessionFixture.start(accountId: 'profile-1');
+        provider.setCurrentUser(_profile());
+        AccountIdentity.notifyListenersChanged();
+        await _tap(tester, find.text('return from sign-in'));
+        expect(find.text('Words stay in the profile form.'), findsOneWidget);
       });
     }
 

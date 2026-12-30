@@ -387,15 +387,18 @@ class InviteRow extends StatelessWidget {
                 onPressed: isBusy ? null : onAccept,
                 isLoading: isBusy,
                 label: l10n.collabAccept,
+                form: true,
               ),
               KubusButton(
                 onPressed: isBusy ? null : onDecline,
                 label: l10n.collabDecline,
+                form: true,
                 variant: KubusButtonVariant.secondary,
               ),
               KubusButton(
                 onPressed: onOpen,
                 label: l10n.commonView,
+                form: true,
                 variant: KubusButtonVariant.quiet,
               ),
             ],

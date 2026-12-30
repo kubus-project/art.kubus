@@ -18,6 +18,26 @@ extension _Management on _ArtworkDetailState {
     unawaited(Navigator.of(context).push(route));
   }
 
+  /// What somebody who does not manage the work can do besides the page's own
+  /// actions.
+  void _showVisitorOptions(Artwork artwork, String title) =>
+      unawaited(showSubjectOptionsSheet(
+        context: context,
+        title: title,
+        onRouteOpened: _ownedSurfaces.trackRoute,
+        actions: [
+          SubjectOptionsAction(
+            id: 'report',
+            label: AppLocalizations.of(context)!.reportContentTitle,
+            onSelected: () {
+              if (!mounted) return;
+              unawaited(reportRecord(context,
+                  type: ShareEntityType.artwork, id: artwork.id, title: title));
+            },
+          ),
+        ],
+      ));
+
   Future<void> _showArtworkOptions(Artwork artwork) async {
     final session = _capturePageSession();
     if (!mounted || !_pageSessionStillHolds(session) || !_owns(artwork)) return;

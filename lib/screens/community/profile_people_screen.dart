@@ -339,11 +339,10 @@ class _ProfilePeopleScreenState extends State<ProfilePeopleScreen> {
     final count =
         complete ? (rows?.length ?? 0) + _notPublicCount : widget.totalCount;
     final failure = _error != null && rows != null && rows.isNotEmpty;
-    final wide = MediaQuery.sizeOf(context).width >= KubusGrid.desktopFrom;
 
     return KubusPage(
       title: title,
-      place: KubusPlace.community,
+      place: own ? KubusPlace.profile : KubusPlace.community,
       embedded: widget.embedded,
       shellMenu: widget.embedded,
       underHighEnd: count == null || count == 0
@@ -356,11 +355,7 @@ class _ProfilePeopleScreenState extends State<ProfilePeopleScreen> {
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
-            padding: EdgeInsets.only(
-              left: wide ? KubusSpace.s21 : 0,
-              right: wide ? KubusSpace.s21 : 0,
-              bottom: KubusSpace.s34,
-            ),
+            padding: const EdgeInsets.only(bottom: KubusSpace.s34),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

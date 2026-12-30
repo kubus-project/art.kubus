@@ -139,12 +139,9 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
             // The post that is being sent is the one that was on the page when
             // it was sent, and the page closes with it: nothing can be added
             // in between and be lost.
-            Widget stillWhileSending(Widget child) => IgnorePointer(
-                  ignoring: composerDraft.isSubmitting,
-                  child: ExcludeFocus(
-                    excluding: composerDraft.isSubmitting,
-                    child: child,
-                  ),
+            Widget stillWhileSending(Widget child) => KubusInputsWhileBusy(
+                  busy: composerDraft.isSubmitting,
+                  child: child,
                 );
             return KubusSendHold(
               busy: composerDraft.isPosting,

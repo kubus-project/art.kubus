@@ -290,7 +290,11 @@ void main() {
     final reply = Completer<http.Response>();
     final sent = Completer<void>();
     var calls = 0;
-    api.setHttpClient(MockClient((request) {
+    api.setHttpClient(MockClient((request) async {
+      // The next account's own reads are not this one's.
+      if (!request.url.path.endsWith('/events')) {
+        return http.Response('{}', 404);
+      }
       calls++;
       sent.complete();
       return reply.future;

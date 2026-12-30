@@ -35,6 +35,7 @@ class SavedItemsProvider extends ChangeNotifier {
         _institutionSaveLoggerForTesting = institutionSaveLoggerForTesting {
     AccountIdentity.addListener(_handleAccountIdentityChanged);
     AccountIdentity.addSessionStartListener(_handleAccountIdentityChanged);
+    AccountIdentity.addAnotherAccountListener(_forgetPersistedState);
   }
 
   static const _storageKeyV2 = 'saved_items_v2';
@@ -162,6 +163,7 @@ class SavedItemsProvider extends ChangeNotifier {
     _initializationCount = 0;
     AccountIdentity.removeListener(_handleAccountIdentityChanged);
     AccountIdentity.removeSessionStartListener(_handleAccountIdentityChanged);
+    AccountIdentity.removeAnotherAccountListener(_forgetPersistedState);
     _repository.dispose();
     super.dispose();
   }
@@ -227,8 +229,17 @@ class SavedItemsProvider extends ChangeNotifier {
   void _handleAccountIdentityChanged() {
     final key = AccountIdentity.accountKey;
     if (key.isNotEmpty && key == _heldAccountKey) return;
-    final restoringFromGuest = _heldAccountKey.isEmpty && key.isNotEmpty;
-    _resetForIdentityChange(clearPersistedState: !restoringFromGuest);
+    // A session that merely ended keeps what still waits to be sent: every row
+    // names its owner and is shown to nobody else. It goes with a sign-out on
+    // purpose and when another person signs in.
+    _resetForIdentityChange(clearPersistedState: false);
+    if (key.isEmpty) {
+      AccountIdentity.whenLeavingOnPurpose(_forgetPersistedState);
+    }
+  }
+
+  void _forgetPersistedState() {
+    if (!_disposed) _identityCleanup = _clearPersistedAccountState();
   }
 
   void _resetForIdentityChange({bool clearPersistedState = true}) {

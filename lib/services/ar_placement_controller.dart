@@ -140,7 +140,10 @@ class ArPlacementController extends ChangeNotifier {
 
   /// Adjustment requires live tracking: moving an anchor the session cannot
   /// currently localize would place it somewhere arbitrary.
-  bool get canAdjust => hasPlacement && _isTracking;
+  bool get canAdjust =>
+      _isTracking &&
+      (_state == ArPlacementState.placed ||
+          _state == ArPlacementState.adjusting);
 
   bool get canConfirm =>
       _isTracking &&

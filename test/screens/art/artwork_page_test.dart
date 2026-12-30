@@ -6,18 +6,19 @@ import 'package:art_kubus/core/record_page_memory.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/collab_member.dart';
+import 'package:art_kubus/models/pending_action_intent.dart';
 import 'package:art_kubus/models/kubus_node_models.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/activation_prompt_provider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/attendance_provider.dart';
+import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/screens/art/artwork_edit_screen.dart';
 import 'package:art_kubus/screens/community/user_profile_screen.dart' as mobile;
 import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.dart'
     as wide;
 import 'package:art_kubus/screens/web3/artist/artwork_ar_manager_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
-import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/widgets/artwork_detail/artwork_detail_page.dart';
 import 'package:art_kubus/widgets/collaboration_panel.dart';
@@ -41,6 +42,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/account_session_fixture.dart';
 import '../../support/artwork_page_fixture.dart';
+import '../../support/product_surface_harness.dart';
 import '../../support/qa_font_loader.dart';
 
 UserProfile _profileForAccount(String accountId) => UserProfile(
@@ -82,6 +84,27 @@ class _MismatchedDetailProvider extends SampleProvider {
   @override
   Future<Artwork?> fetchArtworkIfNeeded(String artworkId) async =>
       super.getArtworkById(artworkId)?.copyWith(id: 'resolved-$artworkId');
+}
+
+class _RestoredArtworkCommentProvider extends PendingActionProvider {
+  _RestoredArtworkCommentProvider(this.intent);
+
+  final PendingActionIntent intent;
+  int takeCalls = 0;
+
+  @override
+  PendingActionIntent? takeRestoredCommentDraft({
+    required PendingActionTargetType targetType,
+    required String targetId,
+  }) {
+    takeCalls++;
+    if (takeCalls != 1 ||
+        targetType != PendingActionTargetType.artwork ||
+        targetId != artworkKey) {
+      return null;
+    }
+    return intent;
+  }
 }
 
 // The parts under the opening are slivers of their own: below the fold they are
@@ -732,6 +755,17 @@ void main() {
       await tester.tap(find.text('Edit').last);
       await tester.pump(const Duration(milliseconds: 350));
       expect((p.destinations.last as ArtworkEditScreen).artworkId, artworkKey);
+    });
+    testWidgets('a reader can report the work, its owner cannot $size',
+        (tester) async {
+      await showWork(tester, size, accountId: 'reader', viewerOwns: false);
+      await press(tester, 'more');
+      expect(find.text('Report content'), findsOneWidget);
+      expect(find.text('Edit'), findsNothing);
+      await showWork(tester, size, screenIdentity: ValueNotifier<Object>(1));
+      await press(tester, 'more');
+      expect(find.text('Edit'), findsOneWidget);
+      expect(find.text('Report content'), findsNothing);
     });
     testWidgets('options stand where they are drawn $size', (tester) async {
       await showWork(tester, size);
@@ -1739,7 +1773,7 @@ void main() {
       expect(find.text(l10n.shareLinkCopiedToast), findsNothing);
     });
     testWidgets(
-        'account switch closes owner routes and the comment editor $size',
+        'session gap closes owner routes and settles an in-flight comment $size',
         (tester) async {
       final provider = await showWork(tester, size);
       await press(tester, 'more');
@@ -1766,7 +1800,7 @@ void main() {
       expect(
           second.calls.where((call) => call.startsWith('post:')), hasLength(1));
 
-      AccountIdentity.setAccountKey('');
+      AccountSessionFixture.end();
       second.viewer.signOut();
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsNothing);
@@ -1774,12 +1808,49 @@ void main() {
         ShareEntityType.artwork,
         artworkKey,
       );
-      expect(newMemory, isNot(same(oldMemory)));
-      expect(newMemory.draft, isNull);
-      expect(oldMemory.draft?.text, 'Pending comment');
+      expect(newMemory, same(oldMemory));
+      expect(newMemory.draft?.text, 'Pending comment');
+      expect(newMemory.draft?.sending, isTrue);
       second.postBarrier!.complete();
       await tester.pumpAndSettle();
+      expect(newMemory.draft?.sending, isNot(true),
+          reason: 'the ended session cannot leave the send busy');
       expect(find.text('Comment posted'), findsNothing);
+    });
+
+    testWidgets(
+        'a kept artwork action attaches without replacing page words $size',
+        (tester) async {
+      AccountSessionFixture.start(accountId: 'fixture-owner');
+      final intent = PendingActionIntent.create(
+        actionType: PendingActionType.comment,
+        targetType: PendingActionTargetType.artwork,
+        targetId: artworkKey,
+        returnRoute: '/a/$artworkKey',
+        sourceScreen: 'artwork_detail',
+        draftText: 'Stored words from the action',
+        replyToCommentId: 'stored-parent',
+        replyToAuthorName: 'Stored author',
+      )!;
+      final memory = RecordPageMemory.of(ShareEntityType.artwork, artworkKey)
+        ..write(
+          text: 'Words already on this page',
+          replyToCommentId: 'page-parent',
+          replyToAuthorName: 'Page author',
+        );
+      final pending = _RestoredArtworkCommentProvider(intent);
+      addTearDown(pending.dispose);
+
+      await showWork(tester, size, pendingActionProvider: pending);
+      await letSessionReadsAnswer(tester);
+      await _pumpUntilArtworkState(tester, () => pending.takeCalls > 0);
+
+      expect(memory.draft?.text, 'Words already on this page');
+      expect(memory.draft?.replyToCommentId, 'page-parent');
+      expect(memory.draft?.replyToAuthorName, 'Page author');
+      expect(memory.draft?.keptAction, same(intent));
+      expect(pending.takeCalls, 1,
+          reason: 'the matching kept action is claimed once');
     });
 
     testWidgets(
@@ -1842,7 +1913,6 @@ void main() {
         'map',
         'directions',
         'visit',
-        'more',
         'team',
         'gallery',
         'scan'

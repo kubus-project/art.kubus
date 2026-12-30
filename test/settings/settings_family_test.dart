@@ -1,6 +1,8 @@
 import 'dart:ui' as ui;
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/wallet.dart';
+import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/settings_screen.dart';
 import 'package:art_kubus/services/telemetry/optional_analytics_consent.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
@@ -15,10 +17,58 @@ import '../support/settings_navigation.dart';
 import '../support/qa_font_loader.dart';
 
 Finder by(String name) => find.byKey(Key(name));
+
+class _HistoryWeb3Provider extends Web3Provider {
+  _HistoryWeb3Provider(this._transactions);
+
+  final List<WalletTransaction> _transactions;
+
+  @override
+  List<WalletTransaction> get transactions => _transactions;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(QaFontLoader.ensureLoaded);
   for (final language in ['en', 'sl']) {
+    for (final size in const [Size(390, 844), Size(1440, 900)]) {
+      testWidgets(
+          'a fee-only transaction keeps its short fallback word '
+          '$language $size', (t) async {
+        final web3 = _HistoryWeb3Provider([
+          WalletTransaction(
+            id: 'fee-only',
+            signature: 'fee-only-signature',
+            type: TransactionType.send,
+            status: TransactionStatus.failed,
+            token: 'SOL',
+            amount: 0.001,
+            timestamp: DateTime.utc(2026, 12, 29),
+          ),
+        ]);
+        addTearDown(web3.dispose);
+        await settingsFixture(
+          t,
+          size,
+          language: language,
+          walletOnly: true,
+          web3Provider: web3,
+        );
+        await openWalletSettings(t);
+        await openSetting(t, 'settings_row_transactions');
+
+        final l = AppLocalizations.of(t.element(find.byType(SettingsScreen)))!;
+        expect(
+          find.text(l.settingsTxFromToLabel(
+            l.settingsTxToLabel,
+            l.commonUnknown,
+          )),
+          findsOneWidget,
+        );
+        expect(t.takeException(), isNull);
+      });
+    }
+
     testWidgets('phone root measurements, one return and title $language',
         (t) async {
       await settingsFixture(t, const Size(390, 844), language: language);

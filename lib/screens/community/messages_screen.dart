@@ -50,6 +50,7 @@ import '../../widgets/creator/flat/creator_fields.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
 import '../../widgets/common/kubus_family_brand.dart';
+import '../../widgets/common/kubus_inputs_while_busy.dart';
 
 Future<bool> uploadCreatedConversationAvatarWithRetry({
   required ChatProvider chatProvider,
@@ -1991,6 +1992,7 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
   Uint8List? _avatarBytes;
   bool _isGroup = false;
   bool _isCreating = false;
+  int _createGeneration = 0;
 
   @override
   void initState() {
@@ -2011,6 +2013,16 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
 
   Future<void> _create() async {
     if (_isCreating || !_hasMember) return;
+    final isGroup = _isGroup;
+    final title = isGroup ? _title.text : '';
+    final manualMembers = _members.text
+        .split(',')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    final members = <String>[..._memberList, ...manualMembers];
+    final avatarBytes = isGroup ? _avatarBytes : null;
+    _createGeneration++;
     final cacheScope = AccountCacheScope.capture();
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
@@ -2031,16 +2043,10 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
       _failure = null;
     });
     try {
-      final manualMembers = _members.text
-          .split(',')
-          .map((s) => s.trim())
-          .where((s) => s.isNotEmpty)
-          .toList();
-      final members = [..._memberList, ...manualMembers];
       final cp = Provider.of<ChatProvider>(context, listen: false);
       final outcome = await cp.createConversationOutcome(
-        _isGroup ? _title.text : '',
-        _isGroup,
+        title,
+        isGroup,
         members,
       );
       if (!cacheScope.isCurrent) return;
@@ -2057,7 +2063,6 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
       }
       if (!open()) return;
 
-      final avatarBytes = _isGroup ? _avatarBytes : null;
       if (avatarBytes != null) {
         final uploaded = await uploadCreatedConversationAvatarWithRetry(
           chatProvider: cp,
@@ -2146,9 +2151,10 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
   }
 
   Future<void> _pickAvatar() async {
+    final generation = _createGeneration;
     try {
       final result = await FilePicker.platform.pickFiles(withData: true);
-      if (!mounted) return;
+      if (!mounted || generation != _createGeneration || _isCreating) return;
       if (result?.files.isNotEmpty ?? false) {
         final file = result!.files.first;
         setState(() {
@@ -2248,124 +2254,134 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
         );
 
     return [
-      field(
-        l10n.messagesToLabel,
-        TextField(
-          key: const Key('new_members'),
-          controller: _members,
-          decoration: decoration.copyWith(
-            hintText: l10n.messagesToHint,
-            hintMaxLines: 2,
-          ),
-          style: type.body,
-          onChanged: (v) => unawaited(_search(v)),
-        ),
-      ),
-      if (_memberList.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.only(bottom: KubusSpace.s21),
-          child: Wrap(
-            spacing: KubusSpace.s13,
-            runSpacing: KubusSpace.s8,
-            children: [
-              for (final member in _memberList)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: Text(_memberLabels[member] ?? member,
-                          style: type.body),
-                    ),
-                    IconButton(
-                      tooltip: l10n.commonRemove,
-                      onPressed: () =>
-                          setState(() => _memberList.remove(member)),
-                      constraints: const BoxConstraints.tightFor(
-                        width: 48,
-                        height: 48,
-                      ),
-                      padding: EdgeInsets.zero,
-                      icon: const KubusIcon(KubusGlyph.close, size: 18),
-                    ),
-                  ],
+      KubusInputsWhileBusy(
+        busy: _isCreating,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            field(
+              l10n.messagesToLabel,
+              TextField(
+                key: const Key('new_members'),
+                controller: _members,
+                decoration: decoration.copyWith(
+                  hintText: l10n.messagesToHint,
+                  hintMaxLines: 2,
                 ),
-            ],
-          ),
-        ),
-      for (final suggestion in _memberSuggestions) _suggestion(suggestion),
-      if (_isGroup) ...[
-        field(
-          l10n.messagesCreateConversationTitleOptionalLabel,
-          TextField(
-            key: const Key('new_title'),
-            controller: _title,
-            decoration: decoration,
-            style: type.body,
-          ),
-        ),
-        field(
-          l10n.messagesCreateConversationGroupAvatarOptionalLabel,
-          InkWell(
-            key: const Key('new_avatar'),
-            onTap: () => unawaited(_pickAvatar()),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 48),
-              padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s13),
-              decoration: BoxDecoration(
-                border: Border.all(color: colors.ink, width: 2),
-              ),
-              child: Row(
-                children: [
-                  if (_avatarBytes != null) ...[
-                    Image.memory(_avatarBytes!,
-                        width: 34, height: 34, fit: BoxFit.cover),
-                    const SizedBox(width: KubusSpace.s13),
-                  ],
-                  Expanded(
-                    child: Text(
-                      _avatarName ?? '',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: type.body,
-                    ),
-                  ),
-                  KubusIcon(KubusGlyph.upload, color: colors.ink),
-                ],
+                style: type.body,
+                onChanged: (v) => unawaited(_search(v)),
               ),
             ),
-          ),
-        ),
-      ],
-      MergeSemantics(
-        child: InkWell(
-          onTap: () => setState(() => _isGroup = !_isGroup),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(l10n.messagesCreateConversationIsGroupLabel,
-                      style: type.control),
+            if (_memberList.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: KubusSpace.s21),
+                child: Wrap(
+                  spacing: KubusSpace.s13,
+                  runSpacing: KubusSpace.s8,
+                  children: [
+                    for (final member in _memberList)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(_memberLabels[member] ?? member,
+                                style: type.body),
+                          ),
+                          IconButton(
+                            tooltip: l10n.commonRemove,
+                            onPressed: () =>
+                                setState(() => _memberList.remove(member)),
+                            constraints: const BoxConstraints.tightFor(
+                              width: 48,
+                              height: 48,
+                            ),
+                            padding: EdgeInsets.zero,
+                            icon: const KubusIcon(KubusGlyph.close, size: 18),
+                          ),
+                        ],
+                      ),
+                  ],
                 ),
-                Semantics(
-                  checked: _isGroup,
+              ),
+            for (final suggestion in _memberSuggestions)
+              _suggestion(suggestion),
+            if (_isGroup) ...[
+              field(
+                l10n.messagesCreateConversationTitleOptionalLabel,
+                TextField(
+                  key: const Key('new_title'),
+                  controller: _title,
+                  decoration: decoration,
+                  style: type.body,
+                ),
+              ),
+              field(
+                l10n.messagesCreateConversationGroupAvatarOptionalLabel,
+                InkWell(
+                  key: const Key('new_avatar'),
+                  onTap: () => unawaited(_pickAvatar()),
                   child: Container(
-                    key: const Key('new_group_box'),
-                    width: 24,
-                    height: 24,
+                    constraints: const BoxConstraints(minHeight: 48),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: KubusSpace.s13),
                     decoration: BoxDecoration(
-                      color: _isGroup ? colors.ink : null,
                       border: Border.all(color: colors.ink, width: 2),
                     ),
-                    child: _isGroup
-                        ? KubusIcon(KubusGlyph.check,
-                            size: 18, color: colors.ground)
-                        : null,
+                    child: Row(
+                      children: [
+                        if (_avatarBytes != null) ...[
+                          Image.memory(_avatarBytes!,
+                              width: 34, height: 34, fit: BoxFit.cover),
+                          const SizedBox(width: KubusSpace.s13),
+                        ],
+                        Expanded(
+                          child: Text(
+                            _avatarName ?? '',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: type.body,
+                          ),
+                        ),
+                        KubusIcon(KubusGlyph.upload, color: colors.ink),
+                      ],
+                    ),
                   ),
                 ),
-              ],
+              ),
+            ],
+            MergeSemantics(
+              child: InkWell(
+                onTap: () => setState(() => _isGroup = !_isGroup),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(l10n.messagesCreateConversationIsGroupLabel,
+                            style: type.control),
+                      ),
+                      Semantics(
+                        checked: _isGroup,
+                        child: Container(
+                          key: const Key('new_group_box'),
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: _isGroup ? colors.ink : null,
+                            border: Border.all(color: colors.ink, width: 2),
+                          ),
+                          child: _isGroup
+                              ? KubusIcon(KubusGlyph.check,
+                                  size: 18, color: colors.ground)
+                              : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
-          ),
+          ],
         ),
       ),
       const SizedBox(height: KubusSpace.s34),

@@ -52,6 +52,7 @@ import '../../../widgets/common/kubus_kind_square.dart';
 import '../../../widgets/common/kubus_square_button.dart';
 import '../../../widgets/common/kubus_square_title.dart';
 import '../../../widgets/public_entity_takeover_ready.dart';
+import '../../../widgets/report_record.dart';
 import '../../../widgets/navigation/kubus_phone_detail_frame.dart';
 import '../../../widgets/navigation/kubus_place.dart';
 import '../../../widgets/navigation/kubus_family_header.dart';
@@ -1058,11 +1059,6 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
           key: const ValueKey<String>('institution-more'),
           tooltip: l10n.commonMore,
           icon: const KubusIcon(KubusGlyph.more),
-          color: KubusFamilyColors.of(context).ground,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            side: BorderSide(color: KubusFamilyColors.of(context).ink),
-          ),
           itemBuilder: (_) => [
             if (withShare)
               PopupMenuItem<int>(
@@ -1083,10 +1079,22 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
               value: 1,
               child: Text(l10n.commonRefresh, style: type.control),
             ),
+            PopupMenuItem<int>(
+              key: const ValueKey<String>('institution-report'),
+              value: 3,
+              child: Text(l10n.reportContentTitle, style: type.control),
+            ),
           ],
           onSelected: (action) {
             if (action == 0) {
               _shareInstitution(institution);
+            } else if (action == 3) {
+              unawaited(reportRecord(
+                context,
+                type: ShareEntityType.institution,
+                id: institution.id,
+                title: name,
+              ));
             } else if (action == 1) {
               unawaited(_loadInstitution());
             } else if (action == 2) {

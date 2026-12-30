@@ -97,6 +97,16 @@ class _KubusMarginScrollState extends State<KubusMarginScroll> {
     return x;
   }
 
+  /// A map, a film or a 3D view under the pointer takes its own wheel and drag:
+  /// the ground beside a page is unused, this is not.
+  bool _ownsPointer(Offset source, int? viewId) {
+    final view = viewId ?? _viewId(context.findRenderObject()!);
+    if (view == null) return false;
+    final hit = HitTestResult();
+    RendererBinding.instance.hitTestInView(hit, source, view);
+    return hit.path.any((entry) => entry.target is PlatformViewRenderBox);
+  }
+
   double _wheelDelta(ScrollableState state, PointerScrollEvent event) {
     final modifiers =
         ScrollConfiguration.of(state.context).pointerAxisModifiers;
@@ -125,6 +135,7 @@ class _KubusMarginScrollState extends State<KubusMarginScroll> {
   }) {
     final excluded = _excludedBounds;
     if (excluded?.contains(source) ?? false) return null;
+    if (_ownsPointer(source, viewId)) return null;
     _ScrollTarget? nearest;
     var nearestDistance = double.infinity;
     var nearestHitOrder = 1 << 30;

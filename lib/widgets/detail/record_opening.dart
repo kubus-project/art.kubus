@@ -8,6 +8,7 @@ import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_cached_image.dart';
 import '../common/kubus_offset_block.dart';
+import '../navigation/kubus_rail_ground.dart';
 import '../common/kubus_reading_order.dart';
 import '../common/programme_detail_head.dart';
 import '../common/programme_load_failure.dart';
@@ -713,7 +714,9 @@ class _RecordOpeningState extends State<RecordOpening> {
   }
 
   Widget _openingPicture(BuildContext context, RecordOpeningGeometry geometry) {
-    if (_hasPicture) return _picture(context, geometry);
+    if (_hasPicture) {
+      return KubusRailPicture(child: _picture(context, geometry));
+    }
     return KeyedSubtree(
       key: const ValueKey<String>('record-opening-picture'),
       child: Semantics(

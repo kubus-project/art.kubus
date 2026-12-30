@@ -287,13 +287,27 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       controller: controller,
       replyTargetId: _inlineReplyToCommentIds[post.id],
       onSubmit: submitInlineComment,
-      onReply: (comment) => _applyState(() {
-        _inlineReplyToCommentIds[post.id] = comment.id;
-        controller.text = '@${comment.authorName} ';
-        controller.selection = TextSelection.collapsed(
-          offset: controller.text.length,
+      onReply: (comment) {
+        final previousId = _inlineReplyToCommentIds[post.id];
+        final previous = previousId == null
+            ? null
+            : context
+                .read<CommunityCommentsProvider>()
+                .commentById(post.id, previousId);
+        final mention = '@${comment.authorName} ';
+        final nextText = communityReplyDraftText(
+          currentText: controller.text,
+          previousMention: previous == null ? null : '@${previous.authorName} ',
+          nextMention: mention,
         );
-      }),
+        _applyState(() {
+          _inlineReplyToCommentIds[post.id] = comment.id;
+          controller.text = nextText;
+          controller.selection = TextSelection.collapsed(
+            offset: controller.text.length,
+          );
+        });
+      },
       onCancelReply: () => _applyState(() {
         _inlineReplyToCommentIds.remove(post.id);
         controller.clear();
@@ -327,6 +341,7 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
     if (nonce == 0) return;
     if (nonce == _lastHandledComposerOpenNonce) return;
     _lastHandledComposerOpenNonce = nonce;
+    hub.answeredComposerNonce = nonce;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;

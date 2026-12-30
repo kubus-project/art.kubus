@@ -541,6 +541,25 @@ void main() {
     expect(find.byType(CollaborationPanel), findsNothing);
   });
 
+  for (final manages in [false, true]) {
+    final role = {if (manages) 'myRole': 'owner'};
+    testWidgets('More offers a report to readers only (manages: $manages)',
+        (tester) async {
+      final offered = manages ? findsNothing : findsOneWidget;
+      final l10n = await _pumpEvent(tester, _event(role));
+      await tester.tap(find.byTooltip(l10n.commonMore));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.commonRefresh), findsOneWidget);
+      expect(find.text(l10n.reportContentTitle), offered);
+
+      await _pumpExhibition(tester, _exhibition(role));
+      await tester.tap(_key('exhibition-more'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.commonShare), findsOneWidget);
+      expect(find.text(l10n.reportContentTitle), offered);
+    });
+  }
+
   testWidgets('11 a venue id without a name is an Institution link',
       (tester) async {
     await _pumpExhibition(

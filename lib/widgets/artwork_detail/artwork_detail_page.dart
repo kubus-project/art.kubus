@@ -27,6 +27,7 @@ import '../../providers/attendance_provider.dart';
 import '../../providers/collab_provider.dart';
 import '../../providers/main_tab_provider.dart';
 import '../../providers/notification_provider.dart';
+import '../../providers/pending_action_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/public_entity_takeover_provider.dart';
 import '../../providers/saved_items_provider.dart';
@@ -96,6 +97,7 @@ import '../navigation/kubus_island_mount.dart';
 import '../navigation/kubus_place.dart';
 import '../profile/family_page_measure.dart';
 import '../public_entity_takeover_ready.dart';
+import '../report_record.dart';
 import '../spatial/artwork_spatial_archive_section.dart';
 import '../spatial/prepared_scan_line.dart';
 import '../spatial/walk/walk_around_mount.dart';
@@ -232,6 +234,32 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
   }
 
   void _clearCommentDraft() => _memory.clear();
+
+  void _restoreKeptRecordComment() {
+    PendingActionProvider? pending;
+    try {
+      pending = context.read<PendingActionProvider>();
+    } catch (_) {
+      return;
+    }
+    final intent = pending.takeRestoredCommentDraft(
+      targetType: PendingActionTargetType.artwork,
+      targetId: widget.publicEntryId,
+    );
+    if (intent == null) return;
+    final current = _memory.draft;
+    if (current?.text.isNotEmpty == true) {
+      _memory.keep(intent);
+      _syncRecordComment();
+      return;
+    }
+    _memory.write(
+      text: intent.draftText ?? '',
+      replyToCommentId: intent.replyToCommentId,
+      replyToAuthorName: intent.replyToAuthorName,
+      keptAction: intent,
+    );
+  }
 
   void _syncRecordComment() {
     final draft = _memory.draft;
@@ -560,7 +588,9 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
     _memory.addListener(_syncRecordComment);
     _syncRecordComment();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _takeUnsaidFailure(_memory);
+      if (!mounted) return;
+      _restoreKeptRecordComment();
+      _takeUnsaidFailure(_memory);
     });
     _scrollController = ScrollController();
     // Defer context-dependent work until after the first frame so inherited
@@ -674,6 +704,7 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
           _closeEditor();
           previous.dispose();
           if (mounted) {
+            _restoreKeptRecordComment();
             _syncRecordComment();
             _takeUnsaidFailure(_memory);
             unawaited(_loadArtworkDetails());

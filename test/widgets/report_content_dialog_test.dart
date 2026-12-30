@@ -1,9 +1,21 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/content_report_service.dart';
+import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/widgets/common/kubus_check_square.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/legal_document_link_action.dart';
 import 'package:art_kubus/widgets/report_content_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/account_session_fixture.dart';
 
 ContentReportDraft? _result;
 bool _closed = false;
@@ -11,9 +23,17 @@ bool _closed = false;
 Future<void> _open(
   WidgetTester tester, {
   Locale locale = const Locale('en'),
+  bool signedIn = true,
+  Future<void> Function(ContentReportDraft)? onSubmit,
+  bool realSend = false,
 }) async {
   _result = null;
   _closed = false;
+  AccountSessionFixture.end();
+  if (signedIn) {
+    AccountSessionFixture.start(accountId: 'report-dialog-account');
+  }
+  addTearDown(AccountSessionFixture.end);
   tester.view.physicalSize = const Size(900, 1800);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
@@ -26,8 +46,18 @@ Future<void> _open(
         body: Center(
           child: TextButton(
             onPressed: () async {
-              _result =
-                  await showReportContentDialog(context, subject: 'Subject');
+              await showReportContentDialog(
+                context,
+                targetType: 'artwork',
+                targetId: 'artwork-1',
+                subject: 'Subject',
+                onSubmit: realSend
+                    ? null
+                    : onSubmit ??
+                        (draft) async {
+                          _result = draft;
+                        },
+              );
               _closed = true;
             },
             child: const Text('open'),
@@ -52,6 +82,12 @@ Future<void> _pick(WidgetTester tester, ReportCategory category) async {
 }
 
 void main() {
+  setUp(() async {
+    AccountSessionFixture.end();
+    await pumpEventQueue();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   testWidgets('send is disabled until a category is chosen', (tester) async {
     await _open(tester);
     expect(_submitEnabled(tester), isFalse);
@@ -133,6 +169,113 @@ void main() {
     await tester.pumpAndSettle();
     expect(_closed, isTrue);
     expect(_result, isNull);
+  });
+
+  testWidgets('a failed send keeps the same report form and lets it retry',
+      (tester) async {
+    final firstAnswer = Completer<void>();
+    var attempts = 0;
+    ContentReportDraft? attemptedDraft;
+    await _open(
+      tester,
+      locale: const Locale('sl'),
+      onSubmit: (draft) async {
+        attempts++;
+        attemptedDraft = draft;
+        if (attempts == 1) await firstAnswer.future;
+      },
+    );
+    await _pick(tester, ReportCategory.copyright);
+    final details = find.byKey(const ValueKey<String>('report-details'));
+    await tester.ensureVisible(details);
+    await tester.enterText(details, 'Ta fotografija je moja.');
+    await tester.pump();
+    final goodFaith = find.byKey(const ValueKey<String>('report-good-faith'));
+    await tester.ensureVisible(goodFaith);
+    await tester.tap(goodFaith);
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(_submit());
+    await tester.tap(_submit());
+    await tester.pump();
+    expect(attempts, 1);
+    // Neither a tap outside, Back nor Cancel loses the words while they are sent.
+    await tester.tapAt(const Offset(5, 5));
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 400));
+    final cancel = find.widgetWithText(TextButton,
+        AppLocalizations.of(tester.element(_submit()))!.commonCancel);
+    expect(tester.widget<TextButton>(cancel).onPressed, isNull);
+    expect(find.byType(KubusAlertDialog), findsOneWidget);
+    expect(find.text('Prijava ni bila poslana. Poskusi znova.'), findsNothing);
+
+    firstAnswer.completeError(StateError('server refused report'));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    final l10n = AppLocalizations.of(tester.element(_submit()))!;
+    expect(find.text(l10n.reportContentNotSent), findsOneWidget);
+    expect(_closed, isFalse);
+    expect(
+      tester
+          .widget<RadioGroup<ReportCategory>>(
+              find.byType(RadioGroup<ReportCategory>))
+          .groupValue,
+      ReportCategory.copyright,
+    );
+    expect(tester.widget<TextField>(details).controller!.text,
+        'Ta fotografija je moja.');
+    expect(tester.widget<KubusCheckRow>(goodFaith).value, isTrue);
+
+    await tester.ensureVisible(_submit());
+    await tester.tap(_submit());
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
+    expect(_closed, isTrue);
+    expect(attemptedDraft?.category, ReportCategory.copyright);
+    expect(attemptedDraft?.details, 'Ta fotografija je moja.');
+    expect(attemptedDraft?.goodFaithStatement, isTrue);
+  });
+
+  testWidgets('the form sends the target type and id it was opened with',
+      (tester) async {
+    final sent = <Map<String, dynamic>>[];
+    BackendApiService()
+      ..resetCredentialStoreForTesting()
+      ..setHttpClient(MockClient((request) async {
+        if (request.url.path == '/api/reports') {
+          sent.add(jsonDecode(request.body) as Map<String, dynamic>);
+        }
+        return http.Response('{"success":true,"data":{}}', 201,
+            headers: const {'content-type': 'application/json'});
+      }));
+    addTearDown(
+        () => BackendApiService().setHttpClient(createPlatformHttpClient()));
+    await _open(tester, realSend: true);
+    await _pick(tester, ReportCategory.spam);
+
+    await tester.ensureVisible(_submit());
+    await tester.tap(_submit());
+    await tester.pumpAndSettle();
+
+    expect(sent.single, <String, dynamic>{
+      'targetType': 'artwork',
+      'targetId': 'artwork-1',
+      'reason': 'spam',
+      'reasonCode': 'spam',
+    });
+    expect(_closed, isTrue);
+  });
+
+  testWidgets('a guest sees the account question before the report form',
+      (tester) async {
+    await _open(tester, signedIn: false);
+
+    expect(find.text('Not now'), findsOneWidget);
+    expect(_submit(), findsNothing);
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+    expect(_submit(), findsNothing);
+    expect(_closed, isTrue);
   });
 
   testWidgets('rights-type categories explain how the notice is handled',

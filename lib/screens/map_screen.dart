@@ -4417,6 +4417,7 @@ class _MapScreenState extends State<MapScreen>
       );
       if (!mounted || !accountStillCurrent()) return;
       if (openNearbyRecord && nearbyRecord != null) {
+        _mapUiStateCoordinator.closeSurface(MapContextSurface.createMarker);
         _showArtMarkerDialog(nearbyRecord);
         return;
       }
@@ -7463,10 +7464,6 @@ class _MapScreenState extends State<MapScreen>
     final route = _isWalkingFocusedMode;
     final top = MediaQuery.paddingOf(context).top +
         (route ? 120 : 48 + MapSearchRow.height(context));
-    final restingRoom =
-        (viewportHeight - reservedBottom) * (1 - _nearbySheetMinExtent) -
-            top -
-            8;
     return ValueListenableBuilder<double>(
         valueListenable: _nearbySheetExtentNotifier,
         builder: (context, extent, _) {
@@ -7489,9 +7486,9 @@ class _MapScreenState extends State<MapScreen>
                               child: KubusMapPrimaryControls(
                                 showCreate:
                                     !route && AppConfig.markerWritesEnabled,
+                                // The open sheet never cuts a button in two.
                                 showZoomControls: !route &&
-                                    restingRoom >=
-                                        KubusMapPrimaryControls.phoneHeight,
+                                    room >= KubusMapPrimaryControls.phoneHeight,
                                 controller: _kubusMapController,
                                 layout: KubusMapPrimaryControlsLayout
                                     .mobileRightRail,

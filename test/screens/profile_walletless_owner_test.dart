@@ -387,7 +387,8 @@ void main() {
 
         supportsAuthorFilter = true;
         failCollections = true;
-        final retry = find.text('Retry').last;
+        // The works stand first; badges and added places have their own.
+        final retry = find.text('Retry').first;
         await tester.ensureVisible(retry);
         await tester.pump();
         await tester.tap(retry);
@@ -406,7 +407,7 @@ void main() {
         expect(collectionFailures, greaterThan(0));
 
         failArtworks = true;
-        final artworkRetry = find.text('Retry').last;
+        final artworkRetry = find.text('Retry').first;
         await tester.ensureVisible(artworkRetry);
         await tester.pump();
         await tester.tap(artworkRetry);

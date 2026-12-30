@@ -13,6 +13,8 @@ import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
 import 'package:art_kubus/utils/creator_shell_navigation.dart';
 import 'package:art_kubus/widgets/detail/poap_detail_card.dart';
 import 'package:art_kubus/widgets/detail/detail_shell_components.dart';
+import 'package:art_kubus/providers/main_tab_provider.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -301,6 +303,50 @@ void main() {
     await press(tester, find.byKey(const Key('page_back')));
     expectHosted(tester, ExhibitionDetailScreen, _exhibition.title, 2);
     await finish(tester);
+  });
+
+  testWidgets('on a phone Invites carries one menu and one Back',
+      (tester) async {
+    for (final (page, action) in <(Widget, String)>[
+      (
+        EventDetailScreen(eventId: _first.id, initialEvent: _first),
+        'event-invite-action'
+      ),
+      (
+        ExhibitionDetailScreen(
+            exhibitionId: _exhibition.id, initialExhibition: _exhibition),
+        'exhibition-invite-action'
+      ),
+    ]) {
+      final tabs = MainTabProvider();
+      addTearDown(tabs.dispose);
+      final reportError = FlutterError.onError;
+      final renderErrors = await pumpProductSurface(
+        tester,
+        size: const Size(390, 844),
+        extraProviders: [
+          ChangeNotifierProvider<EventsProvider>.value(value: events),
+          ChangeNotifierProvider<ExhibitionsProvider>.value(value: exhibitions),
+          ChangeNotifierProvider<MainTabProvider>.value(value: tabs),
+        ],
+        child: KeyedSubtree(key: ValueKey('page $action'), child: page),
+      );
+      FlutterError.onError = reportError;
+      expect(renderErrors, isEmpty, reason: action);
+      await settle(tester);
+      final invite = find.byKey(ValueKey<String>(action));
+      await Scrollable.ensureVisible(tester.element(invite), alignment: 0.5);
+      await tester.pump();
+      await tester.tap(invite);
+      await settle(tester);
+      expect(find.byType(InvitesInboxScreen), findsOneWidget, reason: action);
+      expect(find.byType(KubusPhoneIsland), findsOneWidget, reason: action);
+      expect(find.byKey(const Key('page_back')), findsOneWidget,
+          reason: action);
+      await press(tester, find.byKey(const Key('page_back')));
+      expect(find.byType(InvitesInboxScreen), findsNothing, reason: action);
+      await finish(tester);
+    }
   });
 
   for (final locale in const [Locale('en'), Locale('sl')]) {

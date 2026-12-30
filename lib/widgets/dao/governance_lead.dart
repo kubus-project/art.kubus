@@ -106,8 +106,8 @@ class GovernanceLead extends StatelessWidget {
     final amount = balance?.toStringAsFixed(2) ?? '–';
     final open = dao.getActiveProposals().length;
     final delegates = dao.delegates.length;
-    String figure(int count) =>
-        count == 0 && (dao.isLoading || dao.loadError != null) ? '–' : '$count';
+    String figure(int count, DaoList list) =>
+        count == 0 && (dao.isLoading || dao.readFailed(list)) ? '–' : '$count';
 
     return Padding(
       padding: const EdgeInsets.only(bottom: KubusSpace.s34),
@@ -161,11 +161,11 @@ class GovernanceLead extends StatelessWidget {
           ],
           GovernanceFigureRow(
             label: l10n.governanceOpenProposalsLabel,
-            value: figure(open),
+            value: figure(open, DaoList.proposals),
           ),
           GovernanceFigureRow(
             label: l10n.governanceDelegatesLabel,
-            value: figure(delegates),
+            value: figure(delegates, DaoList.delegates),
           ),
           const GovernanceRule(),
           const SizedBox(height: KubusSpace.s8),

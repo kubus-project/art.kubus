@@ -1553,6 +1553,43 @@ void main() {
     expect(find.text(l10n.introAllowNotifications), findsOneWidget);
   });
 
+  for (final width in <double>[390, 1440]) {
+    testWidgets('guest Allow Back returns to Welcome at $width px',
+        (tester) async {
+      await tester.binding.setSurfaceSize(Size(width, 1200));
+      addTearDown(() async => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        _buildTestApp(
+          child: const OnboardingFlowScreen(),
+          locale: const Locale('en'),
+          size: Size(width, 1200),
+        ),
+      );
+      await _pumpOnboardingReady(tester);
+
+      final l10n = _flowL10n(tester);
+      await tester.tap(find.text(l10n.introHelloLookAround));
+      await _pumpUntilFound(
+        tester,
+        findIntroductionTitle(l10n.introAllowTitle),
+      );
+      final state = tester.state(find.byType(OnboardingFlowScreen)) as dynamic;
+      expect(state.debugCurrentStepId, 'guestPermissions');
+
+      await tester.tap(find.byTooltip(l10n.commonBack).first);
+      await _pumpUntilFound(
+        tester,
+        findIntroductionTitle(l10n.introHelloHeadline),
+      );
+
+      expect(state.debugCurrentStepId, 'welcome');
+      expect(find.text(l10n.introHelloLookAround), findsOneWidget);
+      expect(find.text(l10n.introHelloMakeAccount), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('account branch opens New account with the auth panel',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -3230,6 +3267,380 @@ void main() {
     expect(state.debugCompletedStepIds, isNot(contains('profile')));
     expect(find.text(l10n.introProfileSaveFailed), findsOneWidget);
     expect(find.textContaining('private profile write detail'), findsNothing);
+  });
+
+  testWidgets(
+      'Back keeps every artist profile field and staged photo when the role returns',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    final provider = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_intro_back',
+        userId: 'account_intro_back',
+        walletAddress: '',
+        username: 'before',
+        displayName: 'Before',
+        bio: 'Stored bio',
+        avatar: '',
+        preferences: ProfilePreferences(persona: 'creator'),
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+    addTearDown(AccountSessionFixture.end);
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'role',
+          isNewAccountJourney: true,
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: provider,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final l10n = _flowL10n(tester);
+    await tester.tap(find.text(l10n.introYouMakeSubtitle));
+    await tester.tap(find.byKey(const Key('introduction-you-continue')));
+    await _pumpUntilFound(
+      tester,
+      findIntroductionTitle(l10n.introProfileTitle),
+    );
+    final fields = find.byType(TextFormField);
+    const expected = <int, String>{
+      0: 'A new display name',
+      1: 'new_artist_name',
+      2: 'First line of the unsaved bio.\nSecond line stays here.',
+      3: 'Painting, printmaking',
+      4: '12',
+    };
+    for (final entry in expected.entries) {
+      final field = fields.at(entry.key);
+      await tester.ensureVisible(field);
+      await tester.pump();
+      await tester.enterText(field, entry.value);
+    }
+    final dynamic flow = tester.state(find.byType(OnboardingFlowScreen));
+    // A picture the engine can read, one transparent square.
+    await flow.debugStageAvatar(
+      bytes: base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      ),
+      fileName: 'unfinished-introduction.png',
+      mimeType: 'image/png',
+    );
+    await tester.pump();
+
+    await tester.tap(find.byTooltip(l10n.commonBack).first);
+    await _pumpUntilFound(tester, findIntroductionTitle(l10n.introYouTitle));
+    expect(find.text(l10n.introYouMakeSubtitle), findsOneWidget);
+    await tester.tap(find.text(l10n.introYouMakeSubtitle));
+    await tester.tap(find.byKey(const Key('introduction-you-continue')));
+    await _pumpUntilFound(
+      tester,
+      findIntroductionTitle(l10n.introProfileTitle),
+    );
+
+    final returnedFields = find.byType(TextFormField);
+    for (final entry in expected.entries) {
+      expect(
+        tester
+            .widget<TextFormField>(returnedFields.at(entry.key))
+            .controller!
+            .text,
+        entry.value,
+        reason: 'profile field ${entry.key} survives Back and role selection',
+      );
+    }
+    expect(flow.debugHasStagedAvatar, isTrue);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Image && widget.image is MemoryImage,
+      ),
+      findsOneWidget,
+      reason: 'the chosen photo is still shown after the real Back round trip',
+    );
+    expect(
+      provider.savedProfiles.where((saved) =>
+          saved['displayName'] == 'A new display name' ||
+          saved['bio'] ==
+              'First line of the unsaved bio.\nSecond line stays here.'),
+      isEmpty,
+      reason: 'typing and Back do not save profile fields',
+    );
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getKeys().any((key) =>
+          prefs.get(key)?.toString().contains('A new display name') ?? false),
+      isFalse,
+      reason: 'unsaved profile values are not stored on the device',
+    );
+    await flow.debugDeferCurrentStep();
+    await flow.debugFinishOnboarding();
+    expect(
+      provider.savedProfiles.where((saved) =>
+          saved['displayName'] == 'A new display name' ||
+          saved['bio'] ==
+              'First line of the unsaved bio.\nSecond line stays here.'),
+      isEmpty,
+      reason: 'Finish does not send the unsaved profile form',
+    );
+  });
+
+  testWidgets('Back keeps the institution website field when its role returns',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    final provider = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_intro_institution_back',
+        userId: 'account_intro_institution_back',
+        walletAddress: '',
+        username: 'before_institution',
+        displayName: 'Before institution',
+        bio: 'Stored institution text',
+        avatar: '',
+        preferences: ProfilePreferences(persona: 'institution'),
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+    addTearDown(AccountSessionFixture.end);
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'role',
+          isNewAccountJourney: true,
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: provider,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final l10n = _flowL10n(tester);
+    await tester.tap(find.text(l10n.introYouShowSubtitle));
+    await tester.tap(find.byKey(const Key('introduction-you-continue')));
+    await _pumpUntilFound(
+      tester,
+      findIntroductionTitle(l10n.introProfileTitle),
+    );
+    final fields = find.byType(TextFormField);
+    const website = 'https://institution.example.test/collection';
+    final websiteField = fields.last;
+    await tester.ensureVisible(websiteField);
+    await tester.pump();
+    await tester.enterText(websiteField, website);
+
+    await tester.tap(find.byTooltip(l10n.commonBack).first);
+    await _pumpUntilFound(tester, findIntroductionTitle(l10n.introYouTitle));
+    await tester.tap(find.text(l10n.introYouShowSubtitle));
+    await tester.tap(find.byKey(const Key('introduction-you-continue')));
+    await _pumpUntilFound(
+      tester,
+      findIntroductionTitle(l10n.introProfileTitle),
+    );
+
+    expect(
+      tester
+          .widget<TextFormField>(find.byType(TextFormField).last)
+          .controller!
+          .text,
+      website,
+    );
+    expect(provider.savedProfiles.where((saved) => '$saved'.contains(website)),
+        isEmpty,
+        reason: 'the institution website is still only an unsaved form value');
+  });
+
+  testWidgets('unsaved introduction fields are cleared when account changes',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final provider = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_intro_account_a',
+        userId: 'account_intro_a',
+        walletAddress: '',
+        username: 'intro_account_a',
+        displayName: 'Account A',
+        bio: '',
+        avatar: '',
+        preferences: ProfilePreferences(persona: 'creator'),
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+    addTearDown(AccountSessionFixture.end);
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(initialStepId: 'profile'),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: provider,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final l10n = _flowL10n(tester);
+    final about = find.byType(TextFormField).at(2);
+    await tester.ensureVisible(about);
+    await tester.pump();
+    await tester.enterText(about, 'Account A private multiline bio.\nOnly A');
+    final dynamic flow = tester.state(find.byType(OnboardingFlowScreen));
+    await flow.debugStageAvatar(
+      bytes: Uint8List.fromList(<int>[9, 10, 11]),
+      fileName: 'account-a.png',
+      mimeType: 'image/png',
+    );
+
+    AccountSessionFixture.end();
+    AccountSessionFixture.start(accountId: 'account_intro_b');
+    await AccountIdentity.notifyChanged();
+    provider.setCurrentUser(
+      UserProfile(
+        id: 'profile_intro_account_b',
+        userId: 'account_intro_b',
+        walletAddress: '',
+        username: 'intro_account_b',
+        displayName: 'Account B',
+        bio: 'Account B saved bio',
+        avatar: '',
+        preferences: ProfilePreferences(persona: 'creator'),
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    expect(flow.debugLocalProfileDraftDisplayName, isNull);
+    expect(flow.debugHasStagedAvatar, isFalse);
+    expect(find.text('Account A private multiline bio.\nOnly A'), findsNothing);
+    expect(find.text(l10n.introProfileTitle), findsNothing,
+        reason: 'the unrelated account does not inherit the open form');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Back to Profile keeps an unsent artist statement in memory',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    final provider = _FakeAvatarProfileProvider(
+      UserProfile(
+        id: 'profile_intro_approval_back',
+        userId: 'account_intro_approval_back',
+        walletAddress: '',
+        username: 'approval_artist',
+        displayName: 'Approval Artist',
+        bio: 'Saved profile text',
+        avatar: '',
+        preferences: ProfilePreferences(persona: 'creator'),
+        createdAt: DateTime(2026, 3, 16),
+        updatedAt: DateTime(2026, 3, 16),
+      ),
+    );
+    final applicationBodies = <Map<String, dynamic>>[];
+    BackendApiService().setHttpClient(
+      MockClient((request) async {
+        if (request.url.path == '/api/dao/artist-applications') {
+          applicationBodies.add(
+            jsonDecode(request.body) as Map<String, dynamic>,
+          );
+        }
+        return http.Response('{}', 404);
+      }),
+    );
+    addTearDown(AccountSessionFixture.end);
+    await tester.pumpWidget(
+      _buildTestApp(
+        child: const OnboardingFlowScreen(
+          initialStepId: 'verification',
+          isNewAccountJourney: true,
+        ),
+        locale: const Locale('en'),
+        size: const Size(390, 1200),
+        profileProvider: provider,
+      ),
+    );
+    await _pumpOnboardingReady(tester);
+
+    final l10n = _flowL10n(tester);
+    await _pumpUntilFound(
+      tester,
+      findIntroductionTitle(l10n.introApprovalTitle),
+    );
+    final dynamic flow = tester.state(find.byType(OnboardingFlowScreen));
+    final fields = find.byType(TextFormField);
+    const expected = <int, String>{
+      0: 'https://portfolio.example.test/artist',
+      1: 'Ink and wood',
+      2: 'A statement with several lines.\nThe last line is still unsent.',
+    };
+    for (final entry in expected.entries) {
+      final field = fields.at(entry.key);
+      await tester.ensureVisible(field);
+      await tester.pump();
+      await tester.enterText(field, entry.value);
+    }
+    await tester.pump();
+    await tester.tap(find.byTooltip(l10n.commonBack).first);
+    await _pumpUntilFound(
+      tester,
+      findIntroductionTitle(l10n.introProfileTitle),
+    );
+
+    final save = find.byKey(const Key('introduction-profile-save'));
+    await tester.ensureVisible(save);
+    await tester.pump();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    await _pumpUntilFound(
+      tester,
+      findIntroductionTitle(l10n.introApprovalTitle),
+    );
+
+    final returnedFields = find.byType(TextFormField);
+    for (final entry in expected.entries) {
+      expect(
+        tester
+            .widget<TextFormField>(returnedFields.at(entry.key))
+            .controller!
+            .text,
+        entry.value,
+        reason:
+            'approval field ${entry.key} survives the profile save round trip',
+      );
+    }
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getKeys().any((key) =>
+          prefs.get(key)?.toString().contains('last line is still unsent') ??
+          false),
+      isFalse,
+      reason: 'unsent approval text is not persisted with onboarding drafts',
+    );
+    expect(provider.savedProfiles, hasLength(1));
+
+    await flow.debugDeferCurrentStep();
+    await flow.debugFinishOnboarding();
+    expect(applicationBodies, isEmpty,
+        reason: 'Finish does not submit the unsent approval form');
+    final finishedPrefs = await SharedPreferences.getInstance();
+    expect(
+      finishedPrefs.getKeys().any((key) =>
+          finishedPrefs
+              .get(key)
+              ?.toString()
+              .contains('last line is still unsent') ??
+          false),
+      isFalse,
+      reason: 'Finish does not persist the unsent approval form',
+    );
   });
 
   for (final persona in <UserPersona>[

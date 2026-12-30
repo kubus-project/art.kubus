@@ -600,56 +600,61 @@ class KubusTypography {
     // Important: build a color-agnostic text theme so it can inherit the active
     // ThemeData text colors (fixes dark-mode regressions where GoogleFonts
     // defaults to light theme colors).
+    // Sofia Sans is set without tracking. Left out, Flutter fills in its own
+    // theme's letter spacing, and fields and menus read wider than the page.
+    TextStyle untracked(
+            {required double fontSize, required FontWeight fontWeight}) =>
+        content(fontSize: fontSize, fontWeight: fontWeight, letterSpacing: 0);
     return TextTheme(
-      displayLarge: content(
+      displayLarge: untracked(
         fontWeight: FontWeight.bold,
         fontSize: 32,
       ),
-      displayMedium: content(
+      displayMedium: untracked(
         fontWeight: FontWeight.bold,
         fontSize: 28,
       ),
-      displaySmall: content(
+      displaySmall: untracked(
         fontWeight: FontWeight.bold,
         fontSize: 24,
       ),
-      headlineMedium: content(
+      headlineMedium: untracked(
         fontWeight: FontWeight.w700,
         fontSize: 20,
       ),
-      headlineSmall: content(
+      headlineSmall: untracked(
         fontWeight: FontWeight.w600,
         fontSize: 18,
       ),
-      titleLarge: content(
+      titleLarge: untracked(
         fontWeight: FontWeight.w600,
         fontSize: 18,
       ),
-      titleMedium: content(
+      titleMedium: untracked(
         fontWeight: FontWeight.w600,
         fontSize: 16,
       ),
-      bodyLarge: content(
+      bodyLarge: untracked(
         fontWeight: FontWeight.w400,
         fontSize: 16,
       ),
-      bodyMedium: content(
+      bodyMedium: untracked(
         fontWeight: FontWeight.w400,
         fontSize: 14,
       ),
-      bodySmall: content(
+      bodySmall: untracked(
         fontWeight: FontWeight.w400,
         fontSize: 12,
       ),
-      labelLarge: content(
+      labelLarge: untracked(
         fontWeight: FontWeight.w600,
         fontSize: 14,
       ),
-      labelMedium: content(
+      labelMedium: untracked(
         fontWeight: FontWeight.w500,
         fontSize: 12,
       ),
-      labelSmall: content(
+      labelSmall: untracked(
         fontWeight: FontWeight.w500,
         fontSize: 10,
       ),

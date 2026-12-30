@@ -231,6 +231,49 @@ void main() {
     expect(tester.getRect(button).bottom, lessThanOrEqualTo(844));
   });
 
+  testWidgets('a profile that loads late fills what nobody has touched',
+      (tester) async {
+    IntroductionProfileDraft? draft;
+    late StateSetter load;
+    var name = '';
+    var about = '';
+    IntroductionProfileDraft? sent;
+    await _pump(
+      tester,
+      StatefulBuilder(builder: (_, setState) {
+        load = setState;
+        return introductionProfile(
+          'en',
+          kind: IntroductionProfileKind.artist,
+          name: name,
+          about: about,
+          draft: draft,
+          onChanged: (value) => draft = value,
+          onSave: (value) async {
+            sent = value;
+            return null;
+          },
+        );
+      }),
+      size: const Size(390, 1200),
+    );
+    await tester.enterText(find.byType(TextFormField).at(0), 'Ana typed');
+    load(() {
+      name = 'Ana stored';
+      about = 'Stored bio';
+    });
+    await tester.pump();
+
+    final save = find.byKey(const Key('introduction-profile-save'));
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(sent!.name, 'Ana typed', reason: 'typed words stay');
+    expect(sent!.about, 'Stored bio',
+        reason: 'the stored text is not saved over with an empty field');
+  });
+
   testWidgets('profile save is reachable at 320 wide and 200 percent text',
       (tester) async {
     await _pump(

@@ -19,6 +19,16 @@ class _Events extends EventsProvider {
   _Events(this.record);
 
   KubusEvent record;
+  List<KubusEvent> managed = const <KubusEvent>[];
+
+  @override
+  ManagedEventsState get managedState => ManagedEventsState.ready;
+
+  @override
+  List<KubusEvent> get managedEvents => managed;
+
+  @override
+  Future<void> loadManaged({required String? accountId}) async {}
 
   @override
   List<KubusEvent> get events => [record];
@@ -47,6 +57,7 @@ class _Exhibitions extends ExhibitionsProvider {
 
   Exhibition record;
   bool failProgramLoad = false;
+  final linkedEventIds = <String>[];
 
   @override
   List<Exhibition> get exhibitions => [record];
@@ -63,6 +74,16 @@ class _Exhibitions extends ExhibitionsProvider {
       {bool refresh = true, int limit = 50, int offset = 0}) async {
     if (failProgramLoad) throw StateError('synthetic program failure');
     return const [];
+  }
+
+  @override
+  Future<void> linkExhibitionEvents(
+    String exhibitionId,
+    List<String> eventIds, {
+    String? relationType,
+    int? sortOrder,
+  }) async {
+    linkedEventIds.addAll(eventIds);
   }
 
   @override
@@ -266,5 +287,58 @@ void main() {
     expect(find.text(l10n.programmeProgramLoadFailed), findsOneWidget);
     expect(find.text(l10n.commonRetry), findsOneWidget);
     expect(find.text(l10n.exhibitionDetailProgramEmpty), findsNothing);
+  });
+
+  testWidgets('exhibition detail offers an event from the managed list',
+      (tester) async {
+    final events = _Events(const KubusEvent(
+      id: 'public-event',
+      title: 'Unrelated public event',
+      myRole: 'viewer',
+    ))
+      ..managed = const <KubusEvent>[
+        KubusEvent(
+          id: 'managed-event-outside-public-list',
+          title: 'Managed event outside public list',
+          myRole: 'owner',
+        ),
+      ];
+    final exhibitions = _Exhibitions(const Exhibition(
+      id: 'owner-exhibition',
+      title: 'Owner exhibition',
+      myRole: 'owner',
+    ));
+    final priorOnError = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      size: const Size(1440, 900),
+      signedInProfile: _profile('owner-account'),
+      extraProviders: [
+        ChangeNotifierProvider<EventsProvider>.value(value: events),
+        ChangeNotifierProvider<ExhibitionsProvider>.value(value: exhibitions),
+      ],
+      child: ExhibitionDetailScreen(
+        exhibitionId: exhibitions.record.id,
+        initialExhibition: exhibitions.record,
+      ),
+    );
+    // The harness keeps errors to itself; a failed expectation must show.
+    FlutterError.onError = priorOnError;
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ExhibitionDetailScreen)),
+    )!;
+    await _settle(tester);
+    final attach = find.text(l10n.exhibitionDetailProgramLinkEvent);
+    await tester.ensureVisible(attach);
+    await tester.tap(attach);
+    await _settle(tester);
+    expect(find.text('Managed event outside public list'), findsOneWidget);
+    expect(find.text('Unrelated public event'), findsNothing);
+    await tester.tap(find.text('Managed event outside public list'));
+    await tester.pump();
+    await tester.tap(find.text(l10n.commonLink));
+    await _settle(tester);
+    expect(exhibitions.linkedEventIds, ['managed-event-outside-public-list']);
+    expect(tester.takeException(), isNull);
   });
 }

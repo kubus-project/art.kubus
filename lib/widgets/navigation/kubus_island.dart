@@ -11,6 +11,7 @@ import '../common/kubus_offset_block.dart';
 import '../common/kubus_pressable.dart';
 import '../map_overlay_blocker.dart';
 import 'kubus_place.dart';
+import 'kubus_rail_ground.dart';
 
 /// Where the island stands and how much room it needs.
 abstract final class KubusIslandMetrics {
@@ -118,6 +119,7 @@ class KubusIslandScope extends InheritedWidget {
     required this.openPlaces,
     this.railHasBack = false,
     this.setRailStep,
+    this.railGround,
     required super.child,
   });
 
@@ -136,6 +138,9 @@ class KubusIslandScope extends InheritedWidget {
   /// takes it away again; [owner] keeps one page from clearing another's.
   final void Function(Object owner, VoidCallback? step)? setRailStep;
 
+  /// What a page tells the menu about the picture under its top square.
+  final KubusRailGround? railGround;
+
   static bool railHasBackOf(BuildContext context) =>
       maybeOf(context)?.railHasBack ?? false;
 
@@ -144,7 +149,9 @@ class KubusIslandScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(KubusIslandScope old) =>
-      old.uprightInset != uprightInset || old.railHasBack != railHasBack;
+      old.uprightInset != uprightInset ||
+      old.railHasBack != railHasBack ||
+      old.railGround != railGround;
 }
 
 /// The upright island highlights the current icon. Only the phone pairs it

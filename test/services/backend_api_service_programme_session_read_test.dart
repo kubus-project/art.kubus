@@ -225,6 +225,8 @@ void main() {
         await commit;
         BackendApiService().resetCredentialStoreForTesting();
       });
+      // The first person's session ends before the next one is stored.
+      await pumpEventQueue();
       expect(BackendApiService().hasPendingAccountSwitch, isTrue);
       final id = _nextId();
       await read.read(id);

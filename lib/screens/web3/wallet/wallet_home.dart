@@ -8,6 +8,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 import '../../../config/config.dart';
 import '../../../config/api_keys.dart';
+import '../../../core/place_navigation.dart';
 import '../../../providers/wallet_provider.dart';
 import '../../../providers/navigation_provider.dart';
 import '../../../providers/profile_provider.dart';
@@ -30,6 +31,7 @@ import '../../../widgets/wallet/kubus_token_identity.dart';
 import '../../../widgets/wallet/reads_wallet_editions.dart';
 import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
+import '../../desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/utils/wallet_reconnect_action.dart';
 import '../../../widgets/common/kubus_cube.dart';
@@ -73,6 +75,18 @@ class _WalletHomeState extends State<WalletHome>
         walletProvider.refreshData(),
         readEditionsAgain(),
       ]);
+
+  Future<void> _leaveWallet() async {
+    if (!mounted) return;
+    final navigator = Navigator.of(context);
+    final handled = await navigator.maybePop();
+    if (!handled && mounted) await openShellTab(context, 0);
+  }
+
+  Widget? _standaloneDesktopBack(AppLocalizations l10n) {
+    if (DesktopShellScope.of(context) != null) return null;
+    return HomeSquare(KubusGlyph.back, l10n.commonBack, _leaveWallet);
+  }
 
   Future<void> _handleReadOnlyReconnect(WalletProvider walletProvider) async {
     await WalletReconnectAction.handleReadOnlyReconnect(
@@ -354,7 +368,7 @@ class _WalletHomeState extends State<WalletHome>
     return KubusPage(
       title: l10n.walletHomeTitle,
       place: KubusPlace.wallet,
-      onBack: () => Navigator.of(context).maybePop(),
+      onBack: _leaveWallet,
       actions: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -741,6 +755,8 @@ class _WalletHomeState extends State<WalletHome>
                   '',
                 ),
               ),
+              if (_standaloneDesktopBack(l10n) case final back?)
+                Positioned(left: 28, top: 22, child: back),
               Positioned(
                 left: offset + geometry.contentLeft,
                 top: 144 * scale,
@@ -802,6 +818,8 @@ class _WalletHomeState extends State<WalletHome>
                       width: 437 * scale,
                     ),
                   ),
+                  if (_standaloneDesktopBack(l10n) case final back?)
+                    Positioned(left: 28, top: 22, child: back),
                   Positioned(
                     left: offset + geometry.personLeft,
                     top: 144 * scale,
@@ -925,6 +943,8 @@ class _WalletHomeState extends State<WalletHome>
                             address,
                           ),
                         ),
+                        if (_standaloneDesktopBack(l10n) case final back?)
+                          Positioned(left: 28, top: 22, child: back),
                         if (isTestNetwork)
                           Positioned(
                             right: offset + 40 * scale + 48 + KubusSpace.s13,

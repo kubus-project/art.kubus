@@ -14,6 +14,7 @@ import 'package:art_kubus/providers/activation_prompt_provider.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/attendance_provider.dart';
+import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/providers/artwork_ar_config_provider.dart';
 import 'package:art_kubus/providers/map_deep_link_provider.dart';
 import 'package:art_kubus/providers/main_tab_provider.dart';
@@ -284,6 +285,7 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
     ValueListenable<Object>? screenIdentity,
     ValueListenable<bool>? coveredPage,
     ActivationPromptProvider? activationPromptProvider,
+    PendingActionProvider? pendingActionProvider,
     bool remountDetailPages = false,
     UserProfile? initialProfile,
     String accountId = 'fixture-owner',
@@ -543,6 +545,9 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
             create: (_) => ArtworkArConfigProvider()),
         ChangeNotifierProvider<AttendanceProvider>.value(value: attendance),
         ChangeNotifierProvider<ProfileProvider>.value(value: profile),
+        if (pendingActionProvider != null)
+          ChangeNotifierProvider<PendingActionProvider>.value(
+              value: pendingActionProvider),
         ChangeNotifierProvider<NotificationProvider>(
             create: (_) => NotificationProvider()),
         ChangeNotifierProvider<MainTabProvider>(

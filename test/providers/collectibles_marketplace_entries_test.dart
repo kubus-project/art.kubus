@@ -1,10 +1,16 @@
+import 'dart:async';
+
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/collectible.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/collectibles_provider.dart';
+import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/account_session_fixture.dart';
 
 Artwork _artwork({
   required String id,
@@ -13,6 +19,7 @@ Artwork _artwork({
   bool isPublic = true,
   bool isActive = true,
   bool isForSale = false,
+  String? walletAddress,
   double? price,
   String? currency,
   String? imageUrl,
@@ -23,6 +30,7 @@ Artwork _artwork({
     id: id,
     title: 'Artwork $id',
     artist: 'Artist $id',
+    walletAddress: walletAddress,
     description: 'Description $id',
     position: const LatLng(46.0, 14.0),
     rewards: 1,
@@ -39,6 +47,64 @@ Artwork _artwork({
     imageUrl: imageUrl,
   );
 }
+
+class _ListingArtworkProvider extends ArtworkProvider {
+  bool holdNextUpdate = false;
+  final Completer<void> writeStarted = Completer<void>();
+  final Completer<Artwork?> heldWrite = Completer<Artwork?>();
+
+  @override
+  Future<Artwork?> updateArtwork(
+    String artworkId,
+    Map<String, dynamic> updates,
+  ) async {
+    if (holdNextUpdate) {
+      holdNextUpdate = false;
+      if (!writeStarted.isCompleted) writeStarted.complete();
+      return heldWrite.future;
+    }
+    final current = getArtworkById(artworkId);
+    if (current == null) return null;
+    final rawPrice = updates['price'];
+    final updated = current.copyWith(
+      price: rawPrice is num ? rawPrice.toDouble() : null,
+      clearPrice: updates.containsKey('price') && rawPrice == null,
+      currency: updates['currency'] as String?,
+      isForSale: rawPrice != null,
+    );
+    addOrUpdateArtwork(updated);
+    return updated;
+  }
+}
+
+/// The wallet's index of the server, one answer after the other.
+class _IndexApi implements BackendApiService {
+  _IndexApi(this._answer);
+
+  final Future<Map<String, dynamic>> Function(int read) _answer;
+  int reads = 0;
+
+  @override
+  Future<Map<String, dynamic>> getWalletCollectibleIndex(
+    String walletAddress,
+  ) =>
+      _answer(++reads);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Map<String, dynamic> _walletIndex() => <String, dynamic>{
+      'data': <String, dynamic>{
+        'collectibles': <Object?>[
+          <String, Object?>{
+            'collectibleId': 'artwork_collectible_art-indexed',
+            'ownerAddress': 'wallet-owner',
+            'status': 'minted',
+          },
+        ],
+      },
+    };
 
 void main() {
   setUp(() async {
@@ -386,5 +452,116 @@ void main() {
     expect(entry!.artwork.id, 'missing-artwork');
     expect(entry.title, 'Wallet Only Series');
     expect(entry.coverUrl, contains('/uploads/wallet-only.png'));
+  });
+
+  test('listing and removal update the remembered edition before rereading',
+      () async {
+    await pumpEventQueue();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    AccountSessionFixture.start(
+      accountId: 'market-owner',
+      wallet: 'wallet-owner',
+    );
+    addTearDown(AccountSessionFixture.end);
+
+    final rereadStarted = Completer<void>();
+    final reread = Completer<Map<String, dynamic>>();
+    final api = _IndexApi((read) async {
+      if (read != 2) return _walletIndex();
+      rereadStarted.complete();
+      return reread.future;
+    });
+
+    final artworkProvider = _ListingArtworkProvider();
+    addTearDown(artworkProvider.dispose);
+    artworkProvider.addOrUpdateArtwork(_artwork(
+      id: 'art-indexed',
+      isNft: true,
+      nftMintAddress: 'mint-indexed',
+      walletAddress: 'wallet-owner',
+    ));
+    final collectiblesProvider = CollectiblesProvider(backendApiService: api)
+      ..bindArtworkProvider(artworkProvider);
+    addTearDown(collectiblesProvider.dispose);
+    await collectiblesProvider.refreshWalletCollectibleIndex('wallet-owner');
+
+    final listing = collectiblesProvider.listCollectibleForSale(
+      collectibleId: 'artwork_collectible_art-indexed',
+      price: '55',
+    );
+    await rereadStarted.future;
+    expect(api.reads, 2, reason: 'listing forces a fresh index read');
+    expect(collectiblesProvider.allCollectibles.single.isForSale, isTrue,
+        reason: 'the remembered entry changes before the read answers');
+    expect(
+      double.parse(
+        collectiblesProvider.allCollectibles.single.currentListingPrice!,
+      ),
+      55,
+    );
+    reread.completeError(StateError('offline'));
+    await listing;
+    expect(collectiblesProvider.allCollectibles.single.isForSale, isTrue,
+        reason: 'the corrected entry survives the failed reread');
+
+    await collectiblesProvider.removeCollectibleFromSale(
+      collectibleId: 'artwork_collectible_art-indexed',
+    );
+    expect(api.reads, 3, reason: 'removal also forces a fresh index read');
+    expect(collectiblesProvider.allCollectibles.single.isForSale, isFalse);
+    expect(
+      collectiblesProvider.allCollectibles.single.currentListingPrice,
+      isNull,
+    );
+  });
+
+  test('an edition write does not reload its index after the account changes',
+      () async {
+    await pumpEventQueue();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    AccountSessionFixture.start(
+      accountId: 'market-owner-a',
+      wallet: 'wallet-owner',
+    );
+    addTearDown(AccountSessionFixture.end);
+
+    final api = _IndexApi((_) async => _walletIndex());
+
+    final artworkProvider = _ListingArtworkProvider()..holdNextUpdate = true;
+    addTearDown(artworkProvider.dispose);
+    final artwork = _artwork(
+      id: 'art-indexed',
+      isNft: true,
+      nftMintAddress: 'mint-indexed',
+      walletAddress: 'wallet-owner',
+    );
+    artworkProvider.addOrUpdateArtwork(artwork);
+    final collectiblesProvider = CollectiblesProvider(backendApiService: api)
+      ..bindArtworkProvider(artworkProvider);
+    addTearDown(collectiblesProvider.dispose);
+    await collectiblesProvider.refreshWalletCollectibleIndex('wallet-owner');
+
+    final listing = collectiblesProvider.listCollectibleForSale(
+      collectibleId: 'artwork_collectible_art-indexed',
+      price: '55',
+    );
+    await artworkProvider.writeStarted.future;
+
+    AccountSessionFixture.end();
+    AccountIdentity.notifyListenersChanged();
+    await pumpEventQueue();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    AccountSessionFixture.start(
+      accountId: 'market-owner-b',
+      wallet: 'wallet-b',
+    );
+    artworkProvider.heldWrite.complete(artwork.copyWith(
+      price: 55,
+      isForSale: true,
+    ));
+    await listing;
+
+    expect(api.reads, 1);
+    expect(collectiblesProvider.hasReadCollectiblesOf('wallet-owner'), isFalse);
   });
 }

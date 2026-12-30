@@ -212,7 +212,10 @@ extension _Composition on _ArtworkDetailState {
     final more = owner
         ? _action(context, 'more', KubusGlyph.more, l.commonActions,
             () => _showArtworkOptions(a))
-        : null;
+        : ofOwner
+            ? null
+            : _action(context, 'more', KubusGlyph.more, l.commonMore,
+                () => _showVisitorOptions(a, title));
 
     return RecordOpening(
       artwork: true,

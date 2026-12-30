@@ -160,8 +160,10 @@ class _MainAppState extends State<MainApp> {
       _tabProvider?.addListener(_handleTabProviderChanged);
     }
 
-    final isDesktopLayout = DesktopBreakpoints.isDesktop(context) ||
-        (_previousDesktopLayout == true && CreatorUnsavedGuard.isHolding);
+    final isHolding = CreatorUnsavedGuard.isHolding;
+    final isDesktopLayout = isHolding && _previousDesktopLayout != null
+        ? _previousDesktopLayout!
+        : DesktopBreakpoints.isDesktop(context);
     final wasDesktopLayout = _lastObservedDesktopLayout;
     _lastObservedDesktopLayout = isDesktopLayout;
     if (!kIsWeb || wasDesktopLayout == null) {
@@ -291,8 +293,10 @@ class _MainAppState extends State<MainApp> {
         return;
       }
 
-      final isDesktopLayout = DesktopBreakpoints.isDesktop(context) ||
-          (_previousDesktopLayout == true && CreatorUnsavedGuard.isHolding);
+      final isHolding = CreatorUnsavedGuard.isHolding;
+      final isDesktopLayout = isHolding && _previousDesktopLayout != null
+          ? _previousDesktopLayout!
+          : DesktopBreakpoints.isDesktop(context);
       final browserUri = PublicEntryNavigation.instance.browserUri;
       final entry = Provider.of<PublicEntityTakeoverProvider?>(
         context,
@@ -377,8 +381,10 @@ class _MainAppState extends State<MainApp> {
   Widget build(BuildContext context) {
     // Use screen-based breakpoints (not platform) so large tablets get desktop
     // UI and mobile browsers on web stay on the phone layout.
-    final useDesktopLayout = DesktopBreakpoints.isDesktop(context) ||
-        (_previousDesktopLayout == true && CreatorUnsavedGuard.isHolding);
+    final isHolding = CreatorUnsavedGuard.isHolding;
+    final useDesktopLayout = isHolding && _previousDesktopLayout != null
+        ? _previousDesktopLayout!
+        : DesktopBreakpoints.isDesktop(context);
     final leftDesktopLayout =
         _previousDesktopLayout == true && !useDesktopLayout;
     _previousDesktopLayout = useDesktopLayout;

@@ -2247,6 +2247,26 @@ void main() {
     await done(tester);
   });
 
+  testWidgets('phone: the open Nearby sheet cuts no map button in two',
+      (tester) async {
+    final state = await mount(tester, phone: true);
+    state.debugSetLoadedMarkersForTest(<ArtMarker>[]);
+    await settle(tester);
+    final zoomIn = find.byTooltip(words(tester).mapZoomInTooltip);
+    expect(zoomIn, findsOneWidget);
+    tester
+        .widget<DraggableScrollableSheet>(find.byType(DraggableScrollableSheet))
+        .controller!
+        .jumpTo(0.5);
+    await settle(tester);
+    expect(zoomIn, findsNothing);
+    final add = find.byTooltip(words(tester).mapAddMapMarkerTooltip);
+    final sheet =
+        tester.getRect(find.byKey(const ValueKey('map.nearby.scroll')));
+    expect(tester.getRect(add).bottom, lessThan(sheet.top));
+    await done(tester);
+  });
+
   testWidgets('r3.6: the discovery card opens without motion', (tester) async {
     Widget card(bool expanded) => host(KubusDiscoveryPathCard(
         overallProgress: 0.5,

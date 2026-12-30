@@ -891,6 +891,8 @@ void main() {
       await expectLater(AuthAttempt().confirm(step), throwsA(anything));
       expect(sent(path), isEmpty);
       expect(coordinator.failures, hasLength(1));
+      // The expired session is put away before the next one starts.
+      await pumpEventQueue();
 
       final cookie = browser();
       api.setAuthTokenForTesting(_browserBearer('old', expired: true));

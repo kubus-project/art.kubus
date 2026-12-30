@@ -287,7 +287,7 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  void _refresh() {
+  Future<void> _refresh() async {
     _nearRead = _NearRead.pending;
     _nearError = null;
     _nearRefresh++;
@@ -296,11 +296,15 @@ class _HomeScreenState extends State<HomeScreen> {
       unawaited(context.read<HomeFollowingProvider?>()?.refresh());
     }
     _loadStats(force: true);
-    context
+    final rails = context
         .read<PromotionProvider>()
         .loadHomeRails(locale: _locale!, force: true);
-    context.read<RecentActivityProvider>().refresh(force: true);
+    final activity =
+        context.read<RecentActivityProvider>().refresh(force: true);
     widget.desktop?.onRefresh();
+    // Every part says by itself what did not load.
+    await Future.wait(<Future<void>>[rails, activity])
+        .then<void>((_) {}, onError: (Object _, StackTrace __) {});
   }
 
   void _loadStats({bool force = false}) {
@@ -425,42 +429,6 @@ class _HomeScreenState extends State<HomeScreen> {
         limit: 50,
       )),
     );
-  }
-
-  bool _hasFailedHomeMetricReads(String walletAddress) {
-    if (walletAddress.isEmpty) return false;
-    final statsProvider = context.watch<StatsProvider>();
-    final exhibitionsProvider = context.watch<ExhibitionsProvider>();
-    final nowUtc = DateTime.now().toUtc();
-    final from = homeActivityProgramViewsFromUtc().toIso8601String();
-    final to = homeActivityProgramViewsToUtc(nowUtc).toIso8601String();
-    return statsProvider.snapshotError(
-              entityType: 'user',
-              entityId: walletAddress,
-              metrics: homeActivityPublicSnapshotMetrics,
-              scope: 'public',
-            ) !=
-            null ||
-        statsProvider.snapshotError(
-              entityType: 'user',
-              entityId: walletAddress,
-              metrics: homeActivityPrivateSnapshotMetrics,
-              scope: 'private',
-            ) !=
-            null ||
-        statsProvider.seriesError(
-              entityType: 'user',
-              entityId: walletAddress,
-              metric: 'viewsReceived',
-              bucket: 'month',
-              timeframe: 'all',
-              from: from,
-              to: to,
-              groupBy: 'targetType',
-              scope: 'private',
-            ) !=
-            null ||
-        exhibitionsProvider.myExhibitionsError != null;
   }
 
   void _action(String key) {
@@ -609,16 +577,10 @@ class _HomeScreenState extends State<HomeScreen> {
             .contains(_nearRead);
     final offline =
         allFailed && [_eventsError, rails.error, _nearError].any(_unreached);
-    final recentActivity = context.watch<RecentActivityProvider>();
-    final hasLately = recentActivity.activities.isNotEmpty ||
-        recentActivity.isLoading ||
-        (recentActivity.error != null && !allFailed);
-    final hasReadFailure = railsFailed ||
-        _eventsError != null ||
-        _nearError != null ||
-        recentActivity.error != null ||
-        desktop?.leadFailed == true ||
-        _hasFailedHomeMetricReads(wallet);
+    final hasLately = context.select<RecentActivityProvider, bool>((p) =>
+        p.activities.isNotEmpty ||
+        p.isLoading ||
+        (p.error != null && !allFailed));
     final recent =
         context.watch<NavigationProvider>().getQuickActionScreens(maxItems: 12);
     final keys = recent.isEmpty
@@ -954,8 +916,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                                   MediaQuery.sizeOf(context)
                                                       .width)
                                           : homeNoSpacing,
-                                  refresh: _refresh,
-                                  refreshFailed: hasReadFailure && !allFailed,
+                                  onRefresh: _refresh,
                                   header: header,
                                   opening: opening,
                                   sections: sections,

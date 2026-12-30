@@ -27,6 +27,7 @@ import '../../../providers/community_comments_provider.dart';
 import '../../../providers/community_interactions_provider.dart';
 import '../../../providers/profile_package_controller.dart';
 import '../../../community/community_interactions.dart';
+import '../../../community/community_reply_draft.dart';
 import '../../../models/community_group.dart';
 import '../../../models/conversation.dart';
 import '../../../models/promotion.dart';
@@ -204,7 +205,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   void _endBackHold() => _backHoldTimer?.cancel();
   String? _composerFailureMessage;
   bool _postingBackMessageShown = false;
-  int _lastHandledComposerOpenNonce = 0;
+  late int _lastHandledComposerOpenNonce;
   final TextEditingController _composeController = TextEditingController();
   final CommunityComposerMediaController _composerMedia =
       CommunityComposerMediaController(
@@ -374,6 +375,8 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   @override
   void initState() {
     super.initState();
+    _lastHandledComposerOpenNonce =
+        context.read<CommunityHubProvider>().answeredComposerNonce;
     BlockListService().addListener(_onBlockListChanged);
     _followOutbox.addListener(_onSuggestedFollowOutboxChanged);
     _composerMedia.addListener(_onComposerMedia);
@@ -431,10 +434,6 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       _endBackHold();
       _composerFailureMessage = null;
       _composerSubmitInFlight = false;
-      for (final controller in _inlineCommentControllers.values) {
-        controller.clear();
-      }
-      _inlineReplyToCommentIds.clear();
       AccountIdentity.whenLeavingOnPurpose(_forgetComposerDraft);
       scheduleMicrotask(() {
         if (!mounted) return;
@@ -495,6 +494,10 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     _selectedLocation = null;
     _selectedCategory = 'post';
     _composerMedia.clear(accountChanged: true);
+    for (final controller in _inlineCommentControllers.values) {
+      controller.clear();
+    }
+    _inlineReplyToCommentIds.clear();
     _endBackHold();
     setState(() {});
   }

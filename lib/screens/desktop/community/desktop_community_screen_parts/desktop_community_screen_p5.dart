@@ -272,7 +272,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
     try {
       await _runInlinePost(fence);
     } finally {
-      if (fence.isCurrent) _composerSubmitInFlight = false;
+      if (mounted) _composerSubmitInFlight = false;
     }
   }
 
@@ -478,7 +478,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                   ));
       }
     } finally {
-      if (mounted && fence.isCurrent) {
+      if (mounted) {
         _endBackHold();
         _applyState(() => _isPosting = false);
       }

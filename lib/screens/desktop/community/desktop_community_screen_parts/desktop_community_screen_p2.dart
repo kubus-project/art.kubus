@@ -719,6 +719,18 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
   /// Join or leave from the card. A failed change leaves the list as it was and
   /// says so, rather than showing a membership that did not happen.
   Future<void> _handleGroupMembershipToggle(CommunityGroupSummary group) async {
+    // The group page's question: a guest is asked for an account first.
+    if (!group.isMember && !group.isOwner) {
+      final authenticated =
+          await const ContextualAuthGate().ensureAuthenticated(
+        context,
+        requirements: ProtectedActionRequirements.accountOnly,
+        actionLabel: AppLocalizations.of(context)!.commonJoin,
+        returnRoute: '/community',
+        sourceScreen: 'desktop_community_groups',
+      );
+      if (!mounted || !authenticated) return;
+    }
     final hub = context.read<CommunityHubProvider>();
     final fence = CommunitySessionFence(hub);
     final actionKey = '${fence.session}:${group.id}';

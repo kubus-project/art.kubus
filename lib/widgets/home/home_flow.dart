@@ -356,13 +356,13 @@ class HomeFlow extends StatefulWidget {
       this.desktopRailInset,
       this.sectionFocusController,
       this.programmeHeadingFocusNode,
-      this.refreshFailed = false,
-      this.refresh});
+      this.onRefresh});
 
   /// Null on the phone route, zero where the host already keeps the rail clear.
   final double? desktopRailInset;
-  final VoidCallback? refresh;
-  final bool refreshFailed;
+
+  /// Pulling the page down reads it again.
+  final RefreshCallback? onRefresh;
   final Widget header;
   final Widget? opening;
   final List<HomeSection> sections, shortcuts;
@@ -616,6 +616,13 @@ class _HomeFlowState extends State<HomeFlow> {
     await _saveArrangement(key, sections, shortcuts, l);
   }
 
+  Widget _refreshable(Widget list) {
+    final refresh = widget.onRefresh;
+    return refresh == null
+        ? list
+        : RefreshIndicator(onRefresh: refresh, child: list);
+  }
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (_, box) {
         _syncRailStep();
@@ -702,15 +709,6 @@ class _HomeFlowState extends State<HomeFlow> {
                           : section.child));
           index++;
         }
-        if (widget.refreshFailed && widget.refresh != null) {
-          content.add(HomeReading(Align(
-              alignment: Alignment.centerLeft,
-              child: HomeLink(
-                l.commonRetry,
-                widget.refresh!,
-                key: const ValueKey<String>('home-global-refresh'),
-              ))));
-        }
         content
           ..add(const SizedBox(height: KubusSpace.s34))
           ..add(HomeReading(KubusPressable(
@@ -755,7 +753,7 @@ class _HomeFlowState extends State<HomeFlow> {
                                     }
                                     return false;
                                   },
-                                  child: ListView(
+                                  child: _refreshable(ListView(
                                       controller: _scrollController,
                                       scrollCacheExtent: _reach == null
                                           ? null
@@ -780,7 +778,7 @@ class _HomeFlowState extends State<HomeFlow> {
                                                   ? null
                                                   : ValueKey(section.key),
                                               child: section),
-                                      ]))),
+                                      ])))),
                           if (_arranging &&
                               _draftSections != null &&
                               _draftShortcuts != null)

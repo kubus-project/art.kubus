@@ -10,6 +10,7 @@ import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/widgets/profile/profile_cover_placement.dart';
 import 'package:art_kubus/widgets/profile/profile_opening_geometry.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -436,6 +437,123 @@ void main() {
       await _settle(tester);
       expect(key.currentState!.debugFocus, Offset.zero);
       tester.view.reset();
+    });
+
+    testWidgets('a phone finger moves the crop while the page scrolls outside',
+        (tester) async {
+      final key = GlobalKey<ProfileCoverPlacementScreenState>();
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_withIslandProviders(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ProfileCoverPlacementScreen(
+          key: key,
+          bytes: _markedPng(900, 1200),
+          fileName: 'phone-cover.png',
+          portraitBuilder: (_) => const SizedBox.expand(),
+          onUseCover: (_, __, ___) async => true,
+        ),
+      )));
+      await _settle(tester);
+
+      final view = find.byKey(const Key('profile_cover_view_phone'));
+      final scroll =
+          tester.state<ScrollableState>(find.byType(Scrollable).first);
+      final beforeDrag = scroll.position.pixels;
+      final beforeFocus = key.currentState!.debugFocus.dy;
+      await tester.drag(view, const Offset(0, -80));
+      await _settle(tester);
+      expect(key.currentState!.debugFocus.dy, isNot(beforeFocus));
+      expect(scroll.position.pixels, closeTo(beforeDrag, 0.1));
+
+      final l = AppLocalizations.of(tester.element(find.byType(
+        ProfileCoverPlacementScreen,
+      )))!;
+      final help = find.text(l.profileCoverPlacementSharedHelp);
+      await Scrollable.ensureVisible(tester.element(help), alignment: 0.5);
+      await _settle(tester);
+      final beforePageDrag = scroll.position.pixels;
+      await tester.drag(help, const Offset(0, 80));
+      await _settle(tester);
+      expect(scroll.position.pixels, lessThan(beforePageDrag));
+    });
+
+    testWidgets('pinch and mouse wheel still zoom the phone preview',
+        (tester) async {
+      final key = GlobalKey<ProfileCoverPlacementScreenState>();
+      _useTallPhoneSurface(tester);
+      await tester.pumpWidget(_withIslandProviders(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ProfileCoverPlacementScreen(
+          key: key,
+          bytes: _markedPng(1200, 900),
+          fileName: 'phone-cover.png',
+          portraitBuilder: (_) => const SizedBox.expand(),
+          onUseCover: (_, __, ___) async => true,
+        ),
+      )));
+      await _settle(tester);
+
+      final view = find.byKey(const Key('profile_cover_view_phone'));
+      final rect = tester.getRect(view);
+      final beforePinch = key.currentState!.debugZoom;
+      final first = await tester.startGesture(
+        Offset(rect.center.dx - 25, rect.center.dy),
+        pointer: 11,
+      );
+      final second = await tester.startGesture(
+        Offset(rect.center.dx + 25, rect.center.dy),
+        pointer: 12,
+      );
+      await first.moveTo(Offset(rect.center.dx - 55, rect.center.dy));
+      await second.moveTo(Offset(rect.center.dx + 55, rect.center.dy));
+      await tester.pump();
+      await first.up();
+      await second.up();
+      await _settle(tester);
+      expect(key.currentState!.debugZoom, greaterThan(beforePinch));
+
+      final beforeWheel = key.currentState!.debugZoom;
+      final wheel = TestPointer(13, PointerDeviceKind.mouse)
+        ..hover(rect.center);
+      await tester.sendEventToBinding(wheel.scroll(const Offset(0, -120)));
+      await tester.pump();
+      expect(key.currentState!.debugZoom, greaterThan(beforeWheel));
+    });
+
+    testWidgets('an animated preview still lets the phone page scroll over it',
+        (tester) async {
+      final key = GlobalKey<ProfileCoverPlacementScreenState>();
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_withIslandProviders(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ProfileCoverPlacementScreen(
+          key: key,
+          bytes: _animatedGif(),
+          fileName: 'moving.gif',
+          portraitBuilder: (_) => const SizedBox.expand(),
+          onUseCover: (_, __, ___) async => true,
+        ),
+      )));
+      await _settle(tester);
+
+      final scroll =
+          tester.state<ScrollableState>(find.byType(Scrollable).first);
+      final beforeScroll = scroll.position.pixels;
+      final beforeFocus = key.currentState!.debugFocus;
+      await tester.drag(
+        find.byKey(const Key('profile_cover_view_phone')),
+        const Offset(0, -80),
+      );
+      await _settle(tester);
+      expect(key.currentState!.debugFocus, beforeFocus);
+      expect(scroll.position.pixels, greaterThan(beforeScroll));
     });
 
     testWidgets('a very wide window shows the 1440 page, centred',

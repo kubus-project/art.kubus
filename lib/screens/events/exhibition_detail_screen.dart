@@ -81,6 +81,7 @@ import '../../widgets/promotion/promotion_builder_sheet.dart';
 import '../../widgets/common/subject_options_sheet.dart';
 import '../../widgets/profile/family_page_measure.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
+import '../../widgets/report_record.dart';
 import '../../services/telemetry/telemetry_service.dart';
 import '../../providers/activation_prompt_provider.dart';
 import '../../widgets/common/artwork_wall.dart';
@@ -358,6 +359,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         context,
         page: const InvitesInboxScreen(embedded: true),
         phonePage: const InvitesInboxScreen(),
+        phonePageOwnsIsland: true,
         title: l10n.exhibitionDetailInvitesTooltip,
       ),
     );
@@ -496,6 +498,17 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
           if (gallery != null && !gallery.dirty) unawaited(gallery.reload());
         },
       ),
+      if (!placeholder && !canManage)
+        SubjectOptionsAction(
+          id: 'report',
+          label: l10n.reportContentTitle,
+          onSelected: () => unawaited(reportRecord(
+            context,
+            type: ShareEntityType.exhibition,
+            id: ex.id,
+            title: ex.title,
+          )),
+        ),
       if (canManage)
         SubjectOptionsAction(
           id: 'edit',

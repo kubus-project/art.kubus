@@ -74,6 +74,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   bool _isUploadingCover = false;
   bool _coverChanged = false;
   bool _isSavingProfile = false;
+  int _profileSaveGeneration = 0;
   Uint8List? _localAvatarBytes;
   Uint8List? _localCoverBytes;
   final ImagePicker _picker = ImagePicker();
@@ -326,6 +327,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 
   Future<void> _pickAvatar() async {
     if (_isSavingProfile) return;
+    final generation = _profileSaveGeneration;
     final l10n = AppLocalizations.of(context)!;
     try {
       final XFile? image = await _picker.pickImage(
@@ -335,9 +337,16 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         imageQuality: 85,
       );
 
-      if (image != null) {
+      if (image != null &&
+          mounted &&
+          generation == _profileSaveGeneration &&
+          !_isSavingProfile) {
         final bytes = await image.readAsBytes();
-        if (!mounted) return;
+        if (!mounted ||
+            generation != _profileSaveGeneration ||
+            _isSavingProfile) {
+          return;
+        }
         final fileName =
             (image.name.isNotEmpty) ? image.name : path.basename(image.path);
         await _uploadAvatarBytes(
@@ -578,6 +587,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 
   Future<void> _pickCoverImage() async {
     if (_isSavingProfile) return;
+    final generation = _profileSaveGeneration;
     final accountScope = AccountCacheScope.capture();
     bool accountIsCurrent() =>
         mounted &&
@@ -588,11 +598,21 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       final XFile? image = await _picker.pickImage(
         source: ImageSource.gallery,
       );
-      if (!mounted || !accountIsCurrent()) return;
+      if (!mounted ||
+          !accountIsCurrent() ||
+          generation != _profileSaveGeneration ||
+          _isSavingProfile) {
+        return;
+      }
 
       if (image != null) {
         final bytes = await image.readAsBytes();
-        if (!mounted || !accountIsCurrent()) return;
+        if (!mounted ||
+            !accountIsCurrent() ||
+            generation != _profileSaveGeneration ||
+            _isSavingProfile) {
+          return;
+        }
         final fileName =
             (image.name.isNotEmpty) ? image.name : path.basename(image.path);
         await Navigator.of(context).push<void>(
@@ -612,7 +632,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               portraitHasPhoto: (_localAvatarBytes?.isNotEmpty ?? false) ||
                   (_avatarUrl?.trim().isNotEmpty ?? false),
               onUseCover: (croppedBytes, croppedName, routeIsCurrent) async {
-                if (!accountIsCurrent() || !routeIsCurrent()) {
+                if (!accountIsCurrent() ||
+                    !routeIsCurrent() ||
+                    generation != _profileSaveGeneration ||
+                    _isSavingProfile) {
                   return false;
                 }
                 return _uploadCoverBytes(
@@ -813,6 +836,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         actionLabel: l10n.profileEditTitle,
         returnRoute: '/profile',
         sourceScreen: 'profile_edit',
+        returnToOrigin: true,
       );
       return;
     }
@@ -833,6 +857,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     }
 
     setState(() {
+      _profileSaveGeneration++;
       _isSavingProfile = true;
       _formNotice = null;
     });
@@ -1023,6 +1048,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         key: _formKey,
         autovalidateMode: _submit.autovalidateMode,
         child: ProfileEditFormBody(
+          isSaving: _isSavingProfile,
           formNotice: _formNotice,
           controllers: ProfileEditControllers(
             username: _usernameController,

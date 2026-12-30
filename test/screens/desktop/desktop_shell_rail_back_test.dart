@@ -1,10 +1,12 @@
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/providers/deep_link_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/support_center_provider.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
 import 'package:art_kubus/screens/collab/invites_inbox_screen.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
+import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_registry.dart';
 import 'package:art_kubus/screens/home_updates_screen.dart';
@@ -22,7 +24,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/account_session_fixture.dart';
 import '../../support/product_surface_harness.dart';
+import '../../support/product_v5_qa_fixtures.dart';
 
 /// R45 (search-home increment 1): a pushed page has one Back, on the rail, and
 /// a page without its own head gets the family's rising title.
@@ -258,6 +262,30 @@ void main() {
     testWidgets('only ${place.name} is lit on its page', (tester) async {
       await pumpShell(tester, const Size(1440, 900));
       await push(tester, page);
+      expect(
+          tester
+              .widget<KubusUprightIslands>(find.byType(KubusUprightIslands))
+              .selected,
+          {place});
+      await close(tester);
+    });
+  }
+
+  for (final (whose, id, place) in [
+    ("one's own", qaOwner().id, KubusPlace.profile),
+    ("another person's", 'other', KubusPlace.community),
+  ]) {
+    testWidgets('$whose public page lights ${place.name}, as on the phone',
+        (tester) async {
+      await pumpShell(tester, const Size(1440, 900));
+      AccountSessionFixture.start(
+          accountId: qaOwner().id, wallet: qaOwner().walletAddress);
+      addTearDown(AccountSessionFixture.end);
+      tester
+          .element(find.byType(DesktopShellScope))
+          .read<ProfileProvider>()
+          .setCurrentUser(qaOwner());
+      await push(tester, UserProfileScreen(userId: id));
       expect(
           tester
               .widget<KubusUprightIslands>(find.byType(KubusUprightIslands))

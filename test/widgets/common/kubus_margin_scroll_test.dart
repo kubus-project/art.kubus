@@ -6,6 +6,7 @@ import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/widgets/profile/family_page_measure.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -31,7 +32,59 @@ Future<void> _wheel(
   await tester.pump();
 }
 
+/// Stands for the browser's own view of the map.
+class _MapView extends PlatformViewController {
+  @override
+  int get viewId => 1;
+
+  @override
+  Future<void> clearFocus() async {}
+
+  @override
+  Future<void> dispatchPointerEvent(PointerEvent event) async {}
+
+  @override
+  Future<void> dispose() async {}
+}
+
 void main() {
+  testWidgets('the wheel over the map does not move the list beside it',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final nearby = ScrollController();
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: DesktopShellFrame(
+          child: Stack(children: [
+            Positioned.fill(
+              child: PlatformViewSurface(
+                controller: _MapView(),
+                hitTestBehavior: PlatformViewHitTestBehavior.opaque,
+                gestureRecognizers: const {},
+              ),
+            ),
+            Positioned(
+              left: 160,
+              top: 100,
+              bottom: 40,
+              width: 320,
+              child: Material(child: _scrollList(nearby)),
+            ),
+          ]),
+        ),
+      ),
+    ));
+
+    await _wheel(tester, 900);
+    expect(nearby.offset, 0);
+    await _wheel(tester, 300);
+    expect(nearby.offset, 180);
+    await tester.pumpWidget(const SizedBox.shrink());
+    nearby.dispose();
+  });
+
   for (final width in <double>[1565, 2000, 2560]) {
     testWidgets('a shell page scrolls once from both margins at $width',
         (tester) async {

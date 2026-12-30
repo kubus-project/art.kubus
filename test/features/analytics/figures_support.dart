@@ -11,6 +11,7 @@ import 'package:art_kubus/services/stats_api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
@@ -137,6 +138,7 @@ Future<List<String>> pumpFigures(
   Brightness brightness = Brightness.light,
   double textScale = 1,
   Widget? child,
+  List<SingleChildWidget> extraProviders = const <SingleChildWidget>[],
 }) async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
   final stats = FiguresStats(api);
@@ -166,6 +168,7 @@ Future<List<String>> pumpFigures(
           create: (_) => AnalyticsFiltersProvider()),
       ChangeNotifierProvider<AccountVerificationProvider>(
           create: (_) => AccountVerificationProvider()),
+      ...extraProviders,
     ],
   );
   FlutterError.onError = onError;

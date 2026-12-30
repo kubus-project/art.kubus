@@ -316,9 +316,11 @@ void main() {
     await _pump(tester, (id) async => _programme(id, []),
         gallery: _json({'success': false}, 503),
         venueEvents: _json({'success': false}, 503));
-    // R61: one failure line and one Retry for what failed together.
-    // R69: the works that did not load say the same, with their own Retry.
-    expect(find.text('This did not load.'), findsNWidgets(2));
+    // R61: one failure line and one Retry for the programme; it names what did
+    // not load. The exhibitions answered with none.
+    expect(find.text('Events did not load.'), findsOneWidget);
+    // R69: the works that did not load say so, with their own Retry.
+    expect(find.text('This did not load.'), findsOneWidget);
     expect(find.text('Coming up'), findsNothing);
     expect(find.text('Retry'), findsNWidgets(2));
     expect(find.text('Gallery unavailable.'), findsNothing);
@@ -335,7 +337,7 @@ void main() {
               _ => _programme(id, [_show(_second, 'Recovered')]),
             });
     for (var i = 0; i < 2; i++) {
-      expect(find.text('This did not load.'), findsOneWidget);
+      expect(find.text('Exhibitions did not load.'), findsOneWidget);
       expect(find.text('Wrong venue'), findsNothing);
       await tester.ensureVisible(find.text('Retry'));
       await tester.pump();

@@ -504,6 +504,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey<String>('institution-more')));
     await tester.pumpAndSettle();
     expect(find.text('Share'), findsOneWidget);
+    expect(find.text('Report content'), findsOneWidget);
   });
 
   testWidgets('an address carrying credentials is never a link',

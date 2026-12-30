@@ -346,22 +346,22 @@ class _PullStripState extends State<_PullStrip> {
       );
 }
 
-/// Back on desktop: the arrow on the plate the family square stands on.
+/// Back on desktop: the arrow where the family square stands.
 class KubusBackSquare extends StatelessWidget {
   const KubusBackSquare({
     super.key,
     required this.onPressed,
     this.size = KubusFamilySquare.size,
     this.depth,
-    this.block = true,
+    this.block = false,
   });
 
   final VoidCallback onPressed;
   final Size size;
   final double? depth;
 
-  /// False over a drawing, where the plate is the ground it stands on and only
-  /// the offset would show.
+  /// True over a photograph or the map. Elsewhere the plate is the ground it
+  /// stands on and only the offset would show.
   final bool block;
 
   @override
@@ -389,11 +389,14 @@ class KubusBackSquare extends StatelessWidget {
 /// The family square, top left on desktop: four small squares in the family's
 /// colours that open the family header.
 class KubusFamilySquare extends StatelessWidget {
-  const KubusFamilySquare({super.key, this.squareSize});
+  const KubusFamilySquare({super.key, this.squareSize, this.block = true});
 
   static const Size size = Size(56, 48);
   static const double top = 40;
   final Size? squareSize;
+
+  /// False on plain ground, where only the offset would show.
+  final bool block;
 
   @override
   Widget build(BuildContext context) {
@@ -401,41 +404,40 @@ class KubusFamilySquare extends StatelessWidget {
     final colors = KubusFamilyColors.of(context);
     Widget square(Color color) =>
         ColoredBox(color: color, child: const SizedBox.square(dimension: 8));
+    final sign = SizedBox.fromSize(
+      size: squareSize ?? size,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 2,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 2,
+              children: [
+                square(colors.kubusMember),
+                square(colors.artMember),
+              ],
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 2,
+              children: [
+                square(colors.nodeMember),
+                square(colors.appMember),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
     return MapOverlayBlocker(
       child: KubusPressable(
         key: const Key('family_square'),
         label: l10n.familyTitle,
         tooltip: l10n.familyTitle,
         onPressed: () => unawaited(showKubusFamilyHeader(context)),
-        child: KubusOffsetBlock(
-          child: SizedBox.fromSize(
-            size: squareSize ?? size,
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 2,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 2,
-                    children: [
-                      square(colors.kubusMember),
-                      square(colors.artMember),
-                    ],
-                  ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 2,
-                    children: [
-                      square(colors.nodeMember),
-                      square(colors.appMember),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+        child: block ? KubusOffsetBlock(child: sign) : sign,
       ),
     );
   }

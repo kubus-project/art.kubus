@@ -631,6 +631,7 @@ class _EmailVerificationSuccessScreenState
               variant: KubusButtonVariant.quiet,
               onPressed: _continuing ? null : _leave,
               label: l10n.authVerifyEmailNotMe,
+              form: true,
               isFullWidth: true,
             ),
           ] else

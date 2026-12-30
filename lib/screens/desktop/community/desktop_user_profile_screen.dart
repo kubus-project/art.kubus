@@ -61,7 +61,6 @@ import '../../activity/advanced_analytics_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/report_content_dialog.dart';
-import 'package:art_kubus/services/content_report_service.dart';
 import '../../../widgets/profile/profile_achievements_preview_section.dart';
 import '../../../widgets/public_entity_takeover_ready.dart';
 import '../../../widgets/navigation/kubus_island.dart';
@@ -1527,48 +1526,21 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   Future<void> _showReportDialog() async {
-    final draft = await showReportContentDialog(
+    final submitted = await showReportContentDialog(
       context,
+      targetType: 'user',
+      targetId: user?.id ?? widget.userId,
       subject: user?.name,
+      detailsFallback: user?.name,
     );
-    if (draft == null || !mounted) return;
-    await _submitReport(draft);
-  }
-
-  Future<void> _submitReport(ContentReportDraft draft) async {
-    final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-    final targetWallet = WalletUtils.canonical(user?.id ?? widget.userId);
-
-    if (targetWallet.isEmpty) {
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
-      );
-      return;
-    }
-
-    try {
-      await CommunityService.reportUser(
-        targetWallet,
-        draft,
-        subjectName: user?.name,
-      );
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.userProfileReportSubmittedToast),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.commonActionFailedToast),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    }
+    if (submitted != true || !mounted) return;
+    ScaffoldMessenger.of(context).showKubusSnackBar(
+      SnackBar(
+        content:
+            Text(AppLocalizations.of(context)!.userProfileReportSubmittedToast),
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   String _formatCount(int count) {

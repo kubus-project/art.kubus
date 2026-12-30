@@ -3389,29 +3389,96 @@ class ChatProvider extends ChangeNotifier {
     return ordered;
   }
 
-  List<String> _mergeMemberSets(List<String> base, List<String> extras) {
-    final map = <String, String>{};
-    void add(String? wallet) {
-      final normalized = WalletUtils.normalize(wallet);
-      if (normalized.isEmpty) return;
-      final canonical = WalletUtils.canonical(normalized);
-      map.putIfAbsent(canonical, () => normalized);
+  /// A chat of two never gets a member added: a new group is made of everybody
+  /// in it (by account id, the wallet only where no account id is known) and
+  /// the new person.
+  Future<Conversation?> _createGroupFromDirectConversation({
+    required Conversation conversation,
+    required String newMember,
+    required int generation,
+    required String genericGroupTitle,
+  }) async {
+    final accountId = _socketSessionAccountId();
+    final others = <String>{};
+    var alreadyMember = false;
+
+    void add(String? userId, String? wallet) {
+      final account = (userId ?? '').trim();
+      final address = WalletUtils.normalize(wallet);
+      final byAccount = WalletUtils.isAccountUuid(account);
+      if ((byAccount && WalletUtils.sameIdentity(account, accountId)) ||
+          (address.isNotEmpty && WalletUtils.equals(address, _currentWallet))) {
+        return;
+      }
+      final identifier = byAccount ? account : address;
+      if (identifier.isEmpty) return;
+      if (WalletUtils.sameIdentity(account, newMember) ||
+          WalletUtils.equals(address, newMember)) {
+        alreadyMember = true;
+      }
+      others.add(identifier);
     }
 
-    for (final wallet in base) {
-      add(wallet);
+    for (final profile in conversation.memberProfiles) {
+      add(profile.userId, profile.wallet);
     }
-    for (final wallet in extras) {
-      add(wallet);
+    if (others.isEmpty) {
+      final counterpart = conversation.counterpartProfile;
+      add(counterpart?.userId, counterpart?.wallet);
     }
-    return map.values.toList();
+    if (others.isEmpty) {
+      for (final id in conversation.memberUserIds) {
+        add(id, null);
+      }
+    }
+    if (others.isEmpty) {
+      for (final wallet in conversation.memberWallets) {
+        add(null, wallet);
+      }
+    }
+    if (others.isEmpty) {
+      for (final member in await fetchMembers(conversation.id)) {
+        add(
+          _identityText(member, const ['userId', 'user_id', 'accountId']),
+          WalletUtils.resolveFromMap(member),
+        );
+      }
+      if (generation != _sessionGeneration) return null;
+    }
+    if (alreadyMember) return conversation;
+    if (others.isEmpty) {
+      throw StateError('Could not identify everyone in the conversation');
+    }
+
+    final members = <String>[...others, newMember];
+    final title = conversation.title?.trim() ?? '';
+    final creation = await createConversationOutcome(
+      title.isEmpty || WalletUtils.isAddressText(title, members)
+          ? genericGroupTitle
+          : title,
+      true,
+      members,
+    );
+    if (generation != _sessionGeneration) return null;
+    if (creation.recipientUnavailable) {
+      throw ChatMemberFailure('RECIPIENT_UNAVAILABLE');
+    }
+    final group = creation.conversation;
+    if (group == null) {
+      throw StateError('Could not create a group conversation');
+    }
+    await _prefetchUsersForAccountIds(
+      members.where(WalletUtils.isAccountUuid).toList(),
+    );
+    await _prefetchUsersForWallets(
+      members.where((member) => !WalletUtils.isAccountUuid(member)).toList(),
+    );
+    return group;
   }
 
   /// Accepts either a wallet or a username. A walletless member is named by
   /// [memberUserId], the account id from the picker; it is then added by that
   /// id alone. Returns the created conversation when a new group chat is spawned.
-  /// A member that could not be added throws; null means the member was added to
-  /// a conversation this device has not listed yet.
   Future<Conversation?> addMember(
     String conversationId,
     String memberIdentifier, {
@@ -3419,14 +3486,35 @@ class ChatProvider extends ChangeNotifier {
     String genericGroupTitle = 'Group',
   }) async {
     final generation = _sessionGeneration;
-    final accountId = (memberUserId ?? '').trim();
-    if (WalletUtils.isAccountUuid(accountId)) {
-      return _addWalletlessMember(conversationId, accountId, generation);
+    var conversation = _findConversationById(conversationId);
+    if (conversation == null) {
+      // A thread opened before the list was read: chat of two or group?
+      await refreshConversations();
+      if (generation != _sessionGeneration) return null;
+      conversation = _findConversationById(conversationId);
     }
+    final direct =
+        conversation != null && !conversation.isGroup ? conversation : null;
+    final accountId = (memberUserId ?? '').trim();
     final trimmed = memberIdentifier.trim();
+    final pickedAccount = WalletUtils.isAccountUuid(accountId)
+        ? accountId
+        : (WalletUtils.isAccountUuid(trimmed) ? trimmed : '');
+    if (pickedAccount.isNotEmpty) {
+      if (direct != null) {
+        return _createGroupFromDirectConversation(
+          conversation: direct,
+          newMember: pickedAccount,
+          generation: generation,
+          genericGroupTitle: genericGroupTitle,
+        );
+      }
+      return _addWalletlessMember(conversationId, pickedAccount, generation);
+    }
     if (trimmed.isEmpty) return null;
 
     var memberWallet = trimmed;
+    String? resolvedAccountId;
     final usernameCandidate = trimmed.replaceFirst(RegExp(r'^@+'), '');
     debugPrint(
       'ChatProvider.addMember: called with identifier="$memberIdentifier"',
@@ -3435,6 +3523,7 @@ class ChatProvider extends ChangeNotifier {
       final user = await UserService.getUserByUsername(usernameCandidate);
       if (user != null && user.id.isNotEmpty) {
         memberWallet = user.id;
+        resolvedAccountId = user.userId;
       }
     } catch (e) {
       debugPrint('ChatProvider.addMember: username resolution failed: $e');
@@ -3447,7 +3536,18 @@ class ChatProvider extends ChangeNotifier {
       throw StateError('No account found for the new member');
     }
 
-    final conversation = _findConversationById(conversationId);
+    if (direct != null) {
+      final account = (resolvedAccountId ?? '').trim();
+      return _createGroupFromDirectConversation(
+        conversation: direct,
+        newMember: WalletUtils.isAccountUuid(account)
+            ? account
+            : WalletUtils.normalize(memberWallet),
+        generation: generation,
+        genericGroupTitle: genericGroupTitle,
+      );
+    }
+
     final existingMembers = await _collectConversationMemberWallets(
       conversationId,
       conversationHint: conversation,
@@ -3461,41 +3561,6 @@ class ChatProvider extends ChangeNotifier {
         'ChatProvider.addMember: $memberWallet is already a member of $conversationId',
       );
       return conversation;
-    }
-
-    final uniqueMembers = _mergeMemberSets(existingMembers, [memberWallet]);
-    final isGroupConversation = conversation?.isGroup == true;
-    final shouldCreateGroup = !isGroupConversation && uniqueMembers.length >= 3;
-
-    if (shouldCreateGroup) {
-      debugPrint(
-        'ChatProvider.addMember: promoting $conversationId to group (members=${uniqueMembers.length})',
-      );
-      final sanitizedMembers = uniqueMembers
-          .where((wallet) => !WalletUtils.equals(wallet, _currentWallet))
-          .toList();
-      final title = conversation?.title?.trim() ?? '';
-      final groupTitle =
-          title.isEmpty || WalletUtils.isAddressText(title, uniqueMembers)
-              ? genericGroupTitle
-              : title;
-      final creation = await createConversationOutcome(
-        groupTitle,
-        true,
-        sanitizedMembers,
-      );
-      if (generation != _sessionGeneration) return null;
-      if (creation.recipientUnavailable) {
-        throw ChatMemberFailure('RECIPIENT_UNAVAILABLE');
-      }
-      final newConversation = creation.conversation;
-      if (newConversation != null) {
-        await _prefetchUsersForWallets(uniqueMembers);
-        return newConversation;
-      }
-      debugPrint(
-        'ChatProvider.addMember: failed to create group conversation; falling back to inline member add',
-      );
     }
 
     try {

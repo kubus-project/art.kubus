@@ -6,6 +6,7 @@ import '../screens/activity/advanced_analytics_screen.dart';
 import '../screens/moderation/my_reports_screen.dart';
 import '../screens/settings_entry_screen.dart';
 import '../screens/desktop/desktop_shell.dart';
+import 'creator_layout_hold.dart';
 import '../features/map/shared/map_entry_camera.dart';
 import '../services/share/share_deep_link_parser.dart';
 import '../services/share/share_types.dart';
@@ -235,13 +236,13 @@ class _AnalyticsRouteEntry extends StatelessWidget {
   const _AnalyticsRouteEntry();
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) {
+  Widget build(BuildContext context) => CreatorLayoutHold(
+        builder: (context, wide) {
           final screen = const AdvancedAnalyticsScreen(
             statType: 'views',
             initialContext: AnalyticsExperienceContext.profile,
           );
-          if (constraints.maxWidth < DesktopBreakpoints.medium) return screen;
+          if (!wide) return screen;
           return DesktopShell(initialScreen: screen);
         },
       );

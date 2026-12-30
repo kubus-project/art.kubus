@@ -784,6 +784,78 @@ void main() {
     expect(provider.isPostSaved(item.id), isTrue);
   });
 
+  Future<(SavedItemsProvider, _SavedItemsApi, SavedItemRecord)>
+      waitingSave() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    AccountIdentity.setAccountKey('account-a');
+    final item = _post('waiting-save');
+    final api = _SavedItemsApi()..failedSavesRemaining = 1;
+    final provider = SavedItemsProvider(
+      repository: SavedItemsRepository(api: api),
+    );
+    addTearDown(provider.dispose);
+    await provider.initialize(syncBackend: false);
+    await provider.saveItem(item);
+    expect(api.successfulSaves, isEmpty);
+    return (provider, api, item);
+  }
+
+  Future<List<String?>> storedState() async {
+    final prefs = await SharedPreferences.getInstance();
+    return <String?>[
+      prefs.getString('saved_items_v3_cache'),
+      prefs.getString('saved_items_v3_outbox'),
+    ];
+  }
+
+  test('a session that merely ended keeps a save that still waits', () async {
+    final (provider, api, item) = await waitingSave();
+
+    AccountIdentity.setAccountKey('');
+    await AccountIdentity.notifyChanged();
+    await provider.identityCleanupForTesting;
+    await provider.initialize(syncBackend: false);
+    expect(provider.savedPostIds, isEmpty, reason: 'a guest sees none of it');
+
+    AccountIdentity.setAccountKey('account-a');
+    AccountIdentity.notifyListenersChanged();
+    await provider.initialize();
+    expect(api.successfulSaves, <String>[_key(item)]);
+    expect(provider.isPostSaved(item.id), isTrue);
+    await provider.refreshFromBackend();
+    expect(api.successfulSaves, hasLength(1), reason: 'sent once');
+  });
+
+  test('another person signing in after an ended session drops what waited',
+      () async {
+    final (provider, api, _) = await waitingSave();
+
+    AccountIdentity.setAccountKey('');
+    await AccountIdentity.notifyChanged();
+    AccountIdentity.setAccountKey('account-b');
+    AccountIdentity.notifyListenersChanged();
+    await provider.identityCleanupForTesting;
+    expect(await storedState(), everyElement(isNull));
+    await provider.initialize();
+    expect(provider.savedPostIds, isEmpty);
+    expect(api.successfulSaves, isEmpty);
+  });
+
+  test('a sign-out on purpose drops what waited', () async {
+    final (provider, api, _) = await waitingSave();
+
+    AccountIdentity.setAccountKey('');
+    await AccountIdentity.notifyChanged(kind: AccountCleanupKind.signOut);
+    await pumpEventQueue();
+    await provider.identityCleanupForTesting;
+    expect(await storedState(), everyElement(isNull));
+
+    AccountIdentity.setAccountKey('account-a');
+    AccountIdentity.notifyListenersChanged();
+    await provider.initialize();
+    expect(api.successfulSaves, isEmpty);
+  });
+
   test('same-account notice keeps a failed held delete queued for replay',
       () async {
     SharedPreferences.setMockInitialValues(<String, Object>{});

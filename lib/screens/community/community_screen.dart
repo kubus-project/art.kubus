@@ -23,6 +23,7 @@ import '../../widgets/home/home_parts.dart' show HomeMessage;
 import '../../widgets/identity/kubus_identity_avatar.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_family_brand.dart';
+import '../../widgets/common/kubus_inputs_while_busy.dart';
 import '../../widgets/community/community_inline_comments.dart';
 import '../../widgets/common/kubus_flat_link.dart';
 import '../../widgets/common/kubus_flat_tap.dart';
@@ -65,6 +66,7 @@ import '../../services/profile_package_mutation_tracker.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart' as share_types;
 import '../../community/community_timeline.dart';
+import '../../community/community_reply_draft.dart';
 import '../../community/community_feed_owner_selection.dart';
 import '../../providers/community_session.dart';
 import '../../utils/map_navigation.dart';
@@ -272,7 +274,7 @@ class _CommunityScreenState extends State<CommunityScreen>
   // callbacks so dispose removes the same listeners from the shared socket.
   late final NotificationCallback _postListener = _handleIncomingPost;
   int _bellUnreadCount = 0;
-  int _lastHandledComposerOpenNonce = 0;
+  late int _lastHandledComposerOpenNonce;
 
   late TabController _tabController;
   // The section the last tab change landed on.
@@ -349,6 +351,8 @@ class _CommunityScreenState extends State<CommunityScreen>
   Timer? _groupSearchDebounce;
   Timer? _postFeedStartupTimer;
   late final VoidCallback _stopGroupResetListener;
+  late final VoidCallback _forgetInlineReplyDrafts =
+      _clearInlineReplyDraftsForAccountChange;
   final Set<String> _groupActionsInFlight = <String>{};
   final Set<String> _deleteDialogOpenPostIds = <String>{};
   final Set<String> _deleteInFlightPostIds = <String>{};
@@ -366,6 +370,8 @@ class _CommunityScreenState extends State<CommunityScreen>
   @override
   void initState() {
     super.initState();
+    _lastHandledComposerOpenNonce =
+        context.read<CommunityHubProvider>().answeredComposerNonce;
     BlockListService().addListener(_onBlockListChanged);
     // Guests have no follow graph yet: an empty "Following" tab would be the
     // first thing they see, so they land on Discover instead.
@@ -398,10 +404,7 @@ class _CommunityScreenState extends State<CommunityScreen>
       _groupActionsInFlight.clear();
       _deleteDialogOpenPostIds.clear();
       _deleteInFlightPostIds.clear();
-      for (final controller in _inlineCommentControllers.values) {
-        controller.clear();
-      }
-      _inlineReplyToCommentIds.clear();
+      AccountIdentity.whenLeavingOnPurpose(_forgetInlineReplyDrafts);
       // AccountIdentity listeners run synchronously in registration order.
       // Read the profile owner after that dispatch has finished, then load the
       // matching feed. On sign-in the profile itself may still arrive later;
@@ -420,6 +423,7 @@ class _CommunityScreenState extends State<CommunityScreen>
         if (!feedChanged) _startInitialCommunityLoad(startupWork: false);
       });
     });
+    AccountIdentity.addAnotherAccountListener(_forgetInlineReplyDrafts);
     _communitySearchController = KubusSearchController(
       config: const KubusSearchConfig(
         scope: KubusSearchScope.community,
@@ -507,6 +511,14 @@ class _CommunityScreenState extends State<CommunityScreen>
     } else if (idx == _tabArt) {
       _ensureArtFeedLoaded();
     }
+  }
+
+  void _clearInlineReplyDraftsForAccountChange() {
+    if (!mounted) return;
+    for (final controller in _inlineCommentControllers.values) {
+      controller.clear();
+    }
+    _applyState(_inlineReplyToCommentIds.clear);
   }
 
   void _recordManualDiscoverSelection(int index) {
@@ -633,6 +645,7 @@ class _CommunityScreenState extends State<CommunityScreen>
       _feedScrollController.dispose();
     } catch (_) {}
     _stopGroupResetListener();
+    AccountIdentity.removeAnotherAccountListener(_forgetInlineReplyDrafts);
     _groupSearchDebounce?.cancel();
     _postFeedStartupTimer?.cancel();
     _groupSearchController.dispose();

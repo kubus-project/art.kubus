@@ -170,6 +170,24 @@ void main() {
     });
   }
 
+  testWidgets('a text field leaves its leading icon at its own size',
+      (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: Material(
+        child: TextField(
+          decoration: InputDecoration(
+            prefixIcon: KubusIcon(KubusGlyph.mention, size: 20),
+            prefixIconConstraints: BoxConstraints(minWidth: 48, minHeight: 48),
+          ),
+        ),
+      ),
+    ));
+    final drawing = find.descendant(
+        of: find.byType(KubusIcon), matching: find.byType(CustomPaint));
+    expect(tester.getSize(drawing), const Size.square(20));
+    expect(tester.getCenter(drawing), tester.getCenter(find.byType(KubusIcon)));
+  });
+
   testWidgets('a chevron turned three quarters points to the right',
       (tester) async {
     tester.view.devicePixelRatio = 1;

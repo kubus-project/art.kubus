@@ -6481,7 +6481,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsPrivacyPolicyDialogBody.
   ///
   /// In en, this message translates to:
-  /// **'Your privacy matters to us:\n\n• We only collect personal data when it is needed, with your consent or on another legal basis set out in the full policy\n• Your wallet keys and recovery phrase stay under your control\n• We may collect anonymous usage statistics to improve the app\n• We do not sell your data. We share it only with service providers that process it for us and with authorities where the law requires it\n• You can turn analytics off in Settings, under Data and storage\n• A takedown notice holds your name, contact details and explanation. Moderators and support staff read it. The providers that run our email and servers process it on our behalf. The person concerned sees our decision and reasons, not who you are or what you wrote, unless disclosure is necessary to deal with a counter-notice or the law requires it. We keep it as long as needed to handle it, any appeal and any later claim about the same content; no fixed period is set yet\n\nFor our complete privacy policy, visit our website.'**
+  /// **'Your privacy matters to us:\n\n• We only collect personal data when it is needed, with your consent or on another legal basis set out in the full policy\n• Your wallet keys and recovery phrase stay under your control\n• With your consent we collect usage statistics to improve the app. While you are signed in they are linked to your account\n• When something fails, the app sends us a technical error report so that we can fix it\n• We do not sell your data. We share it only with service providers that process it for us and with authorities where the law requires it\n• You can turn analytics off in Settings, under Data and storage\n• A takedown notice holds your name, contact details and explanation. Moderators and support staff read it. The providers that run our email and servers process it on our behalf. The person concerned sees our decision and reasons, not who you are or what you wrote, unless disclosure is necessary to deal with a counter-notice or the law requires it. We keep it as long as needed to handle it, any appeal and any later claim about the same content; no fixed period is set yet\n\nFor our complete privacy policy, visit our website.'**
   String get settingsPrivacyPolicyDialogBody;
 
   /// No description provided for @settingsPrivacyPolicyDialogBodyStore.
@@ -14605,12 +14605,6 @@ abstract class AppLocalizations {
   /// **'This is no longer available.'**
   String get publicEntityGoneSentence;
 
-  /// No description provided for @web3DashboardComingSoon.
-  ///
-  /// In en, this message translates to:
-  /// **'Web3 dashboard - coming soon'**
-  String get web3DashboardComingSoon;
-
   /// No description provided for @artDetailLoadingTitle.
   ///
   /// In en, this message translates to:
@@ -18314,6 +18308,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unable to create group right now.'**
   String get communityCreateGroupFailedToast;
+
+  /// No description provided for @communityCreateGroupNameMinLengthError.
+  ///
+  /// In en, this message translates to:
+  /// **'Group name must be at least 3 characters'**
+  String get communityCreateGroupNameMinLengthError;
 
   /// No description provided for @communityGroupCreatedToast.
   ///
@@ -33030,6 +33030,12 @@ abstract class AppLocalizations {
   /// **'Send report'**
   String get reportContentSubmit;
 
+  /// No description provided for @reportContentNotSent.
+  ///
+  /// In en, this message translates to:
+  /// **'The report was not sent. Try again.'**
+  String get reportContentNotSent;
+
   /// No description provided for @moderationScreenTitle.
   ///
   /// In en, this message translates to:
@@ -33705,7 +33711,7 @@ abstract class AppLocalizations {
   /// No description provided for @analyticsConsentPromptBody.
   ///
   /// In en, this message translates to:
-  /// **'May we record how this app is used, such as the screens you open and steps like signing up, to improve it? Nothing is collected unless you accept. You can change this at any time in Settings.'**
+  /// **'May we record how this app is used, such as the screens you open and steps like signing up, to improve it? Your use is recorded only if you accept. You can change this at any time in Settings.'**
   String get analyticsConsentPromptBody;
 
   /// No description provided for @analyticsConsentPromptAccept.

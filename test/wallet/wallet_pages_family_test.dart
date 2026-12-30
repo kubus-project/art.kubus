@@ -1,5 +1,6 @@
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/main_app.dart';
 import 'package:art_kubus/models/collectible.dart';
 import 'package:art_kubus/models/wallet.dart';
 import 'package:art_kubus/providers/collectibles_provider.dart';
@@ -13,6 +14,9 @@ import 'package:art_kubus/screens/web3/wallet/qr_scanner_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/receive_token_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/send_token_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/token_swap.dart';
+import 'package:art_kubus/screens/web3/wallet/wallet_home.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/artwork_wall.dart';
@@ -23,9 +27,15 @@ import 'package:art_kubus/widgets/wallet_transaction_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:kubus_web3_runtime/qr_flutter.dart';
 import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/map_shell_providers.dart';
+import '../support/product_surface_harness.dart';
 
 const _walletAddress = '11111111111111111111111111111111';
 const _homeKey = Key('wallet_page_test_home');
@@ -70,6 +80,61 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  testWidgets(
+      'a standalone wallet can return to the shell on phone and desktop',
+      (tester) async {
+    final api = BackendApiService();
+    api.setHttpClient(
+      MockClient((_) async => http.Response('{}', 404)),
+    );
+    addTearDown(() => api.setHttpClient(
+          MockClient((_) async => http.Response('{}', 404)),
+        ));
+
+    for (final width in <double>[390, 1440]) {
+      final wallet = _PageWalletProvider();
+      final collectibles = _PageCollectiblesProvider();
+      addTearDown(wallet.dispose);
+      addTearDown(collectibles.dispose);
+      final onError = FlutterError.onError;
+      final errors = await pumpProductSurface(
+        tester,
+        child: const WalletHome(),
+        size: Size(width, 960),
+        useLiveMediaQuery: true,
+        extraProviders: <SingleChildWidget>[
+          ChangeNotifierProvider<WalletProvider>.value(value: wallet),
+          ChangeNotifierProvider<CollectiblesProvider>.value(
+            value: collectibles,
+          ),
+          ...mapShellProviders(),
+        ],
+      );
+      FlutterError.onError = onError;
+      expect(errors, isEmpty);
+      final back = find.byTooltip(
+        AppLocalizations.of(tester.element(find.byType(WalletHome)))!
+            .commonBack,
+      );
+      expect(back, findsOneWidget, reason: 'standalone wallet at $width px');
+      await tester.tap(back);
+      for (var frame = 0; frame < 4; frame++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+
+      if (width < 900) {
+        expect(find.byType(MainApp), findsOneWidget,
+            reason: 'phone wallet returns to the main shell');
+      } else {
+        expect(find.byType(DesktopShell), findsOneWidget,
+            reason: 'desktop wallet returns to the desktop shell');
+      }
+      expect(find.byType(WalletHome), findsNothing);
+      // The next width starts with an app of its own.
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  }, skip: !AppConfig.web3Enabled);
 
   testWidgets(
       'transaction amount stays whole at phone width with enlarged text',

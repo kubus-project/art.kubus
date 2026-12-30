@@ -7,9 +7,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../../providers/community_interactions_provider.dart';
 import '../../models/profile_package.dart';
+import '../../providers/community_interactions_provider.dart';
 import '../../providers/profile_package_controller.dart';
+import '../../providers/profile_provider.dart';
+import '../../services/profile_package_service.dart';
 import '../../providers/saved_items_provider.dart';
 import '../../providers/themeprovider.dart';
 import '../../utils/design_tokens.dart';
@@ -19,6 +21,7 @@ import '../../utils/community_post_navigation.dart';
 import '../../widgets/community/community_post_card.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_family_brand.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/home/home_parts.dart' show HomeMessage;
 import '../../widgets/inline_loading.dart';
 import '../../widgets/navigation/kubus_island.dart';
@@ -68,20 +71,37 @@ class ProfilePostsScreen extends StatefulWidget
 class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
   late final ProfilePackageController _controller;
   late final ScrollController _scrollController;
+  late final ProfileProvider _profileProvider;
 
   @override
   void initState() {
     super.initState();
+    _profileProvider = context.read<ProfileProvider>();
     _controller = ProfilePackageController(
       walletAddress: widget.userId,
       username: widget.username,
-      publicPostsOnly: widget.publicOnly,
+      publicPostsOnly: widget.publicOnly ||
+          !context.read<ProfileProvider>().isCurrentAccount(widget.userId),
       initialCriticalPackage: widget.initialCriticalPackage,
+      currentViewerAuthorFilter: _ownAuthor,
     );
     _controller.addListener(_onControllerChanged);
     _scrollController = ScrollController();
     _scrollController.addListener(_maybeLoadMore);
     unawaited(_load());
+  }
+
+  /// The author the signed-in account is, on its own list. Null for a visitor,
+  /// for "Public view" and for an account that names no author yet: those read
+  /// the public profile first.
+  ProfilePostAuthorFilter? _ownAuthor() {
+    if (widget.publicOnly ||
+        !_profileProvider.isCurrentAccount(widget.userId)) {
+      return null;
+    }
+    final author =
+        profilePostAuthorFilterForAccount(_profileProvider.currentUser);
+    return author.isScoped ? author : null;
   }
 
   @override
@@ -98,7 +118,32 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
     setState(() {});
   }
 
+  void _onAccountChanged() {
+    final profile = context.read<ProfileProvider>();
+    _controller.resetPostsForViewerChange(
+      publicOnly: widget.publicOnly || !profile.isCurrentAccount(widget.userId),
+    );
+    // A page opened with the profile needs no second read of it for whoever
+    // reads on.
+    final held = widget.initialCriticalPackage;
+    if (_controller.user == null && held != null) {
+      _controller.applyCritical(held, isFollowingOverride: false);
+    }
+    if (_controller.user == null) {
+      unawaited(_load(forceRefresh: true));
+    } else {
+      unawaited(_loadPosts());
+    }
+  }
+
   Future<void> _load({bool forceRefresh = false}) async {
+    // The owner's list never asks for the public profile: a private one
+    // answers a public read as gone.
+    if (_ownAuthor() != null) {
+      // Not inside initState, where the texts cannot be read yet.
+      await null;
+      return _loadPosts();
+    }
     await _controller.load(
       forceRefresh: forceRefresh,
       includeExtended: false,
@@ -391,44 +436,50 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
     );
 
     if (embedded) {
-      return Material(
-        color: KubusFamilyColors.of(context).ground,
-        child: pageBody,
+      return KubusAccountWatch(
+        onChanged: (_, __) => _onAccountChanged(),
+        child: Material(
+          color: KubusFamilyColors.of(context).ground,
+          child: pageBody,
+        ),
       );
     }
 
-    return FamilyPageMeasure(
-      child: Scaffold(
-        backgroundColor: KubusFamilyColors.of(context).ground,
-        appBar: PreferredSize(
-          preferredSize: const Size.fromHeight(kToolbarHeight),
-          child: SafeArea(
-            bottom: false,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final frameWidth =
-                    math.min(constraints.maxWidth, maxFrameWidth).toDouble();
-                final grid = KubusGrid.forWidth(frameWidth);
-                final start = grid.readingX + grid.gutter;
-                return Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Padding(
-                    padding: EdgeInsetsDirectional.only(start: start),
-                    child: IconButton(
-                      tooltip: l10n.commonBack,
-                      onPressed: () => Navigator.of(context).maybePop(),
-                      icon: KubusIcon(
-                        KubusGlyph.back,
-                        color: KubusFamilyColors.of(context).ink,
+    return KubusAccountWatch(
+      onChanged: (_, __) => _onAccountChanged(),
+      child: FamilyPageMeasure(
+        child: Scaffold(
+          backgroundColor: KubusFamilyColors.of(context).ground,
+          appBar: PreferredSize(
+            preferredSize: const Size.fromHeight(kToolbarHeight),
+            child: SafeArea(
+              bottom: false,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final frameWidth =
+                      math.min(constraints.maxWidth, maxFrameWidth).toDouble();
+                  final grid = KubusGrid.forWidth(frameWidth);
+                  final start = grid.readingX + grid.gutter;
+                  return Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Padding(
+                      padding: EdgeInsetsDirectional.only(start: start),
+                      child: IconButton(
+                        tooltip: l10n.commonBack,
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        icon: KubusIcon(
+                          KubusGlyph.back,
+                          color: KubusFamilyColors.of(context).ink,
+                        ),
                       ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
+          body: pageBody,
         ),
-        body: pageBody,
       ),
     );
   }

@@ -1,6 +1,8 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
+import '../community/community_interactions.dart';
+import '../services/contextual_auth_gate.dart';
 import '../services/content_report_service.dart';
 import '../utils/design_tokens.dart';
 import 'common/kubus_check_square.dart';
@@ -29,24 +31,47 @@ String reportCategoryLabel(AppLocalizations l10n, ReportCategory category) {
   }
 }
 
-/// Asks what is wrong with a post or an account and returns the completed
-/// report, or null when the person cancels. Notice-type categories (illegal
-/// content, copyright) require an explanation and an explicit good-faith
-/// statement; the dialog does not enable "Send" until they are given.
-Future<ContentReportDraft?> showReportContentDialog(
+/// Opens the report form for anything with a [targetType] and [targetId]: a
+/// guest is asked for an account first, and the form sends the report itself,
+/// so a refused send leaves the person's words in place for another attempt.
+/// True once it was sent. [detailsFallback] stands in when nothing is written.
+Future<bool?> showReportContentDialog(
   BuildContext context, {
+  required String targetType,
+  required String targetId,
   String? subject,
-}) {
-  return showKubusDialog<ContentReportDraft>(
+  String? detailsFallback,
+  String returnRoute = '/community',
+  Future<void> Function(ContentReportDraft draft)? onSubmit,
+}) async {
+  final authenticated = await const ContextualAuthGate().ensureAuthenticated(
+    context,
+    requirements: ProtectedActionRequirements.accountOnly,
+    actionLabel: AppLocalizations.of(context)!.reportContentTitle,
+    returnRoute: returnRoute,
+    sourceScreen: 'report_content',
+  );
+  if (!context.mounted || !authenticated) return null;
+  return showKubusDialog<bool>(
     context: context,
-    builder: (_) => _ReportContentDialog(subject: subject),
+    builder: (_) => _ReportContentDialog(
+      subject: subject,
+      onSubmit: onSubmit ??
+          (draft) => CommunityService.reportContent(
+                targetType: targetType,
+                targetId: targetId,
+                draft: draft,
+                detailsFallback: detailsFallback,
+              ),
+    ),
   );
 }
 
 class _ReportContentDialog extends StatefulWidget {
-  const _ReportContentDialog({this.subject});
+  const _ReportContentDialog({this.subject, required this.onSubmit});
 
   final String? subject;
+  final Future<void> Function(ContentReportDraft draft) onSubmit;
 
   @override
   State<_ReportContentDialog> createState() => _ReportContentDialogState();
@@ -55,6 +80,8 @@ class _ReportContentDialog extends StatefulWidget {
 class _ReportContentDialogState extends State<_ReportContentDialog> {
   ReportCategory? _category;
   bool _goodFaith = false;
+  bool _sending = false;
+  bool _sendFailed = false;
   final TextEditingController _details = TextEditingController();
   final TextEditingController _email = TextEditingController();
 
@@ -79,6 +106,24 @@ class _ReportContentDialogState extends State<_ReportContentDialog> {
     return draft.isComplete ? draft : null;
   }
 
+  Future<void> _submit(ContentReportDraft draft) async {
+    if (_sending) return;
+    setState(() {
+      _sending = true;
+      _sendFailed = false;
+    });
+    var sent = false;
+    try {
+      await widget.onSubmit(draft);
+      sent = true;
+    } catch (_) {
+      if (mounted) setState(() => _sendFailed = true);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+    if (sent && mounted) Navigator.of(context).pop(true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -89,104 +134,122 @@ class _ReportContentDialogState extends State<_ReportContentDialog> {
         email.isNotEmpty && !ContentReportDraft.isValidEmail(email);
     final draft = _draft;
 
-    return KubusAlertDialog(
-      scrollable: true,
-      title: Text(l10n.reportContentTitle),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if ((widget.subject ?? '').trim().isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
-              child: Text(widget.subject!.trim(),
-                  style: Theme.of(context).textTheme.bodyMedium),
+    // Closing while the report is on its way would lose the words unseen.
+    return PopScope(
+      canPop: !_sending,
+      child: KubusAlertDialog(
+        scrollable: true,
+        title: Text(l10n.reportContentTitle),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if ((widget.subject ?? '').trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
+                child: Text(widget.subject!.trim(),
+                    style: Theme.of(context).textTheme.bodyMedium),
+              ),
+            Semantics(
+              container: true,
+              label: l10n.reportContentCategoryLabel,
+              child: Text(l10n.reportContentCategoryLabel,
+                  style: Theme.of(context).textTheme.titleSmall),
             ),
-          Semantics(
-            container: true,
-            label: l10n.reportContentCategoryLabel,
-            child: Text(l10n.reportContentCategoryLabel,
-                style: Theme.of(context).textTheme.titleSmall),
-          ),
-          RadioGroup<ReportCategory>(
-            groupValue: category,
-            onChanged: (value) => setState(() => _category = value),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final option in ReportCategory.values)
-                  RadioListTile<ReportCategory>(
-                    key: ValueKey<String>('report-category-${option.wire}'),
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    value: option,
-                    title: Text(reportCategoryLabel(l10n, option)),
-                  ),
-              ],
+            RadioGroup<ReportCategory>(
+              groupValue: category,
+              onChanged: (value) => setState(() {
+                _category = value;
+                _sendFailed = false;
+              }),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final option in ReportCategory.values)
+                    RadioListTile<ReportCategory>(
+                      key: ValueKey<String>('report-category-${option.wire}'),
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      value: option,
+                      title: Text(reportCategoryLabel(l10n, option)),
+                    ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: KubusSpacing.sm),
-          TextField(
-            key: const ValueKey<String>('report-details'),
-            controller: _details,
-            minLines: 2,
-            maxLines: 5,
-            maxLength: 5000,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              labelText: l10n.reportContentDetailsLabel,
-              helperText:
-                  needsStatement ? l10n.reportContentDetailsRequired : null,
-              helperMaxLines: 3,
-            ),
-          ),
-          if (needsStatement)
-            KubusCheckRow(
-              key: const ValueKey<String>('report-good-faith'),
-              label: l10n.reportContentGoodFaith,
-              title: Text(l10n.reportContentGoodFaith),
-              value: _goodFaith,
-              onChanged: (value) => setState(() => _goodFaith = value),
-            ),
-          const SizedBox(height: KubusSpacing.sm),
-          TextField(
-            key: const ValueKey<String>('report-contact-email'),
-            controller: _email,
-            keyboardType: TextInputType.emailAddress,
-            autofillHints: const [AutofillHints.email],
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              labelText: l10n.reportContentContactLabel,
-              errorText: emailInvalid ? l10n.reportContentContactInvalid : null,
-            ),
-          ),
-          if (category?.isRightsOrLegal ?? false) ...[
             const SizedBox(height: KubusSpacing.sm),
-            Text(l10n.reportContentRightsNote,
-                key: const ValueKey<String>('report-rights-note'),
-                style: Theme.of(context).textTheme.bodySmall),
-            const Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: LegalDocumentLinkAction(
-                  document: LegalDocument.takedownNotice),
+            TextField(
+              key: const ValueKey<String>('report-details'),
+              controller: _details,
+              minLines: 2,
+              maxLines: 5,
+              maxLength: 5000,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: l10n.reportContentDetailsLabel,
+                helperText:
+                    needsStatement ? l10n.reportContentDetailsRequired : null,
+                helperMaxLines: 3,
+              ),
             ),
+            if (needsStatement)
+              KubusCheckRow(
+                key: const ValueKey<String>('report-good-faith'),
+                label: l10n.reportContentGoodFaith,
+                title: Text(l10n.reportContentGoodFaith),
+                value: _goodFaith,
+                onChanged: (value) => setState(() => _goodFaith = value),
+              ),
+            const SizedBox(height: KubusSpacing.sm),
+            TextField(
+              key: const ValueKey<String>('report-contact-email'),
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: l10n.reportContentContactLabel,
+                errorText:
+                    emailInvalid ? l10n.reportContentContactInvalid : null,
+              ),
+            ),
+            if (category?.isRightsOrLegal ?? false) ...[
+              const SizedBox(height: KubusSpacing.sm),
+              Text(l10n.reportContentRightsNote,
+                  key: const ValueKey<String>('report-rights-note'),
+                  style: Theme.of(context).textTheme.bodySmall),
+              const Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: LegalDocumentLinkAction(
+                    document: LegalDocument.takedownNotice),
+              ),
+            ],
+            const SizedBox(height: KubusSpacing.sm),
+            Text(l10n.reportContentAccountNote,
+                style: Theme.of(context).textTheme.bodySmall),
+            if (_sendFailed) ...[
+              const SizedBox(height: KubusSpacing.sm),
+              Text(
+                l10n.reportContentNotSent,
+                key: const ValueKey<String>('report-not-sent'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+              ),
+            ],
           ],
-          const SizedBox(height: KubusSpacing.sm),
-          Text(l10n.reportContentAccountNote,
-              style: Theme.of(context).textTheme.bodySmall),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _sending ? null : () => Navigator.pop(context),
+            child: Text(l10n.commonCancel),
+          ),
+          FilledButton(
+            key: const ValueKey<String>('report-submit'),
+            onPressed: draft == null || _sending ? null : () => _submit(draft),
+            child: Text(l10n.reportContentSubmit),
+          ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l10n.commonCancel),
-        ),
-        FilledButton(
-          key: const ValueKey<String>('report-submit'),
-          onPressed: draft == null ? null : () => Navigator.pop(context, draft),
-          child: Text(l10n.reportContentSubmit),
-        ),
-      ],
     );
   }
 }

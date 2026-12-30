@@ -64,7 +64,7 @@ void main() {
 
   group('review 1', _review);
 
-  testWidgets('public viewer sees collection actions without empty menu',
+  testWidgets('a public viewer can save, share and report a collection',
       (tester) async {
     final harness = _CollectionHarness();
     addTearDown(harness.dispose);
@@ -75,11 +75,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byType(CreatorSubjectActionsButton), findsNothing);
-    expect(_more, findsNothing);
     expect(find.byTooltip('Save'), findsOneWidget);
     expect(find.byTooltip('Share'), findsOneWidget);
     expect(find.byType(KubusPhoneIsland), findsOneWidget);
+    await tester.tap(_more);
+    await tester.pumpAndSettle();
+    expect(find.text('Report content'), findsOneWidget);
+    expect(find.text('Edit'), findsNothing);
+    expect(find.text('Delete'), findsNothing);
   });
 
   testWidgets('on the phone Back is the plain arrow, without an offset',
@@ -99,7 +102,7 @@ void main() {
         isFalse);
   });
 
-  testWidgets('public embedded collection hides the empty menu trigger',
+  testWidgets('a public embedded collection offers the same actions',
       (tester) async {
     final harness = _CollectionHarness();
     addTearDown(harness.dispose);
@@ -110,7 +113,7 @@ void main() {
     )));
     await tester.pumpAndSettle();
 
-    expect(_more, findsNothing);
+    expect(_more, findsOneWidget);
     expect(find.byTooltip('Save'), findsOneWidget);
     expect(find.byTooltip('Share'), findsOneWidget);
   });

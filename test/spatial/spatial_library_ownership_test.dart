@@ -869,6 +869,13 @@ void main() {
     final commit = BackendApiService()
         .setAuthToken(spatialSessionToken('account-a', wallet: 'wallet-a'))
         .then((_) {}, onError: (_) {});
+    // The sign-in names its account once earlier cleanup is out of the way.
+    for (var i = 0;
+        i < 100 && !BackendApiService().hasPendingAccountSwitch;
+        i++) {
+      await Future<void>.value();
+    }
+    expect(BackendApiService().hasPendingAccountSwitch, isTrue);
     await library.initialize();
     expect(counted.passes, 0);
     await commit;

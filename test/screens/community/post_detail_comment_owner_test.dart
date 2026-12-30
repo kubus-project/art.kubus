@@ -110,12 +110,20 @@ CommunityPost _post() => CommunityPost(
       timestamp: DateTime.utc(2026, 10, 1, 12),
     );
 
-Future<void> _pumpAs(WidgetTester tester, String accountId) async {
+Future<void> _pumpAs(
+  WidgetTester tester,
+  String accountId, {
+  CommunityPost? post,
+  PostDetailInitialAction? initialAction,
+}) async {
   AccountIdentity.setAccountKey(accountId);
   final prior = FlutterError.onError;
   await pumpProductSurface(
     tester,
-    child: PostDetailScreen(post: _post()),
+    child: PostDetailScreen(
+      post: post ?? _post(),
+      initialAction: initialAction,
+    ),
     size: const Size(390, 844),
     signedInProfile: _walletlessProfile(accountId),
     settle: const Duration(milliseconds: 500),
@@ -416,7 +424,9 @@ void main() {
     await tester.enterText(field, 'Guest draft');
     AccountIdentity.setAccountKey(_accountA);
     await tester.pump();
-    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    // Rule A (29 December): a guest's own sign-in keeps what they wrote; only
+    // another person or a sign-out on purpose takes it.
+    expect(tester.widget<TextField>(field).controller!.text, 'Guest draft');
     expect(find.byType(CommunityCommentRow), findsNothing);
     expect(comments.commentsForPost('post-1'), isEmpty);
     expect(comments.isLoading('post-1'), isTrue);
@@ -589,6 +599,162 @@ void main() {
     expect(find.byType(CommunityCommentRow), findsNWidgets(2));
     expect(_menuOf('c1'), findsOneWidget);
     expect(_menuOf('c2'), findsNothing);
+  });
+
+  testWidgets('changing reply targets replaces only the untouched mention',
+      (tester) async {
+    await _pumpAs(tester, _accountA);
+    final field = find.byKey(
+      const ValueKey<String>('post-comment-composer-field'),
+    );
+
+    Future<void> replyTo(String commentId) async {
+      final row = find.byWidgetPredicate(
+        (widget) =>
+            widget is CommunityCommentRow && widget.comment.id == commentId,
+      );
+      final action = find.descendant(
+        of: row,
+        matching: find.text(
+          AppLocalizations.of(tester.element(row))!.commonReply,
+        ),
+      );
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pump();
+    }
+
+    await replyTo('c1');
+    expect(tester.widget<TextField>(field).controller!.text, '@Account A ');
+    await replyTo('c2');
+    expect(tester.widget<TextField>(field).controller!.text, '@Account B ');
+
+    await tester.enterText(field, 'My own reply words.');
+    await tester.pump(const Duration(milliseconds: 300));
+    await replyTo('c1');
+    expect(
+      tester.widget<TextField>(field).controller!.text,
+      'My own reply words.',
+    );
+
+    await tester.enterText(field, '');
+    await tester.pump(const Duration(milliseconds: 300));
+    await replyTo('c2');
+    expect(tester.widget<TextField>(field).controller!.text, '@Account B ');
+  });
+
+  testWidgets('a failed comment save reopens its unchanged field',
+      (tester) async {
+    final update = Completer<http.Response>();
+    var patches = 0;
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.method == 'PATCH') {
+        patches++;
+        return update.future;
+      }
+      return _handle(request);
+    }));
+    await _pumpAs(tester, _accountA);
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(PostDetailScreen)))!;
+    await tester.tap(_menuOf('c1'));
+    await _drain(tester);
+    await tester.tap(find.text(l10n.commonEdit));
+    await _drain(tester);
+    final field = find.byType(TextFormField).last;
+    const draft = 'A comment edit that stays.';
+    await tester.enterText(field, draft);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text(l10n.commonSave));
+    await tester.pump();
+    for (var frame = 0; frame < 20 && patches == 0; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(patches, 1);
+
+    await tester.enterText(field, 'A late comment edit.');
+    await tester.pump(const Duration(milliseconds: 300));
+    final editable = find.descendant(
+      of: field,
+      matching: find.byType(EditableText),
+    );
+    expect(tester.widget<EditableText>(editable).controller.text, draft);
+
+    update.complete(http.Response('{}', 500,
+        headers: const {'content-type': 'application/json'}));
+    await _drain(tester, steps: 12);
+    expect(find.text(l10n.commentEditFailedToast), findsOneWidget);
+    expect(tester.widget<EditableText>(editable).controller.text, draft);
+    await tester.tap(field);
+    await tester.pump();
+    await tester.enterText(field, 'Editable after failure.');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      tester.widget<EditableText>(editable).controller.text,
+      'Editable after failure.',
+    );
+  });
+
+  testWidgets('a linked-post edit keeps its words and subject while saving',
+      (tester) async {
+    final update = Completer<http.Response>();
+    var puts = 0;
+    Map<String, dynamic>? sentBody;
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.method == 'PUT' &&
+          request.url.path == '/api/community/posts/post-1') {
+        puts++;
+        sentBody = jsonDecode(request.body) as Map<String, dynamic>;
+        return update.future;
+      }
+      return _handle(request);
+    }));
+    final post = CommunityPost(
+      id: 'post-1',
+      authorId: _accountA,
+      authorName: 'Account A',
+      content: 'Original post words.',
+      subjectType: 'artwork',
+      subjectId: 'linked-artwork',
+      timestamp: DateTime.utc(2026, 10, 1, 12),
+    );
+    await _pumpAs(
+      tester,
+      _accountA,
+      post: post,
+      initialAction: PostDetailInitialAction.edit,
+    );
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(PostDetailScreen)))!;
+    final editor = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.controller?.text == 'Original post words.',
+    );
+    expect(editor, findsOneWidget);
+    await tester.tap(find.text(l10n.commonSave));
+    await tester.pump();
+    for (var frame = 0; frame < 20 && puts == 0; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(puts, 1);
+    expect(sentBody?['subjectId'], 'linked-artwork');
+
+    await tester.enterText(editor, 'A late post edit.');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.bySemanticsLabel(l10n.communitySubjectRemoveTooltip),
+        warnIfMissed: false);
+    await tester.pump();
+    expect(tester.widget<TextField>(editor).controller!.text,
+        'Original post words.');
+
+    update.complete(http.Response('{}', 500,
+        headers: const {'content-type': 'application/json'}));
+    await _drain(tester, steps: 12);
+    expect(tester.widget<TextField>(editor).controller!.text,
+        'Original post words.');
+    expect(find.bySemanticsLabel(l10n.communitySubjectRemoveTooltip),
+        findsOneWidget);
   });
 
   testWidgets(

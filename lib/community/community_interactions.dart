@@ -895,18 +895,25 @@ class CommunityService {
 
   // Note: Mock post generator removed. Use BackendApiService.getCommunityPosts instead.
 
-  // Report post (community moderation)
-  static Future<void> reportPost(
-      CommunityPost post, ContentReportDraft draft) async {
+  // Report anything the server takes a report about (community moderation).
+  // A person is named by wallet or account id, everything else by its id.
+  static Future<void> reportContent({
+    required String targetType,
+    required String targetId,
+    required ContentReportDraft draft,
+    String? detailsFallback,
+  }) async {
     if (!AppConfig.enableReporting) return;
+    if (targetId.trim().isEmpty) throw StateError('Nothing to report');
 
-    final backendApi = BackendApiService();
+    final isUser = targetType == 'user';
     final explanation = (draft.details ?? '').trim();
-    final fallback = post.content.trim();
+    final fallback = (detailsFallback ?? '').trim();
 
-    await backendApi.submitReport(
-      targetType: 'post',
-      targetId: post.id,
+    await BackendApiService().submitReport(
+      targetType: targetType,
+      targetId: isUser ? null : targetId,
+      targetTextId: isUser ? WalletUtils.canonical(targetId) : null,
       reason: draft.category.wire,
       reasonCode: draft.category.wire,
       details: explanation.isNotEmpty
@@ -915,6 +922,7 @@ class CommunityService {
       goodFaithStatement: draft.goodFaithStatement,
       contactEmail: draft.contactEmail,
     );
+    if (targetType != 'post') return;
 
     // Optional local record for client-side dedupe/UX, kept per account. A
     // guest has no stored record.
@@ -925,7 +933,7 @@ class CommunityService {
         final prefs = await SharedPreferences.getInstance();
         final reports = prefs.getStringList(key) ?? [];
         final reportData =
-            '${post.id}|${draft.category.wire}|${DateTime.now().millisecondsSinceEpoch}';
+            '$targetId|${draft.category.wire}|${DateTime.now().millisecondsSinceEpoch}';
         if (!reports.contains(reportData)) {
           reports.add(reportData);
           await prefs.setStringList(key, reports);
@@ -934,26 +942,8 @@ class CommunityService {
     } catch (_) {}
 
     if (AppConfig.enableDebugPrints) {
-      debugPrint('Post ${post.id} reported for: ${draft.category.wire}');
+      debugPrint('Post $targetId reported for: ${draft.category.wire}');
     }
-  }
-
-  // Report user (community moderation)
-  static Future<void> reportUser(String walletAddress, ContentReportDraft draft,
-      {String? subjectName}) async {
-    if (!AppConfig.enableReporting) return;
-
-    final explanation = (draft.details ?? '').trim();
-    final backendApi = BackendApiService();
-    await backendApi.submitReport(
-      targetType: 'user',
-      targetTextId: WalletUtils.canonical(walletAddress),
-      reason: draft.category.wire,
-      reasonCode: draft.category.wire,
-      details: explanation.isNotEmpty ? explanation : subjectName,
-      goodFaithStatement: draft.goodFaithStatement,
-      contactEmail: draft.contactEmail,
-    );
   }
 
   // Bookmark/Unbookmark post

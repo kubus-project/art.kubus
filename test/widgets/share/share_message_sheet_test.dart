@@ -249,7 +249,7 @@ void main() {
   });
 
   testWidgets(
-      'the sending row says so, blocks other rows and ignores outside taps',
+      'sending keeps the note still and restores it after a failed send',
       (tester) async {
     useSearchClient((_) async => _searchResponse([
           {
@@ -266,6 +266,7 @@ void main() {
     final sendStarted = Completer<void>();
     final finishSend = Completer<void>();
     var sendCalls = 0;
+    String? sentMessage;
     await openSheet(
       tester,
       onSend: (
@@ -273,6 +274,7 @@ void main() {
           required recipientWallet,
           required message}) async {
         sendCalls++;
+        sentMessage = message;
         sendStarted.complete();
         await finishSend.future;
       },
@@ -280,23 +282,39 @@ void main() {
 
     final l10n =
         AppLocalizations.of(tester.element(find.byType(ShareMessageSheet)))!;
-    await tester.enterText(find.byType(TextFormField).first, 'person');
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.first, 'person');
+    await tester.enterText(fields.last, 'The note before sending.');
     await pumpSearch(tester);
     await tester.tap(find.text('First person'));
     await sendStarted.future;
     await tester.pump();
 
     expect(find.text(l10n.supportFormSending), findsOneWidget);
+    await tester.tap(fields.last, warnIfMissed: false);
+    await tester.enterText(fields.last, 'A late note edit.');
     await tester.tap(find.text('Second person'));
     await tester.tapAt(const Offset(10, 10));
     await tester.pump();
     expect(sendCalls, 1);
     expect(find.text(l10n.shareMessageTitle), findsOneWidget);
+    expect(sentMessage, 'The note before sending.');
+    expect(tester.widget<TextFormField>(fields.last).controller!.text,
+        'The note before sending.');
 
-    finishSend.complete();
+    finishSend.completeError(StateError('send failed'));
+    for (var frame = 0; frame < 5; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text(l10n.supportFormSending), findsNothing);
+    expect(find.byType(ShareMessageSheet), findsOneWidget);
+    expect(tester.widget<TextFormField>(fields.last).controller!.text,
+        'The note before sending.');
+    await tester.tap(fields.last);
     await tester.pump();
-    await tester.pumpAndSettle();
-    expect(find.byType(ShareMessageSheet), findsNothing);
+    await tester.enterText(fields.last, 'Editable after failure.');
+    expect(tester.widget<TextFormField>(fields.last).controller!.text,
+        'Editable after failure.');
   });
 
   testWidgets('320 px at 200 percent keeps the note above the keyboard',

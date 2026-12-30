@@ -14,6 +14,7 @@ import '../../utils/programme_schedule.dart';
 import '../profile/home_opening_geometry.dart';
 import '../profile/profile_opening_geometry.dart';
 import '../navigation/kubus_island.dart';
+import '../navigation/kubus_rail_ground.dart';
 import '../common/artwork_wall.dart';
 import '../common/kubus_cached_image.dart';
 import '../common/kubus_cube.dart';
@@ -182,12 +183,13 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
             placeholderBuilder: (_) => fallback,
             errorBuilder: (_, __, ___) => fallback,
           );
-    return Semantics(
+    final picture = Semantics(
       key: const Key('desktop-home-lead-photo'),
       image: lead != null,
       label: lead?.title,
       child: SizedBox(width: width, height: height, child: photo),
     );
+    return lead == null ? picture : KubusRailPicture(child: picture);
   }
 
   /// The room the upright menu takes from this page. A narrower window has

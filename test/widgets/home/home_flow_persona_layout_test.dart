@@ -173,35 +173,4 @@ void main() {
     expect(firstControl.top, greaterThanOrEqualTo(nameRect.bottom));
     expect(tester.takeException(), isNull);
   });
-
-  testWidgets('the support footer retries only after a read failure',
-      (tester) async {
-    tester.view.physicalSize = const Size(800, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    for (final failed in [false, true]) {
-      await tester.pumpWidget(MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(
-          body: HomeFlow(
-            owner: 'guest',
-            slot: 'quick',
-            shortcutsTitle: 'Quick actions',
-            header: const SizedBox.shrink(),
-            refreshFailed: failed,
-            refresh: () {},
-            sections: const [
-              (id: 'support', label: 'Support', child: SizedBox.shrink()),
-            ],
-            shortcuts: const [],
-          ),
-        ),
-      ));
-      await tester.pumpAndSettle();
-      expect(find.text('Refresh'), findsNothing);
-      expect(find.text('Retry'), failed ? findsOneWidget : findsNothing);
-    }
-  });
 }

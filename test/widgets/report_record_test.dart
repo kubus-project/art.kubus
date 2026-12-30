@@ -1,0 +1,72 @@
+import 'dart:convert';
+
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/services/share/share_types.dart';
+import 'package:art_kubus/widgets/report_record.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/account_session_fixture.dart';
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
+  for (final type in const [
+    ShareEntityType.artwork,
+    ShareEntityType.institution,
+    ShareEntityType.event,
+    ShareEntityType.exhibition,
+    ShareEntityType.collection,
+  ]) {
+    testWidgets('the report names the $type and says it was sent',
+        (tester) async {
+      AccountSessionFixture.start(accountId: 'report-record-account');
+      addTearDown(AccountSessionFixture.end);
+      final sent = <Map<String, dynamic>>[];
+      BackendApiService().setHttpClient(MockClient((request) async {
+        if (request.method == 'POST' && request.url.path == '/api/reports') {
+          sent.add(jsonDecode(request.body) as Map<String, dynamic>);
+        }
+        return http.Response('{"success":true,"data":{}}', 200);
+      }));
+      addTearDown(
+          () => BackendApiService().setHttpClient(createPlatformHttpClient()));
+      tester.view.physicalSize = const Size(900, 1800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => reportRecord(context,
+                  type: type, id: 'record-1', title: 'River wall'),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('River wall'), findsOneWidget);
+      final spam = find.byKey(const ValueKey<String>('report-category-spam'));
+      await tester.ensureVisible(spam);
+      await tester.tap(spam);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('report-submit')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(sent.single['targetType'], type.analyticsTargetType);
+      expect(sent.single['targetId'], 'record-1');
+      expect(sent.single['reasonCode'], 'spam');
+      expect(find.textContaining('Report submitted'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+    });
+  }
+}

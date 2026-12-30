@@ -3,8 +3,10 @@ import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/saved_item.dart';
+import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/community_interactions_provider.dart';
 import 'package:art_kubus/providers/community_subject_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/community/profile_posts_screen.dart';
@@ -14,6 +16,7 @@ import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/profile_package_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/widgets/community/community_video_autoplay.dart';
+import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/profile/profile_gone_body.dart';
@@ -25,6 +28,9 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/account_session_fixture.dart';
+import '../support/product_surface_harness.dart' show letSessionReadsAnswer;
+import '../support/product_v5_qa_fixtures.dart' show qaOwner;
 import '../support/profile_fixtures.dart';
 import '../support/profile_screen_harness.dart';
 
@@ -65,9 +71,17 @@ void _mockHistory(
     bool withVideo = false,
     int secondPageCount = 1,
     List<int>? pagesAsked,
-    Completer<void>? refreshedPageGate}) {
+    Completer<void>? refreshedPageGate,
+    Completer<void>? secondPageGate,
+    bool profileGone = false,
+    List<Uri>? profileReads}) {
   var pageOneRequestCount = 0;
+  var secondPageHeld = false;
   BackendApiService().setHttpClient(MockClient((request) async {
+    if (request.url.path.startsWith('/api/profiles/')) {
+      profileReads?.add(request.url);
+      if (profileGone) return http.Response('{}', 404);
+    }
     if (request.url.path == '/api/profiles/${ProfileFixtures.wallet}') {
       return _json(<String, Object?>{
         'data': <String, Object?>{
@@ -111,6 +125,14 @@ void _mockHistory(
         });
       }
       if (failSecondPage) return http.Response('boom', 500);
+      // Only the first page two is held; it answers with a row of its own.
+      if (secondPageGate != null && !secondPageHeld) {
+        secondPageHeld = true;
+        await secondPageGate.future;
+        return _json(<String, Object?>{
+          'data': <Object?>[_postPayload(99)],
+        });
+      }
       return _json(<String, Object?>{
         'data': List<Object?>.generate(
           secondPageCount,
@@ -130,6 +152,8 @@ Future<void> _pumpPostsScreen(
   String userId = ProfileFixtures.wallet,
   String? username,
   bool initialCritical = true,
+  SavedItemsProvider? savedItemsProvider,
+  ProfileProvider? profileProvider,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
@@ -146,8 +170,20 @@ Future<void> _pumpPostsScreen(
     MultiProvider(
       providers: [
         ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),
-        ChangeNotifierProvider<SavedItemsProvider>(
-            create: (_) => _ScreenSavedItemsProvider()),
+        if (savedItemsProvider == null)
+          ChangeNotifierProvider<SavedItemsProvider>(
+            create: (_) => _ScreenSavedItemsProvider(),
+          )
+        else
+          ChangeNotifierProvider<SavedItemsProvider>.value(
+            value: savedItemsProvider,
+          ),
+        if (profileProvider == null)
+          ChangeNotifierProvider<ProfileProvider>(
+            create: (_) => ProfileProvider(),
+          )
+        else
+          ChangeNotifierProvider<ProfileProvider>.value(value: profileProvider),
         ChangeNotifierProvider<CommunityInteractionsProvider>(
             create: (_) => CommunityInteractionsProvider()),
         ChangeNotifierProvider<CommunitySubjectProvider>(
@@ -202,7 +238,21 @@ void main() {
                 ],
         });
       }));
-      await _pumpPostsScreen(tester, embedded: false, publicOnly: publicOnly);
+      // The list is the owner's only for the person signed in as them.
+      AccountSessionFixture.start(
+        accountId: 'owner-account',
+        wallet: ProfileFixtures.wallet,
+      );
+      addTearDown(AccountSessionFixture.end);
+      final profile = ProfileProvider()..setCurrentUser(qaOwner());
+      addTearDown(profile.dispose);
+      await _pumpPostsScreen(
+        tester,
+        embedded: false,
+        publicOnly: publicOnly,
+        profileProvider: profile,
+      );
+      await letSessionReadsAnswer(tester);
       final seen = <String>{};
       for (var step = 0; step < 40; step++) {
         for (var i = 1; i <= 22; i++) {
@@ -257,6 +307,170 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('History post number 21'), findsOneWidget);
+  });
+
+  testWidgets(
+      'a visited profile\'s list drops the reader\'s saved marks with the session',
+      (tester) async {
+    final secondPageGate = Completer<void>();
+    final guestListGate = Completer<void>();
+    final pages = <int>[];
+    addTearDown(SocketService().disconnect);
+    _mockHistory(
+      secondPageGate: secondPageGate,
+      refreshedPageGate: guestListGate,
+      pagesAsked: pages,
+    );
+    AccountSessionFixture.start(accountId: 'reader-account');
+    addTearDown(AccountSessionFixture.end);
+    final profile = ProfileProvider()..setCurrentUser(_reader());
+    addTearDown(profile.dispose);
+    String id(int n) =>
+        '00000000-0000-4000-8000-${n.toString().padLeft(12, '0')}';
+    // Every row is one the reader saved, so whichever stands on screen shows it.
+    final saved = _ScreenSavedItemsProvider(
+      markedPostIds: {for (var i = 1; i <= 99; i++) id(i)},
+    );
+    addTearDown(saved.dispose);
+    await _pumpPostsScreen(
+      tester,
+      embedded: false,
+      publicOnly: true,
+      savedItemsProvider: saved,
+      profileProvider: profile,
+    );
+    await letSessionReadsAnswer(tester);
+
+    Iterable<CommunityPostCard> cards() =>
+        tester.widgetList<CommunityPostCard>(find.byType(CommunityPostCard));
+    expect(cards().first.post.id, id(1));
+    expect(cards().first.post.isBookmarked, isTrue);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -20000));
+    await tester.pump();
+    await letSessionReadsAnswer(tester);
+    expect(pages, <int>[1, 2], reason: 'page two is held');
+    expect(cards(), isNotEmpty);
+    expect(cards().every((card) => card.post.isBookmarked), isTrue);
+
+    AccountSessionFixture.end();
+    profile.signOut();
+    await tester.pump();
+    await letSessionReadsAnswer(tester);
+    expect(pages, <int>[1, 2, 1], reason: 'the guest list is read again');
+    expect(cards().where((card) => card.post.isBookmarked), isEmpty,
+        reason: 'no mark stands while the guest list is on its way');
+
+    guestListGate.complete();
+    await letSessionReadsAnswer(tester);
+    expect(cards(), isNotEmpty);
+    expect(cards().where((card) => card.post.isBookmarked), isEmpty);
+
+    secondPageGate.complete();
+    await letSessionReadsAnswer(tester);
+    expect(cards().where((card) => card.post.isBookmarked), isEmpty);
+    for (var step = 0; step < 3; step++) {
+      await tester.drag(find.byType(ListView), const Offset(0, -20000));
+      await tester.pump();
+      await letSessionReadsAnswer(tester);
+    }
+    expect(find.text('History post number 99'), findsNothing,
+        reason: 'the signed-in page two is not added to the guest list');
+    expect(cards().where((card) => card.post.isBookmarked), isEmpty);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 7));
+    SocketService().disconnect();
+    await tester.pump(const Duration(seconds: 21));
+  });
+
+  for (final surface in <ProfileSurface>[
+    ProfileSurface.mobileOwner,
+    ProfileSurface.desktopOwner,
+  ]) {
+    testWidgets(
+        'a private owner reads every page of their posts from '
+        '${surface.name}', (tester) async {
+      final pages = <int>[];
+      final profileReads = <Uri>[];
+      addTearDown(SocketService().disconnect);
+      _mockHistory(
+        profileGone: true,
+        pagesAsked: pages,
+        profileReads: profileReads,
+      );
+      await pumpProfileSurface(
+        tester,
+        surface: surface,
+        size: surface == ProfileSurface.mobileOwner
+            ? const Size(390, 844)
+            : const Size(1440, 900),
+      );
+      await letSessionReadsAnswer(tester);
+
+      final viewAll = find.text('View all posts');
+      await tester.scrollUntilVisible(
+        viewAll,
+        400,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(viewAll);
+      await tester.pump();
+      profileReads.clear();
+      pages.clear();
+      await tester.tap(viewAll);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await letSessionReadsAnswer(tester);
+
+      final screen = find.byType(ProfilePostsScreen);
+      expect(screen, findsOneWidget);
+      expect(find.byType(ProfileGoneBody), findsNothing);
+      expect(profileReads, isEmpty,
+          reason: 'the owner list asks for no public profile');
+      final list = find.descendant(of: screen, matching: find.byType(ListView));
+      for (var step = 0; step < 3; step++) {
+        await tester.drag(list, const Offset(0, -20000));
+        await tester.pump();
+        await letSessionReadsAnswer(tester);
+      }
+      expect(pages.take(2), <int>[1, 2]);
+      expect(find.text('History post number 21'), findsOneWidget);
+      expectNoUnexpectedRenderErrors();
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 7));
+      SocketService().disconnect();
+      await tester.pump(const Duration(seconds: 21));
+    });
+  }
+
+  testWidgets('Public view of a private profile stays gone', (tester) async {
+    final pages = <int>[];
+    addTearDown(SocketService().disconnect);
+    _mockHistory(profileGone: true, pagesAsked: pages);
+    AccountSessionFixture.start(
+      accountId: 'owner-account',
+      wallet: ProfileFixtures.wallet,
+    );
+    addTearDown(AccountSessionFixture.end);
+    final profile = ProfileProvider()..setCurrentUser(qaOwner());
+    addTearDown(profile.dispose);
+    await _pumpPostsScreen(
+      tester,
+      embedded: false,
+      publicOnly: true,
+      initialCritical: false,
+      profileProvider: profile,
+    );
+    await letSessionReadsAnswer(tester);
+
+    expect(find.byType(ProfileGoneBody), findsOneWidget);
+    expect(pages, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 7));
+    SocketService().disconnect();
+    await tester.pump(const Duration(seconds: 21));
   });
 
   testWidgets('an empty full posts page shows one plain sentence',
@@ -385,6 +599,8 @@ void main() {
       MultiProvider(
         providers: [
           ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),
+          ChangeNotifierProvider<ProfileProvider>(
+              create: (_) => ProfileProvider()),
           ChangeNotifierProvider<SavedItemsProvider>(
               create: (_) => _ScreenSavedItemsProvider()),
           ChangeNotifierProvider<CommunityInteractionsProvider>(
@@ -631,6 +847,18 @@ void main() {
   });
 }
 
+UserProfile _reader() => UserProfile(
+      id: 'reader-account',
+      userId: 'reader-account',
+      walletAddress: '',
+      username: 'vid',
+      displayName: 'Vid',
+      bio: '',
+      avatar: '',
+      createdAt: ProfileFixtures.fetchedAt,
+      updatedAt: ProfileFixtures.fetchedAt,
+    );
+
 class _PopCounter extends NavigatorObserver {
   int pops = 0;
 
@@ -642,6 +870,16 @@ class _PopCounter extends NavigatorObserver {
 }
 
 class _ScreenSavedItemsProvider extends SavedItemsProvider {
+  _ScreenSavedItemsProvider({this.markedPostIds = const <String>{}});
+
+  final Set<String> markedPostIds;
+
+  // Saved items belong to a session, as in the real provider.
+  @override
+  bool isPostSaved(String postId) =>
+      BackendApiService().authAccountKey.isNotEmpty &&
+      markedPostIds.contains(postId);
+
   @override
   Future<void> reconcileVisibleItems(Iterable<SavedItemRecord> items) async {}
 }

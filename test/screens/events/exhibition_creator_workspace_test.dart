@@ -34,6 +34,11 @@ class _Shows extends ExhibitionsProvider {
   int creates = 0, updates = 0, linkedWorks = 0, linkedEvents = 0;
   int badgeUpdates = 0;
   bool failSave = false, failLink = false;
+  String expectedExhibitionId = 'created-show';
+  List<String> expectedArtworkIds = const ['mine'];
+  List<String> expectedEventIds = const ['event-1'];
+  final linkedArtworkIds = <List<String>>[];
+  final linkedEventIds = <List<String>>[];
   Completer<void>? badgeUploadStarted;
   Completer<String?>? heldBadgeUpload;
   Map<String, dynamic>? payload;
@@ -66,8 +71,9 @@ class _Shows extends ExhibitionsProvider {
   @override
   Future<void> linkExhibitionArtworks(
       String exhibitionId, List<String> artworkIds) async {
-    expect(exhibitionId, 'created-show');
-    expect(artworkIds, ['mine']);
+    expect(exhibitionId, expectedExhibitionId);
+    expect(artworkIds, expectedArtworkIds);
+    linkedArtworkIds.add(List.of(artworkIds));
     linkedWorks++;
     if (failLink) throw StateError('synthetic link outage');
   }
@@ -75,7 +81,8 @@ class _Shows extends ExhibitionsProvider {
   @override
   Future<void> linkExhibitionEvents(String exhibitionId, List<String> eventIds,
       {String? relationType, int? sortOrder}) async {
-    expect(eventIds, ['event-1']);
+    expect(eventIds, expectedEventIds);
+    linkedEventIds.add(List.of(eventIds));
     linkedEvents++;
   }
 
@@ -147,8 +154,22 @@ final _onePixel = base64Decode(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
 
 class _Events extends EventsProvider {
+  List<KubusEvent> managed = const [
+    KubusEvent(id: 'event-1', title: 'Opening', myRole: 'curator'),
+  ];
+
   @override
   bool get initialized => true;
+
+  @override
+  ManagedEventsState get managedState => ManagedEventsState.ready;
+
+  @override
+  List<KubusEvent> get managedEvents => managed;
+
+  @override
+  Future<void> loadManaged({required String? accountId}) async {}
+
   @override
   List<KubusEvent> get events => const [
         KubusEvent(id: 'event-1', title: 'Opening', myRole: 'curator'),
@@ -157,6 +178,9 @@ class _Events extends EventsProvider {
 }
 
 class _Art extends ArtworkProvider {
+  bool addLibraryOnlyOnAuthorRead = false;
+  int authorReads = 0;
+
   @override
   Future<void> loadArtworksForAuthor(
     ArtworkAuthorKey key, {
@@ -164,6 +188,7 @@ class _Art extends ArtworkProvider {
     bool includePrivateForWallet = true,
   }) async {
     expect(key.accountId, 'account-fixture');
+    authorReads++;
   }
 
   @override
@@ -175,6 +200,12 @@ class _Art extends ArtworkProvider {
             'metadata': {
               'creatorId': id == 'mine' ? 'account-fixture' : 'other-fixture'
             }
+          }),
+        if (addLibraryOnlyOnAuthorRead && authorReads > 0)
+          Artwork.fromMap({
+            'id': 'library-only',
+            'title': 'Owner library work',
+            'metadata': {'creatorId': 'account-fixture'}
           })
       ];
 }
@@ -206,6 +237,8 @@ Future<void> _pump(WidgetTester tester, _Shows provider,
     bool dark = false,
     String locale = 'en',
     Exhibition? initial,
+    _Events? events,
+    _Art? art,
     bool forceDraft = false,
     VoidCallback? onSaved}) async {
   await tester.binding.setSurfaceSize(Size(width, 1000));
@@ -216,8 +249,9 @@ Future<void> _pump(WidgetTester tester, _Shows provider,
   await tester.pumpWidget(MultiProvider(
       providers: [
         ChangeNotifierProvider<ExhibitionsProvider>.value(value: provider),
-        ChangeNotifierProvider<EventsProvider>(create: (_) => _Events()),
-        ChangeNotifierProvider<ArtworkProvider>(create: (_) => _Art()),
+        ChangeNotifierProvider<EventsProvider>.value(
+            value: events ?? _Events()),
+        ChangeNotifierProvider<ArtworkProvider>.value(value: art ?? _Art()),
         ChangeNotifierProvider<ProfileProvider>(create: (_) => _Profile()),
         ChangeNotifierProvider<CollabProvider>(create: (_) => _Collab()),
       ],
@@ -316,6 +350,60 @@ void main() {
     expect(shows.linkedEvents, 1);
     expect(saved, 1);
     expect(shows.payload, containsPair('status', 'draft'));
+  });
+
+  testWidgets('exhibition program picker submits an event from managed events',
+      (tester) async {
+    final shows = _Shows()..expectedEventIds = const ['managed-only'];
+    final events = _Events()
+      ..managed = const [
+        KubusEvent(id: 'managed-only', title: 'Managed only', myRole: 'owner')
+      ];
+    await _pump(tester, shows,
+        events: events, forceDraft: true, onSaved: () {});
+    await tester.enterText(_title, 'Managed programme');
+    await _tap(tester, _next);
+    await _tap(tester, find.text('Link an event'));
+    expect(find.text('Managed only'), findsOneWidget);
+    expect(find.text('Opening'), findsNothing);
+    await _tap(tester, find.text('Managed only'));
+    await _tap(tester, find.text('Link'));
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+    expect(shows.linkedEventIds, [
+      <String>['managed-only']
+    ]);
+  });
+
+  testWidgets(
+      'existing exhibition loads the owner library and submits its work',
+      (tester) async {
+    final shows = _Shows()
+      ..expectedArtworkIds = const ['library-only']
+      ..expectedExhibitionId = 'old-show';
+    final art = _Art()..addLibraryOnlyOnAuthorRead = true;
+    await _pump(
+      tester,
+      shows,
+      art: art,
+      onSaved: () {},
+      initial: const Exhibition(
+          id: 'old-show', title: 'Existing exhibition', myRole: 'owner'),
+    );
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+    await _tap(tester, find.text('Link artworks'));
+    expect(art.authorReads, greaterThan(0));
+    expect(find.text('Owner library work'), findsOneWidget);
+    expect(find.text('Unrelated work'), findsNothing);
+    await _tap(tester, find.text('Owner library work'));
+    await _tap(tester, find.text('Link'));
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+    expect(shows.linkedArtworkIds, [
+      <String>['library-only']
+    ]);
   });
   testWidgets(
       'a phone system back returns to the previous step with entered fields retained',

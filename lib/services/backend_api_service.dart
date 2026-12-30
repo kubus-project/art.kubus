@@ -8096,22 +8096,23 @@ class BackendApiService
             'limit': limit.toString(),
           },
         );
-        final response = await _readWithOptionalSession(
-          (includeAuth) => _request(
+        final response = await _readWithOptionalSession((includeAuth) async {
+          final response = await _request(
             'GET',
             uri,
             includeAuth: includeAuth,
             headers: _getHeaders(includeAuth: includeAuth),
             isIdempotent: true,
-          ),
-        );
-        if (response.statusCode != 200) {
-          throw BackendApiRequestException(
-            statusCode: response.statusCode,
-            path: uri.path,
-            body: response.body,
           );
-        }
+          if (response.statusCode != 200) {
+            throw BackendApiRequestException(
+              statusCode: response.statusCode,
+              path: uri.path,
+              body: response.body,
+            );
+          }
+          return response;
+        });
         final payload = jsonDecode(response.body);
         final raw = payload is Map<String, dynamic>
             ? payload['data'] as List<dynamic>? ?? const <dynamic>[]
@@ -9624,22 +9625,23 @@ class BackendApiService
               'limit': limit.toString(),
             },
           );
-          final response = await _readWithOptionalSession(
-            (includeAuth) => _request(
+          final response = await _readWithOptionalSession((includeAuth) async {
+            final response = await _request(
               'GET',
               uri,
               includeAuth: includeAuth,
               headers: _getHeaders(includeAuth: includeAuth),
               isIdempotent: true,
-            ),
-          );
-          if (response.statusCode != 200) {
-            throw BackendApiRequestException(
-              statusCode: response.statusCode,
-              path: uri.path,
-              body: response.body,
             );
-          }
+            if (response.statusCode != 200) {
+              throw BackendApiRequestException(
+                statusCode: response.statusCode,
+                path: uri.path,
+                body: response.body,
+              );
+            }
+            return response;
+          });
           final parsed = jsonDecode(response.body);
           final raw =
               parsed is Map<String, dynamic> && parsed['success'] != false
@@ -10901,27 +10903,16 @@ class BackendApiService
   /// reported as "claims are closed" and nothing is advertised on a guess.
   Future<bool?> institutionClaimsAvailable() async {
     try {
-      final uri = Uri.parse('$baseUrl/api/institutions/claims/mine');
-      return await _readWithOptionalSession((includeAuth) async {
-        final response = await _get(
-          uri,
-          includeAuth: includeAuth,
-          headers: _getHeaders(includeAuth: includeAuth),
-          timeout: const Duration(seconds: 8),
-        );
-        final code = response.statusCode;
-        if (code == 401 || code == 403) {
-          if (!includeAuth) return true;
-          throw BackendApiRequestException(
-            statusCode: code,
-            path: uri.path,
-            body: response.body,
-          );
-        }
-        if (code == 200) return true;
-        if (code == 503 || code == 404) return false;
-        return null;
-      });
+      final response = await _get(
+        Uri.parse('$baseUrl/api/institutions/claims/mine'),
+        includeAuth: false,
+        headers: _getHeaders(includeAuth: false),
+        timeout: const Duration(seconds: 8),
+      );
+      final code = response.statusCode;
+      if (code == 200 || code == 401 || code == 403) return true;
+      if (code == 503 || code == 404) return false;
+      return null;
     } catch (e) {
       AppConfig.debugPrint(
         'BackendApiService.institutionClaimsAvailable failed: $e',
@@ -11906,6 +11897,9 @@ class BackendApiService
           final end = (start + limit).clamp(0, exhibitions.length).toInt();
           return exhibitions.sublist(start, end);
         },
+        // The public copy is not an account's own list: a failed read of
+        // that list stays a failed read.
+        allowSnapshot: mine != true,
       );
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.listExhibitions failed: $e');

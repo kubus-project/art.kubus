@@ -256,6 +256,18 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
       bodyColor: family.ink,
       displayColor: family.ink,
     );
+    final menuFrame = RoundedRectangleBorder(
+      side: BorderSide(color: family.ink, width: 2),
+    );
+    // KubusFamilyType.control, which needs a page to be read from.
+    final menuWords = KubusTypography.content(
+      fontSize: 17,
+      height: 21 / 17,
+      fontWeight: FontWeight.w800,
+      letterSpacing: 0,
+    );
+    Color menuInk(Set<WidgetState> states) =>
+        states.contains(WidgetState.disabled) ? family.secondary : family.ink;
     return ThemeData(
       useMaterial3: true,
       brightness: scheme.brightness,
@@ -317,11 +329,30 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
         showDragHandle: false,
         shape: _square,
       ),
+      // One menu for the whole app: the page's ground in an ink frame, its
+      // words set as a control's. Flutter has two kinds of menu, both follow.
       popupMenuTheme: PopupMenuThemeData(
-        color: roles.surfaceRaised,
+        color: family.ground,
         elevation: 0,
-        shape: RoundedRectangleBorder(
-          side: BorderSide(color: family.ink, width: 2),
+        shape: menuFrame,
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => menuWords.copyWith(color: menuInk(states)),
+        ),
+      ),
+      menuTheme: MenuThemeData(
+        style: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(family.ground),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          elevation: const WidgetStatePropertyAll(0),
+          shape: WidgetStatePropertyAll(menuFrame),
+        ),
+      ),
+      menuButtonTheme: MenuButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+          shape: const WidgetStatePropertyAll(_square),
+          textStyle: WidgetStatePropertyAll(menuWords),
+          foregroundColor: WidgetStateProperty.resolveWith(menuInk),
         ),
       ),
       tooltipTheme: TooltipThemeData(

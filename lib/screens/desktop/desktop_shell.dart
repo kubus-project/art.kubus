@@ -51,6 +51,7 @@ import '../collab/invites_inbox_screen.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_island_panel.dart';
 import '../../widgets/navigation/kubus_place.dart';
+import '../../widgets/navigation/kubus_rail_ground.dart';
 import '../../widgets/home/home_search.dart';
 import '../../widgets/navigation/kubus_upright_islands.dart';
 import '../../widgets/user_persona_onboarding_gate.dart';
@@ -295,6 +296,9 @@ class _DesktopShellState extends State<DesktopShell> {
   /// one step for the browser's Back, as on the phone.
   String? _firstRoute;
   String? _notedRoute;
+
+  /// Whether a photograph lies under the rail's top square.
+  final KubusRailGround _railGround = KubusRailGround();
   final List<Object> _backSteps = [];
 
   bool get _hasLeftFirstPlace =>
@@ -676,6 +680,7 @@ class _DesktopShellState extends State<DesktopShell> {
     }
     _clearScreens();
     CreatorUnsavedGuard.reportShellPages(false);
+    _railGround.dispose();
     super.dispose();
   }
 
@@ -986,6 +991,11 @@ class _DesktopShellState extends State<DesktopShell> {
       return {KubusPlace.settings};
     }
     final top = DesktopShellFrame.hostedPage(_screenStack.lastOrNull?.screen);
+    // One's own public page belongs to Profile, as it does on the phone.
+    if (top is desktop_profile.UserProfileScreen &&
+        context.read<ProfileProvider>().isCurrentAccount(top.userId)) {
+      return {KubusPlace.profile};
+    }
     final ownPlace = top is DesktopPageHead ? top.desktopPlace : null;
     if (ownPlace != null) return {ownPlace};
     // Only the place you are on is lit: not the tab it was opened from.
@@ -1147,9 +1157,8 @@ class _DesktopShellState extends State<DesktopShell> {
       case _nodeRoute:
         return 'DesktopKubusNode';
       case _walletRoute:
-        return 'DesktopWallet';
       case _web3EntryRoute:
-        return 'DesktopWeb3';
+        return 'DesktopWallet';
       default:
         return 'DesktopShell';
     }
@@ -1232,6 +1241,7 @@ class _DesktopShellState extends State<DesktopShell> {
       });
     }
     _notePlace();
+    _railGround.lookAgain();
     final isCompact = DesktopBreakpoints.isCompact(context);
     final isLarge = DesktopBreakpoints.isLarge(context);
     final isExpanded = DesktopBreakpoints.isExpanded(context);
@@ -1342,17 +1352,23 @@ class _DesktopShellState extends State<DesktopShell> {
                             messengerPadding: messengerPadding,
                             island: _ordered(
                               1,
-                              KubusUprightIslands(
-                                selected: _selectedPlaces(),
-                                onPressed: _onPlacePressed,
-                                onOpen: () => unawaited(_openPlaces()),
-                                // The one Back of every pushed page (R65): the page's
-                                // own step, then its unsaved question, then the page
-                                // is left. On a main place it takes the page's step
-                                // back.
-                                onBack: _screenStack.isEmpty
-                                    ? _routeStep?.back
-                                    : _railBack,
+                              ListenableBuilder(
+                                listenable: _railGround,
+                                builder: (_, __) => KubusUprightIslands(
+                                  selected: _selectedPlaces(),
+                                  onPressed: _onPlacePressed,
+                                  onOpen: () => unawaited(_openPlaces()),
+                                  // The one Back of every pushed page (R65): the page's
+                                  // own step, then its unsaved question, then the page
+                                  // is left. On a main place it takes the page's step
+                                  // back.
+                                  onBack: _screenStack.isEmpty
+                                      ? _routeStep?.back
+                                      : _railBack,
+                                  onPicture: topScreen is DesktopMapScreen ||
+                                      _railGround.isPicture,
+                                  squareKey: _railGround.square,
+                                ),
                               ),
                             ),
                             child: _ordered(
@@ -1619,6 +1635,7 @@ class _DesktopShellState extends State<DesktopShell> {
       uprightInset: aware ? inset : 0,
       railHasBack: railHasBack,
       setRailStep: setRailStep,
+      railGround: _railGround,
       openPlaces: () => unawaited(_openPlaces()),
       child: Padding(
         padding: EdgeInsets.only(left: aware ? 0 : inset),
@@ -1794,7 +1811,7 @@ class _DesktopShellState extends State<DesktopShell> {
   /// path that bypassed the contextual account/role/profile/wallet gate the
   /// rest of the app uses. The gate now owns capability acquisition; it opens
   /// Google/email/wallet/existing-account choice, then routes into structured
-  /// onboarding with wallet capability requested, landing back on `/web3`
+  /// onboarding with wallet capability requested, landing back on `/wallet`
   /// once the visitor is signer-capable. The educational Web3 tutorial screen
   /// is intentionally no longer part of this path — it never owned auth or
   /// wallet acquisition and dropping it here removes the double-flow, not an
@@ -1805,7 +1822,7 @@ class _DesktopShellState extends State<DesktopShell> {
     await const ContextualAuthGate().ensureAuthenticated(
       context,
       actionLabel: l10n.authConnectWalletButton,
-      returnRoute: _web3EntryRoute,
+      returnRoute: _walletRoute,
       sourceScreen: 'desktop_shell',
       requirements: ProtectedActionRequirements.wallet,
     );

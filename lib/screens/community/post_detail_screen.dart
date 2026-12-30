@@ -11,6 +11,8 @@ import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../community/community_interactions.dart';
+import '../../community/community_reply_draft.dart';
+import '../../widgets/common/kubus_inputs_while_busy.dart';
 import '../../community/community_post_text_limits.dart';
 import '../../community/community_post_media.dart';
 import '../../core/public_entry_navigation.dart';
@@ -221,6 +223,8 @@ class PostDetailScreen extends StatefulWidget
 }
 
 class _PostDetailScreenState extends State<PostDetailScreen> {
+  String? get _requestedPostId => widget.post?.id ?? widget.postId;
+
   late RecordPageMemory _memory;
   CommunityPost? _post;
   bool _loading = true;
@@ -244,7 +248,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   @override
   void initState() {
     super.initState();
-    final postId = widget.post?.id ?? widget.postId;
+    final postId = _requestedPostId;
     _memory = RecordPageMemory.of(ShareEntityType.post, postId ?? '');
     _memory.addListener(_syncRecordComment);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -283,8 +287,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               force: true,
             );
       });
-    } else if (widget.postId != null) {
-      _fetchPost(widget.postId!);
+    } else if (postId != null) {
+      _fetchPost(postId);
     }
   }
 
@@ -340,7 +344,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       _pendingActions = pending;
       _pendingActions?.addListener(_onPendingActionsChanged);
     }
-    final postId = widget.post?.id ?? widget.postId;
+    final postId = _requestedPostId;
     if (postId != null) _restoreCommentDraft(postId);
     if (pendingChanged) _onPendingActionsChanged();
   }
@@ -465,18 +469,19 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   /// Puts back a comment the guest typed before sign-in, once, for this post.
   void _restoreCommentDraft(String postId) {
     final current = _memory.draft;
-    if (current?.text.isNotEmpty == true) {
-      _syncRecordComment();
-      return;
-    }
-    final hubDraft =
-        _readCommunityHub()?.takeCommentDraftContextForAuth(postId);
     final kept = current?.keptAction is PendingActionIntent
         ? current!.keptAction as PendingActionIntent
         : _pendingActions?.takeRestoredCommentDraft(
             targetType: PendingActionTargetType.post,
             targetId: postId,
           );
+    final hubDraft =
+        _readCommunityHub()?.takeCommentDraftContextForAuth(postId);
+    if (current?.text.isNotEmpty == true) {
+      if (kept != null && current?.keptAction == null) _memory.keep(kept);
+      _syncRecordComment();
+      return;
+    }
     if (hubDraft != null) {
       _memory.write(
         text: hubDraft.text,
@@ -562,7 +567,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   }
 
   void _resetRecordCommentForAccountChange() {
-    _replaceMemory(_post?.id ?? widget.postId);
+    _replaceMemory(_post?.id ?? _requestedPostId);
     final dialog = _commentDialog;
     if (dialog != null) dialog.navigator?.removeRoute(dialog);
     _commentDialog = null;
@@ -570,7 +575,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   void _handleAccountChange(bool hadAccount) {
     _resetRecordCommentForAccountChange();
-    if (!hadAccount || _post == null || _readSession == -1) return;
+    if (!hadAccount || _post == null) return;
     setState(() {
       _post = null;
       _readSession = -1;
@@ -1007,25 +1012,18 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     final post = _post;
     if (!mounted || post == null) return;
 
-    final draft = await showReportContentDialog(context);
-    if (draft == null || !mounted) return;
-
+    final submitted = await showReportContentDialog(
+      context,
+      targetType: 'post',
+      targetId: post.id,
+      detailsFallback: post.content,
+      returnRoute: '/p/${Uri.encodeComponent(post.id)}',
+    );
+    if (submitted != true || !mounted) return;
     final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-    var submitted = true;
-    try {
-      await CommunityService.reportPost(post, draft);
-    } catch (_) {
-      submitted = false;
-    }
-    if (!mounted) return;
-    messenger.showKubusSnackBar(
+    ScaffoldMessenger.of(context).showKubusSnackBar(
       SnackBar(
-        content: Text(
-          submitted
-              ? l10n.userProfileReportSubmittedToast
-              : l10n.commonActionFailedToast,
-        ),
+        content: Text(l10n.userProfileReportSubmittedToast),
         duration: const Duration(seconds: 2),
       ),
     );
@@ -1038,6 +1036,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
     final controller = TextEditingController(text: post.content);
     bool saving = false;
+    var saveGeneration = 0;
     String? editError;
     final subjectProvider = context.read<CommunitySubjectProvider>();
     CommunitySubjectPreview? selectedPreview;
@@ -1143,181 +1142,205 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                       child: SingleChildScrollView(
                         child: Column(
                           children: [
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                KubusSpacing.lg,
-                                KubusSpacing.sm,
-                                KubusSpacing.lg,
-                                0,
-                              ),
+                            KubusInputsWhileBusy(
+                              busy: saving,
                               child: Column(
                                 children: [
-                                  TextField(
-                                    controller: controller,
-                                    minLines: 3,
-                                    maxLines: 8,
-                                    style: KubusFamilyType.of(context).body,
-                                    decoration: InputDecoration(
-                                      hintText: l10n.communityComposerTextHint,
-                                      hintStyle: KubusFamilyType.of(
-                                        context,
-                                      ).small,
-                                      border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.zero,
-                                        borderSide: BorderSide(
-                                          color: KubusFamilyColors.of(
-                                            context,
-                                          ).ink,
-                                          width: 2,
-                                        ),
-                                      ),
-                                      enabledBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.zero,
-                                        borderSide: BorderSide(
-                                          color: KubusFamilyColors.of(
-                                            context,
-                                          ).ink,
-                                          width: 2,
-                                        ),
-                                      ),
-                                      focusedBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.zero,
-                                        borderSide: BorderSide(
-                                          color: KubusFamilyColors.of(
-                                            context,
-                                          ).active,
-                                          width: 2,
-                                        ),
-                                      ),
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      KubusSpacing.lg,
+                                      KubusSpacing.sm,
+                                      KubusSpacing.lg,
+                                      0,
                                     ),
-                                  ),
-                                  CommunityComposerCharacterCounter(
-                                    controller: controller,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                KubusSpacing.lg,
-                                KubusSpace.s13,
-                                KubusSpacing.lg,
-                                KubusSpacing.sm,
-                              ),
-                              child: Material(
-                                color: Colors.transparent,
-                                child: InkWell(
-                                  onTap: () async {
-                                    final selection =
-                                        await CommunitySubjectPicker.pick(
-                                      sheetContext,
-                                      initialType: selectedSubjectType,
-                                      current: hasSubject ? preview : null,
-                                    );
-                                    if (!mounted) return;
-                                    if (selection == null) return;
-                                    if (selection.cleared) {
-                                      setModalState(() {
-                                        selectedSubjectType = null;
-                                        selectedSubjectId = null;
-                                        selectedPreview = null;
-                                      });
-                                      return;
-                                    }
-                                    final selected = selection.preview;
-                                    if (selected == null) return;
-                                    subjectProvider.upsertPreview(selected);
-                                    setModalState(() {
-                                      selectedSubjectType =
-                                          selected.ref.normalizedType;
-                                      selectedSubjectId = selected.ref.id;
-                                      selectedPreview = selected;
-                                    });
-                                  },
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: KubusSpacing.sm,
-                                    ),
-                                    child: Row(
+                                    child: Column(
                                       children: [
-                                        if (MediaUrlResolver.resolveDisplayUrl(
-                                              preview?.imageUrl,
-                                            ) !=
-                                            null)
-                                          Image.network(
-                                            MediaUrlResolver.resolveDisplayUrl(
-                                              preview?.imageUrl,
-                                            )!,
-                                            width: 44,
-                                            height: 44,
-                                            fit: BoxFit.cover,
-                                            errorBuilder: (_, __, ___) =>
-                                                KubusIcon(
-                                              KubusGlyph.link,
-                                              color: KubusFamilyColors.of(
-                                                context,
-                                              ).ink,
-                                            ),
-                                          )
-                                        else
-                                          KubusIcon(
-                                            KubusGlyph.link,
-                                            color: KubusFamilyColors.of(
+                                        TextField(
+                                          controller: controller,
+                                          minLines: 3,
+                                          maxLines: 8,
+                                          style:
+                                              KubusFamilyType.of(context).body,
+                                          decoration: InputDecoration(
+                                            hintText:
+                                                l10n.communityComposerTextHint,
+                                            hintStyle: KubusFamilyType.of(
                                               context,
-                                            ).ink,
-                                          ),
-                                        const SizedBox(width: KubusSpacing.sm),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                title,
-                                                style: KubusFamilyType.of(
+                                            ).small,
+                                            border: OutlineInputBorder(
+                                              borderRadius: BorderRadius.zero,
+                                              borderSide: BorderSide(
+                                                color: KubusFamilyColors.of(
                                                   context,
-                                                ).rowTitle,
+                                                ).ink,
+                                                width: 2,
                                               ),
-                                              const SizedBox(
-                                                height: KubusSpacing.xs,
-                                              ),
-                                              Text(
-                                                label,
-                                                style: KubusFamilyType.of(
+                                            ),
+                                            enabledBorder: OutlineInputBorder(
+                                              borderRadius: BorderRadius.zero,
+                                              borderSide: BorderSide(
+                                                color: KubusFamilyColors.of(
                                                   context,
-                                                ).small,
+                                                ).ink,
+                                                width: 2,
                                               ),
-                                            ],
+                                            ),
+                                            focusedBorder: OutlineInputBorder(
+                                              borderRadius: BorderRadius.zero,
+                                              borderSide: BorderSide(
+                                                color: KubusFamilyColors.of(
+                                                  context,
+                                                ).active,
+                                                width: 2,
+                                              ),
+                                            ),
                                           ),
                                         ),
-                                        if (hasSubject)
-                                          KubusPressable(
-                                            label: l10n
-                                                .communitySubjectRemoveTooltip,
-                                            onPressed: () {
-                                              setModalState(() {
-                                                selectedSubjectType = null;
-                                                selectedSubjectId = null;
-                                                selectedPreview = null;
-                                              });
-                                            },
-                                            child: SizedBox(
-                                              width: 48,
-                                              height: 48,
-                                              child: Center(
-                                                child: KubusIcon(
-                                                  KubusGlyph.close,
+                                        CommunityComposerCharacterCounter(
+                                          controller: controller,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      KubusSpacing.lg,
+                                      KubusSpace.s13,
+                                      KubusSpacing.lg,
+                                      KubusSpacing.sm,
+                                    ),
+                                    child: Material(
+                                      color: Colors.transparent,
+                                      child: InkWell(
+                                        onTap: () async {
+                                          final pickerGeneration =
+                                              saveGeneration;
+                                          final selection =
+                                              await CommunitySubjectPicker.pick(
+                                            sheetContext,
+                                            initialType: selectedSubjectType,
+                                            current:
+                                                hasSubject ? preview : null,
+                                          );
+                                          if (!mounted ||
+                                              pickerGeneration !=
+                                                  saveGeneration ||
+                                              !sheetContext.mounted ||
+                                              !kubusRouteIsOpen(sheetContext)) {
+                                            return;
+                                          }
+                                          if (selection == null) return;
+                                          if (selection.cleared) {
+                                            setModalState(() {
+                                              selectedSubjectType = null;
+                                              selectedSubjectId = null;
+                                              selectedPreview = null;
+                                            });
+                                            return;
+                                          }
+                                          final selected = selection.preview;
+                                          if (selected == null) return;
+                                          subjectProvider
+                                              .upsertPreview(selected);
+                                          setModalState(() {
+                                            selectedSubjectType =
+                                                selected.ref.normalizedType;
+                                            selectedSubjectId = selected.ref.id;
+                                            selectedPreview = selected;
+                                          });
+                                        },
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: KubusSpacing.sm,
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              if (MediaUrlResolver
+                                                      .resolveDisplayUrl(
+                                                    preview?.imageUrl,
+                                                  ) !=
+                                                  null)
+                                                Image.network(
+                                                  MediaUrlResolver
+                                                      .resolveDisplayUrl(
+                                                    preview?.imageUrl,
+                                                  )!,
+                                                  width: 44,
+                                                  height: 44,
+                                                  fit: BoxFit.cover,
+                                                  errorBuilder: (_, __, ___) =>
+                                                      KubusIcon(
+                                                    KubusGlyph.link,
+                                                    color: KubusFamilyColors.of(
+                                                      context,
+                                                    ).ink,
+                                                  ),
+                                                )
+                                              else
+                                                KubusIcon(
+                                                  KubusGlyph.link,
                                                   color: KubusFamilyColors.of(
                                                     context,
                                                   ).ink,
                                                 ),
+                                              const SizedBox(
+                                                  width: KubusSpacing.sm),
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      title,
+                                                      style: KubusFamilyType.of(
+                                                        context,
+                                                      ).rowTitle,
+                                                    ),
+                                                    const SizedBox(
+                                                      height: KubusSpacing.xs,
+                                                    ),
+                                                    Text(
+                                                      label,
+                                                      style: KubusFamilyType.of(
+                                                        context,
+                                                      ).small,
+                                                    ),
+                                                  ],
+                                                ),
                                               ),
-                                            ),
+                                              if (hasSubject)
+                                                KubusPressable(
+                                                  label: l10n
+                                                      .communitySubjectRemoveTooltip,
+                                                  onPressed: () {
+                                                    setModalState(() {
+                                                      selectedSubjectType =
+                                                          null;
+                                                      selectedSubjectId = null;
+                                                      selectedPreview = null;
+                                                    });
+                                                  },
+                                                  child: SizedBox(
+                                                    width: 48,
+                                                    height: 48,
+                                                    child: Center(
+                                                      child: KubusIcon(
+                                                        KubusGlyph.close,
+                                                        color: KubusFamilyColors
+                                                            .of(
+                                                          context,
+                                                        ).ink,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                            ],
                                           ),
-                                      ],
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                ),
+                                ],
                               ),
                             ),
                             Padding(
@@ -1516,6 +1539,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                   return;
                                 }
 
+                                saveGeneration++;
                                 setModalState(() {
                                   saving = true;
                                   editError = null;
@@ -1664,8 +1688,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         content: null,
       );
       if (!mounted || !fence.isCurrent) return;
-      if (widget.postId != null) {
-        await _fetchPost(widget.postId!);
+      final requestedPostId = _requestedPostId;
+      if (requestedPostId != null) {
+        await _fetchPost(requestedPostId);
         if (!mounted || !fence.isCurrent) return;
       }
       ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -1693,8 +1718,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       post: post,
       onSent: (_, content) async {
         if (!mounted || !fence.isCurrent) return;
-        if (widget.postId != null) {
-          await _fetchPost(widget.postId!);
+        final requestedPostId = _requestedPostId;
+        if (requestedPostId != null) {
+          await _fetchPost(requestedPostId);
           if (!mounted || !fence.isCurrent) return;
         }
         messenger.showKubusSnackBar(
@@ -1850,10 +1876,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     final owner = context.watch<CommunityInteractionsProvider>();
     final isSignedIn = context.watch<ProfileProvider>().isSignedIn;
     final row = _post;
-    if (row == null && widget.postId != null) {
+    final requestedPostId = _requestedPostId;
+    if (row == null && requestedPostId != null && !_privateGroupClosed) {
       owner.loadWhenMissing(
         () => mounted && _post == null && _readSession != owner.session,
-        () => _fetchPost(widget.postId!),
+        () => _fetchPost(requestedPostId),
       );
     } else if (row != null && isSignedIn) {
       owner.loadWhenMissing(
@@ -2268,13 +2295,16 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                           content: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              TextFormField(
-                                initialValue: c.content,
-                                onChanged: (value) => draft = value,
-                                maxLines: null,
-                                autofocus: true,
-                                decoration: InputDecoration(
-                                  hintText: l10n.postDetailWriteCommentHint,
+                              KubusInputsWhileBusy(
+                                busy: saving,
+                                child: TextFormField(
+                                  initialValue: c.content,
+                                  onChanged: (value) => draft = value,
+                                  maxLines: null,
+                                  autofocus: true,
+                                  decoration: InputDecoration(
+                                    hintText: l10n.postDetailWriteCommentHint,
+                                  ),
                                 ),
                               ),
                               if (failed) ...[
@@ -2538,11 +2568,19 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                   },
                   onShowLikes: () => _showCommentLikes(c.id),
                   onReply: () {
+                    final mention = '@${c.authorName} ';
+                    final nextText = communityReplyDraftText(
+                      currentText: _commentController.text,
+                      previousMention: _replyToAuthorName == null
+                          ? null
+                          : '@$_replyToAuthorName ',
+                      nextMention: mention,
+                    );
                     setState(() {
                       _replyToCommentId = c.id;
                       _replyToAuthorName = c.authorName;
                     });
-                    _commentController.text = '@${c.authorName} ';
+                    _commentController.text = nextText;
                     _commentController.selection = TextSelection.fromPosition(
                       TextPosition(
                         offset: _commentController.text.length,
@@ -2793,7 +2831,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                       embedded: true,
                                       scrolls: false,
                                       onRetry: () {
-                                        final id = (widget.postId ?? '').trim();
+                                        final id =
+                                            (_requestedPostId ?? '').trim();
                                         if (id.isNotEmpty) {
                                           unawaited(_fetchPost(id));
                                         }
@@ -2991,7 +3030,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             ),
           );
     final post = _post;
-    final requestedId = (widget.postId ?? '').trim();
+    final requestedId = (_requestedPostId ?? '').trim();
     final isExactLoadedPost = !_loading &&
         _error == null &&
         post != null &&

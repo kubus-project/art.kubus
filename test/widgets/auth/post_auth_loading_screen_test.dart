@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:art_kubus/models/protected_action_requirements.dart';
+import 'package:art_kubus/core/account_route_observer.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/services/auth_redirect_controller.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -439,6 +441,172 @@ void main() {
     expect(find.text('route:/owner-a'), findsNothing);
     expect(find.text('route:/sign-in'), findsOneWidget);
     expect(find.text('route:/main'), findsNothing);
+  });
+
+  testWidgets('return-to-origin keeps a same-account open form after sign-in',
+      (tester) async {
+    AccountIdentity.resetForTesting();
+    AccountSessionFixture.start(accountId: 'account-a');
+    addTearDown(AccountSessionFixture.end);
+    final observer = AccountRouteObserver();
+    addTearDown(observer.dispose);
+    final navigatorKey = GlobalKey<NavigatorState>();
+    final completed = Completer<PostAuthResult>();
+    await tester.pumpWidget(
+      _buildApp(
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  settings: const RouteSettings(name: '/profile/edit'),
+                  builder: (context) => Scaffold(
+                    body: Column(
+                      children: [
+                        const TextField(
+                          key: ValueKey<String>('open-profile-form'),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute<void>(
+                              settings: const RouteSettings(name: '/sign-in'),
+                              builder: (_) => PostAuthLoadingScreen(
+                                payload: const <String, dynamic>{},
+                                origin: AuthOrigin.emailPassword,
+                                returnToOrigin: true,
+                                coordinator:
+                                    _BlockingPostAuthCoordinator(completed),
+                              ),
+                            ),
+                          ),
+                          child: const Text('Already have an account'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              child: const Text('Open profile form'),
+            ),
+          ),
+        ),
+        observers: <NavigatorObserver>[observer],
+        navigatorKey: navigatorKey,
+      ),
+    );
+
+    await tester.tap(find.text('Open profile form'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('open-profile-form')),
+      'A profile words stay here',
+    );
+    await tester.tap(find.text('Already have an account'));
+    await tester.pump();
+    await tester.pump();
+    completed.complete(
+      PostAuthResult(
+        completed: true,
+        routeName: '/main',
+        replaceStack: true,
+        isSessionCurrent: () => AccountIdentity.accountKey == 'account-a',
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+
+    expect(find.text('A profile words stay here'), findsOneWidget);
+    expect(find.byType(PostAuthLoadingScreen), findsNothing);
+    expect(find.text('route:/main'), findsNothing);
+    expect(navigatorKey.currentState?.canPop(), isTrue);
+  });
+
+  testWidgets('a different account cannot return to the earlier form',
+      (tester) async {
+    AccountIdentity.resetForTesting();
+    AccountSessionFixture.start(accountId: 'account-a');
+    addTearDown(AccountSessionFixture.end);
+    final observer = AccountRouteObserver();
+    addTearDown(observer.dispose);
+    final navigatorKey = GlobalKey<NavigatorState>();
+    final completed = Completer<PostAuthResult>();
+    await tester.pumpWidget(
+      _buildApp(
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  settings: const RouteSettings(name: '/profile/edit'),
+                  builder: (context) => Scaffold(
+                    body: Column(
+                      children: [
+                        const TextField(
+                          key: ValueKey<String>('open-profile-form'),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute<void>(
+                              settings: const RouteSettings(name: '/sign-in'),
+                              builder: (_) => PostAuthLoadingScreen(
+                                payload: const <String, dynamic>{},
+                                origin: AuthOrigin.emailPassword,
+                                returnToOrigin: true,
+                                coordinator:
+                                    _BlockingPostAuthCoordinator(completed),
+                              ),
+                            ),
+                          ),
+                          child: const Text('Already have an account'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              child: const Text('Open profile form'),
+            ),
+          ),
+        ),
+        observers: <NavigatorObserver>[observer],
+        navigatorKey: navigatorKey,
+      ),
+    );
+
+    await tester.tap(find.text('Open profile form'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('open-profile-form')),
+      'A private profile draft',
+    );
+    await tester.tap(find.text('Already have an account'));
+    await tester.pump();
+    // A page is taken away once the page above it has come to rest.
+    await tester.pump(const Duration(milliseconds: 600));
+    AccountSessionFixture.start(accountId: 'account-b');
+    await tester.pump();
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('open-profile-form'),
+          skipOffstage: false),
+      findsNothing,
+    );
+
+    completed.complete(
+      PostAuthResult(
+        completed: true,
+        routeName: '/main',
+        replaceStack: true,
+        isSessionCurrent: () => AccountIdentity.accountKey == 'account-b',
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(find.text('A private profile draft'), findsNothing);
+    expect(find.byType(PostAuthLoadingScreen), findsNothing);
+    expect(navigatorKey.currentState?.canPop(), isFalse);
   });
 
   testWidgets(

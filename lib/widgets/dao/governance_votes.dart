@@ -26,6 +26,7 @@ class GovernanceVotes extends StatelessWidget {
 
     return GovernanceRead(
       dao: dao,
+      list: DaoList.votes,
       isEmpty: votes.isEmpty,
       empty: GovernanceSentence(l10n.daoVotingHistoryEmptyTitle),
       builder: (context) => Column(

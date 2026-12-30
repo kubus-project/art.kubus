@@ -45,6 +45,7 @@ import 'package:art_kubus/screens/desktop/web3/desktop_institution_hub_screen.da
 import 'package:art_kubus/screens/home_screen.dart';
 import 'package:art_kubus/screens/onboarding/web3/web3_onboarding.dart';
 import 'package:art_kubus/screens/web3/artist/artist_studio.dart';
+import 'package:art_kubus/screens/web3/wallet/wallet_home.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/stats_api_service.dart';
@@ -887,7 +888,8 @@ void main() {
           expect(screen, isA<AppInitializer>(), reason: path);
         }
         if (AppConfig.enableWeb3 && path.startsWith('/web3')) {
-          expect(screen, isA<Scaffold>());
+          expect(screen, isA<WalletHome>(),
+              reason: '/web3 resolves to the wallet destination');
         }
       }
       await finish(t, studio);

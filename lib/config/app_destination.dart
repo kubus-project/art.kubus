@@ -202,7 +202,7 @@ enum AppDestination {
       case 'governance' || 'dao' || 'dao_hub':
         return at(governance);
       case 'web3':
-        return at(web3, null, '/web3');
+        return at(wallet);
       case 'mint':
         return at(collectible);
     }

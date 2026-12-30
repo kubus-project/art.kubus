@@ -6,6 +6,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/profile_edit_form_utils.dart';
 import '../common/kubus_square_button.dart';
+import '../common/kubus_inputs_while_busy.dart';
 import '../forms/kubus_form.dart';
 import '../inline_loading.dart';
 import '../../utils/kubus_color_roles.dart';
@@ -91,6 +92,7 @@ class ProfileEditFormBody extends StatelessWidget {
     required this.controllers,
     required this.isArtist,
     required this.isInstitution,
+    this.isSaving = false,
     required this.privacy,
     required this.onPrivacyChanged,
     required this.coverPreview,
@@ -109,6 +111,7 @@ class ProfileEditFormBody extends StatelessWidget {
   final ProfileEditControllers controllers;
   final bool isArtist;
   final bool isInstitution;
+  final bool isSaving;
   final ProfilePrivacyDraft privacy;
   final void Function(ProfilePrivacyField field, bool value) onPrivacyChanged;
 
@@ -432,10 +435,18 @@ class ProfileEditFormBody extends StatelessWidget {
           Text(description, style: type.body),
         ],
         const SizedBox(height: KubusSpace.s21),
-        for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) SizedBox(height: spacing),
-          children[i],
-        ],
+        KubusInputsWhileBusy(
+          busy: isSaving,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0) SizedBox(height: spacing),
+                children[i],
+              ],
+            ],
+          ),
+        ),
       ],
     );
   }

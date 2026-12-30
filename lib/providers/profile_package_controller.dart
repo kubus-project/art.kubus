@@ -69,7 +69,9 @@ class ProfilePackageController extends ChangeNotifier {
     Future<bool?> Function(User target)? followStateResolver,
     bool resolveFollowState = true,
     this.publicPostsOnly = false,
+    ProfilePostAuthorFilter? Function()? currentViewerAuthorFilter,
   })  : _walletAddress = walletAddress.trim(),
+        _currentViewerAuthorFilter = currentViewerAuthorFilter,
         _backendApiService = backendApiService ?? BackendApiService(),
         _username = username?.trim(),
         _initialCriticalPackage =
@@ -103,6 +105,7 @@ class ProfilePackageController extends ChangeNotifier {
   final String _walletAddress;
   final BackendApiService _backendApiService;
   final String? _username;
+  final ProfilePostAuthorFilter? Function()? _currentViewerAuthorFilter;
   final ProfileCriticalPackage? _initialCriticalPackage;
   final Future<PublicEntityLoadOutcome<ProfileCriticalPackage>>?
       _initialCriticalPackageFuture;
@@ -119,7 +122,7 @@ class ProfilePackageController extends ChangeNotifier {
   final bool _readsFollowState;
 
   /// Pages of posts hold only what everybody may see.
-  final bool publicPostsOnly;
+  bool publicPostsOnly;
   final PublicActionOutboxService _followOutbox = PublicActionOutboxService();
 
   ProfilePackage? _package;
@@ -192,11 +195,15 @@ class ProfilePackageController extends ChangeNotifier {
   User? get user => _package?.user;
   bool get isFollowPending => _pendingFollowMutation != null;
 
+  /// Posts are read for a loaded profile, or for the signed-in account's own
+  /// list, which names its author without one.
+  bool get _canReadPosts =>
+      user != null || _currentViewerAuthorFilter?.call() != null;
+
   /// Both page reads and the preview use this same wallet-or-account selector.
-  ProfilePostAuthorFilter get _postsAuthorKey => profilePostAuthorFilter(
-        user,
-        fallbackWalletAddress: _walletAddress,
-      );
+  ProfilePostAuthorFilter get _postsAuthorKey =>
+      _currentViewerAuthorFilter?.call() ??
+      profilePostAuthorFilter(user, fallbackWalletAddress: _walletAddress);
 
   String _extendedProfileIdentity(User? target) => target == null
       ? ''
@@ -617,6 +624,16 @@ class ProfilePackageController extends ChangeNotifier {
     _postsError = null;
   }
 
+  /// Drops rows and invalidates every in-flight page before the current
+  /// account reads this profile's public or owner-visible posts.
+  void resetPostsForViewerChange({required bool publicOnly}) {
+    _resetPostsForProfileChange();
+    publicPostsOnly = publicOnly;
+    _postsLoadFailed = false;
+    _postsReadSucceeded = false;
+    _notifyListenersSafe();
+  }
+
   void applyCritical(
     ProfileCriticalPackage critical, {
     bool? isFollowingOverride,
@@ -865,7 +882,7 @@ class ProfilePackageController extends ChangeNotifier {
     String? errorMessage,
   }) {
     final currentUser = user;
-    if (currentUser == null) return Future<void>.value();
+    if (!_canReadPosts) return Future<void>.value();
     final running = _loadPostsRequest;
     if (running != null) return running;
     final session = _postsSession.start();
@@ -912,7 +929,7 @@ class ProfilePackageController extends ChangeNotifier {
   }
 
   Future<void> _fetchPosts({
-    required User currentUser,
+    required User? currentUser,
     required int session,
     SavedItemsProvider? savedItemsProvider,
     CommunityInteractionsProvider? interactionsProvider,
@@ -956,11 +973,13 @@ class ProfilePackageController extends ChangeNotifier {
       );
       _postsError = null;
       // The page length is not the total: counts come from the stats endpoint.
-      ProfilePackageMutationTracker.postsPatched(
-        wallet: currentUser.id,
-        posts: _posts,
-        updateCount: false,
-      );
+      if (currentUser != null) {
+        ProfilePackageMutationTracker.postsPatched(
+          wallet: currentUser.id,
+          posts: _posts,
+          updateCount: false,
+        );
+      }
       _notifyListenersSafe();
     } catch (e) {
       if (!_postsSession.isCurrent(session)) return;
@@ -980,7 +999,7 @@ class ProfilePackageController extends ChangeNotifier {
     String? errorMessage,
   }) {
     final currentUser = user;
-    if (currentUser == null || isLastPage) {
+    if (!_canReadPosts || isLastPage) {
       return Future<void>.value();
     }
     if (_postsLoading || _loadPostsRequest != null) {
@@ -1016,7 +1035,7 @@ class ProfilePackageController extends ChangeNotifier {
   }
 
   Future<void> _fetchMorePosts({
-    required User currentUser,
+    required User? currentUser,
     required int targetPage,
     required int session,
     SavedItemsProvider? savedItemsProvider,
@@ -1067,11 +1086,13 @@ class ProfilePackageController extends ChangeNotifier {
         pageSize: pageSize,
         shortPageEndsList: false,
       );
-      ProfilePackageMutationTracker.postsPatched(
-        wallet: currentUser.id,
-        posts: _posts,
-        updateCount: false,
-      );
+      if (currentUser != null) {
+        ProfilePackageMutationTracker.postsPatched(
+          wallet: currentUser.id,
+          posts: _posts,
+          updateCount: false,
+        );
+      }
       _notifyListenersSafe();
     } catch (e) {
       if (!_postsSession.isCurrent(session)) return;

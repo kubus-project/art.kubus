@@ -122,9 +122,11 @@ List<Uri> _installProgrammeFixture(
   bool failEventPoap = false,
   bool failLinkedExhibitions = false,
   bool failCollaboratorMembers = false,
+  int failOwnedExhibitionReads = 0,
   List<Future<http.Response>>? collaboratorResponses,
   List<Map<String, Object?>> linkedExhibitions = const [],
   List<Map<String, Object?>> ownExhibitions = const [],
+  List<Map<String, dynamic>>? linkedExhibitionWrites,
 }) {
   FlutterSecureStorage.setMockInitialValues(<String, String>{});
   final requests = <Uri>[];
@@ -152,6 +154,18 @@ List<Uri> _installProgrammeFixture(
         request.url.path == '/api/collab/events/event-1/members') {
       return _jsonResponse({'success': false, 'error': 'Unavailable'}, 503);
     }
+    if (failOwnedExhibitionReads > 0 &&
+        request.url.path == '/api/exhibitions' &&
+        request.url.queryParameters['mine'] == 'true') {
+      failOwnedExhibitionReads--;
+      return _jsonResponse({'success': false, 'error': 'Unavailable'}, 503);
+    }
+    if (request.method == 'POST' &&
+        request.url.path == '/api/events/event-1/exhibitions') {
+      linkedExhibitionWrites?.add(
+        jsonDecode(request.body) as Map<String, dynamic>,
+      );
+    }
     if (request.url.path == '/api/collab/events/event-1/members' &&
         collaboratorResponses?.isNotEmpty == true) {
       return collaboratorResponses!.removeAt(0);
@@ -178,7 +192,18 @@ List<Uri> _installProgrammeFixture(
         },
       '/api/exhibitions' when request.url.queryParameters['mine'] == 'true' => {
           'success': true,
-          'data': {'exhibitions': ownExhibitions},
+          'data': {
+            'exhibitions': ownExhibitions
+                .skip(int.tryParse(
+                      request.url.queryParameters['offset'] ?? '0',
+                    ) ??
+                    0)
+                .take(int.tryParse(
+                      request.url.queryParameters['limit'] ?? '20',
+                    ) ??
+                    20)
+                .toList(),
+          },
         },
       '/api/events/event-1/poap' => {
           'success': true,
@@ -247,6 +272,16 @@ Future<void> _openProgrammeDetail(
             context.read<EventsProvider>().isEventDetailHydrated('event-1'));
   }, 'The programme did not open a settled event detail route');
   await tester.pump();
+}
+
+Future<void> _showLinkButton(WidgetTester tester) async {
+  await tester.scrollUntilVisible(
+      find.text(AppLocalizations.of(tester.element(_detail))!
+          .eventDetailLinkExhibition),
+      240,
+      scrollable:
+          find.descendant(of: _detail, matching: find.byType(Scrollable)).first,
+      maxScrolls: 12);
 }
 
 void main() {
@@ -1171,6 +1206,7 @@ void main() {
         'displayName': 'Exhibition curator',
       }),
     );
+    await letSessionReadsAnswer(tester);
     await _openProgrammeDetail(tester);
 
     final l10n = AppLocalizations.of(tester.element(_detail))!;
@@ -1202,6 +1238,11 @@ void main() {
       return context != null &&
           ModalRoute.of(context)?.animation?.isCompleted == true;
     }, 'The real link exhibitions action did not open the shared dialog');
+    await _pumpUntil(
+      tester,
+      () => find.text(candidate['title']!).evaluate().isNotEmpty,
+      'The managed exhibitions page did not populate the picker',
+    );
 
     expect(
         requests.any((uri) =>
@@ -1230,6 +1271,119 @@ void main() {
         findsOneWidget);
     expect(find.descendant(of: dialog, matching: find.text(linked['title']!)),
         findsNothing);
+  });
+
+  for (final failOnce in [true, false]) {
+    testWidgets(
+        failOnce
+            ? 'a failed managed exhibition read says so and retries'
+            : 'an empty managed exhibition list is not a failure',
+        (tester) async {
+      final requests = _installProgrammeFixture(
+        {..._event, 'myRole': 'admin'},
+        failOwnedExhibitionReads: failOnce ? 1 : 0,
+      );
+      await _mountProgrammeOnPhone(
+        tester,
+        signedInProfile: UserProfile.fromJson({
+          'id': 'fixture-profile',
+          'userId': 'fixture-account',
+          'displayName': 'Exhibition curator',
+        }),
+      );
+      await letSessionReadsAnswer(tester);
+      await _openProgrammeDetail(tester);
+      final l10n = AppLocalizations.of(tester.element(_detail))!;
+      final button = find.byKey(
+        const ValueKey<String>('event-link-exhibitions'),
+      );
+      await _showLinkButton(tester);
+      tester.widget<OutlinedButton>(button).onPressed!.call();
+      await tester.pump();
+      await _pumpUntil(
+        tester,
+        () => failOnce
+            ? find.text(l10n.commonDidNotLoad).evaluate().isNotEmpty
+            : find
+                .text(l10n.eventCreatorNoExhibitionsToLink)
+                .evaluate()
+                .isNotEmpty,
+        'The managed exhibition read did not show its correct state',
+      );
+      if (failOnce) {
+        expect(find.text(l10n.eventCreatorNoExhibitionsToLink), findsNothing);
+        await tester.tap(find.text(l10n.commonRetry));
+        await _pumpUntil(
+          tester,
+          () => find
+              .text(l10n.eventCreatorNoExhibitionsToLink)
+              .evaluate()
+              .isNotEmpty,
+          'Retry did not complete the managed exhibition read',
+        );
+        expect(requests.where((uri) => uri.path == '/api/exhibitions'),
+            hasLength(2));
+      } else {
+        expect(find.text(l10n.commonDidNotLoad), findsNothing);
+      }
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    });
+  }
+
+  testWidgets('event detail pages through the last managed exhibition',
+      (tester) async {
+    final own = List<Map<String, Object?>>.generate(
+      21,
+      (index) => {
+        'id': 'exhibition-$index',
+        'title': 'Managed exhibition $index',
+        'myRole': 'owner',
+      },
+    );
+    final writes = <Map<String, dynamic>>[];
+    final requests = _installProgrammeFixture(
+      {..._event, 'myRole': 'admin'},
+      ownExhibitions: own,
+      linkedExhibitionWrites: writes,
+    );
+    await _mountProgrammeOnPhone(
+      tester,
+      signedInProfile: UserProfile.fromJson({
+        'id': 'fixture-profile',
+        'userId': 'fixture-account',
+        'displayName': 'Exhibition curator',
+      }),
+    );
+    await letSessionReadsAnswer(tester);
+    await _openProgrammeDetail(tester);
+    final l10n = AppLocalizations.of(tester.element(_detail))!;
+    final button = find.byKey(
+      const ValueKey<String>('event-link-exhibitions'),
+    );
+    await _showLinkButton(tester);
+    tester.widget<OutlinedButton>(button).onPressed!.call();
+    await tester.pump();
+    final last = find.text('Managed exhibition 20');
+    await _pumpUntil(
+      tester,
+      () => last.evaluate().isNotEmpty,
+      'The second managed-exhibitions page was not shown',
+    );
+    expect(
+      requests
+          .where((uri) => uri.path == '/api/exhibitions')
+          .map((uri) => uri.queryParameters['offset'])
+          .toList(),
+      ['0', '20'],
+    );
+    await tester.ensureVisible(last);
+    await tester.tap(last);
+    await tester.pump();
+    await tester.tap(find.text(l10n.commonLink));
+    await tester.pumpAndSettle();
+    expect(writes, hasLength(1));
+    expect(writes.single['exhibitionIds'], ['exhibition-20']);
   });
 
   for (final (locale, label) in [

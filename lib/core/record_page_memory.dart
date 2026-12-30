@@ -33,22 +33,45 @@ class RecordPageMemory extends ChangeNotifier {
 
   static final Map<(ShareEntityType, String), RecordPageMemory> _memories =
       <(ShareEntityType, String), RecordPageMemory>{};
-  static int _accountEpoch = AccountIdentity.accountEpoch;
+  static String? _lastAccountKey = _signedInAccountKey;
+
+  static String? get _signedInAccountKey {
+    final key = AccountIdentity.accountKey.trim();
+    return key.isEmpty ? null : key;
+  }
 
   static RecordPageMemory of(ShareEntityType type, String id) {
-    final accountEpoch = AccountIdentity.accountEpoch;
-    if (accountEpoch != _accountEpoch) {
+    final accountKey = _signedInAccountKey;
+    if (accountKey != null && accountKey != _lastAccountKey) {
       _memories.clear();
-      _accountEpoch = accountEpoch;
+      _lastAccountKey = accountKey;
     }
     final key = (type, id.trim());
     return _memories.putIfAbsent(key, () => RecordPageMemory._());
   }
 
+  /// Clears record-local drafts and counters after an intentional account
+  /// departure, notifying pages that still hold one of these memories.
+  static void forget() {
+    final memories = _memories.values.toList(growable: false);
+    _memories.clear();
+    _lastAccountKey = null;
+    for (final memory in memories) {
+      memory._draft = null;
+      memory._sendingNumber = null;
+      memory._nextNumber = 0;
+      memory._unsaidFailure = null;
+      memory._lastCounted.clear();
+      memory.notifyListeners();
+    }
+    _memories.clear();
+    _lastAccountKey = null;
+  }
+
   @visibleForTesting
   static void resetForTest() {
     _memories.clear();
-    _accountEpoch = AccountIdentity.accountEpoch;
+    _lastAccountKey = _signedInAccountKey;
   }
 
   RecordCommentDraft? _draft;

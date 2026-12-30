@@ -124,7 +124,7 @@ void main() {
       ProfileSurface.desktopOwner,
       desktop.ProfileScreen,
       const Size(1440, 5000),
-      2,
+      3,
     ),
   ]) {
     testWidgets('$surface shows the latest posts as in the feed, not all',

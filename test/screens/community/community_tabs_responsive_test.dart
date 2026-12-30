@@ -2355,6 +2355,43 @@ void main() {
     });
 
     testWidgets(
+        'a waiting composer request opens once and a pushed tag Feed has Back',
+        (tester) async {
+      final hub = CommunityHubProvider()..requestComposerOpen();
+      addTearDown(hub.dispose);
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 1500),
+        backend: _FakeBackend(const []),
+        hub: hub,
+      );
+      await _letFeedLoad(tester);
+      final l10n = AppLocalizations.of(
+          tester.element(find.byType(CommunityScreen, skipOffstage: false)))!;
+
+      // The word is the composer's title and its button.
+      expect(find.text(l10n.communityComposerPageTitle), findsWidgets);
+      await tester.tap(find.byTooltip(l10n.commonBack));
+      await _settleTabs(tester);
+      expect(find.byType(CommunityScreen), findsOneWidget);
+
+      unawaited(Navigator.of(tester.element(find.byType(CommunityScreen)))
+          .push<void>(MaterialPageRoute<void>(
+        builder: (_) => const CommunityScreen(initialSearchQuery: '#mural'),
+      )));
+      await _settleTabs(tester);
+      expect(find.byType(CommunityScreen), findsOneWidget);
+      expect(find.byKey(const Key('page_back')), findsOneWidget);
+      expect(find.text(l10n.communityComposerPageTitle), findsNothing);
+      await tester.tap(find.byKey(const Key('page_back')));
+      await _settleTabs(tester);
+      expect(find.byType(CommunityScreen), findsOneWidget);
+      expect(find.byKey(const Key('page_back')), findsNothing);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets(
         'the composer entry writes a post on every section; the + keeps the '
         'section\'s own options', (tester) async {
       final l10n = await openFeed(tester, backend: _FakeBackend(const []));
@@ -3179,6 +3216,66 @@ void main() {
       expect(errors, isEmpty);
       await _closeFeed(tester);
     });
+
+    for (final width in <double>[390, 1440]) {
+      testWidgets(
+          'a guest Join on a group card asks for an account at $width px',
+          (tester) async {
+        final hub = _JoinCountingHub();
+        addTearDown(hub.dispose);
+        final backend = _FakeBackend(const [])
+          ..groups = <Map<String, dynamic>>[
+            <String, dynamic>{
+              'id': 'guest-join',
+              'name': 'River walkers',
+              'description': 'Walk by the river together.',
+              'isPublic': true,
+              'memberCount': 4,
+              'isMember': false,
+              'isOwner': false,
+            },
+          ];
+        await _pumpCommunity(
+          tester,
+          size: Size(width, 1500),
+          backend: backend,
+          hub: hub,
+        );
+        await _letFeedLoad(tester);
+        final desktop = width >= 1200;
+        final feed =
+            find.byType(desktop ? DesktopCommunityScreen : CommunityScreen);
+        final l10n = AppLocalizations.of(tester.element(feed))!;
+        await tester.tap(find
+            .text(
+              desktop
+                  ? l10n.desktopCommunityTabGroups
+                  : l10n.communityGroupsTab,
+            )
+            .first);
+        await tester.pump(const Duration(milliseconds: 400));
+        await _letFeedLoadUntil(tester,
+            () => find.byType(CommunityGroupCard).evaluate().isNotEmpty);
+        await _settleTabs(tester);
+
+        final card = find.byType(CommunityGroupCard);
+        final join = find.descendant(
+          of: card,
+          matching: find.text(l10n.commonJoin),
+        );
+        expect(join.hitTestable(), findsOneWidget);
+        await tester.tap(join);
+        await _settleTabs(tester);
+        expect(find.text('Not now'), findsOneWidget);
+        expect(hub.joinCalls, 0);
+
+        await tester.tap(find.text('Not now'));
+        await _settleTabs(tester);
+        expect(hub.joinCalls, 0);
+        expect(backend.writes, isEmpty);
+        await _closeFeed(tester);
+      });
+    }
 
     testWidgets(
         'the Groups error banner and its Retry, the empty Groups state and '
@@ -4026,8 +4123,13 @@ void main() {
                 gate.complete();
                 await _letFeedLoad(tester);
               }
-              expect(find.text('Covering page'), findsOneWidget);
-              shell.popScreen();
+              if (scenario == 'covered reset') {
+                expect(find.text('Covering page'), findsNothing,
+                    reason: 'another person finds none of the pages before');
+              } else {
+                expect(find.text('Covering page'), findsOneWidget);
+                shell.popScreen();
+              }
               await _settleTabs(tester);
               if (scenario == 'return during') {
                 final restored = tester.widget<CommunityGroupForm>(
@@ -4774,7 +4876,9 @@ void main() {
               await tester.tap(find.text(l10n.communityForYouTab));
               await _settleTabs(tester);
             }
-            expect(draft(), isEmpty);
+            // Rule A for replies written in the feed (29 December): a guest's
+            // own sign-in keeps what they wrote.
+            expect(draft(), 'Fourth');
             expect(api.reads, 2);
             api.refresh.complete([api.row(2)]);
             await _letFeedLoad(tester);
@@ -4832,6 +4936,107 @@ void main() {
           await tester.pump(const Duration(seconds: 1));
           chat.dispose();
           collab.dispose();
+        }
+      });
+    }
+
+    for (final size in <Size>[const Size(390, 2000), const Size(1440, 1300)]) {
+      final desktop = size.width >= 900;
+      testWidgets(
+          'Reply replaces only an untouched mention and keeps words through same-account refresh desktop=$desktop',
+          (tester) async {
+        AccountSessionFixture.start(accountId: 'user-owner-1');
+        final chat = _SilentChat();
+        final collab = CollabProvider();
+        final profile = ProfileProvider()..setCurrentUser(_owner());
+        final hub = CommunityHubProvider();
+        final wallet = _LinkWallet();
+        final api = _NamedReplyThread();
+        final comments = CommunityCommentsProvider(api: api);
+        addTearDown(comments.dispose);
+        addTearDown(profile.dispose);
+        try {
+          await _pumpCommunity(
+            tester,
+            size: size,
+            comments: comments,
+            hub: hub,
+            wallet: wallet,
+            profile: profile,
+            signedIn: _owner(),
+            chat: chat,
+            collab: collab,
+            backend: _FakeBackend([_photoPost()]),
+          );
+          await _letFeedLoad(tester);
+          final screen = find.byType(
+            desktop ? DesktopCommunityScreen : CommunityScreen,
+          );
+          final l10n = AppLocalizations.of(tester.element(screen))!;
+          api.first.complete(<Comment>[api.row(1), api.row(2)]);
+          await tester.tap(inCard(_glyph(KubusGlyph.comment)));
+          await _letFeedLoad(tester);
+          final field = inCard(find.byType(TextField));
+          final controller = tester.widget<TextField>(field).controller!;
+
+          // The Reply under a comment is the first one below its words.
+          Future<void> replyTo(String id) async {
+            final words = inCard(find.text('Reply target ${id.substring(1)}'));
+            final links = inCard(find.text(l10n.commonReply));
+            final below = <int>[
+              for (var i = 0; i < links.evaluate().length; i++)
+                if (tester.getTopLeft(links.at(i)).dy >
+                    tester.getTopLeft(words).dy)
+                  i,
+            ]..sort((x, y) => tester
+                .getTopLeft(links.at(x))
+                .dy
+                .compareTo(tester.getTopLeft(links.at(y)).dy));
+            final action = links.at(below.first);
+            await tester.ensureVisible(action);
+            await tester.tap(action);
+            await _settleTabs(tester);
+          }
+
+          await replyTo('c1');
+          expect(controller.text, '@Maja ');
+          await replyTo('c2');
+          expect(controller.text, '@Neža ');
+          await tester.enterText(field, 'My own reply words.');
+          await tester.pump(const Duration(milliseconds: 300));
+          await replyTo('c1');
+          expect(controller.text, 'My own reply words.');
+
+          api.refresh.complete(<Comment>[api.row(1), api.row(2)]);
+          hub.bindWalletProvider(wallet);
+          comments.bindWalletProvider(wallet);
+          wallet.link();
+          await _letFeedLoad(tester);
+          expect(controller.text, 'My own reply words.',
+              reason:
+                  'linking a wallet does not discard the same person\'s reply');
+
+          AccountSessionFixture.end();
+          AccountIdentity.notifyListenersChanged();
+          await tester.pump();
+          expect(controller.text, 'My own reply words.',
+              reason: 'ending a session alone does not discard the reply');
+          AccountSessionFixture.start(accountId: 'user-owner-2');
+          profile.setCurrentUser(_owner(suffix: '2'));
+          AccountIdentity.notifyListenersChanged();
+          await tester.pump();
+          expect(controller.text, isEmpty,
+              reason: 'a different account cannot inherit the reply');
+        } finally {
+          collab.stopInvitePolling();
+          await _closeFeed(tester);
+          SocketService().disconnect();
+          await tester.pump(const Duration(seconds: 1));
+          chat.dispose();
+          collab.dispose();
+          hub.dispose();
+          wallet.dispose();
+          AccountSessionFixture.end();
         }
       });
     }
@@ -6936,6 +7141,15 @@ void main() {
   });
 }
 
+class _JoinCountingHub extends CommunityHubProvider {
+  int joinCalls = 0;
+
+  @override
+  Future<void> joinGroup(String groupId) async {
+    joinCalls++;
+  }
+}
+
 /// What the feed asks the backend for, and what it answers. Only the community
 /// posts route answers; every other route is a 404, as in the other feed tests.
 class _FakeBackend {
@@ -7694,6 +7908,17 @@ class _SlowThread implements BackendApiService {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _NamedReplyThread extends _SlowThread {
+  @override
+  Comment row(int n) => Comment(
+        id: 'c$n',
+        authorId: 'reply-user-$n',
+        authorName: n == 1 ? 'Maja' : 'Neža',
+        content: 'Reply target $n',
+        timestamp: DateTime.utc(2026, 12, 1, 10, n),
+      );
 }
 
 /// Comments that can fail to load, with what they say then.

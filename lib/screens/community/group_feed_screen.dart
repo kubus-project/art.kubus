@@ -14,6 +14,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../community/community_interactions.dart';
 import '../../community/community_timeline.dart';
 import '../../community/community_composer_media.dart';
+import '../../services/account_identity.dart';
 import '../../community/community_post_text_limits.dart';
 import '../../community/community_upload_feedback.dart';
 import '../../widgets/community/community_composer_character_counter.dart';
@@ -96,6 +97,8 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
 
   late CommunityGroupSummary _group;
   VoidCallback? _stopReset;
+  late final VoidCallback _forgetLocalDraft = _clearLocalDraft;
+  int _draftGeneration = 0;
   bool _membershipInFlight = false;
   final TextEditingController _composerController = TextEditingController();
   bool _posting = false;
@@ -115,10 +118,10 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
         CommunityComposerMediaController(
           maxItems: communityComposerMaxMediaItems(),
         );
+    AccountIdentity.addAnotherAccountListener(_forgetLocalDraft);
     _stopReset = context.read<CommunityHubProvider>().listenForAccountReset(() {
       _group = _group.copyWith(isMember: false, isOwner: false);
-      _composerController.clear();
-      _composerMedia.clear(accountChanged: true);
+      AccountIdentity.whenLeavingOnPurpose(_forgetLocalDraft);
       _membershipInFlight = false;
       _posting = false;
       _membershipRequiredToPost = false;
@@ -129,9 +132,21 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
   @override
   void dispose() {
     _stopReset?.call();
+    AccountIdentity.removeAnotherAccountListener(_forgetLocalDraft);
     _composerController.dispose();
     _composerMedia.dispose();
     super.dispose();
+  }
+
+  void _clearLocalDraft() {
+    if (!mounted) return;
+    _draftGeneration++;
+    _composerController.clear();
+    _composerMedia.clear(accountChanged: true);
+    setState(() {
+      _membershipRequiredToPost = false;
+      _composerFailureMessage = null;
+    });
   }
 
   @override
@@ -716,13 +731,14 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
   }
 
   Future<void> _pickComposerPhotos() async {
+    final generation = _draftGeneration;
     final remaining = _composerMedia.remainingSlots;
     if (remaining <= 0) {
       _showComposerMediaLimit();
       return;
     }
     final picked = await pickCommunityComposerPhotos(limit: remaining);
-    if (picked.isEmpty || !mounted) return;
+    if (picked.isEmpty || !mounted || generation != _draftGeneration) return;
     var added = 0;
     setState(() => added = _composerMedia.add(picked));
     final trimmed = communityComposerTrimmedMessage(
@@ -739,12 +755,13 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
   }
 
   Future<void> _pickComposerVideo() async {
+    final generation = _draftGeneration;
     if (_composerMedia.isFull) {
       _showComposerMediaLimit();
       return;
     }
     final picked = await pickCommunityComposerVideo();
-    if (picked == null || !mounted) return;
+    if (picked == null || !mounted || generation != _draftGeneration) return;
     setState(() => _composerMedia.add(<CommunityComposerPickedMedia>[picked]));
   }
 

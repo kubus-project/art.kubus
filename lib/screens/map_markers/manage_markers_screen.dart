@@ -222,7 +222,7 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final provider = context.watch<MarkerManagementProvider>();
-    final isWide = widget.embedded || MediaQuery.of(context).size.width >= 980;
+    final width = MediaQuery.of(context).size.width;
     final query = _searchController.text.trim();
     final markers = provider.markers
         .where((marker) => _matchesQuery(marker, query))
@@ -235,6 +235,11 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
                 .firstOrNull ??
             provider.markerBeingDeleted(_selectedMarkerId)
         : null;
+    final hasOpenEditor = _creatingNew || selectedMarker != null;
+    // An open editor keeps its place beside the list down to 900, where the
+    // shell turns desktop; below that it stands alone until it is closed.
+    final isWide =
+        widget.embedded || width >= 980 || (hasOpenEditor && width >= 900);
 
     void startNewMarker() {
       if (isWide) {
@@ -253,65 +258,71 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
           (marker.resolvedExhibitionSummary?.title ?? marker.subjectTitle ?? '')
               .trim();
       final largeText = MediaQuery.textScalerOf(context).scale(15) >= 30;
-      final row = CreatorListRow(
-        key: ValueKey<String>('manage-marker-row-${marker.id}'),
-        title: marker.name,
-        titleStyle: selected
-            ? KubusFamilyType.of(context)
-                .rowTitle
-                .copyWith(fontWeight: FontWeight.w800)
-            : null,
-        wrapText: true,
-        underTitle: largeText
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _statusLabel(l10n, marker),
-                    style: KubusFamilyType.of(context).smallStrong,
-                  ),
-                  Text(updatedLabel, style: KubusFamilyType.of(context).small),
-                ],
-              )
-            : null,
-        meta: [
-          _markerTypeLabel(l10n, marker.type),
-          if (subjectLabel.isNotEmpty) subjectLabel,
-        ].join(' · '),
-        thumb: _markerThumbnail(marker),
-        trailing: largeText
-            ? const <Widget>[]
-            : <Widget>[
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(
-                    start: KubusSpace.s8,
-                  ),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 144),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          _statusLabel(l10n, marker),
-                          style: KubusFamilyType.of(context).smallStrong,
+      // Status and date go under the name where the column has no room for
+      // them beside it.
+      Widget rowFor(bool stacked) => CreatorListRow(
+            key: ValueKey<String>('manage-marker-row-${marker.id}'),
+            title: marker.name,
+            titleStyle: selected
+                ? KubusFamilyType.of(context)
+                    .rowTitle
+                    .copyWith(fontWeight: FontWeight.w800)
+                : null,
+            wrapText: true,
+            underTitle: stacked
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _statusLabel(l10n, marker),
+                        style: KubusFamilyType.of(context).smallStrong,
+                      ),
+                      Text(updatedLabel,
+                          style: KubusFamilyType.of(context).small),
+                    ],
+                  )
+                : null,
+            meta: [
+              _markerTypeLabel(l10n, marker.type),
+              if (subjectLabel.isNotEmpty) subjectLabel,
+            ].join(' · '),
+            thumb: _markerThumbnail(marker),
+            trailing: stacked
+                ? const <Widget>[]
+                : <Widget>[
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        start: KubusSpace.s8,
+                      ),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 144),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              _statusLabel(l10n, marker),
+                              style: KubusFamilyType.of(context).smallStrong,
+                            ),
+                            Text(
+                              updatedLabel,
+                              style: KubusFamilyType.of(context).small,
+                            ),
+                          ],
                         ),
-                        Text(
-                          updatedLabel,
-                          style: KubusFamilyType.of(context).small,
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
-              ],
-        onTap: () {
-          if (isWide) {
-            unawaited(_selectMarker(marker));
-          } else {
-            unawaited(_openMarkerEditorRoute(marker: marker, isNew: false));
-          }
-        },
+                  ],
+            onTap: () {
+              if (isWide) {
+                unawaited(_selectMarker(marker));
+              } else {
+                unawaited(_openMarkerEditorRoute(marker: marker, isNew: false));
+              }
+            },
+          );
+      final row = LayoutBuilder(
+        builder: (context, box) => rowFor(largeText || box.maxWidth < 300),
       );
 
       return Semantics(
@@ -339,8 +350,6 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
         ),
       );
     }
-
-    final hasOpenEditor = _creatingNew || selectedMarker != null;
 
     Widget buildListBody() {
       if (provider.isLoading &&
@@ -530,9 +539,13 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
       island: !widget.embedded,
       showTitle: !hasOpenEditor,
       holdSide: isWide,
+      // Under the page's desktop grid the list would otherwise stack over the
+      // editor.
+      splitFrom: isWide && hasOpenEditor ? KubusGrid.tabletFrom : null,
       side: isWide ? <Widget>[buildListColumn()] : const <Widget>[],
       slivers: <Widget>[
-        if (isWide)
+        // One place in the tree at every width, so the editor keeps its state.
+        if (isWide || hasOpenEditor)
           SliverFillRemaining(
             hasScrollBody: true,
             child: buildEditorPane(),

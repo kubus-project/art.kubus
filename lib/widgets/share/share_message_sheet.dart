@@ -11,6 +11,7 @@ import 'package:art_kubus/utils/search_suggestions.dart';
 import 'package:flutter/material.dart';
 
 import '../common/kubus_family_brand.dart';
+import '../common/kubus_inputs_while_busy.dart';
 import '../common/programme_load_failure.dart';
 import '../creator/flat/creator_fields.dart';
 import '../identity/kubus_identity_avatar.dart';
@@ -309,12 +310,15 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
               onChanged: _onSearchChanged,
             ),
             const SizedBox(height: KubusSpace.s13),
-            CreatorTextBox(
-              label: l10n.shareMessageNoteHint,
-              controller: _messageController,
-              keyboardType: TextInputType.multiline,
-              textInputAction: TextInputAction.newline,
-              maxLines: 3,
+            KubusInputsWhileBusy(
+              busy: _isSending,
+              child: CreatorTextBox(
+                label: l10n.shareMessageNoteHint,
+                controller: _messageController,
+                keyboardType: TextInputType.multiline,
+                textInputAction: TextInputAction.newline,
+                maxLines: 3,
+              ),
             ),
             if (_sendError != null) ...[
               const SizedBox(height: KubusSpace.s13),

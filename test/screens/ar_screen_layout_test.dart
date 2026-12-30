@@ -186,6 +186,40 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('confirmed placement hides unavailable adjustment actions',
+        (tester) async {
+      await _pumpChrome(
+        tester,
+        const Size(390, 844),
+        1,
+        showPrimary: false,
+        secondaryActions: const [
+          ArSecondaryAction(label: 'Cancel', icon: Icons.close),
+          ArSecondaryAction(
+            label: 'Rotate',
+            icon: Icons.rotate_right,
+            hideWhenUnavailable: true,
+          ),
+          ArSecondaryAction(
+            label: 'Larger',
+            icon: Icons.zoom_in,
+            hideWhenUnavailable: true,
+          ),
+          ArSecondaryAction(
+            label: 'Smaller',
+            icon: Icons.zoom_out,
+            hideWhenUnavailable: true,
+          ),
+        ],
+      );
+
+      expect(find.byTooltip('Cancel'), findsOneWidget);
+      expect(find.byTooltip('Rotate'), findsNothing);
+      expect(find.byTooltip('Larger'), findsNothing);
+      expect(find.byTooltip('Smaller'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('guidance never overlaps the primary action', (tester) async {
       await _pumpChrome(
         tester,

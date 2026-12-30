@@ -24,7 +24,6 @@ import 'package:art_kubus/widgets/common/artwork_wall.dart';
 import 'package:art_kubus/widgets/profile/profile_opening.dart';
 import 'package:art_kubus/widgets/profile/profile_opening_geometry.dart';
 import 'package:art_kubus/widgets/profile/profile_portrait_photo_visibility.dart';
-import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
@@ -1469,7 +1468,7 @@ void main() {
       );
       expect(
         tester.getRect(find.text(l10n.profileNoPostsYetDescription)).left,
-        closeTo(geometry.contentLeft + CommunityPostCard.flatActionReach, 1),
+        closeTo(geometry.contentLeft, 1),
       );
       expectNoUnexpectedRenderErrors();
     });

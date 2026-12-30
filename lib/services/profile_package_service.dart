@@ -10,6 +10,7 @@ import '../models/achievements.dart' as backend;
 import '../models/profile_artworks_page.dart';
 import '../models/profile_package.dart';
 import '../models/user.dart';
+import '../models/user_profile.dart';
 import '../utils/profile_showcase_normalizer.dart';
 import '../utils/wallet_utils.dart';
 import 'backend_api_service.dart';
@@ -65,24 +66,46 @@ class ProfilePostAuthorFilter {
 ProfilePostAuthorFilter profilePostAuthorFilter(
   User? profile, {
   String? fallbackWalletAddress,
+}) =>
+    _postAuthorFilter(
+      wallets: <String?>[
+        profile?.walletAddress,
+        profile?.messagingWallet,
+        fallbackWalletAddress,
+      ],
+      profileId: profile?.profileId,
+      accountId: profile?.userId,
+    );
+
+/// The same selector for the signed-in account's own profile, so the owner's
+/// list needs no public profile read.
+ProfilePostAuthorFilter profilePostAuthorFilterForAccount(
+  UserProfile? profile,
+) =>
+    _postAuthorFilter(
+      wallets: <String?>[profile?.walletAddress],
+      accountId: profile?.accountId,
+    );
+
+ProfilePostAuthorFilter _postAuthorFilter({
+  required List<String?> wallets,
+  String? profileId,
+  required String? accountId,
 }) {
-  final profileId = profile?.profileId?.trim() ?? '';
-  final wallet = <String?>[
-    profile?.walletAddress,
-    profile?.messagingWallet,
-    fallbackWalletAddress,
-  ].map((candidate) => candidate?.trim() ?? '').firstWhere(
+  final ownProfileId = profileId?.trim() ?? '';
+  final wallet = wallets.map((candidate) => candidate?.trim() ?? '').firstWhere(
         (candidate) =>
             WalletUtils.looksLikeWallet(candidate) &&
             !WalletUtils.isAccountUuid(candidate) &&
-            (profileId.isEmpty || !WalletUtils.equals(candidate, profileId)) &&
+            (ownProfileId.isEmpty ||
+                !WalletUtils.equals(candidate, ownProfileId)) &&
             !candidate.toLowerCase().startsWith('linked_auth:'),
         orElse: () => '',
       );
   if (wallet.isNotEmpty) {
     return ProfilePostAuthorFilter(authorWallet: wallet);
   }
-  final userId = profile?.userId?.trim() ?? '';
+  final userId = accountId?.trim() ?? '';
   return ProfilePostAuthorFilter(
     authorUserId: WalletUtils.isAccountUuid(userId) ? userId : null,
   );

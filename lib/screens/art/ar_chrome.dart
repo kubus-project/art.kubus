@@ -45,11 +45,13 @@ class ArSecondaryAction {
     required this.label,
     required this.icon,
     this.onPressed,
+    this.hideWhenUnavailable = false,
   });
 
   final String label;
   final IconData icon;
   final VoidCallback? onPressed;
+  final bool hideWhenUnavailable;
 }
 
 /// Live capture readout shown inside the guidance surface.
@@ -649,7 +651,9 @@ class ArControlsRegion extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final secondary = <Widget>[
-      for (final item in secondaryActions) _secondaryButton(context, item),
+      for (final item in secondaryActions)
+        if (!item.hideWhenUnavailable || item.onPressed != null)
+          _secondaryButton(context, item),
     ];
 
     Widget primary(double width) => KubusOffsetBlock(

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/map_marker_subject.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
@@ -44,6 +45,23 @@ class _MarkerArtworks extends ArtworkProvider {
 
   @override
   List<Artwork> get artworks => <Artwork>[artwork];
+}
+
+class _RenderableArtwork extends ArtworkProvider {
+  @override
+  List<Artwork> get artworks => <Artwork>[
+        Artwork(
+          id: 'ar-ready',
+          title: 'Ready for AR',
+          artist: 'Maja',
+          description: 'A renderable work.',
+          position: _markerLocation,
+          arEnabled: true,
+          model3DURL: 'https://models.example/ar-ready.glb',
+          rewards: 0,
+          createdAt: DateTime(2026, 12, 1),
+        ),
+      ];
 }
 
 class _PickedModel extends FilePicker {
@@ -254,6 +272,68 @@ void main() {
     expect(find.text(l10n.creatorLeaveTitle), findsNothing);
     expect(find.byType(ArArtworkLocationMarkerForm), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('nearby marker offers View only for a renderable loaded artwork',
+      (tester) async {
+    final previousOnError = FlutterError.onError;
+    final errors = await pumpProductSurface(
+      tester,
+      child: const ARScreen(
+        platformOverride: PlatformType.android,
+        supportsArOverride: false,
+      ),
+      size: const Size(390, 844),
+      extraProviders: <SingleChildWidget>[
+        ChangeNotifierProvider<ArtworkProvider>.value(
+            value: _RenderableArtwork()),
+        ChangeNotifierProvider<PlatformProvider>.value(
+            value: PlatformProvider()),
+        ChangeNotifierProvider<SpatialCaptureProvider>.value(
+          value: SpatialCaptureProvider(),
+        ),
+      ],
+    );
+    FlutterError.onError = previousOnError;
+    expect(errors, isEmpty);
+    final l10n = AppLocalizations.of(tester.element(find.byType(ARScreen)))!;
+    final screen = tester.state(find.byType(ARScreen)) as dynamic;
+    ArtMarker marker(String? artworkId) => ArtMarker(
+          id: 'nearby-marker',
+          name: 'Nearby work',
+          description: '',
+          position: _markerLocation,
+          artworkId: artworkId,
+          type: ArtMarkerType.artwork,
+          createdAt: DateTime(2026, 12, 1),
+          createdBy: 'artist-1',
+        );
+    final messenger = tester.state<ScaffoldMessengerState>(
+      find.byType(ScaffoldMessenger).first,
+    );
+
+    // The family notice draws its action as its own button.
+    final view = find.widgetWithText(TextButton, l10n.commonView);
+    screen.showNearbyMarkerForTesting(marker(null));
+    await tester.pump();
+    expect(view, findsNothing);
+    messenger.hideCurrentSnackBar();
+    await tester.pumpAndSettle();
+
+    screen.showNearbyMarkerForTesting(marker('not-loaded'));
+    await tester.pump();
+    expect(view, findsNothing);
+    messenger.hideCurrentSnackBar();
+    await tester.pumpAndSettle();
+
+    screen.showNearbyMarkerForTesting(marker('ar-ready'));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(view, findsOneWidget);
+    await tester.tap(view);
+    await tester.pump();
+    expect(screen.selectedArtworkIdForTesting, 'ar-ready');
+    expect(screen.requestedModeForTesting, 'view');
   });
 
   testWidgets('marker defaults and both field validation thresholds stay',

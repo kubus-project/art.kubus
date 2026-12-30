@@ -42,6 +42,7 @@ import '../../widgets/navigation/kubus_island_mount.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/unavailable_entity_scaffold.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
+import '../../widgets/report_record.dart';
 import '../../widgets/search/kubus_search_result_list.dart';
 import '../../config/config.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
@@ -143,6 +144,45 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     await context.read<SavedItemsProvider>().toggleCollectionSaved(
           collection.id,
         );
+  }
+
+  /// Its owner edits or deletes the collection, everybody else can report it.
+  Widget _menu(CollectionRecord collection, String name,
+      {required bool canEdit}) {
+    final l10n = AppLocalizations.of(context)!;
+    return CreatorSubjectActionsButton(
+      title: name,
+      subtitle: canEdit ? l10n.collectionSettingsTitle : null,
+      tooltip: l10n.commonMore,
+      actions: canEdit
+          ? [
+              SubjectOptionsAction(
+                id: 'edit',
+                icon: Icons.edit_outlined,
+                label: l10n.commonEdit,
+                onSelected: () => _openEditor(collection),
+              ),
+              SubjectOptionsAction(
+                id: 'delete',
+                icon: Icons.delete_outline,
+                label: l10n.commonDelete,
+                isDestructive: true,
+                onSelected: () => _deleteCollection(collection),
+              ),
+            ]
+          : [
+              SubjectOptionsAction(
+                id: 'report',
+                label: l10n.reportContentTitle,
+                onSelected: () => unawaited(reportRecord(
+                  context,
+                  type: ShareEntityType.collection,
+                  id: collection.id,
+                  title: name,
+                )),
+              ),
+            ],
+    );
   }
 
   void _shareCollection(CollectionRecord collection, String name) {
@@ -312,7 +352,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
               padding: EdgeInsets.only(left: grid.gutter),
               child: Align(
                   alignment: Alignment.centerLeft,
-                  child: KubusBackSquare(onPressed: back, block: false)),
+                  child: KubusBackSquare(onPressed: back)),
             ),
             const SizedBox(height: KubusSpace.s13),
           ],
@@ -461,26 +501,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
           action(KubusGlyph.share, l10n.commonShare,
               () => _shareCollection(collection, name)),
           const Spacer(),
-          if (canEdit)
-            CreatorSubjectActionsButton(
-              title: name,
-              subtitle: l10n.collectionSettingsTitle,
-              actions: [
-                SubjectOptionsAction(
-                  id: 'edit',
-                  icon: Icons.edit_outlined,
-                  label: l10n.commonEdit,
-                  onSelected: () => _openEditor(collection),
-                ),
-                SubjectOptionsAction(
-                  id: 'delete',
-                  icon: Icons.delete_outline,
-                  label: l10n.commonDelete,
-                  isDestructive: true,
-                  onSelected: () => _deleteCollection(collection),
-                ),
-              ],
-            ),
+          _menu(collection, name, canEdit: canEdit),
         ]),
       ),
       if (description.isNotEmpty) ...[
@@ -685,27 +706,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                 l10n.commonShare,
                 () => _shareCollection(collection, name),
               ),
-              if (canEdit)
-                CreatorSubjectActionsButton(
-                  title: name,
-                  subtitle: l10n.collectionSettingsTitle,
-                  tooltip: l10n.commonMore,
-                  actions: [
-                    SubjectOptionsAction(
-                      id: 'edit',
-                      icon: Icons.edit_outlined,
-                      label: l10n.commonEdit,
-                      onSelected: () => _openEditor(collection),
-                    ),
-                    SubjectOptionsAction(
-                      id: 'delete',
-                      icon: Icons.delete_outline,
-                      label: l10n.commonDelete,
-                      isDestructive: true,
-                      onSelected: () => _deleteCollection(collection),
-                    ),
-                  ],
-                ),
+              _menu(collection, name, canEdit: canEdit),
             ];
 
             // The opening takes the height its side column needs.

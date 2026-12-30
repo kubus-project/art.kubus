@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:art_kubus/community/art_discovery.dart';
 import 'package:art_kubus/widgets/community/community_composer_controls.dart';
@@ -6,6 +8,7 @@ import 'package:art_kubus/widgets/community/community_composer_layout.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/community_group.dart';
 import 'package:art_kubus/community/community_interactions.dart';
+import 'package:art_kubus/community/community_composer_media.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/models/user_profile.dart';
@@ -16,6 +19,7 @@ import 'package:art_kubus/providers/community_hub_provider.dart';
 import 'package:art_kubus/providers/community_interactions_provider.dart';
 import 'package:art_kubus/providers/community_subject_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/community/group_feed_screen.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
@@ -34,8 +38,10 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../support/qa_font_loader.dart';
+import '../../support/account_session_fixture.dart';
 import '../../support/semantics_tree.dart';
 
 /// A page title is painted by [KubusSquareTitle], not set as Text.
@@ -45,6 +51,24 @@ Finder _painted(String title) => find.byWidgetPredicate(
 /// A private name may not be written, painted as a title, or spoken.
 const _privateNotice =
     'Only the owner and members can see the group and its posts.';
+
+final Uint8List _onePixelPng = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+);
+
+class _GroupLinkWallet extends WalletProvider {
+  _GroupLinkWallet() : super(deferInit: true);
+
+  String? _address;
+
+  @override
+  String? get currentWalletAddress => _address;
+
+  void link() {
+    _address = 'linked-wallet';
+    notifyListeners();
+  }
+}
 
 void _expectNameHidden() {
   expect(find.text('Private studio'), findsNothing);
@@ -701,6 +725,78 @@ void main() {
     }
     expect(
         find.descendant(of: form, matching: find.byType(Card)), findsNothing);
+  });
+
+  testWidgets(
+      'private group words and pictures survive same-account wallet refresh only',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    AccountIdentity.resetForTesting();
+    AccountSessionFixture.start(accountId: 'group-account-a');
+    addTearDown(() {
+      AccountSessionFixture.end();
+      AccountIdentity.resetForTesting();
+    });
+    // The surface's provider disposes the hub.
+    final hub = _IdleGroupHub();
+    final media = CommunityComposerMediaController(maxItems: 5);
+    final wallet = _GroupLinkWallet();
+    addTearDown(wallet.dispose);
+
+    await tester.pumpWidget(_surface(
+      hub: hub,
+      profile: _SignedInProfile(),
+      child: GroupFeedScreen(
+        group: _group(isPublic: false).copyWith(isMember: true),
+        composerMediaController: media,
+      ),
+    ));
+    await tester.pump();
+    final form = find.byType(CommunityComposerFormBody);
+    final field = find.descendant(of: form, matching: find.byType(TextField));
+    final controller = tester.widget<TextField>(field).controller!;
+    await tester.enterText(field, 'Private group words stay here.');
+    await tester.pump(const Duration(milliseconds: 300));
+    media.add(<CommunityComposerPickedMedia>[
+      CommunityComposerPickedMedia(
+        file: XFile.fromData(_onePixelPng, path: 'group.png'),
+        kind: CommunityComposerMediaKind.image,
+        imageBytes: _onePixelPng,
+      ),
+    ]);
+    await tester.pump();
+    expect(media.isNotEmpty, isTrue);
+
+    hub.bindWalletProvider(wallet);
+    wallet.link();
+    for (var frame = 0; frame < 5; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    _expectNameHidden();
+    expect(find.text(_privateNotice), findsOneWidget);
+    expect(find.byType(CommunityComposerFormBody), findsNothing);
+    expect(controller.text, 'Private group words stay here.');
+    expect(media.isNotEmpty, isTrue);
+
+    hub.directoryRows.add(_group(isPublic: false).copyWith(isMember: true));
+    hub.notifyListeners();
+    await tester.pump();
+    expect(find.byType(CommunityComposerFormBody), findsOneWidget);
+    expect(controller.text, 'Private group words stay here.');
+    expect(media.isNotEmpty, isTrue);
+
+    AccountSessionFixture.end();
+    await tester.pump();
+    expect(controller.text, 'Private group words stay here.');
+    expect(media.isNotEmpty, isTrue);
+
+    AccountSessionFixture.start(accountId: 'group-account-b');
+    await tester.pump();
+    expect(controller.text, isEmpty);
+    expect(media.isEmpty, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    // The new account's block list is read with a one-second bound.
+    await tester.pump(const Duration(seconds: 2));
   });
 
   testWidgets('private non-member sees no private details or actions',

@@ -30,6 +30,7 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
     if (nonce == 0) return;
     if (nonce == _lastHandledComposerOpenNonce) return;
     _lastHandledComposerOpenNonce = nonce;
+    context.read<CommunityHubProvider>().answeredComposerNonce = nonce;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;

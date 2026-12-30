@@ -533,14 +533,11 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
   /// set before the first await.
   Future<void> _submitPost() async {
     if (_composerSubmitInFlight) return;
-    final fence = CommunitySessionFence(
-      context.read<CommunityHubProvider>(),
-    );
     _composerSubmitInFlight = true;
     try {
       await _runPost();
     } finally {
-      if (fence.isCurrent) _composerSubmitInFlight = false;
+      if (mounted) _composerSubmitInFlight = false;
     }
   }
 
@@ -715,7 +712,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
                   ));
       }
     } finally {
-      if (mounted && fence.isCurrent) {
+      if (mounted) {
         _endBackHold();
         _applyState(() => _isPosting = false);
       }

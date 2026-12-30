@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -672,10 +673,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(wallet.balanceVisible, isFalse);
 
-    await tester
+    // Pulling reads the balances and the editions; both have to end.
+    var refreshed = false;
+    unawaited(tester
         .widget<RefreshIndicator>(find.byType(RefreshIndicator))
-        .onRefresh();
+        .onRefresh()
+        .whenComplete(() => refreshed = true));
     expect(wallet.refreshCount, refreshBaseline + 2);
+    for (var i = 0; i < 40 && !refreshed; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(refreshed, isTrue);
   });
 
   testWidgets('phone wallet without an address starts with its lede',

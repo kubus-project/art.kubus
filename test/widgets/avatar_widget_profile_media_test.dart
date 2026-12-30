@@ -286,25 +286,25 @@ void main() {
   ) async {
     UserService.setUsersInCacheAuthoritative([_user(avatar: _oldAvatar)]);
     UserService.ageCacheEntryForTesting(_wallet, const Duration(hours: 7));
+    final answer = Completer<void>();
     api.setHttpClient(
-      MockClient((request) {
+      MockClient((request) async {
         if (request.url.path == '/api/profiles/$_wallet') {
-          return Future<http.Response>.value(
-            http.Response(
-              jsonEncode(<String, Object?>{
-                'id': _wallet,
-                'walletAddress': _wallet,
-                'username': 'ana',
-                'displayName': 'Ana Artist',
-                'avatar': _savedAvatar,
-                'coverImage': _savedCover,
-                'isFollowing': false,
-              }),
-              200,
-              headers: const <String, String>{
-                'content-type': 'application/json',
-              },
-            ),
+          await answer.future;
+          return http.Response(
+            jsonEncode(<String, Object?>{
+              'id': _wallet,
+              'walletAddress': _wallet,
+              'username': 'ana',
+              'displayName': 'Ana Artist',
+              'avatar': _savedAvatar,
+              'coverImage': _savedCover,
+              'isFollowing': false,
+            }),
+            200,
+            headers: const <String, String>{
+              'content-type': 'application/json',
+            },
           );
         }
         return Future<http.Response>.value(http.Response('Not found', 404));
@@ -335,6 +335,7 @@ void main() {
     expect(_networkUrl(tester), _oldAvatar);
 
     // Let the background request settle so no retry timer outlives the test.
+    answer.complete();
     await tester.pump(const Duration(minutes: 1));
     await tester.pumpWidget(const SizedBox.shrink());
   });

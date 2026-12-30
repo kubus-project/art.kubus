@@ -3774,7 +3774,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsPrivacyPolicyDialogBody =>
-      'Tvoja zasebnost nam je pomembna:\n\n• Osebne podatke zbiramo le, ko so potrebni, s tvojim soglasjem ali na drugi pravni podlagi iz celotnega pravilnika\n• Zasebni ključi in obnovitvena fraza ostanejo pod tvojim nadzorom\n• Za izboljšave aplikacije lahko zbiramo anonimne statistične podatke o uporabi\n• Tvojih podatkov ne prodajamo. Delimo jih le s ponudniki storitev, ki jih obdelujejo za nas, in z organi, kadar to zahteva zakon\n• Analitiko lahko izključiš v nastavitvah, pod Podatki in shramba\n• Obvestilo o odstranitvi vsebine vsebuje tvoje ime, kontakt in pojasnilo. Obvestilo preberejo moderatorji in podporno osebje. V našem imenu ga obdelujejo ponudniki e-pošte in gostovanja. Prizadeta oseba vidi našo odločitev in razloge, ne pa tvoje identitete ali vsebine tvojega obvestila, razen če je razkritje nujno za obravnavo nasprotnega obvestila ali če to zahteva zakon. Hranimo ga, dokler je potrebno za obravnavo, morebitno pritožbo in morebitni poznejši zahtevek glede iste vsebine; določenega roka hrambe še nismo določili\n\nZa celoten pravilnik obišči našo spletno stran.';
+      'Tvoja zasebnost nam je pomembna:\n\n• Osebne podatke zbiramo le, ko so potrebni, s tvojim soglasjem ali na drugi pravni podlagi iz celotnega pravilnika\n• Zasebni ključi in obnovitvena fraza ostanejo pod tvojim nadzorom\n• S tvojim soglasjem zbiramo statistične podatke o uporabi, da izboljšamo aplikacijo. Ko je prijava aktivna, so povezani s tvojim računom\n• Ko gre kaj narobe, nam aplikacija pošlje tehnično poročilo o napaki, da jo lahko odpravimo\n• Tvojih podatkov ne prodajamo. Delimo jih le s ponudniki storitev, ki jih obdelujejo za nas, in z organi, kadar to zahteva zakon\n• Analitiko lahko izključiš v nastavitvah, pod Podatki in shramba\n• Obvestilo o odstranitvi vsebine vsebuje tvoje ime, kontakt in pojasnilo. Obvestilo preberejo moderatorji in podporno osebje. V našem imenu ga obdelujejo ponudniki e-pošte in gostovanja. Prizadeta oseba vidi našo odločitev in razloge, ne pa tvoje identitete ali vsebine tvojega obvestila, razen če je razkritje nujno za obravnavo nasprotnega obvestila ali če to zahteva zakon. Hranimo ga, dokler je potrebno za obravnavo, morebitno pritožbo in morebitni poznejši zahtevek glede iste vsebine; določenega roka hrambe še nismo določili\n\nZa celoten pravilnik obišči našo spletno stran.';
 
   @override
   String get settingsPrivacyPolicyDialogBodyStore =>
@@ -8552,9 +8552,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get publicEntityGoneSentence => 'To ni več na voljo.';
 
   @override
-  String get web3DashboardComingSoon => 'Web3 nadzorna plošča – kmalu';
-
-  @override
   String get artDetailLoadingTitle => 'Nalaganje umetnine';
 
   @override
@@ -10783,6 +10780,10 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get communityCreateGroupFailedToast =>
       'Skupine trenutno ni mogoče ustvariti.';
+
+  @override
+  String get communityCreateGroupNameMinLengthError =>
+      'Ime skupine mora imeti vsaj 3 znake';
 
   @override
   String communityGroupCreatedToast(Object name) {
@@ -19520,6 +19521,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get reportContentSubmit => 'Pošlji prijavo';
 
   @override
+  String get reportContentNotSent => 'Prijava ni bila poslana. Poskusi znova.';
+
+  @override
   String get moderationScreenTitle => 'Prijave in odločitve';
 
   @override
@@ -19894,7 +19898,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get analyticsConsentPromptBody =>
-      'Ali smemo beležiti, kako uporabljaš aplikacijo, na primer katere zaslone odpreš in korake, kot je registracija, da jo izboljšamo? Brez tvojega soglasja ne zbiramo ničesar. Izbiro lahko kadar koli spremeniš v nastavitvah.';
+      'Ali smemo beležiti, kako uporabljaš aplikacijo, na primer katere zaslone odpreš in korake, kot je registracija, da jo izboljšamo? Brez tvojega soglasja uporabe ne beležimo. Izbiro lahko kadar koli spremeniš v nastavitvah.';
 
   @override
   String get analyticsConsentPromptAccept => 'Sprejmi';

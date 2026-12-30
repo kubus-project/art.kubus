@@ -44,6 +44,18 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
   }
 
   Future<void> _handleGroupMembershipToggle(CommunityGroupSummary group) async {
+    // The group page's question: a guest is asked for an account first.
+    if (!group.isMember && !group.isOwner) {
+      final authenticated =
+          await const ContextualAuthGate().ensureAuthenticated(
+        context,
+        requirements: ProtectedActionRequirements.accountOnly,
+        actionLabel: AppLocalizations.of(context)!.commonJoin,
+        returnRoute: '/community',
+        sourceScreen: 'community_groups',
+      );
+      if (!mounted || !authenticated) return;
+    }
     final hub = Provider.of<CommunityHubProvider>(context, listen: false);
     final fence = CommunitySessionFence(hub);
     final actionKey = '${fence.session}:${group.id}';
@@ -404,7 +416,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
       CommunityFeedSection(label: l10n.communityGroupsTab, index: _tabGroups),
       CommunityFeedSection(label: l10n.communityArtTab, index: _tabArt),
     ];
-    return Padding(
+    final head = Padding(
       padding: EdgeInsets.fromLTRB(
         _feedHorizontalInset,
         KubusSpacing.sm,
@@ -486,6 +498,28 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
           ],
         ),
       ),
+    );
+    // A feed opened from a #tag is a pushed page with nothing under it to lead
+    // back. Over a falling word Back has its own line.
+    if (widget.initialSearchQuery == null) return head;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(left: _feedHorizontalInset - KubusSpace.s13),
+          child: IconButton(
+            key: const Key('page_back'),
+            tooltip: l10n.commonBack,
+            onPressed: () => Navigator.of(context).maybePop(),
+            icon: KubusIcon(
+              KubusGlyph.back,
+              color: KubusFamilyColors.of(context).ink,
+            ),
+          ),
+        ),
+        head,
+      ],
     );
   }
 
@@ -925,26 +959,10 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     );
   }
 
-  Widget _buildTimelineFailure(Future<void> Function() retry) {
-    final l10n = AppLocalizations.of(context)!;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          l10n.commonDidNotLoad,
-          style: KubusTypography.content(
-            fontSize: 21,
-            height: 1.25,
-            color: KubusColorRoles.of(context).foreground,
-          ),
-        ),
-        KubusFlatLink(
-          label: l10n.commonRetry,
-          onPressed: () => unawaited(retry()),
-        ),
-      ],
-    );
-  }
+  Widget _buildTimelineFailure(Future<void> Function() retry) => HomeMessage(
+        AppLocalizations.of(context)!.commonDidNotLoad,
+        retry: () => unawaited(retry()),
+      );
 
   Widget _buildOfflineNote() => Text(
         AppLocalizations.of(context)!.commonOffline,

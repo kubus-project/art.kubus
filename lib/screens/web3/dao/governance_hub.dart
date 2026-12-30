@@ -335,6 +335,7 @@ class _GovernanceHubState extends State<GovernanceHub> {
       children: [
         GovernanceRead(
           dao: dao,
+          list: DaoList.proposals,
           isEmpty: active.isEmpty,
           empty: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -447,6 +448,7 @@ class _GovernanceHubState extends State<GovernanceHub> {
         ],
         GovernanceRead(
           dao: dao,
+          list: DaoList.delegates,
           isEmpty: delegates.isEmpty,
           empty: GovernanceSentence(l10n.daoTopDelegatesEmptyDescription),
           builder: (context) => Column(

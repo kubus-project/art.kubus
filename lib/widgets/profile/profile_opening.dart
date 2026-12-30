@@ -9,6 +9,7 @@ import '../../utils/profile_handle.dart';
 import '../common/kubus_cached_image.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_offset_block.dart';
+import '../navigation/kubus_rail_ground.dart';
 import '../common/kubus_square_button.dart';
 import '../common/kubus_square_title.dart';
 import 'profile_facts.dart' show ProfileJoinedDateLabel;
@@ -187,7 +188,8 @@ class _ProfileOpeningState extends State<ProfileOpening> {
   Widget _cover(double width, double height) {
     final url = _coverUrl;
     if (!_hasCover || url == null) return const SizedBox.shrink();
-    return SizedBox(
+    return KubusRailPicture(
+        child: SizedBox(
       key: const ValueKey<String>('profile-opening-cover'),
       width: width,
       height: height,
@@ -206,7 +208,7 @@ class _ProfileOpeningState extends State<ProfileOpening> {
           onImageDimensions: _reportDimensions,
         ),
       ),
-    );
+    ));
   }
 
   Widget _figures() => KeyedSubtree(

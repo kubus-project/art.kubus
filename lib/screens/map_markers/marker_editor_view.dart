@@ -114,6 +114,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
   bool _subjectSelectionChanged = false;
   bool _linkedArtworkChanged = false;
   bool _refreshingSubjects = false;
+  final Map<TextEditingController, String> _subjectFilled = {};
   String? _markerVariantKey;
 
   @override
@@ -265,6 +266,26 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
         _coverImageBytes == null ? null : identityHashCode(_coverImageBytes),
         _markerVariantKey,
       ].join('\u001f');
+
+  bool _subjectFieldEdited(TextEditingController field) =>
+      field.text.trim() != (_subjectFilled[field] ?? '').trim();
+
+  void _fillSubjectField(TextEditingController field, String value) {
+    if (_subjectFieldEdited(field)) return;
+    field.text = value;
+    _subjectFilled[field] = value;
+  }
+
+  void _fillFromSubject(MarkerSubjectOption option) {
+    _fillSubjectField(_nameController, option.title);
+    _fillSubjectField(
+      _descriptionController,
+      option.subtitle.trim().isNotEmpty
+          ? option.subtitle
+          : AppLocalizations.of(context)!
+              .mapMarkerDialogMarkerForTitle(option.title),
+    );
+  }
 
   bool get _dirty => _currentSnapshot() != _savedSnapshot;
 
@@ -482,13 +503,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
       }
 
       if (widget.isNew && _subject != null) {
-        if (_nameController.text.trim().isEmpty) {
-          _nameController.text = _subject!.title;
-        }
-        if (_descriptionController.text.trim().isEmpty &&
-            _subject!.subtitle.trim().isNotEmpty) {
-          _descriptionController.text = _subject!.subtitle;
-        }
+        _fillFromSubject(_subject!);
       }
 
       if (_subjectType == MarkerSubjectType.artwork) {
@@ -552,11 +567,9 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
       // then starts with the first one, as if they had been there.
       if (_subject == null && widget.isNew && untouched) {
         _subject = options.firstOrNull;
-        if (_subject != null) {
-          _nameController.text = _subject!.title;
-          _descriptionController.text = _subject!.subtitle;
-        }
       }
+      // A marker that stands already keeps its words when a list is read.
+      if (widget.isNew && _subject != null) _fillFromSubject(_subject!);
 
       if (_subjectType == MarkerSubjectType.artwork) {
         final selectedArtworkId = _subject?.id ?? _linkedArtworkId;
@@ -616,29 +629,16 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
         _linkedArtworkId = null;
       }
 
-      if (_subject != null) {
-        if (_nameController.text.trim().isEmpty) {
-          _nameController.text = _subject!.title;
-        }
-        if (_descriptionController.text.trim().isEmpty &&
-            _subject!.subtitle.trim().isNotEmpty) {
-          _descriptionController.text = _subject!.subtitle;
-        }
-      }
+      if (_subject != null) _fillFromSubject(_subject!);
     });
   }
 
   void _applySubjectSelection(MarkerSubjectOption option) {
+    if (_subject?.id == option.id) return;
     setState(() {
       _subjectSelectionChanged = true;
       _subject = option;
-      if (_nameController.text.trim().isEmpty || widget.isNew) {
-        _nameController.text = option.title;
-      }
-      if ((_descriptionController.text.trim().isEmpty || widget.isNew) &&
-          option.subtitle.trim().isNotEmpty) {
-        _descriptionController.text = option.subtitle;
-      }
+      _fillFromSubject(option);
 
       if (_subjectType == MarkerSubjectType.artwork) {
         _linkedArtworkCleared = false;

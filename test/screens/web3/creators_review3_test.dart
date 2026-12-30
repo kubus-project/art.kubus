@@ -98,6 +98,14 @@ class _LinkableExhibitions extends ExhibitionsProvider {
     int limit = 20,
     int offset = 0,
   }) async {}
+
+  // The picker reads page by page.
+  @override
+  Future<List<Exhibition>?> loadMyExhibitionsPage({
+    required int limit,
+    required int offset,
+  }) async =>
+      myExhibitions.skip(offset).take(limit).toList();
 }
 
 /// Third review of the creators: the clock a person chose is the clock every

@@ -31,6 +31,7 @@ import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
+import '../../support/account_session_fixture.dart';
 
 /// A signed-in visitor's post: the post, its comments and the comment write.
 class _Backend {
@@ -320,8 +321,8 @@ void main() {
     final hub = CommunityHubProvider();
     hub.rememberCommentDraftForAuth(
       'post-1',
-      'Lovely wall',
-      replyToCommentId: 'parent-comment-7',
+      'Edited while sign-in was away',
+      replyToCommentId: 'parent-comment-a',
       replyToAuthorName: 'Maja',
     );
     final executor = _CommentEntryRestoredExecutor();
@@ -361,11 +362,11 @@ void main() {
         tester,
         () =>
             find.byType(CommunityCommentRow).evaluate().length == 2 &&
-            find.text('Lovely wall').evaluate().isNotEmpty,
+            find.text('Edited while sign-in was away').evaluate().isNotEmpty,
       );
 
       // The comment the guest wrote before sign-in is back in the composer.
-      expect(find.text('Lovely wall'), findsOneWidget);
+      expect(find.text('Edited while sign-in was away'), findsOneWidget);
       expect(find.text('Replying to Maja'), findsOneWidget);
       expect(backend.commentRequests, 0,
           reason: 'restoring the form never sends the kept comment');
@@ -379,9 +380,9 @@ void main() {
           targetId: 'post-1',
           returnRoute: '/p/post-1',
           sourceScreen: 'post_detail',
-          draftText: 'Lovely wall',
-          replyToCommentId: 'parent-comment-7',
-          replyToAuthorName: 'Maja',
+          draftText: 'Original kept words',
+          replyToCommentId: 'parent-comment-b',
+          replyToAuthorName: 'Neza',
         )!);
         await pending.restore();
       });
@@ -398,6 +399,9 @@ void main() {
       expect(executor.calls, 1);
       final continued =
           RecordPageMemory.of(ShareEntityType.post, 'post-1').draft!;
+      expect(continued.text, 'Edited while sign-in was away');
+      expect(continued.replyToCommentId, 'parent-comment-a');
+      expect(continued.replyToAuthorName, 'Maja');
       expect(continued.keptAction, isA<PendingActionIntent>());
       expect(
         (continued.keptAction as PendingActionIntent).identityKey,
@@ -409,6 +413,8 @@ void main() {
       expect(find.byType(SnackBar), findsNothing);
       expect(find.byType(TextField), findsOneWidget,
           reason: 'the restored comment opens one composer');
+      expect(find.text('Edited while sign-in was away'), findsOneWidget,
+          reason: 'the words already on the page win over the kept copy');
 
       tester.view.physicalSize = const Size(1200, 900);
       await tester.pump(const Duration(milliseconds: 600));
@@ -416,7 +422,7 @@ void main() {
         tester,
         () => find.byType(CommunityCommentRow).evaluate().length == 2,
       );
-      expect(find.text('Lovely wall'), findsOneWidget);
+      expect(find.text('Edited while sign-in was away'), findsOneWidget);
       expect(find.text('Replying to Maja'), findsOneWidget);
 
       await tester.enterText(
@@ -520,7 +526,7 @@ void main() {
       );
       expect(backend.commentRequests, 2,
           reason: 'one failed attempt and one successful retry are sent');
-      expect(backend.commentBodies, everyElement(contains('parent-comment-7')));
+      expect(backend.commentBodies, everyElement(contains('parent-comment-a')));
       expect(backend.commentBodies,
           everyElement(contains('Edited after sign-in')));
       expect((await const PendingActionService().read()), isNull,
@@ -777,8 +783,9 @@ void main() {
 
     pageGeneration.value++;
     await tester.pumpAndSettle();
-    AccountIdentity.setAccountKey('account-a');
-    AccountIdentity.setAccountKey('');
+    AccountSessionFixture.start(accountId: 'account-a');
+    RecordPageMemory.of(ShareEntityType.post, 'post-1');
+    AccountSessionFixture.end();
 
     pageGeneration.value++;
     await _pumpUntil(

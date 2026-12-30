@@ -386,9 +386,6 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
             PopupMenuButton<String>(
                 tooltip: l.desktopCommunitySortTitle,
                 initialValue: sort,
-                color: colors.ground,
-                shape: const RoundedRectangleBorder(),
-                elevation: 0,
                 onSelected: (s) {
                   if (sort == s) return;
                   if (tag != null) {

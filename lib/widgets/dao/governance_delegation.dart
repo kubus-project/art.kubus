@@ -72,6 +72,7 @@ void showGovernanceDelegateSelection(
             const SizedBox(height: KubusSpace.s21),
             GovernanceRead(
               dao: dao,
+              list: DaoList.delegates,
               isEmpty: delegates.isEmpty,
               empty: GovernanceSentence(l10n.daoTopDelegatesEmptyDescription),
               builder: (_) => Column(

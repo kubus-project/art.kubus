@@ -31,6 +31,41 @@ Uint8List _pngFixture({int width = 64, int height = 64}) {
   return Uint8List.fromList(image_lib.encodePng(image));
 }
 
+Uint8List _animatedWebpHeader() {
+  final bytes = Uint8List(30);
+  void writeAscii(int offset, String value) {
+    for (var i = 0; i < value.length; i++) {
+      bytes[offset + i] = value.codeUnitAt(i);
+    }
+  }
+
+  writeAscii(0, 'RIFF');
+  ByteData.sublistView(bytes).setUint32(4, 22, Endian.little);
+  writeAscii(8, 'WEBP');
+  writeAscii(12, 'VP8X');
+  ByteData.sublistView(bytes).setUint32(16, 10, Endian.little);
+  bytes[20] = 0x02;
+  return bytes;
+}
+
+Uint8List _animatedPngHeader({bool afterPicture = false}) {
+  final chunks = BytesBuilder(copy: false);
+  void addChunk(String type, int length) {
+    final header = ByteData(4)..setUint32(0, length, Endian.big);
+    chunks.add(header.buffer.asUint8List());
+    chunks.add(Uint8List.fromList(type.codeUnits));
+    chunks.add(Uint8List(length));
+    chunks.add(Uint8List(4));
+  }
+
+  chunks.add(const <int>[137, 80, 78, 71, 13, 10, 26, 10]);
+  addChunk('IHDR', 13);
+  if (afterPicture) addChunk('IDAT', 0);
+  addChunk('acTL', 8);
+  if (!afterPicture) addChunk('IDAT', 0);
+  return chunks.toBytes();
+}
+
 Uint8List _glbFixtureWithEmbeddedJpeg() {
   final texture = _jpegFixture(width: 512, height: 512);
   final json = <String, dynamic>{
@@ -207,6 +242,54 @@ void main() {
     expect(result.applied, isFalse);
     expect(result.skippedReason, 'ar_marker_exempt');
     expect(result.bytes, original);
+  });
+
+  test('skips byte-identified animated WebP and APNG under other names',
+      () async {
+    for (final (bytes, fileName, contentType) in <(
+      Uint8List,
+      String,
+      String,
+    )>[
+      (_animatedWebpHeader(), 'cover.png', 'image/png'),
+      (_animatedPngHeader(), 'cover.jpg', 'image/jpeg'),
+    ]) {
+      final result = await const MediaUploadOptimizer().optimize(
+        UploadCompressionRequestDto(
+          bytes: bytes,
+          fileName: fileName,
+          fileType: 'image',
+          contentType: contentType,
+          policy: const UploadCompressionPolicyDto(imageMinBytes: 1),
+        ),
+      );
+
+      expect(result.applied, isFalse);
+      expect(result.skippedReason, 'animated_image_exempt');
+      expect(result.bytes, same(bytes));
+    }
+  });
+
+  test('short or wrong animation headers are treated as ordinary pictures',
+      () async {
+    for (final bytes in <Uint8List>[
+      Uint8List.fromList(const <int>[137, 80, 78, 71]),
+      _animatedPngHeader(afterPicture: true),
+      Uint8List.fromList(const <int>[82, 73, 70, 70, 0, 0, 0, 0]),
+    ]) {
+      final result = await const MediaUploadOptimizer().optimize(
+        UploadCompressionRequestDto(
+          bytes: bytes,
+          fileName: 'picture.png',
+          fileType: 'image',
+          contentType: 'image/png',
+          policy: const UploadCompressionPolicyDto(imageMinBytes: 1),
+        ),
+      );
+
+      expect(result.skippedReason, isNot('animated_image_exempt'));
+      expect(result.bytes, same(bytes));
+    }
   });
 
   test('optimizes GLB embedded texture without mesh compression', () async {

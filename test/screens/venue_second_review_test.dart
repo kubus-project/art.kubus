@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:art_kubus/core/mobile_shell_registry.dart';
@@ -6,7 +7,17 @@ import 'package:art_kubus/core/place_navigation.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/main_tab_provider.dart';
+import 'package:art_kubus/providers/map_deep_link_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/activation_prompt_provider.dart';
+import 'package:art_kubus/providers/deep_link_provider.dart';
+import 'package:art_kubus/providers/marker_management_provider.dart';
+import 'package:art_kubus/providers/presence_provider.dart';
+import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
+import 'package:art_kubus/providers/street_art_claims_provider.dart';
+import 'package:art_kubus/providers/themeprovider.dart';
+import 'package:art_kubus/providers/tile_providers.dart';
+import 'package:art_kubus/providers/walking_navigation_provider.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
 import 'package:art_kubus/screens/community/profile_edit_screen.dart' as mobile;
 import 'package:art_kubus/screens/desktop/community/desktop_profile_edit_screen.dart'
@@ -16,17 +27,25 @@ import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.
 import 'package:art_kubus/screens/desktop/desktop_map_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/screens/home_updates_screen.dart';
+import 'package:art_kubus/main_app.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/notification_handler.dart';
 import 'package:art_kubus/services/public_entity_load_outcome.dart';
+import 'package:art_kubus/utils/activity_navigation.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/profile/family_page_measure.dart';
 import 'package:art_kubus/widgets/common/kubus_square_button.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/widgets/profile/profile_gone_body.dart';
+import 'package:art_kubus/widgets/public_entity_not_found_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/desktop_rail_harness.dart';
@@ -87,6 +106,7 @@ Future<void> _surface(
   WidgetTester tester, {
   required Widget child,
   ProfileProvider? provider,
+  List<SingleChildWidget> extraProviders = const <SingleChildWidget>[],
   Size size = const Size(390, 844),
   Locale locale = const Locale('en'),
   Brightness brightness = Brightness.light,
@@ -103,6 +123,7 @@ Future<void> _surface(
     textScale: textScale,
     profileProvider: provider ?? _Provider(),
     signedInProfile: _profile(),
+    extraProviders: extraProviders,
   );
   FlutterError.onError = handler;
 }
@@ -149,11 +170,85 @@ class _ShellState extends State<_Shell> {
   Widget build(BuildContext context) => _Opener(widget.page);
 }
 
+class _PhoneMapShell extends StatelessWidget {
+  const _PhoneMapShell({required this.coveringPage});
+
+  final Widget coveringPage;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+        children: <Widget>[
+          const MainApp(),
+          Positioned(
+            left: 16,
+            top: 16,
+            child: TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => coveringPage),
+              ),
+              child: const Text('Open covering page'),
+            ),
+          ),
+        ],
+      );
+}
+
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {
     await tester.pump(const Duration(milliseconds: 200));
   }
 }
+
+Future<void> _tapNearbyAlert(
+  NotificationHandler handler,
+  BuildContext context,
+  String markerId,
+) {
+  final completed = Completer<void>();
+  handler.onNavigate = (destination) {
+    ActivityNavigation.openDestination(context, destination).then<void>(
+      (_) => completed.complete(),
+      onError: completed.completeError,
+    );
+  };
+  handler.handleNotificationPayloadForTesting(
+    jsonEncode(<String, Object>{
+      'type': 'ar_proximity',
+      'markerId': markerId,
+    }),
+  );
+  return completed.future;
+}
+
+List<SingleChildWidget> _phoneMapProviders(MapDeepLinkProvider mapIntents) =>
+    <SingleChildWidget>[
+      ChangeNotifierProvider<MapDeepLinkProvider>.value(value: mapIntents),
+      ChangeNotifierProvider<DeepLinkProvider>(
+        create: (_) => DeepLinkProvider(),
+      ),
+      ChangeNotifierProvider<WalkingNavigationProvider>(
+        create: (_) => WalkingNavigationProvider(),
+      ),
+      ChangeNotifierProvider<StreetArtClaimsProvider>(
+        create: (_) => StreetArtClaimsProvider(),
+      ),
+      ChangeNotifierProvider<ActivationPromptProvider>(
+        create: (_) => ActivationPromptProvider(),
+      ),
+      ChangeNotifierProvider<MarkerManagementProvider>(
+        create: (_) => MarkerManagementProvider(),
+      ),
+      ChangeNotifierProvider<PresenceProvider>(
+        create: (_) => PresenceProvider(),
+      ),
+      ChangeNotifierProvider<PublicEntityTakeoverProvider>(
+        create: (_) => PublicEntityTakeoverProvider(),
+      ),
+      Provider<TileProviders>(
+        create: (context) => TileProviders(context.read<ThemeProvider>()),
+        dispose: (_, value) => value.dispose(),
+      ),
+    ];
 
 const _bio = Key('profile_edit_field_bio');
 const _topSave = Key('profile_edit_save_top');
@@ -292,6 +387,102 @@ void main() {
         expect(tabs.index, 0);
       });
     }
+  });
+
+  group('a nearby marker alert returns through the phone shell', () {
+    setUp(() {
+      BackendApiService().setHttpClient(
+        MockClient((_) async => http.Response('{}', 404)),
+      );
+    });
+    tearDown(() => BackendApiService().setHttpClient(
+          MockClient((_) async => http.Response('{}', 404)),
+        ));
+
+    testWidgets('Updates leaves before one marker intent is delivered',
+        (tester) async {
+      final mapIntents = MapDeepLinkProvider();
+      final notificationHandler = NotificationHandler();
+      addTearDown(() => notificationHandler.onNavigate = null);
+      addTearDown(mapIntents.dispose);
+      await _surface(
+        tester,
+        child: const _PhoneMapShell(coveringPage: HomeUpdatesScreen()),
+        extraProviders: _phoneMapProviders(mapIntents),
+      );
+      await tester.tap(find.text('Open covering page'));
+      await _settle(tester);
+      expect(find.byType(HomeUpdatesScreen), findsOneWidget);
+      final updatesRoute =
+          ModalRoute.of(tester.element(find.byType(HomeUpdatesScreen)))!;
+      final deliveries = <(String, bool)>[];
+      void recordDelivery() {
+        final markerId = mapIntents.pending?.markerId;
+        if (markerId == 'nearby-marker') {
+          deliveries.add((markerId!, updatesRoute.isCurrent));
+        }
+      }
+
+      mapIntents.addListener(recordDelivery);
+      addTearDown(() => mapIntents.removeListener(recordDelivery));
+
+      await _tapNearbyAlert(
+        notificationHandler,
+        tester.element(find.byType(HomeUpdatesScreen)),
+        'nearby-marker',
+      );
+      await _settle(tester);
+
+      expect(find.byType(HomeUpdatesScreen), findsNothing);
+      expect(deliveries, <(String, bool)>[('nearby-marker', false)],
+          reason: 'the map receives this marker once after Updates leaves');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a dirty editor refuses, then delivers once after Leave',
+        (tester) async {
+      final mapIntents = MapDeepLinkProvider();
+      final notificationHandler = NotificationHandler();
+      addTearDown(() => notificationHandler.onNavigate = null);
+      addTearDown(mapIntents.dispose);
+      await _surface(
+        tester,
+        child: const _PhoneMapShell(coveringPage: mobile.ProfileEditScreen()),
+        extraProviders: _phoneMapProviders(mapIntents),
+      );
+      await tester.tap(find.text('Open covering page'));
+      await _settle(tester);
+      await _type(tester);
+      final editorRoute = ModalRoute.of(tester.element(_phoneEdit))!;
+      final deliveries = <(String, bool)>[];
+      void recordDelivery() {
+        final markerId = mapIntents.pending?.markerId;
+        if (markerId == 'nearby-marker') {
+          deliveries.add((markerId!, editorRoute.isCurrent));
+        }
+      }
+
+      mapIntents.addListener(recordDelivery);
+      addTearDown(() => mapIntents.removeListener(recordDelivery));
+
+      final opening = _tapNearbyAlert(
+        notificationHandler,
+        tester.element(_phoneEdit),
+        'nearby-marker',
+      );
+      await _settle(tester);
+      expect(_phoneEdit, findsOneWidget);
+      expect(deliveries, isEmpty,
+          reason: 'a refused departure cannot select behind the editor');
+      await _answer(tester, 'Leave');
+      await opening;
+      await _settle(tester);
+
+      expect(_phoneEdit, findsNothing);
+      expect(deliveries, <(String, bool)>[('nearby-marker', false)],
+          reason: 'the map receives this marker once after the editor leaves');
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('2: while an upload or a save runs the page stays', () {
@@ -512,10 +703,10 @@ void main() {
               Future.value(const PublicEntityNotFound()),
         ));
         await _settle(tester);
-        expect(find.byType(ProfileGoneBody), findsOneWidget);
+        expect(find.byType(PublicEntityNotFoundBody), findsOneWidget);
         await tester.tap(find.text('Open the map'));
         await _settle(tester);
-        expect(find.byType(ProfileGoneBody), findsNothing);
+        expect(find.byType(PublicEntityNotFoundBody), findsNothing);
         expect(find.byType(SavedItemsScreen), findsNothing);
         expect(find.byType(DesktopMapScreen), findsOneWidget);
         expect(find.byType(Dialog), findsNothing);

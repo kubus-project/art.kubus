@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:art_kubus/models/event.dart';
+import '../../models/art_marker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -1063,26 +1064,7 @@ class _ARScreenState extends State<ARScreen>
       if (!mounted) return;
 
       // Set up callbacks for AR events
-      _arIntegrationService.onMarkerActivated = (marker) {
-        if (!mounted) return;
-        final l10n = AppLocalizations.of(context)!;
-        ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(
-            content: KubusFamilyBrandText(
-              l10n.arMarkerNearbyToast(marker.name),
-            ),
-            action: SnackBarAction(
-              label: l10n.commonView,
-              onPressed: () {
-                final targetArtworkId = marker.artworkId;
-                if (targetArtworkId != null) {
-                  _launchARForMarker(targetArtworkId);
-                }
-              },
-            ),
-          ),
-        );
-      };
+      _arIntegrationService.onMarkerActivated = _showNearbyMarkerNotice;
 
       _arIntegrationService.onArtworkDiscovered = (artwork) {
         if (kDebugMode) {
@@ -1136,13 +1118,7 @@ class _ARScreenState extends State<ARScreen>
     await _cameraPermission.openSettings();
   }
 
-  void _launchARForMarker(String? artworkId) {
-    if (artworkId == null) return;
-    // Find artwork and launch AR
-    final artworks = _availableArtworks;
-    final artwork = artworks.where((a) => a['id'] == artworkId).firstOrNull;
-    if (artwork == null) return;
-
+  void _launchARForMarker(Map<String, dynamic> artwork) {
     setState(() => _selectedArtwork = artwork);
     _changeMode('view');
 
@@ -1150,6 +1126,38 @@ class _ARScreenState extends State<ARScreen>
       debugPrint('ARScreen: Launching AR for artwork: ${artwork['title']}');
     }
   }
+
+  void _showNearbyMarkerNotice(ArtMarker marker) {
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context)!;
+    final target = _availableArtworks
+        .where((artwork) => artwork['id'] == marker.artworkId)
+        .firstOrNull;
+    ScaffoldMessenger.of(context).showKubusSnackBar(
+      SnackBar(
+        content: KubusFamilyBrandText(
+          l10n.arMarkerNearbyToast(marker.name),
+        ),
+        action: target == null
+            ? null
+            : SnackBarAction(
+                label: l10n.commonView,
+                onPressed: () => _launchARForMarker(target),
+              ),
+      ),
+    );
+  }
+
+  @visibleForTesting
+  void showNearbyMarkerForTesting(ArtMarker marker) =>
+      _showNearbyMarkerNotice(marker);
+
+  @visibleForTesting
+  String? get selectedArtworkIdForTesting =>
+      _selectedArtwork?['id']?.toString();
+
+  @visibleForTesting
+  String get requestedModeForTesting => _cameraOrchestrator.requestedMode;
 
   Future<void> _openScannedDeepLink(ShareDeepLinkTarget target) async {
     if (!mounted) return;
@@ -1723,16 +1731,19 @@ class _ARScreenState extends State<ARScreen>
           label: l10n.arPlacementRotate,
           icon: Icons.rotate_right,
           onPressed: canAdjust ? () => _placement.rotateBy(math.pi / 8) : null,
+          hideWhenUnavailable: true,
         ),
         ArSecondaryAction(
           label: l10n.arPlacementScaleUp,
           icon: Icons.zoom_in,
           onPressed: canAdjust ? () => _placement.scaleBy(1.1) : null,
+          hideWhenUnavailable: true,
         ),
         ArSecondaryAction(
           label: l10n.arPlacementScaleDown,
           icon: Icons.zoom_out,
           onPressed: canAdjust ? () => _placement.scaleBy(1 / 1.1) : null,
+          hideWhenUnavailable: true,
         ),
       ];
     }

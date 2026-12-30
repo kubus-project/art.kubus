@@ -1386,6 +1386,22 @@ class _ConversationScreenState extends State<ConversationScreen>
     }
   }
 
+  /// The server's upload rules: each extension with a type it accepts for it.
+  static const Map<String, String> _attachmentTypes = <String, String>{
+    'jpg': 'image/jpeg',
+    'jpeg': 'image/jpeg',
+    'png': 'image/png',
+    'webp': 'image/webp',
+    'gif': 'image/gif',
+    'mp4': 'video/mp4',
+    'mov': 'video/quicktime',
+    'avi': 'video/x-msvideo',
+    'webm': 'video/webm',
+    'glb': 'model/gltf-binary',
+    'gltf': 'model/gltf+json',
+    'usdz': 'model/vnd.usdz+zip',
+  };
+
   Future<void> _attachAndSend() async {
     if (_isUploading ||
         _isSending ||
@@ -1398,7 +1414,12 @@ class _ConversationScreenState extends State<ConversationScreen>
     final cacheScope = AccountCacheScope.capture();
     setState(() => _isUploading = true);
     try {
-      final result = await FilePicker.platform.pickFiles(withData: true);
+      // What the server takes in a message, and nothing else.
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: _attachmentTypes.keys.toList(),
+        withData: true,
+      );
       if (result == null || result.files.isEmpty) return;
       if (!mounted ||
           !cacheScope.isCurrent ||
@@ -1425,13 +1446,7 @@ class _ConversationScreenState extends State<ConversationScreen>
       }
       final filename = file.name;
       final ext = file.extension?.toLowerCase() ?? '';
-      String contentType = 'application/octet-stream';
-      if (['png', 'jpg', 'jpeg', 'webp', 'gif'].contains(ext)) {
-        contentType = 'image/${ext == 'jpg' ? 'jpeg' : ext}';
-      }
-      if (['mp4', 'mov', 'webm', 'avi'].contains(ext)) {
-        contentType = 'video/$ext';
-      }
+      final contentType = _attachmentTypes[ext] ?? 'application/octet-stream';
       final uploaded = await _chatProvider.uploadAttachment(
         conversationId,
         bytes,
@@ -1933,6 +1948,7 @@ class _ConversationScreenState extends State<ConversationScreen>
     final navigator = Navigator.of(context);
     return [
       PopupMenuButton<String>(
+        tooltip: l10n.commonMore,
         icon: KubusIcon(KubusGlyph.more,
             color: KubusFamilyColors.of(context).ink),
         onSelected: (value) async {
@@ -2361,12 +2377,15 @@ class _ConversationScreenState extends State<ConversationScreen>
           PopupMenuItem(value: 'members', child: Text(l10n.commonMembers)),
           PopupMenuItem(
               value: 'add_member', child: Text(l10n.messagesMenuAddMember)),
-          PopupMenuItem(
-              value: 'rename',
-              child: Text(l10n.messagesMenuRenameConversation)),
-          PopupMenuItem(
-              value: 'change_group_avatar',
-              child: Text(l10n.messagesMenuChangeGroupAvatar)),
+          // A conversation of two carries the other person's name and picture.
+          if (widget.conversation.isGroup) ...[
+            PopupMenuItem(
+                value: 'rename',
+                child: Text(l10n.messagesMenuRenameConversation)),
+            PopupMenuItem(
+                value: 'change_group_avatar',
+                child: Text(l10n.messagesMenuChangeGroupAvatar)),
+          ],
           // A group is left; a conversation of two is deleted for oneself.
           if (widget.conversation.isGroup)
             _destructiveItem(

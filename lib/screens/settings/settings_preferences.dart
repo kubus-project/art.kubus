@@ -769,10 +769,11 @@ extension _Preferences on _SettingsScreenState {
       } catch (_) {}
     }
     await _finishSignOutEverywhere(navigator: navigator);
-    // Not for a person who has signed in since.
+    // Not for a person who has signed in since. The session answers: on a slow
+    // network the profile may still be on its way out.
     if (result == AccountSecuritySignOutResult.uncertain &&
         messenger.mounted &&
-        !profile.isSignedIn) {
+        !api.hasAuthSession) {
       messenger.showKubusSnackBar(SnackBar(
           content: Text(l10n.securityHubSignedOutHereUnconfirmed),
           duration: const Duration(seconds: 8)));

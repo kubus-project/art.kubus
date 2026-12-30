@@ -70,6 +70,7 @@ import '../../widgets/detail/record_opening.dart';
 import '../../widgets/detail/record_when.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
+import '../../widgets/report_record.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../widgets/kubus_snackbar.dart';
 import '../../widgets/profile/family_page_measure.dart';
@@ -411,28 +412,18 @@ class _EventDetailScreenState extends State<EventDetailScreen>
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final events = context.read<EventsProvider>();
-    final exhibitionsProvider = context.read<ExhibitionsProvider>();
     final isPublicEditorialEntry = widget.programmePresentation ||
         isCanonicalPublicEntityView(context, type: 'event', id: widget.eventId);
 
     final asked = accountChanges;
     bool left() => !mounted || asked != accountChanges;
-    try {
-      await exhibitionsProvider.loadExhibitions(mine: true, refresh: true);
-    } catch (_) {
-      // Provider reports its own errors; fall through to what we have.
-    }
-    if (!mounted || left()) return;
 
     final alreadyLinked =
         events.exhibitionsForEvent(widget.eventId).map((e) => e.id).toSet();
-    final candidates = exhibitionsProvider.myExhibitions
-        .where((e) => !alreadyLinked.contains(e.id))
-        .toList();
 
     final chosen = await pickEventExhibitions(
       context,
-      candidates: candidates,
+      excluded: alreadyLinked,
       opaque: isPublicEditorialEntry,
       onRouteOpened: (route) => closeWithAccount(route, since: asked),
     );
@@ -643,11 +634,6 @@ class _EventDetailScreenState extends State<EventDetailScreen>
                 key: !isWide ? _secondaryActionsKey : null,
                 tooltip: l10n.commonMore,
                 icon: const KubusIcon(KubusGlyph.more),
-                color: colors.ground,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  side: BorderSide(color: colors.ink),
-                ),
                 itemBuilder: (_) => [
                   if (withShare && exactEvent != null)
                     PopupMenuItem(
@@ -664,12 +650,25 @@ class _EventDetailScreenState extends State<EventDetailScreen>
                     value: 1,
                     child: Text(l10n.commonRefresh, style: type.control),
                   ),
+                  if (exactEvent != null && !canManage)
+                    PopupMenuItem(
+                      key: const ValueKey<String>('event-report'),
+                      value: 3,
+                      child: Text(l10n.reportContentTitle, style: type.control),
+                    ),
                 ],
                 onSelected: (action) {
                   if (action == 0) {
                     unawaited(_addEventToCalendar(event));
                   } else if (action == 2) {
                     shareEvent();
+                  } else if (action == 3) {
+                    unawaited(reportRecord(
+                      this.context,
+                      type: ShareEntityType.event,
+                      id: event.id,
+                      title: event.title,
+                    ));
                   } else {
                     unawaited(_load());
                   }
@@ -754,6 +753,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
               context,
               page: const InvitesInboxScreen(embedded: true),
               phonePage: const InvitesInboxScreen(),
+              phonePageOwnsIsland: true,
               title: l10n.eventDetailInvitesTooltip,
             ),
             label: l10n.recordOpeningInvite,

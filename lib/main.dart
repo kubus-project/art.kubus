@@ -1258,6 +1258,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
             final requestedRedirect = args['redirectRoute']?.toString();
             final redirectArguments = args['redirectArguments'];
             final email = args['email']?.toString();
+            final returnToOrigin = args['returnToOrigin'] == true;
             final savedRequirements = ProtectedActionRequirements.fromStorage(
               args['requirements']?.toString(),
             );
@@ -1267,7 +1268,10 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
               requiresWallet: requiresWalletSetup ||
                   savedRequirements?.requiresWallet == true,
             )) {
-              return SignInScreen(initialEmail: email);
+              return SignInScreen(
+                initialEmail: email,
+                returnToOrigin: returnToOrigin,
+              );
             }
             return SignInScreen(
               redirectRoute: requestedRedirect,
@@ -1276,6 +1280,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
               requiresWalletSetup: requiresWalletSetup,
               requirements:
                   savedRequirements ?? ProtectedActionRequirements.accountOnly,
+              returnToOrigin: returnToOrigin,
             );
           }
           return const SignInScreen();

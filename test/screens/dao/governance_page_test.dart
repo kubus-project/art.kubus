@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
@@ -9,12 +11,15 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/web3/dao/governance_hub.dart';
 import 'package:art_kubus/screens/web3/dao/propose_page.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/creator/flat/unsaved_guard.dart';
 import 'package:art_kubus/widgets/dao/governance_delegates.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -108,6 +113,9 @@ class _Dao extends DAOProvider {
   Object? get loadError => failure;
 
   @override
+  bool readFailed(DaoList list) => failure != null;
+
+  @override
   double? get treasuryOnChainBalance => null;
 
   @override
@@ -125,6 +133,11 @@ class _Dao extends DAOProvider {
   }) async {
     cast.add((proposalId, choice));
   }
+}
+
+class _NetworkDao extends DAOProvider {
+  @override
+  Future<void> ensureTreasuryOnChainBalance() async {}
 }
 
 class _Wallet extends WalletProvider {
@@ -186,7 +199,7 @@ ProfileProvider _profile() {
 
 Future<List<String>> _pump(
   WidgetTester tester, {
-  _Dao? dao,
+  DAOProvider? dao,
   bool signer = true,
   Size size = const Size(390, 844),
   Locale locale = const Locale('en'),
@@ -326,6 +339,106 @@ void main() {
           reason: '$section');
       expect(find.text('Retry'), findsOneWidget, reason: '$section');
     }
+  });
+
+  testWidgets('a proposal read failure shows Retry and a server 404 is empty',
+      (tester) async {
+    final api = BackendApiService();
+    var proposalReads = 0;
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/dao/proposals') {
+        proposalReads++;
+        return proposalReads == 1
+            ? http.Response('offline', 503)
+            : http.Response('missing', 404);
+      }
+      if (request.url.path == '/api/dao/votes' ||
+          request.url.path == '/api/dao/delegates' ||
+          request.url.path == '/api/dao/transactions') {
+        return http.Response('missing', 404);
+      }
+      return http.Response('unexpected test request', 503);
+    }));
+    addTearDown(() => api.setHttpClient(
+          MockClient((_) async => http.Response('', 200)),
+        ));
+
+    final dao = _NetworkDao();
+    addTearDown(dao.dispose);
+    await _pump(tester, dao: dao);
+    await letSessionReadsAnswer(tester);
+    await _settle(tester);
+    expect(
+        find.text('This did not load.', skipOffstage: false), findsOneWidget);
+    expect(find.text('Retry', skipOffstage: false), findsOneWidget);
+    expect(proposalReads, 1);
+
+    await tester.ensureVisible(find.text('Retry', skipOffstage: false));
+    await tester.pump();
+    await tester.tap(find.text('Retry'));
+    await letSessionReadsAnswer(tester);
+    await _settle(tester);
+    expect(proposalReads, 2);
+    expect(find.text('This did not load.', skipOffstage: false), findsNothing);
+    expect(
+        find.text('No open proposals.', skipOffstage: false), findsOneWidget);
+  });
+
+  testWidgets('each section answers for its own list', (tester) async {
+    final api = BackendApiService();
+    final down = <String>{'votes'};
+    api.setHttpClient(MockClient((request) async {
+      final list = request.url.pathSegments.last;
+      if (down.contains(list)) return http.Response('offline', 503);
+      return http.Response(
+        jsonEncode(<String, dynamic>{
+          'data': [
+            if (list == 'proposals')
+              <String, dynamic>{
+                'id': 'p-0',
+                'title': 'Open the winter mural fund',
+                'description': 'Restore two public murals.',
+                'type': 'community',
+                'status': 'voting',
+                'proposer': 'wallet-proposer',
+                'createdAt': '2026-09-01T00:00:00Z',
+                'votingEndDate': '2099-01-10T00:00:00Z',
+              },
+          ],
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    }));
+    addTearDown(() => api.setHttpClient(
+          MockClient((_) async => http.Response('', 200)),
+        ));
+    final failed = find.text('This did not load.', skipOffstage: false);
+    final proposal =
+        find.text('Open the winter mural fund', skipOffstage: false);
+
+    final dao = _NetworkDao();
+    addTearDown(dao.dispose);
+    await _pump(tester, dao: dao);
+    await letSessionReadsAnswer(tester);
+    await _settle(tester);
+    expect(proposal, findsOneWidget);
+    expect(failed, findsNothing);
+    await _section(tester, 1);
+    expect(failed, findsOneWidget);
+    await _section(tester, 2);
+    expect(failed, findsNothing);
+    await _section(tester, 3);
+    expect(failed, findsNothing);
+
+    // A refresh that fails keeps the proposals on the page and says so.
+    down.add('proposals');
+    await _section(tester, 0);
+    unawaited(dao.refreshData(force: true));
+    await letSessionReadsAnswer(tester);
+    await _settle(tester);
+    expect(proposal, findsOneWidget);
+    expect(failed, findsOneWidget);
   });
 
   testWidgets('a vote is sent and can be answered anew', (tester) async {

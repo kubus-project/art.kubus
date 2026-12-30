@@ -633,7 +633,6 @@ class _SignedOut extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final colors = KubusFamilyColors.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -649,8 +648,7 @@ class _SignedOut extends StatelessWidget {
         const SizedBox(height: KubusSpace.s21),
         KubusButton(
           label: l10n.commonSignIn,
-          backgroundColor: colors.ink,
-          foregroundColor: colors.ground,
+          form: true,
           onPressed: () => Navigator.of(context).pushNamed('/sign-in'),
         ),
       ],

@@ -255,6 +255,7 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
     final timestamp = tx.timestamp.toString();
     final from = tx.fromAddress ?? l10n.commonUnknown;
     final to = tx.toAddress ?? l10n.commonUnknown;
+    final address = isIncoming ? from : to;
 
     return Container(
       margin: const EdgeInsets.only(bottom: KubusSpacing.sm),
@@ -303,7 +304,7 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
                     isIncoming
                         ? l10n.settingsTxFromLabel
                         : l10n.settingsTxToLabel,
-                    (isIncoming ? from : to).substring(0, 8),
+                    address.length > 8 ? address.substring(0, 8) : address,
                   ),
                   style: KubusTypography.inter(
                     fontSize: 10,

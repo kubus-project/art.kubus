@@ -739,10 +739,14 @@ void main() {
   );
 
   testWidgets('an existing-account choice routes to sign-in', (tester) async {
+    Object? signInArguments;
     await tester.pumpWidget(
       _harness(
         routes: <String, WidgetBuilder>{
-          '/sign-in': (_) => const Scaffold(body: Text('sign-in route')),
+          '/sign-in': (context) {
+            signInArguments = ModalRoute.of(context)?.settings.arguments;
+            return const Scaffold(body: Text('sign-in route'));
+          },
         },
         child: Builder(
           builder: (context) => TextButton(
@@ -753,6 +757,7 @@ void main() {
               actionType: PendingActionType.save,
               targetType: PendingActionTargetType.artwork,
               targetId: 'art-1',
+              returnToOrigin: true,
             ),
             child: const Text('save'),
           ),
@@ -766,6 +771,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('sign-in route'), findsOneWidget);
+    expect((signInArguments as Map?)?['returnToOrigin'], isTrue);
   });
 
   testWidgets(

@@ -315,8 +315,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         actionLabel: l10n.communityComposeAuthAction,
         returnRoute: '/community',
         sourceScreen: 'community_screen',
-        onAuthJourneyStarted: () =>
-            hub.rememberComposeIntentForAuth(CommunityComposeIntent.post),
+        returnToOrigin: true,
       );
       if (!canPost || !ctx.mounted || !fence.isCurrent) return false;
       return ctx.read<ProfileProvider>().isSignedIn;
@@ -414,7 +413,6 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     required ValueChanged<CommunityPost> onPublished,
   }) async {
     if (composerDraft.isSubmitting) return;
-    final fence = CommunitySessionFence(hub);
     composerDraft.isSubmitting = true;
     if (pageContext.mounted) {
       setPageState(() => composerDraft.failureMessage = null);
@@ -428,7 +426,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         onPublished: onPublished,
       );
     } finally {
-      if (fence.isCurrent && pageContext.mounted) {
+      if (pageContext.mounted) {
         setPageState(() {
           composerDraft.isSubmitting = false;
           composerDraft.isPosting = false;

@@ -85,6 +85,7 @@ class SignInScreen extends StatefulWidget {
     this.onSwitchToRegister,
     this.requiresWalletSetup = false,
     this.requirements = ProtectedActionRequirements.accountOnly,
+    this.returnToOrigin = false,
     this.postAuthCoordinator = const PostAuthCoordinator(),
     this.onBusyChanged,
     this.confirmation,
@@ -111,6 +112,7 @@ class SignInScreen extends StatefulWidget {
 
   /// The capability the originating action needs; an account alone by default.
   final ProtectedActionRequirements requirements;
+  final bool returnToOrigin;
   final PostAuthCoordinator postAuthCoordinator;
 
   @override
@@ -1093,6 +1095,7 @@ class _SignInScreenState extends State<SignInScreen>
       requiresWalletBackup: false,
       requiresWalletSetup: AppConfig.web3Enabled && widget.requiresWalletSetup,
       requirements: widget.requirements,
+      returnToOrigin: widget.returnToOrigin,
       presentation: presentation,
       onBeforeSavedItemsSync:
           (origin == AuthOrigin.google || origin == AuthOrigin.googleOnboarding)

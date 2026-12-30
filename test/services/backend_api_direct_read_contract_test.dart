@@ -168,6 +168,24 @@ void main() {
     expect(seen, everyElement(isNull));
   });
 
+  test('a DAO 404 stays empty while other read failures propagate', () async {
+    final reads = <Future<List<Map<String, dynamic>>> Function()>[
+      api.getDAOProposals,
+      api.getDAOVotes,
+      api.getDAODelegates,
+      api.getDAOTransactions,
+    ];
+    api.setHttpClient(MockClient((_) async => http.Response('missing', 404)));
+    for (final read in reads) {
+      expect(await read(), isEmpty);
+    }
+
+    api.setHttpClient(MockClient((_) async => http.Response('offline', 503)));
+    for (final read in reads) {
+      await expectLater(read(), throwsA(isA<Exception>()));
+    }
+  });
+
   test(
       'owner post preview and paging use their own session; public view stays anonymous',
       () async {
@@ -366,6 +384,49 @@ void main() {
 
     expect(authHeaders, <String?>['Bearer expired-session', null]);
     expect(rows.single['userId'], 'public-follower');
+  });
+
+  test('comment lists retry one auth refusal without the optional session',
+      () async {
+    final token = AccountSessionFixture.jwt(accountId: 'comment-reader');
+    AccountSessionFixture.start(accountId: 'comment-reader');
+    api.setAuthTokenForTesting(token);
+    final artworkHeaders = <String?>[];
+    final postHeaders = <String?>[];
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/artworks/art-1/comments') {
+        artworkHeaders.add(request.headers['Authorization']);
+        if (request.headers['Authorization'] == 'Bearer $token') {
+          return http.Response(
+            '{"success":false,"errorCode":"AUTH_REQUIRED"}',
+            401,
+          );
+        }
+        return http.Response('{"success":true,"data":[]}', 200);
+      }
+      if (request.url.path == '/api/community/posts/post-1/comments') {
+        postHeaders.add(request.headers['Authorization']);
+        if (request.headers['Authorization'] == 'Bearer $token') {
+          return http.Response(
+            '{"success":false,"errorCode":"AUTH_REQUIRED"}',
+            401,
+          );
+        }
+        return http.Response('{"success":true,"comments":[]}', 200);
+      }
+      return http.Response('{}', 404);
+    }));
+
+    expect(await api.getArtworkComments(artworkId: 'art-1'), isEmpty);
+    expect(artworkHeaders, <String?>['Bearer $token', null]);
+
+    // The first refusal may end the optional session; begin the same account
+    // again so the post-list case proves its own authenticated retry.
+    AccountSessionFixture.start(accountId: 'comment-reader');
+    api.setAuthTokenForTesting(token);
+    expect(await api.getComments(postId: 'post-1'), isEmpty);
+
+    expect(postHeaders, <String?>['Bearer $token', null]);
   });
 
   test('account changes do not join an earlier account follower request',

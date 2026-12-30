@@ -86,4 +86,58 @@ void main() {
     name.dispose();
     description.dispose();
   });
+
+  for (final locale in <Locale>[const Locale('en'), const Locale('sl')]) {
+    testWidgets(
+        'requires three trimmed name characters in ${locale.languageCode}',
+        (tester) async {
+      final name = TextEditingController();
+      final description = TextEditingController();
+      var submitted = false;
+      addTearDown(name.dispose);
+      addTearDown(description.dispose);
+      await tester.pumpWidget(MaterialApp(
+        locale: locale,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 390,
+              child: CommunityGroupForm(
+                name: name,
+                description: description,
+                creating: false,
+                isPublic: true,
+                onPublicChanged: (_) {},
+                onSubmit: () => submitted = true,
+              ),
+            ),
+          ),
+        ),
+      ));
+
+      final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
+      final field = find.byKey(const ValueKey('community_group_name'));
+      final submit = find.text(l10n.communityCreateGroupButton);
+      await tester.ensureVisible(field);
+      await tester.enterText(field, '  AB  ');
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.communityCreateGroupNameMinLengthError),
+          findsOneWidget);
+      expect(tester.widget<KubusButton>(find.byType(KubusButton)).onPressed,
+          isNull);
+
+      await tester.enterText(field, ' ABC ');
+      await tester.pumpAndSettle();
+      expect(
+          find.text(l10n.communityCreateGroupNameMinLengthError), findsNothing);
+      expect(tester.widget<KubusButton>(find.byType(KubusButton)).onPressed,
+          isNotNull);
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pump();
+      expect(submitted, isTrue);
+    });
+  }
 }

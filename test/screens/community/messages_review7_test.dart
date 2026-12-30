@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -101,19 +102,34 @@ class _Uploads extends ThreadChat {
   _Uploads() : super(thread: _history());
 
   int uploads = 0;
+  final List<String> filenames = <String>[];
+  final List<String> contentTypes = <String>[];
+  bool rejectUpload = false;
+  Completer<void>? uploadStarted;
+  Completer<void>? uploadAnswer;
 
   @override
   Future<Map<String, dynamic>> uploadAttachment(String conversationId,
       List<int> bytes, String filename, String contentType) async {
     uploads++;
-    arrive(threadMessage('up', 'note.txt', wallet: _mine, minute: 1));
+    filenames.add(filename);
+    contentTypes.add(contentType);
+    final started = uploadStarted;
+    if (started != null && !started.isCompleted) started.complete();
+    final answer = uploadAnswer;
+    if (answer != null) await answer.future;
+    if (rejectUpload) return <String, dynamic>{'success': false, 'status': 400};
+    arrive(threadMessage('up', filename, wallet: _mine, minute: 1));
     return <String, dynamic>{'success': true};
   }
 }
 
 class _Picked extends FilePicker {
-  _Picked(this.path);
+  _Picked(this.path, {this.filename = 'note.jpg'});
   final String path;
+  final String filename;
+  FileType? pickedType;
+  List<String>? pickedExtensions;
 
   @override
   Future<FilePickerResult?> pickFiles({
@@ -129,10 +145,13 @@ class _Picked extends FilePicker {
     bool withReadStream = false,
     bool lockParentWindow = false,
     bool readSequential = false,
-  }) async =>
-      FilePickerResult(<PlatformFile>[
-        PlatformFile(name: 'note.txt', size: 2, path: path),
-      ]);
+  }) async {
+    pickedType = type;
+    pickedExtensions = allowedExtensions;
+    return FilePickerResult(<PlatformFile>[
+      PlatformFile(name: filename, size: 2, path: path),
+    ]);
+  }
 }
 
 /// The real reads; the list is what the test says it is.
@@ -232,7 +251,7 @@ void main() {
   });
 
   testWidgets('an own upload takes the list to the newest end', (tester) async {
-    final file = File('${Directory.systemTemp.path}/kubus_msg_review7.txt')
+    final file = File('${Directory.systemTemp.path}/kubus_msg_review7.jpg')
       ..writeAsStringSync('hi');
     addTearDown(() {
       if (file.existsSync()) file.deleteSync();
@@ -250,7 +269,65 @@ void main() {
     await _settle(tester);
     expect(chat.uploads, 1);
     expect(_position(tester).extentBefore, 0);
-    expect(find.text('note.txt').hitTestable(), findsOneWidget);
+    expect(find.text('note.jpg').hitTestable(), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('a refused MOV keeps the existing thread and uses server rules',
+      (tester) async {
+    final file = File('${Directory.systemTemp.path}/kubus_msg_review7.mov')
+      ..writeAsStringSync('fake MOV bytes');
+    addTearDown(() {
+      if (file.existsSync()) file.deleteSync();
+    });
+    final picker = _Picked(file.path, filename: 'clip.mov');
+    FilePicker.platform = picker;
+    final chat = _Uploads()
+      ..rejectUpload = true
+      ..uploadStarted = Completer<void>()
+      ..uploadAnswer = Completer<void>();
+    final existingMessageIds =
+        chat.thread.map((message) => message.id).toList();
+    await _pump(tester, chat, thread());
+
+    await tester.tap(_key('thread_attach'));
+    // The file is read for real, so the clock of the test has to let it.
+    for (var i = 0; i < 20 && !chat.uploadStarted!.isCompleted; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(chat.uploadStarted!.isCompleted, isTrue);
+    expect(picker.pickedType, FileType.custom);
+    expect(
+      picker.pickedExtensions,
+      unorderedEquals(<String>[
+        'jpg',
+        'jpeg',
+        'png',
+        'webp',
+        'gif',
+        'mp4',
+        'mov',
+        'avi',
+        'webm',
+        'glb',
+        'gltf',
+        'usdz',
+      ]),
+    );
+    expect(chat.filenames, <String>['clip.mov']);
+    expect(chat.contentTypes, <String>['video/quicktime']);
+    expect(chat.thread.map((message) => message.id), existingMessageIds);
+
+    chat.uploadAnswer!.complete();
+    await tester.pump();
+    await _settle(tester);
+    expect(chat.thread.map((message) => message.id), existingMessageIds);
+    expect(find.text('Line 39 of the history'), findsOneWidget);
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(ConversationScreen)))!;
+    expect(find.text(l10n.commonActionFailedToast), findsOneWidget);
     await _close(tester);
   });
 

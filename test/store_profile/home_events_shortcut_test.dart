@@ -377,7 +377,6 @@ void main() {
     Object? railFailure,
     Object? eventsFailure,
     List<HomeRailItem> items,
-    bool globalFooter,
     bool totalFailure,
   })>[
     (
@@ -394,7 +393,6 @@ void main() {
           raw: const <String, dynamic>{},
         ),
       ],
-      globalFooter: false,
       totalFailure: false,
     ),
     (
@@ -402,7 +400,6 @@ void main() {
       railFailure: StateError('rails unavailable'),
       eventsFailure: null,
       items: const <HomeRailItem>[],
-      globalFooter: true,
       totalFailure: false,
     ),
     (
@@ -410,7 +407,6 @@ void main() {
       railFailure: StateError('rails unavailable'),
       eventsFailure: StateError('events unavailable'),
       items: const <HomeRailItem>[],
-      globalFooter: false,
       totalFailure: true,
     ),
     (
@@ -418,13 +414,12 @@ void main() {
       railFailure: SocketException('Failed host lookup'),
       eventsFailure: SocketException('Failed host lookup'),
       items: const <HomeRailItem>[],
-      globalFooter: false,
       totalFailure: true,
     ),
   ];
   for (final scenario in homeFailureCases) {
     storeProfileWidgetTest(
-        'real Home has one global recovery for ${scenario.name}',
+        'real Home says a failed read once, with its Retry: ${scenario.name}',
         (tester) async {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       final rails = _HomeRails(scenario.items, failure: scenario.railFailure);
@@ -450,15 +445,6 @@ void main() {
       final l10n = AppLocalizations.of(
         tester.element(find.byType(HomeScreen)),
       )!;
-      final global = find.byKey(const ValueKey<String>('home-global-refresh'));
-      if (scenario.globalFooter) {
-        await tester.scrollUntilVisible(
-          global,
-          300,
-          scrollable: find.byType(Scrollable).first,
-        );
-      }
-      expect(global, scenario.globalFooter ? findsOneWidget : findsNothing);
       if (scenario.totalFailure) {
         expect(find.text(l10n.commonRetry), findsOneWidget);
         expect(find.text(l10n.commonOffline),
@@ -470,8 +456,18 @@ void main() {
         return;
       }
 
-      final action =
-          scenario.globalFooter ? global : find.text(l10n.commonRetry);
+      // Home builds as it is read: a Retry further down appears on the way.
+      final action = find.text(l10n.commonRetry);
+      if (!scenario.totalFailure) {
+        await tester.scrollUntilVisible(
+          action,
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+        // One failed part, one Retry, and none without words at the foot.
+        expect(action, findsOneWidget);
+      }
       await tester.ensureVisible(action);
       await tester.pump();
       final before = rails.loads;

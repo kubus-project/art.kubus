@@ -90,6 +90,7 @@ class ContextualAuthGate {
     ProtectedActionRequirements requirements =
         ProtectedActionRequirements.accountOnly,
     VoidCallback? onAuthJourneyStarted,
+    bool returnToOrigin = false,
   }) async {
     if (!Web3EntryGate.canResumeAuth(
       returnRoute,
@@ -144,6 +145,7 @@ class ContextualAuthGate {
         replyToCommentId: replyToCommentId,
         replyToAuthorName: replyToAuthorName,
         sourceScreen: sourceScreen,
+        returnToOrigin: returnToOrigin,
         returnArguments: returnArguments,
         requirements: requirements,
         onAuthJourneyStarted: onAuthJourneyStarted,
@@ -170,6 +172,7 @@ class ContextualAuthGate {
     required String? replyToCommentId,
     required String? replyToAuthorName,
     required String? sourceScreen,
+    required bool returnToOrigin,
     required Map<String, String> returnArguments,
     required ProtectedActionRequirements requirements,
     required VoidCallback? onAuthJourneyStarted,
@@ -324,6 +327,7 @@ class ContextualAuthGate {
           'redirectRoute': safeReturnRoute,
           'requiresWalletSetup': requirements.requiresWallet,
           'requirements': requirements.storageValue,
+          if (returnToOrigin) 'returnToOrigin': true,
           if (returnArguments.isNotEmpty)
             'redirectArguments': Map<String, String>.from(returnArguments),
         },

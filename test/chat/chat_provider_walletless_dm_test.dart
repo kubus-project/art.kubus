@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/models/conversation.dart';
@@ -14,19 +13,12 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/secure_storage_absent.dart';
+import '../support/account_session_fixture.dart';
 
 /// A signed-in account with no wallet: the token names the account id only.
 const _walletlessAccount = '6f1c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f';
 const _otherWalletlessAccount = '0b9e8d7c-6a5b-4c3d-9e2f-1a2b3c4d5e6f';
 const _walletRecipient = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
-
-String _jwt(Map<String, Object?> claims) {
-  String b64(Map<String, Object?> m) =>
-      base64Url.encode(utf8.encode(jsonEncode(m))).replaceAll('=', '');
-  final exp = DateTime.now().add(const Duration(hours: 1));
-  return '${b64({'alg': 'none'})}.'
-      '${b64({...claims, 'exp': exp.millisecondsSinceEpoch ~/ 1000})}.sig';
-}
 
 /// Answers the message API. A restricted recipient gets the one refusal the
 /// backend uses for every such case, with no reason.
@@ -49,7 +41,8 @@ class _Messages {
     final bytes = await body.toBytes();
     paths.add('${request.method} ${request.url.path}');
     if (request.method == 'POST' && request.url.path == '/api/messages') {
-      creates.add(jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>);
+      final creation = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+      creates.add(creation);
       if (recipientRestricted) {
         return _json(404, {
           'success': false,
@@ -62,7 +55,7 @@ class _Messages {
         'data': {
           'id': 'conv-${creates.length}',
           'title': '',
-          'isGroup': false,
+          'isGroup': creation['isGroup'] == true,
           'members': <dynamic>[],
         },
       });
@@ -89,21 +82,22 @@ void main() {
 
   late _Messages messages;
 
-  setUp(() {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+  setUp(() async {
     messages = _Messages();
     BackendApiService()
       ..resetCredentialStoreForTesting()
       ..setHttpClient(MockClient.streaming(messages.handle))
-      ..setPreferredWalletAddress(null, persist: false)
-      ..setAuthTokenForTesting(_jwt({'user_id': _walletlessAccount}));
+      ..setPreferredWalletAddress(null, persist: false);
+    AccountSessionFixture.end();
+    AccountSessionFixture.start(accountId: _walletlessAccount);
+    await pumpEventQueue();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
   tearDown(() {
     SocketService().disconnect();
-    BackendApiService()
-      ..setAuthTokenForTesting(null)
-      ..setPreferredWalletAddress(null, persist: false);
+    AccountSessionFixture.end();
+    BackendApiService().setPreferredWalletAddress(null, persist: false);
   });
 
   test('a walletless account starts a conversation with a wallet user',
@@ -145,6 +139,104 @@ void main() {
       messages.paths.any((p) => p.contains(_otherWalletlessAccount)),
       isTrue,
     );
+  });
+
+  test('adding to a direct chat creates a group with every account id',
+      () async {
+    const newMemberAccount = 'a4e7c2d1-7f38-4a56-9b01-23456789abcd';
+    messages.conversationItems = <Map<String, dynamic>>[
+      <String, dynamic>{
+        'id': 'direct-existing',
+        'isGroup': false,
+        'memberCount': 2,
+        'memberUserIds': <String>[
+          _walletlessAccount,
+          _otherWalletlessAccount,
+        ],
+        'memberProfiles': <Map<String, String>>[
+          <String, String>{'userId': _walletlessAccount, 'wallet': ''},
+          <String, String>{'userId': _otherWalletlessAccount, 'wallet': ''},
+        ],
+      },
+    ];
+    final chat = ChatProvider();
+    addTearDown(chat.dispose);
+    await chat.refreshConversations();
+
+    final created = await chat.addMember(
+      'direct-existing',
+      '',
+      memberUserId: newMemberAccount,
+    );
+
+    expect(created?.isGroup, isTrue);
+    expect(messages.creates, hasLength(1));
+    expect(messages.creates.single['isGroup'], isTrue);
+    expect(
+      messages.creates.single['members'],
+      <String>[_otherWalletlessAccount, newMemberAccount],
+    );
+    expect(messages.paths.where((path) => path.endsWith('/members')), isEmpty);
+  });
+
+  test('a direct chat uses a wallet only when its member has no account id',
+      () async {
+    const newMemberAccount = 'a4e7c2d1-7f38-4a56-9b01-23456789abcd';
+    messages.conversationItems = <Map<String, dynamic>>[
+      <String, dynamic>{
+        'id': 'direct-with-wallet',
+        'isGroup': false,
+        'memberCount': 2,
+        'memberProfiles': <Map<String, String>>[
+          <String, String>{'userId': _walletlessAccount, 'wallet': ''},
+          <String, String>{'wallet': _walletRecipient},
+        ],
+      },
+    ];
+    final chat = ChatProvider();
+    addTearDown(chat.dispose);
+    await chat.refreshConversations();
+
+    await chat.addMember(
+      'direct-with-wallet',
+      '',
+      memberUserId: newMemberAccount,
+    );
+
+    expect(messages.creates, hasLength(1));
+    expect(
+      messages.creates.single['members'],
+      <String>[_walletRecipient, newMemberAccount],
+    );
+    expect(messages.paths.where((path) => path.endsWith('/members')), isEmpty);
+  });
+
+  test('a chat of two the list has not read yet still becomes a group',
+      () async {
+    const newMemberAccount = 'a4e7c2d1-7f38-4a56-9b01-23456789abcd';
+    messages.conversationItems = <Map<String, dynamic>>[
+      <String, dynamic>{
+        'id': 'direct-unread',
+        'isGroup': false,
+        'memberUserIds': <String>[
+          _walletlessAccount,
+          _otherWalletlessAccount,
+        ],
+      },
+    ];
+    final chat = ChatProvider();
+    addTearDown(chat.dispose);
+
+    await chat.addMember('direct-unread', '', memberUserId: newMemberAccount);
+
+    expect(
+      messages.creates.single['members'],
+      <String>[_otherWalletlessAccount, newMemberAccount],
+    );
+    expect(
+        messages.paths.where(
+            (path) => path.startsWith('POST') && path.endsWith('/members')),
+        isEmpty);
   });
 
   test('a restricted recipient is reported as unavailable, with no reason',

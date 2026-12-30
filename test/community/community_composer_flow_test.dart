@@ -354,7 +354,9 @@ void main() {
           double textScale = 1,
           Locale? locale,
           Brightness brightness = Brightness.light,
-          ProfileProvider? profileProvider}) async {
+          ProfileProvider? profileProvider,
+          Map<String, WidgetBuilder> routes =
+              const <String, WidgetBuilder>{}}) async {
         final l10n = lookupAppLocalizations(locale ?? const Locale('en'));
         picker.files = <XFile>[
           for (var i = 0; i < photoCount; i++)
@@ -389,6 +391,7 @@ void main() {
           textScale: textScale,
           signedInProfile: profileProvider == null ? qaOwner() : null,
           profileProvider: profileProvider,
+          routes: routes,
         );
         // The harness collects render errors; restore the handler so a failing
         // expect reports instead of hanging the test.
@@ -994,6 +997,72 @@ void main() {
           await flush(tester);
         });
       }
+      testWidgets('Already have an account returns to the open phone post',
+          (tester) async {
+        AccountIdentity.resetForTesting();
+        addTearDown(AccountIdentity.resetForTesting);
+        AccountSessionFixture.start(accountId: _accountId);
+        addTearDown(AccountSessionFixture.end);
+        final profile = ProfileProvider()
+          ..setCurrentUser(
+            qaOwner().copyWith(userId: _accountId, walletAddress: ''),
+          );
+        addTearDown(profile.dispose);
+        Object? signInArguments;
+        await openComposer(
+          tester,
+          0,
+          profileProvider: profile,
+          routes: <String, WidgetBuilder>{
+            '/sign-in': (context) => Builder(
+                  builder: (context) {
+                    signInArguments =
+                        ModalRoute.of(context)?.settings.arguments;
+                    return Scaffold(
+                      body: TextButton(
+                        onPressed: () {
+                          AccountSessionFixture.start(accountId: _accountId);
+                          profile.setCurrentUser(
+                            qaOwner().copyWith(
+                              userId: _accountId,
+                              walletAddress: '',
+                            ),
+                          );
+                          AccountIdentity.notifyListenersChanged();
+                          Navigator.of(context).pop();
+                        },
+                        child: const Text('return to post'),
+                      ),
+                    );
+                  },
+                ),
+          },
+        );
+        await letSessionReadsAnswer(tester);
+        const draftText = 'Words in the open phone post.';
+        await tester.enterText(bodyField(), draftText);
+        await _settle(tester, 5);
+
+        AccountSessionFixture.end();
+        profile.signOut();
+        await tester.pump();
+        await _press(tester, postButton());
+        await _settle(tester, 8);
+        expect(find.text(_l10n.activationGateHaveAccount), findsOneWidget);
+        await _press(tester, find.text(_l10n.activationGateHaveAccount));
+        await _settle(tester, 8);
+
+        expect(find.text('return to post'), findsOneWidget);
+        expect((signInArguments as Map?)?['returnToOrigin'], isTrue);
+        expect(find.text(draftText, skipOffstage: false), findsOneWidget);
+        await _press(tester, find.text('return to post'));
+        await _settle(tester, 8);
+        expect(find.text(draftText), findsOneWidget);
+        expect(api.creates, isEmpty,
+            reason: 'returning from sign-in does not replay the Post');
+        await flush(tester);
+      }, skip: surface != 'mobile');
+
       testWidgets(
           'session and wallet changes keep a private post draft on $surface',
           (tester) async {
@@ -1044,13 +1113,19 @@ void main() {
         }
         expect(api.creates, hasLength(1));
 
-        await BackendApiService().clearAuth();
+        api.createFailures = 1;
+        AccountSessionFixture.end();
         profile.signOut();
         api.holdCreate!.complete();
         await _settle(tester, 30);
         expect(api.creates, hasLength(1));
+        expect(api.created, 0,
+            reason: 'the held request fails after the account has ended');
         expect(find.text(draftText), findsOneWidget,
             reason: 'the words stay with the person who typed them');
+        expect(
+            tester.widget<KubusSquareButton>(postButton()).onPressed, isNotNull,
+            reason: 'the mounted composer releases its busy state');
 
         AccountSessionFixture.start(accountId: _accountId);
         profile.setCurrentUser(
@@ -1061,6 +1136,19 @@ void main() {
         expect(find.text(draftText), findsOneWidget);
         expect(media.isNotEmpty, isTrue);
         expect(api.creates, hasLength(1));
+
+        const revisedDraft = 'A revised post after the session gap.';
+        await tester.enterText(bodyField(), revisedDraft);
+        await _settle(tester, 5);
+        api.holdCreate = null;
+        await _press(tester, postButton());
+        for (var frame = 0; frame < 30 && api.created == 0; frame++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(api.creates, hasLength(2),
+            reason: 'one fresh Post sends the edited draft');
+        expect(api.creates.last['content'], revisedDraft);
+        expect(api.created, 1);
 
         await AccountIdentity.runCleanup(
           AccountCleanupKind.signOut,

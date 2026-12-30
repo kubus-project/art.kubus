@@ -120,6 +120,8 @@ void main() {
   }
 
   final conversation = Conversation(id: 'conversation-a', title: 'Alpha');
+  final group =
+      Conversation(id: 'conversation-b', title: 'Alpha', isGroup: true);
 
   testWidgets(
       'embedded presentation has no leading Back and title hugs the left inset',
@@ -208,7 +210,7 @@ void main() {
     addTearDown(failingChat.dispose);
     await tester.pumpWidget(
       app(
-        ConversationScreen(conversation: conversation),
+        ConversationScreen(conversation: group),
         chatProvider: failingChat,
       ),
     );
@@ -237,5 +239,30 @@ void main() {
     expect(find.text('Rejected title'), findsNothing);
     expect(find.text(l10n.commonActionFailedToast), findsOneWidget);
     await unmount(tester);
+  });
+
+  testWidgets('only a group offers its own name and picture', (tester) async {
+    for (final shared in [false, true]) {
+      await tester.pumpWidget(app(
+        ConversationScreen(
+          key: ValueKey(shared),
+          conversation: shared ? group : conversation,
+        ),
+        chatProvider: _RejectingConversationChat(),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(ConversationScreen)))!;
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      final offered = shared ? findsOneWidget : findsNothing;
+      expect(find.text(l10n.messagesMenuRenameConversation), offered);
+      expect(find.text(l10n.messagesMenuChangeGroupAvatar), offered);
+      expect(find.text(l10n.messagesMenuAddMember), findsOneWidget);
+      await tester.tap(find.text(l10n.commonMembers));
+      await tester.pumpAndSettle();
+      await unmount(tester);
+    }
   });
 }

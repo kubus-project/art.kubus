@@ -58,6 +58,8 @@ class ProfilePage extends StatefulWidget {
     required this.onChoosePhoto,
     required this.onSave,
     required this.onLater,
+    this.draft,
+    this.onChanged,
     this.stepIndex,
     this.stepCount,
     this.stepAnnouncement,
@@ -88,6 +90,11 @@ class ProfilePage extends StatefulWidget {
   final IntroductionAsyncCallback onChoosePhoto;
   final Future<String?> Function(IntroductionProfileDraft draft) onSave;
   final IntroductionAsyncCallback onLater;
+
+  /// What was typed before this page was left. It stands instead of the
+  /// initial words and is never replaced by them.
+  final IntroductionProfileDraft? draft;
+  final ValueChanged<IntroductionProfileDraft>? onChanged;
   final int? stepIndex;
   final int? stepCount;
   final String? stepAnnouncement;
@@ -109,12 +116,24 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   void initState() {
     super.initState();
-    _name = TextEditingController(text: widget.initialName);
-    _username = TextEditingController(text: widget.initialUsername);
-    _about = TextEditingController(text: widget.initialAbout);
-    _practice = TextEditingController(text: widget.initialPractice);
-    _years = TextEditingController(text: widget.initialYears);
-    _website = TextEditingController(text: widget.initialWebsite);
+    _name =
+        TextEditingController(text: widget.draft?.name ?? widget.initialName);
+    _username = TextEditingController(
+        text: widget.draft?.username ?? widget.initialUsername);
+    _about =
+        TextEditingController(text: widget.draft?.about ?? widget.initialAbout);
+    _practice = TextEditingController(
+        text: widget.draft?.practice ?? widget.initialPractice);
+    _years = TextEditingController(
+        text: widget.draft?.yearsActive ?? widget.initialYears);
+    _website = TextEditingController(
+        text: widget.draft?.website ?? widget.initialWebsite);
+    _name.addListener(_notifyChanged);
+    _username.addListener(_notifyChanged);
+    _about.addListener(_notifyChanged);
+    _practice.addListener(_notifyChanged);
+    _years.addListener(_notifyChanged);
+    _website.addListener(_notifyChanged);
   }
 
   @override
@@ -130,6 +149,8 @@ class _ProfilePageState extends State<ProfilePage> {
 
   void _sync(TextEditingController controller, String oldValue, String value) {
     if (oldValue == value || controller.text == value) return;
+    // Typed words stay when the account's own ones arrive late.
+    if (widget.draft != null && controller.text != oldValue) return;
     controller.value = TextEditingValue(
       text: value,
       selection: TextSelection.collapsed(offset: value.length),
@@ -155,16 +176,20 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<String?> _save() async {
     if (!(_form.currentState?.validate() ?? false)) return null;
-    return widget.onSave(
-      IntroductionProfileDraft(
+    return widget.onSave(_draft());
+  }
+
+  IntroductionProfileDraft _draft() => IntroductionProfileDraft(
         name: _name.text,
         username: _username.text,
         about: _about.text,
         practice: _practice.text,
         yearsActive: _years.text,
         website: _website.text,
-      ),
-    );
+      );
+
+  void _notifyChanged() {
+    widget.onChanged?.call(_draft());
   }
 
   @override
