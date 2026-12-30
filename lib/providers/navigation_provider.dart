@@ -324,17 +324,21 @@ class NavigationProvider with ChangeNotifier {
       final visitCountsString = _visitCounts.entries
           .map((entry) => '${entry.key}:${entry.value}')
           .join(',');
-      await prefs.setString(_visitCountKey, visitCountsString);
+      await _storeOrRemove(prefs, _visitCountKey, visitCountsString);
 
       // Save last visit times
       final lastVisitString = _lastVisitTimes.entries
           .map((entry) => '${entry.key}:${entry.value.millisecondsSinceEpoch}')
           .join(',');
-      await prefs.setString(_lastVisitKey, lastVisitString);
+      await _storeOrRemove(prefs, _lastVisitKey, lastVisitString);
     } catch (e) {
       // Handle error silently
     }
   }
+
+  static Future<bool> _storeOrRemove(
+          SharedPreferences prefs, String key, String value) =>
+      value.isEmpty ? prefs.remove(key) : prefs.setString(key, value);
 
   /// Clear all visit data - useful for resetting quick actions
   Future<void> clearVisitData() async {

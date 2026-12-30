@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/core/public_entry_navigation.dart';
+import 'package:art_kubus/core/record_page_memory.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/collab_member.dart';
@@ -15,6 +17,8 @@ import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.
     as wide;
 import 'package:art_kubus/screens/web3/artist/artwork_ar_manager_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/widgets/artwork_detail/artwork_detail_page.dart';
 import 'package:art_kubus/widgets/collaboration_panel.dart';
 import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
@@ -44,6 +48,17 @@ UserProfile _profileForAccount(String accountId) => UserProfile(
       createdAt: DateTime.utc(2025),
       updatedAt: DateTime.utc(2026),
     );
+
+Future<void> _pumpUntilArtworkState(
+  WidgetTester tester,
+  bool Function() ready,
+) async {
+  for (var i = 0; i < 80; i++) {
+    if (ready()) return;
+    await tester.pump();
+  }
+  expect(ready(), isTrue);
+}
 
 class _CachedNotFoundProvider extends SampleProvider {
   @override
@@ -90,8 +105,16 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(QaFontLoader.ensureLoaded);
+  setUp(() {
+    PublicEntryNavigation.instance.resetForTest();
+    PublicEntryNavigation.instance.clock = DateTime.now;
+    RecordPageMemory.resetForTest();
+  });
   tearDown(() {
     ArtworkDetailPage.artworkViewedRecorderForTesting = null;
+    PublicEntryNavigation.instance.resetForTest();
+    PublicEntryNavigation.instance.clock = DateTime.now;
+    RecordPageMemory.resetForTest();
   });
   test('equal and unknown creation dates sort by artwork id', () {
     final provider = SampleProvider();
@@ -546,69 +569,92 @@ void main() {
       expect(provider.calls.where((s) => s == 'view'), hasLength(1));
     });
     if (size.width < 1024) {
-      testWidgets('artwork visit effects survive a page remount $size',
+      testWidgets('a remembered phone artwork draft opens and cancels cleanly',
           (tester) async {
-        final viewedArtworkIds = <String>[];
-        final visitIdentity = ValueNotifier<Object>(Object());
-        final activation = ActivationPromptProvider();
-        addTearDown(visitIdentity.dispose);
-        addTearDown(activation.dispose);
-        ArtworkDetailPage.artworkViewedRecorderForTesting =
-            viewedArtworkIds.add;
+        await showWork(tester, size);
+        final memory = RecordPageMemory.of(ShareEntityType.artwork, artworkKey)
+          ..write(
+            text: 'Restored artwork words',
+            replyToCommentId: 'reply-target',
+            replyToAuthorName: 'Neza',
+          );
 
-        final provider = await showWork(
+        await _pumpUntilArtworkState(
           tester,
-          size,
-          duplicateDetailPages: true,
-          remountDetailPages: true,
-          screenIdentity: visitIdentity,
-          activationPromptProvider: activation,
+          () => find.byType(TextField).evaluate().isNotEmpty,
         );
-        expect(viewedArtworkIds, [artworkKey]);
-        expect(provider.calls.where((call) => call == 'view'), hasLength(1));
-        expect(activation.entityViews, 1);
+        final field = find.byType(TextField);
+        final l10n = AppLocalizations.of(tester.element(field))!;
+        expect(tester.widget<TextField>(field).controller!.text,
+            'Restored artwork words');
+        expect(find.text(l10n.workReplying('Neza')), findsOneWidget);
 
-        await tester.tap(find.byKey(const Key('artwork-page-second')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const Key('artwork-page-first')));
-        await tester.pumpAndSettle();
-
-        expect(viewedArtworkIds, [artworkKey]);
-        expect(provider.calls.where((call) => call == 'view'), hasLength(1));
-        expect(activation.entityViews, 1);
-      });
-      testWidgets('a new shell visit records the same work again $size',
-          (tester) async {
-        final viewedArtworkIds = <String>[];
-        final visitIdentity = ValueNotifier<Object>(Object());
-        final activation = ActivationPromptProvider();
-        addTearDown(visitIdentity.dispose);
-        addTearDown(activation.dispose);
-        ArtworkDetailPage.artworkViewedRecorderForTesting =
-            viewedArtworkIds.add;
-
-        final provider = await showWork(
+        await tester.tap(find.text(l10n.commonCancel));
+        await _pumpUntilArtworkState(
           tester,
-          size,
-          duplicateDetailPages: true,
-          remountDetailPages: true,
-          screenIdentity: visitIdentity,
-          activationPromptProvider: activation,
+          () => find.byType(TextField).evaluate().isEmpty,
         );
-        expect(viewedArtworkIds, [artworkKey]);
-        expect(provider.calls.where((call) => call == 'view'), hasLength(1));
-        expect(activation.entityViews, 1);
-
-        await tester.tap(find.byKey(const Key('artwork-page-second')));
-        await tester.pumpAndSettle();
-        visitIdentity.value = Object();
-        await tester.pumpAndSettle();
-
-        expect(viewedArtworkIds, [artworkKey, artworkKey]);
-        expect(provider.calls.where((call) => call == 'view'), hasLength(2));
-        expect(activation.entityViews, 2);
+        expect(memory.draft, isNull);
       });
     }
+    testWidgets('artwork view counts survive replacement and reopening $size',
+        (tester) async {
+      final viewedArtworkIds = <String>[];
+      // The activation prompt counts views on phones only.
+      final phoneViews = desktop ? 0 : 1;
+      final start = DateTime.utc(2026, 12, 29, 8);
+      var now = start;
+      PublicEntryNavigation.instance.clock = () => now;
+      final shellIdentity = ValueNotifier<Object>(Object());
+      final coveredPage = ValueNotifier<bool>(false);
+      final activation = ActivationPromptProvider();
+      addTearDown(shellIdentity.dispose);
+      addTearDown(coveredPage.dispose);
+      addTearDown(activation.dispose);
+      ArtworkDetailPage.artworkViewedRecorderForTesting = viewedArtworkIds.add;
+
+      final provider = await showWork(
+        tester,
+        size,
+        duplicateDetailPages: true,
+        remountDetailPages: true,
+        screenIdentity: shellIdentity,
+        coveredPage: coveredPage,
+        activationPromptProvider: activation,
+      );
+      expect(viewedArtworkIds, [artworkKey]);
+      expect(provider.calls.where((call) => call == 'view'), hasLength(1));
+      expect(activation.entityViews, phoneViews);
+
+      await tester.tap(find.byKey(const Key('artwork-page-second')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('artwork-page-first')));
+      await tester.pumpAndSettle();
+
+      expect(viewedArtworkIds, [artworkKey]);
+      expect(provider.calls.where((call) => call == 'view'), hasLength(1));
+      expect(activation.entityViews, phoneViews);
+
+      now = start.add(const Duration(minutes: 31));
+      if (desktop) {
+        coveredPage.value = true;
+        provider.notifyListeners();
+        await tester.pumpAndSettle();
+        expect(viewedArtworkIds, [artworkKey]);
+        expect(provider.calls.where((call) => call == 'view'), hasLength(1));
+        expect(activation.entityViews, phoneViews);
+
+        coveredPage.value = false;
+        provider.notifyListeners();
+      } else {
+        await tester.tap(find.byKey(const Key('artwork-page-second')));
+      }
+      await tester.pumpAndSettle();
+
+      expect(viewedArtworkIds, [artworkKey, artworkKey]);
+      expect(provider.calls.where((call) => call == 'view'), hasLength(2));
+      expect(activation.entityViews, phoneViews * 2);
+    });
     testWidgets(
         'guest protected actions can be declined without a mutation $size',
         (tester) async {
@@ -733,6 +779,7 @@ void main() {
         size,
         duplicateDetailPages: true,
       );
+      // Both mounted pages share one record view count.
       expect(viewedArtworkIds, [artworkKey]);
       expect(provider.calls.where((s) => s == 'view'), hasLength(1));
       final reservation = provider.takeArtworkReservation(
@@ -811,7 +858,7 @@ void main() {
       expect(viewedArtworkIds, [artworkKey]);
     });
 
-    testWidgets('stale visit failure is discarded after account change',
+    testWidgets('stale attendance failure is discarded after account change',
         (tester) async {
       final provider = await showWork(tester, size);
       final l10n = AppLocalizations.of(
@@ -1357,6 +1404,188 @@ void main() {
       }
       expect(p.calls.where((c) => c == 'post:null:Keep this'), hasLength(2));
     });
+    if (size.width == 390) {
+      testWidgets(
+          'the open phone comment sheet refreshes a delayed failure and retry',
+          (tester) async {
+        final provider = await showWork(tester, size);
+        await press(tester, 'comments');
+        await press(tester, 'reply-first');
+        expect(find.byType(BottomSheet), findsOneWidget);
+        await tester.enterText(
+          find.byType(TextField),
+          '@Neža Keep the reply while the request waits',
+        );
+
+        provider.postBarrier = Completer<void>();
+        provider.failPost = true;
+        final submit = find.text('Post comment');
+        await tester.ensureVisible(submit);
+        await tester.tap(submit);
+        await _pumpUntilArtworkState(
+          tester,
+          () =>
+              tester.widget<TextField>(find.byType(TextField)).enabled == false,
+        );
+        expect(provider.calls.where((call) => call.startsWith('post:')),
+            hasLength(1));
+        expect(
+            tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+
+        provider.postBarrier!.complete();
+        provider.postBarrier = null;
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(ArtworkDetailPage)),
+        )!;
+        await _pumpUntilArtworkState(
+          tester,
+          () =>
+              tester.widget<TextField>(find.byType(TextField)).enabled == true,
+        );
+        expect(find.text(l10n.commonNetworkErrorToast), findsOneWidget);
+        expect(find.text('Replying to Neža'), findsOneWidget);
+
+        await tester.tap(part('cancel-reply'));
+        await tester.pump();
+        expect(find.text('Replying to Neža'), findsNothing);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          'Keep the reply while the request waits',
+        );
+
+        provider.failPost = false;
+        provider.postBarrier = Completer<void>();
+        final retry = find.text('Post comment');
+        await tester.ensureVisible(retry);
+        await tester.tap(retry);
+        await tester.pump();
+        expect(provider.calls.where((call) => call.startsWith('post:')),
+            hasLength(2));
+        provider.postBarrier!.complete();
+        provider.postBarrier = null;
+        await _pumpUntilArtworkState(
+          tester,
+          () => find.byType(TextField).evaluate().isEmpty,
+        );
+        expect(
+          provider.calls.where((call) => call.startsWith('post:')).toList(),
+          <String>[
+            'post:first:@Neža Keep the reply while the request waits',
+            'post:null:Keep the reply while the request waits',
+          ],
+        );
+      });
+
+      testWidgets('a late send leaves a newer phone reply sheet open',
+          (tester) async {
+        final provider = await showWork(tester, size);
+        await press(tester, 'comments');
+        await press(tester, 'reply-first');
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(ArtworkDetailPage)),
+        )!;
+        await tester.enterText(find.byType(TextField), 'First request words');
+        provider.postBarrier = Completer<void>();
+        await tester.ensureVisible(find.text(l10n.workPostComment));
+        await tester.tap(find.text(l10n.workPostComment));
+        await _pumpUntilArtworkState(
+          tester,
+          () =>
+              tester.widget<TextField>(find.byType(TextField)).enabled == false,
+        );
+
+        await tester.tap(find.text(l10n.commonCancel));
+        await tester.pumpAndSettle();
+        await press(tester, 'reply-second');
+        final nextReply = provider.discussion[1];
+        RecordPageMemory.of(ShareEntityType.artwork, artworkKey).write(
+          text: 'Second draft words',
+          replyToCommentId: nextReply.id,
+          replyToAuthorName: nextReply.userName,
+        );
+        await tester.pump();
+
+        provider.postBarrier!.complete();
+        provider.postBarrier = null;
+        await _pumpUntilArtworkState(
+          tester,
+          () =>
+              tester.widget<TextField>(find.byType(TextField)).enabled == true,
+        );
+        expect(find.byType(BottomSheet), findsOneWidget);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          'Second draft words',
+        );
+        expect(
+          find.text(l10n.workReplying(nextReply.userName)),
+          findsOneWidget,
+        );
+        expect(find.text(l10n.workPosted), findsOneWidget);
+        expect(
+          provider.calls.where((call) => call.startsWith('post:')),
+          <String>['post:first:First request words'],
+        );
+
+        await tester.tap(find.text(l10n.commonCancel));
+        await tester.pumpAndSettle();
+      });
+    }
+    if (desktop) {
+      testWidgets('a confirmed send closes the other artwork page editor',
+          (tester) async {
+        final provider = await showWork(
+          tester,
+          size,
+          duplicateDetailPages: true,
+        );
+        await press(tester, 'comments');
+        await press(tester, 'compose');
+        await tester.enterText(find.byType(TextField), 'Shared artwork words');
+        await tester.tap(find.byKey(const Key('artwork-page-second')));
+        await tester.pump();
+        // The other page stands at its opening; its thread is below the fold.
+        await Scrollable.ensureVisible(tester.element(part('comments')));
+        await tester.pump();
+        expect(find.byType(TextField), findsOneWidget);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          'Shared artwork words',
+        );
+
+        provider.postBarrier = Completer<void>();
+        await tester.ensureVisible(find.text('Post comment'));
+        await tester.pump();
+        await tester.tap(find.text('Post comment'));
+        await _pumpUntilArtworkState(
+          tester,
+          () =>
+              tester.widget<TextField>(find.byType(TextField)).enabled == false,
+        );
+        await tester.tap(find.byKey(const Key('artwork-page-first')));
+        await tester.pump();
+        expect(find.byType(TextField), findsOneWidget);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).enabled,
+          isFalse,
+        );
+
+        provider.postBarrier!.complete();
+        // Neither page keeps an editor, on stage or off.
+        final anyEditor = find.byType(TextField, skipOffstage: false);
+        await _pumpUntilArtworkState(
+          tester,
+          () => anyEditor.evaluate().isEmpty,
+        );
+        await tester.tap(find.byKey(const Key('artwork-page-second')));
+        await tester.pump();
+        expect(anyEditor, findsNothing);
+        expect(
+          provider.calls.where((call) => call.startsWith('post:')),
+          <String>['post:null:Shared artwork words'],
+        );
+      });
+    }
     testWidgets('private and inactive work cannot open share surfaces $size',
         (tester) async {
       final provider = await showWork(tester, size);
@@ -1500,14 +1729,27 @@ void main() {
       expect(find.byType(TextField), findsOneWidget);
       second.postBarrier = Completer<void>();
       await tester.enterText(find.byType(TextField), 'Pending comment');
+      final oldMemory = RecordPageMemory.of(
+        ShareEntityType.artwork,
+        artworkKey,
+      );
+      expect(oldMemory.draft?.text, 'Pending comment');
       await tester.tap(find.text('Post comment'));
       await tester.pump();
       expect(
           second.calls.where((call) => call.startsWith('post:')), hasLength(1));
 
+      AccountIdentity.setAccountKey('');
       second.viewer.signOut();
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsNothing);
+      final newMemory = RecordPageMemory.of(
+        ShareEntityType.artwork,
+        artworkKey,
+      );
+      expect(newMemory, isNot(same(oldMemory)));
+      expect(newMemory.draft, isNull);
+      expect(oldMemory.draft?.text, 'Pending comment');
       second.postBarrier!.complete();
       await tester.pumpAndSettle();
       expect(find.text('Comment posted'), findsNothing);

@@ -145,6 +145,10 @@ abstract final class AccountIdentity {
   static Future<void>? _interruptedCleanupCheck;
   static final Object _cleanupZoneKey = Object();
 
+  static int _accountEpoch = 0;
+
+  static int get accountEpoch => _accountEpoch;
+
   /// Listeners told when a session starts (no session before, an account now).
   /// The owner of identity needs this one: a start announces nothing through
   /// [notifyChanged] because no previous identity was cleared.
@@ -170,6 +174,7 @@ abstract final class AccountIdentity {
   static void setAccountKey(String key) {
     final previous = _accountKey;
     _accountKey = key.trim();
+    if (previous != _accountKey) _accountEpoch++;
     AccountCacheStore.bindAccount(_accountKey);
     if (_accountKey.isNotEmpty) unawaited(adoptLegacyRecords(_accountKey));
     if (previous.isEmpty && _accountKey.isNotEmpty) _notifySessionStarted();

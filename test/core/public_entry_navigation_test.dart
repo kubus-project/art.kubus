@@ -11,6 +11,103 @@ void main() {
   setUp(navigation.resetForTest);
   tearDown(navigation.resetForTest);
 
+  testWidgets('a second shell page cannot take or retire the first entry item',
+      (tester) async {
+    const entryUrl = '/en/posts/p1?ref=share#details';
+    navigation.setEntry(
+      type: ShareEntityType.post,
+      entityId: 'p1',
+      browserRoute: entryUrl,
+      shellRoute: '/main',
+    );
+    late BuildContext context;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (value) {
+      context = value;
+      return const SizedBox();
+    })));
+    final firstItem = Object();
+    final secondItem = Object();
+    final first = navigation.claim(
+      context,
+      type: ShareEntityType.post,
+      entityId: 'p1',
+      localizedPath: (_) => '/en/posts/p1',
+      shellItemIdentity: firstItem,
+    );
+    final second = navigation.claim(
+      context,
+      type: ShareEntityType.post,
+      entityId: 'p1',
+      localizedPath: (_) => '/en/posts/p1',
+      shellItemIdentity: secondItem,
+    );
+
+    navigation.retireShellItem(secondItem);
+    expect(navigation.entryOwns('p1'), isTrue);
+    expect(navigation.visibleEntityUrl, entryUrl);
+    navigation.retireShellItem(firstItem);
+    expect(navigation.entryOwns('p1'), isFalse);
+    navigation.release(second);
+    navigation.release(first);
+  });
+
+  testWidgets('a second phone route leaves the first entry route current again',
+      (tester) async {
+    const entryUrl = '/en/posts/p2?ref=share#details';
+    navigation.setEntry(
+      type: ShareEntityType.post,
+      entityId: 'p2',
+      browserRoute: entryUrl,
+      shellRoute: '/main',
+    );
+    late BuildContext firstContext;
+    late BuildContext secondContext;
+    await tester.pumpWidget(MaterialApp(
+      home: Navigator(
+        onGenerateInitialRoutes: (navigator, initialRoute) => [
+          MaterialPageRoute<void>(
+            settings: const RouteSettings(name: entryUrl),
+            builder: (context) {
+              firstContext = context;
+              return const Text('first page');
+            },
+          ),
+        ],
+      ),
+    ));
+    final first = navigation.claim(
+      firstContext,
+      type: ShareEntityType.post,
+      entityId: 'p2',
+      localizedPath: (_) => '/en/posts/p2',
+    );
+    expect(navigation.entryRouteIsTop, isTrue);
+
+    final secondRoute = MaterialPageRoute<void>(
+      settings: const RouteSettings(name: '/p/p2/second'),
+      builder: (context) {
+        secondContext = context;
+        return const Text('second page');
+      },
+    );
+    Navigator.of(firstContext).push(secondRoute);
+    await tester.pumpAndSettle();
+    final second = navigation.claim(
+      secondContext,
+      type: ShareEntityType.post,
+      entityId: 'p2',
+      localizedPath: (_) => '/en/posts/p2',
+    );
+    expect(navigation.entryRouteIsTop, isFalse);
+
+    Navigator.of(secondContext).pop();
+    await tester.pumpAndSettle();
+    navigation.release(second, retireEntryIfUnused: true);
+    await tester.pump();
+    expect(navigation.entryOwns('p2'), isTrue);
+    expect(navigation.entryRouteIsTop, isTrue);
+    navigation.release(first);
+  });
   testWidgets('a short public entry canonicalizes by replacing its entry',
       (tester) async {
     navigation.setEntry(
@@ -128,6 +225,55 @@ void main() {
       ),
     ];
 
+    testWidgets(
+        'a slash URL route replacement uses its slashless canonical claim',
+        (tester) async {
+      const path = '/en/artworks/artwork-1';
+      final browserUri = Uri.parse('$path/?source=resize#details');
+      final routeName = browserUri.toString();
+      final navigatorKey = GlobalKey<NavigatorState>();
+      navigation.setEntry(
+        type: ShareEntityType.artwork,
+        entityId: 'artwork-1',
+        browserRoute: routeName,
+        shellRoute: '/main',
+      );
+
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: navigatorKey,
+        home: const Text('shell'),
+        onGenerateRoute: (settings) => MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => _PublicEntryClaimPage(
+            navigation: navigation,
+            type: ShareEntityType.artwork,
+            entityId: 'artwork-1',
+            path: path,
+          ),
+        ),
+      ));
+      navigatorKey.currentState!.pushNamed(routeName);
+      await tester.pumpAndSettle();
+
+      expect(navigation.entryRouteIsTop, isTrue,
+          reason: 'the route name remains the original browser URL');
+      expect(navigation.visibleEntityUrl, routeName);
+      expect(navigation.shownEntryPath, browserUri.path);
+      expect(
+        navigation.removeTopEntryRoute(
+          type: ShareEntityType.artwork,
+          entityId: 'artwork-1',
+          entryPath: path,
+          addressStillNamesEntry: true,
+        ),
+        isTrue,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('shell'), findsOneWidget);
+      expect(navigation.pendingEntryUrl, routeName,
+          reason: 'the original query and fragment survive route replacement');
+    });
+
     for (final (type, id, path) in records) {
       testWidgets('${type.name} removes only its current named entry route',
           (tester) async {
@@ -187,7 +333,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('page /main'), findsOneWidget);
           expect(navigation.pendingEntryUrl, browserRoute,
-              reason: 'query and fragment survive the shell handoff');
+              reason: 'query and fragment survive the shell route replacement');
         }
       });
     }
@@ -386,8 +532,9 @@ void main() {
           addressStillNamesEntry: true,
         ),
         isFalse,
-        reason: 'a return to phone width cancels the handoff',
+        reason: 'phone width cannot resume a desktop handoff',
       );
+
       expect(
         navigation.shouldResumeDesktopHandoff(
           waitingForTop: true,

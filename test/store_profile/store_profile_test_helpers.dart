@@ -1,6 +1,8 @@
 import 'package:art_kubus/config/config.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/secure_storage_absent.dart';
+
 const _storeProfileSkipReason =
     'Store-profile tests require --dart-define=KUBUS_WEB3_ENABLED=false.';
 
@@ -23,6 +25,7 @@ void storeProfileWidgetTest(
       markTestSkipped(_storeProfileSkipReason);
       return;
     }
+    installEmptySecureStorage();
     await body(tester);
   });
 }

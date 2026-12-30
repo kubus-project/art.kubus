@@ -1217,6 +1217,15 @@ class BackendApiService
     _sessionCleanupFuture = null;
   }
 
+  /// Forgets waits that a finished test left open in a zone that no longer runs.
+  @visibleForTesting
+  void discardPendingSessionWorkForTesting() {
+    _credentialStore.discardQueueForTesting();
+    _authSessionMutationTail = Future<void>.value();
+    _credentialClearFuture = null;
+    _sessionCleanupFuture = null;
+  }
+
   @visibleForTesting
   void setAuthTokenForTesting(String? token) {
     if ((token ?? '').isEmpty) _signInMethod = AuthSignInMethod.unknown;
@@ -1850,13 +1859,7 @@ class BackendApiService
     if (expectedEpoch != null && expectedEpoch != _authSessionEpoch) {
       throw StateError('Authentication request belongs to an ended session');
     }
-    final previousIdentity = _authIdentityOf(_authToken);
-    final nextIdentity = _authIdentityOf(token);
-    final switchingAccount = !renewal &&
-        previousIdentity.isNotEmpty &&
-        previousIdentity != nextIdentity &&
-        !_isAccountWalletLink(previousIdentity, nextIdentity);
-    if (switchingAccount) {
+    if (!renewal && _namesAnotherAccount(_authToken, token)) {
       clearAuth();
       expectedEpoch = _authSessionEpoch;
       if (attempt != null) {
@@ -1916,10 +1919,7 @@ class BackendApiService
     }
     final previousIdentity = _authIdentityOf(_authToken);
     try {
-      final nextIdentity = _authIdentityOf(token);
-      if (previousIdentity.isNotEmpty &&
-          previousIdentity != nextIdentity &&
-          !_isAccountWalletLink(previousIdentity, nextIdentity)) {
+      if (_namesAnotherAccount(_authToken, token)) {
         throw StateError('Authentication session changed');
       }
       // Checked before any secret is written, so a refused or account-switched
@@ -1998,25 +1998,23 @@ class BackendApiService
     attempt?._issuedGeneration = null;
     AuthAttempt.announce(() {
       AccountIdentity.setAccountKey(_accountKeyOf(token));
-      final identity = _authIdentityOf(token);
-      if (previousIdentity.isEmpty || previousIdentity == identity) return;
-      if (previousIdentity.startsWith('|') &&
-          previousIdentity.length > 1 &&
-          identity.endsWith(previousIdentity)) {
-        // The same account got its first wallet. Its own stored records stay:
-        // clearing them here would race with the link that is saving them.
+      if (previousIdentity.isNotEmpty &&
+          previousIdentity != _authIdentityOf(token)) {
         AccountIdentity.notifyListenersChanged();
-        return;
       }
-      AccountIdentity.notifyListenersChanged();
     });
     return epoch;
   }
 
-  bool _isAccountWalletLink(String previousIdentity, String nextIdentity) =>
-      previousIdentity.startsWith('|') &&
-      previousIdentity.length > 1 &&
-      nextIdentity.endsWith(previousIdentity);
+  /// Whether [next] signs in somebody else than [previous]. The account decides,
+  /// not the wallet: a credential of the same account that names a wallet for
+  /// the first time, or no longer names one, keeps everything it stored here.
+  bool _namesAnotherAccount(String? previous, String? next) {
+    final identity = _authIdentityOf(previous);
+    return identity.isNotEmpty &&
+        identity != _authIdentityOf(next) &&
+        !_sameAuthenticatedAccount(previous, next);
+  }
 
   Future<void> _rememberOnboarding(int epoch) async {
     try {

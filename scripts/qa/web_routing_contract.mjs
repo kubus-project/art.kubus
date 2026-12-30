@@ -120,6 +120,7 @@ await expectGatewayHandoff('/sl/institucije/contract-probe');
 // container proves the handoff target; production contract tests prove the
 // renderer's canonical redirect and semantic response.
 await expectGatewayHandoff('/a/contract-probe');
+await expectGatewayHandoff('/i/contract-probe');
 await expectGatewayHandoff('/artworks/contract-probe');
 
 // The oldest marker query alias remains a one-hop locale-aware redirect.

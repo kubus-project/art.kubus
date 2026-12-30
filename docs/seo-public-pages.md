@@ -12,7 +12,9 @@
 >
 > Current implementation: `web/public_flutter_takeover.js` only listens for
 > `kubus:public-entity-ready` and never synthesizes it; there is no timed
-> readiness fallback. The event is dispatched by
+> readiness fallback. 150 seconds after the tap (or the automatic start) the section
+> offers Retry and the app link, but nothing is stopped: the page stays readable and
+> an app that still arrives takes over. The event is dispatched by
 > `lib/widgets/public_entity_takeover_ready.dart` at the end of the frame that
 > builds the requested entity, so it follows a meaningful frame as the contract
 > below requires.
@@ -124,7 +126,7 @@ Canonical public routes use stable IDs, not mutable or synthetic slugs.
 | --- | --- | --- | --- |
 | Artwork | `/en/artworks/:id` | `/sl/umetnine/:id` | `/a/:id` |
 | Profile | `/en/profiles/:id` | `/sl/profili/:id` | `/u/:id` |
-| Institution | `/en/institutions/:id` | `/sl/institucije/:id` | none |
+| Institution | `/en/institutions/:id` | `/sl/institucije/:id` | `/i/:id` |
 | Event | `/en/events/:id` | `/sl/dogodki/:id` | `/e/:id` |
 | Exhibition | `/en/exhibitions/:id` | `/sl/razstave/:id` | `/x/:id` |
 | Public post | `/en/posts/:id` | `/sl/objave/:id` | `/p/:id` |
@@ -153,6 +155,8 @@ gateway maps `institutions` / `institucije` to the `institution` takeover type
 `TAKEOVER_ENTITY_TYPES`), the deep-link parser, Android app links and share
 links route the two URLs to that screen, and the id always names an institution
 record, never an account. See the backend's `docs/SEO_PUBLIC_PAGES.md`, "Institution pages".
+A renderer that does not know `/i/:id` yet answers it with a JSON 404; the gateway
+then returns `web/404.html` with HTTP 404, as for any unknown address.
 
 Compact and known long-form aliases redirect directly to the English canonical
 with HTTP 308. `?lang=sl` redirects directly to Slovenian. Canonical documents
@@ -245,7 +249,10 @@ CSP and do not vary on cookies or authentication state.
    and smoke-test EN/SL, slow load, failed bundle, browser Back, and no-JS.
 
 Immediate takeover rollback is feature-flagged: disable
-`FEATURE_ENABLE_PUBLIC_FLUTTER_TAKEOVER` and purge canonical HTML. This restores
+`FEATURE_ENABLE_PUBLIC_FLUTTER_TAKEOVER` and purge canonical HTML. The PHP gateway
+adds the takeover shell to a page that has none, unless the renderer answers with
+`X-Kubus-Takeover: off`. With a renderer that does not send this header the flag
+alone is not a rollback: restore the prior web release instead. The flag restores
 the known-good SSR document and explicit `/app/*` bridge without a database
 migration or app rollback. If the web artifact itself must be rolled back,
 restore the prior atomic release after disabling takeover, retain the service

@@ -20,8 +20,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
-final Map<String, int> _secureStorageDeleteFailures = <String, int>{};
 import '../support/account_session_fixture.dart';
+
+final Map<String, int> _secureStorageDeleteFailures = <String, int>{};
 
 /// Everything a sign-out must leave behind on this device, and everything it
 /// must keep. Account data (email, verification, status, privacy mirrors) goes;
@@ -112,19 +113,12 @@ class _Wallet extends WalletProvider {
   bool skipPlatformDisconnect = false;
 
   @override
-  Future<bool> hasPin() async => false;
-
-  @override
   Future<bool> cachedMnemonicMayRemain() async {
     if (phraseCheckThrows) {
       throw StateError('recovery phrase status unavailable');
     }
     return phraseMayRemain;
   }
-
-  @override
-  Future<void> disconnectWallet(
-      {bool preserveAuthenticatedWallet = true}) async {}
 
   @override
   Future<void> clearAccountSessionKeepWallet() async {}
@@ -240,7 +234,6 @@ void main() {
       _secureStorageDeleteFailures.clear();
       BackendApiService().resetCredentialStoreForTesting();
       SharedPreferences.setMockInitialValues(_signedInPrefs());
-      FlutterSecureStorage.setMockInitialValues(<String, String>{});
       secureValues = _installSecureStorage();
     });
 
@@ -691,7 +684,6 @@ void main() {
   group('a response for a session that ended is discarded', () {
     setUp(() {
       SharedPreferences.setMockInitialValues(<String, Object>{});
-      FlutterSecureStorage.setMockInitialValues(<String, String>{});
       _installSecureStorage();
     });
 

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 /// Serializes platform displays with account-change cleanup and rejects a
 /// display whose account generation is no longer current.
 class NotificationShowGate {
@@ -9,6 +11,10 @@ class NotificationShowGate {
   bool isCurrent(int generation) => generation == _generation;
 
   int invalidate() => ++_generation;
+
+  /// A call left pending by an earlier test must not hold up the next one.
+  @visibleForTesting
+  void resetForTesting() => _tail = Future<void>.value();
 
   Future<void> show(int generation, Future<void> Function() display) {
     final operation = _tail.then((_) async {

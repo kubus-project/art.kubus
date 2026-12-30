@@ -107,7 +107,7 @@ void main() {
     final initialization = navigation.initialize();
     await store.readStarted.future;
     AccountIdentity.setAccountKey('account-b');
-    final change = AccountIdentity.notifyChanged(accountSwitch: true);
+    final change = AccountIdentity.notifyChanged();
     store.releaseRead.complete();
     await initialization;
     await change;

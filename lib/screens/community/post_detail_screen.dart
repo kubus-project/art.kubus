@@ -13,6 +13,8 @@ import '../../utils/kubus_color_roles.dart';
 import '../../community/community_interactions.dart';
 import '../../community/community_post_text_limits.dart';
 import '../../community/community_post_media.dart';
+import '../../core/public_entry_navigation.dart';
+import '../../core/record_page_memory.dart';
 import '../../widgets/home/home_parts.dart'
     show HomeLink, HomeMessage, HomeSquare;
 import '../../widgets/common/keyboard_inset_padding.dart';
@@ -139,16 +141,25 @@ class PostDetailScreen extends StatefulWidget
   State<PostDetailScreen> createState() => _PostDetailScreenState();
 
   /// Helper to open a post detail by id (useful for deep links)
-  static Future<void> openById(BuildContext context, String postId) async {
+  static Future<void> openById(
+    BuildContext context,
+    String postId, {
+    String? routeName,
+  }) async {
     final screen = PostDetailScreen(postId: postId);
     final shell = DesktopShellScope.of(context);
     if (shell != null) {
       shell.pushScreen(screen);
       return;
     }
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(builder: (_) => screen),
+    final route = MaterialPageRoute<void>(
+      settings: routeName == null ? null : RouteSettings(name: routeName),
+      builder: (_) => screen,
     );
+    if (routeName != null) {
+      PublicEntryNavigation.instance.trackEntryRoute(route);
+    }
+    await Navigator.of(context).push(route);
   }
 
   static void open(
@@ -209,6 +220,7 @@ class PostDetailScreen extends StatefulWidget
 }
 
 class _PostDetailScreenState extends State<PostDetailScreen> {
+  late RecordPageMemory _memory;
   CommunityPost? _post;
   bool _loading = true;
   String? _error;
@@ -224,7 +236,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   final Set<String> _deleteDialogOpenCommentIds = <String>{};
   final Set<String> _deleteInFlightCommentIds = <String>{};
   PendingActionProvider? _pendingActions;
-  PendingActionIntent? _restoredCommentIntent;
   VoidCallback? _stopAccountListener;
   ModalRoute<dynamic>? _commentDialog;
   bool _commentsNewestFirst = true;
@@ -232,22 +243,19 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   @override
   void initState() {
     super.initState();
+    final postId = widget.post?.id ?? widget.postId;
+    _memory = RecordPageMemory.of(ShareEntityType.post, postId ?? '');
+    _memory.addListener(_syncRecordComment);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _takeUnsaidFailure(_memory);
+    });
     _stopAccountListener = _readCommunityHub()?.listenForAccountReset(() {
       if (widget.isPrivateGroupPost) _privateGroupClosed = true;
       _postFlagsReady = false;
       _post?.isLiked = false;
       _post?.isBookmarked = false;
       _likeInFlight = false;
-      _commentController.clear();
-      _replyToCommentId = null;
-      _replyToAuthorName = null;
-      final postId = _post?.id;
-      if (!widget.isPrivateGroupPost && postId != null) {
-        _restoreCommentDraft(postId);
-      }
-      final dialog = _commentDialog;
-      if (dialog != null) dialog.navigator?.removeRoute(dialog);
-      _commentDialog = null;
+      _resetRecordCommentForAccountChange();
       setState(() {});
     });
     if (widget.post != null) {
@@ -325,10 +333,15 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final pending = _readPendingActions();
-    if (identical(pending, _pendingActions)) return;
-    _pendingActions?.removeListener(_onPendingActionsChanged);
-    _pendingActions = pending;
-    _pendingActions?.addListener(_onPendingActionsChanged);
+    final pendingChanged = !identical(pending, _pendingActions);
+    if (pendingChanged) {
+      _pendingActions?.removeListener(_onPendingActionsChanged);
+      _pendingActions = pending;
+      _pendingActions?.addListener(_onPendingActionsChanged);
+    }
+    final postId = widget.post?.id ?? widget.postId;
+    if (postId != null) _restoreCommentDraft(postId);
+    if (pendingChanged) _onPendingActionsChanged();
   }
 
   PendingActionProvider? _readPendingActions() {
@@ -396,11 +409,16 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         unawaited(_refreshPostStateFromServer(post));
       }
     } else if (settled.actionType == PendingActionType.comment) {
-      _restoreCommentDraft(post.id);
-      _restoredCommentIntent ??= _pendingActions?.takeRestoredCommentDraft(
-        targetType: PendingActionTargetType.post,
-        targetId: post.id,
-      );
+      if (_memory.draft != null) {
+        final kept = _pendingActions?.takeRestoredCommentDraft(
+              targetType: PendingActionTargetType.post,
+              targetId: post.id,
+            ) ??
+            settled;
+        _memory.keep(kept);
+      } else {
+        _restoreCommentDraft(post.id);
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _commentFocusNode.requestFocus();
       });
@@ -445,25 +463,108 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   /// Puts back a comment the guest typed before sign-in, once, for this post.
   void _restoreCommentDraft(String postId) {
-    if (_commentController.text.trim().isNotEmpty) return;
+    final current = _memory.draft;
+    if (current?.text.isNotEmpty == true) {
+      _syncRecordComment();
+      return;
+    }
     final hubDraft =
         _readCommunityHub()?.takeCommentDraftContextForAuth(postId);
-    final kept = _pendingActions?.takeRestoredCommentDraft(
-      targetType: PendingActionTargetType.post,
-      targetId: postId,
-    );
+    final kept = current?.keptAction is PendingActionIntent
+        ? current!.keptAction as PendingActionIntent
+        : _pendingActions?.takeRestoredCommentDraft(
+            targetType: PendingActionTargetType.post,
+            targetId: postId,
+          );
     if (hubDraft != null) {
-      _restoredCommentIntent = kept;
-      _commentController.text = hubDraft.text;
-      _replyToCommentId = hubDraft.replyToCommentId;
-      _replyToAuthorName = hubDraft.replyToAuthorName;
+      _memory.write(
+        text: hubDraft.text,
+        replyToCommentId: hubDraft.replyToCommentId,
+        replyToAuthorName: hubDraft.replyToAuthorName,
+        keptAction: kept,
+      );
       return;
     }
     if (kept == null) return;
-    _restoredCommentIntent = kept;
-    _commentController.text = kept.draftText ?? '';
-    _replyToCommentId = kept.replyToCommentId;
-    _replyToAuthorName = kept.replyToAuthorName;
+    _memory.write(
+      text: kept.draftText ?? '',
+      replyToCommentId: kept.replyToCommentId,
+      replyToAuthorName: kept.replyToAuthorName,
+      keptAction: kept,
+    );
+  }
+
+  void _rememberRecordCommentDraft() {
+    if (_commentController.text.isEmpty) {
+      _completeKeptCommentAction(_memory.erase());
+      return;
+    }
+    _memory.write(
+      text: _commentController.text,
+      replyToCommentId: _replyToCommentId,
+      replyToAuthorName: _replyToAuthorName,
+    );
+  }
+
+  void _syncRecordComment() {
+    final draft = _memory.draft;
+    final text = draft?.text ?? '';
+    if (_commentController.text != text) {
+      _commentController.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+    }
+    _replyToCommentId = draft?.replyToCommentId;
+    _replyToAuthorName = draft?.replyToAuthorName;
+    _takeUnsaidFailure(_memory);
+    if (mounted) setState(() {});
+  }
+
+  void _takeUnsaidFailure(RecordPageMemory memory) {
+    if (!identical(memory, _memory)) return;
+    final failure = memory.takeUnsaidFailure();
+    if (failure == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !identical(memory, _memory)) return;
+      final l10n = AppLocalizations.of(context);
+      if (l10n == null) return;
+      ScaffoldMessenger.of(context).showKubusSnackBar(
+        SnackBar(
+          content: Text(
+            failure == RecordPageUnsaidFailure.unconfirmed
+                ? l10n.postDetailCommentSendUnconfirmed
+                : l10n.postDetailAddCommentFailedToast,
+          ),
+        ),
+      );
+    });
+  }
+
+  void _completeKeptCommentAction(Object? keptAction) {
+    if (keptAction is PendingActionIntent) {
+      unawaited(_pendingActions?.completeRestoredCommentDraft(keptAction));
+    }
+  }
+
+  void _cancelRecordComment() {
+    final draft = _memory.draft;
+    _completeKeptCommentAction(draft?.keptAction);
+    _memory.clear();
+  }
+
+  void _replaceMemory(String? postId) {
+    _memory.removeListener(_syncRecordComment);
+    _memory = RecordPageMemory.of(ShareEntityType.post, postId ?? '');
+    _memory.addListener(_syncRecordComment);
+    _syncRecordComment();
+  }
+
+  void _resetRecordCommentForAccountChange() {
+    _replaceMemory(_post?.id ?? widget.postId);
+    final dialog = _commentDialog;
+    if (dialog != null) dialog.navigator?.removeRoute(dialog);
+    _commentDialog = null;
   }
 
   CommunityHubProvider? _readCommunityHub() {
@@ -478,15 +579,17 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   void dispose() {
     _stopAccountListener?.call();
     _pendingActions?.removeListener(_onPendingActionsChanged);
-    final restored = _restoredCommentIntent;
-    if (restored != null) {
+    final draft = _memory.draft;
+    final restored = draft?.keptAction;
+    if (restored is PendingActionIntent && draft != null) {
       unawaited(_pendingActions?.leaveRestoredCommentDraft(
         restored,
-        _commentController.text,
-        replyToCommentId: _replyToCommentId,
-        replyToAuthorName: _replyToAuthorName,
+        draft.text,
+        replyToCommentId: draft.replyToCommentId,
+        replyToAuthorName: draft.replyToAuthorName,
       ));
     }
+    _memory.removeListener(_syncRecordComment);
     _commentController.dispose();
     _commentFocusNode.dispose();
     super.dispose();
@@ -697,8 +800,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     if (text.isEmpty) return;
     final hub = context.read<CommunityHubProvider>();
     final postId = _post!.id;
+    final memory = _memory;
     final parentId = _replyToCommentId;
-    final restoredIntent = _restoredCommentIntent;
     final parent =
         parentId == null ? null : comments.commentById(postId, parentId);
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
@@ -724,36 +827,37 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         replyToAuthorName: _replyToAuthorName ?? parent?.authorName,
       ),
     );
-    if (!authenticated || !mounted || comments.session != session) return;
+    if (!authenticated ||
+        !mounted ||
+        comments.session != session ||
+        !identical(memory, _memory)) {
+      return;
+    }
     if (_commentFocusNode.hasFocus) _commentFocusNode.unfocus();
 
+    final revision = memory.beginSend();
+    if (revision == null) return;
+    var confirmed = false;
+    var ended = false;
     try {
       await comments.addComment(
         postId: _post!.id,
         content: text,
         parentCommentId: parentId,
-        onConfirmed: restoredIntent == null
-            ? null
-            : () async {
-                await _pendingActions?.completeRestoredCommentDraft(
-                  restoredIntent,
-                );
-                if (identical(_restoredCommentIntent, restoredIntent)) {
-                  _restoredCommentIntent = null;
-                }
-              },
       );
+      confirmed = true;
+      final current = memory.draft;
+      // Read now: Continue may have tied the words to their action meanwhile.
+      final keptAction =
+          current?.revision == revision ? current?.keptAction : null;
+      memory.endSend(revision, confirmed: true, unsaid: null);
+      ended = true;
+      _completeKeptCommentAction(keptAction);
+      hub.takeCommentDraftForAuth(postId);
       // Sent: a draft kept for sign-in must not come back on a later visit.
       if (!mounted || comments.session != session || _post?.id != postId) {
         return;
       }
-      if (_commentController.text.trim() == text &&
-          parentId == _replyToCommentId) {
-        _commentController.clear();
-        _replyToCommentId = null;
-        _replyToAuthorName = null;
-      }
-      hub.takeCommentDraftForAuth(postId);
       ProfilePackageMutationTracker.postUpdated(post: _post!);
       if (!mounted) return;
       messenger.showKubusSnackBar(
@@ -761,21 +865,38 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       );
       setState(() {});
     } on CommentWriteCancelled {
+      memory.endSend(revision, confirmed: false, unsaid: null);
+      ended = true;
       return;
     } catch (e) {
       if (kDebugMode) {
         debugPrint('PostDetailScreen: add comment failed: $e');
       }
-      if (!mounted || comments.session != session) return;
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(
-            e is CommentSendUnconfirmed
-                ? l10n.postDetailCommentSendUnconfirmed
-                : l10n.postDetailAddCommentFailedToast,
+      final canSay =
+          mounted && comments.session == session && identical(memory, _memory);
+      if (canSay) {
+        messenger.showKubusSnackBar(
+          SnackBar(
+            content: Text(
+              e is CommentSendUnconfirmed
+                  ? l10n.postDetailCommentSendUnconfirmed
+                  : l10n.postDetailAddCommentFailedToast,
+            ),
           ),
-        ),
+        );
+      }
+      memory.endSend(
+        revision,
+        confirmed: false,
+        unsaid: canSay
+            ? null
+            : e is CommentSendUnconfirmed
+                ? RecordPageUnsaidFailure.unconfirmed
+                : RecordPageUnsaidFailure.failed,
       );
+      ended = true;
+    } finally {
+      if (!ended) memory.endSend(revision, confirmed: confirmed, unsaid: null);
     }
   }
 
@@ -1646,11 +1767,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                       color: roles.foreground,
                     ),
                     onPressed: () {
-                      setState(() {
-                        _replyToAuthorName = null;
-                        _replyToCommentId = null;
-                        _commentController.clear();
-                      });
+                      _cancelRecordComment();
                     },
                   ),
                 ],
@@ -1661,7 +1778,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               child: TextField(
                 key: const ValueKey<String>('post-comment-composer-field'),
                 controller: _commentController,
+                enabled: !(_memory.draft?.sending ?? false),
                 focusNode: _commentFocusNode,
+                onChanged: (_) => _rememberRecordCommentDraft(),
                 minLines: 1,
                 maxLines: 5,
                 textCapitalization: TextCapitalization.sentences,
@@ -1682,7 +1801,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                   suffixIcon: KubusPressable(
                     label: l10n.commonSend,
                     tooltip: l10n.commonSend,
-                    onPressed: _submitComment,
+                    onPressed:
+                        _memory.draft?.sending == true ? null : _submitComment,
                     child: SizedBox(
                       width: 48,
                       height: 48,
@@ -1704,9 +1824,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) =>
-            _buildDetail(context, constraints.maxWidth),
+  Widget build(BuildContext context) => KubusAccountWatch(
+        onChanged: (_, __) => _resetRecordCommentForAccountChange(),
+        child: LayoutBuilder(
+          builder: (context, constraints) =>
+              _buildDetail(context, constraints.maxWidth),
+        ),
       );
 
   Widget _buildDetail(BuildContext context, double availableWidth) {
@@ -2411,6 +2534,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                         offset: _commentController.text.length,
                       ),
                     );
+                    _rememberRecordCommentDraft();
                     FocusScope.of(
                       context,
                     ).requestFocus(_commentFocusNode);

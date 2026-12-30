@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/settings_service.dart';
@@ -420,6 +421,25 @@ void main() {
         await swap.then<Object?>((_) => null, onError: (Object _) => null);
         expect(await held.outcome, isNot(isA<StateError>()));
         expect(held.logins(), 1);
+      });
+
+      test('a credential of the same account without its wallet ends nothing',
+          () async {
+        resetTestState();
+        await api.setAuthToken(jwt('A'));
+        heldValue = swapped('A');
+        heldRelease = Completer<void>();
+        heldEntered = Completer<void>();
+        final swap = api.setAuthToken(swapped('A'));
+        await heldEntered!.future;
+        // Nobody signs out in between, so nothing of A's is cleared here.
+        expect(api.getAuthToken(), jwt('A'));
+        expect(api.hasPendingAccountSwitch, isFalse);
+        expect(AccountIdentity.pendingCleanupKind, isNull);
+        heldRelease!.complete();
+        await swap;
+        expect(api.getAuthToken(), swapped('A'));
+        expect(secure['jwt_token'], swapped('A'));
       });
 
       test('the pending account follows commit and logout', () async {

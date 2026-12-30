@@ -39,7 +39,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../helpers/secure_storage_absent.dart';
 import '../../support/account_session_fixture.dart';
 import '../../support/qa_platform_provider.dart';
 import '../../support/semantics_tree.dart';

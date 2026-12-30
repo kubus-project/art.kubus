@@ -56,22 +56,21 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
     return current != null &&
         current.type == type &&
         current.id == id.trim() &&
-        current.path == pathname;
+        PublicEntryNavigation.matchesEntryPath(
+          canonicalPath: current.path,
+          browserPath: pathname,
+        );
   }
 
-  /// Returns the normalized public presentation while its exact seeded
-  /// canonical route still owns the current screen. Callers should use this
-  /// for public fields the screen shows, not as a replacement for entity
-  /// loading.
+  /// Returns normalized public presentation for the seeded record on its
+  /// canonical path. Expired data remains available only while the public
+  /// entry still names that record. Callers use this for public fields, not
+  /// as a replacement for entity loading.
   ///
-  /// The payload's own `expiresAt` is checked once, in [validateBootstrap],
-  /// which refuses an expired payload: that is the trust point for the first
-  /// paint. A screen that keeps showing the entity keeps its fields and link
-  /// blocks after that window (contract 7.7, ruling 26); a rebuild must not
-  /// remove them. An expired payload is served only to the visit that was
-  /// already showing the entity when it expired (see [_expiredPayloadServedTo]);
-  /// a later visit in the same session reads live data and never the startup
-  /// snapshot.
+  /// The payload's `expiresAt` is checked in [validateBootstrap] before the
+  /// first paint. After that, the entry may keep using the seed while it still
+  /// names this record. Presentation fields keep their seeded canonical path;
+  /// link blocks also follow the record's localized English or Slovene path.
   Map<String, dynamic>? publicPresentationForCanonicalPath({
     required String type,
     required String id,
@@ -81,7 +80,7 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
       return null;
     }
     final navigation = PublicEntryNavigation.instance;
-    if (_bootstrapExpired(navigation.now) && !_expiredPayloadServedTo(id)) {
+    if (_bootstrapExpired(navigation.now) && !navigation.entryOwns(id)) {
       return null;
     }
 
@@ -95,28 +94,15 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
     }
     final identityMatches = identity['type'] == current.type &&
         identity['id'] == current.id &&
+        identity['locale'] == current.locale &&
         identity['canonicalPath'] == current.path;
     final presentationMatches = presentation['version'] == raw['version'] &&
         presentation['type'] == current.type &&
         presentation['id'] == current.id &&
+        presentation['locale'] == current.locale &&
         presentation['canonicalPath'] == current.path;
     if (!identityMatches || !presentationMatches) return null;
     return Map<String, dynamic>.unmodifiable(presentation);
-  }
-
-  /// An expired payload stays on screen only for the visit that arrived on the
-  /// entity: the public entry still names it, and no screen for it opened after
-  /// the payload expired. A screen that opens later (a second screen stacked
-  /// above the first, or a visit after one that left) is a new visit and reads
-  /// live data. While such a screen is open the screen beneath it reads no
-  /// expired blocks either (it is covered, so it is not on screen); its blocks
-  /// are served again once the stacked screen has gone.
-  bool _expiredPayloadServedTo(String id) {
-    final expiresAt = _bootstrapExpiresAt;
-    final navigation = PublicEntryNavigation.instance;
-    return expiresAt != null &&
-        navigation.entryOwns(id) &&
-        !navigation.hasClaimOpenedSince(id, expiresAt);
   }
 
   /// The normalized place label is public profile context used by SSR and the
@@ -137,21 +123,73 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
     return label.trim();
   }
 
-  /// The server-built link blocks of the exact seeded entity (`presentation.links`, contract 7.7). They ride on the
-  /// first frame of a takeover and stay for as long as the screen shows that entity (ruling 26); no other route
-  /// carries them.
+  /// The seeded entity's server-built link blocks (presentation.links,
+  /// contract 7.7) remain available while the public entry names this record.
+  /// They accept its English or Slovene canonical path. Other presentation
+  /// fields stay tied to the seeded canonical path.
   Map<String, dynamic>? publicLinksForCanonicalPath({
     required String type,
     required String id,
     required String pathname,
   }) {
-    final presentation = publicPresentationForCanonicalPath(
-      type: type,
-      id: id,
-      pathname: pathname,
-    );
-    return _asStringMap(presentation?['links']);
+    final current = _target;
+    final entityType = _shareType(type);
+    final navigation = PublicEntryNavigation.instance;
+    if (current == null ||
+        entityType == null ||
+        current.type != type ||
+        current.id != id.trim() ||
+        !navigation.entryOwns(id) ||
+        !_matchesLocalizedRecordPath(entityType, current.id, pathname)) {
+      return null;
+    }
+    final raw = _bootstrap;
+    if (raw == null || !_supportsBootstrapVersion(raw['version'])) return null;
+    final identity = _asStringMap(raw['identity']);
+    final presentation = _asStringMap(raw['presentation']);
+    if (identity == null || presentation == null) return null;
+    final identityMatches = identity['type'] == current.type &&
+        identity['id'] == current.id &&
+        identity['locale'] == current.locale &&
+        identity['canonicalPath'] == current.path;
+    final presentationMatches = presentation['version'] == raw['version'] &&
+        presentation['type'] == current.type &&
+        presentation['id'] == current.id &&
+        presentation['locale'] == current.locale &&
+        presentation['canonicalPath'] == current.path;
+    if (!identityMatches || !presentationMatches) return null;
+    return _asStringMap(presentation['links']);
   }
+
+  bool _matchesLocalizedRecordPath(
+    ShareEntityType type,
+    String id,
+    String pathname,
+  ) {
+    for (final language in const <String>['en', 'sl']) {
+      final path = localizedCanonicalPath(type, id, language);
+      if (PublicEntryNavigation.matchesEntryPath(
+        canonicalPath: path,
+        browserPath: pathname,
+      )) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  ShareEntityType? _shareType(String type) => switch (type) {
+        'artwork' => ShareEntityType.artwork,
+        'profile' => ShareEntityType.profile,
+        'event' => ShareEntityType.event,
+        'exhibition' => ShareEntityType.exhibition,
+        'collection' => ShareEntityType.collection,
+        'post' => ShareEntityType.post,
+        'marker' => ShareEntityType.marker,
+        'collectible' => ShareEntityType.nft,
+        'institution' => ShareEntityType.institution,
+        _ => null
+      };
 
   void seed({
     required Uri initialUri,
@@ -190,21 +228,15 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
         ? ShellRoutes.map
         : ShellRoutes.main;
     if (_sameTarget(_target, next)) {
-      // The browser history returned to this entity after the app had moved on
-      // (its entry was released when its screen left): re-arm the entry so the
-      // restored page keeps the canonical address while it loads. A no-op while
-      // the entry is still the live one.
+      // Browser history can restore this entity while its screen is being
+      // rebuilt. Re-arm the same entry and retain its validated presentation
+      // while the entry continues to name this record.
       PublicEntryNavigation.instance.setEntry(
         type: target.type,
         entityId: target.id,
         browserRoute: next.browserRoute,
         shellRoute: shellRoute,
       );
-      // A restored visit is a new visit: the startup payload is trusted only
-      // within its own expiry.
-      if (_bootstrapExpired(PublicEntryNavigation.instance.now)) {
-        _forgetBootstrap();
-      }
       return;
     }
 
@@ -238,7 +270,13 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
     DateTime? now,
   }) {
     _forgetBootstrap();
-    if (raw == null || initialUri.path != _target?.path) return null;
+    if (raw == null ||
+        !PublicEntryNavigation.matchesEntryPath(
+          canonicalPath: _target?.path,
+          browserPath: initialUri.path,
+        )) {
+      return null;
+    }
     final identity = _asStringMap(raw['identity']);
     final presentation = _asStringMap(raw['presentation']);
     if (!_supportsBootstrapVersion(raw['version']) ||
@@ -261,8 +299,7 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
         presentation['type'] != type ||
         presentation['id'] != id ||
         presentation['locale'] != locale ||
-        presentation['canonicalPath'] != path ||
-        initialUri.path != path) {
+        presentation['canonicalPath'] != path) {
       return null;
     }
     final revision = raw['revision'];

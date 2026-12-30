@@ -628,6 +628,7 @@ manual_rollback() {
   arm_watchdog
   printf '%s %s %s\n' "$attempt" "$before" "$after" > "$journal.new"
   mv "$journal.new" "$journal"
+  checkpoint manual_rollback_before_pending
   record_pending
   recover
 }
@@ -635,6 +636,14 @@ manual_rollback() {
 recover() {
   if ! owns_pending; then
     [ "$mode" = recover ] || die "no matching pending deployment"
+    if [ "$attempt" = manual ]; then
+      live_revision="$(cat "$LIVE_DIR/kubus-web-revision.txt" 2>/dev/null || echo unavailable)"
+      if [ -e "$pending" ]; then
+        printf 'No switch matched this manual attempt; a pending record remains.\n'
+      else
+        printf 'No interrupted switch found, nothing was moved. Live revision: %s\n' "$live_revision"
+      fi
+    fi
     return 0
   fi
   current=missing

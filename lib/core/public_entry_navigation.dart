@@ -37,6 +37,23 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
 
   static final PublicEntryNavigation instance = PublicEntryNavigation._();
 
+  @visibleForTesting
+  Uri? browserUriForTesting;
+
+  Uri get browserUri => browserUriForTesting ?? Uri.base;
+
+  /// Whether a browser path is the canonical entry path, allowing one final
+  /// slash on the browser URL while keeping the canonical path slashless.
+  static bool matchesEntryPath({
+    required String? canonicalPath,
+    required String? browserPath,
+  }) =>
+      canonicalPath != null &&
+      canonicalPath.isNotEmpty &&
+      !canonicalPath.endsWith('/') &&
+      browserPath != null &&
+      (browserPath == canonicalPath || browserPath == '$canonicalPath/');
+
   static bool _installed = false;
 
   /// Registers the Back handler. Call once before `runApp` so it is offered the
@@ -220,15 +237,6 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
   /// screen has left for good (the entry is retired) or another entity opened.
   bool entryOwns(String entityId) => _entry?.entityId == entityId.trim();
 
-  /// Whether a screen claimed [entityId] at or after [since]. A screen that opened after the startup snapshot
-  /// expired is a new visit, even when the entity's first screen is still mounted beneath it.
-  bool hasClaimOpenedSince(String entityId, DateTime since) {
-    final id = entityId.trim();
-    return _claims.any(
-      (claim) => claim.entityId == id && !claim.openedAt.isBefore(since),
-    );
-  }
-
   /// Records the entity a canonical public URL opened, with the exact browser
   /// route (query and fragment kept) that address it.
   void setEntry({
@@ -274,19 +282,19 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
   /// Claims the address bar for [type]/[entityId] while [context]'s route is
   /// current and [isShowing] (if given) holds. Returns a token for [release].
   ///
-  /// [localizedPath] builds the entity's canonical path in the app language;
-  /// the entry entity keeps its original query and fragment when the locale
-  /// changes. [openedAt] is when the screen's visit began (default: now); a
-  /// screen that re-claims after a language change passes its first time.
+  /// [localizedPath] builds the entity's canonical path in the app language.
+  /// The entry entity keeps its original query and fragment when the locale
+  /// changes.
   Object claim(
     BuildContext context, {
     required ShareEntityType type,
     required String entityId,
     required String Function(String languageCode) localizedPath,
+    Object? shellItemIdentity,
     bool Function()? isShowing,
-    DateTime? openedAt,
   }) {
     final languageCode = Localizations.maybeLocaleOf(context)?.languageCode;
+    final entry = _entry;
     final claim = _EntityClaim(
       type: type,
       entityId: entityId.trim(),
@@ -294,11 +302,21 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
       element: context,
       defaultUrl: localizedPath(languageCode == 'sl' ? 'sl' : 'en'),
       isShowing: isShowing,
-      openedAt: openedAt ?? clock(),
+      shellItemIdentity: shellItemIdentity,
     );
-    final entry = _entry;
+    var shellItemJustSet = false;
     if (entry != null && entry.matches(type, claim.entityId)) {
-      entry.route = claim.route ?? entry.route;
+      if (entry.shellItemIdentity == null && shellItemIdentity != null) {
+        entry.shellItemIdentity = shellItemIdentity;
+        shellItemJustSet = true;
+      }
+      final hasOtherMountedClaim = _claims.any(
+        (other) =>
+            other.element.mounted && entry.matches(other.type, other.entityId),
+      );
+      if (!hasOtherMountedClaim || shellItemJustSet) {
+        entry.route = claim.route ?? entry.route;
+      }
     }
     // The visitor is now looking at a different entity while the entry they
     // arrived on was never shown (it failed to resolve, or needs a sign-in):
@@ -315,19 +333,18 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
     if (token is! _EntityClaim) return;
     if (!_claims.remove(token)) return;
     if (retireEntryIfUnused &&
-        (token.route == null || !token.route!.isActive) &&
+        token.shellItemIdentity == null &&
         _entry?.matches(token.type, token.entityId) == true) {
       final retiringEntry = _entry;
       SchedulerBinding.instance.addPostFrameCallback((_) {
         final entry = _entry;
         if (entry == null || !identical(entry, retiringEntry)) return;
-        // Seeded again meanwhile (a restored page is about to claim it).
-        if (!_entryWasClaimed) return;
         if (_claims.any((claim) =>
             claim.element.mounted &&
             entry.matches(claim.type, claim.entityId))) {
           return;
         }
+        if (!_entryWasClaimed) return;
         _shellReturn = entry;
         _entry = null;
         _entryWasClaimed = false;
@@ -335,6 +352,30 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
       });
       SchedulerBinding.instance.ensureVisualUpdate();
     }
+    notifyListeners();
+  }
+
+  /// Retires a public entry when its owning shell item leaves the stack.
+  void retireShellItem(Object identity) {
+    final entry = _entry;
+    if (entry == null || !identical(entry.shellItemIdentity, identity)) return;
+    _retireEntry(entry);
+  }
+
+  /// A responsive shell going away leaves the entry available to its new shell.
+  void forgetShellItem(Object identity) {
+    final entry = _entry;
+    if (entry != null && identical(entry.shellItemIdentity, identity)) {
+      entry.shellItemIdentity = null;
+    }
+  }
+
+  void _retireEntry(_Entry entry) {
+    if (!identical(_entry, entry)) return;
+    _shellReturn = entry;
+    _entry = null;
+    _entryWasClaimed = false;
+    _exitAttempted = false;
     notifyListeners();
   }
 
@@ -381,10 +422,13 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
       final localized = Uri.tryParse(claim.defaultUrl);
       if (original == null ||
           localized == null ||
-          original.path == localized.path) {
+          PublicEntryNavigation.matchesEntryPath(
+            canonicalPath: localized.path,
+            browserPath: original.path,
+          )) {
         return entry.browserRoute;
       }
-      // Canonicalizing a share URL is not a new visit. Keep the incoming
+      // Canonicalizing a share URL keeps the incoming
       // browser entry instead of inserting a second history step.
       if (firstClaim) _replaceNextAddress = true;
       return localized
@@ -418,7 +462,10 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
       return hasOpened ? null : path;
     }
     return entry.matches(claim.type, claim.entityId) &&
-            Uri.tryParse(claim.defaultUrl)?.path == path
+            PublicEntryNavigation.matchesEntryPath(
+              canonicalPath: Uri.tryParse(claim.defaultUrl)?.path,
+              browserPath: path,
+            )
         ? path
         : null;
   }
@@ -522,7 +569,10 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
         route.navigator == null ||
         !entry.matches(type, entityId.trim()) ||
         (claim != null && !entry.matches(claim.type, claim.entityId)) ||
-        Uri.tryParse(entry.browserRoute)?.path != entryPath ||
+        !PublicEntryNavigation.matchesEntryPath(
+          canonicalPath: entryPath,
+          browserPath: Uri.tryParse(entry.browserRoute)?.path,
+        ) ||
         !addressStillNamesEntry) {
       return false;
     }
@@ -633,6 +683,7 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
     _entryShellSeen = false;
     _replaceNextAddress = false;
     _shellRouteNavigation = null;
+    browserUriForTesting = null;
     exitApp = SystemNavigator.pop;
   }
 }
@@ -649,6 +700,7 @@ class _Entry {
   final String entityId;
   final String browserRoute;
   final String shellRoute;
+  Object? shellItemIdentity;
   Route<dynamic>? route;
 
   bool matches(ShareEntityType candidateType, String candidateId) =>
@@ -716,7 +768,7 @@ class _EntityClaim {
     required this.element,
     required this.defaultUrl,
     required this.isShowing,
-    required this.openedAt,
+    required this.shellItemIdentity,
   });
 
   final ShareEntityType type;
@@ -725,7 +777,7 @@ class _EntityClaim {
   final BuildContext element;
   final String defaultUrl;
   final bool Function()? isShowing;
-  final DateTime openedAt;
+  final Object? shellItemIdentity;
 
   /// Mounted, on the current route (a covered mobile route is not current; a
   /// covered desktop sub-screen is unmounted), and still showing this entity.

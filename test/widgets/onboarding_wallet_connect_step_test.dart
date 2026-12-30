@@ -379,7 +379,9 @@ void main() {
               api: cookie, lock: InProcessBrowserSessionLock()),
           isWeb: () => true);
       addTearDown(() => api.debugSetBrowserSessionForTesting(null));
-      expect(await api.restoreBrowserSessionForStart(), isTrue);
+      final start = api.restoreBrowserSessionForStart();
+      await _settle(tester, 6);
+      expect(await start, isTrue);
       cookie.restoreScript = () => restored(renewed);
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('secure_account_email', 'person@example.test');

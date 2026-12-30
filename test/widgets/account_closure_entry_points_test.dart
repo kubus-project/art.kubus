@@ -378,6 +378,8 @@ void main() {
 
       expect(api.calls, 2, reason: 'mobile must use the shared coordinator');
       expect(find.text(_closureRouteText), findsOneWidget);
+      // The sign-out behind it waits a bounded time for the device's services.
+      await tester.pump(const Duration(seconds: 10));
     },
   );
 

@@ -1,6 +1,7 @@
 import 'public_entity_takeover_bridge_stub.dart'
     if (dart.library.js_interop) 'public_entity_takeover_bridge_web.dart'
     as implementation;
+import '../core/public_entry_navigation.dart';
 
 void dispatchPublicEntityRouteParsed({
   required String type,
@@ -79,8 +80,13 @@ String? validatedPublicEntityDocumentTitle({
   final identity = bootstrap['identity'];
   final presentation = bootstrap['presentation'];
   if (identity is! Map || presentation is! Map) return null;
-  if (identity['canonicalPath'] != pathname ||
-      presentation['canonicalPath'] != pathname ||
+  final canonicalPath = identity['canonicalPath'];
+  if (canonicalPath is! String ||
+      presentation['canonicalPath'] != canonicalPath ||
+      !PublicEntryNavigation.matchesEntryPath(
+        canonicalPath: canonicalPath,
+        browserPath: pathname,
+      ) ||
       identity['id'] != presentation['id'] ||
       identity['type'] != presentation['type'] ||
       presentation['version'] != bootstrap['version'] ||

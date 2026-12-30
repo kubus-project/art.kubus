@@ -279,7 +279,7 @@ enum AppDestination {
       'user' || 'profile' || 'profiles' || 'u' || 'profili' => profile,
       'event' || 'events' || 'e' || 'dogodki' => event,
       'exhibitions' || 'x' || 'razstave' => exhibition,
-      'institutions' || 'institucije' => institution,
+      'institutions' || 'institucije' || 'i' => institution,
       'm' || 'marker' || 'zemljevid' => marker,
       'map' when head == 'en' => marker,
       'collections' || 'collection' || 'c' || 'zbirke' => saved,

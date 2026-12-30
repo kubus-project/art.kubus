@@ -686,6 +686,8 @@ class PendingActionProvider extends ChangeNotifier {
     required String? replyToCommentId,
     required String? replyToAuthorName,
   }) async {
+    // Pages call this from dispose, while the tree is locked: answer after it.
+    await null;
     final pending = _pending;
     if (_disposed ||
         !intent.isClaimableBy(_currentUserId()) ||

@@ -27,6 +27,7 @@ import 'package:art_kubus/config/config.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/forced_sign_out_fixture.dart';
 import '../../support/account_session_fixture.dart';
@@ -72,6 +73,8 @@ class _ShownFollowing extends HomeFollowingProvider {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final l10n = AppLocalizationsEn();
+
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
   test('guest search copy says no account and no count in both locales', () {
     expect(AppLocalizationsEn().homeGuestNotCounted,

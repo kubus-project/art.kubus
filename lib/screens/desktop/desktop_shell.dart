@@ -552,6 +552,10 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   void _clearScreens() {
+    final navigation = PublicEntryNavigation.instance;
+    for (final shellEntry in _screenStack) {
+      navigation.retireShellItem(shellEntry);
+    }
     while (_history.isNotEmpty) {
       _history.removeLast().remove();
     }
@@ -671,6 +675,10 @@ class _DesktopShellState extends State<DesktopShell> {
     PublicEntryNavigation.instance.releaseShellPlace(_openPlaceNamed);
     AccountIdentity.removeListener(_onAccountChanged);
     AccountIdentity.removeSessionStartListener(_onAccountChanged);
+    final navigation = PublicEntryNavigation.instance;
+    for (final shellEntry in _screenStack) {
+      navigation.forgetShellItem(shellEntry);
+    }
     _clearScreens();
     CreatorUnsavedGuard.reportShellPages(false);
     super.dispose();
@@ -725,6 +733,7 @@ class _DesktopShellState extends State<DesktopShell> {
       }
     }
     final shellEntry = _screenStack.last;
+    PublicEntryNavigation.instance.retireShellItem(shellEntry);
     _backHandlers.remove(shellEntry);
     PublicEntryNavigation.instance.recordShellRouteNavigation(
       ShellRouteNavigation.forward,
@@ -753,6 +762,7 @@ class _DesktopShellState extends State<DesktopShell> {
       } else {
         PublicEntryNavigation.instance.visibilityChanged();
       }
+      PublicEntryNavigation.instance.retireShellItem(shellEntry);
       _backHandlers.remove(shellEntry);
       setState(() {
         _history.removeLast().remove();
@@ -772,6 +782,7 @@ class _DesktopShellState extends State<DesktopShell> {
     if (index < 0) return false;
     final wasTop = index == _screenStack.length - 1;
     final entry = _screenStack[index];
+    PublicEntryNavigation.instance.retireShellItem(entry);
     _backHandlers.remove(entry);
     _history.removeAt(index).remove();
     setState(() {
@@ -1631,24 +1642,26 @@ class _DesktopShellState extends State<DesktopShell> {
         return true;
       }
       final takeover = shellContext.read<PublicEntityTakeoverProvider?>();
-      final target = const ShareDeepLinkParser().parse(Uri.base);
+      final browserUri = PublicEntryNavigation.instance.browserUri;
+      final target = const ShareDeepLinkParser().parse(browserUri);
       return kIsWeb &&
           PublicEntryNavigation.instance.entryRouteIsActive &&
           target != null &&
           matchesLocalizedCanonicalPublicEntryAddress(
             seededTarget: takeover?.target,
             requestedTarget: target,
-            browserUri: Uri.base,
+            browserUri: browserUri,
           );
     }
 
+    final browserUri = PublicEntryNavigation.instance.browserUri;
     final takeover = shellContext.read<PublicEntityTakeoverProvider?>();
     final openingPublicEntry = kIsWeb &&
         takeover != null &&
         matchesLocalizedCanonicalPublicEntryAddress(
           seededTarget: takeover.target,
           requestedTarget: pending,
-          browserUri: Uri.base,
+          browserUri: browserUri,
         );
     final handoffNeedsRouteRemoval = openingPublicEntry &&
         widget.onPublicEntryResizeHandoffReady != null &&

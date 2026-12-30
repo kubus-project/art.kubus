@@ -130,25 +130,28 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await UserService.initialize();
     BackendApiService().setHttpClient(MockClient((request) async {
-      expect(request.url.path, '/api/search');
-      return http.Response(
-        jsonEncode({
-          'success': true,
-          'results': {
-            'profiles': [
-              {
-                'id': _profileUuid,
-                'profileId': _profileUuid,
-                'userId': _accountUuid,
-                'walletAddress': _wallet,
-                'username': 'citymuseum',
-                'displayName': 'City Museum',
-              },
-            ],
-          },
-        }),
-        200,
-      );
+      const profile = {
+        'id': _profileUuid,
+        'profileId': _profileUuid,
+        'userId': _accountUuid,
+        'walletAddress': _wallet,
+        'username': 'citymuseum',
+        'displayName': 'City Museum',
+      };
+      if (request.url.path == '/api/search') {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'results': {
+              'profiles': [profile],
+            },
+          }),
+          200,
+        );
+      }
+      // The found profile is then read whole, by its own id.
+      expect(request.url.path, '/api/profiles/$_profileUuid');
+      return http.Response(jsonEncode({'success': true, 'data': profile}), 200);
     }));
     addTearDown(
         () => BackendApiService().setHttpClient(createPlatformHttpClient()));
@@ -878,24 +881,27 @@ void main() {
     );
     var searches = 0;
     BackendApiService().setHttpClient(MockClient((request) async {
-      searches++;
-      return http.Response(
-        jsonEncode({
-          'success': true,
-          'results': {
-            'profiles': [
-              {
-                'profileId': _profileUuid,
-                'userId': _accountUuid,
-                'walletAddress': _wallet,
-                'username': 'citymuseum',
-                'displayName': 'City Museum',
-              },
-            ],
-          },
-        }),
-        200,
-      );
+      const profile = {
+        'profileId': _profileUuid,
+        'userId': _accountUuid,
+        'walletAddress': _wallet,
+        'username': 'citymuseum',
+        'displayName': 'City Museum',
+      };
+      if (request.url.path == '/api/search') {
+        searches++;
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'results': {
+              'profiles': [profile],
+            },
+          }),
+          200,
+        );
+      }
+      expect(request.url.path, '/api/profiles/$_profileUuid');
+      return http.Response(jsonEncode({'success': true, 'data': profile}), 200);
     }));
     addTearDown(
         () => BackendApiService().setHttpClient(createPlatformHttpClient()));

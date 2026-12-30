@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
+import 'package:art_kubus/models/kubus_node_models.dart';
 import 'package:art_kubus/widgets/artwork_detail/artwork_detail_page.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/artwork_comment.dart';
@@ -178,6 +179,12 @@ class SampleProvider extends ArtworkProvider {
     return published;
   }
 
+  /// The made-up server keeps no 3D records, unless a test puts some in.
+  @override
+  Future<ArtworkSpatialHistory> loadSpatialHistory(String artworkId,
+          {bool refresh = false}) async =>
+      spatialHistoryFor(artworkId) ?? const ArtworkSpatialHistory(history: []);
+
   @override
   String? commentLoadError(String artworkId) =>
       threadFailed ? 'unavailable' : null;
@@ -270,6 +277,7 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
     bool sparse = false,
     SampleProvider? sample,
     ValueListenable<Object>? screenIdentity,
+    ValueListenable<bool>? coveredPage,
     ActivationPromptProvider? activationPromptProvider,
     bool remountDetailPages = false,
     UserProfile? initialProfile,
@@ -321,7 +329,8 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
   if (initialProfile != null) profile.setCurrentUser(initialProfile);
   final provider = sample ?? SampleProvider();
   provider.viewer = profile;
-  Widget shell(Widget child, Object identity) => DesktopShellScope(
+  Widget buildShell(Widget child, Object identity, bool covered) =>
+      DesktopShellScope(
         currentScreenIdentity: identity,
         pushScreen: provider.destinations.add,
         pushScreenReturningIdentity: (screen) {
@@ -342,8 +351,18 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
         setFunctionsPanelContent: (_) {},
         closeFunctionsPanel: () {},
         canPop: true,
-        child: child,
+        isCovered: covered,
+        child: KeyedSubtree(key: ObjectKey(identity), child: child),
       );
+  Widget shell(Widget child, Object identity) {
+    final coverage = coveredPage;
+    if (coverage == null) return buildShell(child, identity, false);
+    return ValueListenableBuilder<bool>(
+      valueListenable: coverage,
+      builder: (context, covered, _) => buildShell(child, identity, covered),
+    );
+  }
+
   final attendance = VisitProviderFake(provider.calls)
     ..bindAuthContext(identityOwner: profile, walletAddress: 'fixture-owner')
     ..updateProximity(

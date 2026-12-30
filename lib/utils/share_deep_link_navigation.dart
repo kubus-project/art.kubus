@@ -105,7 +105,11 @@ class ShareDeepLinkNavigation {
     switch (target.type) {
       case ShareEntityType.post:
         if (entersApp) tabs?.setIndex(2);
-        await PostDetailScreen.openById(context, target.id);
+        await PostDetailScreen.openById(
+          context,
+          target.id,
+          routeName: publicEntryRoute,
+        );
         return;
       case ShareEntityType.artwork:
         await openArtwork(
@@ -221,7 +225,7 @@ class ShareDeepLinkNavigation {
         isWeb: kIsWeb,
         seededTarget: entry,
         requestedTarget: target,
-        browserUri: Uri.base,
+        browserUri: PublicEntryNavigation.instance.browserUri,
       );
     } catch (_) {
       return null;

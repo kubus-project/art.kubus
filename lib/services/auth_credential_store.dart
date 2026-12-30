@@ -185,6 +185,10 @@ class AuthCredentialStore {
         ...AuthGatingService.refreshTokenKeys,
       };
 
+  /// A widget test may end with a read still in flight; its zone is gone, so
+  /// that read never completes and would hold every later one behind it.
+  void discardQueueForTesting() => _tail = null;
+
   Future<T> _run<T>(Future<T> Function(int generation) operation) {
     final generation = _generation;
     final previous = _tail;

@@ -28,13 +28,14 @@ env:
   NPM_VERSION: '11.7.0'
 
 jobs:
-  android:
-    name: Android installable test APK
+  source:
+    name: Resolve one immutable source commit
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    env:
-      KUBUS_BUILD_PROFILE: store
-      KUBUS_WEB3_ENABLED: 'false'
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.source.outputs.sha }}
+      ref: ${{ steps.source.outputs.ref }}
+      label: ${{ steps.source.outputs.label }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with: { fetch-depth: 0, submodules: false }
@@ -67,6 +68,20 @@ jobs:
           fi
           label="$(printf '%s' "$ref" | tr -c 'A-Za-z0-9._-' '-')"
           printf 'sha=%s\nref=%s\nlabel=%s\n' "$sha" "$ref" "$label" >> "$GITHUB_OUTPUT"
+
+  android:
+    name: Android installable test APK
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      KUBUS_BUILD_PROFILE: store
+      KUBUS_WEB3_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+          submodules: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -151,31 +166,22 @@ jobs:
           set -euo pipefail
           apk='build/app/outputs/flutter-apk/app-release.apk'
           report='release/android/app-release.16kb-alignment.txt'
-          extract="$RUNNER_TEMP/store-native-libs"
-          mkdir -p release/android "$extract"
-          unzip -oq "$apk" 'lib/*/*.so' -d "$extract"
-          {
-            echo "16 KB page-size evidence for source commit ${{ steps.source.outputs.sha }}"
-            echo 'readelf PT_LOAD alignments for native libraries packaged in app-release.apk (report only; no release gate).'
-            found=false
-            for library in "$extract"/lib/*/*.so; do
-              [ -f "$library" ] || continue
-              found=true
-              relative="${library#"$extract"/}"
-              echo "$relative"
-              readelf -lW "$library" | awk '$1 == "LOAD" { print "  PT_LOAD align=" $NF }'
-            done
-            [ "$found" = true ] || echo 'No packaged .so files were found.'
-          } > "$report"
+          status=0
+          mkdir -p release/android
+          echo "16 KB page-size evidence for source commit ${{ needs.source.outputs.sha }}" > "$report"
+          node scripts/ci/assert_android_16kb_alignment.mjs "$apk" >> "$report" 2>&1 || status=1
           zipalign="$(find "$ANDROID_HOME/build-tools" -type f -name zipalign | sort -V | tail -n 1)"
-          [ -n "$zipalign" ] || { echo 'zipalign is unavailable on the Android runner.' >> "$report"; cat "$report" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
-          if ! "$zipalign" -c -P 16 4 "$apk" >> "$report" 2>&1; then
+          if [ -z "$zipalign" ]; then
+            echo 'zipalign is unavailable on the Android runner.' >> "$report"
+            status=1
+          elif "$zipalign" -c -P 16 4 "$apk" >> "$report" 2>&1; then
+            echo 'zipalign -c -P 16 4 passed for the packaged APK.' >> "$report"
+          else
             echo 'zipalign -c -P 16 4 failed; the packaged APK needs review for 16 KB page-size alignment.' >> "$report"
-            cat "$report" >> "$GITHUB_STEP_SUMMARY"
-            exit 1
+            status=1
           fi
-          echo 'zipalign -c -P 16 4 passed for the packaged APK.' >> "$report"
           cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
       - id: scan
         name: Scan the APK for forbidden Web3 artifacts
         if: ${{ always() && steps.build.outcome == 'success' }}
@@ -197,7 +203,7 @@ jobs:
         if: ${{ always() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: store-android-${{ steps.source.outputs.sha }}
+          name: store-android-${{ needs.source.outputs.sha }}
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             release/android/app-release.apk.sha256
@@ -217,6 +223,7 @@ jobs:
 
   ios:
     name: iOS unsigned test IPA
+    needs: source
     runs-on: macos-15
     timeout-minutes: 60
     env:
@@ -224,36 +231,9 @@ jobs:
       KUBUS_WEB3_ENABLED: 'false'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
-        with: { fetch-depth: 0, submodules: false }
-      - id: source
-        name: Resolve the source commit
-        shell: bash
-        env:
-          EVENT_REF: ${{ github.ref }}
-          SOURCE_REF: ${{ inputs.source_ref }}
-        run: |
-          set -euo pipefail
-          fail() { echo "::error::$1"; exit 1; }
-          ref="$SOURCE_REF"
-          if [[ "$EVENT_REF" == refs/heads/integration/* ]]; then
-            [ "$ref" = "${EVENT_REF#refs/heads/}" ] || fail "From $EVENT_REF this workflow builds only that branch (got: $ref)."
-            git fetch --no-tags origin "$ref"
-            sha="$(git rev-parse --verify "refs/remotes/origin/$ref^{commit}")"
-            [ "$sha" = "$GITHUB_SHA" ] || fail 'The branch moved after the run was queued.'
-            git checkout --quiet --detach "$sha"
-          else
-            [ "$EVENT_REF" = refs/heads/master ] || fail "Run this workflow from master or from an integration/* branch (dispatched from $EVENT_REF)."
-            if [[ "$ref" =~ ^v[0-9A-Za-z._-]+$ && "$ref" != *..* ]]; then
-              sha="$(git rev-parse -q --verify "refs/tags/$ref^{commit}")" || fail "Tag $ref does not exist."
-            elif [ "$ref" = dev ] || [ "$ref" = master ]; then
-              sha="$(git rev-parse --verify "refs/remotes/origin/$ref^{commit}")"
-            else
-              fail "source_ref must be a v* tag, dev or master (got: $ref)."
-            fi
-            git checkout --quiet --detach "$sha"
-          fi
-          label="$(printf '%s' "$ref" | tr -c 'A-Za-z0-9._-' '-')"
-          printf 'sha=%s\nref=%s\nlabel=%s\n' "$sha" "$ref" "$label" >> "$GITHUB_OUTPUT"
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+          submodules: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -329,9 +309,9 @@ jobs:
           EXPECTED_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'com.art.kubus' }}
           EXPECTED_VERSION: ${{ steps.metadata.outputs.version }}
           EXPECTED_BUILD_NUMBER: ${{ steps.metadata.outputs.build_number }}
-          SOURCE_REF: ${{ steps.source.outputs.ref }}
-          SOURCE_LABEL: ${{ steps.source.outputs.label }}
-          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          SOURCE_REF: ${{ needs.source.outputs.ref }}
+          SOURCE_LABEL: ${{ needs.source.outputs.label }}
+          SOURCE_SHA: ${{ needs.source.outputs.sha }}
         run: |
           set -euo pipefail
           fail() { echo "::error::$1"; exit 1; }
@@ -378,7 +358,7 @@ jobs:
         if: ${{ always() && steps.package.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: store-ios-${{ steps.source.outputs.sha }}
+          name: store-ios-${{ needs.source.outputs.sha }}
           path: release/ios-unsigned
           if-no-files-found: error
           retention-days: 14

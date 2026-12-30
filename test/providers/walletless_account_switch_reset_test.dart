@@ -1525,7 +1525,8 @@ void main() {
           final bSignIn = api.setAuthToken(_token(_accountB));
           await writeHeld.future;
           expect(api.pendingAuthAccountKey, _accountB);
-          expect(api.getAuthToken(), _token(_accountA));
+          expect(api.getAuthToken(), isNull,
+              reason: "A's session ends with the switch, B's is not live yet");
           profileRelease.complete();
           await pumpEventQueue();
           writeHold!.complete();

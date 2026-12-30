@@ -13,3 +13,13 @@ void installEmptySecureStorage() {
     (call) async => null,
   );
 }
+
+/// The same answer, unless something already answers for the secure storage.
+void installEmptySecureStorageIfNone() {
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  if (messenger.checkMockMessageHandler(
+      'plugins.it_nomads.com/flutter_secure_storage', null)) {
+    installEmptySecureStorage();
+  }
+}

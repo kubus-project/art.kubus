@@ -241,7 +241,7 @@ void main() {
 
     expect(wallet.reads, 1);
     AccountIdentity.setAccountKey('account-b');
-    await AccountIdentity.notifyChanged(accountSwitch: true);
+    await AccountIdentity.notifyChanged();
     await tester.pump();
     wallet.answer.complete(const StoredRecoveryPhrase(
       phrase: mnemonic,
@@ -273,7 +273,7 @@ void main() {
     expect(find.text('alpha'), findsOneWidget);
 
     AccountIdentity.setAccountKey('account-b');
-    await AccountIdentity.notifyChanged(accountSwitch: true);
+    await AccountIdentity.notifyChanged();
     await tester.pump();
 
     expect(find.text('alpha'), findsNothing);

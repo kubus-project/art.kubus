@@ -11,8 +11,8 @@ const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, '../..');
 const webRoot = path.resolve(rootDir, process.env.QA_WEB_ROOT || 'build/web');
 const proxyPublicDocuments = process.env.QA_PUBLIC_DOCUMENTS === '1';
-const publicDocumentPath = /^\/(?:en|sl)\/(?:artworks|umetnine|profiles|profili|institutions|institucije|events|dogodki|exhibitions|razstave|posts|objave|collections|zbirke|map|zemljevid|collectibles|zbirateljski-predmeti)\/[^/]+$/;
-const compactDocumentPath = /^\/(?:a|u|e|x|p|c|m|n)\/[^/]+$/;
+const publicDocumentPath = /^\/(?:en|sl)\/(?:artworks|umetnine|profiles|profili|institutions|institucije|events|dogodki|exhibitions|razstave|posts|objave|collections|zbirke|map|zemljevid|collectibles|zbirateljski-predmeti)\/[^/]+\/?$/;
+const compactDocumentPath = /^\/(?:a|u|e|x|p|c|m|i|n)\/[^/]+\/?$/;
 const upstreamOrigin = new URL(
   process.env.QA_API_ORIGIN || process.env.KUBUS_BACKEND_URL || 'https://api.kubus.site',
 );
@@ -41,6 +41,36 @@ const mimeTypes = new Map([
 function sendError(res, statusCode, message) {
   res.writeHead(statusCode, { 'content-type': 'text/plain; charset=utf-8' });
   res.end(message);
+}
+
+export function isPublicDocumentPath(pathname) {
+  return publicDocumentPath.test(pathname) || compactDocumentPath.test(pathname);
+}
+
+export async function handleProxyResponse(clientReq, clientRes, proxyRes, staticRoot = webRoot, publicDocuments = proxyPublicDocuments) {
+  const responseHeaders = { ...proxyRes.headers };
+  delete responseHeaders['access-control-allow-origin'];
+  const pathname = new URL(clientReq.url || '/', upstreamOrigin).pathname;
+  const contentType = String(responseHeaders['content-type'] || '').toLowerCase();
+  if (
+    publicDocuments &&
+    proxyRes.statusCode === 404 &&
+    /^\/i\/[^/]+\/?$/.test(pathname) &&
+    !contentType.startsWith('text/html')
+  ) {
+    proxyRes.resume();
+    const body = await fs.readFile(path.join(staticRoot, '404.html'));
+    clientRes.writeHead(404, {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store, max-age=0',
+      'x-robots-tag': 'noindex, follow',
+      'x-content-type-options': 'nosniff',
+    });
+    clientRes.end(clientReq.method === 'HEAD' ? '' : body);
+    return;
+  }
+  clientRes.writeHead(proxyRes.statusCode || 502, responseHeaders);
+  proxyRes.pipe(clientRes);
 }
 
 function resolveStaticPath(requestPath) {
@@ -132,10 +162,9 @@ function proxyRequest(clientReq, clientRes) {
       headers,
     },
     (proxyRes) => {
-      const responseHeaders = { ...proxyRes.headers };
-      delete responseHeaders['access-control-allow-origin'];
-      clientRes.writeHead(proxyRes.statusCode || 502, responseHeaders);
-      proxyRes.pipe(clientRes);
+      handleProxyResponse(clientReq, clientRes, proxyRes).catch((error) => {
+        sendError(clientRes, 500, `Proxy response error: ${error.message}`);
+      });
     },
   );
 
@@ -151,7 +180,7 @@ const server = http.createServer((req, res) => {
   const pathname = new URL(url, 'http://127.0.0.1').pathname;
   if (
     (proxyPublicDocuments &&
-      (publicDocumentPath.test(pathname) || compactDocumentPath.test(pathname))) ||
+      isPublicDocumentPath(pathname)) ||
     url.startsWith('/api/') ||
     url === '/api' ||
     url.startsWith('/health') ||

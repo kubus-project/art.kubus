@@ -273,6 +273,8 @@ void main() {
     });
 
     await backend.setAuthToken(token(accountA));
+    // The clean-up of unowned old records removes the same key.
+    await AccountIdentity.adoptLegacyRecords(accountA);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(AccountIdentity.blockedWalletsKey, '[]');
     store.holdIdentityRemove = true;

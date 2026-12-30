@@ -1325,7 +1325,7 @@ void main() {
         }
 
         AccountIdentity.setAccountKey('private-post-after');
-        await AccountIdentity.notifyChanged(accountSwitch: true);
+        await AccountIdentity.notifyChanged();
         await tester.pump();
         await _settle(tester);
         if (secondAbove) {

@@ -93,8 +93,10 @@ class _Wallet extends WalletProvider {
   Future<String?> readCachedMnemonic() async => 'made up words';
 
   @override
-  Future<void> disconnectWallet(
-      {bool preserveAuthenticatedWallet = true}) async {
+  Future<void> disconnectWallet({
+    bool preserveAuthenticatedWallet = true,
+    bool withinCleanup = false,
+  }) async {
     disconnects++;
   }
 }
@@ -254,7 +256,10 @@ class _ClosureApi implements AccountClosureApi {
   @override
   int get authSessionEpoch => 0;
   @override
-  Future<int> deleteMyAccount({AccountClosureStageListener? onStage}) async =>
+  Future<int> deleteMyAccount({
+    AccountClosureReceiptListener? onReceipt,
+    AccountClosureStageListener? onStage,
+  }) async =>
       ++calls;
 }
 

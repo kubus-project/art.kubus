@@ -179,7 +179,7 @@ class _MainAppState extends State<MainApp> {
           listen: false,
         )?.target;
         final pendingTarget = deepLinks?.pending;
-        final browserUri = Uri.base;
+        final browserUri = PublicEntryNavigation.instance.browserUri;
         if (deepLinks != null &&
             pendingTarget != null &&
             entry != null &&
@@ -212,7 +212,7 @@ class _MainAppState extends State<MainApp> {
       context,
       listen: false,
     )?.target;
-    final browserUri = Uri.base;
+    final browserUri = PublicEntryNavigation.instance.browserUri;
     final target = const ShareDeepLinkParser().parse(browserUri);
     final navigation = PublicEntryNavigation.instance;
     final addressStillNamesEntry = target != null &&
@@ -293,7 +293,7 @@ class _MainAppState extends State<MainApp> {
 
       final isDesktopLayout = DesktopBreakpoints.isDesktop(context) ||
           (_previousDesktopLayout == true && CreatorUnsavedGuard.isHolding);
-      final browserUri = Uri.base;
+      final browserUri = PublicEntryNavigation.instance.browserUri;
       final entry = Provider.of<PublicEntityTakeoverProvider?>(
         context,
         listen: false,
@@ -390,7 +390,7 @@ class _MainAppState extends State<MainApp> {
         context,
         listen: false,
       )?.target;
-      final browserUri = Uri.base;
+      final browserUri = PublicEntryNavigation.instance.browserUri;
       final target = const ShareDeepLinkParser().parse(browserUri);
       if (entry != null &&
           target != null &&
@@ -559,7 +559,7 @@ class _MainAppState extends State<MainApp> {
         context,
         listen: false,
       )?.target;
-      final browserUri = Uri.base;
+      final browserUri = PublicEntryNavigation.instance.browserUri;
       final target = const ShareDeepLinkParser().parse(browserUri);
       if (entry == null ||
           target == null ||
@@ -592,7 +592,7 @@ class _MainAppState extends State<MainApp> {
       context,
       listen: false,
     )?.target;
-    final browserUri = Uri.base;
+    final browserUri = PublicEntryNavigation.instance.browserUri;
     if (entry == null ||
         !matchesLocalizedCanonicalPublicEntryAddress(
           seededTarget: entry,

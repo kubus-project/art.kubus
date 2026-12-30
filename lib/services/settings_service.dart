@@ -425,8 +425,12 @@ class SettingsService {
     if (!stillOwnsCleanup()) return false;
     await savedItemsProvider?.resetForLogout();
     if (!stillOwnsCleanup()) return false;
+    // The next sign-in waits for this clean-up; the device's notification
+    // service must not be able to hold it up.
     try {
-      await PushNotificationService().cancelAllNotifications();
+      await PushNotificationService()
+          .cancelAllNotifications()
+          .timeout(const Duration(seconds: 2));
     } catch (_) {}
     if (!stillOwnsCleanup()) return false;
 

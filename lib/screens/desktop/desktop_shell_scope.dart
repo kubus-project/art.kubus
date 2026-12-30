@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/public_entry_navigation.dart';
 import '../../providers/main_tab_provider.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_phone_detail_frame.dart';
@@ -189,7 +190,14 @@ bool matchesLocalizedCanonicalPublicEntryAddress({
   return seededRoute != null &&
       browserUri.query == seededRoute.query &&
       browserUri.fragment == seededRoute.fragment &&
-      (browserUri.path == englishPath || browserUri.path == slovenianPath);
+      (PublicEntryNavigation.matchesEntryPath(
+            canonicalPath: englishPath,
+            browserPath: browserUri.path,
+          ) ||
+          PublicEntryNavigation.matchesEntryPath(
+            canonicalPath: slovenianPath,
+            browserPath: browserUri.path,
+          ));
 }
 
 String? _localizedCanonicalPublicEntryPath(

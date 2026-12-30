@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+
 
 const read = file => readFileSync(new URL('../../web/' + file, import.meta.url), 'utf8');
 const html = read('index.html');
@@ -442,6 +444,72 @@ test('the served HTML must execute the Flutter bootstrap', async () => {
   }
 });
 
+test('every short record address reaches the public gateway in Apache, in PHP and in browser QA', () => {
+  const pattern = (file, source) => new RegExp(readFileSync(new URL(file, import.meta.url), 'utf8').match(source)[1]);
+  const apache = pattern('../../web/.htaccess', /RewriteRule (\^\(\?:a\|u\|\S+) seo-proxy\.php/);
+  const gateway = pattern('../../web/seo-proxy.php', /'#(\^\/\(\?:a\|u\|\S+)#'/);
+  const proxy = pattern('../qa/dev_spa_proxy.mjs', /compactDocumentPath = \/(\S+)\/;/);
+  for (const letter of ['a', 'u', 'e', 'x', 'p', 'c', 'n', 'm', 'i']) {
+    assert.match(`${letter}/record-1`, apache);
+    assert.match(`${letter}/record-1/`, apache);
+    assert.match(`/${letter}/record-1`, gateway);
+    assert.match(`/${letter}/record-1/`, gateway);
+    assert.match(`/${letter}/record-1`, proxy);
+    assert.match(`/${letter}/record-1/`, proxy);
+    assert.doesNotMatch(`${letter}/record-1//`, apache);
+    assert.doesNotMatch(`/${letter}/record-1//`, gateway);
+    assert.doesNotMatch(`/${letter}/record-1//`, proxy);
+  }
+  assert.doesNotMatch('i/record-1/more', apache);
+  assert.doesNotMatch('/i/record-1/more', gateway);
+});
+
+test('public-document QA accepts one trailing slash and maps non-HTML institution 404s to the public 404', async (t) => {
+  const prior = process.env.QA_WEB_ROOT;
+  t.after(() => {
+    if (prior === undefined) delete process.env.QA_WEB_ROOT;
+    else process.env.QA_WEB_ROOT = prior;
+  });
+  process.env.QA_WEB_ROOT = 'web';
+  const { handleProxyResponse, isPublicDocumentPath } = await import('../qa/dev_spa_proxy.mjs');
+  for (const pathname of ['/i/place-1', '/i/place-1/']) assert.equal(isPublicDocumentPath(pathname), true, pathname);
+  assert.equal(isPublicDocumentPath('/i/place-1//'), false, 'a second trailing slash is not a public document route');
+
+  const webRoot = fileURLToPath(new URL('../../web/', import.meta.url));
+  const serve = async (method, url, statusCode, headers, body) => {
+    const result = { status: 0, headers: {}, body: '' };
+    const clientRes = {
+      writeHead(status, responseHeaders) { result.status = status; result.headers = responseHeaders; },
+      end(value = '') { result.body = Buffer.isBuffer(value) ? value.toString('utf8') : String(value); },
+    };
+    const proxyRes = {
+      statusCode,
+      headers,
+      resume() {},
+      pipe(res) { res.end(body); },
+    };
+    await handleProxyResponse({ method, url }, clientRes, proxyRes, webRoot, true);
+    return result;
+  };
+  const notFound = readFileSync(new URL('../../web/404.html', import.meta.url), 'utf8');
+  for (const pathname of ['/i/unknown-place', '/i/unknown-place/']) {
+    const get = await serve('GET', pathname, 404, { 'content-type': 'application/json; charset=utf-8' }, '{"error":"Not found"}');
+    assert.equal(get.status, 404, pathname);
+    assert.equal(get.headers['content-type'], 'text/html; charset=utf-8');
+    assert.equal(get.headers['cache-control'], 'no-store, max-age=0');
+    assert.equal(get.headers['x-robots-tag'], 'noindex, follow');
+    assert.equal(get.body, notFound);
+    const head = await serve('HEAD', pathname, 404, { 'content-type': 'application/json; charset=utf-8' }, '{"error":"Not found"}');
+    assert.equal(head.status, 404, `HEAD ${pathname}`);
+    assert.equal(head.body, '');
+  }
+  const htmlError = await serve('GET', '/i/unknown-place/', 404, { 'content-type': 'text/html; charset=utf-8' }, '<h1>renderer error</h1>');
+  assert.equal(htmlError.body, '<h1>renderer error</h1>', 'renderer HTML errors pass through');
+  const redirect = await serve('GET', '/i/place-1/', 308, { location: '/en/institutions/place-1' }, '');
+  assert.equal(redirect.status, 308, 'renderer redirects pass through');
+  assert.equal(redirect.headers.location, '/en/institutions/place-1');
+});
+
 test('deferred wallet failures select localized reload copy without exposing loader errors', () => {
   const lib = file => readFileSync(new URL('../../lib/' + file, import.meta.url), 'utf8');
   const service = lib('services/external_wallet_signer_service.dart');
@@ -574,7 +642,7 @@ test('a server entity page does not execute the app at rest and prefetches the e
   assert.equal(s.loaderCalls.length, 0, 'downloads do not execute or initialize Flutter');
   assert.equal(s.ctx.document.querySelector('script[src*="main.dart.js"]'), null);
   assert.equal(s.timers.has(8000), false, 'the slow timer does not run before a tap');
-  assert.equal(s.timers.has(150000), false, 'the engine ceiling does not run before a tap');
+  assert.equal(s.timers.has(150000), false, 'no limit runs before a tap');
 });
 
 test('the CanvasKit prefetch mirrors Flutter browser capability detection and defaults to the full build', async () => {
@@ -645,7 +713,7 @@ test('a tap stops remaining quiet prefetches and starts the app only through the
   assert.equal(s.loaderCalls.length, 0);
   s.ctx.startNow();
   assert.equal(s.loaderCalls.length, 1, 'the tap starts through the existing hook');
-  assert.equal(s.timers.has(150000), true, 'the engine ceiling begins on the tap');
+  assert.equal(s.timers.has(150000), false, 'the limit after a tap belongs to the takeover controller alone');
   releaseFirst();
   for (let turn = 0; turn < 4; turn += 1) await flushMicrotasks();
   assert.equal(s.requests.length, 1, 'no second prefetch begins after the tap');

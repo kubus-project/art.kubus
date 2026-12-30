@@ -196,6 +196,8 @@ void main() {
       expect(pushed, hasLength(1));
       expect(pushed.single, isA<PostDetailScreen>());
       expect((pushed.single as PostDetailScreen).post?.id, original.id);
+      // The viewer's own state still answers after two seconds.
+      await tester.pump(const Duration(seconds: 2));
     } finally {
       collab.stopInvitePolling();
       chat.dispose();

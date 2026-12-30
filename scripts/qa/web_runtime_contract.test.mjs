@@ -656,7 +656,9 @@ test('canonical public takeover waits for exact entity readiness and keeps root 
   assert.match(takeover, /value\.type === expected\.type/);
   assert.match(takeover, /value\.id === expected\.id/);
   assert.match(takeover, /value\.path === expected\.path/);
-  assert.match(takeover, /globalThis\.location\.pathname === expected\.path/);
+  assert.match(takeover, /const atEntityPath = \(\) => typeof expected\.path === "string" && !expected\.path\.endsWith\("\/"\)/);
+  assert.match(takeover, /globalThis\.location\.pathname === expected\.path \|\| globalThis\.location\.pathname === `\$\{expected\.path\}\//);
+  assert.match(takeover, /value\.locale === expected\.locale &&\s+atEntityPath\(\)/);
   assert.match(takeover, /publicDocument\.inert = true/);
   assert.match(takeover, /host\.setAttribute\("aria-hidden", "true"\)/);
   assert.match(takeover, /onBootstrapResourceError/);

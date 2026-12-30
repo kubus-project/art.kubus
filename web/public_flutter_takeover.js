@@ -51,10 +51,12 @@
   const entityAppHref = /^\/(?:en|sl)\//.test(expected.path) ? "/app" + expected.path.replace(/\/+$/, "") : fallbackAppHref;
   // Ruling 54: a second plain click inside this window does nothing; after it the click follows the link.
   const WISH_WINDOW_MS = 8000;
-  const ENGINE_READY_CEILING_MS = 150000;
+  // Far beyond the slowest measured start (about 56 s at 4x CPU on slow 4G).
+  const OFFER_RETRY_MS = 150000;
 
   let transitionCleanup = null;
   let slowTimer = null;
+  let offerTimer = null;
   let retryTimer = null;
   let entityIsReady = false;
   let failureShown = false;
@@ -67,7 +69,7 @@
   let startNow = null;
   let startNowOwed = false;
   let startRequested = autoStart;
-  let startRequestedAt = null;
+  let retryOffered = false;
   let startupUnavailable = false;
   let openingPanelShown = false;
 
@@ -333,15 +335,23 @@
     statusEl = null;
   };
 
-  const clearTimers = () => {
+  const clearSlowTimer = () => {
     if (slowTimer !== null) {
       globalThis.clearTimeout(slowTimer);
       slowTimer = null;
     }
   };
 
+  const clearTimers = () => {
+    clearSlowTimer();
+    if (offerTimer !== null) {
+      globalThis.clearTimeout(offerTimer);
+      offerTimer = null;
+    }
+  };
+
   const armSlowTimer = () => {
-    clearTimers();
+    clearSlowTimer();
     if (!openingPanelShown) return;
     slowTimer = globalThis.setTimeout(() => {
       slowTimer = null;
@@ -418,6 +428,21 @@
     mark("flutter_takeover_failed");
   };
 
+  // A start that only hangs raises no error, so the section offers Retry while keeping the page readable and late takeover available.
+  const armOfferTimer = () => {
+    offerTimer = globalThis.setTimeout(() => {
+      offerTimer = null;
+      clearSlowTimer();
+      if (wishTimer !== null) {
+        globalThis.clearTimeout(wishTimer);
+        wishTimer = null;
+      }
+      wishWindowOpen = false;
+      retryOffered = true;
+      setStatus("failed", wish !== null ? openingText : loadingText, true);
+    }, OFFER_RETRY_MS);
+  };
+
   // Both the window capture listener and an element listener funnel into failTakeover, which is idempotent.
   function onBootstrapResourceError(event) {
     const target = event.target;
@@ -484,6 +509,11 @@
     return detail && typeof detail === "object" ? detail : null;
   };
 
+  // The address bar may carry one trailing slash. Any additional slash is a different, malformed path.
+  const atEntityPath = () => typeof expected.path === "string" && !expected.path.endsWith("/") && (
+    globalThis.location.pathname === expected.path || globalThis.location.pathname === `${expected.path}/`
+  );
+
   // Compares against the host's own data, never against the status element, which is removed on handoff.
   const isExpectedEntity = (detail) => {
     const value = parseDetail(detail);
@@ -494,7 +524,7 @@
         value.id === expected.id &&
         value.path === expected.path &&
         value.locale === expected.locale &&
-        globalThis.location.pathname === expected.path,
+        atEntityPath(),
     );
   };
 
@@ -569,8 +599,7 @@
   globalThis.addEventListener("kubus:public-sign-in-ready", () => {
     // Flutter's browser URL update and the sign-in screen's first frame may
     // arrive in either order. The event is emitted only by the active sign-in route.
-    const path = globalThis.location.pathname;
-    if (startRequested && !entityIsReady && (path === expected.path || path === "/sign-in")) {
+    if (startRequested && !entityIsReady && (atEntityPath() || globalThis.location.pathname === "/sign-in")) {
       settleTakeover("sign-in", "public_sign_in_ready");
     }
   });
@@ -637,13 +666,13 @@
     control.setAttribute("data-state", "opening");
     if (!textOnly) control.setAttribute("aria-busy", "true");
     startRequested = true;
-    startRequestedAt = globalThis.performance?.now?.() ?? Date.now();
     openingPanelShown = capable;
     const message = part("[data-kubus-takeover-message]");
     if (message && capable) writeMessage(message, openingText);
     setInactive();
     setStatus("opening", openingText, openingPanelShown);
     armSlowTimer();
+    if (offerTimer === null) armOfferTimer();
     wishWindowOpen = true;
     wishTimer = globalThis.setTimeout(() => {
       wishTimer = null;
@@ -687,8 +716,9 @@
         }
         return;
       }
-      if (wish !== null) {
-        // The second click: ignored for 8 seconds after the wish, then it follows the link.
+      if (wish !== null || retryOffered) {
+        // The second click: ignored for 8 seconds after the wish, then it follows the link. Once Retry is offered,
+        // the first click follows the link too.
         if (wishWindowOpen) event.preventDefault();
         return;
       }
@@ -708,6 +738,7 @@
     setStatus("loading", loadingText, true);
     mark("public_ssr_visible");
     armSlowTimer();
+    armOfferTimer();
   }
   globalThis.addEventListener("error", onBootstrapResourceError, true);
   bootstrapElement = document.querySelector('script[src*="flutter_bootstrap.js"]');
@@ -727,9 +758,6 @@
     },
     engineReady: () => mark("flutter_engine_ready"),
     fail: failTakeover,
-    engineStartRemainingMs: () => startRequestedAt === null
-      ? ENGINE_READY_CEILING_MS
-      : Math.max(0, ENGINE_READY_CEILING_MS - ((globalThis.performance?.now?.() ?? Date.now()) - startRequestedAt)),
     registerStartNow,
   });
 })();

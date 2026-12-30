@@ -12,6 +12,7 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/screens/art/collection_settings_screen.dart';
 import 'package:art_kubus/screens/web3/artist/collection_creator.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -453,11 +454,15 @@ void main() {
           collections: _Collections(), api: api, size: const Size(1440, 900));
       final l10n = _l10n(
           tester, changing ? CollectionSettingsScreen : CollectionCreator);
-      expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+      // The people of the collection, above, have a line and a Retry of their own.
+      final failure =
+          find.widgetWithText(KubusProblemLine, l10n.commonDidNotLoad);
+      expect(failure, findsOneWidget);
       expect(find.text(l10n.collectionWorksEmpty), findsNothing);
       api.fail = false;
-      await _tap(tester, find.text(l10n.commonRetry));
-      expect(find.text(l10n.commonDidNotLoad), findsNothing);
+      await _tap(tester,
+          find.descendant(of: failure, matching: find.text(l10n.commonRetry)));
+      expect(failure, findsNothing);
       expect(_work('river'), findsOneWidget);
     });
   }
