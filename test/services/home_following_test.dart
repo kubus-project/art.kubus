@@ -15,6 +15,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/secure_storage_absent.dart';
+import '../support/block_server.dart';
 
 const _postsPath = '/api/community/posts/following';
 const _eventsPath = '/api/institutions/following/events';
@@ -95,12 +96,15 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    // Signing in reads the block list too; these tests count the feed reads.
+    BlockListService().setReadAccountSetOverrideForTesting((_) async => {});
     api = BackendApiService()..setAuthTokenForTesting(null);
     provider = HomeFollowingProvider(api: api)..initialize();
   });
 
   tearDown(() {
     provider.dispose();
+    BlockListService().setReadAccountSetOverrideForTesting(null);
     api
       ..setAuthTokenForTesting(null)
       ..setHttpClient(http.Client());
@@ -867,7 +871,10 @@ void main() {
     BlockListService().setReadAccountSetOverrideForTesting((_) async => {});
     addTearDown(
         () => BlockListService().setReadAccountSetOverrideForTesting(null));
+    final blocks = FakeBlockServer()..know(wallet: wallet);
     api.setHttpClient(MockClient((request) async {
+      final blockAnswer = blocks.answer(request);
+      if (blockAnswer != null) return blockAnswer;
       if (request.url.path == _eventsPath) return _page('events', []);
       return request.url.queryParameters['cursor'] == null
           ? _page(

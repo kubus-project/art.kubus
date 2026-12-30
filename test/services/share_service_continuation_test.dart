@@ -9,18 +9,31 @@ import 'package:art_kubus/widgets/share/share_message_sheet.dart';
 import 'package:art_kubus/widgets/share/share_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:http/http.dart' as http;
+
+import '../support/account_session_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late BackendApiService api;
   final requestPaths = <String>[];
+  var shareAnswer = http.Response('{}', 201);
   setUp(() {
+    // A write reads the stored closure note first: without a store it waits.
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
     requestPaths.clear();
+    shareAnswer = http.Response('{}', 201);
     api = BackendApiService();
+    // A new store per test: a queue made in an ended test's zone never moves.
+    api.resetCredentialStoreForTesting();
+    AccountSessionFixture.start(
+      accountId: 'share-service-owner',
+      wallet: 'share-service-owner-wallet',
+    );
     api.setHttpClient(MockClient((request) async {
       requestPaths.add(request.url.path);
       if (request.url.path == '/api/search') {
@@ -41,8 +54,11 @@ void main() {
           headers: {'content-type': 'application/json'},
         );
       }
-      return http.Response('{}', 201);
+      return shareAnswer;
     }));
+  });
+  tearDown(() {
+    AccountSessionFixture.end();
   });
 
   Future<void> openShare(
@@ -51,6 +67,7 @@ void main() {
     required ValueNotifier<int> rejected,
     Future<void> Function()? onCreatePostRequested,
     ShareMessageSheetFactory? messageSheetFactory,
+    ShareTarget? target,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -69,7 +86,7 @@ void main() {
                 messageSheetFactory: messageSheetFactory,
               ).showShareSheet(
                 context,
-                target: ShareTarget.artwork(artworkId: 'work-1'),
+                target: target ?? ShareTarget.artwork(artworkId: 'work-1'),
                 sourceScreen: 'share-continuation-test',
                 canContinue: () => canContinue.value,
                 onContinuationRejected: () => rejected.value++,
@@ -179,6 +196,54 @@ void main() {
       isEmpty,
     );
   });
+
+  for (final type in <ShareTarget>[
+    ShareTarget.artwork(artworkId: 'work-1'),
+    ShareTarget.post(postId: 'post-1'),
+  ]) {
+    testWidgets('a ${type.type.name} for someone without messages says so',
+        (tester) async {
+      shareAnswer = http.Response(
+        jsonEncode({'success': false, 'errorCode': 'RECIPIENT_UNAVAILABLE'}),
+        404,
+      );
+      await openShare(
+        tester,
+        canContinue: ValueNotifier(true),
+        rejected: ValueNotifier(0),
+        target: type,
+      );
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(ShareSheet)))!;
+      await tester.tap(find.text(l10n.shareOptionSendMessage));
+      await tester.pumpAndSettle();
+
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.first, 'recipient');
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pumpAndSettle();
+      expect(find.text('Recipient'), findsOneWidget);
+      await tester.enterText(fields.at(1), 'Keep this note');
+      await tester.tap(find.text('Recipient'));
+      await tester.pumpAndSettle();
+
+      expect(
+          find.text(l10n.messagingRecipientUnavailableToast), findsOneWidget);
+      expect(find.text(l10n.shareMessageFailedToast), findsNothing);
+      expect(find.byType(ShareMessageSheet), findsOneWidget);
+      expect(tester.widget<TextField>(fields.at(1)).controller!.text,
+          'Keep this note');
+
+      shareAnswer = http.Response(jsonEncode({'success': true}), 201);
+      await tester.tap(find.text('Recipient'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ShareMessageSheet), findsNothing);
+      expect(
+        requestPaths.where((path) => path == '/api/community/messages/share'),
+        hasLength(2),
+      );
+    });
+  }
 
   testWidgets('message sheet opens as a titled family sheet', (tester) async {
     final canContinue = ValueNotifier(true);

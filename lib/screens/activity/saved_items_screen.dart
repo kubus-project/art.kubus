@@ -1451,7 +1451,17 @@ Future<void> showSavedItemsClearAllDialog(BuildContext context) async {
         TextButton(
           onPressed: () async {
             Navigator.of(dialogContext).pop();
-            await savedProvider.clearAll();
+            try {
+              await savedProvider.clearAll();
+            } on SavedItemsOperationCancelled {
+              return;
+            } catch (_) {
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showKubusSnackBar(
+                SnackBar(content: Text(l10n.commonActionFailedToast)),
+              );
+              return;
+            }
             if (!context.mounted) return;
             ScaffoldMessenger.of(context).showKubusSnackBar(
               SnackBar(

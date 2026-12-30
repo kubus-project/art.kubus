@@ -130,6 +130,9 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
   void _unrepostPost(CommunityPost post) async {
     if (!mounted) return;
     final interactions = context.read<CommunityInteractionsProvider>();
+    final discovery = context.read<CommunityArtDiscoveryProvider>();
+    final hub = context.read<CommunityHubProvider>();
+    final appRefresh = _appRefreshProvider;
     final fence = CommunitySessionFence(interactions);
     final actionKey = '${fence.session}:${post.id}';
     if (_deleteDialogOpenPostIds.contains(actionKey) ||
@@ -174,16 +177,18 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
     try {
       await interactions.deleteRepost(post);
 
-      if (!mounted || !fence.isCurrent) return;
+      if (!applyCommunityRepostRemoval(
+        fence: fence,
+        discovery: discovery,
+        hub: hub,
+        postId: post.id,
+        groupId: post.groupId,
+        appRefresh: appRefresh,
+      )) {
+        return;
+      }
+      if (!mounted) return;
       _applyState(() => _removePostFromLocalFeeds(post.id));
-      try {
-        final hub = Provider.of<CommunityHubProvider>(context, listen: false);
-        if (post.groupId != null) {
-          hub.removeGroupPost(post.groupId!, post.id);
-        }
-        hub.removeArtFeedPost(post.id);
-      } catch (_) {}
-      _appRefreshProvider?.triggerCommunity();
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.communityRepostRemovedToast)),
       );

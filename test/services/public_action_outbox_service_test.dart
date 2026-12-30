@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 class _FakeWalletService extends SolanaWalletService {
   _FakeWalletService(this.walletAddress);
@@ -23,6 +25,35 @@ class _FakeWalletService extends SolanaWalletService {
   @override
   Future<String> signMessageBase64(String messageBase64) async {
     return base64Encode(utf8.encode('sig:$messageBase64'));
+  }
+}
+
+class _RefuseSignedQueueWriteOnce extends InMemorySharedPreferencesStore {
+  _RefuseSignedQueueWriteOnce() : super.empty();
+
+  bool refused = false;
+  int removalAttempts = 0;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (!refused && key.startsWith('flutter.public_action_outbox_v1_')) {
+      refused = true;
+      return false;
+    }
+    return super.setValue(valueType, key, value);
+  }
+
+  /// An emptied queue is removed, not written.
+  @override
+  Future<bool> remove(String key) async {
+    if (key.startsWith('flutter.public_action_outbox_v1_')) {
+      removalAttempts += 1;
+    }
+    if (!refused && key.startsWith('flutter.public_action_outbox_v1_')) {
+      refused = true;
+      return false;
+    }
+    return super.remove(key);
   }
 }
 
@@ -82,6 +113,80 @@ void main() {
     expect(decoded['clientActionId'], record.clientActionId);
     expect(decoded['walletAddress'], record.walletAddress);
     expect(decoded['signature'], isNotEmpty);
+  });
+
+  test('a refused signed queue write fails and leaves nothing on disk',
+      () async {
+    final store = _RefuseSignedQueueWriteOnce();
+    SharedPreferencesStorePlatform.instance = store;
+    SharedPreferences.resetStatic();
+
+    await expectLater(
+      outboxService.enqueueSignedAction(
+        const PublicActionDraftPayload(
+          actionType: 'like',
+          entityType: 'post',
+          entityId: 'refused-post',
+        ),
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(store.refused, isTrue);
+
+    SharedPreferences.resetStatic();
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getKeys().where(
+            (key) => key.startsWith('public_action_outbox_v1_'),
+          ),
+      isEmpty,
+    );
+    expect(outboxService.queuedActionCount, 0);
+  });
+
+  test('refused cleanup after server acceptance is retried without failure',
+      () async {
+    final store = _RefuseSignedQueueWriteOnce()..refused = true;
+    SharedPreferencesStorePlatform.instance = store;
+    SharedPreferences.resetStatic();
+    await outboxService.enqueueSignedAction(
+      const PublicActionDraftPayload(
+        actionType: 'like',
+        entityType: 'post',
+        entityId: 'accepted-post',
+      ),
+    );
+    store.refused = false;
+    outboxService.bindHttpClient(MockClient((request) async {
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      final actions = body['actions'] as List<dynamic>;
+      return http.Response(
+        jsonEncode(<String, dynamic>{
+          'results': actions.map((raw) {
+            final action = raw as Map<String, dynamic>;
+            return <String, String>{
+              'clientActionId': action['clientActionId'] as String,
+              'status': 'applied',
+            };
+          }).toList(growable: false),
+        }),
+        200,
+      );
+    }));
+
+    final result = await outboxService.flush();
+    expect(store.refused, isTrue);
+    expect(store.removalAttempts, 2);
+    expect(result.sentCount, 1);
+    expect(result.removedCount, 1);
+    expect(result.remainingCount, 0);
+    expect(outboxService.queuedActionCount, 0);
+
+    SharedPreferences.resetStatic();
+    final prefs = await SharedPreferences.getInstance();
+    const walletKey =
+        'public_action_outbox_v1_WalletTest111111111111111111111111111111';
+    expect(prefs.getStringList(walletKey), isNull);
   });
 
   test('targeted follow queue lookup only matches queued profile actions',

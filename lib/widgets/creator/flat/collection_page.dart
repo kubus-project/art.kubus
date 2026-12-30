@@ -18,7 +18,7 @@ import 'creator_fields.dart';
 
 /// The one page of a collection, for making one and for changing it: the
 /// cover under the word, the fields and the works in the reading column, and
-/// one ink action at the end.
+/// one ink action after the form on desktop and at the end on a phone.
 class CollectionPage extends StatefulWidget {
   const CollectionPage({
     super.key,
@@ -34,6 +34,7 @@ class CollectionPage extends StatefulWidget {
     required this.isPublic,
     required this.onPublicChanged,
     required this.works,
+    this.action,
     this.foot = const <Widget>[],
   });
 
@@ -53,7 +54,11 @@ class CollectionPage extends StatefulWidget {
   final ValueChanged<bool> onPublicChanged;
   final CollectionWorksData works;
 
-  /// What closes the form: the problem, the action, links, and what follows.
+  /// The form action, kept with the fields on desktop and after the works on
+  /// phones.
+  final Widget? action;
+
+  /// What follows the form and works, such as collaboration and removal.
   final List<Widget> foot;
 
   @override
@@ -155,6 +160,13 @@ class _CollectionPageState extends State<CollectionPage> {
             ],
           ),
         ),
+        if (grid.isDesktop && widget.action != null)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(top: KubusSpace.s34),
+              child: widget.action!,
+            ),
+          ),
         ...CollectionWorks(
           widget.works,
           kept: _kept,
@@ -164,8 +176,14 @@ class _CollectionPageState extends State<CollectionPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: KubusSpace.s34),
-              ...widget.foot,
+              if (!grid.isDesktop && widget.action != null) ...[
+                const SizedBox(height: KubusSpace.s34),
+                widget.action!,
+              ],
+              if (widget.foot.isNotEmpty) ...[
+                const SizedBox(height: KubusSpace.s34),
+                ...widget.foot,
+              ],
             ],
           ),
         ),

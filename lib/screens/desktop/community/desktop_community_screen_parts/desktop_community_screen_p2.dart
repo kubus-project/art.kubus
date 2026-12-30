@@ -216,12 +216,15 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
   }
 
   List<CommunityPost> _filterPostsForQuery(List<CommunityPost> posts) {
+    final visiblePosts = context
+        .watch<CommunityInteractionsProvider>()
+        .withoutDeletedPosts(posts);
     final query = _feedQuery;
-    if (query.isEmpty) return posts;
+    if (query.isEmpty) return visiblePosts;
     final normalizedTagQuery =
         query.startsWith('#') ? query.substring(1) : query;
 
-    return posts.where((post) {
+    return visiblePosts.where((post) {
       final contentMatch = post.content.toLowerCase().contains(query);
       final authorMatch = post.authorName.toLowerCase().contains(query) ||
           (post.authorUsername?.toLowerCase().contains(query) ?? false);

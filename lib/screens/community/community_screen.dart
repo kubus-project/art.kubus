@@ -57,6 +57,7 @@ import '../../providers/home_following_provider.dart';
 import '../../providers/task_provider.dart';
 import '../../models/community_group.dart';
 import '../../services/backend_api_service.dart';
+import '../../services/block_list_service.dart';
 import '../../services/stored_wallet_address.dart';
 import '../../services/community_post_save_controller.dart';
 import '../../services/contextual_auth_gate.dart';
@@ -340,6 +341,7 @@ class _CommunityScreenState extends State<CommunityScreen>
 
   // Buffered incoming posts when user is scrolled away from top
   final List<CommunityPost> _bufferedIncomingPosts = [];
+  bool _reloadFeedAfterUnblock = false;
   // Keep ids of posts we just created locally to suppress duplicate socket echoes
   final Set<String> _recentlyCreatedPostIds = <String>{};
 
@@ -350,6 +352,7 @@ class _CommunityScreenState extends State<CommunityScreen>
   @override
   void initState() {
     super.initState();
+    BlockListService().addListener(_onBlockListChanged);
     // Guests have no follow graph yet: an empty "Following" tab would be the
     // first thing they see, so they land on Discover instead.
     var isSignedIn = true;
@@ -373,6 +376,7 @@ class _CommunityScreenState extends State<CommunityScreen>
     _stopGroupResetListener = groupHub.listenForAccountReset(() {
       _following.reset();
       _discover.reset();
+      _reloadFeedAfterUnblock = false;
       _bufferedIncomingPosts.clear();
       _recentlyCreatedPostIds.clear();
       _groupSearchDebounce?.cancel();
@@ -559,11 +563,34 @@ class _CommunityScreenState extends State<CommunityScreen>
 
   DateTime? _lastConfigChange;
 
+  void _onBlockListChanged() {
+    if (!mounted) return;
+    final artBefore = _artFeedPosts.length;
+    final bufferedBefore = _bufferedIncomingPosts.length;
+    var removed = _following.removeBlocked() + _discover.removeBlocked();
+    _artFeedPosts = _artFeedPosts
+        .where((post) => !CommunityTimeline.isBlocked(post))
+        .toList();
+    removed += artBefore - _artFeedPosts.length;
+    _bufferedIncomingPosts.removeWhere(CommunityTimeline.isBlocked);
+    final totalRemoved =
+        removed + bufferedBefore - _bufferedIncomingPosts.length;
+    if (totalRemoved > 0) {
+      _reloadFeedAfterUnblock = true;
+    } else if (_reloadFeedAfterUnblock) {
+      _reloadFeedAfterUnblock = false;
+      unawaited(_loadCommunityData(followingOnly: true));
+      unawaited(_loadCommunityData(followingOnly: false));
+    }
+    _applyState(() {});
+  }
+
   // Helper to get user avatar from backend
   // _getUserAvatar removed (unused) — avatars are now resolved via UserService and ChatProvider caching
 
   @override
   void dispose() {
+    BlockListService().removeListener(_onBlockListChanged);
     _likeSettlements.detach();
     // Remove config provider listener
     try {

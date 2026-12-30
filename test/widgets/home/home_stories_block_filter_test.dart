@@ -13,7 +13,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../helpers/secure_storage_absent.dart';
 import '../../support/account_session_fixture.dart';
+import '../../support/block_server.dart';
 
 class _Pushed extends NavigatorObserver {
   Route<dynamic>? last;
@@ -29,9 +31,13 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    installEmptySecureStorage();
     AccountSessionFixture.end();
+    final blocks = FakeBlockServer()..know(wallet: blockedWallet);
     api = BackendApiService();
     api.setHttpClient(MockClient((request) async {
+      final blockAnswer = blocks.answer(request);
+      if (blockAnswer != null) return blockAnswer;
       if (request.url.path == '/api/community/posts') {
         return http.Response(
           jsonEncode(<String, Object?>{

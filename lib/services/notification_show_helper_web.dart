@@ -7,6 +7,8 @@ import 'device_notification_preference.dart';
 import 'notification_direct_target.dart';
 import 'notification_show_gate.dart';
 
+final Set<web.Notification> _openNotifications = <web.Notification>{};
+
 /// [path] only when it resolves to this site's own origin.
 String? _sameOriginPath(String? path) {
   final safe = safeNotificationClickPath(path);
@@ -20,6 +22,10 @@ String? _sameOriginPath(String? path) {
 }
 
 void _openOnClick(web.Notification notification, String? targetPath) {
+  _openNotifications.add(notification);
+  notification.onclose = ((web.Event _) {
+    _openNotifications.remove(notification);
+  }).toJS;
   final path = _sameOriginPath(targetPath);
   notification.onclick = ((web.Event _) {
     if (path == null) {
@@ -30,9 +36,35 @@ void _openOnClick(web.Notification notification, String? targetPath) {
   }).toJS;
 }
 
+Future<void> closeNotifications() async {
+  await notificationShowGate.afterPending(() async {
+    for (final notification in _openNotifications.toList(growable: false)) {
+      try {
+        notification.close();
+      } catch (_) {}
+    }
+    _openNotifications.clear();
+
+    await closeRegisteredNotifications<web.ServiceWorkerRegistration,
+        web.Notification>(
+      getRegistration: () => web.window.navigator.serviceWorker
+          .getRegistration('/notification-click/')
+          .toDart,
+      getNotifications: (registration) async =>
+          (await registration.getNotifications().toDart).toDart,
+      close: (notification) => notification.close(),
+    );
+  });
+}
+
 Future<void> showNotification(String title, String body,
     [Map<String, dynamic>? data]) async {
-  if (!await isDeviceNotificationEnabled()) return;
+  final showGeneration = notificationShowGate.capture();
+  if (!notificationShowGate.isCurrent(showGeneration) ||
+      !await isDeviceNotificationEnabled() ||
+      !notificationShowGate.isCurrent(showGeneration)) {
+    return;
+  }
   try {
     // An alert with no row in Updates opens its own target; the service
     // worker reads `clickPath` from the same data.
@@ -46,6 +78,7 @@ Future<void> showNotification(String title, String body,
 
     await showWebNotificationWithRechecks<web.ServiceWorkerRegistration>(
       isEnabled: isDeviceNotificationEnabled,
+      isCurrent: () => notificationShowGate.isCurrent(showGeneration),
       ensurePermission: () async {
         if (web.Notification.permission == 'granted') return true;
         final statusAny =
@@ -57,15 +90,21 @@ Future<void> showNotification(String title, String body,
           .register('/notification-click/worker.js'.toJS)
           .toDart,
       showRegistered: (registration) async {
-        await (registration.showNotification(title, options)).toDart;
+        await notificationShowGate.show(showGeneration, () async {
+          await (registration.showNotification(title, options)).toDart;
+        });
       },
       showWithOptions: () async {
-        final notification = web.Notification(title, options);
-        _openOnClick(notification, targetPath);
+        await notificationShowGate.show(showGeneration, () async {
+          final notification = web.Notification(title, options);
+          _openOnClick(notification, targetPath);
+        });
       },
       showTitleOnly: () async {
-        final notification = web.Notification(title);
-        _openOnClick(notification, targetPath);
+        await notificationShowGate.show(showGeneration, () async {
+          final notification = web.Notification(title);
+          _openOnClick(notification, targetPath);
+        });
       },
     );
   } catch (_) {

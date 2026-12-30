@@ -4026,7 +4026,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsPrivateProfileSubtitle =>
-      'Only approved followers can see your posts';
+      'Only people who already follow you can see your posts. Nobody new can follow you while your profile is private.';
 
   @override
   String get settingsShowActivityStatusTitle => 'Show when you’re online';
@@ -4055,7 +4055,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAllowMessagesSubtitle =>
-      'Receive direct messages from others';
+      'Let people start new conversations with you. Existing conversations stay open.';
 
   @override
   String commonStepOfTotal(Object current, Object total) {
@@ -6507,6 +6507,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get userProfileBlockDialogDescription =>
       'Their posts will be hidden from your feed on this device.';
+
+  @override
+  String get userProfileBlockDialogAccountDescription =>
+      'This person will not be able to message you, follow you or send you notifications. Their posts will be hidden from you.';
 
   @override
   String get userProfileUnableToBlockToast => 'Unable to block user.';
@@ -9773,6 +9777,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get collabPanelInviteSent => 'Invite sent.';
+
+  @override
+  String collabInviteByAddressSent(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'If these addresses have accounts, they will receive the invitation.',
+      one: 'If this address has an account, it will receive the invitation.',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get collabPanelInviteFailed => 'Could not send invite. Try again.';

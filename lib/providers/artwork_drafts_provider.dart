@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../l10n/app_localizations.dart';
 import '../config/config.dart';
 import '../models/artwork.dart';
+import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
 import '../services/profile_package_mutation_tracker.dart';
 import '../services/telemetry/contribution_type.dart';
@@ -156,7 +157,31 @@ class ArtworkDraftsProvider extends ChangeNotifier {
 
   ArtworkDraftsProvider({BackendApiService? api, TelemetryService? telemetry})
       : _api = api ?? BackendApiService(),
-        _telemetry = telemetry ?? TelemetryService();
+        _telemetry = telemetry ?? TelemetryService() {
+    AccountIdentity.addListener(_handleAccountIdentityChanged);
+    AccountIdentity.addSessionStartListener(_handleAccountIdentityChanged);
+  }
+
+  String _heldAccountKey = AccountIdentity.accountKey;
+  int _accountEpoch = 0;
+
+  void _handleAccountIdentityChanged() {
+    final previous = _heldAccountKey;
+    _heldAccountKey = AccountIdentity.accountKey;
+    // A visitor's draft stays when they sign in, and a wallet linked to the
+    // same account changes nothing.
+    if (previous.isEmpty || previous == _heldAccountKey) return;
+    _accountEpoch += 1;
+    _drafts.clear();
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    AccountIdentity.removeListener(_handleAccountIdentityChanged);
+    AccountIdentity.removeSessionStartListener(_handleAccountIdentityChanged);
+    super.dispose();
+  }
 
   String createDraft() {
     final now = DateTime.now().microsecondsSinceEpoch;
@@ -172,6 +197,11 @@ class ArtworkDraftsProvider extends ChangeNotifier {
   }
 
   ArtworkDraftState? getDraft(String draftId) => _drafts[draftId];
+
+  int get accountGeneration => _accountEpoch;
+
+  bool isAccountGenerationCurrent(int generation) =>
+      generation == _accountEpoch;
 
   void clearSubmitError(String draftId) {
     final draft = _drafts[draftId];
@@ -493,6 +523,8 @@ class ArtworkDraftsProvider extends ChangeNotifier {
     // the backend takes the owner from the token. The caller decides whether
     // a session exists (a guest never reaches this point).
     final wallet = walletAddress.trim();
+    // Each step asks again, so nothing more is sent for another account.
+    final epoch = _accountEpoch;
 
     draft.isSubmitting = true;
     draft.submitError = null;
@@ -513,6 +545,7 @@ class ArtworkDraftsProvider extends ChangeNotifier {
       }
 
       await _api.ensureAuthLoaded(walletAddress: wallet);
+      if (epoch != _accountEpoch) return null;
 
       draft.uploadProgress = 0.05;
       notifyListeners();
@@ -529,6 +562,7 @@ class ArtworkDraftsProvider extends ChangeNotifier {
             walletAddress: wallet,
           )
           .timeout(const Duration(minutes: 3));
+      if (epoch != _accountEpoch) return null;
 
       final coverUrl = coverUpload['uploadedUrl'] as String? ??
           coverUpload['data']?['url'] as String?;
@@ -559,6 +593,7 @@ class ArtworkDraftsProvider extends ChangeNotifier {
               walletAddress: wallet,
             )
             .timeout(const Duration(minutes: 3));
+        if (epoch != _accountEpoch) return null;
 
         final url = uploaded['uploadedUrl'] as String? ??
             uploaded['data']?['url'] as String?;
@@ -655,6 +690,7 @@ class ArtworkDraftsProvider extends ChangeNotifier {
                 walletAddress: wallet,
               )
               .timeout(const Duration(minutes: 3));
+          if (epoch != _accountEpoch) return null;
           poapImageUrl = uploaded['uploadedUrl'] as String? ??
               uploaded['data']?['url'] as String?;
           if (poapImageUrl == null || poapImageUrl.trim().isEmpty) {
@@ -716,6 +752,7 @@ class ArtworkDraftsProvider extends ChangeNotifier {
           'source': 'artwork_creator_v2',
         },
       );
+      if (epoch != _accountEpoch) return null;
 
       if (artwork == null) {
         draft.submitError = l10n.artworkDraftPublishFailed;

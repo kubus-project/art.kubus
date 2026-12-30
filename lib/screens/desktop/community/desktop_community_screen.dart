@@ -30,6 +30,7 @@ import '../../../models/community_group.dart';
 import '../../../models/conversation.dart';
 import '../../../models/promotion.dart';
 import '../../../services/backend_api_service.dart';
+import '../../../services/block_list_service.dart';
 import '../../../services/profile_package_mutation_tracker.dart';
 import '../../../services/public_action_outbox_service.dart';
 import '../../../services/community_post_save_controller.dart';
@@ -243,6 +244,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   // Feed state for different tabs
   final _discover = CommunityTimeline(false),
       _following = CommunityTimeline(true);
+  bool _reloadFeedAfterUnblock = false;
   List<CommunityPost> get _discoverPosts => _discover.posts;
   set _discoverPosts(List<CommunityPost> rows) => _discover.posts = rows;
   List<CommunityPost> get _followingPosts => _following.posts;
@@ -371,6 +373,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   @override
   void initState() {
     super.initState();
+    BlockListService().addListener(_onBlockListChanged);
     _followOutbox.addListener(_onSuggestedFollowOutboxChanged);
     _composerMedia.addListener(_onComposerMedia);
     var isSignedIn = false;
@@ -404,6 +407,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     _stopGroupResetListener = groupHub.listenForAccountReset(() {
       _discover.reset();
       _following.reset();
+      _reloadFeedAfterUnblock = false;
       for (final list in _tagFeeds.values) {
         list.reset();
       }
@@ -502,6 +506,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
 
   @override
   void dispose() {
+    BlockListService().removeListener(_onBlockListChanged);
     _holdDeparture?.call(this, null);
     if (_railStepShown) {
       final report = _setRailStep;
@@ -533,6 +538,25 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       ..removeListener(_onComposerMedia)
       ..dispose();
     super.dispose();
+  }
+
+  void _onBlockListChanged() {
+    if (!mounted) return;
+    var removed = _discover.removeBlocked() + _following.removeBlocked();
+    for (final feed in _tagFeeds.values) {
+      removed += feed.removeBlocked();
+    }
+    if (removed > 0) {
+      _reloadFeedAfterUnblock = true;
+    } else if (_reloadFeedAfterUnblock) {
+      _reloadFeedAfterUnblock = false;
+      unawaited(_loadDiscoverFeed());
+      unawaited(_loadFollowingFeed());
+      for (final tag in _tagFeeds.keys) {
+        unawaited(_loadTagFeed(tag, forceRefresh: true));
+      }
+    }
+    setState(() {});
   }
 
   @override

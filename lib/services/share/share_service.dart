@@ -242,16 +242,19 @@ class ShareService {
                             ),
                           ),
                         );
-                      } catch (_) {
+                      } catch (error) {
                         if (!outerNavigator.mounted ||
                             canContinue?.call() == false) {
                           return;
                         }
-                        outerMessenger.showKubusSnackBar(
-                          SnackBar(
-                            content: Text(outerL10n.shareMessageFailedToast),
-                          ),
-                        );
+                        if (error is! BackendApiRequestException ||
+                            error.apiCode != 'RECIPIENT_UNAVAILABLE') {
+                          outerMessenger.showKubusSnackBar(
+                            SnackBar(
+                              content: Text(outerL10n.shareMessageFailedToast),
+                            ),
+                          );
+                        }
                         rethrow;
                       }
                     }

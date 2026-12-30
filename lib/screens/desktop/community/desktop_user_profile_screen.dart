@@ -1445,7 +1445,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       builder: (dialogContext) => KubusAlertDialog(
         size: KubusDialogSize.compact,
         title: Text(l10n.userProfileBlockDialogTitle(user?.name ?? targetId)),
-        content: Text(l10n.userProfileBlockDialogDescription),
+        content: Text(context.read<ProfileProvider>().isSignedIn
+            ? l10n.userProfileBlockDialogAccountDescription
+            : l10n.userProfileBlockDialogDescription),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
@@ -1481,7 +1483,19 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   ),
                   action: SnackBarAction(
                     label: l10n.commonUndo,
-                    onPressed: () => BlockListService().unblockWallet(targetId),
+                    onPressed: () async {
+                      if (!mounted || !stillSame()) return;
+                      try {
+                        await BlockListService().unblockWallet(targetId);
+                      } catch (_) {
+                        if (!mounted || !stillSame()) return;
+                        messenger.showKubusSnackBar(
+                          SnackBar(
+                            content: Text(l10n.commonActionFailedToast),
+                          ),
+                        );
+                      }
+                    },
                   ),
                 ),
               );

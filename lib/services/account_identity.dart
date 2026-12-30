@@ -47,6 +47,9 @@ abstract final class AccountIdentity {
     reportedPostsKey,
     // Unowned pre-account history is discarded, never adopted by a new user.
     'user_action_history',
+    // How often the previous account opened each screen.
+    'screen_visit_counts',
+    'screen_last_visit_times',
     // Local collectible and institution stores.
     'collectibles_v1',
     'collectible_series_v1',

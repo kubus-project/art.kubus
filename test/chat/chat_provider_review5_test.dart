@@ -22,6 +22,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   var members = 200;
+  var readSuccess = true;
 
   setUp(() {
     installEmptySecureStorage();
@@ -30,7 +31,11 @@ void main() {
     BackendApiService().setAuthTokenForTesting('test-token');
     AccountIdentity.setAccountKey(_me);
     members = 200;
+    readSuccess = true;
     BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path.endsWith('/read')) {
+        return _json(200, <String, Object?>{'success': readSuccess});
+      }
       if (request.url.path.endsWith('/members')) {
         return members == 200
             ? _json(200, <String, Object?>{
@@ -69,6 +74,23 @@ void main() {
     chat.markMessageReadLocal('c', 'm1');
     await chat.markMessageRead('c', 'm1');
     expect(chat.unreadCounts['c'], 2);
+  });
+
+  test('a refused conversation read keeps the unread badge', () async {
+    readSuccess = false;
+    final chat = ChatProvider();
+    addTearDown(chat.dispose);
+    chat.handleIncomingMessageForTesting(<String, dynamic>{
+      'id': 'unread-1',
+      'conversation_id': 'c',
+      'sender_wallet': _other,
+      'message': 'Hello',
+      'created_at': DateTime.now().toIso8601String(),
+    });
+
+    await chat.openConversation('c');
+
+    expect(chat.unreadCounts['c'], 1);
   });
 
   test('a member read that failed is not kept as an empty list', () async {

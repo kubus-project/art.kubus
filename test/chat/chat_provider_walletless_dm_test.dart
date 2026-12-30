@@ -2,7 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/models/conversation.dart';
+import 'package:art_kubus/l10n/app_localizations_en.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
+import 'package:art_kubus/screens/community/conversation_screen.dart'
+    show memberFailureText;
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,6 +34,7 @@ class _Messages {
   final List<Map<String, dynamic>> creates = <Map<String, dynamic>>[];
   final List<String> paths = <String>[];
   bool recipientRestricted = false;
+  List<Map<String, dynamic>> conversationItems = <Map<String, dynamic>>[];
 
   http.StreamedResponse _json(int status, Object body) => http.StreamedResponse(
         Stream.value(utf8.encode(jsonEncode(body))),
@@ -63,6 +67,19 @@ class _Messages {
         },
       });
     }
+    if (request.method == 'GET' && request.url.path == '/api/messages') {
+      return _json(200, {'success': true, 'data': conversationItems});
+    }
+    if (request.method == 'POST' &&
+        request.url.path.startsWith('/api/messages/') &&
+        request.url.path.endsWith('/members') &&
+        recipientRestricted) {
+      return _json(404, {
+        'success': false,
+        'errorCode': 'RECIPIENT_UNAVAILABLE',
+        'error': 'Recipient unavailable',
+      });
+    }
     return _json(200, {'success': true, 'data': <dynamic>[]});
   }
 }
@@ -76,6 +93,7 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     messages = _Messages();
     BackendApiService()
+      ..resetCredentialStoreForTesting()
       ..setHttpClient(MockClient.streaming(messages.handle))
       ..setPreferredWalletAddress(null, persist: false)
       ..setAuthTokenForTesting(_jwt({'user_id': _walletlessAccount}));
@@ -139,5 +157,65 @@ void main() {
     expect(outcome.recipientUnavailable, isTrue);
     expect(outcome.conversation, isNull);
     expect(messages.creates, hasLength(1));
+  });
+
+  test('adding a restricted member is reported as unavailable', () async {
+    messages.recipientRestricted = true;
+    final chat = ChatProvider();
+    addTearDown(chat.dispose);
+
+    await expectLater(
+      chat.addMember(
+        'conv-group',
+        '',
+        memberUserId: _otherWalletlessAccount,
+      ),
+      throwsA(
+        isA<ChatMemberFailure>().having(
+          (failure) => failure.code,
+          'code',
+          'RECIPIENT_UNAVAILABLE',
+        ),
+      ),
+    );
+    expect(messages.paths, contains('POST /api/messages/conv-group/members'));
+  });
+
+  test('group promotion refusal is preserved without member fallback',
+      () async {
+    messages.recipientRestricted = true;
+    messages.conversationItems = <Map<String, dynamic>>[
+      <String, dynamic>{
+        'id': 'direct-existing',
+        'isGroup': false,
+        'memberWallets': <String>[_otherWalletlessAccount],
+      },
+    ];
+    final chat = ChatProvider()
+      ..setCurrentWalletForTesting('11111111111111111111111111111111');
+    addTearDown(chat.dispose);
+    await chat.refreshConversations();
+
+    await expectLater(
+      chat.addMember(
+        'direct-existing',
+        _walletRecipient,
+        genericGroupTitle: 'Group',
+      ),
+      throwsA(
+        isA<ChatMemberFailure>().having(
+          (failure) => failure.code,
+          'code',
+          'RECIPIENT_UNAVAILABLE',
+        ),
+      ),
+    );
+
+    expect(messages.creates, hasLength(1));
+    expect(messages.paths.where((path) => path.endsWith('/members')), isEmpty);
+    expect(
+      memberFailureText(AppLocalizationsEn(), 'RECIPIENT_UNAVAILABLE'),
+      'You cannot message this account.',
+    );
   });
 }

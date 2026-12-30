@@ -77,7 +77,7 @@ class AnalyticsTimeWindow {
       case '90d':
         return const Duration(days: 90);
       case '1y':
-        return const Duration(days: 365);
+        return const Duration(days: 364);
       default:
         return const Duration(days: 30);
     }

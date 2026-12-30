@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/collection_record.dart';
@@ -6,6 +8,7 @@ import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/collections_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/screens/art/collection_settings_screen.dart';
 import 'package:art_kubus/screens/web3/artist/collection_creator.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
@@ -75,6 +78,8 @@ class _ArtworkApi implements ArtworkBackendApi {
 class _Collections extends CollectionsProvider {
   final calls = <String>[];
   bool failAdd = false;
+  Completer<CollectionRecord?>? membershipAnswer;
+  Completer<CollectionRecord?>? updateAnswer;
   CollectionRecord record = const CollectionRecord(
     id: 'c1',
     walletAddress: _wallet,
@@ -124,6 +129,8 @@ class _Collections extends CollectionsProvider {
     String? thumbnailUrl,
   }) async {
     calls.add('update $name');
+    final pending = updateAnswer;
+    if (pending != null) return pending.future;
     return record;
   }
 
@@ -134,6 +141,8 @@ class _Collections extends CollectionsProvider {
   }) async {
     calls.add('add ${artworkIds.join(',')}');
     if (failAdd) throw StateError('synthetic');
+    final pending = membershipAnswer;
+    if (pending != null) return pending.future;
     return record;
   }
 
@@ -143,6 +152,8 @@ class _Collections extends CollectionsProvider {
     required String artworkId,
   }) async {
     calls.add('remove $artworkId');
+    final pending = membershipAnswer;
+    if (pending != null) return pending.future;
     return record;
   }
 }
@@ -214,7 +225,10 @@ const _changing = CollectionSettingsScreen(
     collectionIndex: -1, collectionName: 'Works on paper', collectionId: 'c1');
 
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    BackendApiService().resetCredentialStoreForTesting();
+  });
 
   for (final size in const [Size(390, 844), Size(1440, 900)]) {
     for (final lang in const ['en', 'sl']) {
@@ -267,6 +281,105 @@ void main() {
     await _tap(tester, find.byKey(const Key('collection_save')));
     expect(find.text(l10n.collectionCreatorNameRequiredError), findsOneWidget);
     expect(collections.calls, isEmpty);
+  });
+
+  testWidgets('a collection save answered after account switch has no success',
+      (tester) async {
+    AccountIdentity.resetForTesting();
+    AccountIdentity.setAccountKey('collection-account-a');
+    addTearDown(AccountIdentity.resetForTesting);
+    final collections = _Collections()
+      ..updateAnswer = Completer<CollectionRecord?>();
+    await _pump(tester, _changing,
+        collections: collections, size: const Size(1440, 900));
+    final name = find.byKey(const Key('collection_name'));
+    await tester.enterText(name, 'A private title');
+    await tester.tap(find.byKey(const Key('collection_save')));
+    await tester.pump();
+    expect(collections.calls, contains('update A private title'));
+
+    AccountIdentity.setAccountKey('collection-account-b');
+    AccountIdentity.notifyListenersChanged();
+    collections.updateAnswer!.complete(collections.record);
+    for (var index = 0; index < 8; index++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    final l10n = _l10n(tester, CollectionSettingsScreen);
+    expect(find.text(l10n.collectionSettingsSavedToast('A private title')),
+        findsNothing);
+    expect(find.byType(CollectionSettingsScreen), findsOneWidget);
+    expect(
+        tester
+            .widget<TextFormField>(find.descendant(
+              of: name,
+              matching: find.byType(TextFormField),
+            ))
+            .controller!
+            .text,
+        'A private title');
+  });
+
+  testWidgets('a collection save failure after account switch has no notice',
+      (tester) async {
+    AccountIdentity.resetForTesting();
+    AccountIdentity.setAccountKey('collection-account-a');
+    addTearDown(AccountIdentity.resetForTesting);
+    final collections = _Collections()
+      ..updateAnswer = Completer<CollectionRecord?>();
+    await _pump(tester, _changing,
+        collections: collections, size: const Size(1440, 900));
+    final name = find.byKey(const Key('collection_name'));
+    await tester.enterText(name, 'A private title');
+    await tester.tap(find.byKey(const Key('collection_save')));
+    await tester.pump();
+    expect(collections.calls, contains('update A private title'));
+
+    AccountIdentity.setAccountKey('collection-account-b');
+    AccountIdentity.notifyListenersChanged();
+    collections.updateAnswer!.completeError(StateError('old account failure'));
+    for (var index = 0; index < 8; index++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    final l10n = _l10n(tester, CollectionSettingsScreen);
+    expect(find.text(l10n.collectionSettingsSaveFailedToast), findsNothing);
+    expect(find.byType(CollectionSettingsScreen), findsOneWidget);
+    expect(
+        tester
+            .widget<TextFormField>(find.descendant(
+              of: name,
+              matching: find.byType(TextFormField),
+            ))
+            .controller!
+            .text,
+        'A private title');
+  });
+
+  testWidgets('a membership completion after account switch drops its toggle',
+      (tester) async {
+    AccountIdentity.resetForTesting();
+    AccountIdentity.setAccountKey('collection-account-a');
+    addTearDown(AccountIdentity.resetForTesting);
+    final collections = _Collections()
+      ..membershipAnswer = Completer<CollectionRecord?>();
+    addTearDown(collections.dispose);
+    await _pump(tester, _changing,
+        collections: collections, size: const Size(1440, 900));
+    await _tap(tester, _work('river'));
+    expect(collections.calls, ['add river']);
+    expect(_checked('river'), findsOneWidget);
+
+    AccountIdentity.setAccountKey('collection-account-b');
+    AccountIdentity.notifyListenersChanged();
+    collections.membershipAnswer!.complete(collections.record);
+    for (var index = 0; index < 8; index++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(_checked('river'), findsNothing);
+    final l10n = _l10n(tester, CollectionSettingsScreen);
+    expect(find.text(l10n.collectionDetailAddArtworkFailedToast), findsNothing);
   });
 
   testWidgets('after the first save a second save changes, never makes again',

@@ -12,6 +12,7 @@ import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/security/recent_sign_in_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -115,6 +116,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(en.settingsExportDataDialogTitle), findsNothing);
     expect(delivered, 0);
+  });
+
+  testWidgets('closing the share sheet leaves Download on offer',
+      (tester) async {
+    AccountSessionFixture.start(accountId: 'sample');
+    addTearDown(AccountSessionFixture.end);
+    await _open(
+        tester,
+        AccountDataExportService(
+          fetch: () async => [1],
+          share: (_) async =>
+              const ShareResult('', ShareResultStatus.dismissed),
+        ));
+    await tester.tap(find.text(en.settingsExportDownloadButton));
+    await tester.pumpAndSettle();
+
+    expect(find.text(en.settingsExportReady), findsNothing);
+    expect(find.text(en.settingsExportDownloadButton), findsOneWidget);
   });
 
   testWidgets('while the export runs the buttons are off and progress shows',

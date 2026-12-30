@@ -3,14 +3,28 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/attestation.dart';
+import '../services/account_identity.dart';
 import 'profile_provider.dart';
 import '../services/backend_api_service.dart';
 
 class AttestationProvider extends ChangeNotifier {
   AttestationProvider({BackendApiService? api})
-      : _api = api ?? BackendApiService();
+      : _api = api ?? BackendApiService() {
+    AccountIdentity.addListener(_clear);
+  }
 
   final BackendApiService _api;
+  int _requestEpoch = 0;
+
+  void _clear() {
+    // An answer still on its way belongs to whoever asked before.
+    _requestEpoch += 1;
+    _attestations = const <UnifiedAttestation>[];
+    _lastError = null;
+    _isLoading = false;
+    _lastLoadedAt = null;
+    if (hasListeners) notifyListeners();
+  }
 
   // The owner of "who is signed in", and the wallet handed in with it. The
   // wallet is kept only to reset per-account state when it changes.
@@ -53,17 +67,17 @@ class AttestationProvider extends ChangeNotifier {
 
     if (!isSignedIn || normalizedWallet.isEmpty) {
       if (_attestations.isNotEmpty || _lastError != null || _isLoading) {
-        _attestations = const <UnifiedAttestation>[];
-        _lastError = null;
-        _isLoading = false;
-        _lastLoadedAt = null;
-        if (hasListeners) notifyListeners();
+        _clear();
       }
       return;
     }
 
     // Signing out empties the list above, so a new sign-in refreshes here.
     if (walletChanged || _attestations.isEmpty) {
+      if (walletChanged) {
+        _requestEpoch += 1;
+        _isLoading = false;
+      }
       unawaited(refresh(force: true));
     }
   }
@@ -82,6 +96,7 @@ class AttestationProvider extends ChangeNotifier {
       }
     }
 
+    final requestEpoch = _requestEpoch;
     _isLoading = true;
     _lastError = null;
     if (hasListeners) notifyListeners();
@@ -91,6 +106,7 @@ class AttestationProvider extends ChangeNotifier {
         limit: 100,
         walletAddress: wallet,
       );
+      if (requestEpoch != _requestEpoch) return;
       items.sort((a, b) {
         final left = a.issuedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
         final right = b.issuedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
@@ -99,11 +115,20 @@ class AttestationProvider extends ChangeNotifier {
       _attestations = List<UnifiedAttestation>.unmodifiable(items);
       _lastLoadedAt = DateTime.now();
     } catch (e) {
+      if (requestEpoch != _requestEpoch) return;
       _lastError = e.toString();
       _attestations = const <UnifiedAttestation>[];
     } finally {
-      _isLoading = false;
-      if (hasListeners) notifyListeners();
+      if (requestEpoch == _requestEpoch) {
+        _isLoading = false;
+        if (hasListeners) notifyListeners();
+      }
     }
+  }
+
+  @override
+  void dispose() {
+    AccountIdentity.removeListener(_clear);
+    super.dispose();
   }
 }

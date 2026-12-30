@@ -3827,6 +3827,23 @@ class BackendApiService
   Map<String, dynamic>? _decodeResponseMap(http.Response response) =>
       _backendApiDecodeResponseMap(response);
 
+  List<dynamic> _requireListPayload(
+    Map<String, dynamic> decoded, {
+    required String path,
+    required List<String> keys,
+  }) {
+    if (decoded['success'] == false) {
+      throw FormatException('The $path list request was refused.');
+    }
+    for (final key in keys) {
+      if (!decoded.containsKey(key)) continue;
+      final payload = decoded[key];
+      if (payload is List) return payload;
+      throw FormatException('The $path response did not contain a list.');
+    }
+    throw FormatException('The $path response did not contain a list.');
+  }
+
   Map<String, dynamic>? _extractResponseEntityMap(
     dynamic payload, {
     Iterable<String> preferredKeys = const <String>[],
@@ -4600,23 +4617,26 @@ class BackendApiService
       );
     }
     final decoded = jsonDecode(response.body);
-    final rawItems = decoded is Map
-        ? (decoded['items'] ?? decoded['data'] ?? const <dynamic>[])
-        : const <dynamic>[];
-    final items = rawItems is List
-        ? rawItems
-            .whereType<Map>()
-            .map(
-              (entry) =>
-                  SavedItemRecord.fromJson(Map<String, dynamic>.from(entry)),
-            )
-            .where((record) => record.id.isNotEmpty)
-            .toList(growable: false)
-        : const <SavedItemRecord>[];
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException(
+          'The saved items response was not an object.');
+    }
+    final rawItems = _requireListPayload(
+      decoded,
+      path: uri.path,
+      keys: const <String>['items', 'data'],
+    );
+    final items = rawItems
+        .whereType<Map>()
+        .map(
+          (entry) => SavedItemRecord.fromJson(Map<String, dynamic>.from(entry)),
+        )
+        .where((record) => record.id.isNotEmpty)
+        .toList(growable: false);
     return SavedItemsPage(
       items: items,
-      nextCursor: decoded is Map ? decoded['nextCursor']?.toString() : null,
-      serverRowCount: rawItems is List ? rawItems.length : 0,
+      nextCursor: decoded['nextCursor']?.toString(),
+      serverRowCount: rawItems.length,
     );
   }
 
@@ -6400,10 +6420,16 @@ class BackendApiService
       }
 
       final decoded = _decodeResponseMap(response);
-      final payload = decoded == null
-          ? null
-          : (decoded['data'] ?? decoded['claims'] ?? decoded['results']);
-      final claimList = payload is List ? payload : const <dynamic>[];
+      if (decoded == null) {
+        throw const FormatException(
+          'The street-art claims response was invalid.',
+        );
+      }
+      final claimList = _requireListPayload(
+        decoded,
+        path: uri.path,
+        keys: const <String>['data', 'claims', 'results'],
+      );
 
       return claimList
           .whereType<Map<String, dynamic>>()
@@ -9105,8 +9131,10 @@ class BackendApiService
       );
 
       if (response.statusCode != 201 && response.statusCode != 200) {
-        throw Exception(
-          'Failed to share post via DM: ${response.statusCode} - ${response.body}',
+        throw BackendApiRequestException(
+          statusCode: response.statusCode,
+          path: '/api/community/messages/share',
+          body: response.body,
         );
       }
     } catch (e) {
@@ -9154,8 +9182,10 @@ class BackendApiService
       );
 
       if (response.statusCode != 201 && response.statusCode != 200) {
-        throw Exception(
-          'Failed to share via DM: ${response.statusCode} - ${response.body}',
+        throw BackendApiRequestException(
+          statusCode: response.statusCode,
+          path: '/api/community/messages/share',
+          body: response.body,
         );
       }
     } catch (e) {
@@ -9784,6 +9814,65 @@ class BackendApiService
   @override
   Future<void> unfollowUser(String walletAddress) async {
     await unfollowUserWithResponse(walletAddress);
+  }
+
+  Map<String, dynamic> _accountBlockResponse(
+    http.Response response, {
+    required String path,
+  }) {
+    final payload = _decodeResponseMap(response);
+    if (!_isSuccessStatus(response.statusCode) || payload?['success'] != true) {
+      throw BackendApiRequestException(
+        statusCode: response.statusCode,
+        path: path,
+        body: response.body,
+      );
+    }
+    return payload!;
+  }
+
+  /// Reads the signed-in account's block list.
+  Future<Map<String, dynamic>> getAccountBlocks({
+    required int limit,
+    required int offset,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/blocks?limit=$limit&offset=$offset');
+    final response = await _get(uri);
+    return _accountBlockResponse(response, path: uri.path);
+  }
+
+  /// Blocks one active account, named by its id or its wallet.
+  Future<Map<String, dynamic>> createAccountBlock(String reference) async {
+    const path = '/api/blocks';
+    final name =
+        WalletUtils.isAccountUuid(reference) ? 'userId' : 'walletAddress';
+    final response = await _post(
+      Uri.parse('$baseUrl$path'),
+      body: jsonEncode(<String, String>{name: reference}),
+      isIdempotent: true,
+    );
+    return _accountBlockResponse(response, path: path);
+  }
+
+  /// Imports the signed-in account's previously local blocks.
+  Future<Map<String, dynamic>> importAccountBlocks(List<String> entries) async {
+    const path = '/api/blocks/import';
+    final response = await _post(
+      Uri.parse('$baseUrl$path'),
+      body: jsonEncode(<String, Object>{'entries': entries}),
+      isIdempotent: true,
+    );
+    return _accountBlockResponse(response, path: path);
+  }
+
+  /// Removes one block from the signed-in account's list.
+  Future<void> deleteAccountBlock(String reference) async {
+    final path = '/api/blocks/${Uri.encodeComponent(reference)}';
+    final response = await _delete(
+      Uri.parse('$baseUrl$path'),
+      isIdempotent: true,
+    );
+    _accountBlockResponse(response, path: path);
   }
 
   /// Get user's followers
@@ -12362,7 +12451,24 @@ class BackendApiService
         headers: _getHeaders(),
         body: jsonEncode({'invited': invitedIdentifier, 'role': role}),
       );
+      // Whether an address has an account is never told, so an older server
+      // that names the reason gives the same answer as one that does not.
+      final byAddress = invitedIdentifier.contains('@');
       if (_isSuccessStatus(response.statusCode)) {
+        final responseMap = _decodeResponseMap(response);
+        final data = responseMap?['data'];
+        final genericInvite = data is Map ? data['invite'] : null;
+        if (byAddress &&
+            response.statusCode == 200 &&
+            responseMap?['success'] == true &&
+            genericInvite is Map &&
+            (genericInvite['id'] ?? '').toString().trim().isEmpty &&
+            genericInvite['entityType'] == entityType &&
+            genericInvite['entityId'] == entityId &&
+            (genericInvite['role'] ?? 'viewer').toString() == role) {
+          return null;
+        }
+
         final inviteRaw = _extractSuccessfulEntityMap(
           response,
           preferredKeys: const <String>['invite'],
@@ -12371,6 +12477,10 @@ class BackendApiService
           final invite = CollabInvite.fromJson(inviteRaw);
           if (invite.id.trim().isNotEmpty) return invite;
         }
+      } else if (byAddress &&
+          const <String>{'USER_NOT_FOUND', 'Already a member'}
+              .contains(_decodeResponseMap(response)?['error'])) {
+        return null;
       }
       throw BackendApiRequestException(
         statusCode: response.statusCode,
@@ -12434,19 +12544,27 @@ class BackendApiService
         final decoded = response.body.isNotEmpty
             ? jsonDecode(response.body)
             : const <String, dynamic>{};
-        final payload = decoded is Map<String, dynamic>
-            ? (decoded['data'] ?? decoded)
-            : null;
-        if (payload is Map<String, dynamic>) {
-          final list = payload['invites'] ?? payload['data'];
-          if (list is List) {
-            return list
-                .whereType<Map<String, dynamic>>()
-                .map(CollabInvite.fromJson)
-                .toList();
-          }
+        if (decoded is! Map<String, dynamic>) {
+          throw const FormatException(
+            'The collaboration invites response was invalid.',
+          );
         }
-        return const [];
+        if (decoded['success'] == false) {
+          throw FormatException('The ${uri.path} list request was refused.');
+        }
+        final nested = decoded['data'];
+        final payload = nested is Map<String, dynamic> ? nested : decoded;
+        final list = _requireListPayload(
+          payload,
+          path: uri.path,
+          keys: nested is List
+              ? const <String>['data']
+              : const <String>['invites', 'data'],
+        );
+        return list
+            .whereType<Map<String, dynamic>>()
+            .map(CollabInvite.fromJson)
+            .toList(growable: false);
       }
       throw BackendApiRequestException(
         statusCode: response.statusCode,

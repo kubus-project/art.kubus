@@ -83,12 +83,12 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
 
   LatLng _location = LatLng(0, 0);
   bool _didInitFromDraft = false;
+  Route<dynamic>? _creatorRoute;
+  bool _missingRouteDismissScheduled = false;
+  bool _creatorRouteLeaving = false;
 
   ArtworkPoapMode? _lastFeeMode;
   Future<Map<String, dynamic>?>? _feeFuture;
-
-  /// The last draft drawn, kept while the page is on its way out.
-  ArtworkDraftState? _lastDraft;
 
   /// Why the last Next or Publish did not go through.
   String? _problem;
@@ -511,6 +511,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
       drafts.updateBasics(draftId: widget.draftId, authoredBySelf: false);
     }
 
+    final generation = drafts.accountGeneration;
     final created = await drafts.submitDraft(
       draftId: widget.draftId,
       walletAddress: wallet,
@@ -518,6 +519,10 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     );
     // A failure stands on the page, in draft.submitError; nothing is cleared.
     if (!mounted) return;
+    if (!drafts.isAccountGenerationCurrent(generation) ||
+        !identical(drafts.getDraft(widget.draftId), draft)) {
+      return;
+    }
     if (created == null) {
       setState(() => _reveal++);
       return;
@@ -528,8 +533,13 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
       drafts: drafts,
       draft: draft,
       artworkId: created.id,
+      accountGeneration: generation,
     );
-    if (!mounted) return;
+    if (!mounted ||
+        !drafts.isAccountGenerationCurrent(generation) ||
+        !identical(drafts.getDraft(widget.draftId), draft)) {
+      return;
+    }
 
     try {
       context.read<AppRefreshProvider>().triggerPortfolio();
@@ -545,8 +555,12 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     required ArtworkDraftsProvider drafts,
     required ArtworkDraftState draft,
     required String artworkId,
+    required int accountGeneration,
   }) async {
     if (!AppConfig.isFeatureEnabled('collabInvites')) return null;
+    bool accountIsCurrent() =>
+        drafts.isAccountGenerationCurrent(accountGeneration);
+    if (!accountIsCurrent()) return null;
     final pending = List<DraftCollaborationInvite>.from(
       draft.collaborationInvites,
       growable: false,
@@ -555,8 +569,10 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
 
     final collab = context.read<CollabProvider>();
     var sent = 0;
+    var sentByAddress = 0;
     var failed = 0;
     for (final invite in pending) {
+      if (!accountIsCurrent()) return null;
       try {
         await collab.inviteCollaborator(
           entityType: 'artwork',
@@ -564,28 +580,34 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
           invitedIdentifier: invite.invitedIdentifier,
           role: invite.role,
         );
-        sent++;
+        if (!accountIsCurrent()) return null;
+        invite.invitedIdentifier.contains('@') ? sentByAddress++ : sent++;
       } catch (_) {
+        if (!accountIsCurrent()) return null;
         failed++;
       }
     }
 
-    if (sent > 0) {
+    if (accountIsCurrent() &&
+        identical(drafts.getDraft(widget.draftId), draft) &&
+        sent + sentByAddress > 0) {
       drafts.clearDraftCollaborationInvites(widget.draftId);
       unawaited(collab.refreshCollaboratorsInBackground('artwork', artworkId));
     }
 
-    if (failed == 0) {
-      return sent == 1
-          ? l10n.artworkCreatorInviteSentSingular
-          : l10n.artworkCreatorInviteSentPlural(sent);
-    }
-    if (sent == 0) {
-      return failed == 1
-          ? l10n.artworkCreatorInviteFailedSingular
-          : l10n.artworkCreatorInviteFailedPlural(failed);
-    }
-    return l10n.artworkCreatorInvitePartialResult(sent, failed);
+    return <String>[
+      if (sent > 0 && failed > 0)
+        l10n.artworkCreatorInvitePartialResult(sent, failed)
+      else if (sent > 0)
+        sent == 1
+            ? l10n.artworkCreatorInviteSentSingular
+            : l10n.artworkCreatorInviteSentPlural(sent)
+      else if (failed > 0)
+        failed == 1
+            ? l10n.artworkCreatorInviteFailedSingular
+            : l10n.artworkCreatorInviteFailedPlural(failed),
+      if (sentByAddress > 0) l10n.collabInviteByAddressSent(sentByAddress),
+    ].join(' ');
   }
 
   Future<void> _mintNftForCreated({required ArtworkDraftState draft}) async {
@@ -699,6 +721,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
       widget.onCreated!.call();
       return;
     }
+    _creatorRouteLeaving = true;
     final shellScope = DesktopShellScope.of(context);
     if (shellScope != null) {
       shellScope.popScreen();
@@ -1806,19 +1829,32 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
 
     return Consumer<ArtworkDraftsProvider>(
       builder: (context, drafts, _) {
-        final draft = drafts.getDraft(widget.draftId) ?? _lastDraft;
+        _creatorRoute ??= ModalRoute.of(context);
+        final shellScope = DesktopShellScope.read(context);
+        final shellIdentity = shellScope?.currentScreenIdentity;
+        final draft = drafts.getDraft(widget.draftId);
         if (draft == null) {
-          return CreatorFrame(
-            title: l10n.artworkCreatorWord,
-            steps: const [],
-            current: 0,
-            onStep: (_) {},
-            onBack: () => Navigator.of(context).maybePop(),
-            closeLabel: l10n.commonClose,
-            children: [CreatorProblem(l10n.commonSomethingWentWrong)],
-          );
+          final route = _creatorRoute;
+          if (route != null &&
+              !_creatorRouteLeaving &&
+              !_missingRouteDismissScheduled) {
+            _missingRouteDismissScheduled = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted ||
+                  _creatorRouteLeaving ||
+                  drafts.getDraft(widget.draftId) != null ||
+                  !route.isActive) {
+                return;
+              }
+              if (shellIdentity != null) {
+                shellScope?.removeScreen?.call(shellIdentity);
+              } else {
+                route.navigator?.removeRoute(route);
+              }
+            });
+          }
+          return const SizedBox.shrink();
         }
-        _lastDraft = draft;
 
         if (!_didInitFromDraft) {
           _applyDraftToControllers(draft);
@@ -1841,7 +1877,10 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
         return CreatorUnsavedGuard(
           dirty: dirty,
           busy: draft.isSubmitting,
-          onLeft: () => drafts.disposeDraft(widget.draftId),
+          onLeft: () {
+            _creatorRouteLeaving = true;
+            drafts.disposeDraft(widget.draftId);
+          },
           child: Form(
             key: _formKey,
             child: CreatorFrame(

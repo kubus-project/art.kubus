@@ -19,7 +19,8 @@ enum AccountDataExportOutcome {
   /// Too large to prepare here: support sends it. Retrying cannot work.
   tooLarge,
 
-  /// The account left while the file was being made: nothing is delivered.
+  /// Nothing is delivered: the account left while the file was being made, or
+  /// the share sheet was closed without a choice.
   dropped,
   failed,
 }
@@ -34,6 +35,10 @@ typedef AccountDataExportDeliver = Future<void> Function(
 typedef AccountDataExportAnchoredDeliver = Future<void> Function(
     Uint8List bytes, String fileName, Rect? shareOrigin);
 
+class _ShareDismissed implements Exception {
+  const _ShareDismissed();
+}
+
 /// Downloads the signed-in account's own data as one JSON file and hands it to
 /// the platform (share sheet on devices, a download in the browser).
 ///
@@ -44,16 +49,19 @@ class AccountDataExportService {
     AccountDataExportFetch? fetch,
     AccountDataExportDeliver? deliver,
     AccountDataExportAnchoredDeliver? anchoredDeliver,
+    Future<ShareResult> Function(ShareParams params)? share,
     DateTime Function()? clock,
   })  : _fetch = fetch ?? BackendApiService().fetchAccountDataExport,
         _deliver = anchoredDeliver ??
             (deliver == null
-                ? _shareFile
+                ? null
                 : (bytes, fileName, _) => deliver(bytes, fileName)),
+        _share = share ?? SharePlus.instance.share,
         _clock = clock ?? DateTime.now;
 
   final AccountDataExportFetch _fetch;
-  final AccountDataExportAnchoredDeliver _deliver;
+  final AccountDataExportAnchoredDeliver? _deliver;
+  final Future<ShareResult> Function(ShareParams params) _share;
   final DateTime Function() _clock;
   Future<AccountDataExportOutcome>? _running;
 
@@ -124,22 +132,28 @@ class AccountDataExportService {
     if (left()) return AccountDataExportOutcome.dropped;
     if (bytes.isEmpty) return AccountDataExportOutcome.failed;
     try {
-      await _deliver(
+      await (_deliver ?? _shareFile)(
           Uint8List.fromList(bytes), fileNameFor(_clock()), shareOrigin);
       return AccountDataExportOutcome.saved;
+    } on _ShareDismissed {
+      return AccountDataExportOutcome.dropped;
     } catch (_) {
       return AccountDataExportOutcome.failed;
     }
   }
 
-  static Future<void> _shareFile(
+  Future<void> _shareFile(
       Uint8List bytes, String fileName, Rect? shareOrigin) async {
-    await SharePlus.instance.share(ShareParams(
+    final result = await _share(ShareParams(
       files: [
         XFile.fromData(bytes, mimeType: 'application/json', name: fileName)
       ],
       fileNameOverrides: [fileName],
       sharePositionOrigin: shareOrigin,
     ));
+    // Unavailable only means the platform cannot tell, as with a download.
+    if (result.status == ShareResultStatus.dismissed) {
+      throw const _ShareDismissed();
+    }
   }
 }

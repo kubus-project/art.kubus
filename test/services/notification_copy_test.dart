@@ -9,6 +9,8 @@ import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/services/achievement_service.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
+import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/device_notification_preference.dart';
 import 'package:art_kubus/services/notification_show_gate.dart';
 import 'package:art_kubus/services/push_notification_service.dart';
@@ -21,7 +23,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../support/account_session_fixture.dart';
 
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    BackendApiService().resetCredentialStoreForTesting();
+  });
+  tearDown(AccountIdentity.resetForTesting);
 
   final AppLocalizations en = AppLocalizationsEn();
   final AppLocalizations sl = AppLocalizationsSl();
@@ -67,6 +73,152 @@ void main() {
 
     expect(displays, 0,
         reason: 'turning off during registration prevents all three displays');
+  });
+
+  test('account change during web registration suppresses old show', () async {
+    final gate = notificationShowGate;
+    final generation = gate.capture();
+    final registrationStarted = Completer<void>();
+    final registrationGate = Completer<void>();
+    var displays = 0;
+    final display = showWebNotificationWithRechecks<int>(
+      isEnabled: () async => true,
+      isCurrent: () => gate.isCurrent(generation),
+      ensurePermission: () async => true,
+      register: () async {
+        registrationStarted.complete();
+        await registrationGate.future;
+        return 1;
+      },
+      showRegistered: (_) async {
+        await gate.show(generation, () async {
+          displays += 1;
+        });
+      },
+      showWithOptions: () async {
+        await gate.show(generation, () async {
+          displays += 1;
+        });
+      },
+      showTitleOnly: () async {
+        await gate.show(generation, () async {
+          displays += 1;
+        });
+      },
+    );
+
+    await registrationStarted.future;
+    gate.invalidate();
+    registrationGate.complete();
+    await display;
+
+    expect(displays, 0);
+    await gate.show(gate.capture(), () async {
+      displays += 1;
+    });
+    expect(displays, 1, reason: 'the next account can still display alerts');
+  });
+
+  test('stale failed web registration cannot fall back to another show',
+      () async {
+    final gate = notificationShowGate;
+    final generation = gate.capture();
+    final registrationStarted = Completer<void>();
+    final registrationGate = Completer<void>();
+    var displays = 0;
+    final display = showWebNotificationWithRechecks<int>(
+      isEnabled: () async => true,
+      isCurrent: () => gate.isCurrent(generation),
+      ensurePermission: () async => true,
+      register: () async {
+        registrationStarted.complete();
+        await registrationGate.future;
+        throw StateError('registration unavailable');
+      },
+      showRegistered: (_) async {
+        await gate.show(generation, () async {
+          displays += 1;
+        });
+      },
+      showWithOptions: () async {
+        await gate.show(generation, () async {
+          displays += 1;
+        });
+      },
+      showTitleOnly: () async {
+        await gate.show(generation, () async {
+          displays += 1;
+        });
+      },
+    );
+
+    await registrationStarted.future;
+    gate.invalidate();
+    registrationGate.complete();
+    await display;
+    expect(displays, 0);
+  });
+
+  test('native direct message checks account after preference read', () async {
+    final service = PushNotificationService()
+      ..permissionGrantedForTesting = true;
+    final preferenceStarted = Completer<void>();
+    final preferenceGate = Completer<void>();
+    var holdPreference = true;
+    var displays = 0;
+    service.deviceNotificationEnabledForTesting = () async {
+      if (holdPreference) {
+        holdPreference = false;
+        preferenceStarted.complete();
+        await preferenceGate.future;
+      }
+      return true;
+    };
+    service.localNotificationDisplayForTesting = () async {
+      displays += 1;
+    };
+    addTearDown(() {
+      service.deviceNotificationEnabledForTesting = null;
+      service.localNotificationDisplayForTesting = null;
+    });
+
+    AccountIdentity.setAccountKey('notification-account-a');
+    final oldShow = service.showDirectMessageNotification(
+      eventId: 'message-a',
+      conversationId: 'conversation-a',
+      senderName: 'Ana',
+      content: 'Old account preview',
+    );
+    await preferenceStarted.future;
+
+    AccountIdentity.setAccountKey('notification-account-b');
+    AccountIdentity.notifyListenersChanged();
+    preferenceGate.complete();
+    await oldShow;
+    await Future<void>.delayed(Duration.zero);
+
+    expect(displays, 0,
+        reason: 'A preview cannot appear after identity change');
+
+    await service.showDirectMessageNotification(
+      eventId: 'message-b',
+      conversationId: 'conversation-b',
+      senderName: 'Bina',
+      content: 'Current account preview',
+    );
+    expect(displays, 1);
+  });
+
+  test('account notification cleanup closes every registered notification',
+      () async {
+    final closed = <int>[];
+    await closeRegisteredNotifications<int, int>(
+      getRegistration: () async => 1,
+      getNotifications: (_) async => <int>[11, 12],
+      close: closed.add,
+    );
+
+    expect(closed, <int>[11, 12]);
   });
 
   ({String title, String body}) community(
@@ -703,6 +855,38 @@ void main() {
       }
     } finally {
       service.permissionGrantedForTesting = false;
+      messenger.setMockMethodCallHandler(channel, null);
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  test('an account identity change cancels native notifications', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+
+    const channel = MethodChannel(
+      'dexterous.com/flutter/local_notifications',
+    );
+    final methodCalls = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      methodCalls.add(call);
+      return null;
+    });
+    try {
+      PushNotificationService();
+      AccountIdentity.setAccountKey('notification-account-a');
+      AccountIdentity.setAccountKey('notification-account-b');
+      AccountIdentity.notifyListenersChanged();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(
+        methodCalls.where((call) => call.method == 'cancelAll'),
+        hasLength(1),
+      );
+    } finally {
       messenger.setMockMethodCallHandler(channel, null);
       debugDefaultTargetPlatformOverride = null;
     }

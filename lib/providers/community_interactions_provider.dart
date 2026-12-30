@@ -73,6 +73,9 @@ class CommunityInteractionsProvider extends CommunitySession {
 
   bool isPostDeleted(String postId) => _deletedPostIds.contains(postId);
 
+  List<CommunityPost> withoutDeletedPosts(Iterable<CommunityPost> posts) =>
+      posts.where((post) => !isPostDeleted(post.id)).toList(growable: false);
+
   void markPostDeleted(String postId) {
     if (isDisposed) return;
     if (postId.isEmpty || !_deletedPostIds.add(postId)) return;

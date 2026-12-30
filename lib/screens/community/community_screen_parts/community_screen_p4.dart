@@ -822,15 +822,15 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     );
     if (!authenticated || !mounted || !fence.isCurrent) return;
     try {
-      await CommunityPostSaveController.toggle(context, post);
-      if (!mounted || !fence.isCurrent) return;
+      final saved = await CommunityPostSaveController.toggle(context, post);
+      if (!mounted || !fence.isCurrent || post.isBookmarked != saved) return;
 
       _applyState(() {});
 
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(
           content: Text(
-            post.isBookmarked
+            saved
                 ? l10n.communityBookmarkAddedToast
                 : l10n.communityBookmarkRemovedToast,
           ),

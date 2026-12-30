@@ -2631,6 +2631,7 @@
     }
   },
   "userProfileBlockDialogDescription": "V viru na tej napravi bodo objave te osebe skrite.",
+  "userProfileBlockDialogAccountDescription": "Ta oseba ti ne bo mogla pisati, slediti ali pošiljati obvestil. Njenih objav v tvojem viru ne bo več.",
   "userProfileUnableToBlockToast": "Uporabnika ni mogoče blokirati.",
   "userProfileBlockFailedToast": "Uporabnika ni bilo mogoče blokirati. Poskusi znova.",
   "userProfileBlockedToast": "Blokiran(-a): {name}",
@@ -3681,6 +3682,14 @@
   "collabPanelEnterUsernameOrEmail": "Vnesi uporabniško ime ali e-poštni naslov.",
   "collabPanelUseUsernameOrEmail": "Za povabilo uporabi uporabniško ime ali e-pošto.",
   "collabPanelInviteSent": "Povabilo je poslano.",
+  "collabInviteByAddressSent": "{count, plural, one{Če ima ta naslov račun, bo prejel vabilo.} two{Če imata ta naslova račun, bosta prejela vabilo.} few{Če imajo ti naslovi račun, bodo prejeli vabilo.} other{Če imajo ti naslovi račun, bodo prejeli vabilo.}}",
+  "@collabInviteByAddressSent": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "collabPanelInviteFailed": "Pošiljanje povabila ni uspelo. Poskusi znova.",
   "collabPanelRoleUpdated": "Vloga je posodobljena.",
   "collabPanelRoleUpdateFailed": "Posodobitev vloge ni uspela.",
@@ -5176,7 +5185,7 @@
   },
   "settingsProfilePrivacySectionTitle": "Zasebnost profila",
   "settingsPrivateProfileTitle": "Zasebni profil",
-  "settingsPrivateProfileSubtitle": "Samo odobreni sledilci lahko vidijo tvoje objave",
+  "settingsPrivateProfileSubtitle": "Tvoje objave vidijo samo ljudje, ki ti že sledijo. Dokler je profil zaseben, ti nihče nov ne more slediti.",
   "settingsShowActivityStatusTitle": "Pokaži, kdaj si na spletu",
   "settingsShowActivityStatusSubtitle": "Dovoli drugim, da vidijo, kdaj si na spletu",
   "settingsShareLastVisitedLocationTitle": "Pokaži zadnji obiskani kraj",
@@ -5184,7 +5193,7 @@
   "settingsShowCollectionTitle": "Pokaži digitalne izdaje",
   "settingsShowCollectionSubtitle": "Tvoje digitalne izdaje so vidne na profilu",
   "settingsAllowMessagesTitle": "Dovoli zasebna sporočila",
-  "settingsAllowMessagesSubtitle": "Prejemaj neposredna sporočila od drugih",
+  "settingsAllowMessagesSubtitle": "Dovoli, da drugi začnejo nove pogovore s tabo. Obstoječi pogovori ostanejo odprti.",
   "presenceOnlineLabel": "Na spletu",
   "presenceLastSeenLabel": "Nazadnje tu {timeAgo}",
   "@presenceLastSeenLabel": {

@@ -4069,7 +4069,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsPrivateProfileSubtitle =>
-      'Samo odobreni sledilci lahko vidijo tvoje objave';
+      'Tvoje objave vidijo samo ljudje, ki ti že sledijo. Dokler je profil zaseben, ti nihče nov ne more slediti.';
 
   @override
   String get settingsShowActivityStatusTitle => 'Pokaži, kdaj si na spletu';
@@ -4098,7 +4098,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsAllowMessagesSubtitle =>
-      'Prejemaj neposredna sporočila od drugih';
+      'Dovoli, da drugi začnejo nove pogovore s tabo. Obstoječi pogovori ostanejo odprti.';
 
   @override
   String commonStepOfTotal(Object current, Object total) {
@@ -6583,6 +6583,10 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get userProfileBlockDialogDescription =>
       'V viru na tej napravi bodo objave te osebe skrite.';
+
+  @override
+  String get userProfileBlockDialogAccountDescription =>
+      'Ta oseba ti ne bo mogla pisati, slediti ali pošiljati obvestil. Njenih objav v tvojem viru ne bo več.';
 
   @override
   String get userProfileUnableToBlockToast => 'Uporabnika ni mogoče blokirati.';
@@ -9874,6 +9878,19 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get collabPanelInviteSent => 'Povabilo je poslano.';
+
+  @override
+  String collabInviteByAddressSent(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Če imajo ti naslovi račun, bodo prejeli vabilo.',
+      few: 'Če imajo ti naslovi račun, bodo prejeli vabilo.',
+      two: 'Če imata ta naslova račun, bosta prejela vabilo.',
+      one: 'Če ima ta naslov račun, bo prejel vabilo.',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get collabPanelInviteFailed =>

@@ -3669,6 +3669,7 @@ String memberFailureText(AppLocalizations l10n, String? code) => switch (code) {
       'MEMBER_NOT_FOUND' => l10n.messagesMemberGone,
       'OWNER_MUST_TRANSFER' => l10n.messagesHandOverFirst,
       'GROUP_HAS_NO_OWNER' => l10n.messagesGroupNoOwner,
+      'RECIPIENT_UNAVAILABLE' => l10n.messagingRecipientUnavailableToast,
       _ => l10n.messagesMemberActionUnavailable,
     };
 

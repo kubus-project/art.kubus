@@ -22,6 +22,8 @@ import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/block_server.dart';
+
 const MethodChannel _secureStorageChannel =
     MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
 
@@ -1091,6 +1093,13 @@ void main() {
 
   group('blocks and reports are kept per account', () {
     const walletX = 'WalletXXX';
+    setUp(() {
+      final server = FakeBlockServer()..know(wallet: walletX);
+      BackendApiService().setHttpClient(MockClient((request) async =>
+          server.answer(request) ?? http.Response('{}', 404)));
+      addTearDown(
+          () => BackendApiService().setHttpClient(createPlatformHttpClient()));
+    });
     final tokenA = _token(<String, Object>{
       'walletAddress': 'WalletAAA',
       'user_id': 'user-a',
@@ -1099,6 +1108,14 @@ void main() {
       'walletAddress': 'WalletBBB',
       'user_id': 'user-b',
     });
+
+    void expectStrictEmptyBlockCopy(SharedPreferences prefs, String account) {
+      final raw = prefs.getString('blocked_wallets_v1.$account');
+      expect(raw, isNotNull, reason: 'account $account has a verified copy');
+      final decoded = jsonDecode(raw!);
+      expect(decoded, isA<List<dynamic>>(), reason: 'account $account');
+      expect(decoded, isEmpty, reason: 'account $account');
+    }
 
     test('a block made by A is not seen by B, and is back for A on return',
         () async {
@@ -1116,7 +1133,8 @@ void main() {
 
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('blocked_wallets_v1.user-a'), contains(walletX));
-      expect(prefs.containsKey('blocked_wallets_v1.user-b'), isFalse);
+      // B's own copy exists once B's list was read, and it is empty.
+      expectStrictEmptyBlockCopy(prefs, 'user-b');
     });
 
     test('sign-out keeps the blocks, and a returning account gets them back',
@@ -1168,7 +1186,9 @@ void main() {
 
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.containsKey('blocked_wallets_v1'), isFalse);
-      expect(prefs.containsKey('blocked_wallets_v1.user-a'), isFalse);
+      for (final account in <String>['user-a', 'user-b']) {
+        expectStrictEmptyBlockCopy(prefs, account);
+      }
     });
 
     test(

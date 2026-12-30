@@ -4,6 +4,7 @@ import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/street_art_claim.dart';
 import 'package:art_kubus/providers/street_art_claims_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeMarkerApi implements MarkerBackendApi {
@@ -100,6 +101,96 @@ StreetArtClaim _claim(String id, String markerId) {
 }
 
 void main() {
+  test('a late claim read is discarded after the account changes', () async {
+    addTearDown(AccountIdentity.resetForTesting);
+    final api = _FakeMarkerApi()
+      ..getClaimsCompleter = Completer<List<StreetArtClaim>>();
+    final provider = StreetArtClaimsProvider(api: api);
+    addTearDown(provider.dispose);
+    AccountIdentity.setAccountKey('account-a');
+
+    final pending = provider.loadClaims('marker-switch', force: true);
+    AccountIdentity.setAccountKey('account-b');
+    AccountIdentity.notifyListenersChanged();
+    api.getClaimsCompleter!.complete(<StreetArtClaim>[
+      _claim('claim-from-a', 'marker-switch'),
+    ]);
+    await pending;
+
+    expect(provider.claimsForMarker('marker-switch'), isEmpty);
+    expect(provider.isLoading('marker-switch'), isFalse);
+  });
+
+  test('a claim answered before a held post-submit reload is cancelled',
+      () async {
+    addTearDown(AccountIdentity.resetForTesting);
+    AccountIdentity.resetForTesting();
+    AccountIdentity.setAccountKey('account-a');
+    final api = _FakeMarkerApi()
+      ..submitClaimResult = _claim('claim-from-a', 'marker-reload')
+      ..getClaimsCompleter = Completer<List<StreetArtClaim>>();
+    final provider = StreetArtClaimsProvider(api: api);
+    addTearDown(provider.dispose);
+
+    final submission = provider.submitClaim(
+      markerId: 'marker-reload',
+      reason: 'I am the original artist of this wall piece.',
+      refresh: true,
+    );
+    for (var index = 0; index < 8 && api.getClaimsCalls == 0; index++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(api.getClaimsCalls, 1);
+    AccountIdentity.setAccountKey('account-b');
+    AccountIdentity.notifyListenersChanged();
+    api.getClaimsCompleter!.complete(const <StreetArtClaim>[]);
+
+    expect(await submission, isNull);
+    expect(provider.claimsForMarker('marker-reload'), isEmpty);
+    expect(provider.errorForMarker('marker-reload'), isNull);
+
+    AccountIdentity.setAccountKey('account-a');
+    AccountIdentity.notifyListenersChanged();
+    api.getClaimsCompleter = Completer<List<StreetArtClaim>>();
+    api.reviewClaimResult = _claim('claim-from-a-review', 'marker-reload');
+    final review = provider.reviewClaim(
+      markerId: 'marker-reload',
+      claimId: 'claim-existing',
+      action: StreetArtClaimReviewAction.approve,
+      refresh: true,
+    );
+    for (var index = 0; index < 8 && api.getClaimsCalls < 2; index++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(api.getClaimsCalls, 2);
+    AccountIdentity.setAccountKey('account-c');
+    AccountIdentity.notifyListenersChanged();
+    api.getClaimsCompleter!.complete(const <StreetArtClaim>[]);
+    expect(await review, isNull);
+    expect(provider.claimsForMarker('marker-reload'), isEmpty);
+  });
+
+  test('claims of an account without a wallet end with its session', () async {
+    addTearDown(AccountIdentity.resetForTesting);
+    final api = _FakeMarkerApi()
+      ..getClaimsResult = <StreetArtClaim>[_claim('claim-a', 'marker-1')];
+    final provider = StreetArtClaimsProvider(api: api);
+    addTearDown(provider.dispose);
+    AccountIdentity.setAccountKey('account-a');
+    provider.bindWallet(null);
+    await provider.loadClaims('marker-1');
+    expect(provider.claimsForMarker('marker-1'), hasLength(1));
+
+    // A wallet linked to the same account keeps them.
+    AccountIdentity.notifyListenersChanged();
+    expect(provider.claimsForMarker('marker-1'), hasLength(1));
+
+    AccountIdentity.setAccountKey('');
+    AccountIdentity.notifyListenersChanged();
+    provider.bindWallet(null);
+    expect(provider.claimsForMarker('marker-1'), isEmpty);
+  });
+
   test(
       'StreetArtClaimsProvider.loadClaims does not short-circuit when auth token is not preloaded',
       () async {

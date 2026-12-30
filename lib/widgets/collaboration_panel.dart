@@ -628,7 +628,9 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
       });
       messenger.showKubusSnackBar(
         SnackBar(
-          content: Text(l10n.collabPanelInviteSent),
+          content: Text(identifier.contains('@')
+              ? l10n.collabInviteByAddressSent(1)
+              : l10n.collabPanelInviteSent),
           backgroundColor: scheme.surface,
         ),
       );

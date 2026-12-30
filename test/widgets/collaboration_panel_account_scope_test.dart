@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/collab_invite.dart';
 import 'package:art_kubus/models/collab_member.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/user_profile.dart';
@@ -10,6 +11,8 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/collaboration_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 
@@ -58,6 +61,30 @@ class _DeferredCollab extends CollabProvider {
   @override
   List<CollabMember> collaboratorsFor(String entityType, String entityId) =>
       _members['$entityType:$entityId'] ?? const <CollabMember>[];
+}
+
+class _InvitingCollab extends CollabProvider {
+  final List<String> invited = <String>[];
+
+  @override
+  Future<List<CollabMember>> loadCollaborators(
+    String entityType,
+    String entityId, {
+    bool refresh = true,
+    bool showLoadingIndicator = true,
+  }) async =>
+      const <CollabMember>[];
+
+  @override
+  Future<CollabInvite?> inviteCollaborator({
+    required String entityType,
+    required String entityId,
+    required String invitedIdentifier,
+    required String role,
+  }) async {
+    invited.add(invitedIdentifier);
+    return null;
+  }
 }
 
 UserProfile _profile(String accountId) => UserProfile(
@@ -325,5 +352,62 @@ void main() {
     expect(find.text('Old record member'), findsNothing);
     expect(find.text(l10n.collabPanelNoCollaborators), findsNothing);
     expect(find.text(l10n.stateReadFailedTitle), findsNothing);
+  });
+
+  testWidgets('an invitation says "sent" only to a username', (tester) async {
+    api.setHttpClient(MockClient((_) async => http.Response('[]', 200)));
+    addTearDown(() => api.setHttpClient(http.Client()));
+    final collab = _InvitingCollab();
+    final profile = _MutableProfile(_profile('account-a'));
+    addTearDown(() {
+      profile.dispose();
+      collab.dispose();
+    });
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: <SingleChildWidget>[
+          ChangeNotifierProvider<CollabProvider>.value(value: collab),
+          ChangeNotifierProvider<ProfileProvider>.value(value: profile),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(
+            body: SingleChildScrollView(
+              child: CollaborationPanel(
+                entityType: 'events',
+                entityId: 'event-a',
+                myRole: 'owner',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> invite(String who) async {
+      await tester.enterText(find.byType(TextField).first, who);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.ensureVisible(find.text(l10n.commonSend));
+      await tester.tap(find.text(l10n.commonSend));
+      for (var frame = 0; frame < 6; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await invite('someone@example.org');
+    expect(find.text(l10n.collabInviteByAddressSent(1)), findsOneWidget);
+    expect(find.text(l10n.collabPanelInviteSent), findsNothing);
+    await tester.pump(const Duration(seconds: 4));
+    for (var frame = 0; frame < 3; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text(l10n.collabInviteByAddressSent(1)), findsNothing);
+
+    await invite('@someone');
+    expect(find.text(l10n.collabPanelInviteSent), findsOneWidget);
+    expect(collab.invited, <String>['someone@example.org', 'someone']);
   });
 }

@@ -146,9 +146,9 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
     final roles = KubusColorRoles.of(context);
     final accent = context.watch<ThemeProvider>().accentColor;
     // A like or a save on a row shows at once.
-    context.watch<CommunityInteractionsProvider?>();
+    final interactions = context.watch<CommunityInteractionsProvider>();
     context.watch<SavedItemsProvider?>();
-    final posts = _controller.posts;
+    final posts = interactions.withoutDeletedPosts(_controller.posts);
     final name = (widget.displayName ?? _controller.user?.name ?? '').trim();
     final titleStyle = KubusTypography.content(
       fontSize: 34,

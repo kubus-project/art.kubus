@@ -166,12 +166,12 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
     );
     if (!authenticated || !mounted || !fence.isCurrent) return;
     try {
-      await CommunityPostSaveController.toggle(context, post);
-      if (!mounted || !fence.isCurrent) return;
+      final saved = await CommunityPostSaveController.toggle(context, post);
+      if (!mounted || !fence.isCurrent || post.isBookmarked != saved) return;
       _applyState(() {});
       messenger.showKubusSnackBar(
         SnackBar(
-          content: Text(post.isBookmarked
+          content: Text(saved
               ? l10n.communityBookmarkAddedToast
               : l10n.communityBookmarkRemovedToast),
           duration: const Duration(milliseconds: 1500),
@@ -515,6 +515,9 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
   Future<void> _unrepostPost(CommunityPost post) async {
     if (!mounted) return;
     final interactions = context.read<CommunityInteractionsProvider>();
+    final discovery = context.read<CommunityArtDiscoveryProvider>();
+    final hub = context.read<CommunityHubProvider>();
+    final appRefresh = _appRefreshProvider;
     final fence = CommunitySessionFence(interactions);
     final actionKey = '${fence.session}:${post.id}';
     if (_deleteDialogOpenPostIds.contains(actionKey) ||
@@ -567,16 +570,18 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
     try {
       await interactions.deleteRepost(post);
 
-      if (!mounted || !fence.isCurrent) return;
+      if (!applyCommunityRepostRemoval(
+        fence: fence,
+        discovery: discovery,
+        hub: hub,
+        postId: post.id,
+        groupId: post.groupId,
+        appRefresh: appRefresh,
+      )) {
+        return;
+      }
+      if (!mounted) return;
       _applyState(() => _removePostFromLocalFeeds(post.id));
-      try {
-        final hub = Provider.of<CommunityHubProvider>(context, listen: false);
-        if (post.groupId != null) {
-          hub.removeGroupPost(post.groupId!, post.id);
-        }
-        hub.removeArtFeedPost(post.id);
-      } catch (_) {}
-      _appRefreshProvider?.triggerCommunity();
       messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.communityRepostRemovedToast)));
     } catch (e) {

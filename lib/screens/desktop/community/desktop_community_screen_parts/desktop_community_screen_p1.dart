@@ -23,7 +23,21 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     scheduleMicrotask(() {
       if (!mounted) return;
       unawaited(() async {
-        await _loadFeed();
+        final currentTab = _tabs[_tabController.index];
+        final timeline = currentTab == 'following'
+            ? _following
+            : currentTab == 'discover'
+                ? _discover
+                : null;
+        if (timeline == null) {
+          await _loadFeed();
+        } else {
+          await timeline.waitForCurrentRead();
+          if (!mounted) return;
+          if (!timeline.loaded || timeline.error != null) {
+            await _loadFeed();
+          }
+        }
         if (!mounted) return;
         if (startupWork) _schedulePostFeedStartupWork();
       }());
@@ -699,12 +713,15 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
     // _openTagFeed validates the tag before pushing a route.
     final key = tag.toLowerCase();
     final list = _tagFeeds.putIfAbsent(key, _TagFeedState.new);
-    final posts = _sortPosts(list.posts, list.sortMode);
+    final interactions = context.watch<CommunityInteractionsProvider>();
+    final posts = interactions.withoutDeletedPosts(
+      _sortPosts(list.posts, list.sortMode),
+    );
     final count = _trendingTopics
         .where((topic) => topic['tag']?.toString().toLowerCase() == key)
         .firstOrNull?['count'];
     Future<void> refresh() => _loadTagFeed(tag, forceRefresh: true);
-    list.demand(context.read<CommunityInteractionsProvider>(), refresh);
+    list.demand(interactions, refresh);
     Widget heading() => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

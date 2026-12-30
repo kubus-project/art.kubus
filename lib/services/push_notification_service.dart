@@ -6,7 +6,9 @@ import 'package:flutter/foundation.dart'
 import 'notification_direct_target.dart';
 import 'notification_helper.dart';
 import 'notification_show_helper.dart' as webshow;
+import 'notification_show_gate.dart';
 import 'device_notification_preference.dart';
+import 'account_identity.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -23,7 +25,9 @@ class PushNotificationService {
   static final PushNotificationService _instance =
       PushNotificationService._internal();
   factory PushNotificationService() => _instance;
-  PushNotificationService._internal();
+  PushNotificationService._internal() {
+    AccountIdentity.addListener(_handleAccountIdentityChanged);
+  }
 
   final FlutterLocalNotificationsPlugin _flutterLocalNotificationsPlugin =
       FlutterLocalNotificationsPlugin();
@@ -35,6 +39,12 @@ class PushNotificationService {
   String? _pendingLaunchTapPayload;
   String _languageCode = 'en';
 
+  @visibleForTesting
+  Future<bool> Function()? deviceNotificationEnabledForTesting;
+
+  @visibleForTesting
+  Future<void> Function()? localNotificationDisplayForTesting;
+
   AppLocalizations get _l10n =>
       _languageCode == 'sl' ? AppLocalizationsSl() : AppLocalizationsEn();
 
@@ -45,6 +55,8 @@ class PushNotificationService {
     NotificationDetails? notificationDetails,
     String? payload,
   }) async {
+    final generation = notificationShowGate.capture();
+    if (!notificationShowGate.isCurrent(generation)) return;
     if (payload != null) {
       try {
         final decoded = jsonDecode(payload);
@@ -61,14 +73,23 @@ class PushNotificationService {
         // Keep existing behavior for non-JSON local payloads.
       }
     }
-    if (!await isDeviceNotificationEnabled()) return;
-    await _flutterLocalNotificationsPlugin.show(
-      id: id,
-      title: title,
-      body: body,
-      notificationDetails: notificationDetails,
-      payload: payload,
-    );
+    final enabled = await (deviceNotificationEnabledForTesting?.call() ??
+        isDeviceNotificationEnabled());
+    if (!enabled || !notificationShowGate.isCurrent(generation)) return;
+    await notificationShowGate.show(generation, () async {
+      final testDisplay = localNotificationDisplayForTesting;
+      if (testDisplay != null) {
+        await testDisplay();
+        return;
+      }
+      await _flutterLocalNotificationsPlugin.show(
+        id: id,
+        title: title,
+        body: body,
+        notificationDetails: notificationDetails,
+        payload: payload,
+      );
+    });
   }
 
   /// Push copy follows the selected app language, which is bound centrally by
@@ -759,7 +780,24 @@ class PushNotificationService {
 
   /// Cancel all notifications
   Future<void> cancelAllNotifications() async {
-    await _flutterLocalNotificationsPlugin.cancelAll();
+    if (kIsWeb) {
+      await webshow.closeNotifications();
+      return;
+    }
+    await notificationShowGate.afterPending(
+      _flutterLocalNotificationsPlugin.cancelAll,
+    );
+  }
+
+  void _handleAccountIdentityChanged() {
+    notificationShowGate.invalidate();
+    unawaited(_cancelForAccountChange());
+  }
+
+  Future<void> _cancelForAccountChange() async {
+    try {
+      await cancelAllNotifications();
+    } catch (_) {}
   }
 
   /// Get pending notifications

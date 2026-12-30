@@ -153,13 +153,20 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen>
   }) async {
     if (_busy.contains(invite.id)) return;
     final messenger = ScaffoldMessenger.of(context);
+    final generation = context.read<CollabProvider>().sessionGeneration;
     setState(() => _busy.add(invite.id));
     try {
       await action();
-      if (!mounted) return;
+      if (!mounted ||
+          generation != context.read<CollabProvider>().sessionGeneration) {
+        return;
+      }
       messenger.showKubusSnackBar(SnackBar(content: Text(success)));
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted ||
+          generation != context.read<CollabProvider>().sessionGeneration) {
+        return;
+      }
       messenger.showKubusSnackBar(
         SnackBar(content: Text(failure)),
         tone: KubusSnackBarTone.error,

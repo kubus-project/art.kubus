@@ -113,6 +113,7 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
     }
 
     final provider = context.read<StreetArtClaimsProvider>();
+    final mutationEpoch = provider.accountEpoch;
     final claim = await provider.submitClaim(
       markerId: widget.marker.id,
       reason: reason,
@@ -121,7 +122,7 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
       refresh: true,
     );
 
-    if (!mounted) return;
+    if (!mounted || mutationEpoch != provider.accountEpoch) return;
 
     if (claim != null) {
       _reasonController.clear();
@@ -168,6 +169,7 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
     if (note == null) return;
 
     final provider = context.read<StreetArtClaimsProvider>();
+    final mutationEpoch = provider.accountEpoch;
     final updated = await provider.reviewClaim(
       markerId: widget.marker.id,
       claimId: claim.id,
@@ -176,7 +178,7 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
       refresh: true,
     );
 
-    if (!mounted) return;
+    if (!mounted || mutationEpoch != provider.accountEpoch) return;
     if (updated != null) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.mapMarkerClaimActionSuccessToast)),

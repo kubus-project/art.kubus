@@ -1639,7 +1639,7 @@
   "settingsInAppNotificationsPromotionSubtitle": "In-app notifications for promotion outcomes and upcoming campaign milestones.",
   "settingsProfilePrivacySectionTitle": "Profile privacy",
   "settingsPrivateProfileTitle": "Private profile",
-  "settingsPrivateProfileSubtitle": "Only approved followers can see your posts",
+  "settingsPrivateProfileSubtitle": "Only people who already follow you can see your posts. Nobody new can follow you while your profile is private.",
   "settingsShowActivityStatusTitle": "Show when you’re online",
   "settingsShowActivityStatusSubtitle": "Let others see when you're online",
   "settingsShareLastVisitedLocationTitle": "Share the last place you visited",
@@ -1647,7 +1647,7 @@
   "settingsShowCollectionTitle": "Show digital editions",
   "settingsShowCollectionSubtitle": "Show your digital editions publicly on your profile",
   "settingsAllowMessagesTitle": "Allow direct messages",
-  "settingsAllowMessagesSubtitle": "Receive direct messages from others",
+  "settingsAllowMessagesSubtitle": "Let people start new conversations with you. Existing conversations stay open.",
   "commonStepOfTotal": "{current} of {total}",
   "@commonStepOfTotal": {
     "placeholders": {
@@ -2807,6 +2807,7 @@
     }
   },
   "userProfileBlockDialogDescription": "Their posts will be hidden from your feed on this device.",
+  "userProfileBlockDialogAccountDescription": "This person will not be able to message you, follow you or send you notifications. Their posts will be hidden from you.",
   "userProfileUnableToBlockToast": "Unable to block user.",
   "userProfileBlockFailedToast": "Failed to block user. Please try again.",
   "userProfileBlockedToast": "Blocked {name}",
@@ -4139,6 +4140,14 @@
   "collabPanelEnterUsernameOrEmail": "Enter a username or email.",
   "collabPanelUseUsernameOrEmail": "Use a username or email to invite someone.",
   "collabPanelInviteSent": "Invite sent.",
+  "collabInviteByAddressSent": "{count, plural, one{If this address has an account, it will receive the invitation.} other{If these addresses have accounts, they will receive the invitation.}}",
+  "@collabInviteByAddressSent": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "collabPanelInviteFailed": "Could not send invite. Try again.",
   "collabPanelRoleUpdated": "Role updated.",
   "collabPanelRoleUpdateFailed": "Could not update role.",

@@ -167,6 +167,93 @@ void main() {
     });
   }
 
+  group('an invitation by address', () {
+    void answer(int status, Map<String, Object?> body) =>
+        BackendApiService().setHttpClient(
+          MockClient((_) async => http.Response(
+                jsonEncode(body),
+                status,
+                headers: const <String, String>{
+                  'content-type': 'application/json',
+                },
+              )),
+        );
+    Future<Object?> invite(String who) =>
+        BackendApiService().inviteCollaborator(
+          'artworks',
+          'artwork-1',
+          who,
+          'editor',
+        );
+
+    const reasons = <(int, String)>[
+      (404, 'USER_NOT_FOUND'),
+      (409, 'Already a member'),
+    ];
+
+    test('gives one answer, whatever an older server says', () async {
+      for (final (status, reason) in reasons) {
+        answer(status, <String, Object?>{'success': false, 'error': reason});
+        expect(await invite('someone@example.com'), isNull, reason: reason);
+      }
+      answer(200, <String, Object?>{
+        'success': true,
+        'data': <String, Object?>{
+          'invite': <String, Object?>{
+            'entityType': 'artworks',
+            'entityId': 'artwork-1',
+            'role': 'editor',
+          },
+        },
+      });
+      expect(await invite('someone@example.com'), isNull);
+    });
+
+    test('still fails when the invitation itself is refused', () async {
+      answer(403, <String, Object?>{
+        'success': false,
+        'error': 'Insufficient permissions',
+      });
+      await expectLater(
+        invite('someone@example.com'),
+        throwsA(isA<BackendApiRequestException>()),
+      );
+    });
+
+    test('does not accept a generic address answer for another invitation',
+        () async {
+      answer(200, <String, Object?>{
+        'success': true,
+        'data': <String, Object?>{
+          'invite': <String, Object?>{
+            'entityType': 'artworks',
+            'entityId': 'another-artwork',
+            'role': 'editor',
+          },
+        },
+      });
+
+      await expectLater(
+        invite('someone@example.com'),
+        throwsA(
+          isA<BackendApiRequestException>()
+              .having((error) => error.statusCode, 'statusCode', 200)
+              .having((error) => error.path, 'path', invitePath),
+        ),
+      );
+    });
+
+    test('a username is still told apart', () async {
+      for (final (status, reason) in reasons) {
+        answer(status, <String, Object?>{'success': false, 'error': reason});
+        await expectLater(
+          invite('someone'),
+          throwsA(isA<BackendApiRequestException>()),
+        );
+      }
+    });
+  });
+
   test('inviteCollaborator maps a timeout to status 504', () async {
     BackendApiService().setHttpClient(
       MockClient((_) async => throw TimeoutException('collaboration timeout')),

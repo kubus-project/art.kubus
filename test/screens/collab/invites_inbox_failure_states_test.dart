@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/collab_invite.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/screens/collab/invites_inbox_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
@@ -19,6 +21,10 @@ class _ScriptedCollabApi implements CollabApi {
   Object? failure;
   List<CollabInvite> inbox = const <CollabInvite>[];
   int listCalls = 0;
+  int acceptCalls = 0;
+  Completer<void>? acceptAnswer;
+  final List<Completer<List<CollabInvite>>> listAnswers =
+      <Completer<List<CollabInvite>>>[];
 
   @override
   String? getAuthToken() => 'token';
@@ -26,9 +32,16 @@ class _ScriptedCollabApi implements CollabApi {
   @override
   Future<List<CollabInvite>> listMyCollabInvites() async {
     listCalls++;
+    if (listAnswers.isNotEmpty) return listAnswers.removeAt(0).future;
     final error = failure;
     if (error != null) throw error;
     return List<CollabInvite>.from(inbox);
+  }
+
+  @override
+  Future<void> acceptInvite(String inviteId) {
+    acceptCalls += 1;
+    return acceptAnswer?.future ?? Future<void>.value();
   }
 
   @override
@@ -57,11 +70,14 @@ Future<(CollabProvider, _ScriptedCollabApi, List<String>)> _pumpInbox(
   WidgetTester tester, {
   Object? failure,
   List<CollabInvite> inbox = const <CollabInvite>[],
+  List<Completer<List<CollabInvite>>> listAnswers =
+      const <Completer<List<CollabInvite>>>[],
 }) async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
   final api = _ScriptedCollabApi()
     ..failure = failure
-    ..inbox = inbox;
+    ..inbox = inbox
+    ..listAnswers.addAll(listAnswers);
   final provider = CollabProvider(api: api);
   addTearDown(provider.dispose);
   _live.add(provider);
@@ -196,6 +212,75 @@ void main() {
       expect(find.text(l10n.collabEmptyAction), findsOneWidget);
       expect(find.text(l10n.stateNetworkTitle), findsNothing);
     });
+
+    _inboxTest('a silent read cannot leave the visible empty inbox loading',
+        (tester) async {
+      final visible = Completer<List<CollabInvite>>();
+      final silent = Completer<List<CollabInvite>>();
+      final (provider, api, _) = await _pumpInbox(
+        tester,
+        listAnswers: <Completer<List<CollabInvite>>>[visible, silent],
+      );
+      expect(api.listCalls, 1);
+      final silentRead = provider.refreshInvites(
+        showLoadingIndicator: false,
+        notifyOnNew: false,
+      );
+      expect(api.listCalls, 2);
+
+      silent.complete(const <CollabInvite>[]);
+      await silentRead;
+      visible.complete(const <CollabInvite>[_invite]);
+      for (var frame = 0; frame < 5; frame++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      final l10n = _l10n(tester);
+      expect(provider.isLoading, isFalse);
+      expect(provider.invitesInbox, isEmpty);
+      expect(find.text(l10n.collabEmptyTitle), findsOneWidget);
+      expect(find.text(l10n.collabEmptyAction), findsOneWidget);
+      expect(find.byType(KubusEmptyState), findsOneWidget);
+    });
+
+    for (final fail in <bool>[false, true]) {
+      _inboxTest(
+        'a stale ${fail ? 'failed' : 'successful'} accept shows no notice',
+        (tester) async {
+          AccountIdentity.resetForTesting();
+          AccountIdentity.setAccountKey('invite-account-a');
+          addTearDown(AccountIdentity.resetForTesting);
+          final answer = Completer<void>();
+          final (provider, api, _) = await _pumpInbox(
+            tester,
+            inbox: const <CollabInvite>[_invite],
+          );
+          api.acceptAnswer = answer;
+          await tester.tap(find.text('Accept'));
+          for (var frame = 0; frame < 5 && api.acceptCalls == 0; frame++) {
+            await tester.pump(const Duration(milliseconds: 50));
+          }
+          expect(api.acceptCalls, 1);
+
+          AccountIdentity.setAccountKey('invite-account-b');
+          AccountIdentity.notifyListenersChanged();
+          if (fail) {
+            answer.completeError(StateError('old account failure'));
+          } else {
+            answer.complete();
+          }
+          for (var frame = 0; frame < 8; frame++) {
+            await tester.pump(const Duration(milliseconds: 50));
+          }
+
+          final l10n = _l10n(tester);
+          expect(find.text(l10n.collabAcceptedToast), findsNothing);
+          expect(find.text(l10n.collabAcceptFailedToast), findsNothing);
+          expect(provider.error, isNull);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
 
     _inboxTest('loaded invites stay visible; a later 403 is the one line',
         (tester) async {

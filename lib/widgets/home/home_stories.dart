@@ -7,6 +7,7 @@ import '../../community/community_post_media.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/event.dart';
 import '../../models/profile_identity_data.dart';
+import '../../providers/community_interactions_provider.dart';
 import '../../providers/home_following_provider.dart';
 import '../../services/account_identity.dart';
 import '../../services/backend_api_service.dart';
@@ -871,7 +872,11 @@ class _HomeFeedState extends State<HomeFeed> {
       future: widget.data.posts,
       builder: (context, snapshot) {
         final allPosts = snapshot.data ?? const <CommunityPost>[];
-        final posts = allPosts
+        final visiblePosts = context
+                .watch<CommunityInteractionsProvider?>()
+                ?.withoutDeletedPosts(allPosts) ??
+            allPosts;
+        final posts = visiblePosts
             .where((post) => !CommunityTimeline.isBlocked(post))
             .where((post) => !followedIds.contains(post.id))
             .toList(growable: false);

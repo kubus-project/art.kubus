@@ -2,10 +2,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 
 import '../../community/community_interactions.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/art_marker.dart';
+import '../../providers/community_interactions_provider.dart';
 import '../../screens/community/profile_section_order.dart';
 import '../../utils/app_color_utils.dart';
 import '../../utils/kubus_color_roles.dart';
@@ -1168,8 +1170,17 @@ class ProfilePostsPreviewBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final empty =
-        !isLoading && error == null && posts.isEmpty && (totalCount ?? 0) <= 0;
+    final visiblePosts = context
+            .watch<CommunityInteractionsProvider?>()
+            ?.withoutDeletedPosts(posts) ??
+        posts;
+    final allLoadedPostsRemoved =
+        !isLoading && error == null && posts.isNotEmpty && visiblePosts.isEmpty;
+    final visibleCount = allLoadedPostsRemoved ? 0 : totalCount;
+    final empty = !isLoading &&
+        error == null &&
+        visiblePosts.isEmpty &&
+        (visibleCount ?? 0) <= 0;
     if (empty && emptyText == null) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context)!;
     return Column(
@@ -1201,11 +1212,11 @@ class ProfilePostsPreviewBlock extends StatelessWidget {
           ProfilePostsPreviewSection(
             desktop: desktop,
             sideBySideDesktop: sideBySideDesktop,
-            posts: posts,
+            posts: visiblePosts,
             isLoading: isLoading,
             error: error,
             onRetry: onRetry,
-            totalCount: totalCount,
+            totalCount: visibleCount,
             accentColor: accentColor,
             onOpenPost: onOpenPost,
             onViewAll: onViewAll,

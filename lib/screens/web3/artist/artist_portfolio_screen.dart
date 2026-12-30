@@ -964,6 +964,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
     final savedToastMessage = l10n.commonSavedToast;
+    final mutationEpoch = provider.accountEpoch;
     final profileProvider = context.read<ProfileProvider>();
     final walletProvider = context.read<WalletProvider>();
     final canProceed = await WalletActionGuard.ensureSignerAccess(
@@ -971,16 +972,15 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
       profileProvider: profileProvider,
       walletProvider: walletProvider,
     );
-    if (!mounted || !canProceed) {
+    if (!mounted || !canProceed || mutationEpoch != provider.accountEpoch) {
       return;
     }
 
     try {
-      if (publish) {
-        await provider.publishArtwork(artworkId);
-      } else {
-        await provider.unpublishArtwork(artworkId);
-      }
+      final updated = publish
+          ? await provider.publishArtwork(artworkId)
+          : await provider.unpublishArtwork(artworkId);
+      if (updated == null || mutationEpoch != provider.accountEpoch) return;
     } on ArtworkEditorialHoldException catch (hold) {
       // An editor's hold is a decision to explain, not a failure to retry.
       if (!mounted) return;

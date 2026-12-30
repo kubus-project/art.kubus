@@ -27,6 +27,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/secure_storage_absent.dart';
 import '../../support/account_session_fixture.dart';
+import '../../support/block_server.dart';
 import '../../support/qa_font_loader.dart';
 
 const _postsPath = '/api/community/posts/following';
@@ -637,7 +638,10 @@ void main() {
   testWidgets('followed posts respond to account scoped blocks immediately',
       (tester) async {
     const wallet = '0x1111111111111111111111111111111111111111';
-    api.setHttpClient(MockClient((request) async => _json({
+    final server = FakeBlockServer()..know(wallet: wallet);
+    api.setHttpClient(MockClient((request) async =>
+        server.answer(request) ??
+        _json({
           'success': true,
           if (request.url.path == _eventsPath)
             'events': <Object>[]

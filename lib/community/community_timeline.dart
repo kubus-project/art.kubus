@@ -39,6 +39,7 @@ class CommunityTimeline {
   /// Whether the running request reads the first page: a second refresh joins
   /// it, while one asked for during paging runs after it.
   bool _readingFirstPage = false;
+  bool _pendingFirstPageRead = false;
   DateTime? lastFetched;
   int _page = 0;
   bool hasMore = true;
@@ -47,11 +48,22 @@ class CommunityTimeline {
   bool get loaded => lastFetched != null;
   bool get loading => _request != null && !loaded;
 
+  /// Waits for current and queued first-page reads without asking for another.
+  Future<void> waitForCurrentRead() async {
+    while (_request != null) {
+      final completion = _requestCompletion;
+      if (completion == null) return;
+      await completion.future;
+    }
+  }
+
   static bool isBlocked(CommunityPost post) => BlockListService()
       .currentlyBlocks(wallet: post.authorWallet, accountId: post.authorUserId);
 
-  void removeBlocked() {
+  int removeBlocked() {
+    final before = posts.length;
     posts = posts.where((post) => !isBlocked(post)).toList();
+    return before - posts.length;
   }
 
   void reset() {
@@ -68,6 +80,7 @@ class CommunityTimeline {
     loadingMore = false;
     moreError = null;
     error = null;
+    _pendingFirstPageRead = false;
   }
 
   void demand(
@@ -90,6 +103,7 @@ class CommunityTimeline {
       final requestCompletion = _requestCompletion;
       if (requestCompletion == null) return;
       final joins = _readingFirstPage;
+      if (joins) _pendingFirstPageRead = true;
       await requestCompletion.future;
       if (joins || !mounted() || requestedSession != owner.session) return;
     }
@@ -151,6 +165,8 @@ class CommunityTimeline {
           _requestCompletion = null;
         }
         if (!requestCompletion.isCompleted) requestCompletion.complete();
+        final runPendingRead = _pendingFirstPageRead;
+        _pendingFirstPageRead = false;
         if (mounted()) {
           if (person != owner.session) {
             // A read that crossed an account transition cannot publish its
@@ -175,6 +191,17 @@ class CommunityTimeline {
             ));
           } else {
             changed();
+            if (runPendingRead) {
+              unawaited(read(
+                owner,
+                sort: sort,
+                wallet: wallet,
+                changed: changed,
+                mounted: mounted,
+                prime: prime,
+                fetch: fetch,
+              ));
+            }
           }
         }
       }

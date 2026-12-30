@@ -114,8 +114,11 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
   }
 
   List<CommunityPost> _filterPostsForQuery(List<CommunityPost> posts) {
+    final visiblePosts = context
+        .watch<CommunityInteractionsProvider>()
+        .withoutDeletedPosts(posts);
     final rawQuery = _communitySearchQuery.toLowerCase();
-    if (rawQuery.isEmpty) return posts;
+    if (rawQuery.isEmpty) return visiblePosts;
     final normalizedTagQuery = _normalizedCommunityFeedQuery;
     final terms = rawQuery
         .split(RegExp(r'\s+'))
@@ -131,7 +134,7 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       return queryTerms.every((term) => candidate.contains(term));
     }
 
-    return posts.where((post) {
+    return visiblePosts.where((post) {
       final contentMatch = matchesTerms(post.content, terms);
       final authorMatch = matchesTerms(post.authorName, terms) ||
           matchesTerms(post.authorUsername ?? '', terms);

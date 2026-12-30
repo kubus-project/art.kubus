@@ -42,6 +42,7 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
   bool _isSearching = false;
   bool _searchFailed = false;
   bool _isSending = false;
+  String? _sendError;
   Map<String, dynamic>? _sendingProfile;
   List<Map<String, dynamic>> _searchResults = const [];
 
@@ -167,6 +168,7 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
     setState(() {
       _isSending = true;
       _sendingProfile = profile;
+      _sendError = null;
     });
     try {
       final message = _messageController.text.trim().isEmpty
@@ -175,6 +177,15 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
       await widget.onSend(recipientWallet: recipientWallet, message: message);
       if (!mounted) return;
       Navigator.of(context).pop();
+    } catch (error) {
+      if (!mounted) return;
+      final l10n = AppLocalizations.of(context)!;
+      setState(() {
+        _sendError = error is BackendApiRequestException &&
+                error.apiCode == 'RECIPIENT_UNAVAILABLE'
+            ? l10n.messagingRecipientUnavailableToast
+            : l10n.shareMessageFailedToast;
+      });
     } finally {
       if (mounted) {
         setState(() {
@@ -299,6 +310,10 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
               textInputAction: TextInputAction.newline,
               maxLines: 3,
             ),
+            if (_sendError != null) ...[
+              const SizedBox(height: KubusSpace.s13),
+              CreatorProblem(_sendError!),
+            ],
             const SizedBox(height: KubusSpace.s13),
             if (_isSearching)
               const Center(

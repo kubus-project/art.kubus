@@ -261,6 +261,7 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
 
     setState(() => _saving = true);
     final provider = context.read<CollectionsProvider>();
+    final mutationEpoch = provider.accountEpoch;
 
     try {
       String? thumbnailUrl;
@@ -273,6 +274,7 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
               : _pickedCoverFileName!.trim(),
         );
         if (!mounted) return;
+        if (mutationEpoch != provider.accountEpoch) return;
         if (thumbnailUrl == null || thumbnailUrl.trim().isEmpty) {
           messenger.showKubusSnackBar(
             SnackBar(content: Text(l10n.commonActionFailedToast)),
@@ -281,14 +283,18 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
         }
       }
 
-      await provider.updateCollection(
+      final updated = await provider.updateCollection(
         id: collection.id,
         name: _nameController.text.trim(),
         description: _descriptionController.text.trim(),
         isPublic: _isPublic,
         thumbnailUrl: thumbnailUrl,
       );
-      if (!mounted) return;
+      if (!mounted ||
+          mutationEpoch != provider.accountEpoch ||
+          updated == null) {
+        return;
+      }
 
       messenger.showKubusSnackBar(
         SnackBar(
@@ -304,7 +310,7 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
       });
       await _close();
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || mutationEpoch != provider.accountEpoch) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.collectionSettingsSaveFailedToast)),
       );
@@ -422,6 +428,7 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final provider = context.read<CollectionsProvider>();
+    final mutationEpoch = provider.accountEpoch;
     setState(() {
       _asked[artworkId] = add;
       _busyIds.add(artworkId);
@@ -438,8 +445,9 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
           artworkId: artworkId,
         );
       }
+      if (!mounted || mutationEpoch != provider.accountEpoch) return;
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || mutationEpoch != provider.accountEpoch) return;
       setState(() => _asked.remove(artworkId));
       messenger.showKubusSnackBar(
         SnackBar(
@@ -451,7 +459,14 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
         ),
       );
     } finally {
-      if (mounted) setState(() => _busyIds.remove(artworkId));
+      if (mounted) {
+        setState(() {
+          _busyIds.remove(artworkId);
+          if (mutationEpoch != provider.accountEpoch) {
+            _asked.remove(artworkId);
+          }
+        });
+      }
     }
   }
 
@@ -622,30 +637,30 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
                     )
                 : null,
           ),
+          action: CollectionActions(
+            action: canEdit
+                ? CreatorButton(
+                    key: const Key('collection_save'),
+                    label: l10n.collectionSaveChanges,
+                    busy: _saving,
+                    minWidth: 204,
+                    onPressed: () => unawaited(_save(collection)),
+                  )
+                : null,
+            links: [
+              CreatorLink(
+                key: const Key('collection_open'),
+                label: l10n.collectionCreatorQuickActionOpen,
+                onPressed: () => _open(collection),
+              ),
+              CreatorLink(
+                key: const Key('collection_share'),
+                label: l10n.commonShare,
+                onPressed: () => _share(collection),
+              ),
+            ],
+          ),
           foot: [
-            CollectionActions(
-              action: canEdit
-                  ? CreatorButton(
-                      key: const Key('collection_save'),
-                      label: l10n.collectionSaveChanges,
-                      busy: _saving,
-                      minWidth: 204,
-                      onPressed: () => unawaited(_save(collection)),
-                    )
-                  : null,
-              links: [
-                CreatorLink(
-                  key: const Key('collection_open'),
-                  label: l10n.collectionCreatorQuickActionOpen,
-                  onPressed: () => _open(collection),
-                ),
-                CreatorLink(
-                  key: const Key('collection_share'),
-                  label: l10n.commonShare,
-                  onPressed: () => _share(collection),
-                ),
-              ],
-            ),
             if (collab) ...[
               const SizedBox(height: KubusSpace.s55),
               Text(

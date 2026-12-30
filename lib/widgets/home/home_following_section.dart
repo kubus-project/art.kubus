@@ -6,6 +6,7 @@ import '../../community/community_interactions.dart';
 import '../../community/community_post_media.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/event.dart';
+import '../../providers/community_interactions_provider.dart';
 import '../../providers/home_following_provider.dart';
 import '../../providers/themeprovider.dart';
 import '../../screens/community/post_detail_screen.dart';
@@ -515,6 +516,10 @@ class _PostsColumn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final visiblePosts = context
+            .watch<CommunityInteractionsProvider?>()
+            ?.withoutDeletedPosts(state.items) ??
+        state.items;
     if (state.status == HomeFollowingStatus.hidden ||
         state.status == HomeFollowingStatus.guest) {
       return const SizedBox.shrink();
@@ -535,7 +540,14 @@ class _PostsColumn extends StatelessWidget {
       HomeFollowingStatus.failure => failureSaid
           ? const SizedBox.shrink()
           : HomeMessage(l10n.commonDidNotLoad, retry: onRetry),
-      HomeFollowingStatus.ready => const SizedBox.shrink(),
+      HomeFollowingStatus.ready => visiblePosts.isEmpty
+          ? HomeMessage(
+              l10n.desktopCommunityEmptyFollowingTitle,
+              action: onOpenCommunity == null
+                  ? null
+                  : HomeLink(l10n.homeExploreCommunity, onOpenCommunity!),
+            )
+          : const SizedBox.shrink(),
     };
     final theme = Theme.of(context);
     // Contained photos keep the source framing. The unused stage belongs
@@ -550,8 +562,8 @@ class _PostsColumn extends StatelessWidget {
           children: [
             HomeHeading.panel(l10n.userProfilePostsTitle, press: onViewAll),
             const SizedBox(height: KubusSpace.s8),
-            for (final (index, post) in state.items
-                .take(showAll ? state.items.length : 2)
+            for (final (index, post) in visiblePosts
+                .take(showAll ? visiblePosts.length : 2)
                 .indexed) ...[
               if (index > 0)
                 SizedBox(height: showAll ? KubusSpace.s34 : KubusSpace.s21),

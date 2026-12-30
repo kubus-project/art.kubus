@@ -6967,7 +6967,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsPrivateProfileSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Only approved followers can see your posts'**
+  /// **'Only people who already follow you can see your posts. Nobody new can follow you while your profile is private.'**
   String get settingsPrivateProfileSubtitle;
 
   /// No description provided for @settingsShowActivityStatusTitle.
@@ -7015,7 +7015,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAllowMessagesSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Receive direct messages from others'**
+  /// **'Let people start new conversations with you. Existing conversations stay open.'**
   String get settingsAllowMessagesSubtitle;
 
   /// No description provided for @commonStepOfTotal.
@@ -11241,6 +11241,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Their posts will be hidden from your feed on this device.'**
   String get userProfileBlockDialogDescription;
+
+  /// No description provided for @userProfileBlockDialogAccountDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'This person will not be able to message you, follow you or send you notifications. Their posts will be hidden from you.'**
+  String get userProfileBlockDialogAccountDescription;
 
   /// No description provided for @userProfileUnableToBlockToast.
   ///
@@ -16830,6 +16836,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Invite sent.'**
   String get collabPanelInviteSent;
+
+  /// No description provided for @collabInviteByAddressSent.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{If this address has an account, it will receive the invitation.} other{If these addresses have accounts, they will receive the invitation.}}'**
+  String collabInviteByAddressSent(int count);
 
   /// No description provided for @collabPanelInviteFailed.
   ///

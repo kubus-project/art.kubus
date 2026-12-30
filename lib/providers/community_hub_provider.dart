@@ -187,8 +187,11 @@ class CommunityHubProvider extends CommunitySession {
     return groupPosts(id);
   }
 
-  List<CommunityPost> groupPosts(String id) =>
-      List.unmodifiable(_threads[id]?.rows ?? const []);
+  List<CommunityPost> groupPosts(String id) {
+    final rows = _threads[id]?.rows ?? const <CommunityPost>[];
+    return List.unmodifiable(_interactions?.withoutDeletedPosts(rows) ?? rows);
+  }
+
   bool groupPostsLoading(String id) => _threads[id]?.loading ?? false;
   bool groupPostsHasMore(String id) => _threads[id]?.more ?? true;
   String? groupPostsError(String id) => _threads[id]?.error;
@@ -290,8 +293,7 @@ class CommunityHubProvider extends CommunitySession {
         }
         final onlyDeleted = result.isNotEmpty &&
             visible.isEmpty &&
-            result.every((row) =>
-                row is CommunityPost && _deletedPostIds.contains(row.id));
+            result.every((row) => row is CommunityPost && deleted(row));
         final newItemCount = rows.length - length;
         final fullyDroppedPage = newItemCount == 0 &&
             returnedCount > 0 &&
@@ -309,6 +311,7 @@ class CommunityHubProvider extends CommunitySession {
               page == 1 ? rows : rows.skip(list.rows.length).toList());
         }
         if (!current()) return;
+        rows.removeWhere(deleted);
         list.rows = rows;
         prime?.call(rows);
         list.loaded = true;

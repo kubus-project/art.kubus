@@ -25,6 +25,7 @@ import '../../models/community_subject.dart';
 import '../../providers/app_refresh_provider.dart';
 import '../../providers/app_mode_provider.dart';
 import '../../providers/community_subject_provider.dart';
+import '../../providers/community_art_discovery_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../providers/community_hub_provider.dart';
@@ -34,7 +35,6 @@ import '../../providers/themeprovider.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/community_post_save_controller.dart';
 import '../../services/contextual_auth_gate.dart';
-import '../../services/profile_package_mutation_tracker.dart';
 import '../../utils/community_screen_utils.dart';
 import '../../utils/community_subject_navigation.dart';
 import '../../utils/media_url_resolver.dart';
@@ -148,9 +148,9 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
             hub.showDirectory();
             return _buildPrivateGate(hub);
           }
+          final interactions = context.watch<CommunityInteractionsProvider>();
           final posts = hub
-              .visibleGroupPosts(summary.id,
-                  interactions: context.read<CommunityInteractionsProvider>())
+              .visibleGroupPosts(summary.id, interactions: interactions)
               .where((post) => !CommunityTimeline.isBlocked(post))
               .toList(growable: false);
           final loading = hub.groupPostsLoading(summary.id);
@@ -1303,13 +1303,13 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     );
     if (!authenticated || !mounted) return;
     try {
-      await CommunityPostSaveController.toggle(context, post);
-      if (!mounted) return;
+      final saved = await CommunityPostSaveController.toggle(context, post);
+      if (!mounted || post.isBookmarked != saved) return;
       setState(() {});
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(
           content: Text(
-            post.isBookmarked
+            saved
                 ? l10n.communityBookmarkAddedToast
                 : l10n.communityBookmarkRemovedToast,
           ),
@@ -1453,6 +1453,15 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
 
   Future<void> _unrepostPost(CommunityPost post) async {
     if (!mounted) return;
+    final interactions = context.read<CommunityInteractionsProvider>();
+    final discovery = context.read<CommunityArtDiscoveryProvider>();
+    final hub = context.read<CommunityHubProvider>();
+    AppRefreshProvider? appRefresh;
+    try {
+      appRefresh = context.read<AppRefreshProvider>();
+    } catch (_) {}
+    final fence = CommunitySessionFence(interactions);
+    final groupId = post.groupId ?? _group.id;
     if (_deleteDialogOpenPostIds.contains(post.id) ||
         _deleteInFlightPostIds.contains(post.id)) {
       return;
@@ -1489,34 +1498,29 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       _deleteDialogOpenPostIds.remove(post.id);
     });
 
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || !fence.isCurrent) return;
     if (_deleteInFlightPostIds.contains(post.id)) return;
     _deleteInFlightPostIds.add(post.id);
 
     try {
-      await BackendApiService().deleteRepost(post.id);
-      ProfilePackageMutationTracker.postDeleted(
-        authorWallet: post.authorWallet ?? post.authorId,
-      );
-      BackendApiService().trackAnalyticsEvent(
-        eventType: 'repost_deleted',
-        postId: post.originalPostId ?? post.id,
-        metadata: {'repost_id': post.id},
-      );
+      await interactions.deleteRepost(post);
 
+      if (!applyCommunityRepostRemoval(
+        fence: fence,
+        discovery: discovery,
+        hub: hub,
+        postId: post.id,
+        groupId: groupId,
+        appRefresh: appRefresh,
+      )) {
+        return;
+      }
       if (!mounted) return;
-      final hub = Provider.of<CommunityHubProvider>(context, listen: false);
-      final groupId = post.groupId ?? _group.id;
-      hub.removeGroupPost(groupId, post.id);
-      hub.removeArtFeedPost(post.id);
-      try {
-        Provider.of<AppRefreshProvider>(context, listen: false)
-            .triggerCommunity();
-      } catch (_) {}
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.communityRepostRemovedToast)),
       );
     } catch (e) {
+      if (!fence.isCurrent || e is CommunitySessionChanged) return;
       if (kDebugMode) {
         debugPrint('GroupFeedScreen: unrepost failed: $e');
       }
