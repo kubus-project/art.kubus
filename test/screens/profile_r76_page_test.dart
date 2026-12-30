@@ -597,6 +597,45 @@ void main() {
     }
   });
 
+  for (final (surface, size) in const <(ProfileSurface, Size)>[
+    (ProfileSurface.mobilePublic, Size(390, 3200)),
+    (ProfileSurface.desktopPublic, Size(1440, 3200)),
+  ]) {
+    testWidgets(
+        'a guest who reports a profile comes back to it (${surface.name})',
+        (tester) async {
+      Object? asked;
+      final user = ProfileFixtures.user(isArtist: true);
+      await pumpProfileSurface(
+        tester,
+        surface: surface,
+        user: user,
+        size: size,
+        onGenerateRoute: (settings) {
+          if (settings.name != '/sign-in') return null;
+          asked = settings.arguments;
+          return MaterialPageRoute<void>(builder: (_) => const Scaffold());
+        },
+      );
+      await pumpProfileFrames(tester);
+      final l10n = AppLocalizations.of(
+          tester.element(find.byType(ProfileOpening).first))!;
+      await tester.tap(find
+          .byTooltip(surface == ProfileSurface.mobilePublic
+              ? l10n.commonMore
+              : l10n.userProfileMoreTooltip)
+          .first);
+      await pumpProfileFrames(tester, count: 12);
+      await tester.tap(find.text(l10n.userProfileMoreOptionsReportUser));
+      await pumpProfileFrames(tester, count: 12);
+      await tester.tap(find.text('Already have an account? Sign in'));
+      await pumpProfileFrames(tester, count: 12);
+      final arguments = asked! as Map;
+      expect(arguments['redirectRoute'], '/u/${Uri.encodeComponent(user.id)}');
+      expect(arguments['returnToOrigin'], isTrue);
+    });
+  }
+
   test('on the desktop the cover runs under the menu to the window edge', () {
     // The shell gives only such pages the room beneath the menu.
     expect(const desktop_own.ProfileScreen(), isA<KubusIslandAware>());

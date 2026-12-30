@@ -635,8 +635,6 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tester.tap(find.byKey(const Key('page_back')));
-    await tester.pump();
     await tapRouteOnce(find.byKey(const Key('cube:send')));
     await tapRouteOnce(find.byKey(const Key('cube:receive')));
     if (AppConfig.isFeatureEnabled('tokenSwap')) {

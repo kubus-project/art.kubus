@@ -40,7 +40,14 @@ class RecordPageMemory extends ChangeNotifier {
     return key.isEmpty ? null : key;
   }
 
+  static void _onIdentityChanged() =>
+      AccountIdentity.whenLeavingOnPurpose(forget);
+
   static RecordPageMemory of(ShareEntityType type, String id) {
+    // Asked for here and not by a page or provider: whoever writes the first
+    // word also sees to it that it goes with its account. Told once each.
+    AccountIdentity.addListener(_onIdentityChanged);
+    AccountIdentity.addAnotherAccountListener(forget);
     final accountKey = _signedInAccountKey;
     if (accountKey != null && accountKey != _lastAccountKey) {
       _memories.clear();

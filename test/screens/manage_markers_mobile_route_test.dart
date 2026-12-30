@@ -31,6 +31,7 @@ import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/map/marker_model.dart';
 import 'package:art_kubus/widgets/map/panels/marker_composer.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -153,6 +154,30 @@ ArtMarker _marker(
     createdAt: DateTime.utc(2025, 1, 1),
     createdBy: 'wallet_1',
   );
+}
+
+/// The picker the person closes again.
+class _NothingPicked extends FilePicker {
+  static int asked = 0;
+
+  @override
+  Future<FilePickerResult?> pickFiles({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Function(FilePickerStatus)? onFileLoading,
+    bool allowCompression = false,
+    int compressionQuality = 0,
+    bool allowMultiple = false,
+    bool withData = false,
+    bool withReadStream = false,
+    bool lockParentWindow = false,
+    bool readSequential = false,
+  }) async {
+    asked++;
+    return null;
+  }
 }
 
 class _QuietArtworkProvider extends ArtworkProvider {
@@ -1442,6 +1467,43 @@ void main() {
     });
   }
 
+  testWidgets('closing the picture picker without a choice says nothing',
+      (tester) async {
+    FilePicker.platform = _NothingPicked();
+    final artworkProvider = _QuietArtworkProvider();
+    addTearDown(artworkProvider.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<MarkerManagementProvider>.value(
+        value: MarkerManagementProvider(
+          api: _FakeMarkerApi(),
+          mapMarkerService: MapMarkerService(),
+        ),
+        child: _pageTestProviders(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: MarkerEditorScreen(
+              marker: _marker('Wall', type: ArtMarkerType.streetArt),
+              isNew: false,
+            ),
+          ),
+          artworkProvider: artworkProvider,
+          walletProvider: _OwnerWallet(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(MarkerEditorScreen)))!;
+    final pick = find.text(l10n.mapMarkerDialogUploadCover);
+    await tester.ensureVisible(pick);
+    await tester.pumpAndSettle();
+    await tester.tap(pick);
+    await tester.pumpAndSettle();
+    expect(_NothingPicked.asked, 1);
+    expect(find.text(l10n.commonActionFailedToast), findsNothing);
+  });
+
   testWidgets('a street art marker opens with its credit however it was saved',
       (tester) async {
     final artworkProvider = _QuietArtworkProvider();
@@ -2284,6 +2346,9 @@ void main() {
       expect(api.getMyCalls, 1);
       expect(find.text('Edited marker'), findsOneWidget);
       expect(find.text('Old marker'), findsNothing);
+      expect(find.byType(CreatorListRow), findsOneWidget);
+      expect(find.byType(MarkerEditorView), findsNothing,
+          reason: 'saving leads back to the list, not into the editor again');
     },
   );
 

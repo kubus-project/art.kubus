@@ -154,6 +154,7 @@ Future<void> pumpProfileSurface(
   List<Map<String, dynamic>> artistCollections = const <Map<String, dynamic>>[],
   List<Map<String, dynamic>> artistEvents = const <Map<String, dynamic>>[],
   List<NavigatorObserver> navigatorObservers = const <NavigatorObserver>[],
+  RouteFactory? onGenerateRoute,
   void Function(Widget screen)? onShellPush,
   void Function(KubusPlace place)? onOpenPlace,
   Widget? shellRoot,
@@ -313,6 +314,7 @@ Future<void> pumpProfileSurface(
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         navigatorObservers: navigatorObservers,
+        onGenerateRoute: onGenerateRoute,
         locale: locale,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,

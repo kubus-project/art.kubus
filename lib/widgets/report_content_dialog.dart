@@ -6,6 +6,8 @@ import '../services/contextual_auth_gate.dart';
 import '../services/content_report_service.dart';
 import '../utils/design_tokens.dart';
 import 'common/kubus_check_square.dart';
+import 'common/kubus_inputs_while_busy.dart';
+import 'common/kubus_problem_line.dart';
 import 'glass_components.dart';
 import 'legal_document_link_action.dart';
 
@@ -49,6 +51,8 @@ Future<bool?> showReportContentDialog(
     requirements: ProtectedActionRequirements.accountOnly,
     actionLabel: AppLocalizations.of(context)!.reportContentTitle,
     returnRoute: returnRoute,
+    // What is reported stays open underneath and is there again afterwards.
+    returnToOrigin: true,
     sourceScreen: 'report_content',
   );
   if (!context.mounted || !authenticated) return null;
@@ -140,103 +144,103 @@ class _ReportContentDialogState extends State<_ReportContentDialog> {
       child: KubusAlertDialog(
         scrollable: true,
         title: Text(l10n.reportContentTitle),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if ((widget.subject ?? '').trim().isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
-                child: Text(widget.subject!.trim(),
-                    style: Theme.of(context).textTheme.bodyMedium),
+        content: KubusInputsWhileBusy(
+          busy: _sending,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if ((widget.subject ?? '').trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
+                  child: Text(widget.subject!.trim(),
+                      style: Theme.of(context).textTheme.bodyMedium),
+                ),
+              Semantics(
+                container: true,
+                label: l10n.reportContentCategoryLabel,
+                child: Text(l10n.reportContentCategoryLabel,
+                    style: Theme.of(context).textTheme.titleSmall),
               ),
-            Semantics(
-              container: true,
-              label: l10n.reportContentCategoryLabel,
-              child: Text(l10n.reportContentCategoryLabel,
-                  style: Theme.of(context).textTheme.titleSmall),
-            ),
-            RadioGroup<ReportCategory>(
-              groupValue: category,
-              onChanged: (value) => setState(() {
-                _category = value;
-                _sendFailed = false;
-              }),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final option in ReportCategory.values)
-                    RadioListTile<ReportCategory>(
-                      key: ValueKey<String>('report-category-${option.wire}'),
-                      contentPadding: EdgeInsets.zero,
-                      dense: true,
-                      value: option,
-                      title: Text(reportCategoryLabel(l10n, option)),
-                    ),
-                ],
+              RadioGroup<ReportCategory>(
+                groupValue: category,
+                onChanged: (value) => setState(() {
+                  _category = value;
+                  _sendFailed = false;
+                }),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final option in ReportCategory.values)
+                      RadioListTile<ReportCategory>(
+                        key: ValueKey<String>('report-category-${option.wire}'),
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        value: option,
+                        title: Text(reportCategoryLabel(l10n, option)),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: KubusSpacing.sm),
-            TextField(
-              key: const ValueKey<String>('report-details'),
-              controller: _details,
-              minLines: 2,
-              maxLines: 5,
-              maxLength: 5000,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                labelText: l10n.reportContentDetailsLabel,
-                helperText:
-                    needsStatement ? l10n.reportContentDetailsRequired : null,
-                helperMaxLines: 3,
-              ),
-            ),
-            if (needsStatement)
-              KubusCheckRow(
-                key: const ValueKey<String>('report-good-faith'),
-                label: l10n.reportContentGoodFaith,
-                title: Text(l10n.reportContentGoodFaith),
-                value: _goodFaith,
-                onChanged: (value) => setState(() => _goodFaith = value),
-              ),
-            const SizedBox(height: KubusSpacing.sm),
-            TextField(
-              key: const ValueKey<String>('report-contact-email'),
-              controller: _email,
-              keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.email],
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                labelText: l10n.reportContentContactLabel,
-                errorText:
-                    emailInvalid ? l10n.reportContentContactInvalid : null,
-              ),
-            ),
-            if (category?.isRightsOrLegal ?? false) ...[
               const SizedBox(height: KubusSpacing.sm),
-              Text(l10n.reportContentRightsNote,
-                  key: const ValueKey<String>('report-rights-note'),
+              TextField(
+                key: const ValueKey<String>('report-details'),
+                controller: _details,
+                minLines: 2,
+                maxLines: 5,
+                maxLength: 5000,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: l10n.reportContentDetailsLabel,
+                  helperText:
+                      needsStatement ? l10n.reportContentDetailsRequired : null,
+                  helperMaxLines: 3,
+                ),
+              ),
+              if (needsStatement)
+                KubusCheckRow(
+                  key: const ValueKey<String>('report-good-faith'),
+                  label: l10n.reportContentGoodFaith,
+                  title: Text(l10n.reportContentGoodFaith),
+                  value: _goodFaith,
+                  onChanged: (value) => setState(() => _goodFaith = value),
+                ),
+              const SizedBox(height: KubusSpacing.sm),
+              TextField(
+                key: const ValueKey<String>('report-contact-email'),
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: l10n.reportContentContactLabel,
+                  errorText:
+                      emailInvalid ? l10n.reportContentContactInvalid : null,
+                ),
+              ),
+              if (category?.isRightsOrLegal ?? false) ...[
+                const SizedBox(height: KubusSpacing.sm),
+                Text(l10n.reportContentRightsNote,
+                    key: const ValueKey<String>('report-rights-note'),
+                    style: Theme.of(context).textTheme.bodySmall),
+                const Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: LegalDocumentLinkAction(
+                      document: LegalDocument.takedownNotice),
+                ),
+              ],
+              const SizedBox(height: KubusSpacing.sm),
+              Text(l10n.reportContentAccountNote,
                   style: Theme.of(context).textTheme.bodySmall),
-              const Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: LegalDocumentLinkAction(
-                    document: LegalDocument.takedownNotice),
-              ),
+              if (_sendFailed) ...[
+                const SizedBox(height: KubusSpacing.sm),
+                KubusProblemLine(
+                  l10n.reportContentNotSent,
+                  key: const ValueKey<String>('report-not-sent'),
+                ),
+              ],
             ],
-            const SizedBox(height: KubusSpacing.sm),
-            Text(l10n.reportContentAccountNote,
-                style: Theme.of(context).textTheme.bodySmall),
-            if (_sendFailed) ...[
-              const SizedBox(height: KubusSpacing.sm),
-              Text(
-                l10n.reportContentNotSent,
-                key: const ValueKey<String>('report-not-sent'),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-              ),
-            ],
-          ],
+          ),
         ),
         actions: [
           TextButton(

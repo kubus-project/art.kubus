@@ -78,6 +78,8 @@ void main() {
       'lib/screens/community/community_screen_parts/community_screen_p4.dart',
       'lib/screens/desktop/desktop_shell.dart',
       'lib/screens/onboarding/onboarding_flow_screen.dart',
+      // Whether "sign out everywhere" left a session on this device.
+      'lib/screens/settings/settings_preferences.dart',
       'lib/screens/support_center_screen.dart',
       'lib/screens/web3/institution/institution_detail_screen.dart',
       'lib/screens/web3/wallet/connectwallet_screen.dart',
@@ -320,6 +322,8 @@ void main() {
       'lib/providers/community_hub_provider.dart',
       'lib/providers/community_interactions_provider.dart',
       'lib/providers/community_session.dart',
+      // A sale that comes back after the account changed touches nothing.
+      'lib/providers/collectibles_provider.dart',
       'lib/providers/marker_management_provider.dart',
       'lib/providers/notification_provider.dart',
       'lib/providers/saved_items_provider.dart',
@@ -363,8 +367,10 @@ void main() {
       // The offer to finish that introduction goes when the account changes.
       'lib/providers/deferred_onboarding_provider.dart',
       'lib/widgets/auth/interrupted_introduction_offer.dart',
-      // Pages one account has opened leave when another signs in.
+      // Pages one account has opened leave when another signs in, and so do
+      // the words it left under a record.
       'lib/core/account_route_observer.dart',
+      'lib/core/record_page_memory.dart',
       // An open profile form belongs to the account that opened it: what was
       // typed is never saved into another account's profile.
       'lib/screens/community/profile_edit_screen.dart',

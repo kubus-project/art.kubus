@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../community/community_interactions.dart';
-import '../core/record_page_memory.dart';
 import '../models/community_group.dart';
 import '../models/community_subject.dart';
 import 'community_session.dart';
@@ -121,7 +120,6 @@ class CommunityHubProvider extends CommunitySession {
   }
 
   void _forgetDraft() {
-    RecordPageMemory.forget();
     if (!isDisposed) resetDraft();
   }
 

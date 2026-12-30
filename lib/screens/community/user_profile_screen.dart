@@ -1229,6 +1229,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       targetId: user?.id ?? widget.userId,
       subject: user?.name,
       detailsFallback: user?.name,
+      returnRoute: UserProfileNavigation.profileReturnRoute(
+        context,
+        requestedId: widget.userId,
+        resolvedId: user?.id ?? '',
+      ),
     );
     if (submitted != true || !mounted) return;
     ScaffoldMessenger.of(context).showKubusSnackBar(

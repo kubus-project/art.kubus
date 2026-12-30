@@ -1,6 +1,5 @@
 import 'package:art_kubus/core/public_entry_navigation.dart';
 import 'package:art_kubus/core/record_page_memory.dart';
-import 'package:art_kubus/providers/community_hub_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/share/share_types.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -83,8 +82,7 @@ void main() {
     expect(guest.draft, isNull);
   });
 
-  test('CommunityHubProvider forgets record words on purposeful sign out',
-      () async {
+  test('a sign out on purpose takes the words without any provider', () async {
     AccountSessionFixture.start(accountId: 'account-a');
     final memory = RecordPageMemory.of(ShareEntityType.post, 'post-1')
       ..write(
@@ -92,18 +90,36 @@ void main() {
         replyToCommentId: 'a-parent',
         replyToAuthorName: 'A reply author',
       );
-    final hub = CommunityHubProvider();
-    addTearDown(hub.dispose);
+    var notifications = 0;
+    memory.addListener(() => notifications++);
 
-    await AccountIdentity.runCleanup(AccountCleanupKind.signOut, () async {
-      hub.clearAccount();
-    });
+    // As SettingsService signs out: the change is told first, its kind after.
+    AccountIdentity.notifyListenersChanged();
+    await AccountIdentity.runCleanup(
+        AccountCleanupKind.signOut, () => Future<void>.delayed(Duration.zero));
 
     expect(memory.draft, isNull);
+    expect(notifications, 1);
     AccountSessionFixture.end();
     final guest = RecordPageMemory.of(ShareEntityType.post, 'post-1');
     expect(guest.draft, isNull);
   });
+
+  test('a session that only ended keeps the words for its person', () async {
+    AccountSessionFixture.start(accountId: 'account-a');
+    final memory = RecordPageMemory.of(ShareEntityType.post, 'post-1')
+      ..write(
+        text: 'A words through an ended session',
+        replyToCommentId: null,
+        replyToAuthorName: null,
+      );
+
+    AccountIdentity.notifyListenersChanged();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(memory.draft?.text, 'A words through an ended session');
+  });
+
   test('account changes discard guest and prior account memories', () {
     AccountSessionFixture.end();
     final guest = RecordPageMemory.of(ShareEntityType.post, 'post-1')
@@ -134,7 +150,8 @@ void main() {
     expect(secondAccount.takeUnsaidFailure(), isNull);
     expect(secondAccount.countsNow('view_count'), isTrue);
     expect(guest.draft?.text, 'guest words');
-    expect(firstAccount.draft?.text, 'account A words');
+    expect(firstAccount.draft, isNull,
+        reason: 'a page that still holds it must not show it to account B');
   });
 
   test('write preserves actions for words and erases an empty draft', () {

@@ -254,7 +254,10 @@ void main() {
               'app:///wallet',
               'app://staking',
               '/wallet',
-              '/rewards'
+              '/rewards',
+              // Never a page of its own: the wallet is what it means.
+              'app://settings/web3',
+              '/web3'
             ]
           ),
           (
@@ -262,12 +265,6 @@ void main() {
             null,
             WalletBackupProtectionScreen,
             ['/wallet/backup']
-          ),
-          (
-            AppDestination.web3,
-            null,
-            Scaffold,
-            ['app://settings/web3', '/web3']
           ),
           (
             AppDestination.marketplace,
@@ -445,7 +442,6 @@ void main() {
                 AppDestination.connectWallet,
                 AppDestination.importWallet,
                 AppDestination.governance,
-                AppDestination.web3,
                 AppDestination.marketplace,
                 AppDestination.collectible
               }.contains(kind);

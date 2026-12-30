@@ -125,9 +125,13 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
     provider.ingestMarker(saved);
     await provider.refresh(force: true);
     if (!mounted) return;
+    // Beside the list the saved place stays chosen. Where the editor is a page
+    // of its own, saving leads back to the list and not into the editor again.
+    final besideTheList =
+        widget.embedded || MediaQuery.sizeOf(context).width >= 980;
     setState(() {
       _creatingNew = false;
-      _selectedMarkerId = saved.id;
+      _selectedMarkerId = besideTheList ? saved.id : null;
     });
   }
 

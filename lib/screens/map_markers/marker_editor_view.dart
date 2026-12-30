@@ -321,10 +321,11 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
       type: FileType.image,
       withData: true,
     );
-    if (!mounted) return;
+    // Closing the picker without a choice is no failure.
+    if (!mounted || picked == null) return;
 
-    final file = picked?.files.single;
-    final bytes = file?.bytes;
+    final file = picked.files.single;
+    final bytes = file.bytes;
     if (bytes == null || bytes.isEmpty) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonActionFailedToast)),
@@ -332,9 +333,8 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
       return;
     }
 
-    final fileName = (file?.name ?? '').trim().isEmpty
-        ? 'street-art-cover.png'
-        : file!.name.trim();
+    final fileName =
+        file.name.trim().isEmpty ? 'street-art-cover.png' : file.name.trim();
 
     setState(() {
       _coverImageBytes = bytes;
