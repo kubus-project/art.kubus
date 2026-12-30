@@ -22,6 +22,7 @@ typedef ShareMessageSheetFactory = Widget Function(
   ShareTarget target,
   String initialMessage,
   Future<void> Function({
+    required String recipientName,
     required String recipientWallet,
     required String message,
   }) onSend,
@@ -209,6 +210,7 @@ class ShareService {
                     onRouteOpened?.call(ModalRoute.of(messageContext));
                     final messageNavigator = Navigator.of(messageContext);
                     Future<void> onSend({
+                      required String recipientName,
                       required String recipientWallet,
                       required String message,
                     }) async {
@@ -238,7 +240,7 @@ class ShareService {
                         outerMessenger.showKubusSnackBar(
                           SnackBar(
                             content: Text(
-                              outerL10n.shareMessageSentToast(recipientWallet),
+                              outerL10n.shareMessageSentToast(recipientName),
                             ),
                           ),
                         );

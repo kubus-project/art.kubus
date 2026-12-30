@@ -990,7 +990,11 @@ class SecurityGateProvider extends ChangeNotifier
 // Part of signing out: it stays while the account leaves.
           closesWithAccount: false,
           title: Text(l10n.authAccountSuspendedTitle),
-          content: Text(l10n.authAccountSuspendedMessage),
+          content: Text(
+            AppConfig.web3Enabled
+                ? l10n.authAccountSuspendedMessage
+                : l10n.authAccountSuspendedMessageStore,
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),

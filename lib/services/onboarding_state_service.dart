@@ -895,13 +895,21 @@ class OnboardingStateService {
   /// Reset onboarding-related flags so the app starts from a clean first-launch state.
   ///
   /// Does not touch wallet credentials.
-  static Future<void> reset({SharedPreferences? prefs}) async {
+  static Future<void> reset({
+    SharedPreferences? prefs,
+    bool Function()? isCurrent,
+  }) async {
     final p = prefs ?? await SharedPreferences.getInstance();
-
+    bool current() => isCurrent?.call() ?? true;
+    if (!current()) return;
     await p.setBool(PreferenceKeys.hasCompletedOnboarding, false);
+    if (!current()) return;
     await p.setBool(PreferenceKeys.hasSeenWelcome, false);
+    if (!current()) return;
     await p.setBool(PreferenceKeys.isFirstLaunch, true);
+    if (!current()) return;
     await _clearPendingAuthOnboardingKeys(p);
+    if (!current()) return;
     await clearCapabilityScope(prefs: p);
   }
 

@@ -1985,6 +1985,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Access to this account has been suspended, so you have been signed out. Your wallet on this device is not affected. If you think this is a mistake, contact support.';
 
   @override
+  String get authAccountSuspendedMessageStore =>
+      'Access to this account has been disabled, so you have been signed out. If you think this is a mistake, contact support.';
+
+  @override
   String get authAccountCreatedProfileLoading =>
       'Account created. Loading your profile in the background.';
 
@@ -3620,6 +3624,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Account closure is being processed. You have been signed out. Its status is shown here.';
 
   @override
+  String get accountClosureRequestPendingNotice =>
+      'You\'re signed out. Check whether we received your request to close the account.';
+
+  @override
+  String get accountClosureRequestNotReceivedNotice =>
+      'We have not received a request to close this account. You can sign in again, or check once more.';
+
+  @override
   String get settingsDeleteAccountNotStartedToast =>
       'Account closure did not start. Nothing was deleted. You can try again.';
 
@@ -4589,6 +4601,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commonView => 'View';
+
+  @override
+  String get commonViewProfile => 'View profile';
 
   @override
   String get commonViewDetails => 'View details';

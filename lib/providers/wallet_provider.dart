@@ -6660,8 +6660,10 @@ class WalletProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> disconnectWallet(
-      {bool preserveAuthenticatedWallet = true}) async {
+  Future<void> disconnectWallet({
+    bool preserveAuthenticatedWallet = true,
+    bool withinCleanup = false,
+  }) async {
     if (!AppConfig.web3Enabled) {
       _resetAccountWalletLinkPhase();
       _currentWalletAddress = null;
@@ -6678,11 +6680,27 @@ class WalletProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    if (withinCleanup) {
+      await _disconnectWalletInCleanup(
+        preserveAuthenticatedWallet: preserveAuthenticatedWallet,
+      );
+      return;
+    }
+    await AccountIdentity.runCleanup(AccountCleanupKind.records, () async {
+      AccountIdentity.notifyListenersChanged();
+      await AccountIdentity.purgeChangedAccount();
+      await _disconnectWalletInCleanup(
+        preserveAuthenticatedWallet: preserveAuthenticatedWallet,
+      );
+    });
+  }
+
+  Future<void> _disconnectWalletInCleanup({
+    required bool preserveAuthenticatedWallet,
+  }) async {
     _resetAccountWalletLinkPhase();
     _mnemonicBackupRequiredForAuthority = false;
     notifyListeners();
-    // The connected identity ends here. Listeners run before the first await.
-    await AccountIdentity.notifyChanged();
     final fallbackWallet = preserveAuthenticatedWallet
         ? await _resolveAuthenticatedWalletAddress()
         : null;
@@ -6753,7 +6771,7 @@ class WalletProvider extends ChangeNotifier {
       } catch (e) {
         _walletLog('disconnectWallet: failed to persist read-only wallet: $e');
       }
-      _apiService.setPreferredWalletAddress(nextWallet);
+      _apiService.setPreferredWalletAddress(nextWallet, persist: false);
       await _loadData();
       _clearLastError();
     } else {

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:art_kubus/services/account_identity.dart';
@@ -126,6 +127,21 @@ void main() {
     expect(service.nodeId, identity.nodeId);
     expect(service.endpoint, isNull);
     expect(service.supportsRemoteIdentityVerification, isTrue);
+    final directory = await Directory.systemTemp.createTemp('remote-only-');
+    addTearDown(() async {
+      if (await directory.exists()) await directory.delete(recursive: true);
+    });
+    final local = File('${directory.path}/local.spz');
+    await local.writeAsBytes(<int>[1, 2, 3]);
+    final candidates = await service.resolveContentCandidates(
+      'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3xfdnyh5j3zvw2j4q7x5j6qka',
+      localPath: local.path,
+    );
+    expect(candidates.first.source, 'spatial_library');
+    expect(candidates.any((candidate) => candidate.source == 'kubus_node'),
+        isFalse);
+    expect(candidates.any((candidate) => candidate.source == 'ipfs_gateway'),
+        isTrue);
     await service.unpair();
     expect(store.values.containsKey('kubus_node_remote_pairing_v1.account-a'),
         isFalse);
@@ -211,6 +227,79 @@ void main() {
     expect(candidates.last.source, 'legacy_static_upload');
   });
 
+  test('content discovery drops an unproven Node and its credential', () async {
+    final requests = <http.Request>[];
+    var substituted = false;
+    final service = KubusNodeService(
+      credentialStore: _MemoryCredentialStore(),
+      isWeb: false,
+      client: MockClient((request) async {
+        requests.add(request);
+        if (request.url.path.endsWith('/identity/proof')) {
+          return (substituted ? _impostor : _node).proofFor(request);
+        }
+        if (request.url.path.endsWith('/info')) return _nodeInfo();
+        if (request.url.path.endsWith('/pairing/exchange')) {
+          return http.Response(
+            jsonEncode({'token': 'kubus_local_scoped-token'}),
+            201,
+          );
+        }
+        return http.Response('{}', 200);
+      }),
+    );
+    await service.pair(_payload);
+    substituted = true;
+
+    final candidates = await service.resolveContentCandidates(
+      'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3xfdnyh5j3zvw2j4q7x5j6qka',
+    );
+
+    expect(candidates.any((candidate) => candidate.source == 'kubus_node'),
+        isFalse);
+    expect(
+      candidates
+          .any((candidate) => candidate.headers.containsKey('Authorization')),
+      isFalse,
+    );
+    expect(
+      requests.where((request) => request.url.path.endsWith('/identity/proof')),
+      hasLength(2),
+      reason: 'content access must prove the paired identity again',
+    );
+  });
+
+  test('unpublished content does not fall through to public gateways',
+      () async {
+    var substituted = false;
+    final service = KubusNodeService(
+      credentialStore: _MemoryCredentialStore(),
+      isWeb: false,
+      client: MockClient((request) async {
+        if (request.url.path.endsWith('/identity/proof')) {
+          return (substituted ? _impostor : _node).proofFor(request);
+        }
+        if (request.url.path.endsWith('/info')) return _nodeInfo();
+        if (request.url.path.endsWith('/pairing/exchange')) {
+          return http.Response(
+            jsonEncode({'token': 'kubus_local_scoped-token'}),
+            201,
+          );
+        }
+        return http.Response('{}', 200);
+      }),
+    );
+    await service.pair(_payload);
+    substituted = true;
+
+    final candidates = await service.resolveContentCandidates(
+      'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3xfdnyh5j3zvw2j4q7x5j6qka',
+      allowPublic: false,
+    );
+
+    expect(candidates, isEmpty);
+  });
+
   test('secure web mode rejects insecure LAN pairing', () async {
     final service = KubusNodeService(
       credentialStore: _MemoryCredentialStore(),
@@ -281,62 +370,6 @@ void main() {
 
     await expectLater(service.pair(_payload), throwsA(isA<StateError>()));
     expect(service.isPaired, isFalse);
-  });
-
-  test('network compute discovery forwards auth only inside paired JSON',
-      () async {
-    final requests = <http.Request>[];
-    final service = KubusNodeService(
-      credentialStore: _MemoryCredentialStore(),
-      isWeb: false,
-      client: MockClient((request) async {
-        requests.add(request);
-        if (request.url.path.endsWith('/identity/proof')) {
-          return _node.proofFor(request);
-        }
-        if (request.url.path.endsWith('/info')) return _nodeInfo();
-        if (request.url.path.endsWith('/pairing/exchange')) {
-          return http.Response(
-            jsonEncode({'token': 'kubus_local_scoped-token'}),
-            201,
-          );
-        }
-        return http.Response(
-          jsonEncode({
-            'success': true,
-            'data': {
-              'nodes': [
-                {
-                  'nodeId': 'provider-1',
-                  'label': 'studio-node-47',
-                  'encryptionPublicKey': 'x25519-public',
-                  'signingPublicKey': 'ed25519-public',
-                  'gpu': {'model': 'RTX 4090', 'totalVramBytes': 25769803776},
-                  'queue': {'queuedJobs': 0},
-                  'reliability': {'successRate': 0.994},
-                  'worker': {'version': '1.1.5'},
-                }
-              ],
-            },
-          }),
-          200,
-        );
-      }),
-    );
-    await service.pair(_payload);
-
-    final nodes = await service.findComputeCandidates(
-      backendAuthorization: 'Bearer signed-in-user-token',
-      inputBytes: 4096,
-    );
-
-    expect(nodes.single.label, 'studio-node-47');
-    expect(nodes.single.jobsAhead, 0);
-    expect(requests.last.url.toString(), isNot(contains('signed-in-user')));
-    expect(requests.last.headers['Authorization'],
-        'Bearer kubus_local_scoped-token');
-    expect(jsonDecode(requests.last.body)['backendAuthorization'],
-        'Bearer signed-in-user-token');
   });
 
   test('provider settings use scoped PUT on the local API', () async {

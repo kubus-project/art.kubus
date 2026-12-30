@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../config/config.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/art_marker.dart';
 import '../../../models/street_art_claim.dart';
@@ -398,7 +399,9 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
                         final claimant =
                             (claim.claimantProfileName ?? '').trim().isNotEmpty
                                 ? claim.claimantProfileName!.trim()
-                                : _shortWallet(claim.claimantWallet);
+                                : AppConfig.web3Enabled
+                                    ? _shortWallet(claim.claimantWallet)
+                                    : l10n.commonUnknown;
 
                         final canOwnerReview = _canOwnerReview(claim);
                         final canDaoReview = _canDaoReview(claim);

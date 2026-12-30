@@ -27,7 +27,9 @@ class ShareMessageSheet extends StatefulWidget {
   final ShareTarget target;
   final String initialMessage;
   final Future<void> Function(
-      {required String recipientWallet, required String message}) onSend;
+      {required String recipientName,
+      required String recipientWallet,
+      required String message}) onSend;
 
   @override
   State<ShareMessageSheet> createState() => _ShareMessageSheetState();
@@ -146,7 +148,7 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
     unawaited(_search(_searchController.text, generation: generation));
   }
 
-  Future<void> _sendTo(Map<String, dynamic> profile) async {
+  Future<void> _sendTo(Map<String, dynamic> profile, String name) async {
     if (_isSending) return;
 
     final walletAddr = (profile['wallet_address'] ??
@@ -174,7 +176,11 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
       final message = _messageController.text.trim().isEmpty
           ? widget.initialMessage
           : _messageController.text.trim();
-      await widget.onSend(recipientWallet: recipientWallet, message: message);
+      await widget.onSend(
+        recipientName: name,
+        recipientWallet: recipientWallet,
+        message: message,
+      );
       if (!mounted) return;
       Navigator.of(context).pop();
     } catch (error) {
@@ -270,7 +276,7 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
             ),
         ],
       ),
-      onTap: _isSending ? null : () => _sendTo(profile),
+      onTap: _isSending ? null : () => _sendTo(profile, formatted.primary),
     );
   }
 

@@ -3435,6 +3435,12 @@ abstract class AppLocalizations {
   /// **'Access to this account has been suspended, so you have been signed out. Your wallet on this device is not affected. If you think this is a mistake, contact support.'**
   String get authAccountSuspendedMessage;
 
+  /// No description provided for @authAccountSuspendedMessageStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Access to this account has been disabled, so you have been signed out. If you think this is a mistake, contact support.'**
+  String get authAccountSuspendedMessageStore;
+
   /// No description provided for @authAccountCreatedProfileLoading.
   ///
   /// In en, this message translates to:
@@ -6286,6 +6292,18 @@ abstract class AppLocalizations {
   /// **'Account closure is being processed. You have been signed out. Its status is shown here.'**
   String get settingsDeleteAccountPendingToast;
 
+  /// No description provided for @accountClosureRequestPendingNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re signed out. Check whether we received your request to close the account.'**
+  String get accountClosureRequestPendingNotice;
+
+  /// No description provided for @accountClosureRequestNotReceivedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'We have not received a request to close this account. You can sign in again, or check once more.'**
+  String get accountClosureRequestNotReceivedNotice;
+
   /// No description provided for @settingsDeleteAccountNotStartedToast.
   ///
   /// In en, this message translates to:
@@ -8013,6 +8031,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'View'**
   String get commonView;
+
+  /// No description provided for @commonViewProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'View profile'**
+  String get commonViewProfile;
 
   /// No description provided for @commonViewDetails.
   ///

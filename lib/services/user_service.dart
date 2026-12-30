@@ -361,6 +361,128 @@ class UserService {
   /// wallet or any other identifier is never mistaken for an account id.
   static String? accountIdOrNull(String? value) => _verifiedAccountId(value);
 
+  static bool? _messagingPreferenceFrom(Map<String, dynamic> profile) {
+    bool? read(Map<dynamic, dynamic>? values) {
+      if (values == null) return null;
+      for (final key in const ['allowMessages', 'allow_messages']) {
+        if (values.containsKey(key)) {
+          final value = values[key];
+          return value is bool ? value : null;
+        }
+      }
+      return null;
+    }
+
+    final preferences = profile['preferences'];
+    final nested = read(preferences is Map ? preferences : null);
+    return nested ?? read(profile);
+  }
+
+  /// Parses the identifiers and message preference in every batch response.
+  static User? _parseBatchProfile(
+    Map<String, dynamic> profile, {
+    required Set<String> followingWallets,
+  }) {
+    final wallet = WalletUtils.canonical(
+      (profile['walletAddress'] ??
+              profile['wallet'] ??
+              profile['wallet_address'] ??
+              profile['publicKey'] ??
+              profile['public_key'] ??
+              profile['id'] ??
+              '')
+          .toString(),
+    );
+    if (wallet.isEmpty) return null;
+    final rawDisplayName =
+        (profile['displayName'] ?? profile['display_name'] ?? '')
+            .toString()
+            .trim();
+    final rawUsername =
+        (profile['username'] ?? '').toString().replaceAll('@', '').trim();
+    final safeDisplayName = rawDisplayName.isNotEmpty &&
+            !WalletUtils.looksLikeWallet(rawDisplayName)
+        ? rawDisplayName
+        : '';
+    final safeUsername =
+        rawUsername.isNotEmpty && !WalletUtils.looksLikeWallet(rawUsername)
+            ? rawUsername
+            : '';
+    final profileRoles = ProfileIdentityRoles.fromProfileMap(profile);
+    final allowsMessages = _messagingPreferenceFrom(profile);
+    final hasFollowers = profile.containsKey('followersCount') ||
+        profile.containsKey('followers_count') ||
+        profile.containsKey('followers');
+    final hasFollowing = profile.containsKey('followingCount') ||
+        profile.containsKey('following_count') ||
+        profile.containsKey('following');
+    final createdAtRaw = profile['createdAt'] ?? profile['created_at'];
+    var joinedDate = 'Joined recently';
+    if (createdAtRaw != null) {
+      try {
+        final date = DateTime.parse(createdAtRaw.toString());
+        joinedDate = 'Joined ${date.month}/${date.year}';
+      } catch (_) {}
+    }
+    return User(
+      id: wallet,
+      userId: _verifiedAccountId(profile['userId'] ?? profile['user_id']),
+      profileId:
+          _verifiedAccountId(profile['profileId'] ?? profile['profile_id']),
+      walletAddress: wallet,
+      allowsMessages: allowsMessages ?? true,
+      allowsMessagesSpecified: allowsMessages != null,
+      name: safeDisplayName.isNotEmpty
+          ? safeDisplayName
+          : safeUsername.isNotEmpty
+              ? safeUsername
+              : 'Unknown artist',
+      username: safeUsername,
+      bio: profile['bio']?.toString() ?? '',
+      followersCount: hasFollowers
+          ? _parseInt(profile['followersCount'] ??
+              profile['followers_count'] ??
+              profile['followers'])
+          : 0,
+      followingCount: hasFollowing
+          ? _parseInt(profile['followingCount'] ??
+              profile['following_count'] ??
+              profile['following'])
+          : 0,
+      postsCount: 0,
+      isFollowing: profile['isFollowing'] == true ||
+          profile['is_following'] == true ||
+          followingWallets.contains(wallet),
+      isVerified: profileRoles.isVerified,
+      isVerifiedSpecified: profileRoles.isVerifiedSpecified,
+      isArtist: profileRoles.isArtist,
+      isArtistSpecified: profileRoles.isArtistSpecified,
+      isInstitution: profileRoles.isInstitution,
+      isInstitutionSpecified: profileRoles.isInstitutionSpecified,
+      showAchievements: _extractShowAchievements(profile),
+      joinedDate: joinedDate,
+      achievementProgress: const [],
+      profileImageUrl: _profilePicture(profile),
+      coverImageUrl: _extractMediaCandidate(
+        profile['coverImage'] ??
+            profile['coverImageUrl'] ??
+            profile['cover_image_url'] ??
+            profile['cover_image'] ??
+            profile['coverUrl'] ??
+            profile['cover_url'] ??
+            profile['cover'],
+      ),
+    );
+  }
+
+  static User _keepMediaChangedAfterRequest(User user, int revisionAtStart) {
+    final revision =
+        _profileMediaRevisionByUser[WalletUtils.canonical(user.id)] ?? 0;
+    if (revision <= revisionAtStart) return user;
+    final saved = _cachedUserFor(user.id);
+    return saved == null ? user : _copyWithProfileMedia(user, saved);
+  }
+
   static Future<bool?> fetchAuthoritativeFollowStateByUserId(
       String userId) async {
     final scope = AccountCacheScope.capture();
@@ -671,10 +793,8 @@ class UserService {
         walletAddress: publicWalletAddress.isEmpty ? null : publicWalletAddress,
         // The wallet requirement lives in User.supportsMessaging: a profile
         // without a wallet has no message target, whatever its preference.
-        allowsMessages: profile['preferences'] is Map
-            ? (profile['preferences']['allowMessages'] != false &&
-                profile['preferences']['allow_messages'] != false)
-            : true,
+        allowsMessages: _messagingPreferenceFrom(profile) ?? true,
+        allowsMessagesSpecified: _messagingPreferenceFrom(profile) != null,
         name: effectiveName,
         username: safeUsername,
         bio: profile['bio']?.toString() ?? '',
@@ -732,7 +852,9 @@ class UserService {
           } catch (_) {}
         }
       } catch (_) {}
-      return user;
+      return sessionEpoch == BackendApiService().authSessionEpoch
+          ? (_cachedUserFor(user.id) ?? user)
+          : user;
     } catch (e) {
       if (rethrowErrors) rethrow;
       if (kDebugMode) {
@@ -750,32 +872,12 @@ class UserService {
     return _cache[userId] ?? (canonical.isEmpty ? null : _cache[canonical]);
   }
 
-  static User _copyWithProfileMedia(User profile, User mediaSource) => User(
-        id: profile.id,
-        userId: profile.userId,
-        walletAddress: profile.walletAddress,
-        allowsMessages: profile.allowsMessages,
-        name: profile.name,
-        username: profile.username,
-        bio: profile.bio,
+  static User _copyWithProfileMedia(User profile, User mediaSource) =>
+      profile.copyWith(
         profileImageUrl: mediaSource.profileImageUrl,
         coverImageUrl: mediaSource.coverImageUrl,
-        fieldOfWork: profile.fieldOfWork,
-        yearsActive: profile.yearsActive,
-        followersCount: profile.followersCount,
-        followingCount: profile.followingCount,
-        postsCount: profile.postsCount,
-        isFollowing: profile.isFollowing,
-        isVerified: profile.isVerified,
-        isVerifiedSpecified: profile.isVerifiedSpecified,
-        isArtist: profile.isArtist,
-        isArtistSpecified: profile.isArtistSpecified,
-        isInstitution: profile.isInstitution,
-        isInstitutionSpecified: profile.isInstitutionSpecified,
-        showAchievements: profile.showAchievements,
-        joinedDate: profile.joinedDate,
-        achievementProgress: profile.achievementProgress,
-        achievementDefinitions: profile.achievementDefinitions,
+        clearProfileImageUrl: mediaSource.profileImageUrl == null,
+        clearCoverImageUrl: mediaSource.coverImageUrl == null,
       );
 
   static String? _profilePicture(Map<String, dynamic> profile) {
@@ -898,18 +1000,18 @@ class UserService {
     );
   }
 
-  /// Account identity survives partial copies: an incoming value wins, and a copy
-  /// that states no identity (no userId and no wallet) keeps the cached identity
-  /// and messaging preference instead of resetting them.
+  /// Unstated identity and message fields survive partial copies.
   static User _withIdentityFrom(User incoming, User? existing) {
     if (existing == null) return incoming;
-    final identityStated =
-        incoming.userId != null || incoming.walletAddress != null;
     return incoming.copyWith(
       userId: incoming.userId ?? existing.userId,
+      profileId: incoming.profileId ?? existing.profileId,
       walletAddress: incoming.walletAddress ?? existing.walletAddress,
-      allowsMessages:
-          identityStated ? incoming.allowsMessages : existing.allowsMessages,
+      allowsMessages: incoming.allowsMessagesSpecified
+          ? incoming.allowsMessages
+          : existing.allowsMessages,
+      allowsMessagesSpecified:
+          incoming.allowsMessagesSpecified || existing.allowsMessagesSpecified,
     );
   }
 
@@ -949,6 +1051,11 @@ class UserService {
         } else {
           updated = User(
             id: u.id,
+            userId: u.userId,
+            profileId: u.profileId,
+            walletAddress: u.walletAddress,
+            allowsMessages: u.allowsMessages,
+            allowsMessagesSpecified: u.allowsMessagesSpecified,
             name: u.name,
             username: u.username,
             bio: u.bio,
@@ -1003,8 +1110,9 @@ class UserService {
       // Account identity survives a restart, so a walletless account restored
       // from the cache still follows/messages by its real identity.
       if (u.userId != null) 'userId': u.userId,
+      if (u.profileId != null) 'profileId': u.profileId,
       if (u.walletAddress != null) 'walletAddress': u.walletAddress,
-      'allowsMessages': u.allowsMessages,
+      if (u.allowsMessagesSpecified) 'allowsMessages': u.allowsMessages,
       'name': u.name,
       'username': u.username,
       'bio': u.bio,
@@ -1108,6 +1216,16 @@ class UserService {
     }
   }
 
+  @visibleForTesting
+  static Future<void> persistCacheForTesting() => _persistCache();
+
+  @visibleForTesting
+  static void clearMemoryCacheForTesting() {
+    _cache.clear();
+    _cacheTimestamps.clear();
+    _legacyCacheMissingCoverKey.clear();
+  }
+
   /// Initialize persistent cache into memory. Call once at app startup.
   static Future<void> initialize(
       {int maxEntries = 500, Duration ttl = const Duration(hours: 24)}) async {
@@ -1144,6 +1262,7 @@ class UserService {
           final user = User(
             id: v['id']?.toString() ?? k,
             userId: _verifiedAccountId(v['userId']),
+            profileId: _verifiedAccountId(v['profileId']),
             walletAddress:
                 WalletUtils.looksLikeWallet(v['walletAddress']?.toString())
                     ? v['walletAddress'].toString()
@@ -1151,6 +1270,7 @@ class UserService {
             allowsMessages: v['allowsMessages'] is bool
                 ? v['allowsMessages'] as bool
                 : true,
+            allowsMessagesSpecified: v['allowsMessages'] is bool,
             name: v['name']?.toString() ?? 'Unknown artist',
             username: (v['username']?.toString() ?? '')
                 .replaceFirst(RegExp(r'^@+'), ''),
@@ -1302,7 +1422,11 @@ class UserService {
           final hasAchievementPackage =
               entry.achievementDefinitions.isNotEmpty ||
                   entry.achievementProgress.isNotEmpty;
-          if (!includeAchievements || hasAchievementPackage) {
+          final hasShareTarget =
+              WalletUtils.looksLikeWallet(entry.walletAddress ?? '') ||
+                  WalletUtils.isAccountUuid(entry.profileId ?? '');
+          if (hasShareTarget &&
+              (!includeAchievements || hasAchievementPackage)) {
             return entry;
           }
         }
@@ -2304,6 +2428,7 @@ class UserService {
       {bool forceRefresh = false, int batchFirstThreshold = 4}) async {
     _ensureCacheScope();
     final sessionEpoch = BackendApiService().authSessionEpoch;
+    final mediaRevisionAtRequestStart = _profileMediaRevision;
     final results = <User>[];
     final clean = wallets.where((w) => w.isNotEmpty).toSet().toList();
     if (clean.isEmpty) return results;
@@ -2320,99 +2445,15 @@ class UserService {
           for (final p in list) {
             try {
               final profile = p as Map<String, dynamic>;
-              final wallet = WalletUtils.canonical(
-                (profile['walletAddress'] ??
-                        profile['wallet'] ??
-                        profile['wallet_address'] ??
-                        profile['publicKey'] ??
-                        profile['public_key'] ??
-                        profile['id'] ??
-                        '')
-                    .toString(),
+              final parsed = _parseBatchProfile(
+                profile,
+                followingWallets: followingSet,
               );
-              if (wallet.isEmpty) continue;
-              final hasTopLevelFollowers =
-                  profile.containsKey('followersCount') ||
-                      profile.containsKey('followers_count') ||
-                      profile.containsKey('followers');
-              final hasTopLevelFollowing =
-                  profile.containsKey('followingCount') ||
-                      profile.containsKey('following_count') ||
-                      profile.containsKey('following');
-              final followersCount = hasTopLevelFollowers
-                  ? _parseInt(profile['followersCount'] ??
-                      profile['followers_count'] ??
-                      profile['followers'])
-                  : 0;
-              final followingCount = hasTopLevelFollowing
-                  ? _parseInt(profile['followingCount'] ??
-                      profile['following_count'] ??
-                      profile['following'])
-                  : 0;
-              final profileIsFollowing = profile['isFollowing'] == true ||
-                  profile['is_following'] == true;
-              final profileRoles = ProfileIdentityRoles.fromProfileMap(profile);
-              final user = User(
-                id: wallet,
-                name: ((profile['displayName'] ?? '')
-                            .toString()
-                            .trim()
-                            .isNotEmpty &&
-                        !WalletUtils.looksLikeWallet(
-                            (profile['displayName'] ?? '').toString().trim()))
-                    ? (profile['displayName'] ?? '').toString().trim()
-                    : (((profile['username'] ?? '')
-                                .toString()
-                                .replaceAll('@', '')
-                                .trim()
-                                .isNotEmpty &&
-                            !WalletUtils.looksLikeWallet(
-                                (profile['username'] ?? '')
-                                    .toString()
-                                    .replaceAll('@', '')
-                                    .trim()))
-                        ? (profile['username'] ?? '')
-                            .toString()
-                            .replaceAll('@', '')
-                            .trim()
-                        : 'Unknown artist'),
-                username: (!WalletUtils.looksLikeWallet(
-                        (profile['username'] ?? '')
-                            .toString()
-                            .replaceAll('@', '')
-                            .trim()))
-                    ? (profile['username'] ?? '')
-                        .toString()
-                        .replaceAll('@', '')
-                        .trim()
-                    : '',
-                bio: profile['bio'] ?? '',
-                followersCount: followersCount,
-                followingCount: followingCount,
-                postsCount: 0,
-                isFollowing:
-                    profileIsFollowing || followingSet.contains(wallet),
-                isVerified: profileRoles.isVerified,
-                isVerifiedSpecified: profileRoles.isVerifiedSpecified,
-                isArtist: profileRoles.isArtist,
-                isArtistSpecified: profileRoles.isArtistSpecified,
-                isInstitution: profileRoles.isInstitution,
-                isInstitutionSpecified: profileRoles.isInstitutionSpecified,
-                showAchievements: _extractShowAchievements(profile),
-                joinedDate: profile['createdAt'] != null
-                    ? 'Joined ${DateTime.parse(profile['createdAt']).month}/${DateTime.parse(profile['createdAt']).year}'
-                    : 'Joined recently',
-                achievementProgress: [],
-                profileImageUrl: _profilePicture(profile),
-                coverImageUrl: _extractMediaCandidate(
-                  profile['coverImage'] ??
-                      profile['coverImageUrl'] ??
-                      profile['cover_image_url'] ??
-                      profile['cover_image'] ??
-                      profile['coverUrl'] ??
-                      profile['cover_url'] ??
-                      profile['cover'],
-                ),
+              if (parsed == null) continue;
+              final wallet = WalletUtils.canonical(parsed.walletAddress);
+              final user = _keepMediaChangedAfterRequest(
+                parsed,
+                mediaRevisionAtRequestStart,
               );
               found[wallet] = user;
               _legacyCacheMissingCoverKey.remove(wallet);
@@ -2439,7 +2480,7 @@ class UserService {
         for (final w in wallets) {
           if (w.isEmpty) continue;
           if (found.containsKey(w)) {
-            results.add(found[w]!);
+            results.add(_cachedUserFor(w) ?? found[w]!);
           } else if (_cache.containsKey(w)) {
             results.add(_cache[w]!.copyWith(
               isFollowing: followingSet.contains(WalletUtils.canonical(w)),
@@ -2513,98 +2554,15 @@ class UserService {
         for (final p in list) {
           try {
             final profile = p as Map<String, dynamic>;
-            final wallet = WalletUtils.canonical(
-              (profile['walletAddress'] ??
-                      profile['wallet'] ??
-                      profile['wallet_address'] ??
-                      profile['publicKey'] ??
-                      profile['public_key'] ??
-                      profile['id'] ??
-                      '')
-                  .toString(),
+            final parsed = _parseBatchProfile(
+              profile,
+              followingWallets: followingSet,
             );
-            if (wallet.isEmpty) continue;
-            final hasTopLevelFollowers =
-                profile.containsKey('followersCount') ||
-                    profile.containsKey('followers_count') ||
-                    profile.containsKey('followers');
-            final hasTopLevelFollowing =
-                profile.containsKey('followingCount') ||
-                    profile.containsKey('following_count') ||
-                    profile.containsKey('following');
-            final followersCount = hasTopLevelFollowers
-                ? _parseInt(profile['followersCount'] ??
-                    profile['followers_count'] ??
-                    profile['followers'])
-                : 0;
-            final followingCount = hasTopLevelFollowing
-                ? _parseInt(profile['followingCount'] ??
-                    profile['following_count'] ??
-                    profile['following'])
-                : 0;
-            final profileIsFollowing = profile['isFollowing'] == true ||
-                profile['is_following'] == true;
-            final profileRoles = ProfileIdentityRoles.fromProfileMap(profile);
-            final user = User(
-              id: wallet,
-              name: ((profile['displayName'] ?? '')
-                          .toString()
-                          .trim()
-                          .isNotEmpty &&
-                      !WalletUtils.looksLikeWallet(
-                          (profile['displayName'] ?? '').toString().trim()))
-                  ? (profile['displayName'] ?? '').toString().trim()
-                  : (((profile['username'] ?? '')
-                              .toString()
-                              .replaceAll('@', '')
-                              .trim()
-                              .isNotEmpty &&
-                          !WalletUtils.looksLikeWallet(
-                              (profile['username'] ?? '')
-                                  .toString()
-                                  .replaceAll('@', '')
-                                  .trim()))
-                      ? (profile['username'] ?? '')
-                          .toString()
-                          .replaceAll('@', '')
-                          .trim()
-                      : 'Unknown artist'),
-              username: (!WalletUtils.looksLikeWallet(
-                      (profile['username'] ?? '')
-                          .toString()
-                          .replaceAll('@', '')
-                          .trim()))
-                  ? (profile['username'] ?? '')
-                      .toString()
-                      .replaceAll('@', '')
-                      .trim()
-                  : '',
-              bio: profile['bio'] ?? '',
-              followersCount: followersCount,
-              followingCount: followingCount,
-              postsCount: 0,
-              isFollowing: profileIsFollowing || followingSet.contains(wallet),
-              isVerified: profileRoles.isVerified,
-              isVerifiedSpecified: profileRoles.isVerifiedSpecified,
-              isArtist: profileRoles.isArtist,
-              isArtistSpecified: profileRoles.isArtistSpecified,
-              isInstitution: profileRoles.isInstitution,
-              isInstitutionSpecified: profileRoles.isInstitutionSpecified,
-              showAchievements: _extractShowAchievements(profile),
-              joinedDate: profile['createdAt'] != null
-                  ? 'Joined ${DateTime.parse(profile['createdAt']).month}/${DateTime.parse(profile['createdAt']).year}'
-                  : 'Joined recently',
-              achievementProgress: [],
-              profileImageUrl: _profilePicture(profile),
-              coverImageUrl: _extractMediaCandidate(
-                profile['coverImage'] ??
-                    profile['coverImageUrl'] ??
-                    profile['cover_image_url'] ??
-                    profile['cover_image'] ??
-                    profile['coverUrl'] ??
-                    profile['cover_url'] ??
-                    profile['cover'],
-              ),
+            if (parsed == null) continue;
+            final wallet = WalletUtils.canonical(parsed.walletAddress);
+            final user = _keepMediaChangedAfterRequest(
+              parsed,
+              mediaRevisionAtRequestStart,
             );
             found[wallet] = user;
             _legacyCacheMissingCoverKey.remove(wallet);
@@ -2630,12 +2588,13 @@ class UserService {
       // Build ordered results using cached values when present, found when present, otherwise minimal fallback
       for (final w in wallets) {
         if (w.isEmpty) continue;
-        if (orderedCache.containsKey(w)) {
-          results.add(orderedCache[w]!.copyWith(
+        final current = _cachedUserFor(w);
+        if (current != null) {
+          results.add(current.copyWith(
             isFollowing: followingSet.contains(WalletUtils.canonical(w)),
           ));
         } else if (found.containsKey(w)) {
-          results.add(found[w]!);
+          results.add(_cachedUserFor(w) ?? found[w]!);
         } else {
           results.add(User(
             isVerified: false,

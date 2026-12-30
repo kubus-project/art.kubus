@@ -9,6 +9,10 @@ import 'package:art_kubus/services/browser_session/browser_session_api.dart';
 import 'package:art_kubus/services/browser_session/browser_session_controller.dart';
 import 'package:art_kubus/services/browser_session/browser_session_lock.dart';
 import 'package:art_kubus/services/browser_session/browser_session_logout_intent_store.dart';
+import 'package:art_kubus/services/account_cache_store.dart';
+import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/settings_service.dart';
+import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -155,6 +159,17 @@ class _HeldStore extends AuthCredentialStore {
     started.complete();
     return result.future;
   }
+}
+
+class _LogoutWallet implements WalletProvider {
+  @override
+  Future<void> disconnectWallet({
+    bool preserveAuthenticatedWallet = true,
+    bool withinCleanup = false,
+  }) async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// Scripted browser-session API: every outcome is set by the test.
@@ -308,6 +323,10 @@ void main() {
     // Web credential semantics: the bearer lives in tab memory only.
     api.resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
     api.setAuthTokenForTesting(null);
+    // The clean-up queue is process-wide. A widget test below can leave one
+    // held in its own dead zone, and every later sign-in would wait for it.
+    AccountIdentity.resetForTesting();
+    AccountCacheStore.discardQueueForTesting();
     session = ScriptedSessionApi();
     api.debugSetBrowserSessionForTesting(
       BrowserSessionController(
@@ -355,6 +374,109 @@ void main() {
   }
 
   group('email login on web', () {
+    test(
+        'Settings starts browser logout before held records cleanup and B issue',
+        () async {
+      final lock = InProcessBrowserSessionLock();
+      api.debugSetBrowserSessionForTesting(
+        BrowserSessionController(api: session, lock: lock),
+        isWeb: () => true,
+      );
+      serveEmailLogin(jwt('login-a'));
+      session.issueScript = () => BrowserSessionResult.success({
+            'success': true,
+            'data': {
+              'token':
+                  sessionJwt('a', account: 'account-a', family: 'family-a'),
+              'user': {'id': 'account-a'}
+            },
+          });
+      await api.loginWithEmail(
+        email: 'a@example.invalid',
+        password: 'synthetic-password',
+      );
+      expect(api.authAccountKey, 'account-a');
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('browser_session_adopted_v1', true);
+      final recordsStarted = Completer<void>();
+      final releaseRecords = Completer<void>();
+      final records = AccountIdentity.runCleanup(
+        AccountCleanupKind.records,
+        () async {
+          recordsStarted.complete();
+          await releaseRecords.future;
+        },
+      );
+      await recordsStarted.future;
+
+      // A's own sign-in already ended the browser session before it.
+      final logoutsBeforeTap = session.logoutCalls;
+      final signOut = SettingsService.logout(
+        walletProvider: _LogoutWallet(),
+        backendApi: api,
+      );
+      try {
+        await Future<void>.delayed(Duration.zero);
+        expect(session.logoutCalls, logoutsBeforeTap + 1,
+            reason: 'the tap starts cookie revocation before records cleanup');
+        expect(api.getAuthToken(), isNull);
+        expect(await signOut, isFalse,
+            reason: 'Settings keeps its five-second exit while cleanup runs');
+
+        final nextTab = BackendApiService.forBrowserTabTest()
+          ..resetCredentialStoreForTesting(
+            store: AuthCredentialStore(web: true),
+          )
+          ..debugSetBrowserSessionForTesting(
+            BrowserSessionController(api: session, lock: lock),
+            isWeb: () => true,
+          );
+        session.restoreScript = () => BrowserSessionResult.success({
+              'success': true,
+              'data': {
+                'token': sessionJwt('restored-a',
+                    account: 'account-a', family: 'family-a'),
+                'user': {'id': 'account-a'}
+              },
+            });
+        expect(await nextTab.restoreBrowserSessionForStart(), isFalse);
+        expect(session.restoreCalls, 0,
+            reason: 'the earlier adoption is no longer available on reload');
+
+        serveEmailLogin(jwt('login-b'));
+        session.issueScript = () => BrowserSessionResult.success({
+              'success': true,
+              'data': {
+                'token':
+                    sessionJwt('b', account: 'account-b', family: 'family-b'),
+                'user': {'id': 'account-b'}
+              },
+            });
+        var installed = false;
+        final signIn = api
+            .loginWithEmail(
+              email: 'b@example.invalid',
+              password: 'synthetic-password',
+            )
+            .then<void>((_) => installed = true);
+        await pumpEventQueue();
+        expect(session.issueCalls, 2);
+        expect(installed, isFalse);
+        expect(api.authAccountKey, isEmpty);
+
+        releaseRecords.complete();
+        await records;
+        await signIn;
+        expect(api.authAccountKey, 'account-b');
+        expect(session.logoutCalls, logoutsBeforeTap + 2,
+            reason: 'only B\'s own sign-in ends a browser session again: '
+                'A logout does not run later against B\'s cookie');
+      } finally {
+        if (!releaseRecords.isCompleted) releaseRecords.complete();
+      }
+    });
+
     test('only an explicit invalid family settles a refused logout', () async {
       session.logoutScript = () => BrowserSessionResult.failure(
           BrowserSessionOutcome.invalid,

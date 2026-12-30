@@ -1,9 +1,12 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/models/kubus_node_models.dart';
 import 'package:art_kubus/providers/kubus_node_provider.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/kubus_node_service.dart';
 import 'package:art_kubus/services/node/node_identity_proof.dart';
 import 'package:cryptography/cryptography.dart';
@@ -68,6 +71,17 @@ class _NodeIdentity {
 
 late final _NodeIdentity _node;
 
+String _accountToken() {
+  final payload = base64Url
+      .encode(utf8.encode(jsonEncode({
+        'id': 'account-a',
+        'sub': 'account-a',
+        'exp': (DateTime.now().millisecondsSinceEpoch ~/ 1000) + 3600,
+      })))
+      .replaceAll('=', '');
+  return 'e30.$payload.';
+}
+
 /// A paired service whose Node answers only while [reachable] is true.
 ///
 /// Models the cold start this test is about: the app opens away from the Node's
@@ -104,6 +118,8 @@ Future<KubusNodeService> _pairedService(bool Function() reachable) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   // Ruling on node review finding 2: a pairing belongs to an account, and a
   // guest reads none. These pairings are a signed-in account's.
   setUp(() => AccountIdentity.setAccountKey('account-a'));
@@ -191,5 +207,127 @@ void main() {
 
     expect(notifications, isZero);
     expect(provider.state, KubusNodeConnectionState.paired);
+  });
+
+  test('compute discovery reads the app API without sending its token to Node',
+      () async {
+    final api = BackendApiService();
+    final token = _accountToken();
+    api.setAuthTokenForTesting(token);
+    final apiRequests = <http.Request>[];
+    api.setHttpClient(MockClient((request) async {
+      apiRequests.add(request);
+      return http.Response(
+        jsonEncode({
+          'success': true,
+          'data': {
+            'nodes': [
+              {
+                'nodeId': 'provider-1',
+                'label': 'studio-node-47',
+                'encryptionPublicKey': 'x25519-public',
+                'signingPublicKey': 'ed25519-public',
+                'gpu': {'model': 'RTX 4090', 'totalVramBytes': 25769803776},
+                'queue': {'queuedJobs': 0},
+                'reliability': {'successRate': 0.994},
+                'worker': {'version': '1.1.5'},
+              },
+            ],
+          },
+        }),
+        200,
+      );
+    }));
+    final nodeRequests = <http.Request>[];
+    final service = KubusNodeService(
+      credentialStore: _MemoryCredentialStore(),
+      isWeb: false,
+      client: MockClient((request) async {
+        nodeRequests.add(request);
+        if (request.url.path.endsWith('/identity/proof')) {
+          return _node.proofFor(request);
+        }
+        if (request.url.path.endsWith('/info')) {
+          return http.Response(
+            jsonEncode({'nodeId': 'node-1', 'fingerprint': _node.fingerprint}),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/pairing/exchange')) {
+          return http.Response(
+            jsonEncode({'token': 'kubus_local_testtoken'}),
+            201,
+          );
+        }
+        return http.Response('{}', 200);
+      }),
+    );
+    await service.pair(KubusNodePairingPayload(
+      endpoint: Uri.parse('http://192.168.1.8:8787'),
+      sessionId: 'session-1',
+      secret: 'one-time-secret',
+      nodeId: 'node-1',
+      fingerprint: _node.fingerprint,
+      publicKey: _node.publicKeyBase64Url,
+    ));
+    nodeRequests.clear();
+    final provider = KubusNodeProvider(service: service);
+    addTearDown(provider.dispose);
+    addTearDown(() {
+      api.setAuthTokenForTesting(null);
+      api.setHttpClient(createPlatformHttpClient());
+    });
+
+    final candidates = await provider.loadComputeCandidates(
+      inputBytes: 4096,
+      minimumVramBytes: 8192,
+    );
+
+    expect(apiRequests, hasLength(1));
+    expect(apiRequests.single.method, 'GET');
+    expect(apiRequests.single.url.path, '/api/compute/nodes/available');
+    expect(apiRequests.single.url.scheme, 'https');
+    expect(apiRequests.single.url.host, Uri.parse(AppConfig.baseApiUrl).host);
+    expect(apiRequests.single.url.queryParameters, {
+      'type': 'spatial.reconstruct',
+      'inputBytes': '4096',
+      'minimumVramBytes': '8192',
+    });
+    expect(apiRequests.single.headers['Authorization'], 'Bearer $token');
+    expect(candidates.single.nodeId, 'provider-1');
+    expect(candidates.single.label, 'studio-node-47');
+    expect(candidates.single.jobsAhead, 0);
+    expect(provider.computeCandidates, candidates);
+    expect(
+      nodeRequests.any((request) =>
+          request.body.contains(token) ||
+          request.headers.values.any((value) => value.contains(token))),
+      isFalse,
+    );
+  });
+
+  test('compute discovery asks a visitor to sign in before any request',
+      () async {
+    final api = BackendApiService();
+    api.setAuthTokenForTesting(null);
+    var requests = 0;
+    api.setHttpClient(MockClient((_) async {
+      requests++;
+      return http.Response('{}', 200);
+    }));
+    addTearDown(() => api.setHttpClient(createPlatformHttpClient()));
+    final provider = KubusNodeProvider(
+      service: KubusNodeService(
+        credentialStore: _MemoryCredentialStore(),
+        isWeb: false,
+      ),
+    );
+    addTearDown(provider.dispose);
+
+    await expectLater(
+      provider.loadComputeCandidates(inputBytes: 4096),
+      throwsStateError,
+    );
+    expect(requests, 0);
   });
 }

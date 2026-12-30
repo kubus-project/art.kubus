@@ -513,7 +513,8 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
   }
 
   /// Who made the collection, on one line under its name. The server names the
-  /// person; the address stands in only for an account without any name.
+  /// person; for an account without any name the address stands in, and in the
+  /// store app, which never shows one, the way to the profile.
   Widget? _maker(BuildContext context, CollectionRecord collection) {
     final profile = context.watch<ProfileProvider>();
     final ownName = profile.isCurrentAccount(collection.walletAddress)
@@ -524,8 +525,10 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
         : CreatorDisplayFormat.format(
             displayName: collection.ownerName,
             username: collection.ownerUsername,
-            wallet: collection.walletAddress,
-            fallbackLabel: '',
+            wallet: AppConfig.web3Enabled ? collection.walletAddress : null,
+            fallbackLabel: collection.walletAddress.isEmpty
+                ? ''
+                : AppLocalizations.of(context)!.commonViewProfile,
           ).primary;
     if (name.isEmpty) return null;
     final username = collection.ownerUsername ?? '';

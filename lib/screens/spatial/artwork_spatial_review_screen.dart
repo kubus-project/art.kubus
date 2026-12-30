@@ -704,6 +704,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
             format: shown.format,
             storageClass: 'hot')
       ],
+      unpublished: true,
     );
     final builder = widget.viewerBuilder;
     final draft = _draft;

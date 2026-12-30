@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:art_kubus/providers/account_security_provider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -64,23 +65,29 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final history = [_viewed('private-a', 1)];
     final previous = _key;
-    await prefs.setStringList('artwork_view_history_v1.guest.local', history);
+    await prefs.setStringList(
+        'artwork_view_history_v1.guest.local', [_viewed('guest-view', 1)]);
     await prefs.setStringList(_key, history);
     // Old installations also have this list with no owner.
     await prefs.setStringList('artwork_view_history_v1', history);
     await artworks.ensureHistoryLoaded();
     expect(artworks.viewHistoryEntries.single.artworkId, 'private-a');
-    await BackendApiService()
+    final change = BackendApiService()
         .setAuthToken(AccountSessionFixture.jwt(accountId: 'account-b'));
-    await _settle();
     try {
+      await _settle();
       expect(held.started, isTrue);
+      expect(BackendApiService().authAccountKey, isEmpty);
       await artworks.ensureHistoryLoaded();
       expect(artworks.historyLoaded, isTrue);
-      expect(artworks.viewHistoryEntries, isEmpty);
+      // Nobody is signed in while B waits: what shows is the guest list, which
+      // the held clean-up has not removed yet. Nothing of A.
+      expect(
+          artworks.viewHistoryEntries.map((e) => e.artworkId), ['guest-view']);
     } finally {
-      held.release.complete();
+      if (!held.release.isCompleted) held.release.complete();
     }
+    await change;
     await _settle();
     expect(artworks.viewHistoryEntries, isEmpty);
     // What is stored, not the copy this test read before the switch.
@@ -104,14 +111,21 @@ void main() {
     await prefs.setStringList(previous, [_viewed('private-a', 1)]);
     final change = BackendApiService()
         .setAuthToken(AccountSessionFixture.jwt(accountId: 'account-b'));
-    await _settle();
-    expect(held.started, isTrue);
-    final own = _key;
-    expect(own, isNot(previous));
-    await prefs.setStringList(own, [_viewed('seen-by-b', 0)]);
-    held.release.complete();
+    try {
+      await _settle();
+      expect(held.started, isTrue);
+      expect(BackendApiService().authAccountKey, isEmpty);
+      await artworks.ensureHistoryLoaded();
+      expect(artworks.viewHistoryEntries, isEmpty);
+    } finally {
+      if (!held.release.isCompleted) held.release.complete();
+    }
     await change;
     await _settle();
+    expect(BackendApiService().authAccountKey, 'account-b');
+    final own = AccountIdentity.viewHistoryKey;
+    expect(own, isNot(previous));
+    await prefs.setStringList(own, [_viewed('seen-by-b', 0)]);
     final stored = await held.getAll();
     expect(stored.keys, isNot(contains('flutter.$previous')));
     expect(stored.keys, contains('flutter.$own'));
@@ -132,7 +146,9 @@ void main() {
     expect(await _stored(), ['new', 'old']);
     await api.clearAuth();
     expect(prefs.containsKey(previous), isFalse);
-    expect(prefs.getStringList(guest), hasLength(1));
+    // Ruling AP-4 4H A: one clean-up for a sign-out and a switch, and with no
+    // account key left the guest list goes too.
+    expect(prefs.containsKey(guest), isFalse);
     await api.setAuthToken(AccountSessionFixture.jwt(accountId: 'account-a'));
     await artworks.ensureHistoryLoaded();
     expect(artworks.viewHistoryEntries, isEmpty);

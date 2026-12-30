@@ -105,6 +105,7 @@ import 'screens/auth/reset_password_screen.dart';
 import 'screens/auth/verify_email_screen.dart';
 import 'screens/onboarding/onboarding_flow_screen.dart';
 import 'screens/account_closure_status_screen.dart';
+import 'models/account_closure.dart';
 import 'screens/art/ar_screen.dart';
 import 'screens/desktop/desktop_shell.dart';
 import 'screens/spatial/spatial_library_detail_screen.dart';
@@ -116,6 +117,7 @@ import 'screens/moderation/my_reports_screen.dart';
 import 'screens/web3/promotions/promotion_checkout_return_screen.dart';
 // user_service initialization moved to profile and wallet flows.
 import 'services/guest_session_service.dart';
+import 'services/account_identity.dart';
 import 'services/public_entity_takeover_bridge.dart';
 import 'services/push_notification_service.dart';
 import 'services/notification_handler.dart';
@@ -237,6 +239,9 @@ void main() {
       try {
         // Initialize Flutter bindings in the guarded zone.
         WidgetsFlutterBinding.ensureInitialized();
+        unawaited(
+          AccountIdentity.waitForPendingCleanup().catchError((Object _) {}),
+        );
         await initializeDateFormatting();
         StartupTrace.mark('binding ready');
         // Third-party notices for the bundled spatial viewer go on the in-app
@@ -1225,7 +1230,12 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
               const AvailabilityNodeOperatorScreen(),
         // Post-auth return target for Support Center continuations. Arguments are
         // string-only and identify the section and request, never the draft.
-        '/account-closure': (context) => const AccountClosureStatusScreen(),
+        '/account-closure': (context) {
+          final args = ModalRoute.of(context)?.settings.arguments;
+          return AccountClosureStatusScreen(
+            operation: args is AccountClosureStatusRoute ? args : null,
+          );
+        },
         '/support': (context) {
           final args = ModalRoute.of(context)?.settings.arguments;
           final map = args is Map ? args : const <Object?, Object?>{};

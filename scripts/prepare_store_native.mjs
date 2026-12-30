@@ -47,11 +47,23 @@ function storeTransform(path, source) {
         '',
         `${path} wallet queries`,
       );
+      const withoutNodeDetailRoute = replaceOnce(
+        withoutWalletQueries,
+        /^[\t ]*<data android:scheme="https" android:host="app\.kubus\.site" android:pathPrefix="\/n\/" \/>\r?\n/m,
+        '',
+        `${path} Node detail route`,
+      );
+      const withoutCollectibleRoutes = replaceOnce(
+        withoutNodeDetailRoute,
+        /^[\t ]*<data android:scheme="https" android:host="app\.kubus\.site" android:pathPrefix="\/en\/collectibles\/" \/>\r?\n[\t ]*<data android:scheme="https" android:host="app\.kubus\.site" android:pathPrefix="\/sl\/zbirateljski-predmeti\/" \/>\r?\n/m,
+        '',
+        `${path} collectible routes`,
+      );
       const lineEnding = source.includes('\r\n') ? '\r\n' : '\n';
       // CameraX's recorder is unused; video_compress writes inside the app's
       // external-files directory, so neither plugin permission belongs in store.
       return replaceOnce(
-        withoutWalletQueries,
+        withoutCollectibleRoutes,
         /^([\t ]*<uses-permission android:name="android\.permission\.CAMERA" \/>)(\r?\n)/m,
         (_match, permission, ending) =>
           `${permission}${ending}` +

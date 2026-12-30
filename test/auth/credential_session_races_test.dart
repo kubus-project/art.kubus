@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/settings_service.dart';
+import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +20,16 @@ String jwt(String id) => 'e30.${base64Url.encode(utf8.encode(jsonEncode({
           'walletAddress': 'synthetic-wallet-${id.toLowerCase()}',
           'exp': 2100000000
         }))).replaceAll('=', '')}.synthetic';
+
+class _ResetWallet extends WalletProvider {
+  _ResetWallet() : super(deferInit: true);
+
+  @override
+  Future<void> disconnectWallet({
+    bool preserveAuthenticatedWallet = true,
+    bool withinCleanup = false,
+  }) async {}
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -43,7 +55,6 @@ void main() {
     writeBarrier = null;
     writeEntered = null;
     failAWrite = false;
-    api.resetCredentialStoreForTesting();
     api.setAuthTokenForTesting(null);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
@@ -84,10 +95,16 @@ void main() {
       .instance.defaultBinaryMessenger
       .setMockMethodCallHandler(channel, null));
 
+  void resetTestState() {
+    api.resetCredentialStoreForTesting();
+    api.setAuthTokenForTesting(null);
+  }
+
   for (final newerAccount in [false, true]) {
     test(
         'delayed login cannot restore after ${newerAccount ? 'account B login' : 'logout'}',
         () async {
+      resetTestState();
       final entered = Completer<void>();
       final response = Completer<void>();
       api.setHttpClient(MockClient((_) async {
@@ -116,6 +133,7 @@ void main() {
     test(
         'interleaved ${failWrite ? 'failed' : 'late'} A commit cannot revoke/mix B credential pair',
         () async {
+      resetTestState();
       writeBarrier = Completer<void>();
       writeEntered = Completer<void>();
       failAWrite = failWrite;
@@ -134,13 +152,16 @@ void main() {
     });
   }
 
-  test(
-      'logout attempts refresh deletion despite JWT failure and restart cannot load retained JWT',
+  test('reset preserves the revocation fence and a later account can sign in',
       () async {
+    resetTestState();
     await api.persistAuthTokensFromResponse(
         {'token': jwt('A'), 'refreshToken': 'synthetic-refresh-A'});
     failedDeletes.add('jwt_token');
-    await api.clearAuth();
+    await SettingsService.resetApp(
+      walletProvider: _ResetWallet(),
+      backendApi: api,
+    );
     expect(api.getAuthToken(), isNull);
     expect(secure['refresh_token'], isNull);
     expect(
@@ -150,6 +171,10 @@ void main() {
     api.resetCredentialStoreForTesting();
     await api.loadAuthToken();
     expect(api.getAuthToken(), isNull);
+    failedDeletes.clear();
+    await api.setAuthToken(jwt('B'));
+    expect(api.getAuthToken(), jwt('B'));
+    expect(secure['jwt_token'], jwt('B'));
   });
 
   group('a wallet-signed session started under account A', () {
@@ -175,6 +200,7 @@ void main() {
     test(
         'a signature that lands after the session moved to B does not commit A',
         () async {
+      resetTestState();
       await api.setAuthToken(jwt('A'));
       serveWalletLoginForA();
       final signRequested = Completer<void>();
@@ -197,6 +223,7 @@ void main() {
     });
 
     test('a signature that lands after logout does not restore A', () async {
+      resetTestState();
       await api.setAuthToken(jwt('A'));
       serveWalletLoginForA();
       final signRequested = Completer<void>();
@@ -221,6 +248,7 @@ void main() {
     test(
         'two concurrent ensures of the same wallet both resolve to its session',
         () async {
+      resetTestState();
       const wallet = 'synthetic-wallet-a';
       final walletToken = 'e30.${base64Url.encode(utf8.encode(jsonEncode({
                 'id': 'A',
@@ -278,6 +306,7 @@ void main() {
 
       test('is bound to the account at entry: A to B during the signature',
           () async {
+        resetTestState();
         await api.setAuthToken(jwt('A'));
         var loginRequests = 0;
         final base = MockClient((request) async {
@@ -342,15 +371,16 @@ void main() {
       test(
           "refuses A's signature while B's sign-in is committing, and B completes as B",
           () async {
+        resetTestState();
         final held = await startHeldRenewal();
         heldValue = jwt('B');
         heldRelease = Completer<void>();
         heldEntered = Completer<void>();
         final bSignIn = api.setAuthToken(jwt('B'));
         await heldEntered!.future;
-        // B is the pending target; the live token is still A's.
+        // B is the pending target; A's session ended with the call (ruling A).
         expect(api.pendingAuthAccountKey, 'B');
-        expect(api.getAuthToken(), jwt('A'));
+        expect(api.getAuthToken(), isNull);
 
         held.signature.complete('synthetic-signature');
         expect(await held.outcome, isA<StateError>());
@@ -363,6 +393,7 @@ void main() {
       });
 
       test("refuses A's signature once B's sign-in has committed", () async {
+        resetTestState();
         final held = await startHeldRenewal();
         await api.setAuthToken(jwt('B'));
         held.signature.complete('synthetic-signature');
@@ -373,6 +404,7 @@ void main() {
 
       test('resolves while the same account swap is still committing',
           () async {
+        resetTestState();
         final held = await startHeldRenewal();
         heldValue = swapped('A');
         heldRelease = Completer<void>();
@@ -391,6 +423,7 @@ void main() {
       });
 
       test('the pending account follows commit and logout', () async {
+        resetTestState();
         expect(api.pendingAuthAccountKey, '');
         await api.setAuthToken(jwt('A'));
         expect(api.pendingAuthAccountKey, 'A');
@@ -402,6 +435,7 @@ void main() {
       test(
           'resolves when the same account swaps its token during the signature',
           () async {
+        resetTestState();
         await api.setAuthToken(jwt('A'));
         serveWalletLoginForA();
         final signRequested = Completer<void>();
@@ -423,6 +457,7 @@ void main() {
 
       test('resolves for a guest: no session to the one this call creates',
           () async {
+        resetTestState();
         serveWalletLoginForA();
         final payload = await api.ensureSessionForActiveSigner(
           walletAddress: 'synthetic-wallet-a',
@@ -435,6 +470,7 @@ void main() {
 
       test('refuses a guest whose session another account created meanwhile',
           () async {
+        resetTestState();
         serveWalletLoginForA();
         final signRequested = Completer<void>();
         final signature = Completer<String>();
@@ -457,6 +493,7 @@ void main() {
 
     test('a renewal whose session ended before it was requested does not sign',
         () async {
+      resetTestState();
       await api.setAuthToken(jwt('A'));
       serveWalletLoginForA();
       final startedUnder = api.authSessionEpoch;

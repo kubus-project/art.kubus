@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 
+import '../config/config.dart';
 import '../models/artwork.dart';
 import '../models/user.dart';
 import '../services/event_bus.dart';
@@ -465,6 +466,7 @@ List<String> _extractCreatorBylineLabels(Map<String, dynamic>? meta) {
 }
 
 String? _compactWallet(String? wallet) {
+  if (!AppConfig.web3Enabled) return null;
   final normalized = (wallet ?? '').trim();
   if (normalized.isEmpty) return null;
   if (!WalletUtils.looksLikeWallet(normalized)) return null;

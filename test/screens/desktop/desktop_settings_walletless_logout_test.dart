@@ -22,13 +22,18 @@ import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_settings_screen.dart';
+import 'package:art_kubus/screens/onboarding/onboarding_flow_screen.dart';
 import 'package:art_kubus/screens/settings_screen.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/browser_session/browser_session_api.dart';
 import 'package:art_kubus/services/browser_session/browser_session_controller.dart';
+import 'package:art_kubus/services/telemetry/telemetry_service.dart';
+import 'package:art_kubus/utils/user_profile_navigation.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -83,8 +88,10 @@ class _FailingDisconnectWallet extends _WalletAccountWallet {
   int disconnectCalls = 0;
 
   @override
-  Future<void> disconnectWallet(
-      {bool preserveAuthenticatedWallet = true}) async {
+  Future<void> disconnectWallet({
+    bool preserveAuthenticatedWallet = true,
+    bool withinCleanup = false,
+  }) async {
     disconnectCalls += 1;
     throw StateError('fixture disconnect failed');
   }
@@ -96,8 +103,10 @@ class _GatedDisconnectWallet extends _WalletAccountWallet {
   int disconnectCalls = 0;
 
   @override
-  Future<void> disconnectWallet(
-      {bool preserveAuthenticatedWallet = true}) async {
+  Future<void> disconnectWallet({
+    bool preserveAuthenticatedWallet = true,
+    bool withinCleanup = false,
+  }) async {
     disconnectCalls += 1;
     disconnectStarted.complete();
     await allowDisconnect.future;
@@ -108,6 +117,7 @@ class _ResetWallet extends _WalletlessWallet {
   @override
   Future<void> disconnectWallet({
     bool preserveAuthenticatedWallet = true,
+    bool withinCleanup = false,
   }) async {}
 
   @override
@@ -115,6 +125,19 @@ class _ResetWallet extends _WalletlessWallet {
 
   @override
   Future<void> clearPin({Duration? timeout}) async {}
+}
+
+class _HeldClearCredentialStore extends AuthCredentialStore {
+  _HeldClearCredentialStore() : super(web: true);
+
+  final started = Completer<void>();
+  final release = Completer<CredentialCleanupResult>();
+
+  @override
+  Future<CredentialCleanupResult> clear() {
+    if (!started.isCompleted) started.complete();
+    return release.future;
+  }
 }
 
 class _ResetBrowserSessionApi implements BrowserSessionApi {
@@ -148,6 +171,13 @@ class _ResetBrowserSessionApi implements BrowserSessionApi {
         ? BrowserSessionResult.success(<String, dynamic>{'success': true})
         : BrowserSessionResult.failure(BrowserSessionOutcome.unavailable);
   }
+}
+
+Future<void> _pumpUntil(WidgetTester tester, bool Function() condition) async {
+  for (var attempt = 0; attempt < 200 && !condition(); attempt++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  expect(condition(), isTrue, reason: 'the held operation should settle');
 }
 
 class _FakeEmailPreferencesProvider extends EmailPreferencesProvider {
@@ -242,7 +272,12 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
-    installEmptySecureStorage();
+    // Sign-out now waits for the credential clear itself (ruling F), and an
+    // unmocked plugin call never answers under the widget test's fake clock.
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    // Its queue belongs to the zone of the test that last used it, and sign-out
+    // and reset now wait for it.
+    TelemetryService.resetForTesting();
     BackendApiService()
       ..resetCredentialStoreForTesting(
         store: AuthCredentialStore(web: true),
@@ -627,6 +662,163 @@ void main() {
           findsNothing,
         );
         expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final reset in <bool>[false, true]) {
+    testWidgets(
+      '${reset ? 'reset' : 'sign-out'} leaves Settings after five seconds while cleanup continues',
+      (tester) async {
+        AccountIdentity.resetForTesting();
+        TelemetryService.resetForTesting();
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final heldStore = _HeldClearCredentialStore();
+        final backend = BackendApiService()
+          ..resetCredentialStoreForTesting(store: heldStore)
+          ..debugSetBrowserSessionForTesting(null);
+        addTearDown(() {
+          if (!heldStore.release.isCompleted) {
+            heldStore.release.complete(
+              const CredentialCleanupResult(
+                complete: true,
+                restartBlocked: true,
+              ),
+            );
+          }
+          AccountSessionFixture.end();
+        });
+
+        tester.view.devicePixelRatio = 1.0;
+        await tester.binding.setSurfaceSize(const Size(1600, 1200));
+        addTearDown(() async => tester.binding.setSurfaceSize(null));
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          _app(
+            walletless: true,
+            mobile: false,
+            walletOverride: _ResetWallet(),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        if (reset) {
+          await openSetting(tester, 'settings_category_exit');
+          await openSetting(tester, 'settings_row_reset');
+          await tester.tap(find.text(l10n.commonContinue));
+          await tester.pump(const Duration(milliseconds: 300));
+          final confirm = find.widgetWithText(
+            TextButton,
+            l10n.settingsResetAppTileTitle,
+          );
+          await tester.ensureVisible(confirm);
+          await tester.tap(confirm);
+        } else {
+          await openSetting(tester, 'settings_category_exit');
+          await tester.tap(find.text(l10n.commonContinue));
+          await tester.pump(const Duration(milliseconds: 400));
+          await tester.tap(
+            find.widgetWithText(TextButton, l10n.settingsLogoutTileTitle),
+          );
+        }
+        await heldStore.started.future.timeout(const Duration(seconds: 1));
+        await tester.pump();
+        expect(backend.authAccountKey, isEmpty);
+
+        var signInCompleted = false;
+        final signIn = backend
+            .setAuthToken(
+              AccountSessionFixture.jwt(accountId: 'settings-timeout-b'),
+            )
+            .then<void>((_) => signInCompleted = true);
+        final signInTimeout = expectLater(
+          signIn,
+          throwsA(isA<TimeoutException>()),
+        );
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(find.byType(SettingsConfirmation), findsNothing);
+        expect(find.byType(OnboardingFlowScreen), findsOneWidget);
+        expect(signInCompleted, isFalse);
+        expect(
+          find.text(
+            reset
+                ? l10n.settingsAppResetSessionPendingToast
+                : l10n.settingsBrowserLogoutPending,
+          ),
+          findsOneWidget,
+        );
+
+        final publicProfileId = '88888888-8888-4888-8888-888888888888';
+        final requests = <http.Request>[];
+        backend.setHttpClient(MockClient((request) async {
+          requests.add(request);
+          if (request.url.path == '/api/profiles/$publicProfileId') {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'id': publicProfileId,
+                  'userId': '99999999-9999-4999-8999-999999999999',
+                  'username': 'guest-public',
+                  'displayName': 'Guest public profile',
+                  'bio': '',
+                  'avatar': '',
+                  'followersCount': 3,
+                  'followingCount': 2,
+                  'postsCount': 1,
+                  'isFollowing': false,
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response('{}', 404);
+        }));
+        final guestContext = tester.element(find.byType(OnboardingFlowScreen));
+        // The future of a pushed page completes when the page is left.
+        unawaited(UserProfileNavigation.open(
+          guestContext,
+          userId: publicProfileId,
+        ));
+        // Two seconds, well inside the sign-in's wait: nothing here may need
+        // the held clean-up.
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.text('Guest public profile'), findsOneWidget,
+            reason: 'guest navigation renders before credential cleanup ends');
+        expect(
+          requests.any((request) =>
+              request.url.path == '/api/profiles/$publicProfileId'),
+          isTrue,
+        );
+        expect(
+          requests.any((request) =>
+              request.url.path.toLowerCase().contains('follow') ||
+              request.headers.keys.any(
+                (key) => key.toLowerCase() == 'authorization',
+              )),
+          isFalse,
+        );
+        expect(signInCompleted, isFalse,
+            reason: 'public content cannot release B while cleanup is held');
+
+        await tester.pump(const Duration(seconds: 15));
+        await signInTimeout;
+        expect(signInCompleted, isFalse);
+        expect(backend.authAccountKey, isEmpty);
+
+        heldStore.release.complete(
+          const CredentialCleanupResult(
+            complete: true,
+            restartBlocked: true,
+          ),
+        );
+        await _pumpUntil(tester, () => !AccountIdentity.cleanupPending);
+        await backend.setAuthToken(
+          AccountSessionFixture.jwt(accountId: 'settings-timeout-b'),
+        );
+        expect(backend.authAccountKey, 'settings-timeout-b');
       },
     );
   }

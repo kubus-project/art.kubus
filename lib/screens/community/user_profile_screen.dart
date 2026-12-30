@@ -647,11 +647,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     final roles = KubusColorRoles.of(context);
     final facts = _buildProfileFacts(isPublicEntityView);
     final toolbarActions = <ProfileHeadAction>[
-      ProfileHeadAction(
-        glyph: KubusGlyph.share,
-        tooltip: l10n.userProfileShareTooltip,
-        onPressed: _shareProfile,
-      ),
+      if (_shareTarget != null)
+        ProfileHeadAction(
+          glyph: KubusGlyph.share,
+          tooltip: l10n.userProfileShareTooltip,
+          onPressed: _shareProfile,
+        ),
       if (!_viewerIsSubject && !widget.publicPreview)
         ProfileHeadAction(
           glyph: KubusGlyph.more,
@@ -744,20 +745,27 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   void _shareProfile() {
-    final profileWallet = user?.walletAddress?.trim() ?? '';
-    final profileId = user?.profileId?.trim() ?? '';
-    if (profileWallet.isEmpty && profileId.isEmpty) return;
-    final target = ShareTarget.profile(
-      walletAddress: profileWallet.isEmpty ? null : profileWallet,
-      profileId: profileWallet.isEmpty ? profileId : null,
-      title: user!.name,
-    );
+    final target = _shareTarget;
+    if (target == null) return;
     unawaited(
       ShareService().showShareSheet(
         context,
         target: target,
         sourceScreen: 'user_profile',
       ),
+    );
+  }
+
+  ShareTarget? get _shareTarget {
+    final profileWallet = user?.walletAddress?.trim() ?? '';
+    final profileId = user?.profileId?.trim() ?? '';
+    if (profileWallet.isEmpty && !WalletUtils.isAccountUuid(profileId)) {
+      return null;
+    }
+    return ShareTarget.profile(
+      walletAddress: profileWallet.isEmpty ? null : profileWallet,
+      profileId: WalletUtils.isAccountUuid(profileId) ? profileId : null,
+      title: user?.name,
     );
   }
 

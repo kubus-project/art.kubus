@@ -959,6 +959,7 @@
     "description": "Title of the dialog shown after the backend reports that the signed-in account is suspended and the app has signed the user out."
   },
   "authAccountSuspendedMessage": "Access to this account has been suspended, so you have been signed out. Your wallet on this device is not affected. If you think this is a mistake, contact support.",
+  "authAccountSuspendedMessageStore": "Access to this account has been disabled, so you have been signed out. If you think this is a mistake, contact support.",
   "@authAccountSuspendedMessage": {
     "description": "Message of the dialog shown after the backend reports that the signed-in account is suspended and the app has signed the user out."
   },
@@ -1506,6 +1507,8 @@
   "settingsDeleteAccountBackendFailedToast": "Closure could not be confirmed. Check its status before trying again.",
   "settingsDeleteAccountBusy": "Deleting your account. This can take a moment.",
   "settingsDeleteAccountPendingToast": "Account closure is being processed. You have been signed out. Its status is shown here.",
+  "accountClosureRequestPendingNotice": "You're signed out. Check whether we received your request to close the account.",
+  "accountClosureRequestNotReceivedNotice": "We have not received a request to close this account. You can sign in again, or check once more.",
   "settingsDeleteAccountNotStartedToast": "Account closure did not start. Nothing was deleted. You can try again.",
   "settingsDeleteAccountRefusedToast": "The server declined the closure. Nothing was deleted and you are still signed in. You can try again.",
   "settingsAccountDeletedToast": "Account closure requested. Some data may require further review or be retained.",
@@ -1838,6 +1841,7 @@
   "web3FeaturesP6Feature5": "Non-transferable participation records",
   "commonApply": "Apply",
   "commonView": "View",
+  "commonViewProfile": "View profile",
   "commonViewDetails": "View details",
   "commonContinueExploring": "Continue exploring",
   "commonByArtist": "by {artist}",

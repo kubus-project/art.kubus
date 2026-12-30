@@ -20,6 +20,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/profile_data_key.dart';
+import '../../utils/wallet_utils.dart';
 import '../../utils/artwork_author_key.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../providers/themeprovider.dart';
@@ -1370,12 +1371,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final profile = profileProvider.currentUser;
     final wallet = (profile?.walletAddress ?? '').trim();
     final profileId = (profile?.id ?? '').trim();
-    if (wallet.isEmpty && profileId.isEmpty) return;
+    if (wallet.isEmpty && !WalletUtils.isAccountUuid(profileId)) return;
     ShareService().showShareSheet(
       context,
       target: ShareTarget.profile(
         walletAddress: wallet.isEmpty ? null : wallet,
-        profileId: wallet.isEmpty ? profileId : null,
+        profileId: WalletUtils.isAccountUuid(profileId) ? profileId : null,
         title: profile?.displayName ?? profile?.username,
       ),
       sourceScreen: 'profile',

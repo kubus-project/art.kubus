@@ -10,6 +10,7 @@ import '../models/message.dart' show isSameAccountActor;
 import '../models/user_profile.dart';
 import '../models/user_persona.dart';
 import '../services/account_identity.dart';
+import '../services/account_cache_store.dart';
 import '../services/backend_api_service.dart';
 import '../services/stats_api_service.dart';
 import '../models/user.dart';
@@ -2065,16 +2066,28 @@ class ProfileProvider extends foundation.ChangeNotifier {
             ProfilePreferences();
       }
       final wallet = _currentWalletAddress ?? '';
-      final bool isPrivate = prefs.getBool('private_profile') ?? false;
-      final bool showActivityStatus =
-          prefs.getBool('show_activity_status') ?? true;
-      final bool showAchievements = prefs.getBool('show_achievements') ??
-          prefs.getBool('showAchievements') ??
-          true;
-      final bool shareLastVisitedLocation =
-          prefs.getBool('share_last_visited_location') ?? false;
-      final bool showCollection = prefs.getBool('show_collection') ?? true;
-      final bool allowMessages = prefs.getBool('allow_messages') ?? true;
+      final privacyCleanupPending = AccountIdentity.cleanupPending ||
+          AccountCacheStore.hasPendingPurge(prefs);
+      final bool isPrivate = privacyCleanupPending
+          ? false
+          : prefs.getBool('private_profile') ?? false;
+      final bool showActivityStatus = privacyCleanupPending
+          ? true
+          : prefs.getBool('show_activity_status') ?? true;
+      final bool showAchievements = privacyCleanupPending
+          ? true
+          : prefs.getBool('show_achievements') ??
+              prefs.getBool('showAchievements') ??
+              true;
+      final bool shareLastVisitedLocation = privacyCleanupPending
+          ? false
+          : prefs.getBool('share_last_visited_location') ?? false;
+      final bool showCollection = privacyCleanupPending
+          ? true
+          : prefs.getBool('show_collection') ?? true;
+      final bool allowMessages = privacyCleanupPending
+          ? true
+          : prefs.getBool('allow_messages') ?? true;
       final String? persona = wallet.isNotEmpty
           ? prefs.getString(_personaKeyForWallet(wallet))
           : null;

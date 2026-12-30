@@ -429,8 +429,9 @@ class KubusNodeProvider extends ChangeNotifier {
     int minimumVramBytes = 0,
   }) async {
     final epoch = _epoch;
-    final candidates = await service.findComputeCandidates(
-      backendAuthorization: _backendAuthorization(),
+    // A visitor is told to sign in before the server is asked anything.
+    _backendAuthorization();
+    final candidates = await BackendApiService().getAvailableComputeNodes(
       inputBytes: inputBytes,
       minimumVramBytes: minimumVramBytes,
     );

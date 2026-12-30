@@ -246,8 +246,7 @@ class ProfilePackageService {
 
     final existing = _criticalInFlight[lookup.requestKey];
     if (existing != null) {
-      final outcome = await existing;
-      return sessionEpoch == _sessionEpoch ? outcome : overtaken;
+      return existing;
     }
 
     final watch = Stopwatch()..start();
@@ -258,15 +257,12 @@ class ProfilePackageService {
     final invalidationsAtStart = Map<String, int>.of(
       _criticalInvalidationEpoch,
     );
-    final future = _loadFreshPublicProfileCriticalOutcome(
-      lookup,
-      sessionEpoch: sessionEpoch,
-      includeFollowState: includeFollowState,
-    );
-    _criticalInFlight[lookup.requestKey] = future;
-    try {
-      final outcome = await future;
-      // A result for a session that has ended is neither returned nor stored.
+    final future = () async {
+      final outcome = await _loadFreshPublicProfileCriticalOutcome(
+        lookup,
+        sessionEpoch: sessionEpoch,
+        includeFollowState: includeFollowState,
+      );
       if (sessionEpoch != _sessionEpoch) return overtaken;
       final critical = outcome.valueOrNull;
       final complete = critical != null && critical.isComplete;
@@ -288,6 +284,10 @@ class ProfilePackageService {
       }
       if (complete) {
         _storeCriticalPackage(critical);
+        UserService.setUsersInCacheAuthoritative(
+          [critical.user],
+          sessionEpoch: sessionEpoch,
+        );
         if (critical.achievementsUnavailable) {
           _debugTelemetry(
             'profile_package_achievement_unavailable',
@@ -298,6 +298,10 @@ class ProfilePackageService {
         _failedAt[lookup.wallet] = DateTime.now();
       }
       return outcome;
+    }();
+    _criticalInFlight[lookup.requestKey] = future;
+    try {
+      return await future;
     } finally {
       watch.stop();
       _debugTelemetry(
@@ -867,12 +871,6 @@ class ProfilePackageService {
       achievementsUnavailable: achievementResult.unavailable,
     );
 
-    if (critical.isComplete) {
-      UserService.setUsersInCacheAuthoritative(
-        [critical.user],
-        sessionEpoch: sessionEpoch,
-      );
-    }
     return critical;
   }
 

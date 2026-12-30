@@ -36,6 +36,7 @@ void main() {
     TextScaler textScaler = const TextScaler.linear(1),
     double keyboardInset = 0,
     Future<void> Function({
+      required String recipientName,
       required String recipientWallet,
       required String message,
     })? onSend,
@@ -55,8 +56,11 @@ void main() {
         builder: (_) => ShareMessageSheet(
           target: ShareTarget.artwork(artworkId: 'work-1'),
           initialMessage: 'A piece to look at',
-          onSend:
-              onSend ?? ({required recipientWallet, required message}) async {},
+          onSend: onSend ??
+              (
+                  {required recipientName,
+                  required recipientWallet,
+                  required message}) async {},
         ),
       );
     }
@@ -171,6 +175,37 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('send callback separates the recipient name from its address',
+      (tester) async {
+    String? sentName;
+    String? sentWallet;
+    useSearchClient((_) async => _searchResponse([
+          {
+            'id': 'recipient-id',
+            'displayName': 'Visible name',
+            'walletAddress': 'RecipientWallet111111111111111111111111111',
+          },
+        ]));
+    await openSheet(
+      tester,
+      onSend: (
+          {required recipientName,
+          required recipientWallet,
+          required message}) async {
+        sentName = recipientName;
+        sentWallet = recipientWallet;
+      },
+    );
+
+    await tester.enterText(find.byType(TextFormField).first, 'visible');
+    await pumpSearch(tester);
+    await tester.tap(find.text('Visible name'));
+    await tester.pumpAndSettle();
+
+    expect(sentName, 'Visible name');
+    expect(sentWallet, 'RecipientWallet111111111111111111111111111');
+  });
+
   testWidgets('a late answer for an older search cannot replace newer rows',
       (tester) async {
     final olderStarted = Completer<void>();
@@ -233,7 +268,10 @@ void main() {
     var sendCalls = 0;
     await openSheet(
       tester,
-      onSend: ({required recipientWallet, required message}) async {
+      onSend: (
+          {required recipientName,
+          required recipientWallet,
+          required message}) async {
         sendCalls++;
         sendStarted.complete();
         await finishSend.future;

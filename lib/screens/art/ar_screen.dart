@@ -1527,14 +1527,14 @@ class _ARScreenState extends State<ARScreen>
     if (raw.trim().isEmpty) {
       throw StateError('This artwork has no tracked 3D asset.');
     }
+    if (!mounted) throw StateError('AR placement owner has left.');
     final service = context.read<KubusNodeProvider>().service;
-    final candidates = await service.resolveContentCandidates(raw);
-    if (candidates.isEmpty) {
-      throw StateError('No content route is available for this artwork.');
-    }
-    final proxy = await SpatialContentProxy.start(candidates);
-    _arAssetProxies.add(proxy);
-    return proxy.uri.toString();
+    return resolveArPlacementAsset(
+      resolveCandidates: () => service.resolveContentCandidates(raw),
+      startProxy: SpatialContentProxy.start,
+      isAlive: () => mounted,
+      retainProxy: (proxy) => _arAssetProxies.add(proxy),
+    );
   }
 
   Widget _buildSpatialArchive() {
@@ -1569,8 +1569,10 @@ class _ARScreenState extends State<ARScreen>
             histories.first;
     final manifest = SpatialContent.fromJson(
       Map<String, dynamic>.from(selected.output!['manifest'] as Map),
+      unpublished: true,
     );
     return SpatialViewer(
+      key: ValueKey<String>('spatial-job-${selected.id}'),
       content: manifest,
       nodeService: node.service,
     );
@@ -1653,10 +1655,12 @@ class _ARScreenState extends State<ARScreen>
 
       // No preview survived (the session was recreated, for instance): build
       // the node from the confirmed transform, rotation included.
+      final modelPath = await _resolveArAsset(
+        (_selectedArtwork!['modelURL'] ?? '').toString(),
+      );
+      if (!mounted) return;
       await _spatialTracking.addAnchoredModel(
-        modelPath: await _resolveArAsset(
-          (_selectedArtwork!['modelURL'] ?? '').toString(),
-        ),
+        modelPath: modelPath,
         anchor: transform.anchor,
         localYawRadians: transform.localYawRadians,
         localScale: transform.localScale,
@@ -2896,7 +2900,7 @@ class _ARScreenState extends State<ARScreen>
     final record = await node.service.getSpatial(spatialId);
     final manifest = record['manifest'];
     if (!mounted || manifest is! Map<String, dynamic>) return;
-    final content = SpatialContent.fromJson(manifest);
+    final content = SpatialContent.fromJson(manifest, unpublished: true);
     final l10n = AppLocalizations.of(context)!;
     final action = await showKubusDialog<_SpatialResultAction>(
       context: context,

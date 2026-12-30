@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
+import '../models/account_closure.dart';
 import '../providers/notification_provider.dart';
 import '../providers/profile_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../services/account_closure_coordinator.dart';
 import '../services/backend_api_service.dart';
+import '../services/device_identity_service.dart';
 import '../services/settings_service.dart';
 import 'common/kubus_account_watch.dart';
 import 'settings_confirmation.dart';
@@ -41,6 +43,9 @@ Future<void> confirmAndCloseAccount(BuildContext context) async {
   final profileProvider = Provider.of<ProfileProvider>(context, listen: false);
   final coordinator =
       debugAccountClosureCoordinator ?? _sharedAccountClosureCoordinator;
+  AccountClosureReceipt? closureReceipt;
+  AccountClosureReceipt? replacedReceipt;
+  String? deviceIdentityId;
 
   // Outcomes that navigate do not close the dialog first. Clearing the stack
   // removes the dialog route with the settings screen. Popping it first, then
@@ -51,28 +56,37 @@ Future<void> confirmAndCloseAccount(BuildContext context) async {
   ) async {
     switch (outcome) {
       case AccountClosureAccepted():
-        // Reset while the busy dialog still covers the settings screen. The
-        // closure is already accepted, so a failed local reset must not leave
-        // the dialog busy: navigation still happens.
-        try {
-          await SettingsService.resetApp(
-            walletProvider: walletProvider,
-            backendApi: BackendApiService(),
-            notificationProvider: notificationProvider,
-            profileProvider: profileProvider,
-          );
-        } catch (e) {
+        // The receipt already proves server acceptance. Start local cleanup
+        // once, then let the receipt status surface open while storage clears.
+        final reset = SettingsService.resetApp(
+          walletProvider: walletProvider,
+          backendApi: BackendApiService(),
+          notificationProvider: notificationProvider,
+          profileProvider: profileProvider,
+        );
+        unawaited(reset.then<void>((_) {}, onError: (Object e, StackTrace _) {
           debugPrint(
             'AccountClosure: local reset after acceptance failed (${e.runtimeType})',
           );
-        }
+        }));
         messenger.showKubusSnackBar(
           SnackBar(
             content: Text(l10n.settingsAccountDeletedToast),
             duration: const Duration(seconds: 3),
           ),
         );
-        navigator.pushNamedAndRemoveUntil('/account-closure', (_) => false);
+        navigator.pushNamedAndRemoveUntil(
+          '/account-closure',
+          (_) => false,
+          arguments: closureReceipt == null
+              ? null
+              : AccountClosureStatusRoute(
+                  receipt: closureReceipt!,
+                  replacedReceipt: replacedReceipt,
+                  sessionEpoch: BackendApiService().authSessionEpoch,
+                  deviceIdentityId: deviceIdentityId,
+                ),
+        );
         break;
       case AccountClosurePending():
         // Conservative: the closure may have committed, so this session ends.
@@ -80,25 +94,37 @@ Future<void> confirmAndCloseAccount(BuildContext context) async {
         // resolves the truth. Wallet and preferences are kept. Sign-out
         // invalidates the token synchronously, so nothing authenticated can
         // follow the navigation; storage cleanup finishes in the background.
-        unawaited(() async {
-          try {
-            await SettingsService.logout(
-              walletProvider: walletProvider,
-              backendApi: BackendApiService(),
-              notificationProvider: notificationProvider,
-              profileProvider: profileProvider,
-              preserveWallet: true,
-            );
-          } catch (e) {
-            debugPrint(
-              'AccountClosure: pending sign-out failed (${e.runtimeType})',
-            );
-          }
-        }());
-        messenger.showKubusSnackBar(
-          SnackBar(content: Text(l10n.settingsDeleteAccountPendingToast)),
+        final logout = SettingsService.logout(
+          walletProvider: walletProvider,
+          backendApi: BackendApiService(),
+          notificationProvider: notificationProvider,
+          profileProvider: profileProvider,
+          preserveWallet: true,
         );
-        navigator.pushNamedAndRemoveUntil('/account-closure', (_) => false);
+        final statusEpoch = BackendApiService().authSessionEpoch;
+        unawaited(logout.then<void>(
+          (_) {},
+          onError: (Object error, StackTrace stack) {
+            debugPrint(
+              'AccountClosure: pending sign-out failed (${error.runtimeType})',
+            );
+          },
+        ));
+        messenger.showKubusSnackBar(
+          SnackBar(content: Text(l10n.accountClosureRequestPendingNotice)),
+        );
+        navigator.pushNamedAndRemoveUntil(
+          '/account-closure',
+          (_) => false,
+          arguments: closureReceipt == null
+              ? null
+              : AccountClosureStatusRoute(
+                  receipt: closureReceipt!,
+                  replacedReceipt: replacedReceipt,
+                  sessionEpoch: statusEpoch,
+                  deviceIdentityId: deviceIdentityId,
+                ),
+        );
         break;
       case AccountClosureFailed(:final reason):
         closeDialog();
@@ -147,11 +173,24 @@ Future<void> confirmAndCloseAccount(BuildContext context) async {
       !attempt.current) {
     return;
   }
+  try {
+    deviceIdentityId = (await DeviceIdentityService.instance
+            .current()
+            .timeout(const Duration(seconds: 10), onTimeout: () => null))
+        ?.id;
+  } catch (_) {
+    deviceIdentityId = null;
+  }
+  if (!context.mounted || !attempt.current) return;
   await showSettingsConfirmation<void>(
     context,
     (_) => _AccountClosureConfirmDialog(
       attempt: attempt,
       coordinator: coordinator,
+      onReceipt: (receipt, replaced) {
+        closureReceipt = receipt;
+        replacedReceipt = replaced;
+      },
       onOutcome: applyOutcome,
     ),
     dismissible: false,
@@ -162,11 +201,13 @@ class _AccountClosureConfirmDialog extends StatefulWidget {
   const _AccountClosureConfirmDialog({
     required this.attempt,
     required this.coordinator,
+    required this.onReceipt,
     required this.onOutcome,
   });
 
   final AuthAttempt attempt;
   final AccountClosureCoordinator coordinator;
+  final AccountClosureReceiptListener onReceipt;
   final Future<void> Function(
     AccountClosureOutcome outcome,
     void Function() closeDialog,
@@ -199,7 +240,9 @@ class _AccountClosureConfirmDialogState
       return;
     }
     setState(() => _busy = true);
-    var outcome = await attempt.run(widget.coordinator.run);
+    var outcome = await attempt.run(() => widget.coordinator.run(
+          onReceipt: widget.onReceipt,
+        ));
     if (outcome
         case AccountClosureFailed(reason: AccountClosureFailure.signInTooOld)
         when mounted && attempt.current) {
@@ -220,7 +263,7 @@ class _AccountClosureConfirmDialogState
         return;
       }
       outcome = await attempt.retry<AccountClosureOutcome>(
-          widget.coordinator.run,
+          () => widget.coordinator.run(onReceipt: widget.onReceipt),
           open: () => mounted);
     }
     if (!mounted) return;

@@ -6,6 +6,7 @@ import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/collection_record.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/models/collab_member.dart';
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/collections_provider.dart';
@@ -13,10 +14,13 @@ import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
+import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/art/collection_detail_screen.dart';
 import 'package:art_kubus/screens/community/profile_posts_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
+import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.dart'
+    as desktop_profile;
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/collab_api.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
@@ -50,6 +54,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../support/account_session_fixture.dart';
 import '../../support/island_harness.dart';
 import '../../support/product_surface_harness.dart';
+import '../../store_profile/store_profile_test_helpers.dart';
 
 Finder get _more => find.byWidgetPredicate(
     (widget) => widget is KubusIcon && widget.glyph == KubusGlyph.more);
@@ -576,6 +581,87 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  storeProfileWidgetTest(
+      'collection makers never show a wallet in store layouts', (tester) async {
+    const wallet = 'So11111111111111111111111111111111111111112';
+    for (final locale in const [Locale('en'), Locale('sl')]) {
+      for (final size in const [Size(390, 1000), Size(1024, 1400)]) {
+        final harness = _CollectionHarness(
+          answer: Future<Map<String, dynamic>>.value(<String, dynamic>{
+            'id': 'collection-1',
+            'name': 'Public collection',
+            'wallet_address': wallet,
+            'is_public': true,
+            'artwork_count': 0,
+          }),
+        );
+        _view(tester, size);
+        await tester.pumpWidget(harness.app(
+          const CollectionDetailScreen(collectionId: 'collection-1'),
+          locale: locale,
+        ));
+        await tester.pumpAndSettle();
+
+        final loaded = harness.collections.getCollectionById('collection-1');
+        expect(loaded?.id, 'collection-1');
+        expect(loaded?.walletAddress, wallet,
+            reason: 'the maker privacy assertion needs the loaded wallet');
+        expect(find.textContaining(wallet), findsNothing);
+        expect(find.bySemanticsLabel(RegExp(wallet)), findsNothing);
+        final shortWallet =
+            '${wallet.substring(0, 6)}...${wallet.substring(wallet.length - 4)}';
+        expect(find.textContaining(shortWallet), findsNothing);
+        expect(
+          find.bySemanticsLabel(RegExp(RegExp.escape(shortWallet))),
+          findsNothing,
+        );
+        if (size.width >= 900) {
+          final label =
+              locale.languageCode == 'sl' ? 'Ogled profila' : 'View profile';
+          final maker = find.text(label);
+          expect(maker, findsOneWidget);
+          await tester.tap(maker);
+          await tester.pump();
+          final destination = tester.widget<desktop_profile.UserProfileScreen>(
+            find.byType(desktop_profile.UserProfileScreen),
+          );
+          expect(destination.userId, wallet,
+              reason: 'the localized link still opens the public maker');
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+        harness.dispose();
+      }
+    }
+  });
+
+  testWidgets('a public maker name takes the place of the profile link',
+      (tester) async {
+    if (AppConfig.web3Enabled) {
+      markTestSkipped(
+          'Store collection copy requires --dart-define=KUBUS_WEB3_ENABLED=false.');
+      return;
+    }
+    final harness = _CollectionHarness(
+      answer: Future<Map<String, dynamic>>.value(const <String, dynamic>{
+        'id': 'collection-1',
+        'name': 'Public collection',
+        'wallet_address': 'So11111111111111111111111111111111111111112',
+        'owner': <String, dynamic>{'displayName': 'Public maker'},
+        'is_public': true,
+        'artwork_count': 0,
+      }),
+    );
+    addTearDown(harness.dispose);
+    _view(tester, const Size(1024, 1400));
+    await tester.pumpWidget(harness.app(
+      const CollectionDetailScreen(collectionId: 'collection-1'),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Public maker'), findsOneWidget);
+    expect(find.text('View profile'), findsNothing);
+  });
+
   testWidgets('works keep the record order, a missing picture keeps its place',
       (tester) async {
     final harness = _CollectionHarness(works: const [
@@ -1007,7 +1093,12 @@ class _CollectionHarness {
   final CollabProvider collab;
   final ProfileProvider profile;
 
-  Widget app(Widget child, {ThemeData? theme}) => MultiProvider(
+  Widget app(
+    Widget child, {
+    ThemeData? theme,
+    Locale locale = const Locale('en'),
+  }) =>
+      MultiProvider(
         providers: [
           ChangeNotifierProvider<CollectionsProvider>.value(value: collections),
           ChangeNotifierProvider<WalletProvider>.value(value: wallet),
@@ -1017,12 +1108,13 @@ class _CollectionHarness {
           ),
           ChangeNotifierProvider<CollabProvider>.value(value: collab),
           ChangeNotifierProvider<ProfileProvider>.value(value: profile),
+          ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),
           // The phone island of the page reads the unread count.
           ChangeNotifierProvider(create: (_) => NotificationProvider()),
         ],
         child: MaterialApp(
           theme: theme,
-          locale: const Locale('en'),
+          locale: locale,
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           home: child,

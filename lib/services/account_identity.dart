@@ -8,6 +8,69 @@ import '../utils/wallet_utils.dart';
 import 'account_cache_store.dart';
 import 'institution_storage.dart';
 
+enum AccountCleanupKind { records, session, signOut, reset }
+
+class _PendingAccountCleanup {
+  _PendingAccountCleanup(this.kind);
+
+  final Completer<void> _completion = Completer<void>();
+  Future<void>? _tail;
+  AccountCleanupKind kind;
+  Object? _firstError;
+  StackTrace? _firstStackTrace;
+
+  Future<void> get future => _completion.future;
+
+  void append(Future<void> Function() cleanup, Object zoneKey) {
+    final previous = _tail;
+    late final Future<void> operation;
+    if (previous == null) {
+      try {
+        operation = runZoned<Future<void>>(
+          cleanup,
+          zoneValues: <Object, Object>{zoneKey: this},
+        );
+      } catch (error, stackTrace) {
+        operation = Future<void>.error(error, stackTrace);
+      }
+    } else {
+      operation = previous.then<void>(
+        (_) => runZoned<Future<void>>(
+          cleanup,
+          zoneValues: <Object, Object>{zoneKey: this},
+        ),
+      );
+    }
+    _tail = operation.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stackTrace) {
+        _firstError ??= error;
+        _firstStackTrace ??= stackTrace;
+      },
+    );
+  }
+
+  void finishWhenStable(void Function() onFinished) {
+    final observedTail = _tail ?? Future<void>.value();
+    observedTail.then<void>((_) {
+      if (!identical(_tail, observedTail)) {
+        finishWhenStable(onFinished);
+        return;
+      }
+      onFinished();
+      final error = _firstError;
+      if (error == null) {
+        _completion.complete();
+      } else {
+        _completion.completeError(
+          error,
+          _firstStackTrace ?? StackTrace.current,
+        );
+      }
+    });
+  }
+}
+
 /// The one place that tracks which account this device is signed in as, and
 /// announces when that identity changes: a session was cleared (sign-out, a
 /// token for another wallet, a suspended or deleted account), a wallet was
@@ -56,10 +119,19 @@ abstract final class AccountIdentity {
     InstitutionStorage.legacyInstitutionsKey,
     InstitutionStorage.institutionsKey,
     'institution_events_v1',
+    // Profile preferences have one unscoped compatibility mirror. It belongs
+    // to the account that just left and must not hydrate the next session.
+    'private_profile',
+    'allow_messages',
+    'show_activity_status',
+    'show_achievements',
+    'showAchievements',
+    'share_last_visited_location',
+    'show_collection',
   ];
 
-  /// History and per-event registration records. The guest history survives
-  /// sign-out and is purged only on a direct account switch.
+  /// History and per-event registration records. All unowned and scoped
+  /// history is discarded with the identity that could have written it.
   static const List<String> _purgedKeyPrefixes = <String>[
     '$_historyKey.',
     'event_registrations_v1_',
@@ -69,6 +141,9 @@ abstract final class AccountIdentity {
   /// to detect a change of account). It is not an identity source: who is
   /// signed in, and whether a record is "mine", is answered by ProfileProvider.
   static String _accountKey = '';
+  static _PendingAccountCleanup? _pendingCleanup;
+  static Future<void>? _interruptedCleanupCheck;
+  static final Object _cleanupZoneKey = Object();
 
   /// Listeners told when a session starts (no session before, an account now).
   /// The owner of identity needs this one: a start announces nothing through
@@ -186,9 +261,68 @@ abstract final class AccountIdentity {
 
   /// Announces an identity change. Listeners run now; the returned future
   /// completes once the device-level account keys are purged.
-  static Future<void> notifyChanged({bool accountSwitch = false}) async {
+  static Future<void> notifyChanged({
+    AccountCleanupKind kind = AccountCleanupKind.records,
+  }) async {
     notifyListenersChanged();
-    await purgeChangedAccount(accountSwitch: accountSwitch);
+    await runCleanup(kind, purgeChangedAccount);
+  }
+
+  /// Runs cleanup in increasing scope under one future. Same-sized or smaller
+  /// requests join; each new larger request is appended before that future ends.
+  static Future<void> runCleanup(
+    AccountCleanupKind kind,
+    Future<void> Function() cleanup,
+  ) {
+    final running = _pendingCleanup;
+    if (running != null) {
+      assert(
+        !identical(Zone.current[_cleanupZoneKey], running),
+        'A cleanup callback must call its inner cleanup function.',
+      );
+      if (kind.index > running.kind.index) {
+        running.kind = kind;
+        running.append(cleanup, _cleanupZoneKey);
+      }
+      return running.future;
+    }
+
+    final created = _PendingAccountCleanup(kind);
+    _pendingCleanup = created;
+    created.append(cleanup, _cleanupZoneKey);
+    created.finishWhenStable(() {
+      if (identical(_pendingCleanup, created)) _pendingCleanup = null;
+    });
+    return created.future;
+  }
+
+  static bool get cleanupPending => _pendingCleanup != null;
+  static AccountCleanupKind? get pendingCleanupKind => _pendingCleanup?.kind;
+
+  /// Resumes the durable cache-purge marker left by an interrupted process.
+  /// Startup calls this before reading or adopting a stored account.
+  static Future<void> resumeInterruptedCleanup() async {
+    if (_pendingCleanup != null) return;
+    final prefs = await SharedPreferences.getInstance();
+    if (!AccountCacheStore.hasPendingPurge(prefs)) return;
+    await runCleanup(AccountCleanupKind.records, purgeChangedAccount);
+  }
+
+  /// A new session waits for the full cleanup before taking the session lock.
+  static Future<void> waitForPendingCleanup() async {
+    final check = _interruptedCleanupCheck ??= resumeInterruptedCleanup();
+    try {
+      await check;
+    } catch (_) {
+      // Asked again next time: one failed read must not refuse every sign-in
+      // until the app is started again.
+      if (identical(_interruptedCleanupCheck, check)) {
+        _interruptedCleanupCheck = null;
+      }
+      rethrow;
+    }
+    final pending = _pendingCleanup;
+    if (pending != null) await pending.future;
   }
 
   /// Invalidates providers synchronously without beginning asynchronous cache
@@ -206,31 +340,11 @@ abstract final class AccountIdentity {
     }
   }
 
-  /// Purges device-level account data after identity listeners have been
-  /// notified. Callers can serialize this phase after any in-flight local
-  /// account commit.
-  static Future<void> purgeChangedAccount({bool accountSwitch = false}) async {
-    final cacheCleanup = AccountCacheStore.purge();
-    await cacheCleanup;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      for (final key in _purgedKeys) {
-        await prefs.remove(key);
-      }
-      for (final key in prefs.getKeys().toList(growable: false)) {
-        if (key == _guestHistoryKey && !accountSwitch) continue;
-        // A held purge can run after the next account wrote its own list.
-        if (_accountKey.isNotEmpty && key == viewHistoryKey) continue;
-        if (_purgedKeyPrefixes.any(key.startsWith)) {
-          await prefs.remove(key);
-        }
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('AccountIdentity: purge failed: $e');
-      }
-    }
-  }
+  /// Purges device-level account data inside the one serialized cleanup.
+  static Future<void> purgeChangedAccount() => AccountCacheStore.purge(
+        extraKeys: _purgedKeys,
+        prefixes: _purgedKeyPrefixes,
+      );
 
   /// Clears the account and the one-time adoption. Tests only.
   @visibleForTesting
@@ -238,5 +352,7 @@ abstract final class AccountIdentity {
     _accountKey = '';
     AccountCacheStore.bindAccount('');
     _legacyAdoption = null;
+    _pendingCleanup = null;
+    _interruptedCleanupCheck = null;
   }
 }

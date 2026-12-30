@@ -24,6 +24,9 @@ class User {
   /// The account's public `allowMessages` preference. Messaging additionally
   /// needs [walletAddress] to address a conversation: see [supportsMessaging].
   final bool allowsMessages;
+
+  /// Whether this record actually carried the messaging preference.
+  final bool allowsMessagesSpecified;
   final String name;
   final String username;
   final String bio;
@@ -103,6 +106,7 @@ class User {
     this.profileId,
     this.walletAddress,
     this.allowsMessages = true,
+    this.allowsMessagesSpecified = false,
     required this.name,
     required this.username,
     required this.bio,
@@ -145,11 +149,14 @@ class User {
     String? profileId,
     String? walletAddress,
     bool? allowsMessages,
+    bool? allowsMessagesSpecified,
     String? name,
     String? username,
     String? bio,
     String? profileImageUrl,
     String? coverImageUrl,
+    bool clearProfileImageUrl = false,
+    bool clearCoverImageUrl = false,
     List<String>? fieldOfWork,
     int? yearsActive,
     int? followersCount,
@@ -173,11 +180,15 @@ class User {
       profileId: profileId ?? this.profileId,
       walletAddress: walletAddress ?? this.walletAddress,
       allowsMessages: allowsMessages ?? this.allowsMessages,
+      allowsMessagesSpecified: allowsMessagesSpecified ??
+          (allowsMessages != null || this.allowsMessagesSpecified),
       name: name ?? this.name,
       username: username ?? this.username,
       bio: bio ?? this.bio,
-      profileImageUrl: profileImageUrl ?? this.profileImageUrl,
-      coverImageUrl: coverImageUrl ?? this.coverImageUrl,
+      profileImageUrl:
+          clearProfileImageUrl ? null : profileImageUrl ?? this.profileImageUrl,
+      coverImageUrl:
+          clearCoverImageUrl ? null : coverImageUrl ?? this.coverImageUrl,
       fieldOfWork: fieldOfWork ?? this.fieldOfWork,
       yearsActive: yearsActive ?? this.yearsActive,
       followersCount: followersCount ?? this.followersCount,

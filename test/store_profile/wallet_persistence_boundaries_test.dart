@@ -17,6 +17,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/account_wallet_link_service.dart';
 import 'package:art_kubus/services/settings_service.dart';
 import 'package:art_kubus/services/security/pin_management.dart';
+import 'package:art_kubus/services/device_identity_service.dart';
 import 'package:art_kubus/services/stored_wallet_address.dart';
 import 'package:art_kubus/services/user_service.dart';
 import 'package:art_kubus/services/onboarding_state_service.dart';
@@ -671,5 +672,25 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     debugDefaultTargetPlatformOverride = oldPlatform;
+  });
+
+  storeProfileTest('store reset forgets the iOS keychain device id', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final service = DeviceIdentityService.instance;
+    final before = (await service.current())!.id;
+    final wallet = WalletProvider(deferInit: true);
+    addTearDown(wallet.dispose);
+
+    await SettingsService.clearPreferencesKeepingPendingPurgeForTesting(
+      walletProvider: wallet,
+    );
+
+    expect(
+      await FlutterSecureStorage().read(key: DeviceIdentityService.storageKey),
+      isNull,
+      reason: 'the store early return currently leaves this keychain id behind',
+    );
+    expect((await service.current())!.id, isNot(before));
   });
 }

@@ -1,11 +1,24 @@
 import 'dart:math' as math;
+import 'dart:async';
 
 import 'package:art_kubus/services/ar_placement_controller.dart';
 import 'package:art_kubus/services/ar_placement_preview.dart';
+import 'package:art_kubus/services/kubus_node_service.dart';
+import 'package:art_kubus/services/spatial_content_proxy.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math_64.dart' as vector;
 
 import '../support/fake_spatial_tracking_adapter.dart';
+
+class _HeldProxy implements SpatialContentProxy {
+  bool closed = false;
+
+  @override
+  Uri get uri => Uri.parse('http://127.0.0.1:1234/test/spatial');
+
+  @override
+  Future<void> close() async => closed = true;
+}
 
 void main() {
   late FakeSpatialTrackingAdapter tracking;
@@ -331,5 +344,85 @@ void main() {
     expect(rebuilt.position, vector.Vector3(1, 0, -2));
     expect(rebuilt.scale, 1.5);
     expect(rebuilt.yawRadians, closeTo(math.pi / 4, 1e-9));
+  });
+
+  test('leaving during route resolution never starts a proxy or places a node',
+      () async {
+    final candidates = Completer<List<KubusContentCandidate>>();
+    var alive = true;
+    var starts = 0;
+    preview.dispose();
+    preview = ArPlacementPreview(
+      tracking: tracking,
+      resolveModel: (_) => resolveArPlacementAsset(
+        resolveCandidates: () => candidates.future,
+        startProxy: (_) async {
+          starts++;
+          return _HeldProxy();
+        },
+        isAlive: () => alive,
+        retainProxy: (_) {},
+      ),
+      onError: errors.add,
+    );
+    placement.selectArtwork(artworkId: 'art-1', modelPath: 'model.glb');
+    placement.setTracking(true);
+    placement.setSurfaceAvailable(true);
+    placement.applyHitTest(pose(vector.Vector3(0, 0, -1)));
+    final syncing = preview.sync(placement);
+    await Future<void>.delayed(Duration.zero);
+
+    alive = false;
+    preview.dispose();
+    candidates.complete([
+      KubusContentCandidate(
+        uri: Uri.parse('https://content.example.test'),
+        source: 'test',
+      ),
+    ]);
+    await syncing;
+
+    expect(starts, 0);
+    expect(tracking.nodes, isEmpty);
+  });
+
+  test('leaving during proxy startup closes it before placement', () async {
+    final proxyStarted = Completer<void>();
+    final startResult = Completer<SpatialContentProxy>();
+    final proxy = _HeldProxy();
+    var alive = true;
+    preview.dispose();
+    preview = ArPlacementPreview(
+      tracking: tracking,
+      resolveModel: (_) => resolveArPlacementAsset(
+        resolveCandidates: () async => <KubusContentCandidate>[
+          KubusContentCandidate(
+            uri: Uri.parse('https://content.example.test'),
+            source: 'test',
+          ),
+        ],
+        startProxy: (_) {
+          proxyStarted.complete();
+          return startResult.future;
+        },
+        isAlive: () => alive,
+        retainProxy: (_) {},
+      ),
+      onError: errors.add,
+    );
+    placement.selectArtwork(artworkId: 'art-1', modelPath: 'model.glb');
+    placement.setTracking(true);
+    placement.setSurfaceAvailable(true);
+    placement.applyHitTest(pose(vector.Vector3(0, 0, -1)));
+    final syncing = preview.sync(placement);
+    await proxyStarted.future;
+
+    alive = false;
+    preview.dispose();
+    startResult.complete(proxy);
+    await syncing;
+
+    expect(proxy.closed, isTrue);
+    expect(tracking.nodes, isEmpty);
   });
 }

@@ -13,6 +13,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/account_session_fixture.dart';
 
@@ -23,8 +24,9 @@ void main() {
   final requestPaths = <String>[];
   var shareAnswer = http.Response('{}', 201);
   setUp(() {
-    // A write reads the stored closure note first: without a store it waits.
-    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    FlutterSecureStorage.setMockInitialValues({});
+    // Sending restores the session, which reads preferences first.
+    SharedPreferences.setMockInitialValues({});
     requestPaths.clear();
     shareAnswer = http.Response('{}', 201);
     api = BackendApiService();
@@ -175,7 +177,11 @@ void main() {
       messageSheetFactory: (_, __, onSend) => TextButton(
         key: const Key('send-message'),
         onPressed: () => unawaited(
-          onSend(recipientWallet: 'recipient-wallet', message: 'Hello'),
+          onSend(
+            recipientName: 'Recipient',
+            recipientWallet: 'recipient-wallet',
+            message: 'Hello',
+          ),
         ),
         child: const Text('Send direct message'),
       ),
@@ -257,6 +263,46 @@ void main() {
     expect(find.text(l10n.shareMessageTitle), findsOneWidget);
     expect(find.byKey(const ValueKey('kubus_sheet')), findsOneWidget);
     expect(find.byType(ShareMessageSheet), findsOneWidget);
+  });
+
+  testWidgets('successful message confirmation uses the recipient name',
+      (tester) async {
+    final canContinue = ValueNotifier(true);
+    final rejected = ValueNotifier(0);
+    final sendCompleted = Completer<void>();
+    await openShare(
+      tester,
+      canContinue: canContinue,
+      rejected: rejected,
+      messageSheetFactory: (_, __, onSend) => TextButton(
+        key: const Key('send-named-message'),
+        onPressed: () => sendCompleted.complete(onSend(
+          recipientName: 'Visible recipient',
+          recipientWallet: 'recipient-wallet-id',
+          message: 'Hello',
+        )),
+        child: const Text('Send direct message'),
+      ),
+    );
+    final l10n = AppLocalizations.of(tester.element(find.byType(ShareSheet)))!;
+    await tester.tap(find.text(l10n.shareOptionSendMessage));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('send-named-message')));
+    // The send runs on the clock of the test, so it is pumped, not awaited.
+    for (var i = 0;
+        i < 40 &&
+            find
+                .text(l10n.shareMessageSentToast('Visible recipient'))
+                .evaluate()
+                .isEmpty;
+        i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(sendCompleted.isCompleted, isTrue);
+
+    expect(find.text(l10n.shareMessageSentToast('Visible recipient')),
+        findsOneWidget);
+    expect(find.textContaining('recipient-wallet-id'), findsNothing);
   });
 
   testWidgets('create post checks before starting the composer',

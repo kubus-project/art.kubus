@@ -1996,6 +1996,10 @@ class AppLocalizationsSl extends AppLocalizations {
       'Dostop do tega računa je suspendiran, zato je bila seja končana. Denarnica na tej napravi ni prizadeta. Če meniš, da gre za napako, se obrni na podporo.';
 
   @override
+  String get authAccountSuspendedMessageStore =>
+      'Dostop do računa smo onemogočili, zato se je tvoja prijava končala. Če meniš, da gre za napako, se obrni na podporo.';
+
+  @override
   String get authAccountCreatedProfileLoading =>
       'Račun je ustvarjen. Profil se nalaga v ozadju.';
 
@@ -3656,6 +3660,14 @@ class AppLocalizationsSl extends AppLocalizations {
       'Zaprtje računa je v obdelavi. Odjavljeni ste. Stanje je prikazano tukaj.';
 
   @override
+  String get accountClosureRequestPendingNotice =>
+      'Prijava se je končala. Preveri, ali smo prejeli zahtevo za zaprtje računa.';
+
+  @override
+  String get accountClosureRequestNotReceivedNotice =>
+      'Zahteve za zaprtje tega računa nismo prejeli. Lahko se spet prijaviš ali preveriš še enkrat.';
+
+  @override
   String get settingsDeleteAccountNotStartedToast =>
       'Zaprtje računa se ni začelo. Nič ni bilo izbrisano. Lahko poskusiš znova.';
 
@@ -4634,6 +4646,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get commonView => 'Poglej';
+
+  @override
+  String get commonViewProfile => 'Ogled profila';
 
   @override
   String get commonViewDetails => 'Poglej podrobnosti';

@@ -573,8 +573,10 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getStringList('artwork_view_history_v1'), isNull);
       expect(prefs.getStringList(accountHistory), isNull);
-      expect(prefs.getStringList('artwork_view_history_v1.guest.local')!.single,
-          contains('"guest"'));
+      // Ruling AP-4 4H A: one clean-up for a sign-out and a switch, and with
+      // no account key left the guest list goes too.
+      expect(
+          prefs.getStringList('artwork_view_history_v1.guest.local'), isNull);
     });
   });
 

@@ -841,10 +841,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   ShareTarget? get _shareTarget {
     final wallet = user?.walletAddress?.trim() ?? '';
     final profileId = user?.profileId?.trim() ?? '';
-    if (wallet.isEmpty && profileId.isEmpty) return null;
+    if (wallet.isEmpty && !WalletUtils.isAccountUuid(profileId)) return null;
     return ShareTarget.profile(
       walletAddress: wallet.isEmpty ? null : wallet,
-      profileId: wallet.isEmpty ? profileId : null,
+      profileId: WalletUtils.isAccountUuid(profileId) ? profileId : null,
       title: user?.name,
     );
   }

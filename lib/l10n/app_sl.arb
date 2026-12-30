@@ -850,6 +850,7 @@
     "description": "Naslov dialoga, prikazanega, ko zaledje sporoči, da je prijavljeni račun suspendiran in je bil uporabnik odjavljen."
   },
   "authAccountSuspendedMessage": "Dostop do tega računa je suspendiran, zato je bila seja končana. Denarnica na tej napravi ni prizadeta. Če meniš, da gre za napako, se obrni na podporo.",
+  "authAccountSuspendedMessageStore": "Dostop do računa smo onemogočili, zato se je tvoja prijava končala. Če meniš, da gre za napako, se obrni na podporo.",
   "@authAccountSuspendedMessage": {
     "description": "Sporočilo dialoga, prikazanega, ko zaledje sporoči, da je prijavljeni račun suspendiran in je bil uporabnik odjavljen."
   },
@@ -1390,6 +1391,8 @@
   "settingsDeleteAccountBackendFailedToast": "Zaprtja ni bilo mogoče potrditi. Pred ponovnim poskusom preveri stanje.",
   "settingsDeleteAccountBusy": "Brišemo tvoj račun. To lahko traja trenutek.",
   "settingsDeleteAccountPendingToast": "Zaprtje računa je v obdelavi. Odjavljeni ste. Stanje je prikazano tukaj.",
+  "accountClosureRequestPendingNotice": "Prijava se je končala. Preveri, ali smo prejeli zahtevo za zaprtje računa.",
+  "accountClosureRequestNotReceivedNotice": "Zahteve za zaprtje tega računa nismo prejeli. Lahko se spet prijaviš ali preveriš še enkrat.",
   "settingsDeleteAccountNotStartedToast": "Zaprtje računa se ni začelo. Nič ni bilo izbrisano. Lahko poskusiš znova.",
   "settingsDeleteAccountRefusedToast": "Strežnik zaprtja računa ni sprejel. Nič ni bilo izbrisano in tvoja prijava še velja. Lahko poskusiš znova.",
   "settingsAccountDeletedToast": "Zaprtje računa je bilo zahtevano. Nekateri podatki lahko zahtevajo dodaten pregled ali se še hranijo.",
@@ -1689,6 +1692,7 @@
   "web3FeaturesP6Feature5": "Neprenosljivi zapisi sodelovanja",
   "commonApply": "Uveljavi",
   "commonView": "Poglej",
+  "commonViewProfile": "Ogled profila",
   "commonViewDetails": "Poglej podrobnosti",
   "commonContinueExploring": "Nadaljuj z raziskovanjem",
   "commonByArtist": "od {artist}",

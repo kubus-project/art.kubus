@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../config/config.dart';
 import 'wallet_utils.dart';
 
 @immutable
@@ -37,8 +38,9 @@ class CreatorDisplayFormat {
       return CreatorDisplay(primary: '@$safeUsername', secondary: null);
     }
 
+    // A build without web3 shows no wallet address, not even a shortened one.
     final safeWallet = WalletUtils.canonical(wallet);
-    if (safeWallet.isNotEmpty) {
+    if (AppConfig.web3Enabled && safeWallet.isNotEmpty) {
       return CreatorDisplay(
         primary: compactWalletForDisplay(safeWallet),
         secondary: null,

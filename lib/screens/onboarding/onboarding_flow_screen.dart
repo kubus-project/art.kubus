@@ -85,7 +85,7 @@ enum _OnboardingStep {
   verifyEmail,
   role,
   profile,
-  walletConnect,
+  walletSetup,
   walletBackupIntro,
   walletBackup,
   verification,
@@ -332,12 +332,10 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         !AppConfig.allowsDestination(AppDestination.wallet)) {
       return false;
     }
-    // `walletConnect` is an explicit legacy/deep-link contract for the wallet
-    // setup flow. Preserve it as an intentional capability request while
-    // keeping ordinary account acquisition wallet-optional.
+    // Preserve an explicit wallet setup request while keeping ordinary
+    // account acquisition wallet-optional.
     final explicitlyRequested =
-        AuthOnboardingService.normalizeStepId(widget.initialStepId) ==
-            'walletConnect';
+        AuthOnboardingService.isWalletStepId(widget.initialStepId);
     if (!widget.requiresWalletSetup &&
         !explicitlyRequested &&
         _scope?.requiresWallet != true) {
@@ -471,7 +469,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         case _OnboardingStep.welcome:
         case _OnboardingStep.account:
         case _OnboardingStep.profile:
-        case _OnboardingStep.walletConnect:
+        case _OnboardingStep.walletSetup:
         case _OnboardingStep.walletBackup:
         case _OnboardingStep.verification:
         case _OnboardingStep.accountPermissions:
@@ -907,7 +905,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       var initialStepId =
           AuthOnboardingService.normalizeStepId(widget.initialStepId);
       if (!AppConfig.web3Enabled &&
-          const <String>{'walletConnect', 'walletBackupIntro', 'walletBackup'}
+          const <String>{'walletBackupIntro', 'walletBackup'}
               .contains(initialStepId)) {
         initialStepId = 'account';
       }
@@ -962,8 +960,11 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       final hasSavedProgress = completed.isNotEmpty || deferred.isNotEmpty;
       var seededInitialProgress = false;
       if (!hasSavedProgress && initialStepId.isNotEmpty) {
-        final targetIndex =
-            _steps.indexWhere((step) => _stepId(step) == initialStepId);
+        final targetIndex = _steps.indexWhere(
+          (step) =>
+              AuthOnboardingService.normalizeStepId(_stepId(step)) ==
+              initialStepId,
+        );
         if (targetIndex > 0) {
           for (final step in _steps.take(targetIndex)) {
             if (completed.add(step)) {
@@ -1786,7 +1787,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           if (_verificationRequired) _OnboardingStep.verifyEmail,
           _OnboardingStep.role,
           _OnboardingStep.profile,
-          if (_accountRequiresWalletSetup) _OnboardingStep.walletConnect,
+          if (_accountRequiresWalletSetup) _OnboardingStep.walletSetup,
           // Optional "Secure your wallet" recommendation. Inserted exactly once
           // after wallet setup when there is a wallet / generated wallet shell
           // and something is still worth recommending. It is non-blocking: the
@@ -1853,7 +1854,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         IntroductionStep.you => _OnboardingStep.role,
         IntroductionStep.profile => _OnboardingStep.profile,
         IntroductionStep.approval => _OnboardingStep.verification,
-        IntroductionStep.wallet => _OnboardingStep.walletConnect,
+        IntroductionStep.wallet => _OnboardingStep.walletSetup,
         IntroductionStep.backup => _OnboardingStep.walletBackupIntro,
         IntroductionStep.allow => _OnboardingStep.accountPermissions,
       };
@@ -1935,7 +1936,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       if (_verificationRequired) _OnboardingStep.verifyEmail,
       if (scope.requiresRole && roleMissing) _OnboardingStep.role,
       if (scope.requiresProfile && profileMissing) _OnboardingStep.profile,
-      if (_accountRequiresWalletSetup) _OnboardingStep.walletConnect,
+      if (_accountRequiresWalletSetup) _OnboardingStep.walletSetup,
       if (scope.requiresWallet && _shouldOfferWalletBackupIntro)
         _OnboardingStep.walletBackupIntro,
     ];
@@ -2114,14 +2115,17 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   _OnboardingStep? _stepFromId(String raw) {
     final normalized = AuthOnboardingService.normalizeStepId(raw);
     for (final step in _steps) {
-      if (_stepId(step) == normalized) {
+      if (AuthOnboardingService.normalizeStepId(_stepId(step)) == normalized) {
         return step;
       }
     }
     return null;
   }
 
-  String _stepId(_OnboardingStep step) => step.name;
+  String _stepId(_OnboardingStep step) => AuthOnboardingService.persistedStepId(
+        step.name,
+        web3Enabled: AppConfig.web3Enabled,
+      );
 
   Future<bool> _persistProgress({
     _OnboardingStep? completing,
@@ -3555,7 +3559,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     // hydration can lag behind that answer and cannot undo the proof.
     await _syncWalletBackupRequirement(verifiedWallet: result.walletAddress);
     if (!current()) return false;
-    return _markCompleted(_OnboardingStep.walletConnect);
+    return _markCompleted(_OnboardingStep.walletSetup);
   }
 
   Future<bool> _openMnemonicRevealFlow() async {
@@ -4101,7 +4105,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         return _buildProfilePage(l10n, stepIndex, stepCount, announcement);
       case _OnboardingStep.verification:
         return _buildApprovalPage(l10n, stepIndex, stepCount, announcement);
-      case _OnboardingStep.walletConnect:
+      case _OnboardingStep.walletSetup:
         return WalletIntroductionPage(
           title: l10n.introWalletTitle,
           rows: const <IntroductionOptionRow>[],

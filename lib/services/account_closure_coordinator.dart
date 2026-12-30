@@ -7,6 +7,13 @@ typedef AccountClosureStageListener = void Function(
   int sessionEpoch,
 );
 
+/// Identifies the receipt saved for this exact closure attempt and the older
+/// receipt it may replace on this device.
+typedef AccountClosureReceiptListener = void Function(
+  AccountClosureReceipt receipt,
+  AccountClosureReceipt? replacedReceipt,
+);
+
 /// The account-closure surface the coordinator depends on.
 ///
 /// [BackendApiService] implements it. Tests supply a fake so that no real
@@ -16,11 +23,15 @@ abstract class AccountClosureApi {
   int get authSessionEpoch;
 
   /// Closes the authenticated account. Returns the session epoch left behind
-  /// by the local sign-out that follows a confirmed deletion.
+  /// by the synchronous local invalidation after a confirmed deletion. The
+  /// settings flow owns the asynchronous device cleanup.
   ///
   /// Throws when the closure was not confirmed. The stage listener says how
   /// far it got, which decides whether the outcome is known.
-  Future<int> deleteMyAccount({AccountClosureStageListener? onStage});
+  Future<int> deleteMyAccount({
+    AccountClosureStageListener? onStage,
+    AccountClosureReceiptListener? onReceipt,
+  });
 }
 
 /// Result of one closure attempt. Both settings screens render these
@@ -29,7 +40,7 @@ sealed class AccountClosureOutcome {
   const AccountClosureOutcome();
 }
 
-/// The server confirmed the closure and this session's local state was cleared.
+/// The server confirmed the closure and this session was synchronously ended.
 final class AccountClosureAccepted extends AccountClosureOutcome {
   const AccountClosureAccepted();
 }
@@ -103,21 +114,26 @@ class AccountClosureCoordinator {
   ///
   /// A call made while another attempt is in flight returns
   /// [AccountClosureAlreadyInProgress] without sending anything.
-  Future<AccountClosureOutcome> run() async {
+  Future<AccountClosureOutcome> run({
+    AccountClosureReceiptListener? onReceipt,
+  }) async {
     if (_inFlight) return const AccountClosureAlreadyInProgress();
     _inFlight = true;
     try {
-      return await _attempt();
+      return await _attempt(onReceipt: onReceipt);
     } finally {
       _inFlight = false;
     }
   }
 
-  Future<AccountClosureOutcome> _attempt() async {
+  Future<AccountClosureOutcome> _attempt({
+    AccountClosureReceiptListener? onReceipt,
+  }) async {
     var baselineEpoch = _api.authSessionEpoch;
     var stage = AccountClosureStage.preparing;
     try {
       final clearedEpoch = await _api.deleteMyAccount(
+        onReceipt: onReceipt,
         onStage: (reached, epoch) {
           stage = reached;
           baselineEpoch = epoch;

@@ -2,7 +2,12 @@ import 'dart:async';
 
 import 'package:art_kubus/models/user.dart';
 import 'package:art_kubus/providers/security_gate_provider.dart';
+import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
+import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/security/pin_auth_service.dart';
 import 'package:art_kubus/services/security/pin_management.dart';
@@ -16,6 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 final Map<String, int> _secureStorageDeleteFailures = <String, int>{};
+import '../support/account_session_fixture.dart';
 
 /// Everything a sign-out must leave behind on this device, and everything it
 /// must keep. Account data (email, verification, status, privacy mirrors) goes;
@@ -102,6 +108,11 @@ class _Wallet extends WalletProvider {
   bool clearPinThrowsAfterDelete = false;
   bool pinStoreHangs = false;
   int clearPinCalls = 0;
+  int disconnectCalls = 0;
+  bool skipPlatformDisconnect = false;
+
+  @override
+  Future<bool> hasPin() async => false;
 
   @override
   Future<bool> cachedMnemonicMayRemain() async {
@@ -139,6 +150,42 @@ class _Wallet extends WalletProvider {
 
   @override
   Future<bool> canUseBiometrics() async => false;
+
+  @override
+  Future<void> disconnectWallet({
+    bool preserveAuthenticatedWallet = true,
+    bool withinCleanup = false,
+  }) {
+    disconnectCalls++;
+    expect(AccountIdentity.cleanupPending, isTrue);
+    if (skipPlatformDisconnect) return Future<void>.value();
+    return super.disconnectWallet(
+      preserveAuthenticatedWallet: preserveAuthenticatedWallet,
+      withinCleanup: withinCleanup,
+    );
+  }
+}
+
+class _HeldClearCredentialStore extends AuthCredentialStore {
+  _HeldClearCredentialStore() : super(web: true);
+
+  final started = Completer<void>();
+  final release = Completer<CredentialCleanupResult>();
+  int clearCalls = 0;
+
+  @override
+  Future<CredentialCleanupResult> clear() {
+    clearCalls++;
+    if (!started.isCompleted) started.complete();
+    return release.future;
+  }
+}
+
+class _NotificationResetProbe extends NotificationProvider {
+  int resetCalls = 0;
+
+  @override
+  void reset() => resetCalls++;
 }
 
 Map<String, dynamic> _securityBody({
@@ -193,6 +240,7 @@ void main() {
       _secureStorageDeleteFailures.clear();
       BackendApiService().resetCredentialStoreForTesting();
       SharedPreferences.setMockInitialValues(_signedInPrefs());
+      FlutterSecureStorage.setMockInitialValues(<String, String>{});
       secureValues = _installSecureStorage();
     });
 
@@ -200,6 +248,7 @@ void main() {
 
     test('SettingsService.logout keeps the wallet, its identity and its phrase',
         () async {
+      BackendApiService().resetCredentialStoreForTesting();
       final wallet = _Wallet();
       wallet.setCurrentWalletAddressForTesting('WalletAddr111');
 
@@ -408,6 +457,7 @@ void main() {
 
     test('clearAuth ends the session epoch and removes the account status',
         () async {
+      BackendApiService().resetCredentialStoreForTesting();
       final api = BackendApiService();
       final before = api.authSessionEpoch;
 
@@ -422,12 +472,226 @@ void main() {
       expect(prefs.getString('wallet_address'), 'WalletAddr111');
       expect(prefs.getBool('has_wallet'), isTrue);
     });
+
+    test('a new session waits for the full cleanup and keeps all of its values',
+        () async {
+      BackendApiService().resetCredentialStoreForTesting();
+      final api = BackendApiService();
+      final heldStore = _HeldClearCredentialStore();
+      api.resetCredentialStoreForTesting(store: heldStore);
+      AccountSessionFixture.start(accountId: 'account-before-logout');
+      final wallet = _Wallet();
+      final profile = ProfileProvider();
+      final notifications = _NotificationResetProbe();
+      addTearDown(wallet.dispose);
+      addTearDown(profile.dispose);
+      addTearDown(notifications.dispose);
+      profile.setCurrentUser(UserProfile(
+        id: 'profile-before-logout',
+        userId: 'account-before-logout',
+        walletAddress: '',
+        username: 'before',
+        displayName: 'Before',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+      ));
+
+      final logout = SettingsService.logout(
+        walletProvider: wallet,
+        backendApi: api,
+        notificationProvider: notifications,
+        profileProvider: profile,
+        preserveWallet: true,
+        endBrowserSession: false,
+      );
+      await heldStore.started.future;
+
+      var signInCompleted = false;
+      final signIn = api
+          .setAuthToken(
+        AccountSessionFixture.jwt(accountId: 'account-after-logout'),
+      )
+          .then<void>((_) {
+        signInCompleted = true;
+      });
+      expect(signInCompleted, isFalse);
+      expect(api.authAccountKey, isEmpty);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('user_id'), isNull);
+
+      heldStore.release.complete(
+        const CredentialCleanupResult(complete: true, restartBlocked: true),
+      );
+      expect(await logout, isTrue);
+      await signIn;
+      expect(signInCompleted, isTrue);
+      expect(api.authAccountKey, 'account-after-logout');
+      expect(prefs.getBool('private_profile'), isNull,
+          reason: 'A privacy preference was removed before B loaded');
+      expect(prefs.getBool('allow_messages'), isNull,
+          reason: 'A messaging preference was removed before B loaded');
+
+      profile.setCurrentUser(UserProfile(
+        id: 'profile-after-logout',
+        userId: 'account-after-logout',
+        walletAddress: '',
+        username: 'after',
+        displayName: 'After',
+        bio: '',
+        avatar: '',
+        createdAt: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+      ));
+      notifications.setAuthenticatedSessionForTesting(
+        accountId: 'account-after-logout',
+      );
+      final socket = SocketService();
+      socket.debugSeedRoomsForTesting(accountId: 'account-after-logout');
+      await prefs.setString('user_id', 'account-after-logout');
+      await prefs.setBool('private_profile', false);
+      await prefs.setBool('allow_messages', true);
+
+      expect(profile.currentUser?.userId, 'account-after-logout');
+      expect(profile.isSignedIn, isTrue);
+      expect(notifications.resetCalls, 1);
+      expect(
+        socket.currentSubscribedAccountId,
+        'account-after-logout',
+      );
+      expect(prefs.getString('user_id'), 'account-after-logout');
+      expect(prefs.getBool('private_profile'), isFalse);
+      expect(prefs.getBool('allow_messages'), isTrue);
+    });
+
+    test(
+        'two clearAuth calls perform one credential cleanup and one epoch step',
+        () async {
+      BackendApiService().resetCredentialStoreForTesting();
+      final api = BackendApiService();
+      final heldStore = _HeldClearCredentialStore();
+      api.resetCredentialStoreForTesting(store: heldStore);
+      AccountSessionFixture.start(accountId: 'account-before-clear');
+      final before = api.authSessionEpoch;
+
+      final first = api.clearAuth();
+      await heldStore.started.future;
+      final endedEpoch = api.authSessionEpoch;
+      final second = api.clearAuth();
+
+      expect(endedEpoch, before + 1);
+      expect(api.authSessionEpoch, endedEpoch);
+      expect(heldStore.clearCalls, 1);
+      expect(identical(first, second), isTrue);
+
+      heldStore.release.complete(
+        const CredentialCleanupResult(complete: true, restartBlocked: true),
+      );
+      await first;
+      await second;
+      expect(heldStore.clearCalls, 1);
+      expect(api.authSessionEpoch, before + 1);
+    });
+
+    test('resetApp extends a held clearAuth and clears preferences afterward',
+        () async {
+      BackendApiService().resetCredentialStoreForTesting();
+      final api = BackendApiService();
+      final heldStore = _HeldClearCredentialStore();
+      api.resetCredentialStoreForTesting(store: heldStore);
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        ..._signedInPrefs(),
+        'theme_mode': 'dark',
+      });
+      AccountSessionFixture.start(accountId: 'account-before-reset');
+      final wallet = _Wallet()..skipPlatformDisconnect = true;
+      addTearDown(wallet.dispose);
+
+      final clearing = api.clearAuth();
+      await heldStore.started.future;
+      var resetFinished = false;
+      final reset = SettingsService.resetApp(
+        walletProvider: wallet,
+        backendApi: api,
+      );
+      reset.then<void>(
+        (_) => resetFinished = true,
+        onError: (Object _, StackTrace __) {
+          resetFinished = true;
+        },
+      );
+
+      expect(resetFinished, isFalse);
+      expect(
+        (await SharedPreferences.getInstance()).getString('theme_mode'),
+        'dark',
+      );
+      heldStore.release.complete(
+        const CredentialCleanupResult(complete: true, restartBlocked: true),
+      );
+      await clearing;
+      await reset;
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('theme_mode'), isNull);
+    });
+
+    test('clearAuth joins a running sign-out without raising the epoch again',
+        () async {
+      BackendApiService().resetCredentialStoreForTesting();
+      final api = BackendApiService();
+      final heldStore = _HeldClearCredentialStore();
+      api.resetCredentialStoreForTesting(store: heldStore);
+      AccountSessionFixture.start(accountId: 'account-before-signout');
+      final wallet = _Wallet()..skipPlatformDisconnect = true;
+      addTearDown(wallet.dispose);
+
+      final logout = SettingsService.logout(
+        walletProvider: wallet,
+        backendApi: api,
+        preserveWallet: true,
+        endBrowserSession: false,
+      );
+      await heldStore.started.future;
+      final endedEpoch = api.authSessionEpoch;
+      final clearing = api.clearAuth();
+
+      expect(api.authSessionEpoch, endedEpoch);
+      expect(heldStore.clearCalls, 1);
+      heldStore.release.complete(
+        const CredentialCleanupResult(complete: true, restartBlocked: true),
+      );
+      await logout;
+      await clearing;
+      expect(api.authSessionEpoch, endedEpoch);
+      expect(heldStore.clearCalls, 1);
+    });
+
+    test('logout completes when wallet disconnect is inside its cleanup',
+        () async {
+      BackendApiService().resetCredentialStoreForTesting();
+      final api = BackendApiService();
+      AccountSessionFixture.start(
+        accountId: 'account-before-wallet-disconnect',
+      );
+      final wallet = _Wallet();
+      addTearDown(wallet.dispose);
+
+      final logout = SettingsService.logout(
+        walletProvider: wallet,
+        backendApi: api,
+        endBrowserSession: false,
+      );
+      expect(await logout.timeout(const Duration(seconds: 8)), isTrue);
+      expect(wallet.disconnectCalls, 1);
+    });
   });
 
   group('a response for a session that ended is discarded', () {
     setUp(() {
-      BackendApiService().resetCredentialStoreForTesting();
       SharedPreferences.setMockInitialValues(<String, Object>{});
+      FlutterSecureStorage.setMockInitialValues(<String, String>{});
       _installSecureStorage();
     });
 
@@ -435,6 +699,7 @@ void main() {
 
     test('a security status fetched before sign-out does not write the email',
         () async {
+      BackendApiService().resetCredentialStoreForTesting();
       final api = BackendApiService();
       final requestEpoch = api.authSessionEpoch;
       await api.clearAuth(); // Sign-out lands while the request is in flight.
@@ -453,6 +718,7 @@ void main() {
 
     test('sign-in repopulates the email and status for the new session',
         () async {
+      BackendApiService().resetCredentialStoreForTesting();
       final api = BackendApiService();
       await api.clearAuth();
 
@@ -474,7 +740,6 @@ void main() {
 
   group('a profile fetched for a session that ended is not cached', () {
     setUp(() async {
-      BackendApiService().resetCredentialStoreForTesting();
       SharedPreferences.setMockInitialValues(<String, Object>{});
       _installSecureStorage();
       await UserService.clearCache();
@@ -484,6 +749,7 @@ void main() {
 
     test('the late write neither reaches memory nor the persisted cache',
         () async {
+      BackendApiService().resetCredentialStoreForTesting();
       final requestEpoch = BackendApiService().authSessionEpoch;
       await BackendApiService().clearAuth(); // Sign-out during the fetch.
 
@@ -499,6 +765,7 @@ void main() {
     });
 
     test('a write for the current session is cached and persisted', () async {
+      BackendApiService().resetCredentialStoreForTesting();
       final epoch = BackendApiService().authSessionEpoch;
 
       UserService.setUsersInCacheAuthoritative(
