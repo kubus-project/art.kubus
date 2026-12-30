@@ -125,7 +125,7 @@ class _DesktopShellHarnessState extends State<_DesktopShellHarness> {
             : DesktopShellPage(
                 identity: _identity,
                 canPop: true,
-                covered: false,
+                pagesAbove: 0,
                 child: _screen!,
               ),
       );

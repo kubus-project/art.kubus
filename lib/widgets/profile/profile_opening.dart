@@ -9,6 +9,7 @@ import '../../utils/profile_handle.dart';
 import '../common/kubus_cached_image.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_offset_block.dart';
+import '../navigation/kubus_island.dart';
 import '../navigation/kubus_rail_ground.dart';
 import '../common/kubus_square_button.dart';
 import '../common/kubus_square_title.dart';
@@ -230,6 +231,10 @@ class _ProfileOpeningState extends State<ProfileOpening> {
           ),
         ],
       ];
+
+  /// From a phone's large portrait to the end of the two actions: the gap, a
+  /// name on one line, its two lines and the buttons.
+  static const double _underPortrait = 34 + 41 + 8 + 46 + 21 + 55;
 
   /// The descender space under the figures' labels: their baseline stands on
   /// the cover's lower edge.
@@ -651,8 +656,17 @@ class _ProfileOpeningState extends State<ProfileOpening> {
             ),
           );
         } else {
-          final side = math.max(0.0, width - 2 * gutter);
+          final column = math.max(0.0, width - 2 * gutter);
           final top = toolsTop + 48 + gutter;
+          // The name, its lines and the actions under the portrait stand above
+          // the island at once; on a low window it takes three of the four
+          // columns for that.
+          final island = MediaQuery.sizeOf(context).height -
+              KubusIslandMetrics.slot(context);
+          final low = top + column + _underPortrait > island;
+          final side = low
+              ? (column - (column + KubusSpace.s13) / 4).roundToDouble()
+              : column;
           picture = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -678,7 +692,7 @@ class _ProfileOpeningState extends State<ProfileOpening> {
               if (word != null)
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: gutter),
-                  child: _wordAndCover(context, word, side),
+                  child: _wordAndCover(context, word, column),
                 ),
             ],
           );
@@ -1078,7 +1092,15 @@ class ProfilePreviewBar extends StatelessWidget {
         ),
       ),
     );
-    if (!phone) return SizedBox(width: 480, child: bar);
+    if (!phone) {
+      final page = math.min(
+        MediaQuery.sizeOf(context).width,
+        ProfileOpeningGeometry.maxPageWidth,
+      );
+      final column =
+          page - ProfileOpeningGeometry.desktop(width: page).personLeft - 40;
+      return SizedBox(width: math.min(480, column), child: bar);
+    }
     // Where the island stands on every other page.
     return SafeArea(
       top: false,

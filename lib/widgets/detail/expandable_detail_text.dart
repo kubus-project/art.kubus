@@ -44,6 +44,45 @@ class _ExpandableDetailTextState extends State<ExpandableDetailText> {
     setState(() => _expanded = !_expanded);
   }
 
+  /// What fits on [ExpandableDetailText.collapsedMaxLines] lines, ending with
+  /// a whole word; null where the whole text fits.
+  String? _shortened(BuildContext context, TextStyle style, double width) {
+    (bool, int) fit(String text) {
+      final painter = TextPainter(
+        // The same letters as drawn below: bold italic ones are wider.
+        text: KubusFamilyBrandText.span(text, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: widget.collapsedMaxLines,
+      )..layout(maxWidth: width);
+      final end = painter
+          .getPositionForOffset(Offset(width, painter.height - 1))
+          .offset;
+      final fits = !painter.didExceedMaxLines;
+      painter.dispose();
+      return (fits, end);
+    }
+
+    final text = widget.text;
+    final (fits, end) = fit(text);
+    if (fits) return null;
+    var words = text.substring(0, end.clamp(0, text.length));
+    // The end of a line is a whole word, unless one word fills the line.
+    if (end < text.length &&
+        text[end].trim().isNotEmpty &&
+        words.trimRight() == words) {
+      words = words.substring(0, words.lastIndexOf(RegExp(r'\s')) + 1);
+    }
+    for (var attempt = 0; attempt < 12; attempt++) {
+      words = words.replaceFirst(RegExp(r'[\s,;:–-]+$'), '');
+      if (words.isEmpty) break;
+      final short = '$words\u2026';
+      if (fit(short).$1) return short;
+      words = words.substring(0, words.lastIndexOf(RegExp(r'\s')) + 1);
+    }
+    return text;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -51,23 +90,17 @@ class _ExpandableDetailTextState extends State<ExpandableDetailText> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final painter = TextPainter(
-          // The same letters as drawn below: bold italic ones are wider.
-          text: KubusFamilyBrandText.span(widget.text, style: style),
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-          maxLines: widget.collapsedMaxLines,
-        )..layout(maxWidth: constraints.maxWidth);
-        final overflows = painter.didExceedMaxLines;
-        painter.dispose();
+        final short = _shortened(context, style, constraints.maxWidth);
 
-        if (!overflows) {
+        if (short == null) {
           return KubusFamilyBrandText(widget.text,
               style: style, textAlign: widget.textAlign);
         }
 
         Widget body = KubusFamilyBrandText(
-          widget.text,
+          _expanded ? widget.text : short,
+          // The whole text is read out in both states, as before.
+          semanticsLabel: widget.text,
           style: style,
           textAlign: widget.textAlign,
           maxLines: _expanded ? null : widget.collapsedMaxLines,

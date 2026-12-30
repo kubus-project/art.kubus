@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/qa_font_loader.dart';
+
 List<ArtworkWallItem> _works(int n, {void Function(int)? open}) => [
       for (var i = 0; i < n; i++)
         ArtworkWallItem(
@@ -44,6 +46,9 @@ Offset _at(WidgetTester tester, int i) =>
     tester.getTopLeft(find.byKey(ValueKey('wall:w$i')));
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(QaFontLoader.ensureLoaded);
+
   testWidgets('phone: two columns, the left one starts 55 lower',
       (tester) async {
     await _pump(tester, ArtworkWall(items: _works(4)));
@@ -106,6 +111,14 @@ void main() {
           reason: 'profile layout: $profile');
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('large text keeps a 21 pixel gap between two wide columns',
+      (tester) async {
+    await _pump(tester, ArtworkWall(items: _works(4)), width: 981, scale: 2);
+    final first = tester.getRect(find.byKey(const ValueKey('wall:w0')));
+    final second = tester.getRect(find.byKey(const ValueKey('wall:w1')));
+    expect(second.left - first.right, closeTo(21, 0.5));
   });
 
   testWidgets('twelve at a time until all sixty are shown', (tester) async {

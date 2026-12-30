@@ -9,6 +9,7 @@ import '../screens/desktop/desktop_shell.dart';
 import '../utils/kubus_color_roles.dart';
 import '../utils/kubus_family_tokens.dart';
 import '../utils/wallet_utils.dart';
+import 'common/kubus_kind_square.dart';
 import 'common/kubus_account_watch.dart';
 import 'common/kubus_flat_link.dart';
 import 'kubus_snackbar.dart';
@@ -184,7 +185,8 @@ class _MnemonicBackupPromptState extends State<_MnemonicBackupPrompt> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.only(top: 6),
+              padding: EdgeInsets.only(
+                  top: KubusKindSquare.topBeside(context, type.body)),
               child: ColoredBox(
                 key: const ValueKey('mnemonic_warning_square'),
                 color: roles.warningAction,

@@ -16,6 +16,7 @@ import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
 import 'package:art_kubus/widgets/home/home_flow.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
+import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/home/home_stories.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart'
@@ -125,6 +126,10 @@ HomeFollowingState<FollowedInstitutionEventDto> _eventsOf(String kind) =>
       'empty' => const HomeFollowingState(HomeFollowingStatus.empty),
       _ => HomeFollowingState(HomeFollowingStatus.ready, items: [_event]),
     };
+
+/// The drawn mark that stands for the word Loading; the word is its label.
+Finder _loadingLine(AppLocalizations l10n) => find.byWidgetPredicate(
+    (widget) => widget is HomeMessage && widget.text == l10n.commonLoading);
 
 enum _PeopleRead { loading, failed, empty, some, emptyWithMore }
 
@@ -527,10 +532,10 @@ void main() {
         final expectedLoadingLines = drawnLoadingPanels +
             (people == _PeopleRead.loading && drawnLoadingPanels == 0 ? 1 : 0);
         expect(
-          find.text(l10n.commonLoading, findRichText: true),
+          _loadingLine(l10n),
           findsNWidgets(expectedLoadingLines),
-          reason: '$description: one Loading line per drawn panel and no '
-              'chapter line while a panel loads',
+          reason: '$description: one loading mark per drawn panel and no '
+              'chapter mark while a panel loads',
         );
         if (people == _PeopleRead.loading &&
             followingEnabled &&
@@ -577,7 +582,9 @@ void main() {
                 () {},
                 () {}),
             provider));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        // A loading panel's mark never comes to rest.
+        await tester.pump(const Duration(milliseconds: 600));
         final l10n = _l10n(tester, HomeFollow);
         final expectedEmptyPanel = posts.status == HomeFollowingStatus.empty
             ? l10n.desktopCommunityEmptyFollowingTitle
@@ -1035,8 +1042,7 @@ void main() {
             provider));
         await tester.pump();
         final l = _l10n(tester, HomeFollow);
-        final count =
-            find.text(l.commonLoading, findRichText: true).evaluate().length;
+        final count = _loadingLine(l).evaluate().length;
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(days: 2));
         return count;
@@ -1049,6 +1055,25 @@ void main() {
       expect(await loadingLines(panels: false, panelReadsLoading: false), 1,
           reason: 'with the panels off the chapter says Loading once');
     });
+  });
+
+  testWidgets('a loading HomeMessage is a spoken square with no written text',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: const Scaffold(body: HomeMessage('Loading')),
+    ));
+    await tester.pump();
+
+    final l10n = AppLocalizations.of(tester.element(find.byType(HomeMessage)))!;
+    expect(find.byType(InlineLoading), findsOneWidget);
+    expect(find.text(l10n.commonLoading, findRichText: true), findsNothing);
+    expect(find.bySemanticsLabel(l10n.commonLoading), findsOneWidget);
+    semantics.dispose();
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   group('rendered no-gap contract', () {

@@ -329,7 +329,7 @@ class WalletStatusRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 Text(label, style: type.body),
-                Text(value, style: ruledValue),
+                _StatusValue(value, style: ruledValue),
               ],
             )
           : LayoutBuilder(
@@ -341,7 +341,7 @@ class WalletStatusRow extends StatelessWidget {
                   ),
                   const SizedBox(width: KubusSpace.s13),
                   Expanded(
-                    child: Text(
+                    child: _StatusValue(
                       value,
                       textAlign: TextAlign.end,
                       style: ruledValue,
@@ -384,7 +384,7 @@ class WalletStatusRow extends StatelessWidget {
               children: [
                 Text(label, style: type.body),
                 const SizedBox(height: KubusSpace.s8),
-                Text(value, style: valueStyle),
+                _StatusValue(value, style: valueStyle),
               ],
             )
           : Row(
@@ -393,7 +393,7 @@ class WalletStatusRow extends StatelessWidget {
                 Expanded(child: Text(label, style: type.body)),
                 const SizedBox(width: KubusSpace.s13),
                 Expanded(
-                  child: Text(
+                  child: _StatusValue(
                     value,
                     textAlign: TextAlign.end,
                     style: valueStyle,
@@ -402,5 +402,35 @@ class WalletStatusRow extends StatelessWidget {
               ],
             ),
     );
+  }
+}
+
+/// A value that keeps an address whole. Only an address longer than the line
+/// breaks, and then after its @.
+class _StatusValue extends StatelessWidget {
+  const _StatusValue(this.value, {required this.style, this.textAlign});
+
+  final String value;
+  final TextStyle style;
+  final TextAlign? textAlign;
+
+  @override
+  Widget build(BuildContext context) {
+    Text line(String words) => Text(words, textAlign: textAlign, style: style);
+    if (!value.contains('@')) return line(value);
+    return LayoutBuilder(builder: (context, box) {
+      final address = value.split(' ').firstWhere((word) => word.contains('@'));
+      final painter = TextPainter(
+        text: TextSpan(
+          text: address,
+          style: DefaultTextStyle.of(context).style.merge(style),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      final fits = painter.width <= box.maxWidth;
+      painter.dispose();
+      return line(fits ? value : value.replaceFirst('@', '@\u200B'));
+    });
   }
 }

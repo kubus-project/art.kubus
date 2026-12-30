@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:art_kubus/core/public_entry_navigation.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
@@ -7,6 +8,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/public_entity_load_outcome.dart';
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -100,6 +102,27 @@ void main() {
       expect(find.byType(UnavailableEntityScaffold), findsOneWidget);
       expect(find.textContaining('removed or made private'), findsOneWidget);
     });
+
+    // Without the record's own address Back would start the app's first page
+    // afresh, at its top.
+    for (final (segment, page) in const <(String, Widget)>[
+      ('exhibitions', ExhibitionDetailScreen(exhibitionId: _missing)),
+      ('events', EventDetailScreen(eventId: _missing)),
+      ('institutions', InstitutionDetailScreen(institutionId: _missing)),
+    ]) {
+      testWidgets('$segment: a page that is gone keeps its own address',
+          (tester) async {
+        PublicEntryNavigation.instance.resetForTest();
+        addTearDown(PublicEntryNavigation.instance.resetForTest);
+        _answerEverythingWith(404);
+        await pumpProductSurface(tester, child: page, settle: Duration.zero);
+        await _settleNetwork(tester);
+
+        expect(find.byType(UnavailableEntityScaffold), findsOneWidget);
+        expect(PublicEntryNavigation.instance.visibleEntityUrl,
+            '/en/$segment/$_missing');
+      });
+    }
 
     testWidgets('institution deep link: 404 says not found', (tester) async {
       _answerEverythingWith(404);

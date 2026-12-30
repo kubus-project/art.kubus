@@ -120,7 +120,8 @@ void main() {
             }),
           ),
         ));
-        await tester.pumpAndSettle();
+        // The loading marks of the sections never come to rest.
+        await tester.pump(const Duration(milliseconds: 600));
 
         expect(expected, isNotEmpty);
         for (final id in expected) {

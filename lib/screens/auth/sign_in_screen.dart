@@ -1250,13 +1250,7 @@ class _SignInScreenState extends State<SignInScreen>
           // Inside another flow there is no page Back to lead out of it.
           if (widget.embedded) ...[
             SizedBox(height: methodGap),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: _busy ? null : _closeEmailForm,
-                child: Text(l10n.commonBack),
-              ),
-            ),
+            AuthOtherWays(onPressed: _busy ? null : _closeEmailForm),
           ],
         ],
       ],

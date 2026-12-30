@@ -97,6 +97,7 @@ class _ReportContentDialogState extends State<_ReportContentDialog> {
   bool _sending = false;
   bool _sendFailed = false;
   final _problem = GlobalKey();
+  final _detailsField = GlobalKey();
   final TextEditingController _details = TextEditingController();
   final TextEditingController _email = TextEditingController();
 
@@ -121,6 +122,15 @@ class _ReportContentDialogState extends State<_ReportContentDialog> {
     return draft.isComplete ? draft : null;
   }
 
+  void _bringIntoView(GlobalKey key) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = key.currentContext;
+        if (target != null && target.mounted) {
+          unawaited(Scrollable.ensureVisible(target,
+              alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd));
+        }
+      });
+
   Future<void> _submit(ContentReportDraft draft) async {
     if (_sending) return;
     setState(() {
@@ -135,10 +145,7 @@ class _ReportContentDialogState extends State<_ReportContentDialog> {
       if (!mounted) return;
       setState(() => _sendFailed = true);
       // The button stays in view, so its answer has to come into view too.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final line = _problem.currentContext;
-        if (line != null) unawaited(Scrollable.ensureVisible(line));
-      });
+      _bringIntoView(_problem);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -181,10 +188,17 @@ class _ReportContentDialogState extends State<_ReportContentDialog> {
               ),
               RadioGroup<ReportCategory>(
                 groupValue: category,
-                onChanged: (value) => setState(() {
-                  _category = value;
-                  _sendFailed = false;
-                }),
+                onChanged: (value) {
+                  setState(() {
+                    _category = value;
+                    _sendFailed = false;
+                  });
+                  // On a small phone what this reason still asks for stands
+                  // under the edge.
+                  if (value?.needsGoodFaithStatement ?? false) {
+                    _bringIntoView(_detailsField);
+                  }
+                },
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -200,18 +214,22 @@ class _ReportContentDialogState extends State<_ReportContentDialog> {
                 ),
               ),
               const SizedBox(height: KubusSpacing.sm),
-              TextField(
-                key: const ValueKey<String>('report-details'),
-                controller: _details,
-                minLines: 2,
-                maxLines: 5,
-                maxLength: 5000,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  labelText: l10n.reportContentDetailsLabel,
-                  helperText:
-                      needsStatement ? l10n.reportContentDetailsRequired : null,
-                  helperMaxLines: 3,
+              KeyedSubtree(
+                key: _detailsField,
+                child: TextField(
+                  key: const ValueKey<String>('report-details'),
+                  controller: _details,
+                  minLines: 2,
+                  maxLines: 5,
+                  maxLength: 5000,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    labelText: l10n.reportContentDetailsLabel,
+                    helperText: needsStatement
+                        ? l10n.reportContentDetailsRequired
+                        : null,
+                    helperMaxLines: 3,
+                  ),
                 ),
               ),
               if (needsStatement)
@@ -250,10 +268,13 @@ class _ReportContentDialogState extends State<_ReportContentDialog> {
               Text(l10n.reportContentAccountNote,
                   style: Theme.of(context).textTheme.bodySmall),
               if (_sendFailed) ...[
-                SizedBox(key: _problem, height: KubusSpacing.sm),
-                KubusProblemLine(
-                  l10n.reportContentNotSent,
-                  key: const ValueKey<String>('report-not-sent'),
+                const SizedBox(height: KubusSpacing.sm),
+                KeyedSubtree(
+                  key: _problem,
+                  child: KubusProblemLine(
+                    l10n.reportContentNotSent,
+                    key: const ValueKey<String>('report-not-sent'),
+                  ),
                 ),
               ],
             ],

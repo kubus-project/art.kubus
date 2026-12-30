@@ -71,7 +71,7 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
             : KubusPressable(
                 label: nearbyCount == null
                     ? l.mapFilterNearby
-                    : l.mapCardNearbyCount(nearbyCount!),
+                    : l.mapCardOthersNearby(nearbyCount!),
                 onPressed: onNearby,
                 child: ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 48),
@@ -80,7 +80,7 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
                         child: Text(
                             nearbyCount == null
                                 ? l.mapFilterNearby
-                                : l.mapCardNearbyCount(nearbyCount!),
+                                : l.mapCardOthersNearby(nearbyCount!),
                             style: type.control.copyWith(
                                 decoration: TextDecoration.underline)))));
         // The footer starts at the pager's own inset; what leads a row

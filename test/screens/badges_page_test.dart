@@ -220,14 +220,14 @@ void main() {
     });
   }
 
-  testWidgets('nothing earned: the first badge of Found, Start here',
+  testWidgets('nothing earned: the first badge of Found and what to do',
       (tester) async {
     await _pump(
       tester,
       BadgeTasks(definitions: badgeDefinitions, progress: const []),
     );
     expect(_text(tester, 'badges_earned'), '0');
-    expect(find.text('Start here'), findsOneWidget);
+    expect(find.text('Find your first work of art.'), findsOneWidget);
     final lead = tester.widget<BadgeDrawing>(find.descendant(
         of: find.byKey(const Key('badges_lead')),
         matching: find.byType(BadgeDrawing)));

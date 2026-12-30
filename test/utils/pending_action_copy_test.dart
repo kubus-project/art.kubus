@@ -60,8 +60,8 @@ void main() {
       'the method picker line works before e‑mail, Google, or wallet is chosen',
       () {
     const lines = <String, String>{
-      'en': 'What you started is kept. It goes on once you have an account.',
-      'sl': 'Tvoje dejanje te počaka. Nadaljuje se, ko imaš račun.',
+      'en': 'What you started is kept. Create an account or sign in to go on.',
+      'sl': 'Nič se ne izgubi. Ustvari račun ali se prijavi in nadaljuj.',
     };
     for (final entry in lines.entries) {
       final line = PendingActionCopy.accountStep(
@@ -87,12 +87,12 @@ void main() {
       actionType: PendingActionType.comment,
       status: PendingActionStatus.captured,
       beforeMethodLine:
-          'What you started is kept. It goes on once you have an account.',
+          'What you started is kept. Create an account or sign in to go on.',
       emailWaitLine: 'After you confirm your e‑mail, continue.',
     );
     expect(
       captured,
-      'What you started is kept. It goes on once you have an account.',
+      'What you started is kept. Create an account or sign in to go on.',
     );
     expect(captured, isNot(contains('e‑mail')));
 
@@ -101,7 +101,7 @@ void main() {
       actionType: PendingActionType.comment,
       status: PendingActionStatus.waitingForEmail,
       beforeMethodLine:
-          'What you started is kept. It goes on once you have an account.',
+          'What you started is kept. Create an account or sign in to go on.',
       emailWaitLine: 'Generic e‑mail wait.',
     );
     expect(
@@ -113,7 +113,7 @@ void main() {
       actionType: PendingActionType.save,
       status: PendingActionStatus.waitingForEmail,
       beforeMethodLine:
-          'What you started is kept. It goes on once you have an account.',
+          'What you started is kept. Create an account or sign in to go on.',
       emailWaitLine: 'After you confirm your e‑mail, we finish saving it.',
     );
     expect(genericWaitingForEmail, contains('confirm your e‑mail'));

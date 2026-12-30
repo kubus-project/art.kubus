@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/screens/community/profile_screen.dart' as mobile;
 import 'package:art_kubus/screens/desktop/community/desktop_profile_screen.dart'
     as desktop;
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
@@ -17,6 +20,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/account_session_fixture.dart';
 import '../support/profile_fixtures.dart';
 import '../support/profile_screen_harness.dart';
 import '../support/qa_font_loader.dart';
@@ -105,6 +109,79 @@ void main() {
       expect(paths.where((path) => path.contains(ProfileFixtures.wallet)),
           isEmpty);
       expect(paths, contains('/api/profiles/me'));
+    });
+  }
+
+  // The page is built anew for another account, so no list keeps a last answer.
+  for (final (surface, size) in <(ProfileSurface, Size)>[
+    (ProfileSurface.mobileOwner, const Size(390, 5000)),
+    (ProfileSurface.desktopOwner, const Size(1440, 5000)),
+  ]) {
+    testWidgets('$surface drops the posts of one account when another signs in',
+        (tester) async {
+      const first = '10000000-0000-4000-8000-000000000096';
+      const second = '10000000-0000-4000-8000-000000000097';
+      final held = Completer<void>();
+      final api = BackendApiService();
+      api.setHttpClient(MockClient((request) async {
+        final posts = request.url.path.endsWith('/community/posts');
+        final author = request.url.queryParameters['authorUserId'];
+        if (posts && author == second) await held.future;
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': [
+              if (posts && author != null)
+                {
+                  'id': 'post-$author',
+                  'content': author == first
+                      ? 'Words of the first'
+                      : 'Words of the second',
+                  'authorUserId': author,
+                  'author': {'userId': author, 'displayName': 'Somebody'},
+                  'createdAt': '2026-12-20T10:00:00Z',
+                },
+            ],
+          }),
+          200,
+          headers: const {'content-type': 'application/json; charset=utf-8'},
+        );
+      }));
+      addTearDown(() => api.setHttpClient(createPlatformHttpClient()));
+      final provider = ProfileProvider();
+      await pumpProfileSurface(
+        tester,
+        surface: surface,
+        user: ProfileFixtures.user(id: first, isArtist: true),
+        ownerWalletless: true,
+        size: size,
+        injectedProfileProvider: provider,
+      );
+      Future<void> until(Finder words) async {
+        for (var i = 0; i < 30 && words.evaluate().isEmpty; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      await until(find.text('Words of the first'));
+      expect(find.text('Words of the first'), findsOneWidget);
+
+      final before = provider.currentUser!;
+      AccountSessionFixture.start(accountId: second);
+      provider.setCurrentUser(before.copyWith(id: second, userId: second));
+      AccountIdentity.notifyListenersChanged();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(CommunityPostCard), findsNothing,
+          reason: 'the second account is still waiting for its own posts');
+      held.complete();
+      await until(find.text('Words of the second'));
+      expect(find.text('Words of the second'), findsOneWidget);
+      expect(find.text('Words of the first'), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
     });
   }
 

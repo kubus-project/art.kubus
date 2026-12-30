@@ -18,6 +18,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/account_session_fixture.dart';
+import '../support/qa_font_loader.dart';
 
 const host = '11111111-1111-4111-8111-111111111111';
 const allowed = '22222222-2222-4222-8222-222222222222';
@@ -37,6 +38,7 @@ http.Response _json(Map<String, dynamic> data, [int status = 200]) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(QaFontLoader.ensureLoaded);
   late BackendApiService api;
 
   setUp(() {
@@ -55,6 +57,7 @@ void main() {
     bool worksWall = false,
     bool record = false,
     bool signedIn = false,
+    VoidCallback? onRetry,
   }) async {
     Widget columns(Widget child) =>
         record ? RecordColumns(child: child) : child;
@@ -82,6 +85,7 @@ void main() {
               builder: (_) => columns(GalleryPanel(
                 exhibitionDetail: exhibition,
                 worksWall: worksWall,
+                onRetry: onRetry,
                 fallback: const Text('Legacy work'),
               )),
             ),
@@ -446,6 +450,158 @@ void main() {
         expect(offsets[2].dy, greaterThan(offsets[0].dy));
       }
       expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets(
+      'an unconfigured exhibition wall continues under each picture with equal gaps',
+      (tester) async {
+    const ids = <String>[
+      'aaaaaaaa-bbbb-4444-8111-000000000000',
+      'aaaaaaaa-bbbb-4444-8111-000000000001',
+      'aaaaaaaa-bbbb-4444-8111-000000000002',
+      'aaaaaaaa-bbbb-4444-8111-000000000003',
+      'aaaaaaaa-bbbb-4444-8111-000000000004',
+      'aaaaaaaa-bbbb-4444-8111-000000000005',
+      'aaaaaaaa-bbbb-4444-8111-000000000006',
+      'aaaaaaaa-bbbb-4444-8111-000000000007',
+    ];
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path.endsWith('/gallery')) {
+        return _json({
+          'success': true,
+          'data': {
+            'source': 'postgresql',
+            'publishedRevision': 3,
+            'layout': GalleryLayout(
+              mode: GalleryMode.wall,
+              artworkOrder: ids,
+              artworkSizes: const {},
+              leadArtworkId: null,
+              sectionOrder: const ['identity', 'program', 'artworks'],
+              hiddenSections: const [],
+            ).toJson(),
+            'items': [
+              for (final id in ids) {'type': 'artwork', 'id': id}
+            ],
+          },
+        });
+      }
+      final id = request.url.pathSegments.last;
+      expect(request.url.queryParameters['currentMedia'], 'true');
+      return _json({
+        'success': true,
+        'source': 'postgresql',
+        'mode': 'current-media',
+        'current': true,
+        'publicMediaAllowed': true,
+        'data': {
+          'id': id,
+          'title': ids.indexOf(id) == 0
+              ? List.filled(24, 'Exhibition').join(' ')
+              : 'Work ${ids.indexOf(id)}',
+          'artist': 'Fixture',
+          'latitude': 46.0,
+          'longitude': 14.0,
+        },
+      });
+    }));
+    await render(
+      tester,
+      extent: const Size(900, 900),
+      brightness: Brightness.light,
+      locale: const Locale('en'),
+      exhibition: true,
+    );
+
+    final tiles = [
+      for (final id in ids) tester.getRect(find.byKey(ValueKey<String>(id)))
+    ];
+    for (var column = 0; column < 4; column++) {
+      expect(
+        tiles[column + 4].top - tiles[column].bottom,
+        closeTo(21, 0.5),
+        reason: 'the second picture in column $column follows its own first',
+      );
+    }
+    for (var column = 0; column < 3; column++) {
+      expect(tiles[column + 1].left - tiles[column].right, closeTo(21, 0.5));
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (name, exhibition) in [('profile', false), ('exhibition', true)]) {
+    testWidgets('a $name work that could not be read is said, with Retry',
+        (tester) async {
+      const held = '44444444-4444-4444-8444-444444444444';
+      var down = true;
+      var hostAsked = 0;
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path.endsWith('/gallery')) {
+          return _json({
+            'success': true,
+            'data': {
+              'source': 'postgresql',
+              'publishedRevision': 3,
+              'layout': const GalleryLayout(
+                mode: GalleryMode.wall,
+                artworkOrder: [allowed, held, denied],
+                artworkSizes: {},
+                leadArtworkId: null,
+                sectionOrder: [
+                  'identity',
+                  'work',
+                  'stats',
+                  'activity',
+                  'recognition',
+                  'publicArt'
+                ],
+                hiddenSections: [],
+              ).toJson(),
+              'items': [
+                for (final id in [allowed, held, denied])
+                  {'type': 'artwork', 'id': id}
+              ],
+            },
+          });
+        }
+        final id = request.url.pathSegments.last;
+        if (id == held && down) {
+          return _json({'success': false, 'error': 'down'}, 503);
+        }
+        return _json({
+          'success': true,
+          'source': 'postgresql',
+          'mode': 'current-media',
+          'current': true,
+          'publicMediaAllowed': id != denied,
+          'data': {
+            'id': id,
+            'title': id == held ? 'Second work' : 'First work',
+            'artist': 'Fixture',
+            'latitude': 46.0,
+            'longitude': 14.0,
+          },
+        });
+      }));
+      await render(tester,
+          extent: const Size(390, 1600),
+          brightness: Brightness.light,
+          locale: const Locale('en'),
+          exhibition: exhibition,
+          worksWall: !exhibition,
+          onRetry: () => hostAsked++);
+      expect(find.text('First work'), findsOneWidget);
+      expect(find.text('Second work'), findsNothing);
+      expect(find.text('Some works could not be loaded.'), findsOneWidget);
+
+      down = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Second work'), findsOneWidget);
+      expect(hostAsked, 1, reason: 'the page reads its own list again too');
+      // The one the public may not see is left out without a word.
+      expect(find.text('Some works could not be loaded.'), findsNothing);
     });
   }
 

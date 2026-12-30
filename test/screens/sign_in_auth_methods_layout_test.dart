@@ -28,6 +28,8 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/qa_font_loader.dart';
+
 Widget _buildApp({
   required Widget child,
   ThemeMode themeMode = ThemeMode.light,
@@ -82,6 +84,7 @@ Size _authButtonSize(WidgetTester tester, String label) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(QaFontLoader.ensureLoaded);
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -350,7 +353,8 @@ void main() {
     );
   });
 
-  testWidgets('email method opens compact form and focuses email field',
+  testWidgets(
+      'embedded email form offers other options at the email field edge',
       (tester) async {
     await _setSurfaceSize(tester, const Size(390, 844));
 
@@ -366,6 +370,15 @@ void main() {
       find.widgetWithText(TextField, 'Email'),
     );
     expect(emailField.focusNode?.hasFocus, isTrue);
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(SignInScreen)))!;
+    final showOtherOptions = find.text(l10n.authShowOtherOptions);
+    expect(showOtherOptions, findsOneWidget);
+    expect(find.text(l10n.commonBack), findsNothing);
+    expect(
+      tester.getTopLeft(showOtherOptions).dx,
+      closeTo(tester.getTopLeft(find.byType(TextField).first).dx, 0.5),
+    );
   });
 
   testWidgets('wallet method opens inline wallet flow', (tester) async {

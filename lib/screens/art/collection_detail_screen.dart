@@ -310,24 +310,30 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     if ((collection == null || gone) &&
         !loading &&
         (_answered || (error ?? '').isNotEmpty)) {
-      return PublicEntityTakeoverOutcome(
+      // The address stays the record's own while the page says it is gone.
+      return PublicEntityTakeoverReady(
         type: ShareEntityType.collection,
         entityId: widget.collectionId,
-        outcome:
-            gone ? PublicEntityOutcome.notFound : PublicEntityOutcome.failed,
-        child: UnavailableEntityScaffold(
-          reason: gone
-              ? UnavailableEntityReason.notFound
-              : UnavailableEntityReason.loadFailed,
-          onRetry: _reload,
-          place: KubusPlace.map,
-          embedded: widget.embedded,
-          // A page that can be left keeps its own arrow outside the shell.
-          onBack: widget.embedded &&
-                  DesktopShellScope.of(context) == null &&
-                  Navigator.canPop(context)
-              ? () => unawaited(Navigator.of(context).maybePop())
-              : null,
+        signalReady: false,
+        child: PublicEntityTakeoverOutcome(
+          type: ShareEntityType.collection,
+          entityId: widget.collectionId,
+          outcome:
+              gone ? PublicEntityOutcome.notFound : PublicEntityOutcome.failed,
+          child: UnavailableEntityScaffold(
+            reason: gone
+                ? UnavailableEntityReason.notFound
+                : UnavailableEntityReason.loadFailed,
+            onRetry: _reload,
+            place: KubusPlace.map,
+            embedded: widget.embedded,
+            // A page that can be left keeps its own arrow outside the shell.
+            onBack: widget.embedded &&
+                    DesktopShellScope.of(context) == null &&
+                    Navigator.canPop(context)
+                ? () => unawaited(Navigator.of(context).maybePop())
+                : null,
+          ),
         ),
       );
     }

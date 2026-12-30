@@ -121,7 +121,7 @@ void main() {
     expect(find.text('Username'), findsOneWidget);
     expect(find.text('Display name'), findsOneWidget);
     expect(find.text('Years active'), findsNothing);
-    expect(find.text('Specialties'), findsNothing);
+    expect(find.text('Field of work'), findsNothing);
     expect(find.byKey(const Key('profile_edit_privacy_private_profile')),
         findsOneWidget);
   });
@@ -130,7 +130,7 @@ void main() {
       (tester) async {
     final h = _Harness();
     await _pump(tester, h.body(isArtist: true));
-    expect(find.text('Specialties'), findsOneWidget);
+    expect(find.text('Field of work'), findsOneWidget);
     expect(find.text('Years active'), findsOneWidget);
     expect(find.text('9'), findsOneWidget);
   });

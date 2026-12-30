@@ -521,19 +521,21 @@ void main() {
           expect(find.byType(TextField), findsOneWidget);
         }
         if (address != '/wallet/backup') {
+          // From a step opened inside the page Back leads to the choices; an
+          // address of the step itself has nothing above it.
           if (address == '/connect-wallet') {
             await tester.tap(find.text(l10n.connectWalletLinkExistingTitle));
             await tester.pump();
             await tester.pump(const Duration(milliseconds: 350));
+            if (size.width == 1440) {
+              await tester.tap(find.byKey(const ValueKey('shell-rail-back')));
+            } else {
+              await tester.tap(find.byKey(const Key('page_back')));
+            }
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 350));
+            expect(find.text(l10n.connectWalletCreateTitle), findsOneWidget);
           }
-          if (size.width == 1440) {
-            await tester.tap(find.byKey(const ValueKey('shell-rail-back')));
-          } else {
-            await tester.tap(find.byKey(const Key('page_back')));
-          }
-          await tester.pump();
-          await tester.pump(const Duration(milliseconds: 350));
-          expect(find.text(l10n.connectWalletCreateTitle), findsOneWidget);
           if (size.width == 1440) {
             await tester.tap(find.byKey(const ValueKey('shell-rail-back')));
           } else {

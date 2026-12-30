@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../common/kubus_family_brand.dart';
 import '../common/kubus_flat_tap.dart';
 
 class CommunityPostTokenChip extends StatelessWidget {
@@ -33,7 +34,7 @@ class CommunityPostTokenChip extends StatelessWidget {
       borderRadius: radius,
       border: Border.all(color: roles.rule, width: KubusSizes.hairline),
     );
-    final text = Text(
+    final text = KubusFamilyBrandText(
       label,
       style: KubusTextStyles.navMetaLabel.copyWith(
         fontWeight: FontWeight.w500,
@@ -67,7 +68,7 @@ class CommunityPostTokenChip extends StatelessWidget {
   Widget _buildFlat(BuildContext context, KubusColorRoles roles) {
     final text = Padding(
       padding: const EdgeInsets.only(right: KubusSpacing.xs),
-      child: Text(
+      child: KubusFamilyBrandText(
         label,
         style: KubusTypography.content(
           fontSize: 15,

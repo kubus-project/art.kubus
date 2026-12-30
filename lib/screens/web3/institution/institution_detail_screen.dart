@@ -1736,10 +1736,8 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
                 spacing: KubusSpace.s8,
                 children: [
                   const KubusKindSquare(kind: KubusEntityKind.institution),
-                  Text(
-                    l10n.mapMarkerSubjectTypeInstitution,
-                    style: KubusFamilyType.of(context).smallStrong,
-                  ),
+                  // The name below says the kind until the record is here.
+                  Text('', style: KubusFamilyType.of(context).smallStrong),
                 ],
               ),
               name: l10n.mapMarkerSubjectTypeInstitution,

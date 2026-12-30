@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
@@ -233,4 +234,48 @@ void main() {
     expect(find.text('To se ni naložilo.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('full-strength pulse line vertices stay in their square',
+      (tester) async {
+    tester.view.physicalSize = const Size(200, 200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(
+      home: Center(
+        child: SizedBox.square(
+          dimension: 80,
+          child: IsometricPulse(fullStrength: true, animate: false),
+        ),
+      ),
+    ));
+
+    final drawing = find.descendant(
+      of: find.byType(IsometricPulse),
+      matching: find.byType(CustomPaint),
+    );
+    final customPaint = tester.widget<CustomPaint>(drawing);
+    final size = tester.getSize(drawing);
+    final canvas = _RecordingCanvas();
+    customPaint.painter!.paint(canvas, size);
+
+    expect(canvas.points, isNotEmpty);
+    for (final point in canvas.points) {
+      expect(point.dx, inInclusiveRange(0.0, size.width));
+      expect(point.dy, inInclusiveRange(0.0, size.height));
+    }
+  });
+}
+
+class _RecordingCanvas implements ui.Canvas {
+  final List<Offset> points = <Offset>[];
+
+  @override
+  void drawLine(Offset p1, Offset p2, Paint paint) {
+    points
+      ..add(p1)
+      ..add(p2);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

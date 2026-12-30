@@ -25,6 +25,7 @@ import '../../home/home_parts.dart';
 import '../../report_record.dart';
 import '../map_record_drawing.dart';
 import '../../common/kubus_stock_icon.dart';
+import '../../common/kubus_kind_square.dart';
 
 /// One secondary action on the generic marker-detail surface.
 @immutable
@@ -220,7 +221,9 @@ class _UnlinkedSubjectNotice extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.only(top: 4),
+          padding: EdgeInsets.only(
+              top: KubusKindSquare.topBeside(
+                  context, KubusFamilyType.of(context).small)),
           child: ColoredBox(
             color: KubusColorRoles.of(context).warningAction,
             child: const SizedBox.square(dimension: KubusSpace.s13),

@@ -79,6 +79,59 @@ void main() {
   });
 
   testWidgets(
+      'whole-map tour goes above the middle on a low phone and clears the wide path',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.viewPadding = const FakeViewPadding(bottom: 80);
+    addTearDown(tester.view.reset);
+    final l10n = AppLocalizationsSl();
+    Future<Rect> cardAt(Size size) async {
+      tester.view.physicalSize = size;
+      final mapKey = GlobalKey();
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('sl'),
+        home: Scaffold(
+          body: Stack(
+            children: [
+              Positioned.fill(child: SizedBox(key: mapKey)),
+              InteractiveTutorialOverlay(
+                steps: [
+                  TutorialStepDefinition(
+                    targetKey: mapKey,
+                    title: l10n.mapTutorialStepMapTitle,
+                    body: l10n.mapTutorialStepMapBody,
+                  ),
+                ],
+                currentIndex: 0,
+                onNext: () {},
+                onBack: () {},
+                onSkip: () {},
+                skipLabel: 'Preskoči',
+                backLabel: 'Nazaj',
+                nextLabel: 'Naprej',
+                doneLabel: 'Končano',
+              ),
+            ],
+          ),
+        ),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      return tester.getRect(
+        find.byKey(InteractiveTutorialOverlay.tooltipKey),
+      );
+    }
+
+    final phoneCard = await cardAt(const Size(360, 640));
+    expect(phoneCard.top, lessThan(24));
+    expect(phoneCard.bottom, lessThan(320));
+
+    final wideCard = await cardAt(const Size(1100, 900));
+    expect(wideCard.right, lessThanOrEqualTo(1100 - 377 + 0.5));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
       'InteractiveTutorialOverlay blocks background gestures while visible',
       (tester) async {
     int tapCount = 0;

@@ -157,10 +157,24 @@ class _RenderPressRoom extends RenderProxyBox {
 
   double room;
 
+  /// The room before this control ends half-way to the one beside it: the
+  /// visible edge of a neighbour never answers for this one.
+  double _before(double extra) {
+    final data = parentData;
+    if (data is! ContainerBoxParentData<RenderBox>) return extra;
+    final before = data.previousSibling;
+    if (before == null) return extra;
+    final at = (before.parentData! as BoxParentData).offset;
+    final gap = data.offset.dx - at.dx - before.size.width;
+    final besideIt = at.dy < data.offset.dy + size.height &&
+        data.offset.dy < at.dy + before.size.height;
+    return besideIt && gap >= 0 ? math.min(extra, gap / 2) : extra;
+  }
+
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
     final extra = math.max(0.0, (room - size.width) / 2);
-    if (position.dx < -extra ||
+    if (position.dx < -_before(extra) ||
         // At the start of a column the left share is outside the parent, so
         // the whole [room] counts from the child's left edge as well.
         position.dx >= math.max(size.width + extra, room) ||

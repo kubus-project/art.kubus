@@ -8,6 +8,7 @@ import '../common/kubus_flat_link.dart';
 import '../common/kubus_flat_tap.dart';
 import '../common/kubus_icon.dart';
 import '../states/kubus_product_states.dart';
+import '../common/kubus_kind_square.dart';
 import 'support_parts.dart';
 import 'support_request_form.dart';
 
@@ -255,7 +256,8 @@ class SupportConversation extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: const EdgeInsets.only(top: 6),
+                  padding: EdgeInsets.only(
+                      top: KubusKindSquare.topBeside(context, type.body)),
                   child: ColoredBox(
                       color: colors.ink,
                       child: const SizedBox.square(dimension: 13)),

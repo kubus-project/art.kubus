@@ -8,6 +8,8 @@ import 'package:art_kubus/widgets/home/home_updates.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/qa_font_loader.dart';
+
 Widget _surface(Widget child) => MaterialApp(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
@@ -19,6 +21,9 @@ Widget _surface(Widget child) => MaterialApp(
     );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(QaFontLoader.ensureLoaded);
+
   testWidgets('interactive Home rows keep entity IDs as their keys',
       (tester) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -103,6 +108,54 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('On the map'));
     expect(mapOpens, 1);
+  });
+
+  testWidgets('Home event square centres on its first line at 1x and 2x',
+      (tester) async {
+    const size = Size(390, 700);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    for (final scale in <double>[1, 2]) {
+      await tester.pumpWidget(_surface(MediaQuery(
+        data: MediaQueryData(
+          size: size,
+          textScaler: TextScaler.linear(scale),
+        ),
+        child: HomeRow.programme(
+          HomeEntry('Artist talk', () {}, id: 'event-square'),
+          programme: (
+            caption: 'DEC',
+            day: '18',
+            year: '2026',
+            line: 'December 18, 2026',
+            detail: 'At 18:00',
+          ),
+        ),
+      )));
+      await tester.pump();
+
+      final row = find.byKey(const ValueKey<String>('entry:event-square'));
+      final detail = find.descendant(of: row, matching: find.text('At 18:00'));
+      final detailRow =
+          find.ancestor(of: detail, matching: find.byType(Row)).first;
+      final square = find.descendant(
+        of: detailRow,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is ColoredBox &&
+              widget.child is SizedBox &&
+              (widget.child as SizedBox).width == 13,
+        ),
+      );
+      expect(square, findsOneWidget);
+      final squareRect = tester.getRect(square);
+      final lineRect = tester.getRect(detail);
+      expect((squareRect.center.dy - lineRect.center.dy).abs(),
+          lessThanOrEqualTo(1),
+          reason: 'text scale $scale');
+    }
   });
 
   testWidgets('Home never says there are no events while it shows them below',

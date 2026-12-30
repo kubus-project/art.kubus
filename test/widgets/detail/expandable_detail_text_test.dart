@@ -3,6 +3,8 @@ import 'package:art_kubus/widgets/detail/expandable_detail_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/qa_font_loader.dart';
+
 final String _longText = List.generate(
   40,
   (i) => 'Paragraph $i of a long curatorial essay describing the exhibition '
@@ -33,12 +35,17 @@ Text _bodyText(WidgetTester tester) {
   return tester.widget<Text>(
     find.descendant(
       of: find.byType(ExpandableDetailText),
-      matching: find.text(_longText),
+      // Closed, the words end earlier than [_longText].
+      matching: find.byWidgetPredicate(
+          (widget) => widget is Text && widget.semanticsLabel == _longText),
     ),
   );
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(QaFontLoader.ensureLoaded);
+
   testWidgets('collapsed long text has no gradient fade', (tester) async {
     await tester.pumpWidget(
       _wrap(child: ExpandableDetailText(text: _longText)),
@@ -114,6 +121,37 @@ void main() {
     expect(find.text(shortText), findsOneWidget);
     expect(find.text(l10n.detailShowMore), findsNothing);
     expect(find.byType(TextButton), findsNothing);
+  });
+
+  testWidgets('collapsed text ends on a whole word and speaks in full',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    final fullText = List<String>.filled(48, 'curatorial').join(' ');
+    await tester.pumpWidget(
+      _wrap(
+        width: 220,
+        child: ExpandableDetailText(
+          text: fullText,
+          collapsedMaxLines: 2,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final text = tester.widget<RichText>(find
+        .descendant(
+          of: find.byType(ExpandableDetailText),
+          matching: find.byType(RichText),
+        )
+        .first);
+    final visible = text.text.toPlainText();
+    expect(visible, endsWith('…'));
+    final prefix = visible.substring(0, visible.length - 1);
+    expect(fullText, startsWith(prefix));
+    expect(prefix, prefix.trimRight());
+    expect(RegExp(r'[\s,;:–-]').hasMatch(fullText[prefix.length]), isTrue);
+    expect(find.bySemanticsLabel(fullText), findsOneWidget);
+    semantics.dispose();
   });
 
   testWidgets('respects a custom collapsedMaxLines', (tester) async {

@@ -157,7 +157,8 @@ void main() {
       await press(eye(KubusGlyph.eye));
       expect(tester.widget<EditableText>(password).obscureText, isFalse);
 
-      await press(embedded ? find.text('Back') : find.byTooltip('Back'));
+      await press(
+          embedded ? find.text('Show other options') : find.byTooltip('Back'));
       expect(find.byType(EditableText), findsNothing);
       await press(openForm);
       final again = tester.widget<EditableText>(password);

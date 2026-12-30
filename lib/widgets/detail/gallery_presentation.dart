@@ -47,6 +47,9 @@ class _GalleryMedia {
   /// Works whose read failed, as against works the public may not see.
   final failed = <String>{};
 
+  /// Told whenever one more read has failed.
+  final onFailed = <VoidCallback>{};
+
   void bindSnapshot(PublishedGallery? published, DraftGallery? draft) {
     if (identical(published, _published) && identical(draft, _draft)) return;
     _published = published;
@@ -73,7 +76,12 @@ class _GalleryMedia {
         } catch (error) {
           final refused = error is BackendApiRequestException &&
               const {401, 403, 404, 410}.contains(error.statusCode);
-          if (!refused && epoch == _api.authSessionEpoch) failed.add(id);
+          if (!refused && epoch == _api.authSessionEpoch) {
+            failed.add(id);
+            for (final tell in [...onFailed]) {
+              tell();
+            }
+          }
           result.complete(null);
         }
       });
@@ -290,16 +298,28 @@ class GalleryPanel extends StatelessWidget {
     final forVisitor = worksWall && hideWhenEmpty && editor == null;
     if (forVisitor && published == null && controller.busy) return fallback;
     // The venue's works that could not be read say so once, with Retry (R69).
+    void again() {
+      unawaited(controller.reload());
+      onRetry?.call();
+    }
+
     final failure = Semantics(
       liveRegion: true,
       child: ProgrammeLoadFailure(
         message: l10n.stateReadFailedTitle,
-        onRetry: () {
-          unawaited(controller.reload());
-          onRetry?.call();
-        },
+        onRetry: again,
       ),
     );
+    Widget works(PublishedGallery published) => _WithUnread(
+          key: ObjectKey(published),
+          artworkIds: published.artworkIds,
+          media: media,
+          failed: ProgrammeLoadFailure(
+            message: l10n.galleryWorksPartlyLoaded,
+            onRetry: again,
+          ),
+          child: _works(published, media),
+        );
     Widget section({bool unread = false}) {
       // On a record page the word stands beside its works.
       final named = exhibitionDetail || worksWall;
@@ -347,12 +367,12 @@ class GalleryPanel extends StatelessWidget {
               key: ObjectKey(published),
               artworkIds: published.artworkIds,
               media: media,
-              fallback: _works(published, media),
+              fallback: works(published),
               failed: failure,
-              child: _works(published, media),
+              child: works(published),
             )
           else if (published != null)
-            _works(published, media)
+            works(published)
           else if (controller.busy)
             const InlineLoading(width: 96, height: 4)
           else if (error != null && worksWall)
@@ -360,7 +380,7 @@ class GalleryPanel extends StatelessWidget {
           else if (error != null && exhibitionDetail)
             ProgrammeLoadFailure(
               message: l10n.programmeWorksLoadFailed,
-              onRetry: () => unawaited(controller.reload()),
+              onRetry: again,
             )
           else if (error != null)
             Text(l10n.galleryUnavailable),
@@ -468,6 +488,60 @@ class _WhenAnyPublicState extends State<_WhenAnyPublic> {
   }
 }
 
+/// The works, and under them [failed] while a work among them could not be
+/// read: a work the public may not see is left out without a word.
+class _WithUnread extends StatefulWidget {
+  const _WithUnread(
+      {super.key,
+      required this.artworkIds,
+      required this.media,
+      required this.failed,
+      required this.child});
+
+  final List<String> artworkIds;
+  final _GalleryMedia media;
+  final Widget failed;
+  final Widget child;
+
+  @override
+  State<_WithUnread> createState() => _WithUnreadState();
+}
+
+class _WithUnreadState extends State<_WithUnread> {
+  // Keyed by its snapshot, so the media stay the same for its lifetime.
+  late final _GalleryMedia _media = widget.media;
+
+  @override
+  void initState() {
+    super.initState();
+    _media.onFailed.add(_look);
+  }
+
+  @override
+  void dispose() {
+    _media.onFailed.remove(_look);
+    super.dispose();
+  }
+
+  void _look() => setState(() {});
+
+  @override
+  Widget build(BuildContext context) {
+    final unread = widget.artworkIds.any(_media.failed.contains);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        widget.child,
+        if (unread)
+          Padding(
+            padding: const EdgeInsets.only(top: KubusSpace.s21),
+            child: Semantics(liveRegion: true, child: widget.failed),
+          ),
+      ],
+    );
+  }
+}
+
 class GalleryCurateButton extends StatelessWidget {
   const GalleryCurateButton({super.key, required this.controller});
 
@@ -547,7 +621,7 @@ class _GalleryGridState extends State<_GalleryGrid> {
               : width >= 260
                   ? 2
                   : 1;
-      final gap = columns > 2 ? KubusSpace.s21 : KubusSpace.s13;
+      final gap = width >= 530 ? KubusSpace.s21 : KubusSpace.s13;
       final column = wall
           ? (width - gap * (columns - 1)) / columns
           : width < 350
@@ -560,7 +634,7 @@ class _GalleryGridState extends State<_GalleryGrid> {
             exhibitionDetail: widget.exhibitionDetail,
             profileWall: widget.profileWall,
             ownWorks: widget.ownWorks,
-            inset: wall && layout.artworkSizes.isEmpty
+            inset: wall && layout.artworkSizes.isEmpty && index < columns
                 ? columns > 2
                     ? index % columns * step
                     : record && columns == 2
@@ -586,6 +660,46 @@ class _GalleryGridState extends State<_GalleryGrid> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           switch (layout.mode) {
+            // Each column goes on under its own last work, as on the other
+            // record pages. Works of chosen sizes stand row by row.
+            GalleryMode.wall when wall && layout.artworkSizes.isEmpty =>
+              FocusTraversalGroup(
+                policy: OrderedTraversalPolicy(),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (var first = 0; first < columns; first++) ...[
+                      if (first > 0) SizedBox(width: gap),
+                      SizedBox(
+                        width: column,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (var index = first;
+                                index < cards.length;
+                                index += columns)
+                              Padding(
+                                key: ValueKey('place:${ids[index]}'),
+                                padding: EdgeInsets.only(
+                                    top: index == first ? 0 : KubusSpace.s21),
+                                // Read and tabbed in the order given.
+                                child: FocusTraversalOrder(
+                                  order: NumericFocusOrder(index.toDouble()),
+                                  child: Semantics(
+                                    container: true,
+                                    explicitChildNodes: true,
+                                    sortKey: OrdinalSortKey(index.toDouble()),
+                                    child: cards[index],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             GalleryMode.wall when wall => Wrap(
                 spacing: gap,
                 runSpacing: KubusSpace.s21,

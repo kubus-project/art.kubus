@@ -664,4 +664,20 @@ void main() {
     expect(back, 1);
     expect(said, 1);
   });
+
+  testWidgets('institution loading says its kind once', (tester) async {
+    final hold = Completer<void>();
+    _install(_venue(), hold: hold);
+    expect(await _pump(tester, size: const Size(390, 844), child: pushed()),
+        isEmpty);
+    await tester.pump(const Duration(milliseconds: 500));
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(InstitutionDetailScreen)),
+    )!;
+    expect(find.text(l10n.mapMarkerSubjectTypeInstitution), findsOneWidget);
+
+    hold.complete();
+    await tester.pump(const Duration(milliseconds: 500));
+  });
 }

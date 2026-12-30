@@ -361,7 +361,10 @@ void main() {
 
     expect(find.text(l10n.settingsLogoutDialogBody), findsNothing);
     expect(
-      find.text(l10n.settingsLogoutDialogBodyAccountOnly),
+      find.descendant(
+        of: find.byType(SettingsConfirmation),
+        matching: find.text(l10n.settingsLogoutDialogBodyAccountOnly),
+      ),
       findsOneWidget,
     );
   });
@@ -372,7 +375,10 @@ void main() {
 
     expect(find.text(l10n.settingsLogoutDialogBody), findsOneWidget);
     expect(
-      find.text(l10n.settingsLogoutDialogBodyAccountOnly),
+      find.descendant(
+        of: find.byType(SettingsConfirmation),
+        matching: find.text(l10n.settingsLogoutDialogBodyAccountOnly),
+      ),
       findsNothing,
     );
   });

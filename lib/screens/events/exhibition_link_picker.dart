@@ -111,6 +111,7 @@ Future<List<Artwork>> pickExhibitionArtworks(BuildContext context,
         final self = context.read<ProfileProvider>().currentUser;
         final accountIds = <String>{};
         final wallets = <String>{};
+        final memberWallets = <String>{};
         final ownLibrary = ArtworkAuthorKey.resolve(
           walletAddress: self?.walletAddress,
           accountId: self?.accountId,
@@ -132,7 +133,10 @@ Future<List<Artwork>> pickExhibitionArtworks(BuildContext context,
               accountIds.add(member.userId.trim());
             }
             final wallet = WalletUtils.canonical(member.user?.walletAddress);
-            if (wallet.isNotEmpty) wallets.add(wallet);
+            if (wallet.isNotEmpty) {
+              wallets.add(wallet);
+              if (wallet != ownWallet) memberWallets.add(wallet);
+            }
           }
         }
 
@@ -142,6 +146,19 @@ Future<List<Artwork>> pickExhibitionArtworks(BuildContext context,
             provider.artworks.isEmpty;
         if (readShared) await provider.loadArtworks(refresh: true);
         final sharedReadFailed = readShared && provider.artworksReadFailed;
+        // Another member's public works are read by their wallet: the shared
+        // list holds only the newest works of everyone. It still serves the
+        // members without one.
+        for (final wallet in memberWallets) {
+          await provider.loadArtworksForWallet(
+            wallet,
+            force: true,
+            includePrivateForWallet: false,
+          );
+          if (!context.mounted || epoch != AccountIdentity.accountEpoch) {
+            return null;
+          }
+        }
         if (ownLibrary != null) {
           // Forced: a failed account read is remembered as an empty library.
           await provider.loadArtworksForAuthor(ownLibrary, force: true);
@@ -153,7 +170,9 @@ Future<List<Artwork>> pickExhibitionArtworks(BuildContext context,
             (provider.authorListErrorFor(ownLibrary) != null ||
                 (ownWallet.isNotEmpty &&
                     provider.walletArtworksReadFailed(ownWallet)));
-        if (sharedReadFailed || ownReadFailed) {
+        final memberReadFailed =
+            memberWallets.any(provider.walletArtworksReadFailed);
+        if (sharedReadFailed || ownReadFailed || memberReadFailed) {
           throw StateError('Artworks did not load.');
         }
         return provider.artworks.where((art) {

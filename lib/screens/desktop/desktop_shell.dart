@@ -1610,7 +1610,7 @@ class _DesktopShellState extends State<DesktopShell> {
                 ? DesktopShellPage(
                     identity: index == 0 ? null : _screenStack[index - 1],
                     canPop: index > 0,
-                    covered: !shown,
+                    pagesAbove: top - index,
                     child: page(),
                   )
                 : const SizedBox.shrink(),

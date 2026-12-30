@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/pending_action_intent.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
@@ -16,6 +19,9 @@ import '../support/artwork_page_fixture.dart';
 /// Records what is sent, and can refuse it.
 class _SentComments extends SampleProvider {
   bool refuse = false;
+
+  /// Holds an answer back until it completes.
+  Completer<void>? held;
   final sent = <(String, String?)>[];
 
   @override
@@ -25,6 +31,7 @@ class _SentComments extends SampleProvider {
     String? parentCommentId,
   }) async {
     sent.add((content, parentCommentId));
+    await held?.future;
     if (refuse) throw Exception('refused');
   }
 }
@@ -67,8 +74,9 @@ void main() {
   /// fixture, with a provider for kept actions above it.
   Future<PendingActionProvider> showCard(
     WidgetTester tester,
-    _SentComments provider,
-  ) async {
+    _SentComments provider, {
+    ValueNotifier<Artwork?>? shown,
+  }) async {
     tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -79,6 +87,8 @@ void main() {
       ..bindIdentityOwner(viewer);
     addTearDown(pending.dispose);
     await pending.restore();
+    final work = provider.getArtworkById(artworkKey)!;
+    shown?.value = work;
     await tester.pumpWidget(MultiProvider(
       providers: [
         ChangeNotifierProvider<ArtworkProvider>.value(value: provider),
@@ -91,9 +101,12 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: SingleChildScrollView(
-            child: ArtworkCommentsExpandableCard(
-              artwork: provider.getArtworkById(artworkKey)!,
-              isSignedIn: true,
+            child: ValueListenableBuilder<Artwork?>(
+              valueListenable: shown ?? ValueNotifier(work),
+              builder: (_, artwork, __) => ArtworkCommentsExpandableCard(
+                artwork: artwork!,
+                isSignedIn: true,
+              ),
             ),
           ),
         ),
@@ -129,6 +142,35 @@ void main() {
     expect(provider.sent, [('Words before sign in', null)]);
     expect(await service.read(), isNull,
         reason: 'a sent comment is not offered again as a draft');
+    await close(tester);
+  });
+
+  testWidgets('a late answer leaves the words begun meanwhile', (tester) async {
+    final provider = _SentComments()..held = Completer<void>();
+    final shown = ValueNotifier<Artwork?>(null);
+    addTearDown(shown.dispose);
+    await showCard(tester, provider, shown: shown);
+    String words() =>
+        tester.widget<TextField>(find.byType(TextField)).controller!.text;
+    final send = find.widgetWithText(KubusSquareButton, l10n.commonSend);
+
+    // The map's panel goes on to the next work while the first one answers.
+    await tester.enterText(find.byType(TextField), 'About the first work');
+    await tester.tap(send);
+    await frames(tester);
+    expect(provider.sent, [('About the first work', null)]);
+    shown.value = shown.value!.copyWith(id: 'work-3');
+    await frames(tester);
+    expect(words(), isEmpty);
+    await tester.enterText(find.byType(TextField), 'About the second');
+    provider.held!.complete();
+    await frames(tester);
+    expect(words(), 'About the second');
+
+    // Its own answer still empties the field.
+    await tester.tap(send);
+    await frames(tester);
+    expect(words(), isEmpty);
     await close(tester);
   });
 

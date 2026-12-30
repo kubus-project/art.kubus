@@ -74,7 +74,8 @@ class ProgrammeRelationRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: EdgeInsets.only(top: scaler.scale(3)),
+              padding: EdgeInsets.only(
+                  top: KubusKindSquare.topBeside(context, type.small)),
               child: KubusKindSquare(kind: kind),
             ),
             const SizedBox(width: KubusSpace.s8),

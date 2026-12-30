@@ -946,20 +946,27 @@ class _ConnectWalletState extends State<ConnectWallet>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // A host page serves this step with its own Back. Without one, this
-          // is the only Back; during a signature it calls the request off.
+          // A host page serves this step with its own Back. Without one, the
+          // first step leads to the other ways to sign in and a later one back
+          // to the choices; during a signature this calls the request off.
           if (widget.back == null)
             Align(
-              alignment: Alignment.centerRight,
+              alignment: AlignmentDirectional.centerStart,
               child: TextButton(
                 onPressed: awaitingSignature
                     ? () => _cancelSignIn(walletProvider!)
                     : (_signingIn ? null : _handlePrimaryBackOrClose),
                 style: TextButton.styleFrom(
                   foregroundColor: scheme.onSurface.withValues(alpha: 0.82),
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(48, 48),
+                  alignment: AlignmentDirectional.centerStart,
                 ),
-                child: Text(
-                    awaitingSignature ? l10n.commonCancel : l10n.commonBack),
+                child: Text(awaitingSignature
+                    ? l10n.commonCancel
+                    : _hasStepAbove
+                        ? l10n.commonBack
+                        : l10n.authShowOtherOptions),
               ),
             ),
           Text(

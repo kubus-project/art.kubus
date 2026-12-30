@@ -284,6 +284,47 @@ void main() {
     });
   }
 
+  testWidgets(
+      'public preview bar stays within the person column at 1100 and 1366',
+      (tester) async {
+    addTearDown(tester.view.reset);
+    final navigator = GlobalKey<NavigatorState>();
+    await pumpProductSurface(
+      tester,
+      child: MediaQuery.fromView(
+        view: tester.view,
+        child: const SizedBox.expand(),
+      ),
+      size: const Size(1440, 1000),
+      navigatorKey: navigator,
+    );
+    navigator.currentState!.push(MaterialPageRoute<void>(
+      builder: (_) => const UserProfileScreen(
+        userId: 'other',
+        publicPreview: true,
+      ),
+    ));
+
+    for (final width in const <double>[1100, 1366]) {
+      tester.view.physicalSize = Size(width, 1000);
+      tester.view.devicePixelRatio = 1;
+      for (var index = 0; index < 6; index++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+
+      final bar = tester.getRect(find.byType(ProfilePreviewBar));
+      final person = tester.getRect(
+        find.byKey(const ValueKey<String>('profile-opening-person-column')),
+      );
+      expect(
+        bar.width,
+        lessThanOrEqualTo(person.width + 0.5),
+        reason: 'public preview at ${width.toInt()} px',
+      );
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('wide Messages keeps both columns inside the centred page',
       (tester) async {
     final chat = InboxChat(rows: inboxRows().take(1).toList());

@@ -1,3 +1,4 @@
+import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/community/community_post_token_chip.dart';
 import 'package:flutter/material.dart';
@@ -35,6 +36,53 @@ void main() {
     await tester.tapAt(Offset(chip(1).left - 3, chip(1).center.dy));
     await tester.tapAt(Offset(chip(1).right + 3, chip(1).center.dy));
     expect(tapped, 2);
+  });
+
+  testWidgets('beside a short tag the visible edge of its neighbour is its own',
+      (tester) async {
+    final opened = <String>[];
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(extensions: [KubusColorRoles.light]),
+      home: Scaffold(
+        body: Center(
+          // The full line, as on the post card.
+          child: SizedBox(
+            width: 300,
+            child: Wrap(spacing: KubusSpacing.sm, children: [
+              for (final label in ['#a', '#b'])
+                CommunityPostTokenChip(
+                    flat: true, label: label, onTap: () => opened.add(label)),
+            ]),
+          ),
+        ),
+      ),
+    ));
+    Rect chip(int index) =>
+        tester.getRect(find.byType(CommunityPostTokenChip).at(index));
+    await tester.tapAt(Offset(chip(0).right - 1, chip(0).center.dy));
+    await tester.tapAt(Offset(chip(0).right + 2, chip(0).center.dy));
+    await tester.tapAt(Offset(chip(1).left - 2, chip(1).center.dy));
+    await tester.tapAt(Offset(chip(1).right + 3, chip(1).center.dy));
+    expect(opened, ['#a', '#a', '#b', '#b']);
+  });
+
+  testWidgets('a post tag draws the family name bold italic', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: CommunityPostTokenChip(label: '#art.kubus'),
+      ),
+    ));
+
+    final rich = tester.widget<RichText>(find.byType(RichText).first);
+    final familyNames = <TextSpan>[];
+    rich.text.visitChildren((span) {
+      if (span is TextSpan && span.text == 'kubus') familyNames.add(span);
+      return true;
+    });
+    expect(rich.text.toPlainText(), '#art.kubus');
+    expect(familyNames, hasLength(1));
+    expect(familyNames.single.style?.fontStyle, FontStyle.italic);
+    expect(familyNames.single.style?.fontWeight, FontWeight.w800);
   });
 
   for (final roles in [KubusColorRoles.light, KubusColorRoles.dark]) {

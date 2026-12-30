@@ -1483,10 +1483,14 @@ class _SecurityHubViewState extends State<SecurityHubView> {
                     ? l10n.mnemonicRevealNotFound
                     : l10n.securityHubNoRecoveryPhraseActionRequired,
         actions: [
-          SecurityMethodAction(
-            label: l10n.settingsShowPhraseButton,
-            onPressed: _busy ? null : _revealRecoveryPhrase,
-          ),
+          // A phrase that is not on this device cannot be shown.
+          if (_walletReadFailed ||
+              _backupPhraseRequired ||
+              !authority.recoveryNeeded)
+            SecurityMethodAction(
+              label: l10n.settingsShowPhraseButton,
+              onPressed: _busy ? null : _revealRecoveryPhrase,
+            ),
         ],
       ),
       SecurityMethodRow(

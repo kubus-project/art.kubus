@@ -1533,7 +1533,9 @@ class _ProgrammeRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Padding(
-                        padding: const EdgeInsets.only(top: 4),
+                        padding: EdgeInsets.only(
+                            top:
+                                KubusKindSquare.topBeside(context, type.small)),
                         child: KubusKindSquare(kind: kind),
                       ),
                       const SizedBox(width: KubusSpace.s8),

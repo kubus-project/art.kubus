@@ -364,7 +364,7 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
         setFunctionsPanelContent: (_) {},
         closeFunctionsPanel: () {},
         canPop: true,
-        isCovered: covered,
+        pagesAbove: covered ? 1 : 0,
         child: KeyedSubtree(key: ObjectKey(identity), child: child),
       );
   Widget shell(Widget child, Object identity) {

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/app_animations.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_scroll_edges.dart';
 import '../common/kubus_offset_block.dart';
 import '../glass_components.dart';
 
@@ -138,9 +139,11 @@ class CommunityComposerSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final bodyContent = bodyScrolls
         ? Flexible(
-            child: SingleChildScrollView(
-              padding: bodyPadding,
-              child: body,
+            child: KubusScrollEdges(
+              child: SingleChildScrollView(
+                padding: bodyPadding,
+                child: body,
+              ),
             ),
           )
         : Padding(

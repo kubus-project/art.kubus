@@ -403,6 +403,10 @@ void main() {
 
   testWidgets('phone More toggles balance visibility on the same page',
       (tester) async {
+    // The loading marks move for as long as nothing has answered.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     final wallet = _WalletHomeProvider(
       walletAuthority: _readyAuthority(),
       balanceVisible: false,
@@ -618,6 +622,10 @@ void main() {
 
   testWidgets('phone wallet actions are reachable and each tapped once',
       (tester) async {
+    // The loading marks move for as long as nothing has answered.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     final wallet = _WalletHomeProvider(
       walletAuthority: _readyAuthority(
         canSign: true,

@@ -583,4 +583,88 @@ void main() {
     expect(outcome.succeeded, isTrue);
     expect(seenFlag, isFalse);
   });
+
+  for (final refused in const <String>['none', 'marker', 'artwork']) {
+    test('an exhibition link that is refused ($refused) is handed back',
+        () async {
+      final links = <String>[];
+      Future<void> link(String kind, String exhibitionId, List<String> ids) {
+        links.add('$kind $exhibitionId ${ids.single}');
+        return refused == kind
+            ? Future<void>.error(StateError('refused'))
+            : Future<void>.value();
+      }
+
+      final coordinator = KubusMapMarkerCreationCoordinator(
+        coverUploader: coverUploader(),
+        artworkCreator: artworkCreator(artwork()),
+        artworkRollback: (
+          Artwork? artwork, {
+          required bool markerPersistenceAttempted,
+        }) async {
+          fail('A marker that stands takes nothing back');
+        },
+        markerPersister: ({
+          required LatLng location,
+          required String title,
+          required String description,
+          required ArtMarkerType type,
+          required String category,
+          required String? artworkId,
+          required Map<String, dynamic>? metadata,
+          required List<String> tags,
+          required bool isPublic,
+          required double scale,
+          required String? modelCID,
+          required String? modelURL,
+          required bool isActive,
+          required bool requiresProximity,
+          required double activationRadius,
+        }) async =>
+            marker(),
+      );
+      final ingested = <ArtMarker>[];
+      final outcome = await coordinator.createMarker(
+        position: const LatLng(46.0, 14.0),
+        currentZoom: 16,
+        form: MapMarkerFormResult(
+          title: 'Opening night',
+          description: 'Description',
+          category: 'exhibition',
+          markerType: ArtMarkerType.exhibition,
+          subjectType: MarkerSubjectType.exhibition,
+          subject: const MarkerSubjectOption(
+            type: MarkerSubjectType.exhibition,
+            id: 'exhibition-1',
+            title: 'Opening night',
+            subtitle: '',
+          ),
+          linkedArtwork: artwork(),
+          isPublic: true,
+          isActive: true,
+          requiresProximity: false,
+          activationRadius: 30,
+          isCommunity: false,
+        ),
+        walletAddress: 'wallet-1',
+        messages: messages,
+        ingestMarker: ingested.add,
+        upsertArtwork: (_) {},
+        linkExhibitionMarkers: (id, ids) => link('marker', id, ids),
+        linkExhibitionArtworks: (id, ids) => link('artwork', id, ids),
+      );
+
+      expect(outcome.succeeded, isTrue);
+      expect(outcome.exhibitionLinkFailed, refused != 'none');
+      expect(ingested, hasLength(1));
+      expect(
+        links,
+        const <String>[
+          'marker exhibition-1 marker-1',
+          'artwork exhibition-1 artwork-1',
+        ],
+        reason: 'one refused link never holds the other back',
+      );
+    });
+  }
 }

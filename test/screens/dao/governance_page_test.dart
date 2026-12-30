@@ -301,6 +301,24 @@ void main() {
     }
   }
 
+  testWidgets('every vote of the wallet can be read', (tester) async {
+    await _pump(tester,
+        dao: _Dao(myVotes: [
+          for (var i = 0; i < 12; i++)
+            Vote(
+              id: 'v-$i',
+              proposalId: 'p-0',
+              voter: 'wallet123',
+              choice: VoteChoice.no,
+              votingPower: 5,
+              timestamp: DateTime.utc(2026, 8, 3 + i),
+            ),
+        ]));
+    await _section(tester, 1);
+    expect(find.textContaining('You voted no.', skipOffstage: false),
+        findsNWidgets(12));
+  });
+
   testWidgets('each section shows its own content', (tester) async {
     await _pump(tester,
         dao: _Dao(myVotes: [

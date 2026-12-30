@@ -1,6 +1,8 @@
 import 'package:art_kubus/features/analytics/analytics_presets.dart';
+import 'package:art_kubus/features/analytics/analytics_time.dart';
 import 'package:art_kubus/features/analytics/unified_analytics_screen.dart';
 import 'package:art_kubus/features/analytics/widgets/analytics_period_bars.dart';
+import 'package:art_kubus/models/stats/stats_models.dart';
 import 'package:art_kubus/providers/analytics_filters_provider.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
@@ -31,6 +33,56 @@ class _RecordingShare extends SharePlatform {
   Future<ShareResult> share(ShareParams params) async {
     calls.add(params);
     return const ShareResult('done', ShareResultStatus.success);
+  }
+}
+
+class _PeakFiguresApi extends FiguresApi {
+  _PeakFiguresApi() : super(filled: true);
+
+  @override
+  Future<StatsSeries> fetchSeries({
+    required String entityType,
+    required String entityId,
+    required String metric,
+    String bucket = 'day',
+    String timeframe = '30d',
+    String? from,
+    String? to,
+    String? groupBy,
+    String scope = 'public',
+    bool forceRefresh = false,
+  }) async {
+    periods += 1;
+    final window = AnalyticsTimeWindow.resolve(timeframe: timeframe);
+    final end = DateTime.parse(to!).toUtc();
+    final current = end.isAfter(window.previousTo);
+    final endBucket = AnalyticsTimeWindow.bucketStartUtc(
+      end.subtract(const Duration(microseconds: 1)),
+      bucket,
+    );
+    final start = endBucket.subtract(window.step * (window.expectedPoints - 1));
+    final peaks = timeframe == '90d'
+        ? const <int>{6, 18, 30, 42, 54}
+        : const <int>{8, 20};
+    return StatsSeries(
+      entityType: entityType,
+      entityId: entityId,
+      metric: metric,
+      bucket: bucket,
+      scope: scope,
+      from: null,
+      to: null,
+      groupBy: groupBy,
+      series: <StatsSeriesPoint>[
+        for (var index = 0; index < window.expectedPoints; index++)
+          StatsSeriesPoint(
+            t: start.add(window.step * index),
+            v: current && peaks.contains(index) ? 20 : 2 + index % 3,
+            g: null,
+          ),
+      ],
+      generatedAt: DateTime.utc(2026, 12, 30),
+    );
   }
 }
 
@@ -171,6 +223,51 @@ void main() {
       findsOneWidget,
     );
     handle.dispose();
+  });
+
+  testWidgets('shared peaks name both days and trim five to the latest three',
+      (tester) async {
+    await pumpFigures(tester, api: _PeakFiguresApi());
+    await settleFigures(tester);
+
+    List<String> peakLabels() {
+      final bars =
+          tester.widget<AnalyticsPeriodBars>(find.byType(AnalyticsPeriodBars));
+      final peak = bars.values.reduce((a, b) => a > b ? a : b);
+      return <String>[
+        for (var index = 0; index < bars.values.length; index++)
+          if (bars.values[index] == peak) bars.readout(index).split(': ').first,
+      ];
+    }
+
+    String peakDescription(String label) {
+      final descriptions = tester
+          .widgetList<Text>(find.descendant(
+            of: _key('analytics-stands-out'),
+            matching: find.byType(Text),
+          ))
+          .map((text) => text.data ?? '')
+          .where((text) => text.contains(label))
+          .toList();
+      expect(descriptions, hasLength(1));
+      return descriptions.single;
+    }
+
+    final twoDays = peakLabels();
+    expect(twoDays, hasLength(2));
+    final bothNamed = peakDescription(twoDays.first);
+    expect(bothNamed, contains(twoDays.first));
+    expect(bothNamed, contains(twoDays.last));
+
+    await tester.tap(_key('analytics-period-90d'));
+    await settleFigures(tester);
+    final fiveDays = peakLabels();
+    expect(fiveDays, hasLength(5));
+    expect(
+      peakDescription(fiveDays.last),
+      figuresWords(tester).analyticsFindingPeakBody(
+          '… ${fiveDays.sublist(fiveDays.length - 3).join(', ')}'),
+    );
   });
 
   testWidgets('ninety columns fit 348 px at text scale 1.3', (tester) async {

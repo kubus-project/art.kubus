@@ -1086,6 +1086,8 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
 
       if (shouldSyncExhibitionLink) {
         unawaited(_syncExhibitionMarkerLinks(
+          messenger: messenger,
+          failedWarning: l10n.markerEditorLinkSyncFailedWarning,
           exhibitionsProvider: exhibitionsProvider,
           savedMarkerId: saved.id,
           previousExhibitionId: prevExhibitionId,
@@ -1107,7 +1109,11 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
     }
   }
 
+  /// Says a refused link through the caller's messenger: the editor's own page
+  /// closes with the save.
   Future<void> _syncExhibitionMarkerLinks({
+    required ScaffoldMessengerState messenger,
+    required String failedWarning,
     required ExhibitionsProvider? exhibitionsProvider,
     required String savedMarkerId,
     required String? previousExhibitionId,
@@ -1135,13 +1141,9 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
         debugPrint('MarkerEditorView: exhibition link sync failed: $e');
         debugPrintStack(stackTrace: stackTrace);
       }
-      if (!mounted || nextId.isEmpty) return;
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: Text(
-            AppLocalizations.of(context)!.markerEditorLinkSyncFailedWarning,
-          ),
-        ),
+      if (!messenger.mounted) return;
+      messenger.showKubusSnackBar(
+        SnackBar(content: Text(failedWarning)),
         tone: KubusSnackBarTone.warning,
       );
     }

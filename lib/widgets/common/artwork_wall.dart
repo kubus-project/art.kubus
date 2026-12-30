@@ -196,7 +196,7 @@ class _ArtworkWallState extends State<ArtworkWall>
         textScale: MediaQuery.textScalerOf(context).scale(1),
       );
       final columns = math.min(fitting, widget.maxColumns ?? fitting);
-      final gap = columns > 2 ? KubusSpace.s21 : KubusSpace.s13;
+      final gap = constraints.maxWidth >= 530 ? KubusSpace.s21 : KubusSpace.s13;
       final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
       // A single work stands at the top, with no step for a missing neighbour.
       final stepped = shown > 1 ? columns : 1;

@@ -2171,7 +2171,8 @@ void main() {
       expect(said, [true]);
       expect(
           tester
-              .widget<TextButton>(find.widgetWithText(TextButton, l.commonBack))
+              .widget<TextButton>(
+                  find.widgetWithText(TextButton, l.authShowOtherOptions))
               .onPressed,
           isNull);
       wallet.held.complete();

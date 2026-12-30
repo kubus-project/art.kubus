@@ -1066,7 +1066,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get activationGateClaimMarkerTitle => 'Claim this place';
 
   @override
-  String get activationGateClaimInstitutionTitle => 'Claim this institution';
+  String get activationGateClaimInstitutionTitle => 'Claim this profile';
 
   @override
   String get activationGateBody =>
@@ -3427,7 +3427,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsLogoutTileSubtitle =>
-      'Sign out and clear this device session';
+      'You will need to sign in again on this device.';
 
   @override
   String get settingsResetAppTileTitle => 'Reset the app';
@@ -3652,11 +3652,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsLogoutDialogBody =>
-      'This disconnects your wallet and clears your session on this device.';
+      'Your wallet will be disconnected, and you will need to sign in again on this device.';
 
   @override
   String get settingsLogoutDialogBodyAccountOnly =>
-      'This clears your session on this device.';
+      'You will need to sign in again on this device.';
 
   @override
   String get settingsLogoutButton => 'Log out';
@@ -4695,7 +4695,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mapMarkerWalletNotHere =>
-      'Your wallet is not set up on this device. Restore it, then add the place.';
+      'Your wallet is not set up on this device. Restore it, then add the marker.';
 
   @override
   String get mapMarkerEditWalletRequired =>
@@ -5209,7 +5209,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Basemap vector tiles and fonts';
 
   @override
-  String get mapCreditsOpenMapTilesDescription => 'Basemap tile schema';
+  String get mapCreditsOpenMapTilesDescription =>
+      'How the map data is organised';
 
   @override
   String get mapCreditsOpenStreetMapDescription => 'Map data contributors';
@@ -5249,7 +5250,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mapTutorialStepCreateMarkerBody =>
-      'Tap this to add a marker at the current location (or the last long-press point).';
+      'Tap + to add a marker where you are. For another place, press and hold it on the map.';
 
   @override
   String get mapTutorialStepNearbyTitle => 'Nearby art and places';
@@ -6786,7 +6787,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get connectWalletOptionWalletConnectDescription =>
-      'Use Phantom, Solflare, Backpack, or another compatible Solana wallet without importing a recovery phrase';
+      'Use Phantom, Solflare, Backpack, or another compatible Solana wallet without importing a recovery phrase.';
 
   @override
   String get connectWalletOptionSignInTitle => 'Sign in';
@@ -10509,7 +10510,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get communityFollowingFeedUnavailableToast =>
-      'Following feed is unavailable. Please try again later.';
+      'Posts by people you follow are not available right now. Please try again later.';
 
   @override
   String get communityDiscoverFeedUnavailableToast =>
@@ -11856,7 +11857,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walletSecurityEncryptedBackupLabel => 'Backup copy';
 
   @override
-  String get walletSecurityPasskeyLabel => 'Passkey';
+  String get walletSecurityPasskeyLabel => 'Wallet passkey';
 
   @override
   String get walletSecurityRecoveryNeededLabel => 'Recovery';
@@ -12108,7 +12109,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get securityHubAccountSignInGroup => 'Account sign-in';
 
   @override
-  String get securityHubSignInLengthTitle => 'Sign in again after';
+  String get securityHubSignInLengthTitle => 'Sign-in length';
 
   @override
   String get securityHubSignInLengthDescription =>
@@ -12710,7 +12711,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get securityHubBiometricUnlockDescription =>
-      'Uses this device biometric prompt after a local PIN exists.';
+      'To unlock with your face or fingerprint, set a PIN first.';
 
   @override
   String get walletRecoveryFallbackTitle => 'Restore wallet access';
@@ -13755,14 +13756,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileEditArtistInformationTitle => 'Artist information';
 
   @override
-  String get profileEditArtistSpecialtiesLabel => 'Specialties';
+  String get profileEditArtistSpecialtiesLabel => 'Field of work';
 
   @override
   String get profileEditArtistSpecialtiesHint => 'e.g. sculpture';
 
   @override
   String get profileEditArtistSpecialtiesHelper =>
-      'Separate multiple specialties with commas';
+      'Separate several with commas';
 
   @override
   String get profileEditArtistYearsActiveLabel => 'Years active';
@@ -19184,7 +19185,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountClosureLimitations =>
-      'Closure covers systems we manage. Some records may need lawful retention or review. Independently held copies and previously distributed public content may remain.';
+      'Closing your account covers the systems we manage. Some records may need lawful retention or review. Independently held copies and previously distributed public content may remain.';
 
   @override
   String get accountClosureLawfulRetention =>
@@ -19205,7 +19206,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountClosureRefresh => 'Check status';
 
   @override
-  String get accountClosurePasteReceipt => 'Have a receipt? Paste it here';
+  String get accountClosurePasteReceipt =>
+      'Paste your account closure receipt here';
 
   @override
   String get accountClosureContinue => 'Continue to welcome';
@@ -19732,6 +19734,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get galleryUnavailable => 'Gallery unavailable.';
+
+  @override
+  String get galleryWorksPartlyLoaded =>
+      'Some works could not be loaded.';
 
   @override
   String get galleryArtworkUnavailable => 'Artwork unavailable';
@@ -20839,6 +20845,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mapViewPlace => 'View place';
+
+  @override
+  String mapCardOthersNearby(int count) {
+    return '$count more nearby';
+  }
 
   @override
   String mapCardNearbyCount(int count) {
@@ -22874,7 +22885,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get badgesStartHere => 'Start here';
+  String get badgesStartHere => 'Find your first work of art.';
 
   @override
   String badgesNewest(String name) {
@@ -23148,7 +23159,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get reachExhibitionWorks => 'works in exhibitions';
+  String get reachExhibitionWorks => 'Works in exhibitions';
 
   @override
   String get reachNotAvailable => 'Not available';
@@ -23678,7 +23689,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get introActionBeforeMethod =>
-      'What you started is kept. It goes on once you have an account.';
+      'What you started is kept. Create an account or sign in to go on.';
 
   @override
   String get profileCoverPlacementTitle => 'Cover picture';

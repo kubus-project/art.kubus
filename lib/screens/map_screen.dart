@@ -4414,7 +4414,7 @@ class _MapScreenState extends State<MapScreen>
     _kubusMapController.dismissSelection();
     unawaited(_collapseNearbySheetForSurfaceTransition());
     try {
-      var openNearbyRecord = false;
+      var openNearbyRecord = false, linkFailed = false;
       final result = await MapMarkerDialog.show(
         context: context,
         subjectData: subjectData,
@@ -4442,6 +4442,7 @@ class _MapScreenState extends State<MapScreen>
           form,
           isAccountCurrent: accountStillCurrent,
           notices: notices,
+          onExhibitionLinkFailed: () => linkFailed = true,
         ),
       );
       if (!mounted || !accountStillCurrent()) return;
@@ -4453,8 +4454,13 @@ class _MapScreenState extends State<MapScreen>
       if (result == null) return;
 
       ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(l10n.mapMarkerCreatedToast)),
-        tone: KubusSnackBarTone.success,
+        SnackBar(
+          content: Text(linkFailed
+              ? l10n.markerEditorLinkSyncFailedWarning
+              : l10n.mapMarkerCreatedToast),
+        ),
+        tone:
+            linkFailed ? KubusSnackBarTone.warning : KubusSnackBarTone.success,
       );
       await _loadArtMarkers(force: true);
     } finally {
@@ -4471,6 +4477,7 @@ class _MapScreenState extends State<MapScreen>
     MapMarkerFormResult form, {
     required bool Function() isAccountCurrent,
     required ScaffoldMessengerState notices,
+    required VoidCallback onExhibitionLinkFailed,
   }) async {
     if (!mounted || !isAccountCurrent()) return null;
 
@@ -4513,6 +4520,7 @@ class _MapScreenState extends State<MapScreen>
     }
 
     if (!mounted || !isAccountCurrent()) return null;
+    if (outcome.exhibitionLinkFailed) onExhibitionLinkFailed();
     setState(() {
       _artMarkers.add(marker);
     });
@@ -6752,6 +6760,13 @@ class _MapScreenState extends State<MapScreen>
     );
   }
 
+  /// Where a sheet under the search row starts.
+  double _sheetTop(BuildContext context) =>
+      MediaQuery.paddingOf(context).top +
+      24 +
+      MapSearchRow.height(context) +
+      24;
+
   Widget _buildTopOverlays(
     ThemeData theme,
     TaskProvider? taskProvider,
@@ -6765,7 +6780,7 @@ class _MapScreenState extends State<MapScreen>
         hasDiscovery && mapContextAllowsDiscoveryChrome(activeSurface);
 
     final top = MediaQuery.paddingOf(context).top + 24;
-    final sheetTop = top + MapSearchRow.height(context) + 24;
+    final sheetTop = _sheetTop(context);
     final filters = activeSurface == MapContextSurface.filters;
     final results = activeSurface == MapContextSurface.searchResults;
     return Positioned.fill(child: LayoutBuilder(builder: (context, box) {
@@ -7594,10 +7609,12 @@ class _MapScreenState extends State<MapScreen>
       final reservedBottom = _pendingNearbyReservedBottom;
       final availableHeight =
           math.max(0.0, latestViewport.height - reservedBottom);
+      final topClear = _sheetTop(context);
       final signature = <Object?>[
         latestViewport.width,
         latestViewport.height,
         reservedBottom,
+        topClear,
         media.textScaler,
         locale,
         headerHeight,
@@ -7612,6 +7629,7 @@ class _MapScreenState extends State<MapScreen>
         headerHeight: headerHeight,
         expandedHeaderHeight: _nearbyExpandedHeaderHeight,
         firstRowHeight: _nearbyFirstRowHeight,
+        topClear: topClear,
       );
       final sameSnaps =
           _nearbySheetSnapSizes.length == bounds.snapSizes.length &&

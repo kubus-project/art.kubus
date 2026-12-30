@@ -8,6 +8,7 @@ import '../providers/notification_provider.dart';
 import '../providers/profile_provider.dart';
 import '../providers/recent_activity_provider.dart';
 import '../services/backend_api_service.dart';
+import '../services/public_fallback_service.dart';
 import '../utils/activity_navigation.dart';
 import '../utils/kubus_family_tokens.dart';
 import '../utils/home_day_clock.dart';
@@ -75,6 +76,12 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
 
   Future<void> _refresh() =>
       context.read<RecentActivityProvider>().refresh(force: true);
+
+  /// Offline is left only after several good answers: asks for them first.
+  Future<void> _retryOffline() async {
+    await PublicFallbackService().checkRecovery();
+    if (mounted) await _refresh();
+  }
 
   void _openSignIn() => Navigator.of(context).pushNamed('/sign-in');
 
@@ -187,7 +194,7 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
                     actionLabel: l.commonSignIn,
                     onAction: _openSignIn)
               else if (offline)
-                HomeMessage(l.commonOffline)
+                HomeMessage(l.commonOffline, retry: _retryOffline)
               else if (provider.error != null)
                 HomeMessage(l.commonDidNotLoad, retry: _refresh)
               else if (rows.isEmpty &&

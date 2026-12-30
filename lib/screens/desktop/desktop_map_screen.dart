@@ -5491,10 +5491,12 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     final targetPosition = _createMarkerPosition ?? _effectiveCenter;
     final selectedPosition = result.positionOverride ?? targetPosition;
 
+    var linkFailed = false;
     final success = await _createMarkerAtPosition(
       position: selectedPosition,
       form: result,
       isAccountCurrent: accountStillCurrent,
+      onExhibitionLinkFailed: () => linkFailed = true,
     );
 
     if (!mounted || !accountStillCurrent() || success == null) return;
@@ -5504,8 +5506,13 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     if (success) {
       _finishDesktopMarkerCreation();
       messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.mapMarkerCreatedToast)),
-        tone: KubusSnackBarTone.success,
+        SnackBar(
+          content: Text(linkFailed
+              ? l10n.markerEditorLinkSyncFailedWarning
+              : l10n.mapMarkerCreatedToast),
+        ),
+        tone:
+            linkFailed ? KubusSnackBarTone.warning : KubusSnackBarTone.success,
       );
       await _loadMarkersForCurrentView(force: true);
     }
@@ -8049,6 +8056,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     required LatLng position,
     required MapMarkerFormResult form,
     required bool Function() isAccountCurrent,
+    required VoidCallback onExhibitionLinkFailed,
   }) async {
     if (!mounted || !isAccountCurrent()) return null;
     final signerReady = await ensureMarkerSignerReady(
@@ -8097,6 +8105,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     }
 
     if (!mounted || !isAccountCurrent()) return null;
+    if (outcome.exhibitionLinkFailed) onExhibitionLinkFailed();
     setState(() {
       _pendingMarkerLocation = null;
       _artMarkers.add(marker);

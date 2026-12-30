@@ -341,7 +341,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text(ids[5]));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('12 nearby'));
+    await tester.tap(find.text('12 more nearby'));
     expect(tapped, [...order, ids[5], 'nearby']);
     expect(tester.takeException(), isNull);
   });
@@ -472,7 +472,7 @@ void main() {
     expect(find.textContaining('Wien Kultur Open Data'), findsOneWidget);
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
-    expect(find.text('152 nearby'), findsOneWidget);
+    expect(find.text('152 more nearby'), findsOneWidget);
     for (final action in ['like', 'reply', 'save', 'share', 'directions']) {
       expect(find.byTooltip(action), findsOneWidget);
     }
@@ -595,7 +595,7 @@ void main() {
     expect(find.textContaining('Ernst Herter', findRichText: true),
         findsOneWidget);
     expect(find.textContaining('Vienna Austria'), findsWidgets);
-    expect(find.text('152 nearby'), findsOneWidget);
+    expect(find.text('152 more nearby'), findsOneWidget);
     expect(find.text('12'), findsNWidgets(2));
     expect(find.text('View details'), findsOneWidget);
     expect(find.byKey(const Key('marker_overlay_action_overflow')),
@@ -1897,7 +1897,7 @@ void main() {
     final alone = await primaryWidth(0);
     expect(find.textContaining('nearby'), findsNothing);
     final withOthers = await primaryWidth(5);
-    expect(find.text('5 nearby'), findsOneWidget);
+    expect(find.text('5 more nearby'), findsOneWidget);
     expect(alone, greaterThan(withOthers + 100));
   });
 }

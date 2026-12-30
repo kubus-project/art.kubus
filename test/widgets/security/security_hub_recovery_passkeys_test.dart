@@ -17,11 +17,35 @@ const _walletA = '7YgP1dXwz9exampleWalletA11111111111111111';
 const _walletB = '7YgP1dXwz9exampleWalletB11111111111111111';
 
 class _Wallet extends WalletProvider {
-  _Wallet() : super(deferInit: true) {
+  _Wallet({
+    this.phraseOnDevice = false,
+    this.recoveryNeeded = false,
+  }) : super(deferInit: true) {
     setCurrentWalletAddressForTesting(_walletA);
   }
 
+  final bool phraseOnDevice;
+  final bool recoveryNeeded;
   final List<String?> reads = <String?>[];
+
+  @override
+  WalletAuthoritySnapshot get authority {
+    if (!recoveryNeeded) return super.authority;
+    return WalletAuthoritySnapshot(
+      state: WalletAuthorityState.recoveryNeeded,
+      signerSource: WalletSignerSource.none,
+      walletAddress: _walletA,
+      hasLocalSigner: false,
+      hasExternalSigner: false,
+      externalWalletConnected: false,
+      externalWalletName: null,
+      hasEncryptedBackup: false,
+      encryptedBackupStatusKnown: true,
+      hasPasskeyProtection: false,
+      mnemonicBackupRequired: phraseOnDevice,
+      recoveryNeeded: true,
+    );
+  }
 
   @override
   List<WalletBackupPasskeyDefinition> get walletRecoveryPasskeys =>
@@ -58,7 +82,8 @@ class _Wallet extends WalletProvider {
   Future<bool> canUseBiometrics() async => false;
 
   @override
-  Future<bool> isMnemonicBackupRequired({String? walletAddress}) async => false;
+  Future<bool> isMnemonicBackupRequired({String? walletAddress}) async =>
+      phraseOnDevice;
 }
 
 class _Profile extends ProfileProvider {
@@ -70,10 +95,18 @@ class _Profile extends ProfileProvider {
   bool get isSignedIn => signedIn;
 }
 
-Future<_Wallet> _open(WidgetTester tester, {required bool signedIn}) async {
+Future<_Wallet> _open(
+  WidgetTester tester, {
+  required bool signedIn,
+  bool phraseOnDevice = false,
+  bool recoveryNeeded = false,
+}) async {
   await tester.binding.setSurfaceSize(const Size(1200, 3200));
   addTearDown(() async => tester.binding.setSurfaceSize(null));
-  final wallet = _Wallet();
+  final wallet = _Wallet(
+    phraseOnDevice: phraseOnDevice,
+    recoveryNeeded: recoveryNeeded,
+  );
   await tester.pumpWidget(
     MultiProvider(
       providers: [
@@ -161,5 +194,31 @@ void main() {
     )!;
     expect(find.text(l10n.stateReadFailedTitle), findsNothing);
     expect(find.text(l10n.commonLoading), findsNothing);
+  });
+
+  testWidgets('Show phrase appears only when the phrase is on this device',
+      (tester) async {
+    final absent = await _open(
+      tester,
+      signedIn: true,
+      phraseOnDevice: false,
+      recoveryNeeded: true,
+    );
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(SecurityHubView)),
+    )!;
+    expect(find.text(l10n.settingsShowPhraseButton), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    absent.dispose();
+    final present = await _open(
+      tester,
+      signedIn: true,
+      phraseOnDevice: true,
+      recoveryNeeded: true,
+    );
+    expect(find.text(l10n.settingsShowPhraseButton), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    present.dispose();
   });
 }

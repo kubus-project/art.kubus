@@ -16,6 +16,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/account_session_fixture.dart';
+import '../support/qa_font_loader.dart';
 
 ContentReportDraft? _result;
 bool _closed = false;
@@ -83,6 +84,9 @@ Future<void> _pick(WidgetTester tester, ReportCategory category) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(QaFontLoader.ensureLoaded);
+
   setUp(() async {
     AccountSessionFixture.end();
     await pumpEventQueue();
@@ -94,6 +98,25 @@ void main() {
     expect(_submitEnabled(tester), isFalse);
     await _pick(tester, ReportCategory.spam);
     expect(_submitEnabled(tester), isTrue);
+  });
+
+  testWidgets(
+      'choosing a reason brings its details field into view on a 390 by 700 phone',
+      (tester) async {
+    await _open(tester, size: const Size(390, 700));
+    await _pick(tester, ReportCategory.copyright);
+
+    final dialog = find.byType(KubusAlertDialog);
+    final viewport = find.descendant(
+      of: dialog,
+      matching: find.byType(SingleChildScrollView),
+    );
+    final details = find.byKey(const ValueKey<String>('report-details'));
+    final viewportRect = tester.getRect(viewport.first);
+    final detailsRect = tester.getRect(details);
+    expect(detailsRect.top, greaterThanOrEqualTo(viewportRect.top));
+    expect(detailsRect.bottom, lessThanOrEqualTo(viewportRect.bottom));
+    expect(details.hitTestable(), findsOneWidget);
   });
 
   testWidgets(
@@ -126,8 +149,8 @@ void main() {
     await tester.ensureVisible(find.text('Subject'));
     await tester.tap(_submit());
     await tester.pumpAndSettle();
-    expect(inView(find.byKey(const ValueKey<String>('report-not-sent'))),
-        isTrue);
+    expect(
+        inView(find.byKey(const ValueKey<String>('report-not-sent'))), isTrue);
   });
 
   testWidgets('an ordinary category sends without a statement', (tester) async {

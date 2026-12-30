@@ -9,6 +9,7 @@ import 'package:art_kubus/features/map/map_layers_manager.dart';
 import 'package:art_kubus/features/map/shared/gang_presence.dart';
 import 'package:art_kubus/features/map/nearby/public_programme_flags.dart';
 import 'package:art_kubus/features/map/shared/map_marker_lod.dart';
+import 'package:art_kubus/features/map/shared/map_screen_constants.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/map_marker_overview.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
@@ -468,6 +469,36 @@ void main() {
     await tester.runAsync(() => engine.syncMarkers(themeProvider: theme));
     expect(engine.gangPresence.value, isNull);
     expect(manager.gangCollections.last['features'], isEmpty);
+  });
+
+  testWidgets('markers on each other are counted right above the city groups',
+      (tester) async {
+    final state = _FakeMapState(
+      registeredMapImages: <String>{},
+      manager: _FakeLayersManager(),
+    );
+    state.rendered
+      ..clear()
+      ..addAll(<KubusRenderedMarker>[
+        for (final (id, latitude) in [
+          ('mural-a', 46.056946),
+          ('mural-b', 46.057000),
+          ('offscreen', 46.090000),
+        ])
+          _rendered(id: id, position: LatLng(latitude, 14.505751)).single,
+      ]);
+    final host = _FakeHost(mapController: _FakeMapController(), mapState: state)
+      ..zoom = MapScreenConstants.clusterMaxZoom + .1;
+    final theme = ThemeProvider();
+    await tester
+        .pumpWidget(_testApp(theme, (context) => host.context = context));
+    final engine = KubusMapMarkerSyncEngine(host);
+    addTearDown(engine.dispose);
+
+    await tester.runAsync(() => engine.syncMarkers(themeProvider: theme));
+    expect(state.renderedCrowdStackMemberIds, <String, List<String>>{
+      'cluster:crowd:mural-a|mural-b': <String>['mural-a', 'mural-b'],
+    });
   });
 
   testWidgets(

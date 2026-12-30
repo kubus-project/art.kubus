@@ -179,7 +179,8 @@ extension _SettingsLayout on _SettingsScreenState {
                               ConstrainedBox(
                                   constraints: BoxConstraints(
                                       maxWidth: box.maxWidth * .46),
-                                  child: value)
+                                  child: DefaultTextStyle.merge(
+                                      textAlign: TextAlign.end, child: value))
                             ]));
                       })),
                       if (tap != null) ...[

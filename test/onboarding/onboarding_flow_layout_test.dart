@@ -1,5 +1,6 @@
 import 'package:art_kubus/screens/introduction/approval_page.dart';
 import '../auth/browser_session_backend_test.dart' show HeldSignInPreference;
+import '../support/qa_font_loader.dart';
 import '../support/two_factor_answers.dart';
 import 'package:art_kubus/screens/auth/two_factor_challenge_screen.dart';
 import 'dart:async';
@@ -599,6 +600,7 @@ Future<void> _pumpUntilCondition(
 void main() {
   installEmptySecureStorage();
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(QaFontLoader.ensureLoaded);
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -1796,6 +1798,39 @@ void main() {
     expect(find.text(l10n.authHaveAccountSignIn), findsOneWidget);
   });
 
+  testWidgets('embedded account links start at the email form edge',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() async => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_buildTestApp(
+      child: const OnboardingFlowScreen(
+        initialStepId: 'account',
+        requirements: ProtectedActionRequirements.accountOnly,
+        preferredAuthMethod: PreferredAuthMethod.email,
+        completionNavigation: OnboardingCompletionNavigation.returnToOrigin,
+      ),
+      locale: const Locale('en'),
+      size: const Size(390, 1200),
+    ));
+    await _pumpOnboardingReady(tester);
+    final l10n = _flowL10n(tester);
+    final panel = find.byType(AuthMethodsPanel);
+    final emailField = find.byType(TextField).first;
+    final showOtherOptions = find.text(l10n.authShowOtherOptions);
+    final haveAccount = find.text(l10n.authHaveAccountSignIn);
+
+    expect(panel, findsOneWidget);
+    expect(showOtherOptions, findsOneWidget);
+    expect(haveAccount, findsOneWidget);
+    expect(
+      find.descendant(of: panel, matching: find.text(l10n.commonBack)),
+      findsNothing,
+    );
+    final formLeft = tester.getTopLeft(emailField).dx;
+    expect(tester.getTopLeft(showOtherOptions).dx, closeTo(formLeft, 0.5));
+    expect(tester.getTopLeft(haveAccount).dx, closeTo(formLeft, 0.5));
+  });
+
   testWidgets('the typed address goes along to the other form and back',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 1200));
@@ -2187,7 +2222,7 @@ void main() {
     await _pumpOnboardingReady(tester);
     expect(
       find.text(
-          'What you started is kept. It goes on once you have an account.'),
+          'What you started is kept. Create an account or sign in to go on.'),
       findsOneWidget,
     );
     expect(find.textContaining('confirm your e‑mail'), findsNothing);
@@ -5295,9 +5330,9 @@ void main() {
     await settle();
 
     expect(find.text(l10n.commonSkip), findsNothing);
-    // Inside the introduction the form's own Back is the way out of it.
-    TextButton formBack() => tester
-        .widget<TextButton>(find.widgetWithText(TextButton, l10n.commonBack));
+    // Inside the introduction this line under the form is the way out of it.
+    TextButton formBack() => tester.widget<TextButton>(
+        find.widgetWithText(TextButton, l10n.authShowOtherOptions));
     expect(formBack().onPressed, isNull);
     await tester.binding.handlePopRoute();
     await settle();

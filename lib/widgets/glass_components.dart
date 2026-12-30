@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'dart:ui';
 import '../providers/glass_capabilities_provider.dart';
 import '../utils/design_tokens.dart';
+import 'common/kubus_scroll_edges.dart';
 import 'common/kubus_account_watch.dart';
 import 'common/kubus_offset_block.dart';
 import '../utils/kubus_family_tokens.dart';
@@ -786,13 +787,15 @@ class KubusAlertDialog extends StatelessWidget {
         ? null
         : Flexible(
             fit: FlexFit.loose,
-            child: SingleChildScrollView(
-              padding: contentPadding ??
-                  EdgeInsets.fromLTRB(pad, titleWidget == null ? pad : 0, pad,
-                      hasActions ? 0 : pad),
-              child: DefaultTextStyle.merge(
-                style: contentTextStyle ?? type.body,
-                child: content!,
+            child: KubusScrollEdges(
+              child: SingleChildScrollView(
+                padding: contentPadding ??
+                    EdgeInsets.fromLTRB(pad, titleWidget == null ? pad : 0, pad,
+                        hasActions ? 0 : pad),
+                child: DefaultTextStyle.merge(
+                  style: contentTextStyle ?? type.body,
+                  child: content!,
+                ),
               ),
             ),
           );

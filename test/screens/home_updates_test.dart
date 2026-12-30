@@ -27,6 +27,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/services/notification_handler.dart';
+import 'package:art_kubus/services/public_fallback_service.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -330,8 +331,7 @@ void main() {
     expect(find.text(l.homeNoNotificationsTitle), findsNothing);
   });
 
-  testWidgets('offline Updates never calls the unavailable read empty',
-      (tester) async {
+  testWidgets('offline Updates offers Retry and reads again', (tester) async {
     final provider = _Recent()
       ..isLoading = false
       ..initialized = true;
@@ -356,7 +356,27 @@ void main() {
     )!;
     expect(find.text(l.commonOffline), findsOneWidget);
     expect(find.text(l.homeNoNotificationsTitle), findsNothing);
-    expect(find.text(l.commonRetry), findsNothing);
+    // Offline is left only after several good answers: Retry asks for them.
+    final fallback = PublicFallbackService();
+    await fallback.resetForTesting();
+    var asked = 0;
+    fallback.bindHttpClient(MockClient((_) async {
+      asked++;
+      return http.Response('{"writable":true,"databaseRole":"primary"}', 200);
+    }));
+    addTearDown(fallback.resetForTesting);
+    for (var i = 0; i < AppConfig.backendOutageFailureThreshold; i++) {
+      fallback.recordBackendFailure();
+    }
+    expect(fallback.isIpfsFallbackMode, isTrue);
+    final before = provider.calls;
+    await tester.tap(find.text(l.commonRetry));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(asked, AppConfig.backendRecoverySuccessThreshold);
+    expect(fallback.isIpfsFallbackMode, isFalse);
+    expect(provider.calls, before + 1);
+    await fallback.resetForTesting();
   });
 
   testWidgets('Updates keeps cached rows under the failed-read message',

@@ -83,6 +83,7 @@ class _PublicEntityTakeoverReadyState extends State<PublicEntityTakeoverReady> {
       type: widget.type,
       entityId: widget.entityId,
       shellItemIdentity: DesktopShellScope.read(context)?.currentScreenIdentity,
+      pagesAbove: () => DesktopShellScope.read(context)?.pagesAbove ?? 0,
       localizedPath: (languageCode) =>
           PublicEntityTakeoverProvider.localizedCanonicalPath(
         widget.type,

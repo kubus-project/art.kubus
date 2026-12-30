@@ -1190,7 +1190,7 @@ void main() {
     });
 
     for (final pin in <({String? surface, String en, String sl})>[
-      (surface: 'following', en: 'Pinned: Following', sl: 'Pripeto: Spremljam'),
+      (surface: 'following', en: 'Pinned: Following', sl: 'Pripeto: Sledim'),
       (surface: 'art', en: 'Pinned: Art', sl: 'Pripeto: Umetnost'),
       // An id the app does not know, or none: the plain note.
       (surface: 'home', en: 'Pinned', sl: 'Pripeto'),

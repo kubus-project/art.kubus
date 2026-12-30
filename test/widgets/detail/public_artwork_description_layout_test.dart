@@ -41,7 +41,8 @@ void main() {
     await tester.pumpAndSettle();
 
     final surface = tester.getRect(find.byType(KubusReadingSurface));
-    final descriptionText = tester.getRect(find.text(description));
+    final descriptionText = tester.getRect(find.byWidgetPredicate(
+        (widget) => widget is Text && widget.semanticsLabel == description));
 
     expect(surface.left, greaterThanOrEqualTo(0));
     expect(surface.right, lessThanOrEqualTo(viewportWidth));

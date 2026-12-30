@@ -35,7 +35,17 @@ class _IsometricPulseState extends State<IsometricPulse>
   void initState() {
     super.initState();
     _controller = AnimationController(vsync: this, duration: widget.duration);
-    if (widget.animate) _controller.repeat();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Drawn, but still, for people who ask for less motion.
+    if (!widget.animate || MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
   }
 
   @override
@@ -113,6 +123,17 @@ class _IsometricPulsePainter extends CustomPainter {
             x > size.width + effectiveTile ||
             y < -effectiveTile ||
             y > size.height + effectiveTile) {
+          continue;
+        }
+
+        // At full strength the mark stands on a page's margin: no tile leaves
+        // its square.
+        final reach = effectiveTile * 0.6;
+        if (fullStrength &&
+            (x < reach ||
+                x > size.width - reach ||
+                y < reach ||
+                y > size.height - reach)) {
           continue;
         }
 

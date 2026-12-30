@@ -11,6 +11,7 @@ import '../forms/kubus_form.dart';
 import '../inline_loading.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_stock_icon.dart';
+import '../common/kubus_kind_square.dart';
 
 /// Privacy switches edited on the profile form.
 enum ProfilePrivacyField {
@@ -557,7 +558,9 @@ class _FormNotice extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.only(top: KubusSpace.s8),
+            padding: EdgeInsets.only(
+                top: KubusKindSquare.topBeside(
+                    context, KubusFamilyType.of(context).body)),
             child: ExcludeSemantics(
               child: ColoredBox(
                 color: KubusColorRoles.of(context).destructive,

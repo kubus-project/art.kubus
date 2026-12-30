@@ -767,12 +767,16 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
     final active = summary.values.where((value) => value > 0).length;
     final total = summary.values.length;
     final label = metric.localizedLabel(l10n);
-    final peakAt = summary.values.indexOf(summary.peak);
-    final peakDate = analyticsColumnName(
-      analyticsColumnDates(window)[peakAt],
-      window.bucket,
-      l10n.localeName,
-    );
+    final dates = analyticsColumnDates(window);
+    final peaks = [
+      for (var i = 0; i < summary.values.length; i++)
+        if (summary.values[i] == summary.peak)
+          analyticsColumnName(dates[i], window.bucket, l10n.localeName),
+    ];
+    // The latest ones, when many share the highest number.
+    final peakDate = peaks.length > 3
+        ? '… ${peaks.sublist(peaks.length - 3).join(', ')}'
+        : peaks.join(', ');
     final peak = metric.formatValue(summary.peak, locale: l10n.localeName);
     return <AnalyticsInsightData>[
       AnalyticsInsightData(

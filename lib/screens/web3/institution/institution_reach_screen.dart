@@ -507,6 +507,10 @@ class _InstitutionReachDataPage extends StatelessWidget {
             ? _reachMetricFor(selectable.first.id)
             : selectedMetric;
     final effectiveSeries = selectable.isNotEmpty;
+    final shownLabel = [
+      for (final count in selectable)
+        if (count.id == effectiveMetric.id) count.label,
+    ].firstOrNull;
     final totalKnown = counts.isNotEmpty || secondaryCounts.isNotEmpty;
     final allZero = viewsKnown &&
         totalKnown &&
@@ -561,7 +565,14 @@ class _InstitutionReachDataPage extends StatelessWidget {
                   Row(
                     children: <Widget>[
                       Expanded(
-                        child: Text(l10n.reachOverTime, style: type.heading),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(l10n.reachOverTime, style: type.heading),
+                            if (shownLabel != null)
+                              Text(shownLabel, style: type.small),
+                          ],
+                        ),
                       ),
                       HomeLink(
                         _periodLabel(l10n, timeframe),

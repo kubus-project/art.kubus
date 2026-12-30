@@ -310,7 +310,8 @@ class _OpenCubePainter extends CustomPainter {
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = unit * 0.012
+      // Drawn small it keeps an edge that is seen on dark too.
+      ..strokeWidth = math.max(1.5, unit * 0.012)
       ..strokeCap = StrokeCap.butt;
     final dash = unit * 0.07;
     final gap = unit * 0.05;

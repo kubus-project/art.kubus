@@ -993,14 +993,16 @@ class _ArtworkCommentsExpandableCardState
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     final l10n = AppLocalizations.of(context)!;
+    // The map's panel may show another work before this one has answered.
+    final artworkId = widget.artwork.id;
 
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       context,
       actionType: PendingActionType.comment,
       actionLabel: l10n.commonComments.toLowerCase(),
-      returnRoute: '/a/${Uri.encodeComponent(widget.artwork.id)}',
+      returnRoute: '/a/${Uri.encodeComponent(artworkId)}',
       targetType: PendingActionTargetType.artwork,
-      targetId: widget.artwork.id,
+      targetId: artworkId,
       draftText: content,
       replyToCommentId: _replyToCommentId,
       replyToAuthorName: _replyToAuthorName,
@@ -1010,34 +1012,45 @@ class _ArtworkCommentsExpandableCardState
     final accountStillHeld = kubusAccountHeld(context);
 
     final parentId = _replyToCommentId;
+    final keptIntent = _restoredCommentIntent;
 
     try {
       await provider.addComment(
-        artworkId: widget.artwork.id,
+        artworkId: artworkId,
         content: content,
         parentCommentId: parentId,
       );
-      final restoredIntent = _restoredCommentIntent;
+      final restoredIntent = widget.artwork.id == artworkId
+          ? _restoredCommentIntent ?? keptIntent
+          : keptIntent;
       if (restoredIntent != null) {
         await _pendingActions?.completeRestoredCommentDraft(restoredIntent);
-        _restoredCommentIntent = null;
+        if (_restoredCommentIntent == restoredIntent) {
+          _restoredCommentIntent = null;
+        }
       }
       if (!mounted || !accountStillHeld()) return;
-      _commentController.clear();
-      setState(() {
-        _replyToCommentId = null;
-        _replyToAuthorName = null;
-      });
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (_commentsScrollController.hasClients) {
-          _commentsScrollController.animateTo(
-            _commentsScrollController.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
-          );
-        }
-      });
+      // Words written meanwhile, here or on the next work, are not the sent
+      // ones and stay.
+      if (widget.artwork.id == artworkId &&
+          _replyToCommentId == parentId &&
+          _commentController.text.trim() == content) {
+        _commentController.clear();
+        setState(() {
+          _replyToCommentId = null;
+          _replyToAuthorName = null;
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          if (_commentsScrollController.hasClients) {
+            _commentsScrollController.animateTo(
+              _commentsScrollController.position.maxScrollExtent,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOut,
+            );
+          }
+        });
+      }
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
@@ -1091,7 +1104,7 @@ class _ArtworkCommentsExpandableCardState
                           {
                             'redirectRoute': '/artwork',
                             'redirectArguments': {
-                              'artworkId': widget.artwork.id,
+                              'artworkId': artworkId,
                             },
                           },
                     );

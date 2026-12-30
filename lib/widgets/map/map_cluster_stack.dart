@@ -10,6 +10,14 @@ abstract final class MapClusterStack {
   static double cityWidth(int count) =>
       math.max(56, count.toString().length * 14.0 + 26);
 
+  /// The square with the count inside that width; it is [cityFaceHeight] high.
+  static double cityFaceWidth(int count) => math.max(32, cityWidth(count) - 26);
+  static const double cityFaceHeight = 32;
+
+  /// How far right of the anchor the count stands: its colours show beneath it,
+  /// to the lower left.
+  static double cityFaceShift(int kinds) => 3.0 * math.min(3, kinds);
+
   static void paintCity(
     Canvas canvas,
     Size size, {
@@ -21,9 +29,12 @@ abstract final class MapClusterStack {
     final paper =
         dark ? KubusFamilyColors.light.ink : KubusFamilyColors.dark.ink;
     final layers = colors.take(3).toList();
-    final rise = 6.0 * layers.length;
-    final width = math.max(32.0, size.width - 26);
-    final face = Rect.fromLTWH((size.width - width + rise) / 2, 3, width, 32);
+    final width = cityFaceWidth(count);
+    final face = Rect.fromLTWH(
+        (size.width - width) / 2 + cityFaceShift(layers.length),
+        3,
+        width,
+        cityFaceHeight);
     final paint = Paint();
     void tile(Rect rect, Color color) {
       canvas.drawRect(rect.inflate(1.5), paint..color = paper);

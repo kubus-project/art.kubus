@@ -991,6 +991,12 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
         SnackBar(content: Text(artworkEditorialHoldMessage(l10n, hold))),
       );
       return;
+    } catch (_) {
+      if (!mounted) return;
+      messenger.showKubusSnackBar(
+        SnackBar(content: Text(l10n.commonActionFailedToast)),
+      );
+      return;
     }
 
     if (!mounted) return;

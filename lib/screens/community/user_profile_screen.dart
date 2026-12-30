@@ -754,10 +754,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       context: context,
       title: AppLocalizations.of(context)!.profileMoreOptionsTitle,
       builder: (sheetContext) => ProfileMoreActionsSheet(
-        onShare: () {
-          Navigator.of(sheetContext).pop();
-          _shareProfile();
-        },
         onBlock: () {
           Navigator.of(sheetContext).pop();
           _showBlockConfirmation();

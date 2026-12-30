@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/core/public_entry_navigation.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/collection_record.dart';
@@ -1029,6 +1030,9 @@ void _review() {
     expect(find.byType(PublicEntityNotFoundWords), findsOneWidget);
     expect(find.text('Public collection'), findsNothing);
     expect(find.text(l10n.commonRetry), findsNothing);
+    // Without its own address Back would start the first page afresh.
+    expect(PublicEntryNavigation.instance.visibleEntityUrl,
+        endsWith('/collections/collection-1'));
   });
 
   for (final cached in [false, true]) {

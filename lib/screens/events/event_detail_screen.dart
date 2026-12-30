@@ -526,23 +526,29 @@ class _EventDetailScreenState extends State<EventDetailScreen>
         (_unavailableReason != null &&
             exactEvent == null &&
             !events.isDetailLoading)) {
-      return PublicEntityTakeoverOutcome(
+      // The address stays the record's own while the page says it is gone.
+      return PublicEntityTakeoverReady(
         type: ShareEntityType.event,
         entityId: widget.eventId,
-        outcome: confirmedAbsent ||
-                (_unavailableReason == UnavailableEntityReason.notFound &&
-                    loadedEvent == null)
-            ? PublicEntityOutcome.notFound
-            : PublicEntityOutcome.failed,
-        child: UnavailableEntityScaffold(
-          reason: confirmedAbsent
-              ? UnavailableEntityReason.notFound
-              : _unavailableReason!,
-          place: KubusPlace.map,
-          onRetry: () {
-            setState(() => _unavailableReason = null);
-            unawaited(_load());
-          },
+        signalReady: false,
+        child: PublicEntityTakeoverOutcome(
+          type: ShareEntityType.event,
+          entityId: widget.eventId,
+          outcome: confirmedAbsent ||
+                  (_unavailableReason == UnavailableEntityReason.notFound &&
+                      loadedEvent == null)
+              ? PublicEntityOutcome.notFound
+              : PublicEntityOutcome.failed,
+          child: UnavailableEntityScaffold(
+            reason: confirmedAbsent
+                ? UnavailableEntityReason.notFound
+                : _unavailableReason!,
+            place: KubusPlace.map,
+            onRetry: () {
+              setState(() => _unavailableReason = null);
+              unawaited(_load());
+            },
+          ),
         ),
       );
     }
@@ -751,6 +757,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
           );
           final details = _EventDetails(
             event: event,
+            loaded: exactEvent != null,
             venueProjection: _venueProjectionForEvent(event),
             showPublicationStatus: canManage && !isPublicEntityView,
             mapAction: mapAction,
@@ -932,6 +939,7 @@ Widget _sectionAbove(Widget child) => Padding(
 class _EventDetails extends StatelessWidget {
   const _EventDetails({
     required this.event,
+    required this.loaded,
     required this.venueProjection,
     required this.showPublicationStatus,
     required this.mapAction,
@@ -943,6 +951,9 @@ class _EventDetails extends StatelessWidget {
     required this.coverUrl,
   });
   final KubusEvent event;
+
+  /// False while [event] only stands in for one that is still being read.
+  final bool loaded;
   final Future<PublicVenueProjection?>? venueProjection;
   final bool showPublicationStatus;
   final VoidCallback? mapAction;
@@ -1075,7 +1086,8 @@ class _EventDetails extends StatelessWidget {
           const KubusKindSquare(kind: KubusEntityKind.event),
           KeyedSubtree(
             key: const ValueKey<String>('public-event-kind'),
-            child: Text(kindWithStatus, style: type.smallStrong),
+            // While the event loads its name is the kind already.
+            child: Text(loaded ? kindWithStatus : '', style: type.smallStrong),
           ),
           if (hasStatus)
             Text(_labelForStatus(l10n, event.status), style: type.small),

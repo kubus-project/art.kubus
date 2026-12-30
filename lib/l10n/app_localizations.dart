@@ -1758,7 +1758,7 @@ abstract class AppLocalizations {
   /// No description provided for @activationGateClaimInstitutionTitle.
   ///
   /// In en, this message translates to:
-  /// **'Claim this institution'**
+  /// **'Claim this profile'**
   String get activationGateClaimInstitutionTitle;
 
   /// No description provided for @activationGateBody.
@@ -5947,7 +5947,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLogoutTileSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Sign out and clear this device session'**
+  /// **'You will need to sign in again on this device.'**
   String get settingsLogoutTileSubtitle;
 
   /// No description provided for @settingsResetAppTileTitle.
@@ -6337,13 +6337,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLogoutDialogBody.
   ///
   /// In en, this message translates to:
-  /// **'This disconnects your wallet and clears your session on this device.'**
+  /// **'Your wallet will be disconnected, and you will need to sign in again on this device.'**
   String get settingsLogoutDialogBody;
 
   /// No description provided for @settingsLogoutDialogBodyAccountOnly.
   ///
   /// In en, this message translates to:
-  /// **'This clears your session on this device.'**
+  /// **'You will need to sign in again on this device.'**
   String get settingsLogoutDialogBodyAccountOnly;
 
   /// No description provided for @settingsLogoutButton.
@@ -8179,7 +8179,7 @@ abstract class AppLocalizations {
   /// No description provided for @mapMarkerWalletNotHere.
   ///
   /// In en, this message translates to:
-  /// **'Your wallet is not set up on this device. Restore it, then add the place.'**
+  /// **'Your wallet is not set up on this device. Restore it, then add the marker.'**
   String get mapMarkerWalletNotHere;
 
   /// No description provided for @mapMarkerEditWalletRequired.
@@ -9091,7 +9091,7 @@ abstract class AppLocalizations {
   /// No description provided for @mapCreditsOpenMapTilesDescription.
   ///
   /// In en, this message translates to:
-  /// **'Basemap tile schema'**
+  /// **'How the map data is organised'**
   String get mapCreditsOpenMapTilesDescription;
 
   /// No description provided for @mapCreditsOpenStreetMapDescription.
@@ -9163,7 +9163,7 @@ abstract class AppLocalizations {
   /// Body text for the create-marker step of the interactive map tutorial.
   ///
   /// In en, this message translates to:
-  /// **'Tap this to add a marker at the current location (or the last long-press point).'**
+  /// **'Tap + to add a marker where you are. For another place, press and hold it on the map.'**
   String get mapTutorialStepCreateMarkerBody;
 
   /// Title for the nearby-art step of the interactive map tutorial.
@@ -11731,7 +11731,7 @@ abstract class AppLocalizations {
   /// No description provided for @connectWalletOptionWalletConnectDescription.
   ///
   /// In en, this message translates to:
-  /// **'Use Phantom, Solflare, Backpack, or another compatible Solana wallet without importing a recovery phrase'**
+  /// **'Use Phantom, Solflare, Backpack, or another compatible Solana wallet without importing a recovery phrase.'**
   String get connectWalletOptionWalletConnectDescription;
 
   /// No description provided for @connectWalletOptionSignInTitle.
@@ -18060,7 +18060,7 @@ abstract class AppLocalizations {
   /// No description provided for @communityFollowingFeedUnavailableToast.
   ///
   /// In en, this message translates to:
-  /// **'Following feed is unavailable. Please try again later.'**
+  /// **'Posts by people you follow are not available right now. Please try again later.'**
   String get communityFollowingFeedUnavailableToast;
 
   /// No description provided for @communityDiscoverFeedUnavailableToast.
@@ -20418,7 +20418,7 @@ abstract class AppLocalizations {
   /// No description provided for @walletSecurityPasskeyLabel.
   ///
   /// In en, this message translates to:
-  /// **'Passkey'**
+  /// **'Wallet passkey'**
   String get walletSecurityPasskeyLabel;
 
   /// No description provided for @walletSecurityRecoveryNeededLabel.
@@ -20838,7 +20838,7 @@ abstract class AppLocalizations {
   /// No description provided for @securityHubSignInLengthTitle.
   ///
   /// In en, this message translates to:
-  /// **'Sign in again after'**
+  /// **'Sign-in length'**
   String get securityHubSignInLengthTitle;
 
   /// No description provided for @securityHubSignInLengthDescription.
@@ -21804,7 +21804,7 @@ abstract class AppLocalizations {
   /// No description provided for @securityHubBiometricUnlockDescription.
   ///
   /// In en, this message translates to:
-  /// **'Uses this device biometric prompt after a local PIN exists.'**
+  /// **'To unlock with your face or fingerprint, set a PIN first.'**
   String get securityHubBiometricUnlockDescription;
 
   /// No description provided for @walletRecoveryFallbackTitle.
@@ -23671,7 +23671,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileEditArtistSpecialtiesLabel.
   ///
   /// In en, this message translates to:
-  /// **'Specialties'**
+  /// **'Field of work'**
   String get profileEditArtistSpecialtiesLabel;
 
   /// No description provided for @profileEditArtistSpecialtiesHint.
@@ -23683,7 +23683,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileEditArtistSpecialtiesHelper.
   ///
   /// In en, this message translates to:
-  /// **'Separate multiple specialties with commas'**
+  /// **'Separate several with commas'**
   String get profileEditArtistSpecialtiesHelper;
 
   /// No description provided for @profileEditArtistYearsActiveLabel.
@@ -32858,7 +32858,7 @@ abstract class AppLocalizations {
   /// No description provided for @accountClosureLimitations.
   ///
   /// In en, this message translates to:
-  /// **'Closure covers systems we manage. Some records may need lawful retention or review. Independently held copies and previously distributed public content may remain.'**
+  /// **'Closing your account covers the systems we manage. Some records may need lawful retention or review. Independently held copies and previously distributed public content may remain.'**
   String get accountClosureLimitations;
 
   /// No description provided for @accountClosureLawfulRetention.
@@ -32894,7 +32894,7 @@ abstract class AppLocalizations {
   /// No description provided for @accountClosurePasteReceipt.
   ///
   /// In en, this message translates to:
-  /// **'Have a receipt? Paste it here'**
+  /// **'Paste your account closure receipt here'**
   String get accountClosurePasteReceipt;
 
   /// No description provided for @accountClosureContinue.
@@ -33850,6 +33850,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Gallery unavailable.'**
   String get galleryUnavailable;
+
+  /// No description provided for @galleryWorksPartlyLoaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Some works could not be loaded.'**
+  String get galleryWorksPartlyLoaded;
 
   /// No description provided for @galleryArtworkUnavailable.
   ///
@@ -35668,6 +35674,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'View place'**
   String get mapViewPlace;
+
+  /// On a map card: how many other places are near this one.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} more nearby'**
+  String mapCardOthersNearby(int count);
 
   /// Card nearby link on the map.
   ///
@@ -38864,7 +38876,7 @@ abstract class AppLocalizations {
   /// Badges.
   ///
   /// In en, this message translates to:
-  /// **'Start here'**
+  /// **'Find your first work of art.'**
   String get badgesStartHere;
 
   /// Badges.
@@ -39212,7 +39224,7 @@ abstract class AppLocalizations {
   /// No description provided for @reachExhibitionWorks.
   ///
   /// In en, this message translates to:
-  /// **'works in exhibitions'**
+  /// **'Works in exhibitions'**
   String get reachExhibitionWorks;
 
   /// No description provided for @reachNotAvailable.
@@ -40118,7 +40130,7 @@ abstract class AppLocalizations {
   /// No description provided for @introActionBeforeMethod.
   ///
   /// In en, this message translates to:
-  /// **'What you started is kept. It goes on once you have an account.'**
+  /// **'What you started is kept. Create an account or sign in to go on.'**
   String get introActionBeforeMethod;
 
   /// No description provided for @profileCoverPlacementTitle.

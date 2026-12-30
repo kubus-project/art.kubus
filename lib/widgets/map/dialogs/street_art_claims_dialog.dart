@@ -19,6 +19,7 @@ import '../../creator/flat/creator_fields.dart';
 import '../../glass_components.dart';
 import '../../kubus_button.dart';
 import '../../kubus_snackbar.dart';
+import '../../common/kubus_kind_square.dart';
 
 class StreetArtClaimsDialog extends StatefulWidget {
   const StreetArtClaimsDialog({
@@ -419,7 +420,9 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Padding(
-                                    padding: const EdgeInsets.only(top: 4),
+                                    padding: EdgeInsets.only(
+                                        top: KubusKindSquare.topBeside(
+                                            context, type.small)),
                                     child: ColoredBox(
                                       color: stateColor(claim.status),
                                       child: const SizedBox.square(

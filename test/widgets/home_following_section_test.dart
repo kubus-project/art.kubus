@@ -199,6 +199,10 @@ void main() {
 
   testWidgets('Home opens the Following view and continues the event cursor',
       (tester) async {
+    // The loading marks move for as long as nothing has answered.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     SharedPreferences.setMockInitialValues({});
     final api = BackendApiService();
     final provider = HomeFollowingProvider(api: api);
@@ -413,6 +417,11 @@ void main() {
         (tester) async {
       await tester.binding.setSurfaceSize(Size(width, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
+      // The loading marks move for as long as nothing has answered.
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
       SharedPreferences.setMockInitialValues({});
       final api = BackendApiService();
       final provider = HomeFollowingProvider(api: api);

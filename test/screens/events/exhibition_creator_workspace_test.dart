@@ -185,6 +185,7 @@ class _Events extends EventsProvider {
 class _Art extends ArtworkProvider {
   bool addLibraryOnlyOnAuthorRead = false;
   int authorReads = 0;
+  final walletReads = <String>[];
 
   @override
   Future<void> loadArtworksForAuthor(
@@ -197,7 +198,24 @@ class _Art extends ArtworkProvider {
   }
 
   @override
+  Future<void> loadArtworksForWallet(
+    String walletAddress, {
+    bool force = false,
+    bool includePrivateForWallet = true,
+  }) async {
+    expect(includePrivateForWallet, isFalse,
+        reason: 'only the public works of somebody else are read');
+    walletReads.add(walletAddress);
+  }
+
+  @override
   List<Artwork> get artworks => [
+        for (final wallet in walletReads)
+          Artwork.fromMap({
+            'id': 'shared-$wallet',
+            'title': 'Work of the co-curator',
+            'metadata': {'walletAddress': wallet}
+          }),
         for (final id in ['mine', 'theirs'])
           Artwork.fromMap({
             'id': id,
@@ -230,6 +248,13 @@ class _Profile extends ProfileProvider {
 }
 
 class _Collab extends CollabProvider {
+  _Collab([this.members = const []]);
+  final List<CollabMember> members;
+
+  @override
+  List<CollabMember> collaboratorsFor(String entityType, String entityId) =>
+      members;
+
   @override
   Future<List<CollabMember>> loadCollaborators(
           String entityType, String entityId,
@@ -244,6 +269,7 @@ Future<void> _pump(WidgetTester tester, _Shows provider,
     Exhibition? initial,
     _Events? events,
     _Art? art,
+    _Collab? collab,
     bool forceDraft = false,
     VoidCallback? onSaved}) async {
   // The page asks the window for its width, not only its own box.
@@ -260,7 +286,8 @@ Future<void> _pump(WidgetTester tester, _Shows provider,
             value: events ?? _Events()),
         ChangeNotifierProvider<ArtworkProvider>.value(value: art ?? _Art()),
         ChangeNotifierProvider<ProfileProvider>(create: (_) => _Profile()),
-        ChangeNotifierProvider<CollabProvider>(create: (_) => _Collab()),
+        ChangeNotifierProvider<CollabProvider>(
+            create: (_) => collab ?? _Collab()),
         ChangeNotifierProvider<ThemeProvider>.value(value: themes),
         ChangeNotifierProvider(create: (_) => NotificationProvider()),
         ChangeNotifierProvider(create: (_) => AppRefreshProvider()),
@@ -421,6 +448,34 @@ void main() {
     expect(shows.linkedArtworkIds, [
       <String>['library-only']
     ]);
+  });
+
+  testWidgets('the window offers the works of the people who share the show',
+      (tester) async {
+    const wallet = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
+    final shows = _Shows();
+    final art = _Art();
+    await _pump(
+      tester,
+      shows,
+      art: art,
+      collab: _Collab(const [
+        CollabMember(
+            userId: 'co-curator',
+            role: 'editor',
+            user: UserSummaryDto(id: 'co-curator', walletAddress: wallet)),
+      ]),
+      onSaved: () {},
+      initial: const Exhibition(
+          id: 'old-show', title: 'Existing exhibition', myRole: 'owner'),
+    );
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+    await _tap(tester, find.text('Link artworks'));
+    expect(art.walletReads, [wallet]);
+    expect(find.text('Work of the co-curator'), findsOneWidget);
+    expect(find.text('Owned work'), findsOneWidget);
+    expect(find.text('Unrelated work'), findsNothing);
   });
   testWidgets(
       'a phone system back returns to the previous step with entered fields retained',

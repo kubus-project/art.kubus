@@ -539,6 +539,10 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
                           ? KubusSpace.s55 + KubusSpace.s21
                           : 0,
                       leftInset: islandLeftClearance,
+                      // The discovery path at the wide map's right edge.
+                      rightInset: size.width < KubusIslandMetrics.uprightFrom
+                          ? 0
+                          : 40 + 324 + KubusSpace.s13,
                       offsetDepth: KubusOffsetBlock.depthOf(context),
                       alignRightEdge: step.tooltipAlignToTargetRightEdge,
                     ),
@@ -717,6 +721,7 @@ class _TutorialCardLayout extends SingleChildLayoutDelegate {
     required this.bottomInset,
     required this.footLift,
     required this.leftInset,
+    required this.rightInset,
     required this.offsetDepth,
     required this.alignRightEdge,
   });
@@ -730,6 +735,9 @@ class _TutorialCardLayout extends SingleChildLayoutDelegate {
   /// How far a card at the foot of the page stands above its end.
   final double footLift;
   final double leftInset;
+
+  /// What a card at the foot of the page leaves free at the right.
+  final double rightInset;
   final double offsetDepth;
   final bool alignRightEdge;
 
@@ -778,18 +786,33 @@ class _TutorialCardLayout extends SingleChildLayoutDelegate {
     final maxX = math
         .max(minX, size.width - childSize.width - _edge - offsetDepth)
         .toDouble();
-    final x = preferredX.clamp(minX, maxX).toDouble();
-
     final above = _above();
     final below = _below(size.height);
     final hasClearSide = math.max(above, below) > 0;
+    final x = preferredX
+        .clamp(
+          minX,
+          target == null || hasClearSide
+              ? maxX
+              : math.max(minX, maxX + _edge - math.max(_edge, rightInset)),
+        )
+        .toDouble();
     final placeBelow = target != null && below >= above;
     // A target that fills the page, as the map does, leaves no side free. Its
-    // card stands at the foot, clear of the search at the head.
+    // card stands at the foot, clear of the search at the head. On a low phone
+    // it would lie on the middle of the map, where the markers it speaks of
+    // stand, so it goes to the head there.
+    final foot = size.height - bottomInset - footLift - childSize.height;
+    final middle = size.height / 2;
+    final low = size.height < 700 &&
+        foot < middle + KubusSpace.s21 &&
+        topInset + childSize.height + offsetDepth + KubusSpace.s21 <= middle;
     final preferredY = target == null
         ? topInset
         : !hasClearSide
-            ? size.height - bottomInset - footLift - childSize.height
+            ? low
+                ? topInset
+                : foot
             : placeBelow
                 ? target.bottom + _gap
                 : target.top - _gap - childSize.height;
@@ -810,6 +833,7 @@ class _TutorialCardLayout extends SingleChildLayoutDelegate {
       oldDelegate.bottomInset != bottomInset ||
       oldDelegate.footLift != footLift ||
       oldDelegate.leftInset != leftInset ||
+      oldDelegate.rightInset != rightInset ||
       oldDelegate.offsetDepth != offsetDepth ||
       oldDelegate.alignRightEdge != alignRightEdge;
 }

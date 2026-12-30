@@ -15,6 +15,8 @@ import '../common/kubus_whole_words.dart';
 import '../identity/kubus_identity_avatar.dart';
 
 import '../../utils/media_url_resolver.dart';
+import '../common/kubus_kind_square.dart';
+import '../inline_loading.dart';
 
 // One family step per gallery column makes the stagger deliberate stair geometry.
 const double _homeGalleryStairStep = KubusSpace.s34;
@@ -151,7 +153,16 @@ class HomeMessage extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: KubusSpace.s13,
           children: [
-            KubusFamilyBrandText(text, style: KubusFamilyType.of(context).body),
+            if (text == AppLocalizations.of(context)!.commonLoading)
+              // On a line of the text that takes its place.
+              Stack(alignment: AlignmentDirectional.centerStart, children: [
+                ExcludeSemantics(
+                    child: Text('', style: KubusFamilyType.of(context).body)),
+                InlineLoading.square(semanticLabel: text),
+              ])
+            else
+              KubusFamilyBrandText(text,
+                  style: KubusFamilyType.of(context).body),
             if (action != null) action!,
             if (retry != null)
               HomeLink(AppLocalizations.of(context)!.commonRetry, retry!,
@@ -646,8 +657,9 @@ class HomeRow extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Padding(
-                                      padding: const EdgeInsets.only(
-                                          top: KubusSpace.s8),
+                                      padding: EdgeInsets.only(
+                                          top: KubusKindSquare.topBeside(
+                                              context, type.small)),
                                       child: ColoredBox(
                                         color: KubusColorRoles.of(context)
                                             .statCoral,

@@ -44,11 +44,43 @@ class AuthOtherForm extends StatelessWidget {
         children: [
           form,
           const SizedBox(height: KubusSpace.s21),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton(onPressed: onPressed, child: Text(label)),
-          ),
+          _AuthTextLink(label: label, onPressed: onPressed),
         ],
+      );
+}
+
+/// From the e-mail form of a page inside another back to all ways to sign in.
+class AuthOtherWays extends StatelessWidget {
+  const AuthOtherWays({super.key, required this.onPressed});
+
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => _AuthTextLink(
+        label: AppLocalizations.of(context)!.authShowOtherOptions,
+        onPressed: onPressed,
+      );
+}
+
+/// Words in a link start on the column's edge; the target stays 48.
+class _AuthTextLink extends StatelessWidget {
+  const _AuthTextLink({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton(
+          style: TextButton.styleFrom(
+            padding: EdgeInsets.zero,
+            minimumSize: const Size(48, 48),
+            alignment: AlignmentDirectional.centerStart,
+          ),
+          onPressed: onPressed,
+          child: Text(label),
+        ),
       );
 }
 

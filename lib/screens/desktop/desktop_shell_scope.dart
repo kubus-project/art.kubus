@@ -269,26 +269,28 @@ bool isCanonicalPublicEntityView(
 }
 
 /// Where one page stands in the shell's stack: its own entry, whether there is
-/// something to go back to from it, and whether another page covers it. A page
+/// something to go back to from it, and how many pages lie over it. A page
 /// that stays mounted under another must not take on the top page's identity.
 class DesktopShellPage extends InheritedWidget {
   const DesktopShellPage({
     super.key,
     required this.identity,
     required this.canPop,
-    required this.covered,
+    required this.pagesAbove,
     required super.child,
   });
 
   final Object? identity;
   final bool canPop;
-  final bool covered;
+  final int pagesAbove;
+
+  bool get covered => pagesAbove > 0;
 
   @override
   bool updateShouldNotify(DesktopShellPage oldWidget) =>
       !identical(identity, oldWidget.identity) ||
       canPop != oldWidget.canPop ||
-      covered != oldWidget.covered;
+      pagesAbove != oldWidget.pagesAbove;
 }
 
 /// Provides in-shell navigation for subscreens that should appear in the main
@@ -345,7 +347,10 @@ class DesktopShellScope extends InheritedWidget {
 
   /// A page stands over the one reading this scope. A covered page stays
   /// mounted but must not hold Back or leave on the top page's behalf.
-  final bool isCovered;
+  bool get isCovered => pagesAbove > 0;
+
+  /// How many of the shell's pages stand over the one reading this scope.
+  final int pagesAbove;
 
   const DesktopShellScope({
     super.key,
@@ -368,7 +373,7 @@ class DesktopShellScope extends InheritedWidget {
     required this.closeFunctionsPanel,
     required this.canPop,
     this.isPublicEntityView = false,
-    this.isCovered = false,
+    this.pagesAbove = 0,
     required super.child,
   });
 
@@ -393,7 +398,7 @@ class DesktopShellScope extends InheritedWidget {
         closeFunctionsPanel: closeFunctionsPanel,
         canPop: page.canPop,
         isPublicEntityView: !page.covered && isPublicEntityView,
-        isCovered: page.covered,
+        pagesAbove: page.pagesAbove,
         child: child,
       );
 

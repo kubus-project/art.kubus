@@ -240,6 +240,30 @@ void main() {
     expect(find.text(l10n.walletSecuritySignedOutMethod), findsOneWidget);
   });
 
+  testWidgets('an address too long for its line breaks only after its @',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const address = 'artist.with.a.very.long.name@example.com';
+    final expected = 'Email (${address.replaceFirst('@', '@\u200B')})';
+    await tester.pumpWidget(
+      _wrap(
+        WalletCustodyStatusPanel(
+          authority: _snapshot(
+            state: WalletAuthorityState.localSignerReady,
+            signerSource: WalletSignerSource.local,
+            hasLocalSigner: true,
+          ),
+        ),
+        profile: _signedIn(method: AuthSignInMethod.email, email: address),
+      ),
+    );
+
+    expect(find.text(expected), findsOneWidget);
+    expect(expected, 'Email (artist.with.a.very.long.name@\u200Bexample.com)');
+  });
+
   testWidgets(
       'a stored wallet with no session shows signed out, not an account',
       (tester) async {

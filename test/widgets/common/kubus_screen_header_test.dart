@@ -257,7 +257,8 @@ void main() {
         ],
       ),
       ('art.kubus.site node.kubus.site', <String>[]),
-      ('@kubus #kubus', <String>[]),
+      // A handle stays as it is written; a tag names kubus (N217).
+      ('@kubus #kubus', <String>['kubus']),
       ('team@kubus.site', <String>[]),
       (
         'art.kubus, node.kubus and kubus',

@@ -167,6 +167,11 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
       _topVisibleClaim?.route ??
       (_topPage?.address() == null ? null : _topPage?.route);
 
+  /// How many pages without an address of their own the shell shows over the
+  /// screen that names the address. Null while that is only a route's name.
+  int? get pagesOverAddress =>
+      _topVisibleClaim?.pagesAbove ?? (visibleAddressRoute == null ? null : 0);
+
   /// A page's own address while it is the page on screen, where it shows more
   /// than its route names (an open thread in Messages). [restore] is asked
   /// first when the browser goes to an address, so the page stays as it is.
@@ -282,6 +287,10 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
   /// Claims the address bar for [type]/[entityId] while [context]'s route is
   /// current and [isShowing] (if given) holds. Returns a token for [release].
   ///
+  /// [pagesAbove] counts the pages the desktop shell shows over the entity: a
+  /// page with an address of its own then names the bar, any other leaves it to
+  /// the entity and is one step above it.
+  ///
   /// [localizedPath] builds the entity's canonical path in the app language.
   /// The entry entity keeps its original query and fragment when the locale
   /// changes.
@@ -292,6 +301,7 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
     required String Function(String languageCode) localizedPath,
     Object? shellItemIdentity,
     bool Function()? isShowing,
+    int Function()? pagesAbove,
   }) {
     final languageCode = Localizations.maybeLocaleOf(context)?.languageCode;
     final entry = _entry;
@@ -303,6 +313,7 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
       defaultUrl: localizedPath(languageCode == 'sl' ? 'sl' : 'en'),
       isShowing: isShowing,
       shellItemIdentity: shellItemIdentity,
+      countPagesAbove: pagesAbove,
     );
     var shellItemJustSet = false;
     if (entry != null && entry.matches(type, claim.entityId)) {
@@ -402,15 +413,19 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   _EntityClaim? get _topVisibleClaim {
-    for (var i = _claims.length - 1; i >= 0; i--) {
-      final claim = _claims[i];
-      if (claim.isVisible) return claim;
+    _EntityClaim? nearest;
+    for (final claim in _claims.reversed) {
+      if (!claim.isVisible) continue;
+      if (claim.pagesAbove == 0) return claim;
+      if (nearest == null || claim.pagesAbove < nearest.pagesAbove) {
+        nearest = claim;
+      }
     }
-    return null;
+    return _topPage?.address() == null ? nearest : null;
   }
 
-  /// The URL of the entity screen the visitor is looking at, or null when no
-  /// entity screen is the top screen.
+  /// The URL of the entity screen the visitor is looking at, or of the one
+  /// beneath a page without an address. Null when no entity names the address.
   String? get visibleEntityUrl {
     final claim = _topVisibleClaim;
     if (claim == null) return null;
@@ -457,7 +472,7 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
     if (entry == null) return null;
     final path = Uri.tryParse(entry.browserRoute)?.path;
     final claim = _topVisibleClaim;
-    if (claim == null) {
+    if (claim == null || claim.pagesAbove > 0) {
       final hasOpened = _entryWasClaimed ||
           _claims.any((claim) => entry.matches(claim.type, claim.entityId));
       return hasOpened ? null : path;
@@ -516,6 +531,7 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
     return entry != null &&
         !_exitAttempted &&
         claim != null &&
+        claim.pagesAbove == 0 &&
         entry.matches(claim.type, claim.entityId);
   }
 
@@ -789,6 +805,7 @@ class _EntityClaim {
     required this.defaultUrl,
     required this.isShowing,
     required this.shellItemIdentity,
+    required this.countPagesAbove,
   });
 
   final ShareEntityType type;
@@ -798,9 +815,13 @@ class _EntityClaim {
   final String defaultUrl;
   final bool Function()? isShowing;
   final Object? shellItemIdentity;
+  final int Function()? countPagesAbove;
 
-  /// Mounted, on the current route (a covered mobile route is not current; a
-  /// covered desktop sub-screen is unmounted), and still showing this entity.
+  /// The shell's pages over this one; only a mounted claim is asked.
+  int get pagesAbove => countPagesAbove?.call() ?? 0;
+
+  /// Mounted, on the current route (a covered mobile route is not current),
+  /// and still showing this entity. A desktop sub-screen may lie under others.
   bool get isVisible =>
       element.mounted &&
       (route?.isCurrent ?? true) &&

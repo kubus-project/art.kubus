@@ -75,6 +75,35 @@ Artwork _artwork({
     );
 
 void main() {
+  test('an own library is read to its last page', () async {
+    final api = _RecordingArtworkApi()
+      ..respond = (call) {
+        final page = call['page']! as int;
+        return [
+          for (var i = 0; i < (page == 1 ? 100 : 3); i++)
+            _artwork(id: 'p$page-$i', walletAddress: 'wallet-1'),
+        ];
+      };
+    final provider = ArtworkProvider(backendApi: api);
+    addTearDown(provider.dispose);
+    await provider.loadArtworksForWallet('wallet-1');
+    expect(api.calls.map((call) => call['page']), [1, 2]);
+    expect(provider.artworks, hasLength(103));
+  });
+
+  test('a server that repeats its first page ends the reading', () async {
+    final api = _RecordingArtworkApi()
+      ..respond = (_) => [
+            for (var i = 0; i < 100; i++)
+              _artwork(id: 'same-$i', walletAddress: 'wallet-1'),
+          ];
+    final provider = ArtworkProvider(backendApi: api);
+    addTearDown(provider.dispose);
+    await provider.loadArtworksForWallet('wallet-1');
+    expect(api.calls, hasLength(2));
+    expect(provider.artworks, hasLength(100));
+  });
+
   group('ArtworkAuthorKey.resolve', () {
     test('wallet wins when the account has one', () {
       final key = ArtworkAuthorKey.resolve(

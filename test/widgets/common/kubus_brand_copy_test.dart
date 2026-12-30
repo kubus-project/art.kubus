@@ -104,6 +104,25 @@ void main() {
     expect(span.text, 'Sign in to continue');
   });
 
+  test('hashtag styling covers only the family name letters', () {
+    final artKubus = KubusFamilyBrandText.styledRanges('#art.kubus');
+    expect(artKubus, hasLength(1));
+    expect(artKubus.single.start, 5);
+    expect(artKubus.single.end, 10);
+    final kubus = KubusFamilyBrandText.styledRanges('#kubus');
+    expect(kubus, hasLength(1));
+    expect(kubus.single.start, 1);
+    expect(kubus.single.end, 6);
+    for (final text in <String>[
+      '#artkubus',
+      'kubus.site/#kubus',
+      'https://x.test/a.mp4#kubus-media=video',
+      '@kubus',
+    ]) {
+      expect(KubusFamilyBrandText.styledRanges(text), isEmpty, reason: text);
+    }
+  });
+
   testWidgets(
       'the public-entry header bar renders art.kubus with kubus bold '
       'italic', (tester) async {

@@ -60,7 +60,7 @@ void showGovernanceDelegateSelection(
     title: l10n.daoDelegationSelectDelegateTitle,
     builder: (sheetContext) => Consumer<DAOProvider>(
       builder: (context, dao, _) {
-        final delegates = dao.delegates.take(10).toList();
+        final delegates = dao.delegates;
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -327,7 +327,7 @@ class _GovernanceHubState extends State<GovernanceHub> {
     final dao = context.watch<DAOProvider>();
     final active = dao.getActiveProposals();
     final earlier =
-        dao.proposals.where((p) => !p.isActive).take(3).toList(growable: false);
+        dao.proposals.where((p) => !p.isActive).toList(growable: false);
     // Built here, in the page's own build: an entry watches the wallet.
     final entries = [for (final proposal in active) _entry(proposal)];
     return Column(
@@ -438,7 +438,7 @@ class _GovernanceHubState extends State<GovernanceHub> {
   Widget _delegateSection(Web3Capabilities capabilities) {
     final l10n = AppLocalizations.of(context)!;
     final dao = context.watch<DAOProvider>();
-    final delegates = dao.delegates.take(10).toList();
+    final delegates = dao.delegates;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

@@ -1097,19 +1097,25 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     // A confirmed 404 also removes a stale preview or cached copy.
     if (_unavailableReason == UnavailableEntityReason.notFound ||
         _unavailableReason != null && exactExhibition == null) {
-      return PublicEntityTakeoverOutcome(
+      // The address stays the record's own while the page says it is gone.
+      return PublicEntityTakeoverReady(
         type: ShareEntityType.exhibition,
         entityId: widget.exhibitionId,
-        outcome: _unavailableReason == UnavailableEntityReason.notFound
-            ? PublicEntityOutcome.notFound
-            : PublicEntityOutcome.failed,
-        child: UnavailableEntityScaffold(
-          reason: _unavailableReason!,
-          place: KubusPlace.map,
-          onRetry: () {
-            setState(() => _unavailableReason = null);
-            unawaited(_load());
-          },
+        signalReady: false,
+        child: PublicEntityTakeoverOutcome(
+          type: ShareEntityType.exhibition,
+          entityId: widget.exhibitionId,
+          outcome: _unavailableReason == UnavailableEntityReason.notFound
+              ? PublicEntityOutcome.notFound
+              : PublicEntityOutcome.failed,
+          child: UnavailableEntityScaffold(
+            reason: _unavailableReason!,
+            place: KubusPlace.map,
+            onRetry: () {
+              setState(() => _unavailableReason = null);
+              unawaited(_load());
+            },
+          ),
         ),
       );
     }
@@ -1206,6 +1212,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
                 ),
               );
           final details = _ExhibitionDetails(
+            loaded: exactExhibition != null,
             exhibition: ex,
             venueProjection: _venueProjectionForExhibition(ex),
             openMap: hasValidCoordinates
@@ -1492,6 +1499,7 @@ class _LinkedArtworksListState extends State<_LinkedArtworksList> {
 
 class _ExhibitionDetails extends StatelessWidget {
   const _ExhibitionDetails({
+    required this.loaded,
     required this.exhibition,
     this.venueProjection,
     this.openMap,
@@ -1510,6 +1518,9 @@ class _ExhibitionDetails extends StatelessWidget {
     required this.more,
     required this.attendance,
   });
+
+  /// False while the exhibition only stands in for one still being read.
+  final bool loaded;
 
   final Exhibition exhibition;
   final Future<PublicVenueProjection?>? venueProjection;
@@ -1842,10 +1853,13 @@ class _ExhibitionDetails extends StatelessWidget {
         spacing: KubusSpace.s8,
         children: [
           const KubusKindSquare(kind: KubusEntityKind.exhibition),
+          // While the exhibition loads its name is the kind already.
           Text(
-            schedule.isEnded
-                ? '${l10n.commonExhibition} · ${l10n.programmeEnded}'
-                : l10n.commonExhibition,
+            !loaded
+                ? ''
+                : schedule.isEnded
+                    ? '${l10n.commonExhibition} · ${l10n.programmeEnded}'
+                    : l10n.commonExhibition,
             style: type.smallStrong,
           ),
         ],

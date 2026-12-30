@@ -872,8 +872,7 @@ class ProfilePublicArtworkRelationRow extends StatelessWidget {
                     Padding(
                       padding: EdgeInsets.only(
                         // The middle of the first line, however large.
-                        top: (MediaQuery.textScalerOf(context).scale(21) - 13) /
-                            2,
+                        top: KubusKindSquare.topBeside(context, type.small),
                       ),
                       child: ColoredBox(
                         color: kindColor,
@@ -1030,8 +1029,7 @@ class ProfileEventRelationRow extends StatelessWidget {
                     Padding(
                       padding: EdgeInsets.only(
                         // The middle of the first line, however large.
-                        top: (MediaQuery.textScalerOf(context).scale(21) - 13) /
-                            2,
+                        top: KubusKindSquare.topBeside(context, type.small),
                       ),
                       child: const KubusKindSquare(kind: KubusEntityKind.event),
                     ),
@@ -1281,13 +1279,11 @@ class ProfileMoreActionsSheet extends StatelessWidget {
     super.key,
     required this.onBlock,
     required this.onReport,
-    this.onShare,
     this.onCopyLink,
   });
 
   final VoidCallback onBlock;
   final VoidCallback onReport;
-  final VoidCallback? onShare;
   final VoidCallback? onCopyLink;
 
   @override
@@ -1297,8 +1293,6 @@ class ProfileMoreActionsSheet extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (onShare != null)
-          KubusOptionRow(label: l10n.userProfileShareTooltip, onTap: onShare),
         if (onCopyLink != null)
           KubusOptionRow(
               label: l10n.userProfileMoreOptionsCopyLink, onTap: onCopyLink),

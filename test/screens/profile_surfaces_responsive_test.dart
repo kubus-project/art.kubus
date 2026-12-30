@@ -19,6 +19,8 @@ import 'package:art_kubus/widgets/profile/profile_opening_geometry.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart'
+    show KubusIslandMetrics;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -368,6 +370,41 @@ void main() {
           expectNoUnexpectedRenderErrors();
         }
       }
+    });
+
+    testWidgets('a coverless phone keeps actions above its island', (
+      tester,
+    ) async {
+      for (final size in const <Size>[Size(390, 664), Size(360, 640)]) {
+        await pumpProfileSurface(
+          tester,
+          surface: ProfileSurface.mobilePublic,
+          size: size,
+          user: ProfileFixtures.user(),
+        );
+
+        final actions =
+            find.byKey(const ValueKey<String>('profile-opening-actions'));
+        final islandTop =
+            size.height - KubusIslandMetrics.slot(tester.element(actions));
+        expect(
+          tester.getRect(actions).bottom,
+          lessThan(islandTop),
+          reason: '${size.width.toInt()} x ${size.height.toInt()}',
+        );
+      }
+
+      const size = Size(390, 844);
+      await pumpProfileSurface(
+        tester,
+        surface: ProfileSurface.mobilePublic,
+        size: size,
+        user: ProfileFixtures.user(),
+      );
+      final portrait = find.byKey(
+        const ValueKey<String>('profile-opening-large-portrait'),
+      );
+      expect(tester.getRect(portrait).width, closeTo(348, 0.5));
     });
 
     testWidgets('mobile owner and visitor actions follow the identity group', (

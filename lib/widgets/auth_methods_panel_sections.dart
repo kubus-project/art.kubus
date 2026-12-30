@@ -6,6 +6,7 @@ import 'package:art_kubus/services/google_auth_service.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/auth_entry_shell.dart' show AuthOtherWays;
 import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:art_kubus/widgets/email_registration_form.dart';
 import 'package:art_kubus/widgets/google_sign_in_button.dart';
@@ -289,13 +290,8 @@ class AuthMethodsPanelEmailFormShell extends StatelessWidget {
         ),
         if (onBack != null) ...[
           const SizedBox(height: KubusSpacing.sm),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: onBack,
-              child: Text(l10n.commonBack),
-            ),
-          ),
+          // The page around the form has the one Back; this says where it leads.
+          AuthOtherWays(onPressed: onBack),
         ],
       ],
     );

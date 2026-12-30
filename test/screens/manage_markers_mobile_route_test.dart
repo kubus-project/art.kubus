@@ -218,14 +218,17 @@ class _FailingArtworkProvider extends _QuietArtworkProvider {
 
 class _QuietExhibitionsProvider extends ExhibitionsProvider {
   final List<String> unlinked = <String>[];
+  bool refusesUnlink = false;
 
   @override
   Future<void> initialize({bool refresh = false}) async {}
 
   @override
   Future<void> unlinkExhibitionMarker(
-          String exhibitionId, String markerId) async =>
-      unlinked.add(exhibitionId);
+      String exhibitionId, String markerId) async {
+    unlinked.add(exhibitionId);
+    if (refusesUnlink) throw StateError('refused');
+  }
 
   @override
   Future<void> linkExhibitionMarkers(
@@ -721,6 +724,39 @@ void main() {
 
     expect(api.updateCalls, 1);
     expect(exhibitions.unlinked, isEmpty);
+  });
+
+  testWidgets('a refused unlink from an exhibition is said after the save',
+      (tester) async {
+    final (api, exhibitions, l10n) = await openEditor(
+      tester,
+      _marker(
+        'Opening night',
+        type: ArtMarkerType.exhibition,
+        metadata: const <String, dynamic>{
+          'subjectType': 'exhibition',
+          'subjectId': 'exhibition-1',
+          'exhibitionId': 'exhibition-1',
+        },
+      ),
+    );
+    exhibitions.refusesUnlink = true;
+    final kinds = find.byKey(const Key('marker_kind_grid'));
+    final other = find.descendant(
+      of: kinds,
+      matching: find.text(l10n.mapMarkerGroupOther),
+    );
+    await tester.ensureVisible(other);
+    await tester.pump();
+    await tester.tap(other);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.mapMarkerSubjectTypeMisc));
+    await tester.pumpAndSettle();
+    await save(tester, l10n);
+
+    expect(api.updateCalls, 1);
+    expect(exhibitions.unlinked, <String>['exhibition-1']);
+    expect(find.text(l10n.markerEditorLinkSyncFailedWarning), findsOneWidget);
   });
 
   testWidgets('a standing marker is changed and deleted by a signature',

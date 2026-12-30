@@ -8,7 +8,10 @@ import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/screens/web3/institution/institution_programme.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/utils/kubus_entity_semantics.dart';
+import 'package:art_kubus/widgets/common/kubus_kind_square.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
+import 'package:art_kubus/widgets/common/programme_relation_row.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/utils/kubus_date_format.dart';
 import 'package:flutter/material.dart';
@@ -112,6 +115,34 @@ void main() {
   installEmptySecureStorage();
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(QaFontLoader.ensureLoaded);
+
+  testWidgets('programme kind square centres on its first line at 1x and 2x',
+      (tester) async {
+    const size = Size(390, 700);
+    for (final scale in <double>[1, 2]) {
+      final errors = await pumpProductSurface(
+        tester,
+        size: size,
+        textScale: scale,
+        settle: const Duration(milliseconds: 100),
+        child: Scaffold(
+          body: ProgrammeRelationRow(
+            leading: const SizedBox.shrink(),
+            title: 'Artist talk',
+            kind: KubusEntityKind.event,
+            lines: const ['18:00'],
+            onOpen: () {},
+          ),
+        ),
+      );
+      expect(errors, isEmpty);
+      final square = tester.getRect(find.byType(KubusKindSquare));
+      final firstLine = tester.getRect(find.text('18:00'));
+      expect(
+          (square.center.dy - firstLine.center.dy).abs(), lessThanOrEqualTo(1),
+          reason: 'text scale $scale');
+    }
+  });
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});

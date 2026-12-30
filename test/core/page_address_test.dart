@@ -100,7 +100,7 @@ void main() {
           home: DesktopShellPage(
             identity: 'saved',
             canPop: true,
-            covered: covered,
+            pagesAbove: covered ? 1 : 0,
             child: DesktopShellScope(
               pushScreen: (_) {},
               popScreen: () {},
@@ -110,7 +110,7 @@ void main() {
               setFunctionsPanelContent: (_) {},
               closeFunctionsPanel: () {},
               canPop: true,
-              isCovered: covered,
+              pagesAbove: covered ? 1 : 0,
               child: const _Saved(),
             ),
           ),

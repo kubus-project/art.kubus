@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import '../../../widgets/map_marker_style_config.dart';
 import 'map_marker_lod.dart';
+import 'map_screen_constants.dart';
 
 /// Shared tuning constants for same-location marker behavior and marker
 /// entrance animation. Centralized here so mobile and desktop stay in sync.
@@ -79,8 +80,9 @@ abstract final class MapMarkerCollisionConfig {
   /// full entry so rapid zooming across grid levels stays calm.
   static const int entryRegroupDurationMs = 170;
 
-  /// Begin retaining counted stacks as individual markers grow at street size.
-  static const double crowdingStackMinZoom = 14.5;
+  /// Markers that would stand on each other stay a counted stack from the zoom
+  /// where the grid stops grouping them: in between they would only pile up.
+  static const double crowdingStackMinZoom = MapScreenConstants.clusterMaxZoom;
 
   /// Debounce for viewport visibility checks while moving/zooming.
   static const int viewportVisibilityDebounceMs = 120;

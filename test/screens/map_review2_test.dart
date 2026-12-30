@@ -1452,7 +1452,7 @@ void main() {
       state.debugSelectMarkerForTest(only);
       await tester.pump(const Duration(milliseconds: 800));
       await tester.pump(const Duration(milliseconds: 800));
-      expect(find.text('1 nearby'), findsOneWidget);
+      expect(find.text('1 more nearby'), findsOneWidget);
       await done(tester);
     });
 

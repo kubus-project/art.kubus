@@ -1083,6 +1083,14 @@ class _EventManagerState extends State<EventManager> {
               softWrap: false,
               overflow: TextOverflow.visible,
             ),
+            Text(
+              DateFormat.MMM(l10n.localeName).format(date),
+              key: Key('event-manager-date-month-${event.id}'),
+              style: type.small.copyWith(color: colors.secondary),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.visible,
+            ),
           ],
         ),
       );
