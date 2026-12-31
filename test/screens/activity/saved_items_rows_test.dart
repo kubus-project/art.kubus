@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/exhibition.dart';
@@ -14,6 +15,7 @@ import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/block_list_service.dart';
+import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
@@ -39,7 +41,7 @@ final _savedAt = DateTime(2026, 12, 18, 14, 30);
 
 /// Nine kinds, of which two have more on the server.
 class _DesktopKinds extends _Kinds {
-  _DesktopKinds() : super(SavedItemType.values);
+  _DesktopKinds([super.types = SavedItemType.values]);
   final List<SavedItemType> asked = [];
   @override
   bool get isInitialized => true;
@@ -1031,6 +1033,89 @@ void main() {
     await tester.tap(find.text('Retry'));
     await tester.pump(const Duration(seconds: 1));
     expect(line, findsOneWidget);
+  });
+
+  for (final (type, category, subject, word) in [
+    ('artwork', 'street_art', null, 'Ulična umetnost'),
+    ('institution', null, 'museum', 'Muzej'),
+    ('institution', 'General', null, 'Institucija'),
+  ]) {
+    testWidgets(
+        'a saved place on the map names its kind in words '
+        '($type, $category, $subject)', (tester) async {
+      _usePostApi(
+          (request) async => request.url.path == '/api/art-markers/marker-1'
+              ? http.Response(
+                  jsonEncode(<String, Object?>{
+                    'success': true,
+                    'data': <String, Object?>{
+                      'id': 'marker-1',
+                      'name': 'By the station',
+                      'type': type,
+                      if (category != null) 'category': category,
+                      if (subject != null)
+                        'metadata': <String, Object?>{
+                          'subjectCategory': subject,
+                        },
+                      'latitude': 46.05,
+                      'longitude': 14.5,
+                      'isPublic': true,
+                      'isActive': true,
+                    },
+                  }),
+                  200)
+              : http.Response('not found', 404));
+      final errors = await _page(
+        tester,
+        size: const Size(1440, 1200),
+        locale: const Locale('sl'),
+        extraProviders: [
+          ChangeNotifierProvider<SavedItemsProvider>(
+            create: (_) => _DesktopKinds([SavedItemType.marker]),
+          ),
+        ],
+      );
+      expect(errors, isEmpty);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('By the station'), findsOneWidget);
+      expect(find.text(word), findsOneWidget);
+      for (final raw in ['street_art', 'museum', 'General']) {
+        expect(find.text(raw), findsNothing);
+      }
+    });
+  }
+
+  testWidgets('a place on the map is not called gone while kubus is out',
+      (tester) async {
+    final fallback = PublicFallbackService();
+    await fallback.resetForTesting();
+    for (var i = 0; i < AppConfig.backendOutageFailureThreshold; i++) {
+      fallback.recordBackendFailure(notify: false);
+    }
+    expect(fallback.isIpfsFallbackMode, isTrue);
+
+    final errors = await _page(
+      tester,
+      size: const Size(1440, 1200),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>(
+          create: (_) => _DesktopKinds([SavedItemType.marker]),
+        ),
+      ],
+    );
+    expect(errors, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('marker record'), findsOneWidget);
+    expect(find.text('No longer available.'), findsNothing);
+    expect(find.text('This did not load.'), findsOneWidget);
+
+    // Once kubus answers again, it can say that the place is gone.
+    await fallback.resetForTesting();
+    await tester.tap(find.text('Retry'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('No longer available.'), findsOneWidget);
+    expect(find.text('This did not load.'), findsNothing);
+    await fallback.resetForTesting();
   });
 
   testWidgets('a saved thing shows the bookmark in the active blue',

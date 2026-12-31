@@ -22,6 +22,7 @@ import '../../services/backend_api_service.dart';
 import '../../services/block_list_service.dart';
 import '../../services/map_data_controller.dart';
 import '../../services/public_entity_load_outcome.dart';
+import '../../services/public_fallback_service.dart';
 import '../../services/settings_service.dart';
 import '../../services/user_service.dart';
 import '../../providers/artwork_provider.dart';
@@ -259,12 +260,15 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
       // 404/410 are gone, as is a collection's 403 (private). Null is also
       // gone only for services whose contract uses it for an absent record;
       // elsewhere it means no answer and is counted as a failure.
+      // While the app reads its public copy, a single place on the map is not
+      // asked for at all.
+      final service = PublicFallbackService();
+      final wasOut = service.isIpfsFallbackMode;
       final fetched = await _fetch(type, id);
       if (fetched == null) {
         outcome = switch (type) {
-          SavedItemType.institution ||
-          SavedItemType.artist ||
-          SavedItemType.marker =>
+          SavedItemType.institution || SavedItemType.artist => _Lookup.gone,
+          SavedItemType.marker when !wasOut && !service.isIpfsFallbackMode =>
             _Lookup.gone,
           _ => _Lookup.failed,
         };
@@ -1037,7 +1041,17 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
           if (marker.name.trim().isNotEmpty) title = marker.name.trim();
           imageUrl = MediaUrlResolver.resolveDisplayUrl(marker.coverImageUrl) ??
               imageUrl;
-          if (marker.category.trim().isNotEmpty) fact = marker.category.trim();
+          // What stands at the place says more than the point itself, which
+          // is "General" when nobody named its kind.
+          final kind = [marker.subjectCategory, marker.category]
+              .map((value) => (value ?? '').trim())
+              .where((value) => !const {'', 'general', 'unknown', 'n/a'}
+                  .contains(value.toLowerCase()))
+              .followedBy([
+            if (marker.type == ArtMarkerType.institution) 'institution',
+            if (marker.type == ArtMarkerType.artwork) 'artwork',
+          ]).firstOrNull;
+          if (kind != null) fact = markerCategoryLabel(l10n, marker, kind);
         }
         break;
     }
