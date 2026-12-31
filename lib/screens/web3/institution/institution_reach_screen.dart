@@ -24,8 +24,8 @@ import '../../../screens/settings_screen.dart';
 import '../../../utils/home_activity_cards.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/charts/square_bars.dart';
-import '../../../widgets/common/kubus_account_watch.dart';
 import '../../../widgets/common/kubus_icon.dart';
+import '../../../widgets/common/kubus_sheet.dart';
 import '../../../widgets/home/home_parts.dart';
 import '../../../widgets/inline_loading.dart';
 import '../../../widgets/navigation/kubus_island.dart';
@@ -848,58 +848,51 @@ Future<void> _openShareSheet(
   final l10n = AppLocalizations.of(context)!;
   final canExport = _hasNumbers(summary);
   final subject = metric.localizedLabel(l10n);
-  await showAccountModalBottomSheet<void>(
+  // The numbers in it belong to the account that opened it.
+  await showKubusSheet<void>(
     context: context,
-    backgroundColor: KubusFamilyColors.of(context).ground,
-    // The numbers in it belong to the account that opened it.
-    builder: (sheetContext) => Padding(
-      padding: const EdgeInsets.all(KubusSpace.s21),
-      child: Wrap(
-        runSpacing: KubusSpace.s13,
-        children: <Widget>[
-          if (canExport)
-            HomeLink(
-              l10n.reachShareNumbers,
-              () {
-                Navigator.of(sheetContext).pop();
-                unawaited(
-                  AnalyticsExport.shareSummary(
-                    context,
-                    title: l10n.hubCubeReach,
-                    metricLabel: subject,
-                    timeframe: window.timeframe,
-                    periodLabel: _periodLabel(l10n, window.timeframe),
-                    totalValue: summary.currentTotal.toStringAsFixed(0),
-                    changeValue: _formatChange(
-                      l10n,
-                      summary.changePercent,
-                    ),
-                  ),
-                );
-              },
-              start: true,
-            ),
-          if (canExport)
-            HomeLink(
-              l10n.reachExportCsv,
-              () {
-                Navigator.of(sheetContext).pop();
-                unawaited(
-                  AnalyticsExport.exportCsv(
-                    context,
-                    title: l10n.hubCubeReach,
-                    metricLabel: subject,
-                    labels: periodLabels,
-                    values: summary.values,
-                    previousValues: summary.previousValues,
-                    hasData: canExport,
-                  ),
-                );
-              },
-              start: true,
-            ),
-        ],
-      ),
+    title: l10n.commonShare,
+    tapBesideCloses: true,
+    builder: (sheetContext) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (canExport)
+          KubusOptionRow(
+            label: l10n.reachShareNumbers,
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              unawaited(
+                AnalyticsExport.shareSummary(
+                  context,
+                  title: l10n.hubCubeReach,
+                  metricLabel: subject,
+                  timeframe: window.timeframe,
+                  periodLabel: _periodLabel(l10n, window.timeframe),
+                  totalValue: summary.currentTotal.toStringAsFixed(0),
+                  changeValue: _formatChange(l10n, summary.changePercent),
+                ),
+              );
+            },
+          ),
+        if (canExport)
+          KubusOptionRow(
+            label: l10n.reachExportCsv,
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              unawaited(
+                AnalyticsExport.exportCsv(
+                  context,
+                  title: l10n.hubCubeReach,
+                  metricLabel: subject,
+                  labels: periodLabels,
+                  values: summary.values,
+                  previousValues: summary.previousValues,
+                  hasData: canExport,
+                ),
+              );
+            },
+          ),
+      ],
     ),
   );
 }
@@ -914,29 +907,31 @@ Future<void> _openPeriodSheet(
   String current,
 ) async {
   final l10n = AppLocalizations.of(context)!;
-  await showAccountModalBottomSheet<void>(
+  await showKubusSheet<void>(
     context: context,
-    backgroundColor: KubusFamilyColors.of(context).ground,
-    builder: (sheetContext) => Padding(
-      padding: const EdgeInsets.all(KubusSpace.s21),
-      child: Wrap(
-        spacing: KubusSpace.s13,
-        runSpacing: KubusSpace.s13,
-        children: <Widget>[
-          for (final timeframe in AnalyticsFiltersProvider.allowedTimeframes)
-            HomeLink(
-              _periodLabel(l10n, timeframe),
-              () {
+    title: l10n.reachOverTime,
+    tapBesideCloses: true,
+    builder: (sheetContext) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        for (final timeframe in AnalyticsFiltersProvider.allowedTimeframes)
+          Semantics(
+            selected: timeframe == current,
+            child: KubusOptionRow(
+              label: _periodLabel(l10n, timeframe),
+              trailing: timeframe == current
+                  ? const KubusIcon(KubusGlyph.check, size: 21)
+                  : null,
+              onTap: () {
                 filters.setTimeframeFor(
                   AnalyticsFiltersProvider.institutionContextKey,
                   timeframe,
                 );
                 Navigator.of(sheetContext).pop();
               },
-              ink: timeframe == current,
             ),
-        ],
-      ),
+          ),
+      ],
     ),
   );
 }

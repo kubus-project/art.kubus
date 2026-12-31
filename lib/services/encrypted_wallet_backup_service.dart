@@ -385,13 +385,20 @@ class EncryptedWalletBackupService {
         nonce: _decodeBase64Url(backupDefinition.salt),
       );
 
-      final dekBytes = await _aesGcm.decrypt(
-        _secretBoxFromStoredCiphertext(
-          ciphertext: backupDefinition.wrappedDekCiphertext,
-          nonce: backupDefinition.wrappedDekNonce,
-        ),
-        secretKey: keyEncryptionKey,
+      final wrappedDek = _secretBoxFromStoredCiphertext(
+        ciphertext: backupDefinition.wrappedDekCiphertext,
+        nonce: backupDefinition.wrappedDekNonce,
       );
+      final List<int> dekBytes;
+      try {
+        dekBytes =
+            await _aesGcm.decrypt(wrappedDek, secretKey: keyEncryptionKey);
+      } on SecretBoxAuthenticationError {
+        throw const EncryptedWalletBackupException(
+          'Recovery password is incorrect or the backup data was tampered with.',
+          problem: WalletBackupProblem.password,
+        );
+      }
       final mnemonicBytes = await _aesGcm.decrypt(
         _secretBoxFromStoredCiphertext(
           ciphertext: backupDefinition.mnemonicCiphertext,
@@ -416,19 +423,18 @@ class EncryptedWalletBackupService {
 
       return mnemonic;
     } on SecretBoxAuthenticationError {
+      // The password was right: the words themselves are damaged.
       throw const EncryptedWalletBackupException(
-        'Recovery password is incorrect or the backup data was tampered with.',
-        problem: WalletBackupProblem.password,
+        'The backup data is damaged or was tampered with.',
       );
     } on FormatException {
+      // No password opens a copy whose own data cannot be read.
       throw const EncryptedWalletBackupException(
-        'Recovery password is incorrect or the backup data was tampered with.',
-        problem: WalletBackupProblem.password,
+        'Encrypted backup payload is corrupted.',
       );
     } on ArgumentError {
       throw const EncryptedWalletBackupException(
-        'Recovery password is incorrect or the backup data was tampered with.',
-        problem: WalletBackupProblem.password,
+        'Encrypted backup payload is corrupted.',
       );
     }
   }

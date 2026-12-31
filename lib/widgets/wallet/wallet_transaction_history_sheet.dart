@@ -18,11 +18,15 @@ Future<void> showWalletTransactionHistory(
 }) async {
   final l10n = AppLocalizations.of(context)!;
   final wallet = Provider.of<WalletProvider>(context, listen: false);
-  if (!wallet.holdingsAreCurrent) return;
+  // Settings can open this before anything of the wallet was read, or while the
+  // list in memory is still the previous wallet's. The sheet says it is loading
+  // until this wallet's own is there; a list read just now is used again.
+  unawaited(wallet.ensureWalletData());
 
   await showKubusSheet<void>(
     context: context,
     title: l10n.settingsTransactionHistoryDialogTitle,
+    tapBesideCloses: true,
     builder: (_) => ListenableBuilder(
       listenable: wallet,
       builder: (context, _) {

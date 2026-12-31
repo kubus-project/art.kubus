@@ -110,6 +110,52 @@ void main() {
     );
   });
 
+  test('a damaged copy is not called a wrong password', () async {
+    const password = 'correct horse battery staple';
+    final whole = await backupService.buildEncryptedBackupDefinition(
+      walletAddress: walletAddress,
+      mnemonic: mnemonic,
+      recoveryPassword: password,
+    );
+    Future<Object?> open({
+      String? nonce,
+      String? words,
+      Map<String, dynamic>? params,
+      String password = password,
+    }) async {
+      try {
+        return await backupService.decryptMnemonic(
+          backupDefinition: EncryptedWalletBackupDefinition(
+            walletAddress: whole.walletAddress,
+            version: whole.version,
+            kdfName: whole.kdfName,
+            kdfParams: params ?? whole.kdfParams,
+            salt: whole.salt,
+            wrappedDekNonce: nonce ?? whole.wrappedDekNonce,
+            wrappedDekCiphertext: whole.wrappedDekCiphertext,
+            mnemonicNonce: whole.mnemonicNonce,
+            mnemonicCiphertext: words ?? whole.mnemonicCiphertext,
+          ),
+          recoveryPassword: password,
+          expectedWalletAddress: walletAddress,
+        );
+      } on EncryptedWalletBackupException catch (error) {
+        return error.problem;
+      }
+    }
+
+    expect(await open(), mnemonic);
+    expect(await open(password: 'another'), WalletBackupProblem.password);
+    expect(await open(nonce: 'not*base64'), WalletBackupProblem.other);
+    // The right password over damaged words.
+    final written = whole.mnemonicCiphertext;
+    final damaged =
+        (written.startsWith('A') ? 'B' : 'A') + written.substring(1);
+    expect(await open(words: damaged), WalletBackupProblem.other);
+    expect(await open(words: damaged, password: 'another'),
+        WalletBackupProblem.password);
+  });
+
   test(
       'rejects recovery when the decrypted mnemonic matches a different wallet',
       () async {

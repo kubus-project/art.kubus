@@ -1002,7 +1002,9 @@ class _SecurityHubViewState extends State<SecurityHubView> {
               ) !=
               null;
         } catch (error) {
-          if (error is EncryptedWalletBackupException &&
+          // A refusal for a wallet that has left meanwhile closes the window.
+          if (step.held() &&
+              error is EncryptedWalletBackupException &&
               error.problem == WalletBackupProblem.password) {
             return false;
           }

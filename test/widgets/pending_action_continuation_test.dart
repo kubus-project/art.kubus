@@ -221,7 +221,7 @@ void main() {
     );
     final style = tester.widget<RichText>(words).text.style!;
     expect(style.color,
-        KubusFamilyColors.of(tester.element(find.text('Not now'))).active);
+        KubusFamilyColors.of(tester.element(find.text('Not now'))).ink);
     expect(style.decoration, TextDecoration.underline);
 
     await tester.tap(find.widgetWithText(TextButton, 'Not now'));
@@ -326,6 +326,42 @@ void main() {
       expect(executor.calls, 0);
     },
   );
+
+  for (final size in const [Size(390, 844), Size(1440, 900)]) {
+    testWidgets('a tap on the question itself keeps it at ${size.width}', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = size
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _host(
+          pendingActions: pendingActions,
+          artworkProvider: artworkProvider,
+          savedItemsProvider: savedItemsProvider,
+          size: size,
+        ),
+      );
+
+      await pendingActions.capture(_intent(label: 'Blue Wall'));
+      await pendingActions.restore();
+      await pumpAndSettleConfirmation(tester);
+
+      for (final words in ['Save this artwork?', 'Blue Wall']) {
+        await tester.tap(find.text(words));
+        await tester.pumpAndSettle();
+        expect(find.text('Save this artwork?'), findsOneWidget);
+        expect(pendingActions.pending, isNotNull);
+      }
+
+      await tester.tapAt(const Offset(195, 40));
+      await tester.pumpAndSettle();
+      expect(find.text('Save this artwork?'), findsNothing);
+      expect(pendingActions.pending, isNull);
+      expect(executor.calls, 0);
+    });
+  }
 
   testWidgets('tapping outside the sheet is a decision to decline', (
     tester,

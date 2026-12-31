@@ -143,24 +143,21 @@ class _SubjectGrid extends StatelessWidget {
                         if (!selected) change(item);
                         return;
                       }
-                      final choice = await showAccountModalBottomSheet<
-                              MarkerSubjectType>(
+                      final choice = await showKubusSheet<MarkerSubjectType>(
                           context: context,
-                          backgroundColor: c.ground,
-                          shape: const RoundedRectangleBorder(),
-                          builder: (context) => SafeArea(
-                                  child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                    for (final type in group)
-                                      ListTile(
-                                          title: Text(
-                                              markerSubjectLabel(l, type),
-                                              style: KubusFamilyType.of(context)
-                                                  .control),
-                                          onTap: () =>
-                                              Navigator.pop(context, type))
-                                  ])));
+                          title: l.mapMarkerGroupOther,
+                          tapBesideCloses: true,
+                          builder: (context) =>
+                              Column(mainAxisSize: MainAxisSize.min, children: [
+                                for (final type in group)
+                                  KubusOptionRow(
+                                      label: markerSubjectLabel(l, type),
+                                      trailing: type == subject
+                                          ? const KubusIcon(KubusGlyph.check,
+                                              size: 21)
+                                          : null,
+                                      onTap: () => Navigator.pop(context, type))
+                              ]));
                       if (context.mounted &&
                           choice != null &&
                           choice != subject) {
@@ -172,11 +169,13 @@ class _SubjectGrid extends StatelessWidget {
                             (box.maxWidth - (cols - 1) * KubusSpace.s13) / cols,
                         constraints: BoxConstraints(minHeight: wide ? 98 : 92),
                         padding: const EdgeInsets.fromLTRB(2, 8, 2, 6),
-                        decoration: BoxDecoration(
-                            color: selected ? c.ground : c.panel,
-                            border: selected
-                                ? Border.all(color: c.ink, width: 3)
-                                : null),
+                        decoration:
+                            BoxDecoration(color: selected ? c.ground : c.panel),
+                        // Drawn over the tile, so its words stay on the line.
+                        foregroundDecoration: selected
+                            ? BoxDecoration(
+                                border: Border.all(color: c.ink, width: 3))
+                            : null,
                         child: Column(
                             mainAxisAlignment: MainAxisAlignment.end,
                             children: [

@@ -101,7 +101,7 @@ Future<void> unblockCommunityPerson(
   final stillSame = kubusSameAccount(context);
   var lifted = true;
   try {
-    await BlockListService().unblockWallet(targetId);
+    if (!await BlockListService().unblockWallet(targetId)) return;
   } catch (_) {
     lifted = false;
   }

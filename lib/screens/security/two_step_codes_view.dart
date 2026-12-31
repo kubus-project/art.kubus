@@ -4,7 +4,6 @@ import 'package:share_plus/share_plus.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/common/kubus_check_square.dart';
-import '../../widgets/common/kubus_flat_link.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/kubus_button.dart';
 import '../../widgets/kubus_snackbar.dart';
@@ -76,9 +75,9 @@ class TwoStepCodesViewState extends State<TwoStepCodesView> {
         title: Text(l.twoStepRecoveryCodesLeaveTitle),
         content: Text(l.twoStepRecoveryCodesLeaveBody),
         actions: [
-          KubusFlatLink(
-            label: l.commonCancel,
+          TextButton(
             onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l.commonCancel),
           ),
           FilledButton(
             child: Text(l.twoStepRecoveryCodesLeaveAction),

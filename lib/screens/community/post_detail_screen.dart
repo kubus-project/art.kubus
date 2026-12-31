@@ -1070,6 +1070,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
+      // Its Close and Back leave; a stray tap or pull must not lose the words.
+      isDismissible: false,
+      enableDrag: false,
       builder: (sheetContext) => KubusDisposedWithSheet(
         onDispose: controller.dispose,
         child: StatefulBuilder(
@@ -1472,9 +1475,14 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                   style: KubusFamilyType.of(context)
                                       .body
                                       .copyWith(
-                                        color:
-                                            KubusColorRoles.of(context).active,
-                                        decoration: TextDecoration.underline,
+                                        color: saving
+                                            ? KubusFamilyColors.of(context)
+                                                .secondary
+                                            : KubusFamilyColors.of(context).ink,
+                                        fontWeight: FontWeight.w800,
+                                        decoration: saving
+                                            ? TextDecoration.none
+                                            : TextDecoration.underline,
                                       ),
                                 ),
                               ),

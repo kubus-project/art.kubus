@@ -639,9 +639,9 @@ class _NoteSheetState extends State<_NoteSheet> {
           title: Text(l10n.reportsDiscardTitle),
           content: Text(l10n.reportsDiscardBody),
           actions: [
-            KubusFlatLink(
-              label: l10n.commonCancel,
+            TextButton(
               onPressed: () => Navigator.pop(dialog),
+              child: Text(l10n.commonCancel),
             ),
             FilledButton(
               style: supportInkStyle(dialog),
@@ -728,27 +728,30 @@ class _NoteSheetState extends State<_NoteSheet> {
                     ),
                   const SizedBox(height: KubusSpace.s21),
                   if (widget.problem != null) SupportError(widget.problem!),
-                  Wrap(
-                    // Under an error the actions stand where it starts.
-                    alignment: widget.problem == null
-                        ? WrapAlignment.end
-                        : WrapAlignment.start,
-                    spacing: KubusSpace.s13,
-                    runSpacing: KubusSpace.s8,
-                    children: [
-                      KubusFlatLink(
-                        label: l10n.commonCancel,
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                      FilledButton(
-                        key: const ValueKey<String>('moderation-note-send'),
-                        style: supportInkStyle(context),
-                        onPressed: widget.required && empty
-                            ? null
-                            : () => Navigator.pop(context, _note.text.trim()),
-                        child: Text(l10n.commonSend),
-                      ),
-                    ],
+                  Theme(
+                    data: KubusAlertDialog.actionTheme(context),
+                    child: Wrap(
+                      // Under an error the actions stand where it starts.
+                      alignment: widget.problem == null
+                          ? WrapAlignment.end
+                          : WrapAlignment.start,
+                      spacing: KubusSpace.s13,
+                      runSpacing: KubusSpace.s8,
+                      children: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: Text(l10n.commonCancel),
+                        ),
+                        FilledButton(
+                          key: const ValueKey<String>('moderation-note-send'),
+                          style: supportInkStyle(context),
+                          onPressed: widget.required && empty
+                              ? null
+                              : () => Navigator.pop(context, _note.text.trim()),
+                          child: Text(l10n.commonSend),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),

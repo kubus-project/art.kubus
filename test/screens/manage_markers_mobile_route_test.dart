@@ -28,6 +28,7 @@ import 'package:art_kubus/widgets/creator/flat/creator_list_row.dart';
 import 'package:art_kubus/widgets/creator/flat/unsaved_guard.dart';
 import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
+import 'package:art_kubus/widgets/common/kubus_sheet.dart';
 import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
@@ -2233,9 +2234,11 @@ void main() {
     await tester.pump();
     await tester.tap(find.text(l10n.mapMarkerGroupOther));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text(l10n.mapMarkerSubjectTypeMisc));
+    final other =
+        find.widgetWithText(KubusOptionRow, l10n.mapMarkerSubjectTypeMisc);
+    await tester.ensureVisible(other);
     await tester.pump();
-    await tester.tap(find.text(l10n.mapMarkerSubjectTypeMisc));
+    await tester.tap(other);
     await tester.pumpAndSettle();
     final titleBox = find.ancestor(
       of: find.text(l10n.commonTitle),

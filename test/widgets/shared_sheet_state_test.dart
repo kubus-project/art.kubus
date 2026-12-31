@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_sheet.dart';
 import 'package:art_kubus/widgets/empty_state_card.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
@@ -113,6 +114,12 @@ void main() {
     expect(box.width, 532);
     expect(box.center, const Offset(720, 450));
     expect(find.byKey(_sheet), findsNothing);
+    // The cross ends on the content's edge, and by default a tap beside the
+    // window loses nothing.
+    expect(tester.getRect(find.byType(KubusIcon)).right, box.right - 34);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    expect(find.text('rows'), findsOneWidget);
   });
 
   testWidgets('sheet owned resources are disposed after the sheet leaves',

@@ -265,6 +265,28 @@ void main() {
     expect(await service.readBlockedWallets(), <String>{_other, _otherWallet});
   });
 
+  test('a block the server never knew is lifted on this device', () async {
+    deviceHolds(<String, List<String>>{
+      _accountA: <String>[_personWallet, 'wallet-without-account'],
+    });
+    AccountSessionFixture.start(accountId: _accountA);
+    await _settle();
+
+    expect(await service.unblockWallet('wallet-without-account'), isTrue);
+    expect(await _stored(_accountA), <String>{_person, _personWallet});
+    // Read again from the start, it does not come back.
+    service.setReadAccountSetOverrideForTesting(null);
+    await service.readBlockedWallets();
+    await _settle();
+    expect(
+        await service.readBlockedWallets(), <String>{_person, _personWallet});
+
+    // One the server does hold stays until the server lets go of it.
+    server.accounts.clear();
+    await expectLater(service.unblockWallet(_personWallet), throwsA(anything));
+    expect(service.currentlyBlocks(wallet: _personWallet), isTrue);
+  });
+
   test('long lists travel in parts', () async {
     final held = List<String>.generate(201, (index) => 'wallet-$index');
     deviceHolds(<String, List<String>>{_accountA: held});
@@ -344,7 +366,7 @@ void main() {
     expect(await freshRead, <String>{_person, _personWallet});
 
     deleteAnswer.complete();
-    await undo;
+    expect(await undo, isFalse);
 
     expect(service.currentlyBlocks(accountId: _person), isTrue);
     expect(service.currentlyBlocks(wallet: _personWallet), isTrue);

@@ -77,6 +77,19 @@ void main() {
     ], isEmpty);
   });
 
+  test('every sheet knows a wide window', () {
+    // showKubusSheet and showAccountModalBottomSheet open the family panel in
+    // the middle of a window wider than a phone; the raw one hangs at its foot.
+    final raw = RegExp(r'\bshowModalBottomSheet(<[^(]*>)?\(');
+    expect([
+      for (final (path, source) in _sources())
+        if (path != 'lib/widgets/common/kubus_sheet.dart' &&
+            path != 'lib/widgets/common/kubus_account_watch.dart')
+          for (final match in raw.allMatches(source))
+            '$path:${_line(source, match.start)}'
+    ], isEmpty);
+  });
+
   test('every notice goes through showKubusSnackBar', () {
     final raw = RegExp(r'\bshowSnackBar\(');
     expect([
@@ -223,7 +236,6 @@ void main() {
         1,
         'the opener of the confirmation, which closes with its session itself'
       ),
-      'lib/widgets/detail/public_link_blocks.dart': (1, 'public links'),
       'lib/widgets/support/support_section.dart': (
         1,
         'public ways to support kubus'

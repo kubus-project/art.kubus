@@ -17,6 +17,12 @@ void main() {
     expect(formatTokenAmount(123456.2345, decimals: 18), '123456.2345');
     expect(formatTokenAmount(1.23449, decimals: 18), '1.2344');
     expect(formatTokenAmount(-0.249995, decimals: 9, places: 6), '-0.249995');
+    // Nor a step too high, where the last decimals of a large one still count.
+    expect(formatTokenAmount(1234567.129999996, decimals: 9), '1234567.1299');
+    expect(formatTokenAmount(1234567.129999996, decimals: 9, places: 2),
+        '1234567.12');
+    expect(formatTokenAmount(9.999999999, decimals: 9), '9.9999');
+    expect(formatTokenAmount(0.3, decimals: 18, places: 18), '0.3');
     // Something is never shown as nothing.
     expect(formatTokenAmount(0.00000001, decimals: 9), '0.00000001');
     expect(formatTokenAmount(0, decimals: 18), '0');

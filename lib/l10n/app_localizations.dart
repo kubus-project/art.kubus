@@ -8683,7 +8683,7 @@ abstract class AppLocalizations {
   /// No description provided for @mapMarkerSubjectTypeMisc.
   ///
   /// In en, this message translates to:
-  /// **'Misc'**
+  /// **'Other'**
   String get mapMarkerSubjectTypeMisc;
 
   /// No description provided for @mapMarkerLayerArtwork.
@@ -9391,7 +9391,7 @@ abstract class AppLocalizations {
   /// No description provided for @mapMarkerTypeMisc.
   ///
   /// In en, this message translates to:
-  /// **'Misc'**
+  /// **'Other'**
   String get mapMarkerTypeMisc;
 
   /// No description provided for @mapMarkerTypeStreetArt.

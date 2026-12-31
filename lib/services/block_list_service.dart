@@ -427,11 +427,13 @@ class BlockListService extends ChangeNotifier {
 
   Future<void> blockWallet(String wallet) => _mutate(wallet, add: true);
 
-  Future<void> unblockWallet(String wallet) => _mutate(wallet, add: false);
+  /// False when the account changed before the answer: nothing was lifted from
+  /// the list that is shown now.
+  Future<bool> unblockWallet(String wallet) => _mutate(wallet, add: false);
 
-  Future<void> _mutate(String wallet, {required bool add}) async {
+  Future<bool> _mutate(String wallet, {required bool add}) async {
     final normalized = WalletUtils.canonical(wallet);
-    if (normalized.isEmpty) return;
+    if (normalized.isEmpty) return false;
     final owner = AccountIdentity.accountKey;
     final generation = _identityGeneration;
     bool isCurrent() =>
@@ -439,12 +441,12 @@ class BlockListService extends ChangeNotifier {
         AccountIdentity.accountKey == owner;
     final current = await _current(wholeList: false);
     // A cold read may have restarted under a different account.
-    if (!isCurrent() || current.key != owner) return;
+    if (!isCurrent() || current.key != owner) return false;
     final handingOver = _handingOver;
     if (!add && handingOver != null) {
       // Its list may still hold this block and would bring it back.
       await handingOver.then<void>((_) {}, onError: (_) {});
-      if (!isCurrent() || _loadedFor != owner) return;
+      if (!isCurrent() || _loadedFor != owner) return false;
     }
     var person = _accounts.firstWhere(
       (person) => person.identities.contains(normalized),
@@ -459,11 +461,17 @@ class BlockListService extends ChangeNotifier {
         if (entry is Map) person = BlockedPerson.fromServer(entry);
         ids = <String>{normalized, ...person.identities};
       } else {
-        // Only its id still names an account that is no longer active.
-        await _api.deleteAccountBlock(ids.firstWhere(WalletUtils.isAccountUuid,
-            orElse: () => normalized));
+        // A block the server never took over is held by this device alone.
+        final onlyHere = _serverListFor == owner && !_accounts.contains(person);
+        try {
+          // Only its id still names an account that is no longer active.
+          await _api.deleteAccountBlock(ids
+              .firstWhere(WalletUtils.isAccountUuid, orElse: () => normalized));
+        } on BackendApiRequestException catch (error) {
+          if (!onlyHere || error.statusCode != 404) rethrow;
+        }
       }
-      if (!isCurrent() || _loadedFor != owner) return;
+      if (!isCurrent() || _loadedFor != owner) return false;
       // A list read meanwhile may name the account's other identity too.
       ids = <String>{
         ...ids,
@@ -483,14 +491,15 @@ class BlockListService extends ChangeNotifier {
         );
       }
       await _retireHandedOver(owner, ids, generation);
-      if (!isCurrent() || _loadedFor != owner) return;
+      if (!isCurrent() || _loadedFor != owner) return false;
     }
-    if (!isCurrent() || _loadedFor != owner) return;
+    if (!isCurrent() || _loadedFor != owner) return false;
     final before = _blocked.length;
     add ? _blocked.addAll(ids) : _blocked.removeAll(ids);
     if (_blocked.length != before) notifyListeners();
     // Stored before the whole list was read, one block would pass for all.
     if (_deviceCopyFor == owner) await _store(owner, generation);
+    return true;
   }
 
   Future<void> _store(String key, int generation) async {

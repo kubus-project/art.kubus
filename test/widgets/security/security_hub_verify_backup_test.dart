@@ -25,6 +25,9 @@ class _Wallet extends WalletProvider {
   final Object? failure;
   final List<String> tried = <String>[];
 
+  /// Runs while the backup is being opened.
+  VoidCallback? meanwhile;
+
   @override
   bool get hasEncryptedWalletBackup => true;
 
@@ -48,6 +51,7 @@ class _Wallet extends WalletProvider {
     bool emitSecurityEvent = true,
   }) async {
     tried.add(recoveryPassword);
+    meanwhile?.call();
     if (recoveryPassword != _password) {
       throw const EncryptedWalletBackupException(
         'Recovery password is incorrect or the backup data was tampered with.',
@@ -162,6 +166,21 @@ void main() {
       findsOneWidget,
     );
     expect(wallet.tried, <String>['wrong-password', _password]);
+  });
+
+  testWidgets('a refusal for a wallet that has left closes the window',
+      (tester) async {
+    final wallet = await _open(tester);
+    final l10n = wordsOf(tester);
+    await tester.tap(find.text(l10n.securityHubVerifyBackup));
+    await _settle(tester);
+    wallet.meanwhile =
+        () => wallet.setCurrentWalletAddressForTesting('another-wallet');
+
+    await _try(tester, l10n, 'wrong-password');
+    expect(find.byType(TextFormField), findsNothing);
+    expect(find.text(l10n.walletBackupPasswordRefused), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
   });
 
   for (final (name, failure) in <(String, Object)>[

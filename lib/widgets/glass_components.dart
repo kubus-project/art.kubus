@@ -1,5 +1,7 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 import 'dart:ui';
+
+import 'package:flutter/material.dart';
 import '../providers/glass_capabilities_provider.dart';
 import '../utils/design_tokens.dart';
 import 'common/kubus_scroll_edges.dart';
@@ -128,6 +130,9 @@ Future<T?> showKubusDialog<T>({
   // For content that is not a [KubusAlertDialog] (which does this itself) and
   // shows private things or acts for an account.
   bool closesWithAccount = false,
+  // For a window where nothing typed can be lost. Its own panel keeps the taps
+  // on it ([KubusAlertDialog] and the sheet panel do).
+  bool tapBesideCloses = false,
 }) {
   final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
@@ -145,14 +150,19 @@ Future<T?> showKubusDialog<T>({
       final inner = Builder(builder: (ctx) => builder(ctx));
       // Swallows a tap beside the panel: it must not reach the barrier and
       // throw away what was typed. Back and Escape still close.
-      final content = ColoredBox(
-        color: Colors.transparent,
-        child: Center(
-          child: closesWithAccount
-              ? KubusAccountBound(enabled: true, child: inner)
-              : inner,
-        ),
+      final centred = Center(
+        child: closesWithAccount
+            ? KubusAccountBound(enabled: true, child: inner)
+            : inner,
       );
+      final content = tapBesideCloses
+          ? GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTap: () => unawaited(Navigator.of(dialogContext).maybePop()),
+              child: centred,
+            )
+          : ColoredBox(color: Colors.transparent, child: centred);
       if (!useSafeArea) return content;
       return SafeArea(child: content);
     },
@@ -413,6 +423,60 @@ class FrostedContainer extends StatelessWidget {
   }
 }
 
+/// The content of a sheet on a window wider than a phone: the family panel, as
+/// [KubusAlertDialog] draws it, around content that brings its own words.
+class KubusSheetPanel extends StatelessWidget {
+  const KubusSheetPanel({super.key, required this.child});
+
+  final Widget child;
+
+  /// Whether [context] stands in such a panel: no grip, nothing to pull.
+  static bool holds(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_InSheetPanel>() != null;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KubusFamilyColors.of(context);
+    final depth = KubusOffsetBlock.depthOf(context);
+    final width = KubusDialogSize.standard.maxWidth;
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.all(KubusSpace.s21),
+      clipBehavior: Clip.none,
+      shape: const RoundedRectangleBorder(),
+      constraints: BoxConstraints(minWidth: 0, maxWidth: width),
+      child: SizedBox(
+        width: width,
+        child: DecoratedBox(
+          key: const ValueKey('kubus_dialog_panel'),
+          decoration: BoxDecoration(boxShadow: [
+            BoxShadow(offset: Offset(depth, depth), color: colors.offset),
+          ]),
+          child: GestureDetector(
+            // A tap on the panel's own ground is not a tap beside it.
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: () {},
+            child: Material(
+              color: colors.ground,
+              clipBehavior: Clip.hardEdge,
+              child: _InSheetPanel(child: child),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InSheetPanel extends InheritedWidget {
+  const _InSheetPanel({required super.child});
+
+  @override
+  bool updateShouldNotify(_InSheetPanel oldWidget) => false;
+}
+
 /// A glass wrapper suitable for bottom sheets and floating "sheet" surfaces.
 ///
 /// Use inside `showModalBottomSheet` builders so the sheet inherits the app's
@@ -460,6 +524,7 @@ class BackdropGlassSheet extends StatelessWidget {
 
   Widget _sheet(BuildContext context) {
     final colors = KubusFamilyColors.of(context);
+    final panel = KubusSheetPanel.holds(context);
     return KeyboardInsetPadding(
       child: Material(
         key: const ValueKey('kubus_sheet'),
@@ -468,9 +533,11 @@ class BackdropGlassSheet extends StatelessWidget {
           top: false,
           child: Container(
             width: double.infinity,
-            padding: padding ??
-                const EdgeInsets.fromLTRB(KubusSpace.s21, KubusSpace.s13,
-                    KubusSpace.s21, KubusSpace.s21),
+            padding: panel
+                ? const EdgeInsets.all(KubusSpace.s34)
+                : padding ??
+                    const EdgeInsets.fromLTRB(KubusSpace.s21, KubusSpace.s13,
+                        KubusSpace.s21, KubusSpace.s21),
             child: ListTileTheme.merge(
               minTileHeight: 56,
               iconColor: colors.ink,
@@ -479,7 +546,7 @@ class BackdropGlassSheet extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (showHandle) ...[
+                  if (showHandle && !panel) ...[
                     SizedBox(
                       key: const ValueKey('kubus_sheet_handle'),
                       width: 42,
@@ -810,7 +877,7 @@ class KubusAlertDialog extends StatelessWidget {
                     pad,
                     pad),
             child: Theme(
-              data: _actionTheme(context),
+              data: actionTheme(context),
               // OverflowBar keeps actions on one row while they fit and stacks
               // them when they do not, so a long localized label on a phone is
               // never clipped by the dialog edge.
@@ -840,7 +907,7 @@ class KubusAlertDialog extends StatelessWidget {
 
     // Links and controls inside the dialog keep the family link colour; a
     // button drawn in the content is the same ink button as in the actions.
-    final buttons = _actionTheme(context);
+    final buttons = actionTheme(context);
     body = Theme(
       data: theme.copyWith(
         colorScheme: theme.colorScheme
@@ -871,10 +938,16 @@ class KubusAlertDialog extends StatelessWidget {
           decoration: BoxDecoration(boxShadow: [
             BoxShadow(offset: Offset(depth, depth), color: colors.offset),
           ]),
-          child: Material(
-            color: colors.ground,
-            clipBehavior: clipBehavior,
-            child: body,
+          // A tap on the window's own words is not a tap beside it.
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: () {},
+            child: Material(
+              color: colors.ground,
+              clipBehavior: clipBehavior,
+              child: body,
+            ),
           ),
         ),
       ),
@@ -894,8 +967,9 @@ class KubusAlertDialog extends StatelessWidget {
   }
 
   /// One ink action, plain text for the rest. A caller's own destructive
-  /// colour stays, because a button style wins over the theme.
-  ThemeData _actionTheme(BuildContext context) {
+  /// colour stays, because a button style wins over the theme. Also for the
+  /// action row a sheet draws itself.
+  static ThemeData actionTheme(BuildContext context) {
     final theme = Theme.of(context);
     final colors = KubusFamilyColors.of(context);
     final roles = KubusColorRoles.of(context);

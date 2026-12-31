@@ -4977,7 +4977,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapMarkerSubjectTypeGroup => 'Group';
 
   @override
-  String get mapMarkerSubjectTypeMisc => 'Misc';
+  String get mapMarkerSubjectTypeMisc => 'Other';
 
   @override
   String get mapMarkerLayerArtwork => 'Artwork';
@@ -5384,7 +5384,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapMarkerTypeExperiences => 'Experiences';
 
   @override
-  String get mapMarkerTypeMisc => 'Misc';
+  String get mapMarkerTypeMisc => 'Other';
 
   @override
   String get mapMarkerTypeStreetArt => 'Street art';
