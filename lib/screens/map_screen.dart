@@ -28,6 +28,7 @@ import '../features/map/telemetry/map_engagement_tracker.dart';
 import '../features/map/shared/map_marker_overlay_actions.dart';
 import '../features/map/shared/map_marker_chrome_occlusion_plan.dart';
 import '../features/map/shared/map_marker_overlay_presentation.dart';
+import '../features/map/shared/gang_presence.dart';
 import '../features/map/shared/gang_venue.dart';
 import '../features/map/shared/map_marker_selection_resolver.dart';
 import '../features/map/shared/map_overlay_sizing.dart';
@@ -111,6 +112,7 @@ import '../widgets/art_map_view.dart';
 import '../services/backend_api_service.dart';
 import '../services/contextual_auth_gate.dart';
 import '../services/map_style_service.dart';
+import '../services/settings_service.dart';
 import '../config/config.dart';
 import '../features/map/controller/map_view_preferences_controller.dart';
 import '../features/map/map_view_mode_prefs.dart';
@@ -4941,6 +4943,7 @@ class _MapScreenState extends State<MapScreen>
         cameraReserved: _isWalkingFocusedMode || _autoFollow,
         cameraDuration: cameraMotion.duration,
         anchorPreference: resolvedLayout.anchorPreference,
+        markerRoomPx: _markerRoomFor(marker),
       ),
     );
   }
@@ -6265,14 +6268,37 @@ class _MapScreenState extends State<MapScreen>
         marker: marker,
         selectionToken: selectionToken,
         onLoaded: _onVenueLoaded,
-        buildingHeight: () => MapMarkerStyleConfig.symbolSquareWidthPx(
-          _lastZoom,
-          institution: true,
-          pitched: _renderCoordinator.cubeLayerVisible,
-        ),
+        buildingHeight: _buildingWidthPx,
         anchor: _selectedMarkerAnchorNotifier,
         cardLayout: _gangTipCardLayout,
+        topClearance: MapOverlaySizing.topSafeInset(MediaQuery.of(context)) +
+            _searchFieldFootPx,
       );
+
+  /// The search field's foot under the safe area, its offset block and a gap.
+  static const double _searchFieldFootPx = 72 + 8 + 8;
+
+  double _buildingWidthPx() => MapMarkerStyleConfig.symbolSquareWidthPx(
+        _lastZoom,
+        institution: true,
+        pitched: _renderCoordinator.cubeLayerVisible,
+      );
+
+  /// A building at street size stands lower than a work's cube, so that its
+  /// animal's tip fits between the roof and the search field.
+  double? _markerRoomFor(ArtMarker marker) {
+    final width = _buildingWidthPx();
+    if (marker.type != ArtMarkerType.institution ||
+        !SettingsService.showAnimals.value ||
+        width <= gangFadeStartWidthPx) {
+      return null;
+    }
+    // The camera may rest a hair higher than asked.
+    return _searchFieldFootPx +
+        gangTipRoomPx +
+        width * gangBuildingDrawnHeight +
+        4;
+  }
 
   Widget _buildMarkerOverlay(
     ThemeProvider themeProvider,

@@ -285,6 +285,7 @@ MapMarkerOverlayViewportPlan planSelectedMarkerOverlayViewport({
   required double markerOffset,
   double topChromePx = 0,
   double bottomChromePx = 0,
+  double? markerRoomPx,
   double maxNudgePx = 120,
   double maxOverlayShiftPx = 160,
   double epsilonPx = 8,
@@ -337,8 +338,9 @@ MapMarkerOverlayViewportPlan planSelectedMarkerOverlayViewport({
   // the card keeps its place under it and off the search field. Four pixels
   // stay free, so a camera that rests a hair lower still leaves it room.
   final phoneLowest = safeBottom - effectiveCardHeight - _phoneMinCardGap - 4;
+  final phoneRoom = math.max(_phoneMarkerRoom, markerRoomPx ?? 0);
   final phoneAnchorMin = math.max(safeTop + effectiveMarkerTail,
-      math.min(safeInsets.top + _phoneMarkerRoom, phoneLowest));
+      math.min(safeInsets.top + phoneRoom, phoneLowest));
   final phoneGap = (safeBottom - effectiveCardHeight - phoneAnchorMin)
       .clamp(_phoneMinCardGap, _phoneCardGap)
       .toDouble();

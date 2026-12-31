@@ -36,8 +36,13 @@ extension _KubusMarkerOverlayCardHeaderParts on KubusMarkerOverlayCard {
         final kindRow = Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ColoredBox(
-                color: baseColor, child: const SizedBox.square(dimension: 13)),
+            Padding(
+              padding: EdgeInsets.only(
+                  top: KubusKindSquare.topBeside(context, style)),
+              child: ColoredBox(
+                  color: baseColor,
+                  child: const SizedBox.square(dimension: 13)),
+            ),
             const SizedBox(width: 8),
             if (kind != null)
               Flexible(

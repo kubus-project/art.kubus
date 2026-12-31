@@ -18,7 +18,7 @@ extension _KubusMarkerOverlayCardBodyParts on KubusMarkerOverlayCard {
         ArtMarker.isGenericPublicArt(subject)) {
       return null;
     }
-    return mapCategoryLabel(l10n, subject);
+    return markerCategoryLabel(l10n, marker, subject);
   }
 
   String? get _makerName {

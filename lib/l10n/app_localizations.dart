@@ -32344,6 +32344,30 @@ abstract class AppLocalizations {
   /// **'Cultural centre'**
   String get institutionDetailKindCulturalCentre;
 
+  /// No description provided for @institutionDetailKindArtistRunSpace.
+  ///
+  /// In en, this message translates to:
+  /// **'Artist-run space'**
+  String get institutionDetailKindArtistRunSpace;
+
+  /// No description provided for @institutionDetailKindFoundation.
+  ///
+  /// In en, this message translates to:
+  /// **'Foundation'**
+  String get institutionDetailKindFoundation;
+
+  /// No description provided for @institutionDetailKindArchive.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive'**
+  String get institutionDetailKindArchive;
+
+  /// No description provided for @institutionDetailKindLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Library'**
+  String get institutionDetailKindLibrary;
+
   /// No description provided for @institutionDetailKindOther.
   ///
   /// In en, this message translates to:

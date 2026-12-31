@@ -26,6 +26,7 @@ import 'kubus_cached_image.dart';
 import '../avatar_widget.dart';
 import '../../utils/kubus_family_tokens.dart';
 import 'kubus_icon.dart';
+import 'kubus_kind_square.dart';
 import 'kubus_pressable.dart';
 import 'marker_attribution_section.dart';
 import 'kubus_stock_icon.dart';

@@ -213,9 +213,7 @@ class SearchService {
           (institution) => KubusSearchResult(
             label: institution.name,
             kind: KubusSearchResultKind.institution,
-            detail: institution.address.isNotEmpty
-                ? institution.address
-                : (institution.type.isNotEmpty ? institution.type : null),
+            detail: institution.address.isNotEmpty ? institution.address : null,
             id: institution.id,
             position: LatLng(institution.latitude, institution.longitude),
             data: <String, dynamic>{

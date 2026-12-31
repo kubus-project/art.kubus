@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../config/config.dart';
 import '../../../models/institution.dart';
+import '../../../utils/institution_kind_label.dart';
 import '../../../models/art_marker.dart';
 import '../../../models/pending_action_intent.dart';
 import '../../../providers/pending_action_provider.dart';
@@ -748,19 +749,6 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
     return website;
   }
 
-  static String _kindLabel(AppLocalizations l10n, InstitutionKind kind) {
-    return switch (kind) {
-      InstitutionKind.museum => l10n.institutionDetailKindMuseum,
-      InstitutionKind.gallery => l10n.institutionDetailKindGallery,
-      InstitutionKind.artsCentre => l10n.institutionDetailKindArtsCentre,
-      InstitutionKind.exhibitionSpace =>
-        l10n.institutionDetailKindExhibitionSpace,
-      InstitutionKind.culturalCentre =>
-        l10n.institutionDetailKindCulturalCentre,
-      InstitutionKind.other => l10n.institutionDetailKindOther,
-    };
-  }
-
   static String? _admissionLabel(
     AppLocalizations l10n,
     InstitutionVisitorAccess access,
@@ -957,7 +945,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
             ),
     );
     final kind = institution.institutionKind;
-    final kindText = kind == null ? '' : _kindLabel(l10n, kind);
+    final kindText = kind == null ? '' : institutionKindLabel(l10n, kind);
     final disciplines = [
       for (final discipline in institution.disciplines)
         discipline.labelFor(Localizations.localeOf(context).languageCode),

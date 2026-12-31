@@ -35,21 +35,38 @@ enum InstitutionKind {
   artsCentre,
   exhibitionSpace,
   culturalCentre,
+  artistRunSpace,
+  foundation,
+  archive,
+  library,
   other;
 
+  /// The kind behind one of the server's exact codes, or null for any other
+  /// word.
+  static InstitutionKind? ofCode(String? raw) {
+    final code =
+        raw?.trim().toLowerCase().replaceAll(RegExp(r'[\s-]+'), '_') ?? '';
+    return switch (code) {
+      'museum' => InstitutionKind.museum,
+      'gallery' => InstitutionKind.gallery,
+      'arts_centre' || 'arts_center' => InstitutionKind.artsCentre,
+      'exhibition_space' => InstitutionKind.exhibitionSpace,
+      'cultural_centre' || 'cultural_center' => InstitutionKind.culturalCentre,
+      'artist_run_space' => InstitutionKind.artistRunSpace,
+      'foundation' => InstitutionKind.foundation,
+      'archive' => InstitutionKind.archive,
+      'library' => InstitutionKind.library,
+      'other' => InstitutionKind.other,
+      _ => null,
+    };
+  }
+
   /// Resolves the displayed kind, or null when neither field names one.
-  /// Unrecognised exact codes (archive, library, ...) resolve to [other].
+  /// A code this version does not know resolves to [other].
   static InstitutionKind? resolve({String? kind, String? type}) {
     final code = kind?.trim().toLowerCase();
     if (code != null && code.isNotEmpty) {
-      return switch (code) {
-        'museum' => InstitutionKind.museum,
-        'gallery' => InstitutionKind.gallery,
-        'arts_centre' => InstitutionKind.artsCentre,
-        'exhibition_space' => InstitutionKind.exhibitionSpace,
-        'cultural_centre' => InstitutionKind.culturalCentre,
-        _ => InstitutionKind.other,
-      };
+      return ofCode(code) ?? InstitutionKind.other;
     }
     return switch (type?.trim().toLowerCase()) {
       'museum' => InstitutionKind.museum,

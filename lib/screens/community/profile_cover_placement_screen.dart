@@ -251,9 +251,11 @@ class ProfileCoverPlacementScreenState
     // KubusPage centres the page; everything here is measured inside it.
     final grid = KubusGrid.forWidth(pageWidth);
     final contentStart = (pageWidth - 40) * 144 / 1400;
-    final contentReach = grid.isDesktop
-        ? math.max(0, grid.readingX - contentStart).toDouble()
-        : 0.0;
+    // Without the desktop's column of its own, Back and the pictures start at
+    // the page's edge, on a tablet too.
+    final contentReach = math
+        .max(0, grid.readingX - (grid.isDesktop ? contentStart : grid.gutter))
+        .toDouble();
     return KubusAccountWatch(
       onChanged: (routeContext, _) => closeKubusRoute(routeContext),
       child: CreatorUnsavedGuard(
@@ -924,17 +926,17 @@ class _DeadPreviewControls extends StatelessWidget {
         children: [
           Positioned(
             left: 21 * scale,
-            top: 21 * scale,
+            top: 34 * scale,
             child: control(KubusGlyph.back),
           ),
           Positioned(
             right: 90 * scale,
-            top: 21 * scale,
+            top: 34 * scale,
             child: control(KubusGlyph.share),
           ),
           Positioned(
             right: 21 * scale,
-            top: 21 * scale,
+            top: 34 * scale,
             child: control(KubusGlyph.more),
           ),
         ],

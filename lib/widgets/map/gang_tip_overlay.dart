@@ -26,6 +26,9 @@ class GangTipOverlayCardLayout {
   final List<Rect> blockedRects;
 }
 
+/// What a two-line tip and its gap to the roof take above a building.
+const double gangTipRoomPx = 12 + 78;
+
 /// A selected-venue fact, positioned above its map marker when the card and
 /// map chrome leave a clear place for it.
 class GangTipOverlay extends StatefulWidget {

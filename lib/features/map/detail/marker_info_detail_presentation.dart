@@ -120,7 +120,7 @@ MarkerInfoDetail resolveMarkerInfoDetail({
   // In the reader's words; an authored category stays as written (R59/10).
   final category = rawCategory == null
       ? null
-      : shortMapKind(l10n, mapCategoryLabel(l10n, rawCategory));
+      : shortMapKind(l10n, markerCategoryLabel(l10n, marker, rawCategory));
 
   return MarkerInfoDetail(
     marker: marker,

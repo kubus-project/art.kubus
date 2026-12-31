@@ -8,6 +8,8 @@ import 'package:art_kubus/screens/community/profile_cover_placement_screen.dart'
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:art_kubus/widgets/profile/profile_cover_placement.dart';
 import 'package:art_kubus/widgets/profile/profile_opening_geometry.dart';
 import 'package:flutter/gestures.dart';
@@ -437,6 +439,32 @@ void main() {
       await _settle(tester);
       expect(key.currentState!.debugFocus, Offset.zero);
       tester.view.reset();
+    });
+
+    testWidgets('on a tablet Back stands at the edge of the page',
+        (tester) async {
+      tester.view.physicalSize = const Size(834, 1112);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_withIslandProviders(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ProfileCoverPlacementScreen(
+          bytes: _markedPng(1600, 900),
+          fileName: 'tablet-cover.png',
+          portraitBuilder: (_) => const SizedBox.expand(),
+          onUseCover: (_, __, ___) async => true,
+        ),
+      )));
+      await _settle(tester);
+      final edge = KubusGrid.forWidth(834).gutter;
+      expect(tester.getTopLeft(find.byType(KubusBackSquare)).dx,
+          lessThanOrEqualTo(edge));
+      final desktop = tester
+          .getRect(find.byKey(const Key('profile_cover_view_desktop_surface')));
+      expect(desktop.left, edge);
+      expect(desktop.right, lessThanOrEqualTo(834 - edge));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('a phone finger moves the crop while the page scrolls outside',

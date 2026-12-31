@@ -54,6 +54,7 @@ class KubusMarkerOverlayCompositionRequest {
     required this.cameraReserved,
     required this.cameraDuration,
     this.anchorPreference = MapMarkerOverlayAnchorPreference.above,
+    this.markerRoomPx,
   });
 
   final int selectionToken;
@@ -73,6 +74,10 @@ class KubusMarkerOverlayCompositionRequest {
   final bool cardIsFullyVisible;
   final bool cameraReserved;
   final Duration cameraDuration;
+
+  /// What the marker asks for between the safe area and its foot on a phone,
+  /// when that is more than a cube under the search field.
+  final double? markerRoomPx;
   final MapMarkerOverlayAnchorPreference anchorPreference;
 }
 
@@ -598,6 +603,7 @@ class KubusMapController {
       markerOffset: request.markerOffset,
       topChromePx: request.topChromePx,
       bottomChromePx: request.bottomChromePx,
+      markerRoomPx: request.markerRoomPx,
       maxNudgePx: math.max(120.0, request.viewportSize.height * 0.75),
       verticalComposition: MapMarkerOverlayVerticalComposition.lowerThird,
       anchorPreference: request.anchorPreference,
