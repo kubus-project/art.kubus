@@ -27,7 +27,6 @@ import '../../utils/artwork_navigation.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/wallet_utils.dart';
 import '../../widgets/authored_by_self_toggle.dart';
-import '../../widgets/creator/creator_kit.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
 import '../../widgets/creator/flat/creator_no_access.dart';
 import '../../widgets/creator/flat/creator_frame.dart';
@@ -142,6 +141,7 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
   String? _nextModelName;
 
   bool _isSaving = false;
+  bool _changingPublication = false;
   bool _arEnabled = false;
   (String, String)? _spatialUploadCheck;
   bool _canSpatialUpload = false;
@@ -267,7 +267,7 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
       SubjectOptionsAction(
         id: 'open',
         icon: Icons.open_in_new_outlined,
-        label: l10n.commonOpen,
+        label: l10n.artworkCreatorOpenArtwork,
         onSelected: () {
           unawaited(openArtwork(context, artwork.id, source: 'artwork_edit'));
         },
@@ -307,7 +307,7 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
         SubjectOptionsAction(
           id: 'delete',
           icon: Icons.delete_outline,
-          label: l10n.commonDelete,
+          label: l10n.artistGalleryDeleteArtworkTitle,
           isDestructive: true,
           onSelected: () => _deleteArtwork(artwork),
         ),
@@ -391,6 +391,7 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
   }
 
   Future<void> _togglePublication(Artwork artwork) async {
+    if (_changingPublication) return;
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final provider = context.read<ArtworkProvider>();
@@ -414,6 +415,7 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
       return;
     }
 
+    _changingPublication = true;
     try {
       final updated = artwork.isPublic
           ? await provider.unpublishArtwork(artwork.id)
@@ -446,6 +448,8 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
           ),
         ),
       );
+    } finally {
+      _changingPublication = false;
     }
   }
 
@@ -825,16 +829,20 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
   Widget _aside(AppLocalizations l10n, Artwork art) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: CreatorSubjectActionsButton(
-              title: art.title.isNotEmpty ? art.title : l10n.commonUntitled,
-              subtitle: l10n.commonActions,
-              actions: _buildSubjectActions(art),
-            ),
+          Wrap(
+            spacing: KubusSpace.s21,
+            children: [
+              for (final action in _buildSubjectActions(art))
+                CreatorLink(
+                  key: Key('artwork_edit_${action.id}'),
+                  label: action.label,
+                  isDestructive: action.isDestructive,
+                  onPressed: action.onSelected,
+                ),
+            ],
           ),
           if (AppConfig.isFeatureEnabled('collabInvites')) ...[
-            const SizedBox(height: KubusSpace.s21),
+            const SizedBox(height: KubusSpace.s34),
             CollaborationPanel(
               entityType: 'artwork',
               entityId: art.id,

@@ -4,8 +4,8 @@ import '../../../l10n/app_localizations.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../common/artwork_cover_fallback.dart';
 import '../../common/kubus_cached_image.dart';
+import '../../common/kubus_check_square.dart';
 import '../../common/kubus_family_brand.dart';
-import '../../common/kubus_icon.dart';
 import '../../common/kubus_pressable.dart';
 import '../../common/kubus_problem_line.dart';
 import '../../inline_loading.dart';
@@ -259,7 +259,6 @@ class _Tile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
-    final colors = KubusFamilyColors.of(context);
     final artist = work.artist;
     final drawing = ArtworkCoverFallback(recordId: work.id, small: true);
     return KubusPressable(
@@ -287,22 +286,9 @@ class _Tile extends StatelessWidget {
                 Positioned(
                   top: KubusSpace.s8,
                   right: KubusSpace.s8,
-                  child: Container(
+                  child: KubusCheckSquare(
                     key: ValueKey<bool>(chosen),
-                    width: KubusSpace.s21,
-                    height: KubusSpace.s21,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: chosen ? colors.ink : colors.ground,
-                      border: Border.all(color: colors.ink, width: 2),
-                    ),
-                    child: chosen
-                        ? KubusIcon(
-                            KubusGlyph.check,
-                            size: KubusSpace.s13,
-                            color: colors.ground,
-                          )
-                        : null,
+                    value: chosen,
                   ),
                 ),
               ],

@@ -453,8 +453,6 @@ void main() {
     Future<void> handOver() async {
       await tester.tap(find.byIcon(Icons.more_vert));
       await _settle(tester);
-      await tester.tap(find.text(l10n.messagesManageMemberAction));
-      await _settle(tester);
       await tester.tap(find.text(l10n.messagesTransferOwnershipAction).last);
       await _settle(tester);
       await tester.tap(find.text(l10n.messagesTransferOwnershipAction).last);

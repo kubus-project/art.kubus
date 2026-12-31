@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../common/kubus_date_picker.dart';
 import '../inline_loading.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
@@ -1234,15 +1235,13 @@ class _StartDatePicker extends StatelessWidget {
             PromotionChoice(
               selected: !isToday,
               onTap: () async {
-                final picked = await showDatePicker(
+                final picked = await showKubusDatePicker(
                   context: context,
+                  title: l10n.promotionBuilderStartDateTitle,
                   initialDate: startDate,
                   firstDate: now,
                   lastDate: now.add(Duration(days: maxDaysAhead)),
-                  builder: (pickerContext, child) {
-                    onRouteOpened?.call(ModalRoute.of(pickerContext));
-                    return child!;
-                  },
+                  onRouteOpened: onRouteOpened,
                 );
                 if (picked != null) onChanged(picked);
               },

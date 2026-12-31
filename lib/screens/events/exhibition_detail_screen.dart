@@ -2066,13 +2066,6 @@ class _ProgramSection extends StatelessWidget {
               ),
             ],
           ),
-          if (events.isNotEmpty) ...[
-            const SizedBox(height: KubusSpace.s8),
-            Text(
-              l10n.exhibitionDetailProgramManage,
-              style: type.small.copyWith(fontSize: 15, height: 21 / 15),
-            ),
-          ],
         ],
       ],
     );

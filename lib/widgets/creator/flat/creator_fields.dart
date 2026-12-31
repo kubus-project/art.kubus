@@ -421,27 +421,37 @@ class _Word extends StatelessWidget {
       final selectedColor = !wide && selected;
       return Container(
         constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+        // With the frame 13 and 9 from the words on a phone, 15 and 11 wide.
+        padding: EdgeInsets.symmetric(
+          horizontal: wide ? 13 : 11,
+          vertical: wide ? 9 : 7,
+        ),
         decoration: BoxDecoration(
           color: selectedColor ? family.ink : family.ground,
-          // The keyboard ring stands on either width.
-          border: focused
-              ? Border.all(color: family.active, width: 2)
-              : wide
-                  ? Border.all(
-                      color: selected ? family.ink : family.offset,
-                      width: 2,
-                    )
-                  : null,
+          // The keyboard ring stands on either width and moves nothing.
+          border: Border.all(
+            color: focused
+                ? family.active
+                : !wide
+                    ? Colors.transparent
+                    : selected
+                        ? family.ink
+                        : family.offset,
+            width: 2,
+          ),
         ),
-        child: Text(
-          label,
-          style: (selected || wide ? type.control : type.body).copyWith(
-            color: selectedColor
-                ? family.ground
-                : selected || wide
-                    ? family.ink
-                    : family.secondary,
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Text(
+            label,
+            style: (selected || wide ? type.control : type.body).copyWith(
+              color: selectedColor
+                  ? family.ground
+                  : selected || wide
+                      ? family.ink
+                      : family.secondary,
+            ),
           ),
         ),
       );
@@ -578,6 +588,7 @@ class CreatorLink extends StatelessWidget {
     this.icon,
     this.semanticLabel,
     this.isInkAction = false,
+    this.isDestructive = false,
   });
 
   final String label;
@@ -586,15 +597,20 @@ class CreatorLink extends StatelessWidget {
   final String? semanticLabel;
   final bool isInkAction;
 
+  /// Removes something for good: red, underlined like every other link.
+  final bool isDestructive;
+
   @override
   Widget build(BuildContext context) {
     final colors = KubusFamilyColors.of(context);
     final enabled = onPressed != null;
     final color = !enabled
         ? colors.secondary
-        : isInkAction
-            ? colors.ink
-            : colors.active;
+        : isDestructive
+            ? KubusColorRoles.of(context).destructive
+            : isInkAction
+                ? colors.ink
+                : colors.active;
     return Semantics(
       button: true,
       enabled: onPressed != null,

@@ -603,7 +603,8 @@ extension _Composition on _ArtworkDetailState {
                   Expanded(child: HomeHeading.panel(l.workCollaborators)),
                   SizedBox.square(
                     dimension: 48,
-                    child: Center(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
                       child: KubusIcon(
                         KubusGlyph.chevron,
                         quarterTurns: _expandedTeam ? 2 : 0,

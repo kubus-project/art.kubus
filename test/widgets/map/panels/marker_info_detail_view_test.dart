@@ -4,6 +4,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/utils/kubus_date_format.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/marker_attribution_section.dart';
 import 'package:art_kubus/widgets/detail/detail_shell_components.dart';
 import 'package:art_kubus/widgets/map/panels/marker_info_detail_view.dart';
@@ -368,10 +369,12 @@ void main() {
     for (var index = 0; index < 6; index++) {
       expect(find.text('Action $index'), findsOneWidget);
     }
-    final panel = tester.widget<Container>(
-      find.byKey(const ValueKey<String>('marker_info_detail_panel')),
-    );
-    expect((panel.decoration! as BoxDecoration).borderRadius, isNull);
+    final panelFinder =
+        find.byKey(const ValueKey<String>('marker_info_detail_panel'));
+    final panel = tester.widget<Container>(panelFinder);
+    final colors = KubusFamilyColors.of(tester.element(panelFinder));
+    expect(panel.decoration, isNull);
+    expect(panel.color, colors.ground);
     await tester.ensureVisible(find.text('Action 5'));
     await tester.tap(find.text('Action 5'));
     await tester.tap(find.byTooltip('Close'));
@@ -380,5 +383,35 @@ void main() {
     expect(closeTaps, 1);
     expect(find.byType(DetailSecondaryActionCluster), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('marker info plate has ground on the offset without a frame',
+      (tester) async {
+    final detail = await _resolve(tester, _orphanedExhibitionMarker());
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: SizedBox(
+          width: 440,
+          height: 760,
+          child: MarkerInfoDetailPanel(
+            detail: detail,
+            accentColor: Colors.deepOrange,
+            closeAccentColor: Colors.black,
+            onClose: () {},
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final panelFinder =
+        find.byKey(const ValueKey<String>('marker_info_detail_panel'));
+    final panel = tester.widget<Container>(panelFinder);
+    final colors = KubusFamilyColors.of(tester.element(panelFinder));
+    expect(panel.color, colors.ground);
+    expect(panel.decoration, isNull);
+    expect(find.byType(KubusOffsetBlock), findsOneWidget);
   });
 }

@@ -2385,7 +2385,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get passkeyProtectionSignInOnlyMessage =>
-      'Prijava s ključem za dostop je pripravljena. Za obnovitev denarnice na tej napravi še vedno potrebujete obnovitveno geslo ali obnovitveno frazo.';
+      'Prijava s ključem za dostop je pripravljena. Za obnovitev denarnice na tej napravi še vedno potrebuješ obnovitveno geslo ali obnovitveno frazo.';
 
   @override
   String get passkeyProtectionPrfUnsupportedMessage =>
@@ -3657,7 +3657,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsDeleteAccountPendingToast =>
-      'Zaprtje računa je v obdelavi. Odjavljeni ste. Stanje je prikazano tukaj.';
+      'Zaprtje računa je v obdelavi. Odjavili smo te. Stanje je prikazano tukaj.';
 
   @override
   String get accountClosureRequestPendingNotice =>
@@ -7225,7 +7225,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get walletHomeAccountShellDescription =>
-      'Račun deluje tudi brez denarnice. Povežite jo le za dejanja lastništva in sodelovanja, ki zahtevajo denarnico.';
+      'Račun deluje tudi brez denarnice. Poveži jo le za dejanja lastništva in sodelovanja, ki zahtevajo denarnico.';
 
   @override
   String get walletHomeRestoreWalletAction => 'Obnovi denarnico';
@@ -11871,7 +11871,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get walletBackupProtectionWalletlessBody =>
-      'Denarnica je izbirna. Ko potrebujete lastništvo ali sodelovanje prek denarnice, jo povežite na zaslonu Denarnica.';
+      'Denarnica je izbirna. Ko potrebuješ lastništvo ali sodelovanje prek denarnice, jo poveži na zaslonu Denarnica.';
 
   @override
   String get walletBackupProtectionNoBackupHeadline =>
@@ -13575,7 +13575,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get artworkPrivatePreviewDenied =>
-      'Prijavite se z računom, ki si lahko ogleda ta osnutek.';
+      'Prijavi se z računom, ki si lahko ogleda ta osnutek.';
 
   @override
   String get artworkPrivatePreviewUnavailable => 'Ta predogled ni na voljo.';
@@ -15432,7 +15432,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get promotionBuilderConnectWalletForKub8 =>
-      'Za plačilo s KUB8 povežite denarnico, ki lahko podpisuje.';
+      'Za plačilo s KUB8 poveži denarnico, ki lahko podpisuje.';
 
   @override
   String get promotionBuilderKub8Unavailable =>
@@ -15796,9 +15796,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get exhibitionDetailProgramCreateEvent => 'Ustvari dogodek';
-
-  @override
-  String get exhibitionDetailProgramManage => 'Uredi program';
 
   @override
   String get exhibitionDetailProgramRemoveEvent => 'Odstrani iz programa';
@@ -17055,7 +17052,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get spatialCaptureNodeRequired =>
-      'Izvorni zajem ostane na tej napravi. Povežite kubus Node s prostorsko zmogljivostjo za prenos in lokalno obdelavo.';
+      'Izvorni zajem ostane na tej napravi. Poveži kubus Node s prostorsko zmogljivostjo za prenos in lokalno obdelavo.';
 
   @override
   String get spatialCaptureNodeOutdated =>
@@ -18542,7 +18539,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get daoNotEligibleBody =>
-      'Glasovi so uteženi s KUB8 v vaši denarnici v trenutku glasovanja. Denarnica brez KUB8 ne more glasovati.';
+      'Glasovi so uteženi s KUB8 v tvoji denarnici v trenutku glasovanja. Denarnica brez KUB8 ne more glasovati.';
 
   @override
   String get daoTreasuryOnChainLabel => 'Stanje zakladnice na verigi';
@@ -19286,7 +19283,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get institutionClaimSheetIntro =>
-      'Povejte nam, kako ste povezani s to institucijo. Skrbnik pregleda vsak zahtevek, preden se profil kakor koli spremeni.';
+      'Povej nam, kakšna je tvoja povezava s to institucijo. Skrbnik pregleda vsak zahtevek, preden se profil kakor koli spremeni.';
 
   @override
   String get institutionClaimTitleLabel =>
@@ -19459,7 +19456,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get reportContentDetailsRequired =>
-      'Pojasnite, kaj je narobe in kje. Za to vrsto prijave je to obvezno.';
+      'Pojasni, kaj je narobe in kje. Za to vrsto prijave je to obvezno.';
 
   @override
   String get reportContentGoodFaith =>
@@ -19473,11 +19470,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get reportContentRightsNote =>
-      'To prijavo prebere oseba iz naše ekipe. Če se zdi utemeljena, lahko vsebino med pregledom skrijemo, o odločitvi pa vas obvestimo. Obravnava je brezplačna in ne zahteva sodnega postopka. Pišete nam lahko tudi na support@kubus.site.';
+      'To prijavo prebere oseba iz naše ekipe. Če se zdi utemeljena, lahko vsebino med pregledom skrijemo, o odločitvi pa te obvestimo. Obravnava je brezplačna in ne zahteva sodnega postopka. Pišeš nam lahko tudi na support@kubus.site.';
 
   @override
   String get reportContentAccountNote =>
-      'Vaša prijava je povezana z vašim računom, da vam lahko sporočimo, kaj je bilo odločeno.';
+      'Tvoja prijava je povezana s tvojim računom, da ti lahko sporočimo, kaj je bilo odločeno.';
 
   @override
   String get reportContentSubmit => 'Pošlji prijavo';
@@ -20008,7 +20005,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get galleryPublishNotAllowed =>
-      'Galerijo lahko urejate, vendar je ne morete objaviti.';
+      'Galerijo lahko urejaš, objaviti pa je ne moreš.';
 
   @override
   String get galleryRefreshFailed =>
@@ -21542,7 +21539,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get workEditionTest =>
-      'Ta izdaja uporablja preizkusno omrežje devnet.';
+      'Ta izdaja je preizkus. Ostane na tej napravi in nihče drug je ne vidi.';
 
   @override
   String get workEditionNumber => 'Preveri število v tem polju.';

@@ -581,57 +581,60 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
               onPressed: () => Navigator.pop(context),
               child: Text(l10n.commonCancel),
             ),
-            TextButton(
-              onPressed: () async {
-                final navigator = Navigator.of(context);
-                final messenger = ScaffoldMessenger.of(context);
-                void say(String message) {
-                  if (kubusRouteIsOpen(context)) {
-                    setDialogState(() => failure = message);
-                    _bringIntoView(failureKey);
+            if (_hasPin)
+              TextButton(
+                onPressed: () async {
+                  final navigator = Navigator.of(context);
+                  final messenger = ScaffoldMessenger.of(context);
+                  void say(String message) {
+                    if (kubusRouteIsOpen(context)) {
+                      setDialogState(() => failure = message);
+                      _bringIntoView(failureKey);
+                      return;
+                    }
+                    messenger.showKubusSnackBar(
+                      SnackBar(content: Text(message)),
+                    );
+                  }
+
+                  setDialogState(() => failure = null);
+                  // Clearing PIN requires verification. If the user forgot it,
+                  // they must logout and re-login.
+                  final result = await PinManagement(
+                    wallet: walletProvider,
+                    gate: gate,
+                  ).removePin();
+                  if (!mounted || !_stillCurrent(generation)) return;
+                  if (result.outcome ==
+                      PinManagementOutcome.authenticationFailed) {
                     return;
                   }
-                  messenger.showKubusSnackBar(SnackBar(content: Text(message)));
-                }
-
-                setDialogState(() => failure = null);
-                // Clearing PIN requires verification. If the user forgot it, they
-                // must logout and re-login.
-                final result = await PinManagement(
-                  wallet: walletProvider,
-                  gate: gate,
-                ).removePin();
-                if (!mounted || !_stillCurrent(generation)) return;
-                if (result.outcome ==
-                    PinManagementOutcome.authenticationFailed) {
-                  return;
-                }
-                if (!result.isSuccess) {
-                  say(l10n.settingsPinClearFailedToast);
-                  return;
-                }
-                _applyState(() {
-                  _requirePin = false;
-                  _biometricAuth = false;
-                  _useBiometricsOnUnlock = true;
-                  _hasPin = false;
-                });
-                if (!context.mounted ||
-                    ModalRoute.of(context)?.isCurrent != true) {
-                  return;
-                }
-                navigator.pop();
-                messenger.showKubusSnackBar(
-                  SnackBar(content: Text(l10n.settingsPinClearedToast)),
-                );
-              },
-              child: Text(
-                l10n.settingsClearPinButton,
-                style: KubusTypography.inter(
-                  color: KubusColorRoles.of(context).destructive,
+                  if (!result.isSuccess) {
+                    say(l10n.settingsPinClearFailedToast);
+                    return;
+                  }
+                  _applyState(() {
+                    _requirePin = false;
+                    _biometricAuth = false;
+                    _useBiometricsOnUnlock = true;
+                    _hasPin = false;
+                  });
+                  if (!context.mounted ||
+                      ModalRoute.of(context)?.isCurrent != true) {
+                    return;
+                  }
+                  navigator.pop();
+                  messenger.showKubusSnackBar(
+                    SnackBar(content: Text(l10n.settingsPinClearedToast)),
+                  );
+                },
+                child: Text(
+                  l10n.settingsClearPinButton,
+                  style: KubusTypography.inter(
+                    color: KubusColorRoles.of(context).destructive,
+                  ),
                 ),
               ),
-            ),
             ElevatedButton(
               onPressed: () async {
                 final navigator = Navigator.of(context);

@@ -1748,6 +1748,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
         CollaborationPanel(
           entityType: 'artwork',
           entityId: created.id,
+          myRole: 'owner',
           embedded: true,
         ),
       ],

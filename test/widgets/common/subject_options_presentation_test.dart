@@ -1,3 +1,4 @@
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/common/subject_options_sheet.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
@@ -135,6 +136,30 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(KubusAlertDialog), findsNothing);
       expect(log, isEmpty);
+    });
+
+    testWidgets('the close control aligns with the content edge',
+        (tester) async {
+      await _setViewport(tester, const Size(1440, 900));
+      await tester.pumpWidget(_harness(
+        presentation: SubjectOptionsPresentation.centeredDialog,
+        log: <String>[],
+      ));
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      final dialog = tester.widget<KubusAlertDialog>(
+        find.byType(KubusAlertDialog),
+      );
+      expect(
+        dialog.titlePadding,
+        const EdgeInsets.fromLTRB(
+          KubusSpace.s34,
+          KubusSpace.s34,
+          KubusSpace.s34 - 12,
+          KubusSpace.s13,
+        ),
+      );
     });
 
     testWidgets('choosing an option runs it once and closes the dialog',

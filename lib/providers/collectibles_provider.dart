@@ -739,6 +739,7 @@ class CollectiblesProvider with ChangeNotifier {
             'mintAddress': artwork.nftMintAddress,
             'metadataUri': artwork.nftMetadataUri,
             'ownershipStatus': _ownershipStatusCreatorIndexedUnverified,
+            'supplyKnown': false,
             'collectionIds': _extractStringListFromMetadata(
               artwork,
               const ['collectionIds', 'collection_ids'],
@@ -926,6 +927,7 @@ class CollectiblesProvider with ChangeNotifier {
         'mintAddress': _textOf(record, 'mintAddress', 'mint_address'),
         'metadataUri': _textOf(record, 'metadataUri', 'metadata_uri'),
         'ownershipStatus': _ownershipStatusCreatorIndexedUnverified,
+        'supplyKnown': false,
       },
       createdAt: mintedAt,
     );

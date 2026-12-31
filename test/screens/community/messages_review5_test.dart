@@ -199,7 +199,7 @@ void main() {
             createdBy: byWallet ? _mine : null,
           )));
       final l10n = _l10n(tester, ConversationScreen);
-      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.tap(find.byTooltip(l10n.commonMore));
       await _settle(tester);
       await tester.tap(find.text(l10n.commonMembers));
       await _settle(tester);

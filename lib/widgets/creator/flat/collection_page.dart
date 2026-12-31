@@ -163,7 +163,10 @@ class _CollectionPageState extends State<CollectionPage> {
         if (grid.isDesktop && widget.action != null)
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.only(top: KubusSpace.s34),
+              padding: const EdgeInsets.only(
+                top: KubusSpace.s34,
+                bottom: KubusSpace.s55,
+              ),
               child: widget.action!,
             ),
           ),

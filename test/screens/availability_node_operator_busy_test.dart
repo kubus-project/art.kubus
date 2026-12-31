@@ -14,8 +14,11 @@ import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/settings/availability_node_operator_screen.dart';
+import 'package:art_kubus/utils/kubus_date_format.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/node/node_ui.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -174,6 +177,44 @@ Future<AppLocalizations> _openTokens(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets('Node disclosure has a family chevron and keyboard state',
+      (tester) async {
+    final semanticsHandle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: NodeDisclosure(
+            title: 'Advanced details',
+            children: [Text('Extra values')],
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(ExpansionTile), findsNothing);
+    expect(
+      tester.widgetList<KubusIcon>(find.byType(KubusIcon)).single.glyph,
+      KubusGlyph.chevron,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    expect(FocusManager.instance.primaryFocus?.hasFocus, isTrue);
+    final disclosure = find.bySemanticsLabel('Advanced details');
+    expect(
+      tester.getSemantics(disclosure),
+      isSemantics(hasExpandedState: true, isExpanded: false),
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Extra values'), findsOneWidget);
+    expect(
+      tester.getSemantics(disclosure),
+      isSemantics(hasExpandedState: true, isExpanded: true),
+    );
+    semanticsHandle.dispose();
+  });
+
   testWidgets('one submit at a time through the result dialog and retry',
       (tester) async {
     final lookupStarted = Completer<void>();
@@ -278,5 +319,51 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text(l10n.availabilityNodeRevokeFailedToast), findsOneWidget);
     expect(find.text('Studio node'), findsOneWidget);
+  });
+
+  testWidgets('token states and dates use localized words and date format',
+      (tester) async {
+    final expires = DateTime(2027, 1, 29, 14, 3, 11);
+    final operator = _Operator(kept: [
+      for (final (id, status) in [
+        ('active-token', 'active'),
+        ('revoked-token', 'revoked'),
+        ('expired-token', 'expired'),
+        ('unknown-token', 'future-state'),
+      ])
+        AvailabilityOperatorTokenRecord(
+          id: id,
+          label: 'Record $id',
+          walletAddress: _walletAddress,
+          tokenPrefix: 'prefix-$id',
+          scopes: const <String>['node:read'],
+          status: status,
+          expiresAt: expires,
+        ),
+    ]);
+    final l10n = await _openTokens(
+      tester,
+      _Wallet(accountWallet: () async => _walletAddress),
+      operator,
+    );
+
+    expect(find.textContaining(l10n.securityHubStatusActive), findsOneWidget);
+    expect(
+      find.textContaining(l10n.verificationRequestStatusRevoked),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining(l10n.spatialNetworkStateExpired),
+      findsOneWidget,
+    );
+    final pageContext = tester.element(
+      find.byType(AvailabilityNodeOperatorScreen),
+    );
+    expect(
+      find.textContaining(KubusDateFormat.dateTime(pageContext, expires)),
+      findsNWidgets(4),
+    );
+    expect(find.textContaining('future-state'), findsNothing);
+    expect(find.textContaining('Record unknown-token'), findsOneWidget);
   });
 }

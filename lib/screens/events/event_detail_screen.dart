@@ -711,6 +711,9 @@ class _EventDetailScreenState extends State<EventDetailScreen>
             backgroundColor: saved ? colors.active : null,
             foregroundColor:
                 saved ? AppColorUtils.onColor(colors.active) : null,
+            variant: registrationUri == null
+                ? KubusButtonVariant.primary
+                : KubusButtonVariant.secondary,
             isFullWidth: true,
             form: true,
             horizontalPadding: KubusSpace.s8,

@@ -33,6 +33,7 @@ class _FlowWalletProvider extends WalletProvider {
   bool storageFailed = false;
   final Completer<void>? passwordRestoreStarted;
   final Completer<void>? resumePasswordRestore;
+  Object? passwordRestoreError;
   int backupLookups = 0;
   int passkeyRestoreAttempts = 0;
   int? passkeyRestoreExpectedAuthEpoch;
@@ -125,6 +126,7 @@ class _FlowWalletProvider extends WalletProvider {
     if (!current) {
       return false;
     }
+    if (passwordRestoreError case final error?) throw error;
     walletAddressValue = walletAddress;
     hasSignerValue = true;
     return true;
@@ -468,6 +470,57 @@ void main() {
     expect(result?.kind, WalletRecoveryResultKind.restored);
     expect(result?.restoreMethod, WalletRecoveryRestoreMethod.recoveryPassword);
   });
+
+  for (final problem in [
+    WalletBackupProblem.password,
+    WalletBackupProblem.other,
+  ]) {
+    testWidgets('a restore that ends with ${problem.name} says just that',
+        (tester) async {
+      BackendApiService()
+          .refreshAuthSessionForTesting(_authTokenForAccount('account-a', 1));
+      final walletProvider = _FlowWalletProvider(
+        walletAddressValue: null,
+        hasSignerValue: false,
+        backupDefinition: _backupWithPasskey('wallet-6'),
+        passkeyThrows: true,
+      )..passwordRestoreError =
+          EncryptedWalletBackupException('no', problem: problem);
+      await tester.pumpWidget(_testApp(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => unawaited(
+              const WalletRecoveryFlowService().recoverSignerForAccountWallet(
+                context: context,
+                walletAddress: 'wallet-6',
+                walletProvider: walletProvider,
+                securityGateProvider: _VerifiedSecurityGateProvider(),
+                origin: WalletRecoveryOrigin.postAuth,
+              ),
+            ),
+            child: const Text('recover'),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('recover'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Use recovery password'));
+      await tester.pumpAndSettle();
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(TextFormField)))!;
+      await tester.enterText(
+          find.byType(TextFormField), 'safe recovery password');
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+
+      final wrong = problem == WalletBackupProblem.password;
+      expect(find.text(l10n.walletBackupPasswordRefused),
+          wrong ? findsOneWidget : findsNothing);
+      expect(find.byType(TextFormField), wrong ? findsOneWidget : findsNothing);
+      expect(find.text(l10n.walletRecoveryPasswordFailedTitle),
+          wrong ? findsNothing : findsOneWidget);
+    });
+  }
 
   testWidgets('password restore cancels when another account replaces it',
       (tester) async {

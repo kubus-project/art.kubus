@@ -6,9 +6,12 @@ import 'package:art_kubus/models/message.dart';
 import 'package:art_kubus/providers/cache_provider.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/community/conversation_screen.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/common/kubus_sheet.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/messaging/messaging_composer.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
@@ -219,7 +222,7 @@ void main() {
 
     final context = tester.element(find.byType(ConversationScreen));
     final l10n = AppLocalizations.of(context)!;
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.tap(find.byTooltip(l10n.commonMore));
     await tester.pumpAndSettle();
     await tester.tap(find.text(l10n.messagesMenuRenameConversation));
     await tester.pumpAndSettle();
@@ -254,8 +257,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       final l10n =
           AppLocalizations.of(tester.element(find.byType(ConversationScreen)))!;
-      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.tap(find.byTooltip(l10n.commonMore));
       await tester.pumpAndSettle();
+      expect(find.text(l10n.profileMoreOptionsTitle), findsOneWidget);
+      expect(
+        find.byType(KubusOptionRow),
+        shared ? findsNWidgets(5) : findsNWidgets(3),
+      );
       final offered = shared ? findsOneWidget : findsNothing;
       expect(find.text(l10n.messagesMenuRenameConversation), offered);
       expect(find.text(l10n.messagesMenuChangeGroupAvatar), offered);
@@ -264,5 +272,35 @@ void main() {
       await tester.pumpAndSettle();
       await unmount(tester);
     }
+  });
+
+  testWidgets('a conversation option sheet cannot act after its account leaves',
+      (tester) async {
+    AccountIdentity.setAccountKey('conversation-menu-account-a');
+    addTearDown(AccountIdentity.resetForTesting);
+    final menuChat = _RejectingConversationChat();
+    await tester.pumpWidget(
+      app(
+        ConversationScreen(conversation: group),
+        chatProvider: menuChat,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final context = tester.element(find.byType(ConversationScreen));
+    final l10n = AppLocalizations.of(context)!;
+    await tester.tap(find.byTooltip(l10n.commonMore));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.messagesMenuRenameConversation), findsOneWidget);
+
+    AccountIdentity.setAccountKey('conversation-menu-account-b');
+    AccountIdentity.notifyListenersChanged();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.messagesMenuRenameConversation));
+    await tester.pumpAndSettle();
+    expect(find.byType(KubusAlertDialog), findsNothing);
+    expect(menuChat.renameCalls, 0);
+    await unmount(tester);
   });
 }

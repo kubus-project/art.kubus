@@ -6247,7 +6247,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get userProfileEventFallbackTitle => 'Event';
 
   @override
-  String get collectionSettingsTitle => 'Collection Settings';
+  String get collectionSettingsTitle => 'Collection settings';
 
   @override
   String get artistStudioCreatePrompt => 'What would you like to create?';
@@ -6489,7 +6489,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Failed to save collection settings. Please try again.';
 
   @override
-  String get collectionSettingsDeleteDialogTitle => 'Delete Collection';
+  String get collectionSettingsDeleteDialogTitle => 'Delete collection';
 
   @override
   String collectionSettingsDeleteDialogContent(Object name) {
@@ -7194,7 +7194,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walletHomeActionSwap => 'Swap';
 
   @override
-  String get walletHomeActionNfts => 'Digital Editions';
+  String get walletHomeActionNfts => 'Digital editions';
 
   @override
   String get walletHomeQuickActionsTitle => 'Wallet actions';
@@ -9344,10 +9344,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artistStudioUnlocksAfterDaoApprovalToast =>
-      'Artist Studio unlocks once your application is approved.';
+      'Artist studio unlocks once your application is approved.';
 
   @override
-  String get artistStudioLockedTitle => 'Artist Studio is locked';
+  String get artistStudioLockedTitle => 'Artist studio is locked';
 
   @override
   String get artistStudioLockedDescription =>
@@ -9524,7 +9524,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Institution approval is required before creating promotions.';
 
   @override
-  String get desktopInstitutionPromoteProfileTitle => 'Promote Institution';
+  String get desktopInstitutionPromoteProfileTitle => 'Promote institution';
 
   @override
   String get desktopInstitutionPromoteProfileSubtitle =>
@@ -9546,7 +9546,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Create a curated exhibition experience';
 
   @override
-  String get desktopInstitutionManageEventsTitle => 'Manage Events';
+  String get desktopInstitutionManageEventsTitle => 'Manage events';
 
   @override
   String get desktopInstitutionManageEventsSubtitle =>
@@ -9669,7 +9669,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventManagerSearchHint => 'Enter event name or keyword...';
 
   @override
-  String get eventManagerDeleteTitle => 'Delete Event';
+  String get eventManagerDeleteTitle => 'Delete event';
 
   @override
   String eventManagerDeleteBody(Object title) {
@@ -9734,7 +9734,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exhibitionListCollaboratingTab => 'With others';
 
   @override
-  String get exhibitionListCreateTitle => 'Create Exhibition';
+  String get exhibitionListCreateTitle => 'Create exhibition';
 
   @override
   String get exhibitionListCreateSubtitle =>
@@ -10585,7 +10585,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get communityCreateGroupTitle => 'Create Group';
 
   @override
-  String get communityCreateGroupNameLabel => 'Group Name';
+  String get communityCreateGroupNameLabel => 'Group name';
 
   @override
   String get communityCreateGroupNameHint => 'e.g. Ljubljana creators';
@@ -10597,7 +10597,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get communityCreateGroupDescriptionHint => 'What is this group about?';
 
   @override
-  String get communityCreateGroupPublicLabel => 'Public Group';
+  String get communityCreateGroupPublicLabel => 'Public group';
 
   @override
   String get communityCreateGroupPublicHint => 'Anyone can join and see posts.';
@@ -11255,13 +11255,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeStatVisitors => 'Visitors';
 
   @override
-  String get homeStatEventsHosted => 'Events Hosted';
+  String get homeStatEventsHosted => 'Events hosted';
 
   @override
   String get homeStatExhibitions => 'Exhibitions';
 
   @override
-  String get homeStatProgramViews => 'Program Views';
+  String get homeStatProgramViews => 'Program views';
 
   @override
   String get homeStatDiscovered => 'Discovered';
@@ -11273,7 +11273,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeStatFollowing => 'Following';
 
   @override
-  String get homeStatLikesGiven => 'Likes Given';
+  String get homeStatLikesGiven => 'Likes given';
 
   @override
   String homeStatsDialogTitle(Object statName) {
@@ -11282,14 +11282,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String homeStatsTrendTitle(Object statName) {
-    return '$statName Trend';
+    return '$statName trend';
   }
 
   @override
   String get homeViewAdvancedButton => 'View details';
 
   @override
-  String get homeRecentMilestonesTitle => 'Recent Recognition';
+  String get homeRecentMilestonesTitle => 'Recent recognition';
 
   @override
   String get homeStatsNoMilestonesYet => 'No milestones yet';
@@ -11640,7 +11640,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mnemonicRevealPageTitle => 'Phrase';
 
   @override
-  String get mnemonicRevealTitle => 'Reveal Recovery Phrase';
+  String get mnemonicRevealTitle => 'Reveal recovery phrase';
 
   @override
   String get mnemonicRevealPrivacyWarning =>
@@ -13455,7 +13455,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navigationScreenCreateAr => 'Create AR';
 
   @override
-  String get navigationScreenExploreMap => 'Explore Map';
+  String get navigationScreenExploreMap => 'Explore map';
 
   @override
   String get navigationScreenCommunity => 'Community';
@@ -13464,7 +13464,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navigationScreenProfile => 'Profile';
 
   @override
-  String get navigationScreenMarketplace => 'Digital Editions';
+  String get navigationScreenMarketplace => 'Digital editions';
 
   @override
   String get navigationScreenWallet => 'Wallet';
@@ -13476,7 +13476,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navigationScreenSettings => 'Settings';
 
   @override
-  String get navigationScreenMyStats => 'My Stats';
+  String get navigationScreenMyStats => 'My stats';
 
   @override
   String get navigationScreenAchievements => 'Badges';
@@ -13485,10 +13485,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navigationScreenDaoHub => 'Community Governance';
 
   @override
-  String get navigationScreenArtistStudio => 'Artist Studio';
+  String get navigationScreenArtistStudio => 'Artist studio';
 
   @override
-  String get navigationScreenInstitutionHub => 'Institution Hub';
+  String get navigationScreenInstitutionHub => 'Institution hub';
 
   @override
   String get mobileNavMap => 'Map';
@@ -13543,7 +13543,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get labsDaoSemanticLabel => 'Community Governance';
 
   @override
-  String get labsMarketplaceSemanticLabel => 'Digital Editions';
+  String get labsMarketplaceSemanticLabel => 'Digital editions';
 
   @override
   String get daoHubInfoDialogTitle => 'How community governance works';
@@ -13607,7 +13607,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'View participation signals';
 
   @override
-  String get desktopGovernanceAnalyticsScreenTitle => 'Governance Analytics';
+  String get desktopGovernanceAnalyticsScreenTitle => 'Governance analytics';
 
   @override
   String get desktopGovernanceSidebarStatisticsTitle => 'Research Statistics';
@@ -14123,7 +14123,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopNavigationSubtitle => 'Art platform';
 
   @override
-  String get profilePersonaArtEnthusiast => 'Art Enthusiast';
+  String get profilePersonaArtEnthusiast => 'Art enthusiast';
 
   @override
   String get userProfileAchievementCategoryEvents => 'Events';
@@ -14908,7 +14908,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Create exhibitions and programs to showcase your institutional activities.';
 
   @override
-  String get desktopProfilePermanentCollectionTitle => 'Permanent Collection';
+  String get desktopProfilePermanentCollectionTitle => 'Permanent collection';
 
   @override
   String get desktopProfilePermanentCollectionSubtitle =>
@@ -14990,7 +14990,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get promotionBuilderSelectTierTitle => 'Select placement tier';
 
   @override
-  String get promotionBuilderTierPremium => 'Premium Spot';
+  String get promotionBuilderTierPremium => 'Premium spot';
 
   @override
   String get promotionBuilderTierPremiumDesc =>
@@ -15086,7 +15086,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get promotionBuilderStartScheduled => 'Schedule for later';
 
   @override
-  String get promotionBuilderPriceSummaryTitle => 'Price Summary';
+  String get promotionBuilderPriceSummaryTitle => 'Price summary';
 
   @override
   String get promotionBuilderPriceBaseRate => 'Base rate';
@@ -15116,7 +15116,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Full refund if cancelled 24+ hours before start';
 
   @override
-  String get promotionBuilderSubmitButton => 'Submit for Review';
+  String get promotionBuilderSubmitButton => 'Submit for review';
 
   @override
   String get promotionBuilderSubmitting => 'Submitting...';
@@ -15159,10 +15159,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get promotionBuilderContinuePayment => 'Continue to payment';
 
   @override
-  String get promotionBuilderScheduledTitle => 'Scheduled Promotions';
+  String get promotionBuilderScheduledTitle => 'Scheduled promotions';
 
   @override
-  String get promotionBuilderCancelDialogTitle => 'Cancel Promotion?';
+  String get promotionBuilderCancelDialogTitle => 'Cancel promotion?';
 
   @override
   String get promotionBuilderCancelDialogBody =>
@@ -15172,7 +15172,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get promotionBuilderCancelKeepAction => 'Keep';
 
   @override
-  String get promotionBuilderCancelConfirmAction => 'Cancel Promotion';
+  String get promotionBuilderCancelConfirmAction => 'Cancel promotion';
 
   @override
   String get promotionBuilderCancelRefundProcessed =>
@@ -15602,9 +15602,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get exhibitionDetailProgramCreateEvent => 'Create event';
-
-  @override
-  String get exhibitionDetailProgramManage => 'Manage program';
 
   @override
   String get exhibitionDetailProgramRemoveEvent => 'Remove from program';
@@ -16944,10 +16941,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get spatialCaptureSaved =>
-      'Captured privately on this phone. Process it now or later from Spatial Library.';
+      'Captured privately on this phone. Process it now or later from the spatial library.';
 
   @override
-  String get spatialLibraryTitle => 'Spatial Library';
+  String get spatialLibraryTitle => 'Spatial library';
 
   @override
   String get spatialLibraryOpen => 'Open library';
@@ -17456,7 +17453,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spatialFailureRawIntact => 'Your raw capture is untouched.';
 
   @override
-  String get spatialCaptureSavedTitle => 'Saved to Spatial Library';
+  String get spatialCaptureSavedTitle => 'Saved to the spatial library';
 
   @override
   String get spatialCaptureContinueLater => 'Continue later';
@@ -21285,7 +21282,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get workRemoveUnnamed => 'This person will lose access.';
 
   @override
-  String get workEditionTest => 'This edition uses the devnet test network.';
+  String get workEditionTest =>
+      'This edition is a test. It is kept on this device and nobody else sees it.';
 
   @override
   String get workEditionNumber => 'Check the number in this field.';

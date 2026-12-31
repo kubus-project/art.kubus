@@ -13,6 +13,7 @@ import '../../providers/availability_operator_provider.dart';
 import '../../providers/kubus_node_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/wallet_provider.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/node_state_presentation.dart';
 import '../../utils/wallet_action_guard.dart';
@@ -498,13 +499,22 @@ class _AvailabilityNodeOperatorBodyState
 
   String _formatDate(DateTime? date) {
     if (date == null) return '-';
-    return date.toLocal().toIso8601String().split('.').first;
+    return KubusDateFormat.dateTime(context, date);
   }
 
+  String? _tokenStatusLabel(String status) =>
+      switch (status.trim().toLowerCase()) {
+        'active' => l10n.securityHubStatusActive,
+        'revoked' => l10n.verificationRequestStatusRevoked,
+        'expired' => l10n.spatialNetworkStateExpired,
+        _ => null,
+      };
+
   String _buildTokenSubtitle(AvailabilityOperatorTokenRecord token) {
+    final status = _tokenStatusLabel(token.status);
     final parts = <String>[
       token.tokenPrefix,
-      token.status,
+      if (status != null) status,
       '${l10n.availabilityNodeExpiresLabel}: ${_formatDate(token.expiresAt)}',
     ];
     if (token.lastUsedAt != null) {

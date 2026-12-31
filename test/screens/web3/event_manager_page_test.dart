@@ -6,7 +6,7 @@ import 'package:art_kubus/screens/web3/institution/event_manager.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:flutter/material.dart';
@@ -333,9 +333,13 @@ void main() {
     );
     await tester
         .tap(find.byKey(const Key('event-manager-more-menu-row')).first);
-    await tester.pump();
+    await tester.pumpAndSettle();
     final barrier = tester.widget<ModalBarrier>(find.byType(ModalBarrier).last);
-    expect(barrier.color!.a, closeTo(KubusGlassEffects.backdropDimming, 0.01));
+    // The page is dimmed as behind every other window.
+    expect(
+        barrier.color,
+        kubusBarrierColor(tester
+            .element(find.byKey(const Key('event-manager-more-menu-row')))));
   });
 
   testWidgets('320 px at 2x text scale has no overflow', (tester) async {

@@ -21,7 +21,6 @@ import '../../services/share/share_types.dart';
 import '../../utils/artwork_authorship.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../desktop/web3/desktop_connect_wallet_screen.dart';
-import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/wallet_utils.dart';
@@ -671,6 +670,7 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
               CollaborationPanel(
                 entityType: 'collection',
                 entityId: collection.id,
+                myRole: 'owner',
                 embedded: true,
               ),
             ],
@@ -678,23 +678,12 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
               const SizedBox(height: KubusSpace.s55),
               Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
+                child: CreatorLink(
                   key: const Key('collection_delete'),
                   onPressed: () => unawaited(_delete(collection)),
-                  style: TextButton.styleFrom(
-                    foregroundColor: KubusColorRoles.of(context).destructive,
-                    minimumSize: const Size(44, 44),
-                    padding: EdgeInsets.zero,
-                    textStyle: KubusFamilyType.of(context).link.copyWith(
-                          decoration: TextDecoration.underline,
-                        ),
-                  ),
-                  icon: KubusIcon(
-                    KubusGlyph.trash,
-                    size: 20,
-                    color: KubusColorRoles.of(context).destructive,
-                  ),
-                  label: Text(l10n.collectionSettingsDeleteButton),
+                  icon: KubusGlyph.trash,
+                  isDestructive: true,
+                  label: l10n.collectionSettingsDeleteButton,
                 ),
               ),
             ],

@@ -433,10 +433,13 @@ class WalletRecoveryFlowService {
               );
           refused = !signerRestored;
           return signerRestored;
-        } catch (_) {
+        } catch (error) {
           if (!context.mounted || !accountHeld()) return true;
-          refused = true;
-          return false;
+          // A backup that cannot be read for another reason ends the question:
+          // the choices then say that it did not open.
+          refused = error is EncryptedWalletBackupException &&
+              error.problem == WalletBackupProblem.password;
+          return !refused;
         }
       },
     );

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/widgets/common/kubus_date_picker.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/exhibition.dart';
@@ -242,8 +243,8 @@ void main() {
     box.onPick();
     await settleCreator(tester);
     final picker = T == DateTime
-        ? find.byType(DatePickerDialog)
-        : find.byType(TimePickerDialog);
+        ? find.byType(KubusDateWindow)
+        : find.byType(KubusTimeWindow);
     Navigator.of(tester.element(picker)).pop(value);
     await settleCreator(tester);
   }

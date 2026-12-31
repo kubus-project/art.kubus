@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'dart:async';
 import 'dart:typed_data';
 
+import '../../widgets/common/kubus_date_picker.dart';
 import '../../utils/kubus_date_format.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 
@@ -33,10 +34,10 @@ import '../../widgets/creator/flat/creator_fields.dart';
 import '../../widgets/creator/flat/creator_frame.dart';
 import '../../widgets/creator/flat/unsaved_guard.dart';
 import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/node/node_ui.dart';
 import 'exhibition_detail_screen.dart' show localizedEventRelationTypeLabel;
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
-import '../../widgets/common/kubus_icon.dart';
 
 class ExhibitionCreatorScreen extends StatefulWidget
     implements KubusIslandAware {
@@ -676,29 +677,14 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                 alignment: Alignment.centerLeft),
             icon: const KubusStockIcon(Icons.add),
             label: Text(l10n.exhibitionCreatorAttachEvent)),
-        if (wide)
-          TextButton.icon(
-              onPressed: _submitting
-                  ? null
-                  : () => CreatorShellNavigation.openEventCreatorWorkspace(
-                      context,
-                      overShell: true),
-              icon: const KubusStockIcon(Icons.add),
-              label: Text(l10n.exhibitionCreatorCreateEventForExhibition))
-        else
-          PopupMenuButton<int>(
-              tooltip: l10n.commonMore,
-              icon: const KubusIcon(KubusGlyph.more),
-              enabled: !_submitting,
-              itemBuilder: (_) => [
-                    PopupMenuItem(
-                        value: 1,
-                        child: Text(
-                            l10n.exhibitionCreatorCreateEventForExhibition))
-                  ],
-              onSelected: (_) =>
-                  CreatorShellNavigation.openEventCreatorWorkspace(context,
-                      overShell: true)),
+        TextButton.icon(
+            onPressed: _submitting
+                ? null
+                : () => CreatorShellNavigation.openEventCreatorWorkspace(
+                    context,
+                    overShell: true),
+            icon: const KubusStockIcon(Icons.add),
+            label: Text(l10n.exhibitionCreatorCreateEventForExhibition))
       ]),
     ]);
   }
@@ -798,6 +784,13 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
   Widget _works(AppLocalizations l10n) {
     final ids = _workIds;
     final catalog = context.watch<ArtworkProvider?>();
+    String linkedTitle(String id) {
+      final title = (_worksToLink[id] ?? catalog?.getArtworkById(id))?.title;
+      return title == null || title.trim().isEmpty
+          ? l10n.commonUntitled
+          : title;
+    }
+
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(l10n.exhibitionCreatorWorksStep,
           style: Theme.of(context).textTheme.headlineSmall),
@@ -806,8 +799,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       for (final id in ids)
         ListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(
-                (_worksToLink[id] ?? catalog?.getArtworkById(id))?.title ?? id),
+            title: Text(linkedTitle(id)),
             trailing: IconButton(
                 tooltip: l10n.commonRemove,
                 onPressed: _submitting
@@ -920,45 +912,47 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
         add(_badge(l10n));
         if (collab) add(_collaboration(l10n));
         final datesComplete = _startsAt != null && _endsAt != null;
-        add(ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: Text(l10n.exhibitionCreatorReadinessTitle),
-            children: [
-              for (final item in [
-                (
-                  l10n.exhibitionCreatorSummaryScheduleLabel,
-                  datesComplete
-                      ? l10n.exhibitionCreatorSummaryScheduleReady
-                      : l10n.exhibitionCreatorSummaryScheduleIncomplete
-                ),
-                (
-                  l10n.commonCoverImage,
-                  _coverBytes != null ||
-                          (_createdExhibition ?? widget.initialExhibition)
-                                  ?.coverUrl
-                                  ?.isNotEmpty ==
-                              true
-                      ? l10n.exhibitionCreatorReadyCoverComplete
-                      : l10n.exhibitionCreatorReadyCoverPending
-                ),
-                if (hasEvents)
-                  (
-                    l10n.exhibitionCreatorProgramTitle,
-                    l10n.exhibitionCreatorProgramLinkedCount(
-                        _linkedEvents.length)
-                  ),
-                (
-                  l10n.exhibitionCreatorSummaryVisibilityLabel,
-                  _published && !widget.forceDraftOnly
-                      ? l10n.commonPublic
-                      : l10n.commonPrivate
-                ),
-              ])
-                ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(item.$1),
-                    subtitle: Text(item.$2)),
-            ]));
+        final readiness = [
+          (
+            l10n.exhibitionCreatorSummaryScheduleLabel,
+            datesComplete
+                ? l10n.exhibitionCreatorSummaryScheduleReady
+                : l10n.exhibitionCreatorSummaryScheduleIncomplete,
+          ),
+          (
+            l10n.commonCoverImage,
+            _coverBytes != null ||
+                    (_createdExhibition ?? widget.initialExhibition)
+                            ?.coverUrl
+                            ?.isNotEmpty ==
+                        true
+                ? l10n.exhibitionCreatorReadyCoverComplete
+                : l10n.exhibitionCreatorReadyCoverPending,
+          ),
+          if (hasEvents)
+            (
+              l10n.exhibitionCreatorProgramTitle,
+              l10n.exhibitionCreatorProgramLinkedCount(_linkedEvents.length),
+            ),
+          (
+            l10n.exhibitionCreatorSummaryVisibilityLabel,
+            _published && !widget.forceDraftOnly
+                ? l10n.commonPublic
+                : l10n.commonPrivate,
+          ),
+        ];
+        add(NodeDisclosure(
+          title: l10n.exhibitionCreatorReadinessTitle,
+          children: [
+            for (var index = 0; index < readiness.length; index++) ...[
+              if (index > 0) const SizedBox(height: KubusSpace.s8),
+              Text(
+                '${readiness[index].$1}: ${readiness[index].$2}',
+                style: KubusFamilyType.of(context).small,
+              ),
+            ],
+          ],
+        ));
         final saved = _createdExhibition ?? widget.initialExhibition;
         if (saved != null) {
           add(SelectableText(
@@ -1119,8 +1113,12 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     final current = isStart ? _startsAt : _endsAt;
     final initial = current ?? now;
 
-    final picked = await showDatePicker(
+    final l10n = AppLocalizations.of(context)!;
+    final picked = await showKubusDatePicker(
       context: context,
+      title: isStart
+          ? l10n.exhibitionCreatorStartsLabel
+          : l10n.exhibitionCreatorEndsLabel,
       initialDate: initial,
       firstDate: initial.isBefore(DateTime(now.year - 2))
           ? initial

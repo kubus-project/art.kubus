@@ -1016,13 +1016,21 @@ class KubusAlertDialog extends StatelessWidget {
         );
     final ink =
         style(colors.ground, colors.ink, BorderSide(color: roles.focus));
+    final ownAccent = roles.userAccent != roles.active;
     return theme.copyWith(
       colorScheme: theme.colorScheme
           .copyWith(primary: colors.ink, onPrimary: colors.ground),
       extensions: {
         ...theme.extensions,
         KubusColorRoles:
-            roles.copyWith(active: colors.ink, onActive: colors.ground),
+            // Without an accent of one's own the accent stays the action's
+            // colour, or a form button would take the ink for a choice.
+            roles.copyWith(
+          active: colors.ink,
+          onActive: colors.ground,
+          userAccent: ownAccent ? null : colors.ink,
+          onUserAccent: ownAccent ? null : colors.ground,
+        ),
       }.values,
       textButtonTheme: TextButtonThemeData(
           style: style(colors.ink, null, BorderSide(color: roles.focus),

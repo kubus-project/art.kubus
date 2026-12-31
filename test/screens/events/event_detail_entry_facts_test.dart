@@ -6,6 +6,7 @@ import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -299,6 +300,25 @@ void main() {
       launcher.launches,
       [(registration, PreferredLaunchMode.externalApplication)],
     );
+  });
+
+  testWidgets('Save is outlined beside a registration address only',
+      (tester) async {
+    await _pumpEvent(
+      tester,
+      _event(registrationUrl: 'https://registration.example/tickets'),
+    );
+    final save = tester.widget<KubusButton>(
+      find.byKey(const ValueKey<String>('event-save-action')),
+    );
+    expect(save.variant, KubusButtonVariant.secondary);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pumpEvent(tester, _event());
+    final saveWithoutRegistration = tester.widget<KubusButton>(
+      find.byKey(const ValueKey<String>('event-save-action')),
+    );
+    expect(saveWithoutRegistration.variant, KubusButtonVariant.primary);
   });
 
   testWidgets('shows an action failure when registration cannot open',

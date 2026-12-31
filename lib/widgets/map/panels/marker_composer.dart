@@ -7,6 +7,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../../models/art_marker.dart';
 import '../../../models/map_marker_subject.dart';
 import '../../../utils/kubus_family_tokens.dart';
+import '../../common/kubus_check_square.dart';
 import '../../common/kubus_icon.dart';
 import '../../common/kubus_pressable.dart';
 import '../../common/kubus_sheet.dart';
@@ -447,7 +448,7 @@ class MarkerFlag extends StatelessWidget {
   final MarkerFlagData data;
   @override
   Widget build(BuildContext context) {
-    final t = KubusFamilyType.of(context), c = KubusFamilyColors.of(context);
+    final t = KubusFamilyType.of(context);
     return KubusPressable(
         label: [data.label, if (data.hint != null) data.hint!].join(', '),
         selected: data.value,
@@ -462,16 +463,7 @@ class MarkerFlag extends StatelessWidget {
                     Text(data.label, style: data.value ? t.control : t.body),
                     if (data.hint != null) Text(data.hint!, style: t.small)
                   ])),
-              Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                      color: data.value ? c.ink : c.ground,
-                      border: Border.all(
-                          width: 2, color: data.value ? c.ink : c.secondary)),
-                  child: data.value
-                      ? KubusIcon(KubusGlyph.check, color: c.ground, size: 18)
-                      : null)
+              KubusCheckSquare(value: data.value),
             ])));
   }
 }

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/wallet.dart';
 import '../../providers/wallet_provider.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_sheet.dart';
 import '../home/home_parts.dart';
 import '../wallet_transaction_card.dart';
@@ -33,20 +34,27 @@ Future<void> showWalletTransactionHistory(
         final transactions = wallet.holdingsAreCurrent
             ? wallet.getRecentTransactions(limit: 200)
             : const <WalletTransaction>[];
+        final unread = HomeMessage(
+          l10n.commonDidNotLoad,
+          retry: () => unawaited((refresh ?? wallet.refreshData)()),
+        );
         if (transactions.isEmpty) {
           if (wallet.isLoading) return HomeMessage(l10n.commonLoading);
           // A list that could not be read is not an empty one.
           if (wallet.holdingsReadFailed || wallet.lastError != null) {
-            return HomeMessage(
-              l10n.commonDidNotLoad,
-              retry: () => unawaited((refresh ?? wallet.refreshData)()),
-            );
+            return unread;
           }
           return HomeMessage(l10n.settingsNoTransactionsDescription);
         }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
+            // What was read earlier stays, and is not passed off as complete.
+            if (wallet.holdingsReadFailed && !wallet.isLoading)
+              Padding(
+                padding: const EdgeInsets.only(bottom: KubusSpace.s13),
+                child: unread,
+              ),
             for (final transaction in transactions)
               WalletTransactionCard(
                 transaction: transaction,

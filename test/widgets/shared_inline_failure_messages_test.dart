@@ -121,9 +121,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final l10n = AppLocalizations.of(page)!;
-    await tester.tap(find.byType(PopupMenuButton<String>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.messagesManageMemberAction));
+    await tester.tap(find.byTooltip(l10n.commonMore));
     await tester.pumpAndSettle();
     final transfer = find.text(l10n.messagesTransferOwnershipAction).last;
     await tester.tap(transfer);

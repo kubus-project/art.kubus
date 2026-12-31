@@ -2,6 +2,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../common/kubus_date_picker.dart';
 import '../common/kubus_check_square.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
@@ -823,7 +824,7 @@ class KubusFormRadioGroup<T> extends StatelessWidget {
 /// Which picker a [KubusFormDateField] opens.
 enum KubusDateFieldMode { date, time }
 
-/// Read-only field that opens the platform date or time picker. The value is
+/// Read-only field that opens the family's date or time window. The value is
 /// formatted with the active locale's [MaterialLocalizations].
 class KubusFormDateField extends StatelessWidget {
   const KubusFormDateField({
@@ -861,8 +862,9 @@ class KubusFormDateField extends StatelessWidget {
   Future<void> _pick(BuildContext context) async {
     final now = DateTime.now();
     if (mode == KubusDateFieldMode.date) {
-      final picked = await showDatePicker(
+      final picked = await showKubusDatePicker(
         context: context,
+        title: label,
         initialDate: value ?? now,
         firstDate: firstDate ?? DateTime(now.year - 100),
         lastDate: lastDate ?? DateTime(now.year + 10),
@@ -871,8 +873,9 @@ class KubusFormDateField extends StatelessWidget {
       return;
     }
     final base = value ?? now;
-    final picked = await showTimePicker(
+    final picked = await showKubusTimePicker(
       context: context,
+      title: label,
       initialTime: TimeOfDay.fromDateTime(base),
     );
     if (picked != null) {

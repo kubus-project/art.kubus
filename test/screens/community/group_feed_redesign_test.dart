@@ -581,6 +581,12 @@ void main() {
     expect(find.text('Join'), findsOneWidget);
     expect(find.byTooltip('Back'), findsOneWidget);
     expect(find.byTooltip('Share'), findsNothing);
+    await tester.tap(find.byTooltip(l10n.commonMore));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.commonMembers), findsNothing);
+    expect(find.text(l10n.commonMembersCount(214)), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a group post opens as a page in the desktop shell',

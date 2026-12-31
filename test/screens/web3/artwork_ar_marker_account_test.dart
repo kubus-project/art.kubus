@@ -137,6 +137,57 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Generate and Upload are outlined beside the Save action',
+      (tester) async {
+    final configs = _Configs()..refuse = false;
+    addTearDown(configs.dispose);
+    addTearDown(AccountSessionFixture.end);
+    await pumpProductSurface(
+      tester,
+      child: const ArtworkArManagerScreen(artworkId: _id),
+      size: const Size(390, 1200),
+      brightness: Brightness.light,
+      locale: const Locale('en'),
+      signedInProfile: qaOwner(),
+      extraProviders: [
+        ChangeNotifierProvider<ArtworkProvider>(
+          create: (_) => _ConfiguredArtworks(),
+        ),
+        ChangeNotifierProvider<ArtworkArConfigProvider>.value(value: configs),
+      ],
+    );
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+    }
+
+    await settle();
+    final l10n = AppLocalizationsEn();
+    final generate = find.widgetWithText(
+      CreatorButton,
+      l10n.arMarkerManagerGenerateButton,
+    );
+    expect(tester.widget<CreatorButton>(generate).filled, isFalse);
+
+    final uploadMode = find.text(l10n.arMarkerManagerUploadOwnTitle).first;
+    await tester.ensureVisible(uploadMode);
+    await tester.tap(uploadMode);
+    await settle();
+    configs.setPendingUpload(
+      artworkId: _id,
+      bytes: Uint8List.fromList([1, 2, 3]),
+      fileName: 'marker.png',
+    );
+    await tester.pump();
+
+    final upload = find.widgetWithText(
+      CreatorButton,
+      l10n.arMarkerManagerUploadButton,
+    );
+    expect(tester.widget<CreatorButton>(upload).filled, isFalse);
+  });
+
   for (final known in [true, false]) {
     testWidgets(
         known

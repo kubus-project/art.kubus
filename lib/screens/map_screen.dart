@@ -3881,6 +3881,7 @@ class _MapScreenState extends State<MapScreen>
             builder: (context, setStateDialog) {
               return Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(l10n.commonDistanceKm(tempRadius.toStringAsFixed(1))),
                   Slider(

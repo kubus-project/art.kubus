@@ -1383,7 +1383,7 @@ void main() {
     expect(tester.getTopLeft(find.text('Water studies')).dx, 111);
     await tester.tap(find.text('Water studies'));
     expect(selected, 'a');
-    await tester.tap(find.byTooltip('Create Exhibition'));
+    await tester.tap(find.byTooltip('Create exhibition'));
     expect(creates, 1);
     await tester.tap(find.text('With others'));
     await tester.pumpAndSettle();

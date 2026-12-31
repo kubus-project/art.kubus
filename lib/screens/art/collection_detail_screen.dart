@@ -719,7 +719,8 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                   Padding(
                     padding: EdgeInsetsDirectional.only(
                       start: geometry.contentLeft,
-                      end: geometry.endMargin,
+                      end:
+                          columns == null ? KubusSpace.s21 : geometry.endMargin,
                     ),
                     // No room is kept where the panel has nothing to show.
                     child: GapAboveIfAny(

@@ -9,11 +9,13 @@ import 'package:art_kubus/providers/community_comments_provider.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
-import 'package:art_kubus/widgets/common/kubus_square_button.dart';
+import 'package:art_kubus/widgets/common/kubus_sheet.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
@@ -287,7 +289,7 @@ void main() {
   });
 
   testWidgets(
-    'edit sheet includes a square danger zone and keeps delete confirm',
+    'edit sheet offers to delete in one red row and keeps delete confirm',
     (tester) async {
       await _pumpDetail(
         tester,
@@ -296,8 +298,18 @@ void main() {
         initialAction: PostDetailInitialAction.edit,
       );
 
-      expect(find.text('Danger zone'), findsOneWidget);
-      expect(find.byType(KubusSquareButton), findsOneWidget);
+      expect(find.text('Danger zone'), findsNothing);
+      final save = find.widgetWithText(KubusButton, 'Save');
+      expect(save, findsOneWidget);
+      final ink = KubusFamilyColors.of(tester.element(save)).ink;
+      expect(
+        tester
+            .widgetList<DecoratedBox>(
+                find.descendant(of: save, matching: find.byType(DecoratedBox)))
+            .map((box) => (box.decoration as BoxDecoration).color),
+        contains(ink),
+        reason: 'the one filled button of a window is ink',
+      );
       final field = tester.widget<TextField>(find.byType(TextField).last);
       expect(field.decoration?.filled, isNot(true));
       final fieldEdge = field.decoration?.enabledBorder;
@@ -310,11 +322,19 @@ void main() {
         find.text('Artwork').last,
       );
       expect(subjectLink.top - fieldRect.bottom, closeTo(21, 1));
-      final danger = tester.widget<Container>(
-        find.byKey(const ValueKey<String>('post-danger-zone')),
+      // Both crosses and the field share the content's two edges.
+      expect(fieldRect.left, 21);
+      expect(fieldRect.right, 390 - 21);
+      final crosses = find.byWidgetPredicate(
+          (w) => w is KubusIcon && w.glyph == KubusGlyph.close);
+      expect(crosses, findsNWidgets(2), reason: 'the sheet, the linked work');
+      for (var i = 0; i < 2; i++) {
+        expect(tester.getRect(crosses.at(i)).right, fieldRect.right);
+      }
+      final delete = tester.widget<KubusOptionRow>(
+        find.byKey(const ValueKey<String>('post-edit-delete')),
       );
-      final decoration = danger.decoration! as BoxDecoration;
-      expect(decoration.borderRadius, BorderRadius.zero);
+      expect(delete.destructive, isTrue);
 
       await tester.tap(find.text('Delete post'));
       await tester.pumpAndSettle();

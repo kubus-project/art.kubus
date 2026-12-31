@@ -399,13 +399,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
               return Text(l10n.commonNotAvailable);
             }
             return SingleChildScrollView(
-              padding: const EdgeInsets.all(KubusSpace.s21),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildGroupAbout(group, showHeading: false),
-                ],
-              ),
+              child: _buildGroupAbout(group, showHeading: false),
             );
           },
         ),
@@ -526,9 +520,6 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
         ),
         if (summary.memberCount > 0) ...[
           const SizedBox(height: KubusSpace.s34),
-          Text(l10n.commonMembers,
-              style: KubusFamilyType.of(context).subheading),
-          const SizedBox(height: KubusSpace.s8),
           Text(l10n.commonMembersCount(summary.memberCount),
               style: KubusFamilyType.of(context).small),
         ],

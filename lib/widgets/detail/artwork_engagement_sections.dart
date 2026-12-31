@@ -25,6 +25,8 @@ import '../common/kubus_account_watch.dart';
 import '../creator/flat/creator_fields.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_icon.dart';
+import '../common/kubus_pressable.dart';
+import '../common/kubus_sheet.dart';
 import '../common/kubus_square_button.dart';
 import '../common/kubus_tap_area.dart';
 
@@ -199,6 +201,7 @@ class ArtworkCommentsExpandableCard extends StatefulWidget {
   final BoxConstraints compactListConstraints;
   final ArtworkCommentsPanelController? controller;
   final VoidCallback? onClose;
+  final double sideGutter;
   final Map<String, dynamic>? signInArguments;
 
   const ArtworkCommentsExpandableCard({
@@ -213,6 +216,7 @@ class ArtworkCommentsExpandableCard extends StatefulWidget {
     ),
     this.controller,
     this.onClose,
+    this.sideGutter = KubusSpace.s21,
     this.signInArguments,
   });
 
@@ -361,6 +365,11 @@ class _ArtworkCommentsExpandableCardState
     final l10n = AppLocalizations.of(context)!;
     final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
+    final onClose = widget.onClose;
+    // The 44 px target around a 20 px drawing leaves 12 px on each side.
+    final rightGutter = onClose == null || widget.sideGutter <= 12
+        ? widget.sideGutter
+        : widget.sideGutter - 12;
     final provider = context.watch<ArtworkProvider>();
     final comments = provider.getComments(widget.artwork.id);
     final isLoading = _commentsQueued ||
@@ -373,10 +382,10 @@ class _ArtworkCommentsExpandableCardState
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
+              widget.sideGutter,
               KubusSpace.s21,
-              KubusSpace.s21,
-              KubusSpace.s21,
+              rightGutter,
               KubusSpace.s13,
             ),
             child: Row(
@@ -389,25 +398,19 @@ class _ArtworkCommentsExpandableCardState
                     style: type.subheading,
                   ),
                 ),
-                IconButton(
-                  iconSize: 20,
-                  visualDensity: VisualDensity.compact,
-                  tooltip: _expanded ? l10n.commonCollapse : l10n.commonExpand,
-                  onPressed: () {
-                    setState(() {
-                      _expanded = !_expanded;
-                    });
-                  },
-                  icon: KubusIcon(KubusGlyph.chevron,
-                      quarterTurns: _expanded ? 2 : 0),
-                ),
-                if (widget.onClose != null)
+                if (onClose == null)
                   IconButton(
                     iconSize: 20,
                     visualDensity: VisualDensity.compact,
-                    tooltip: l10n.commonClose,
-                    onPressed: widget.onClose,
-                    icon: const KubusIcon(KubusGlyph.chevron, quarterTurns: 3),
+                    tooltip:
+                        _expanded ? l10n.commonCollapse : l10n.commonExpand,
+                    onPressed: () {
+                      setState(() {
+                        _expanded = !_expanded;
+                      });
+                    },
+                    icon: KubusIcon(KubusGlyph.chevron,
+                        quarterTurns: _expanded ? 2 : 0),
                   ),
                 IconButton(
                   iconSize: 20,
@@ -416,10 +419,22 @@ class _ArtworkCommentsExpandableCardState
                   onPressed: () => _ensureCommentsLoaded(force: true),
                   icon: const KubusIcon(KubusGlyph.refresh),
                 ),
+                if (onClose != null)
+                  KubusPressable(
+                    label: l10n.commonClose,
+                    tooltip: l10n.commonClose,
+                    onPressed: onClose,
+                    child: const SizedBox.square(
+                      dimension: 44,
+                      child: Center(
+                        child: KubusIcon(KubusGlyph.close, size: 20),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
-          if (_expanded) ...[
+          if (onClose != null || _expanded) ...[
             const SizedBox(height: KubusSpace.s8),
             if (widget.layoutMode == ArtworkCommentsLayoutMode.fill)
               Expanded(
@@ -431,10 +446,10 @@ class _ArtworkCommentsExpandableCardState
               )
             else
               Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  KubusSpace.s21,
+                padding: EdgeInsets.fromLTRB(
+                  widget.sideGutter,
                   KubusSpace.s13,
-                  KubusSpace.s21,
+                  widget.sideGutter,
                   KubusSpace.s21,
                 ),
                 child: Column(
@@ -456,10 +471,10 @@ class _ArtworkCommentsExpandableCardState
             if (widget.layoutMode == ArtworkCommentsLayoutMode.fill) ...[
               const SizedBox(height: KubusSpace.s8),
               Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  KubusSpace.s21,
+                padding: EdgeInsets.fromLTRB(
+                  widget.sideGutter,
                   KubusSpace.s8,
-                  KubusSpace.s21,
+                  widget.sideGutter,
                   KubusSpace.s21,
                 ),
                 child: _buildCommentComposer(provider),
@@ -841,31 +856,39 @@ class _ArtworkCommentsExpandableCardState
                       ),
                     ),
                     if (canModify)
-                      PopupMenuButton<String>(
+                      IconButton(
                         tooltip: l10n.commonMore,
                         icon: const KubusIcon(KubusGlyph.more),
-                        onSelected: (value) async {
-                          if (value == 'edit') {
-                            await promptEdit();
-                          } else if (value == 'delete') {
-                            await promptDelete();
-                          }
-                        },
-                        itemBuilder: (context) => [
-                          PopupMenuItem(
-                            value: 'edit',
-                            child: Text(l10n.commonEdit),
-                          ),
-                          PopupMenuItem(
-                            value: 'delete',
-                            child: Text(
-                              l10n.commonDelete,
-                              style: TextStyle(
-                                color: KubusColorRoles.of(context).destructive,
-                              ),
+                        style: IconButton.styleFrom(
+                          shape: const RoundedRectangleBorder(),
+                        ),
+                        onPressed: () async {
+                          final value = await showKubusSheet<String>(
+                            context: context,
+                            title: comment.userName,
+                            tapBesideCloses: true,
+                            builder: (sheetContext) => Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                KubusOptionRow(
+                                  label: l10n.commonEdit,
+                                  onTap: () =>
+                                      Navigator.of(sheetContext).pop('edit'),
+                                ),
+                                KubusOptionRow(
+                                  label: l10n.commonDelete,
+                                  destructive: true,
+                                  onTap: () =>
+                                      Navigator.of(sheetContext).pop('delete'),
+                                ),
+                              ],
                             ),
-                          ),
-                        ],
+                          );
+                          if (!context.mounted) return;
+                          if (value == 'edit') await promptEdit();
+                          if (value == 'delete') await promptDelete();
+                        },
                       ),
                   ],
                 ),

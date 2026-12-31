@@ -66,6 +66,7 @@ import 'package:art_kubus/widgets/community/community_art_discovery_feed.dart';
 import 'package:art_kubus/widgets/community/community_feed_header.dart';
 import 'package:art_kubus/widgets/community/community_group_card.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
+import 'package:art_kubus/widgets/common/kubus_flat_tap.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/community/contextual_contribution_card.dart';
 import 'package:art_kubus/widgets/empty_state_card.dart';
@@ -80,7 +81,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:art_kubus/widgets/common/kubus_flat_tap.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -735,7 +735,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('the Groups add sheet has two flat family rows', (tester) async {
+  testWidgets('the Groups add sheet has two family option rows',
+      (tester) async {
     final errors = await _pumpCommunity(tester, size: const Size(390, 844));
     final l10n =
         AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
@@ -744,18 +745,20 @@ void main() {
     await tester.tap(find.byTooltip(l10n.communityFabNewPost));
     await tester.pump();
 
+    expect(find.text(l10n.commonCreate), findsOneWidget);
     expect(find.text(l10n.desktopCommunityCreateOptionCreateGroup),
         findsOneWidget);
     expect(
         find.text(l10n.desktopCommunityCreateOptionGroupPost), findsOneWidget);
-    expect(find.byType(ListTile), findsNothing);
+    expect(find.byType(KubusOptionRow), findsNWidgets(2));
+    expect(find.byType(ListTile), findsNWidgets(2));
     for (final label in <String>[
       l10n.desktopCommunityCreateOptionCreateGroup,
       l10n.desktopCommunityCreateOptionGroupPost,
     ]) {
       expect(
         find.ancestor(
-            of: find.text(label), matching: find.byType(KubusFlatTap)),
+            of: find.text(label), matching: find.byType(KubusOptionRow)),
         findsOneWidget,
       );
     }
@@ -2436,7 +2439,7 @@ void main() {
         // The + still offers the section's options.
         await tester.tap(find.byTooltip(l10n.communityFabNewPost));
         await _settleTabs(tester);
-        // They are controls: 15 at 600 in the ink (contract 4.2).
+        // The rows of every sheet of choices: 17 at 800 in the ink.
         for (final label in section == l10n.communityGroupsTab
             ? [l10n.communityFabCreateGroup, l10n.communityFabGroupPost]
             : [l10n.communityFabArtDrop, l10n.communityFabPostReview]) {
@@ -2446,8 +2449,8 @@ void main() {
               .text
               .style!;
           expect(drawn.fontFamily, KubusTypography.contentFamily);
-          expect(drawn.fontSize, 15, reason: label);
-          expect(drawn.fontWeight, FontWeight.w600, reason: label);
+          expect(drawn.fontSize, 17, reason: label);
+          expect(drawn.fontWeight, FontWeight.w800, reason: label);
           expect(drawn.color,
               KubusColorRoles.of(tester.element(find.text(label))).foreground);
         }
@@ -3294,8 +3297,8 @@ void main() {
     }
 
     testWidgets(
-        'the Groups error banner and its Retry, the empty Groups state and '
-        'the end-of-directory line are flat at 15 px or more', (tester) async {
+        'Groups shows an actionable empty sentence between retry and the directory end',
+        (tester) async {
       final backend = _FakeBackend(const [])..failGroups = true;
       final errors = await _pumpCommunity(
         tester,
@@ -3323,10 +3326,20 @@ void main() {
       await tester.tap(retry);
       await _letFeedLoadUntil(
           tester,
-          () =>
-              find.text(l10n.communityGroupsEmptyTitle).evaluate().isNotEmpty);
+          () => find
+              .text(l10n.communityGroupsEmptyDescription)
+              .evaluate()
+              .isNotEmpty);
       expect(message, findsNothing);
-      _expectFlatEmptyState(tester);
+      expect(find.byType(EmptyStateCard), findsNothing);
+      expect(find.byIcon(Icons.groups_outlined), findsNothing);
+      expect(find.text(l10n.communityGroupsEmptyDescription), findsOneWidget);
+      final emptySentence = find.text(l10n.communityGroupsEmptyDescription);
+      expect(tester.widget<Text>(emptySentence).textAlign, isNull);
+      final createGroup =
+          find.byKey(const ValueKey<String>('community_groups_empty_action'));
+      expect(createGroup.hitTestable(), findsOneWidget);
+      expect(find.text(l10n.communityFabCreateGroup), findsOneWidget);
 
       backend.failGroups = true;
       final hub = tester
@@ -3365,6 +3378,53 @@ void main() {
           endText.style!.color,
           KubusColorRoles.of(tester.element(find.byType(CommunityScreen)))
               .foregroundMuted);
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
+
+    testWidgets('a group search miss has a clear action on the left',
+        (tester) async {
+      final backend = _FakeBackend(const [])..groups = [];
+      final errors = await _pumpCommunity(
+        tester,
+        size: const Size(390, 1200),
+        backend: backend,
+      );
+      await _letFeedLoad(tester);
+      final screen = find.byType(CommunityScreen);
+      final context = tester.element(screen);
+      final hub = context.read<CommunityHubProvider>();
+      final l10n = AppLocalizations.of(context)!;
+      await tester.tap(find.text(l10n.communityGroupsTab));
+      await _letFeedLoadUntil(tester, () => hub.groupsInitialized);
+      await _settleTabs(tester);
+
+      final field = find.byKey(
+        const ValueKey<String>('community-group-search-field'),
+      );
+      await tester.enterText(field, 'unknown group');
+      await tester.pump(const Duration(milliseconds: 400));
+      await _letFeedLoadUntil(
+        tester,
+        () => hub.currentGroupSearchQuery == 'unknown group',
+      );
+      final sentence =
+          l10n.communityGroupsEmptySearchDescription('unknown group');
+      final text = find.text(sentence);
+      expect(text, findsOneWidget);
+      expect(tester.widget<Text>(text).textAlign, isNull);
+      expect(find.byType(EmptyStateCard), findsNothing);
+      expect(find.byIcon(Icons.groups_outlined), findsNothing);
+      final clear = find.byKey(
+        const ValueKey<String>('community_groups_empty_action'),
+      );
+      expect(clear.hitTestable(), findsOneWidget);
+      await tester.tap(clear);
+      await _letFeedLoadUntil(
+          tester, () => hub.requestedGroupSearchQuery.isEmpty);
+      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+      expect(find.text(l10n.communityGroupsEmptyDescription), findsOneWidget);
+      expect(find.text(l10n.communityFabCreateGroup), findsOneWidget);
       expect(errors, isEmpty);
       await _closeFeed(tester);
     });
@@ -5397,13 +5457,19 @@ void main() {
       await tester.tap(find.byTooltip(l10n.commonSearch));
       await tester.pump(const Duration(milliseconds: 300));
       await tester.enterText(find.byType(TextField), 'zzzz');
+      // Enter puts the list of quick results away; the Feed stands under it.
+      await tester.testTextInput.receiveAction(TextInputAction.search);
       await _letFeedLoad(tester);
-      expect(find.byType(EmptyStateCard), findsOneWidget);
-      expect(
-          find.descendant(
-              of: find.byType(EmptyStateCard),
-              matching: find.text(l10n.commonNoResultsFound)),
-          findsOneWidget);
+      expect(find.byType(EmptyStateCard), findsNothing);
+      expect(find.text(l10n.communitySearchEmptyNoResults), findsOneWidget);
+      expect(find.byIcon(Icons.feed), findsNothing);
+      final clear = find.byKey(const ValueKey<String>('empty_feed_action'));
+      expect(clear.hitTestable(), findsOneWidget);
+      expect(find.text(l10n.commonClear), findsOneWidget);
+      await tester.tap(clear);
+      await _letFeedLoad(tester);
+      expect(find.text(l10n.communitySearchEmptyNoResults), findsNothing);
+      expect(find.byType(CommunityPostCard), findsOneWidget);
       await _closeFeed(tester);
     });
 
@@ -7980,35 +8046,6 @@ void _expectTextAtLeast15(WidgetTester tester, Finder scope) {
     checked++;
   }
   expect(checked, greaterThan(0), reason: 'no text found under $scope');
-}
-
-/// The Feed's one empty or error state is flat: no fill, border or radius
-/// behind it, the title in the content family at 17/600 and every line at
-/// 15 px or more.
-void _expectFlatEmptyState(WidgetTester tester) {
-  final empty = find.byType(EmptyStateCard);
-  expect(empty, findsOneWidget);
-  expect(tester.widget<EmptyStateCard>(empty).flat, isTrue);
-  for (final box in tester.widgetList<DecoratedBox>(
-      find.descendant(of: empty, matching: find.byType(DecoratedBox)))) {
-    final decoration = box.decoration;
-    if (decoration is! BoxDecoration) continue;
-    expect(decoration.border, isNull, reason: 'a bordered box: $decoration');
-    expect(
-      decoration.borderRadius == null ||
-          decoration.borderRadius == BorderRadius.zero,
-      isTrue,
-      reason: 'a rounded box: $decoration',
-    );
-    expect(decoration.color, isNull, reason: 'a filled box: $decoration');
-  }
-  final card = tester.widget<EmptyStateCard>(empty);
-  final title = tester.widget<Text>(
-      find.descendant(of: empty, matching: find.text(card.title)));
-  expect(title.style!.fontFamily, KubusTypography.contentFamily);
-  expect(title.style!.fontSize, 17);
-  expect(title.style!.fontWeight, FontWeight.w600);
-  _expectTextAtLeast15(tester, empty);
 }
 
 /// The family's loading tiles on a flat surface: a fixed square with no radius

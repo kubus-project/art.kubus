@@ -599,7 +599,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       isInstitution: isInstitution,
     );
     final wallet = user?.walletAddress ?? '';
-    final displayName = user?.displayName ?? user?.username ?? 'Art Enthusiast';
+    final displayName =
+        user?.displayName ?? user?.username ?? l10n.profilePersonaArtEnthusiast;
     return ProfileOpening(
       desktop: useDesktopBoard,
       coverImageUrl: media.imageUrl,

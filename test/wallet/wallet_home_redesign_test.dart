@@ -16,6 +16,7 @@ import 'package:art_kubus/widgets/common/kubus_cube.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_sheet.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
+import 'package:art_kubus/widgets/wallet_transaction_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1016,6 +1017,58 @@ void main() {
     expect(inSheet(l10n.commonDidNotLoad), findsOneWidget);
     final before = wallet.refreshCount;
     await tester.tap(inSheet(l10n.commonRetry));
+    await tester.pump();
+    expect(wallet.refreshCount, before + 1);
+    // The editions are read again with it.
+    await tester.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('all activity keeps what was read and says that it is not all',
+      (tester) async {
+    final wallet = _WalletHomeProvider(
+      walletAuthority: _readyAuthority(),
+      loadError: 'private error text must never appear',
+      transactions: <WalletTransaction>[
+        WalletTransaction(
+          id: 'old-receive',
+          signature: 'fake-signature',
+          type: TransactionType.receive,
+          status: TransactionStatus.confirmed,
+          direction: WalletTransactionDirection.incoming,
+          token: 'KUB8',
+          amount: 2,
+          timestamp: DateTime(2026, 12, 20),
+        ),
+      ],
+    );
+    await _pumped(() => pumpProductSurface(
+          tester,
+          child: const WalletHome(),
+          size: const Size(390, 844),
+          extraProviders: <SingleChildWidget>[
+            ChangeNotifierProvider<WalletProvider>.value(value: wallet),
+          ],
+        ));
+    final l10n = AppLocalizations.of(tester.element(find.byType(WalletHome)))!;
+    final all = find.text(l10n.walletHomeAllActivity);
+    await tester.ensureVisible(all);
+    await tester.pumpAndSettle();
+    await tester.tap(all);
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    expect(
+      find.descendant(of: sheet, matching: find.byType(WalletTransactionCard)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+          of: sheet,
+          matching: find.text(l10n.commonDidNotLoad, findRichText: true)),
+      findsOneWidget,
+    );
+    final before = wallet.refreshCount;
+    await tester.tap(find.descendant(
+        of: sheet, matching: find.text(l10n.commonRetry, findRichText: true)));
     await tester.pump();
     expect(wallet.refreshCount, before + 1);
     // The editions are read again with it.

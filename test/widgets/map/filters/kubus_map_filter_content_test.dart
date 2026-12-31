@@ -7,6 +7,7 @@ import 'package:art_kubus/features/map/filters/map_filter_state.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/map/filters/kubus_map_filter_content.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -67,6 +68,55 @@ void main() {
     expect(find.text('Near me'), findsOneWidget);
     // Ruling (coordinator item 4): no count of nothing.
     expect(find.text('Active filters: 0'), findsNothing);
+  });
+
+  testWidgets('desktop sort slot uses a filled choice above Show places',
+      (tester) async {
+    const sortKey = ValueKey<String>('desktop-sort-slot');
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('en'),
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: KubusMapFilterContent(
+            state: KubusMapFilterState.defaults(),
+            onChanged: (_) {},
+            resultCount: 3,
+            onShow: () {},
+            aboveShow: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Sort by', key: sortKey),
+                KubusMapFilterChoice(
+                  label: 'Nearest first',
+                  selected: true,
+                  onPressed: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final l10n = AppLocalizations.of(tester.element(find.byKey(sortKey)))!;
+    final show = find.text(l10n.mapFilterShowPlaces(3));
+    await tester.ensureVisible(show);
+    await tester.pump();
+    expect(
+      tester.getTopLeft(find.byKey(sortKey)).dy,
+      lessThan(tester.getTopLeft(show).dy),
+    );
+    final choice = find.widgetWithText(KubusMapFilterChoice, 'Nearest first');
+    expect(choice, findsOneWidget);
+    final colors = KubusFamilyColors.of(tester.element(choice));
+    final fill = find.ancestor(
+        of: find.text('Nearest first'), matching: find.byType(Container));
+    expect(tester.widget<Container>(fill.first).color, colors.ink);
+    expect(tester.widget<Text>(find.text('Nearest first')).style?.color,
+        colors.ground);
   });
 
   testWidgets(

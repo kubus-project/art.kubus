@@ -25,6 +25,7 @@ class KubusMapFilterContent extends StatelessWidget {
     this.nearMeRadiusEnabled = true,
     this.resultCount,
     this.onShow,
+    this.aboveShow,
     this.onRetry,
     this.onClose,
     this.loading = false,
@@ -41,6 +42,7 @@ class KubusMapFilterContent extends StatelessWidget {
   final bool nearMeRadiusEnabled;
   final int? resultCount;
   final VoidCallback? onShow;
+  final Widget? aboveShow;
   final VoidCallback? onRetry;
 
   /// Closes a panel that has no other way out on screen: the Near panel's Close.
@@ -66,23 +68,11 @@ class KubusMapFilterContent extends StatelessWidget {
         ? l10n.artDetailShowOnMap
         : l10n.mapFilterShowPlaces(count);
     Widget choice(String text, bool active, VoidCallback? press) =>
-        KubusPressable(
-            label: text,
-            selected: active,
-            onPressed: press,
-            child: Container(
-                constraints: const BoxConstraints(minHeight: 44),
-                color: active ? c.ink : null,
-                padding: const EdgeInsets.symmetric(horizontal: 13),
-                child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(text,
-                          style: active
-                              ? t.control.copyWith(color: c.ground)
-                              : t.body.copyWith(color: c.secondary))
-                    ])));
+        KubusMapFilterChoice(
+          label: text,
+          selected: active,
+          onPressed: press,
+        );
     Widget heading(String text) => Padding(
         padding: const EdgeInsets.only(top: 34, bottom: 13),
         child: Text(text,
@@ -210,6 +200,10 @@ class KubusMapFilterContent extends StatelessWidget {
                 min: minNearMeRadiusKm,
                 max: maxNearMeRadiusKm,
                 onChanged: (value) => _emit(state.withNearMeRadiusKm(value))),
+          if (aboveShow != null) ...[
+            const SizedBox(height: KubusSpace.s21),
+            aboveShow!,
+          ],
           if (onShow != null && onRetry == null && !loading) ...[
             const SizedBox(height: 34),
             KubusPressable(
@@ -223,6 +217,48 @@ class KubusMapFilterContent extends StatelessWidget {
                         Text(show, style: t.control.copyWith(color: c.ground))))
           ],
         ]));
+  }
+}
+
+/// A choice in the shared map filter surface, also used by its desktop sort.
+class KubusMapFilterChoice extends StatelessWidget {
+  const KubusMapFilterChoice({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    return KubusPressable(
+      label: label,
+      selected: selected,
+      onPressed: onPressed,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 44),
+        color: selected ? colors.ink : null,
+        padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s13),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: selected
+                  ? type.control.copyWith(color: colors.ground)
+                  : type.body.copyWith(color: colors.secondary),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

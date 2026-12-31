@@ -10819,7 +10819,7 @@ abstract class AppLocalizations {
   /// No description provided for @collectionSettingsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Collection Settings'**
+  /// **'Collection settings'**
   String get collectionSettingsTitle;
 
   /// No description provided for @artistStudioCreatePrompt.
@@ -11209,7 +11209,7 @@ abstract class AppLocalizations {
   /// No description provided for @collectionSettingsDeleteDialogTitle.
   ///
   /// In en, this message translates to:
-  /// **'Delete Collection'**
+  /// **'Delete collection'**
   String get collectionSettingsDeleteDialogTitle;
 
   /// No description provided for @collectionSettingsDeleteDialogContent.
@@ -12421,7 +12421,7 @@ abstract class AppLocalizations {
   /// No description provided for @walletHomeActionNfts.
   ///
   /// In en, this message translates to:
-  /// **'Digital Editions'**
+  /// **'Digital editions'**
   String get walletHomeActionNfts;
 
   /// No description provided for @walletHomeQuickActionsTitle.
@@ -16101,13 +16101,13 @@ abstract class AppLocalizations {
   /// No description provided for @artistStudioUnlocksAfterDaoApprovalToast.
   ///
   /// In en, this message translates to:
-  /// **'Artist Studio unlocks once your application is approved.'**
+  /// **'Artist studio unlocks once your application is approved.'**
   String get artistStudioUnlocksAfterDaoApprovalToast;
 
   /// No description provided for @artistStudioLockedTitle.
   ///
   /// In en, this message translates to:
-  /// **'Artist Studio is locked'**
+  /// **'Artist studio is locked'**
   String get artistStudioLockedTitle;
 
   /// No description provided for @artistStudioLockedDescription.
@@ -16407,7 +16407,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopInstitutionPromoteProfileTitle.
   ///
   /// In en, this message translates to:
-  /// **'Promote Institution'**
+  /// **'Promote institution'**
   String get desktopInstitutionPromoteProfileTitle;
 
   /// No description provided for @desktopInstitutionPromoteProfileSubtitle.
@@ -16443,7 +16443,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopInstitutionManageEventsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Manage Events'**
+  /// **'Manage events'**
   String get desktopInstitutionManageEventsTitle;
 
   /// No description provided for @desktopInstitutionManageEventsSubtitle.
@@ -16653,7 +16653,7 @@ abstract class AppLocalizations {
   /// No description provided for @eventManagerDeleteTitle.
   ///
   /// In en, this message translates to:
-  /// **'Delete Event'**
+  /// **'Delete event'**
   String get eventManagerDeleteTitle;
 
   /// No description provided for @eventManagerDeleteBody.
@@ -16761,7 +16761,7 @@ abstract class AppLocalizations {
   /// No description provided for @exhibitionListCreateTitle.
   ///
   /// In en, this message translates to:
-  /// **'Create Exhibition'**
+  /// **'Create exhibition'**
   String get exhibitionListCreateTitle;
 
   /// No description provided for @exhibitionListCreateSubtitle.
@@ -18191,7 +18191,7 @@ abstract class AppLocalizations {
   /// No description provided for @communityCreateGroupNameLabel.
   ///
   /// In en, this message translates to:
-  /// **'Group Name'**
+  /// **'Group name'**
   String get communityCreateGroupNameLabel;
 
   /// No description provided for @communityCreateGroupNameHint.
@@ -18215,7 +18215,7 @@ abstract class AppLocalizations {
   /// No description provided for @communityCreateGroupPublicLabel.
   ///
   /// In en, this message translates to:
-  /// **'Public Group'**
+  /// **'Public group'**
   String get communityCreateGroupPublicLabel;
 
   /// No description provided for @communityCreateGroupPublicHint.
@@ -19361,7 +19361,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeStatEventsHosted.
   ///
   /// In en, this message translates to:
-  /// **'Events Hosted'**
+  /// **'Events hosted'**
   String get homeStatEventsHosted;
 
   /// No description provided for @homeStatExhibitions.
@@ -19373,7 +19373,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeStatProgramViews.
   ///
   /// In en, this message translates to:
-  /// **'Program Views'**
+  /// **'Program views'**
   String get homeStatProgramViews;
 
   /// No description provided for @homeStatDiscovered.
@@ -19397,7 +19397,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeStatLikesGiven.
   ///
   /// In en, this message translates to:
-  /// **'Likes Given'**
+  /// **'Likes given'**
   String get homeStatLikesGiven;
 
   /// No description provided for @homeStatsDialogTitle.
@@ -19409,7 +19409,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeStatsTrendTitle.
   ///
   /// In en, this message translates to:
-  /// **'{statName} Trend'**
+  /// **'{statName} trend'**
   String homeStatsTrendTitle(Object statName);
 
   /// No description provided for @homeViewAdvancedButton.
@@ -19421,7 +19421,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeRecentMilestonesTitle.
   ///
   /// In en, this message translates to:
-  /// **'Recent Recognition'**
+  /// **'Recent recognition'**
   String get homeRecentMilestonesTitle;
 
   /// No description provided for @homeStatsNoMilestonesYet.
@@ -20063,7 +20063,7 @@ abstract class AppLocalizations {
   /// No description provided for @mnemonicRevealTitle.
   ///
   /// In en, this message translates to:
-  /// **'Reveal Recovery Phrase'**
+  /// **'Reveal recovery phrase'**
   String get mnemonicRevealTitle;
 
   /// No description provided for @mnemonicRevealPrivacyWarning.
@@ -23130,7 +23130,7 @@ abstract class AppLocalizations {
   /// No description provided for @navigationScreenExploreMap.
   ///
   /// In en, this message translates to:
-  /// **'Explore Map'**
+  /// **'Explore map'**
   String get navigationScreenExploreMap;
 
   /// No description provided for @navigationScreenCommunity.
@@ -23148,7 +23148,7 @@ abstract class AppLocalizations {
   /// No description provided for @navigationScreenMarketplace.
   ///
   /// In en, this message translates to:
-  /// **'Digital Editions'**
+  /// **'Digital editions'**
   String get navigationScreenMarketplace;
 
   /// No description provided for @navigationScreenWallet.
@@ -23172,7 +23172,7 @@ abstract class AppLocalizations {
   /// No description provided for @navigationScreenMyStats.
   ///
   /// In en, this message translates to:
-  /// **'My Stats'**
+  /// **'My stats'**
   String get navigationScreenMyStats;
 
   /// No description provided for @navigationScreenAchievements.
@@ -23190,13 +23190,13 @@ abstract class AppLocalizations {
   /// No description provided for @navigationScreenArtistStudio.
   ///
   /// In en, this message translates to:
-  /// **'Artist Studio'**
+  /// **'Artist studio'**
   String get navigationScreenArtistStudio;
 
   /// No description provided for @navigationScreenInstitutionHub.
   ///
   /// In en, this message translates to:
-  /// **'Institution Hub'**
+  /// **'Institution hub'**
   String get navigationScreenInstitutionHub;
 
   /// No description provided for @mobileNavMap.
@@ -23292,7 +23292,7 @@ abstract class AppLocalizations {
   /// No description provided for @labsMarketplaceSemanticLabel.
   ///
   /// In en, this message translates to:
-  /// **'Digital Editions'**
+  /// **'Digital editions'**
   String get labsMarketplaceSemanticLabel;
 
   /// No description provided for @daoHubInfoDialogTitle.
@@ -23406,7 +23406,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopGovernanceAnalyticsScreenTitle.
   ///
   /// In en, this message translates to:
-  /// **'Governance Analytics'**
+  /// **'Governance analytics'**
   String get desktopGovernanceAnalyticsScreenTitle;
 
   /// No description provided for @desktopGovernanceSidebarStatisticsTitle.
@@ -24306,7 +24306,7 @@ abstract class AppLocalizations {
   /// No description provided for @profilePersonaArtEnthusiast.
   ///
   /// In en, this message translates to:
-  /// **'Art Enthusiast'**
+  /// **'Art enthusiast'**
   String get profilePersonaArtEnthusiast;
 
   /// No description provided for @userProfileAchievementCategoryEvents.
@@ -25614,7 +25614,7 @@ abstract class AppLocalizations {
   /// No description provided for @desktopProfilePermanentCollectionTitle.
   ///
   /// In en, this message translates to:
-  /// **'Permanent Collection'**
+  /// **'Permanent collection'**
   String get desktopProfilePermanentCollectionTitle;
 
   /// No description provided for @desktopProfilePermanentCollectionSubtitle.
@@ -25758,7 +25758,7 @@ abstract class AppLocalizations {
   /// No description provided for @promotionBuilderTierPremium.
   ///
   /// In en, this message translates to:
-  /// **'Premium Spot'**
+  /// **'Premium spot'**
   String get promotionBuilderTierPremium;
 
   /// No description provided for @promotionBuilderTierPremiumDesc.
@@ -25896,7 +25896,7 @@ abstract class AppLocalizations {
   /// No description provided for @promotionBuilderPriceSummaryTitle.
   ///
   /// In en, this message translates to:
-  /// **'Price Summary'**
+  /// **'Price summary'**
   String get promotionBuilderPriceSummaryTitle;
 
   /// No description provided for @promotionBuilderPriceBaseRate.
@@ -25950,7 +25950,7 @@ abstract class AppLocalizations {
   /// No description provided for @promotionBuilderSubmitButton.
   ///
   /// In en, this message translates to:
-  /// **'Submit for Review'**
+  /// **'Submit for review'**
   String get promotionBuilderSubmitButton;
 
   /// No description provided for @promotionBuilderSubmitting.
@@ -26022,13 +26022,13 @@ abstract class AppLocalizations {
   /// No description provided for @promotionBuilderScheduledTitle.
   ///
   /// In en, this message translates to:
-  /// **'Scheduled Promotions'**
+  /// **'Scheduled promotions'**
   String get promotionBuilderScheduledTitle;
 
   /// No description provided for @promotionBuilderCancelDialogTitle.
   ///
   /// In en, this message translates to:
-  /// **'Cancel Promotion?'**
+  /// **'Cancel promotion?'**
   String get promotionBuilderCancelDialogTitle;
 
   /// No description provided for @promotionBuilderCancelDialogBody.
@@ -26046,7 +26046,7 @@ abstract class AppLocalizations {
   /// No description provided for @promotionBuilderCancelConfirmAction.
   ///
   /// In en, this message translates to:
-  /// **'Cancel Promotion'**
+  /// **'Cancel promotion'**
   String get promotionBuilderCancelConfirmAction;
 
   /// No description provided for @promotionBuilderCancelRefundProcessed.
@@ -26750,12 +26750,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Create event'**
   String get exhibitionDetailProgramCreateEvent;
-
-  /// No description provided for @exhibitionDetailProgramManage.
-  ///
-  /// In en, this message translates to:
-  /// **'Manage program'**
-  String get exhibitionDetailProgramManage;
 
   /// No description provided for @exhibitionDetailProgramRemoveEvent.
   ///
@@ -29052,13 +29046,13 @@ abstract class AppLocalizations {
   /// No description provided for @spatialCaptureSaved.
   ///
   /// In en, this message translates to:
-  /// **'Captured privately on this phone. Process it now or later from Spatial Library.'**
+  /// **'Captured privately on this phone. Process it now or later from the spatial library.'**
   String get spatialCaptureSaved;
 
   /// No description provided for @spatialLibraryTitle.
   ///
   /// In en, this message translates to:
-  /// **'Spatial Library'**
+  /// **'Spatial library'**
   String get spatialLibraryTitle;
 
   /// No description provided for @spatialLibraryOpen.
@@ -29982,7 +29976,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialCaptureSavedTitle.
   ///
   /// In en, this message translates to:
-  /// **'Saved to Spatial Library'**
+  /// **'Saved to the spatial library'**
   String get spatialCaptureSavedTitle;
 
   /// No description provided for @spatialCaptureContinueLater.
@@ -36385,7 +36379,7 @@ abstract class AppLocalizations {
   /// Artwork detail. workEditionTest
   ///
   /// In en, this message translates to:
-  /// **'This edition uses the devnet test network.'**
+  /// **'This edition is a test. It is kept on this device and nobody else sees it.'**
   String get workEditionTest;
 
   /// Artwork detail. workEditionNumber

@@ -175,7 +175,6 @@ import '../../widgets/map/overlays/kubus_marker_overlay_card_wrapper.dart'
 import '../../widgets/detail/artwork_engagement_sections.dart';
 import '../../widgets/detail/detail_shell_primitives.dart';
 import '../../widgets/detail/poap_detail_card.dart';
-import '../../widgets/common/kubus_pressable.dart';
 import '../../widgets/search/kubus_search_config.dart';
 import '../../widgets/search/kubus_search_controller.dart';
 import '../../widgets/search/kubus_search_result.dart';
@@ -4781,6 +4780,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
               isSignedIn: isSignedIn,
               controller: _mapCommentsPanelController,
               layoutMode: ArtworkCommentsLayoutMode.compact,
+              sideGutter: 0,
               compactListConstraints: const BoxConstraints(
                 minHeight: 120,
                 maxHeight: 280,
@@ -5251,6 +5251,31 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   Widget _buildFiltersPanel() {
     final l = AppLocalizations.of(context)!;
     final t = KubusFamilyType.of(context);
+    final sortBy = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l.desktopMapSortByTitle, style: t.rowTitle),
+        const SizedBox(height: KubusSpace.s13),
+        Wrap(
+          spacing: KubusSpace.s8,
+          runSpacing: KubusSpace.s8,
+          children: [
+            for (final option in {
+              'distance': l.desktopMapSortDistance,
+              'popularity': l.desktopMapSortPopularity,
+              'newest': l.desktopMapSortNewest,
+              'rating': l.desktopMapSortRating,
+            }.entries)
+              KubusMapFilterChoice(
+                label: option.value,
+                selected: _selectedSort == option.key,
+                onPressed: () => setState(() => _selectedSort = option.key),
+              ),
+          ],
+        ),
+      ],
+    );
     return KubusOffsetBlock(
         child: SingleChildScrollView(
             primary: false,
@@ -5268,28 +5293,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                               ? () => unawaited(
                                   _loadMarkersForCurrentView(force: true))
                               : null,
+                          aboveShow: sortBy,
                           onShow: _closeDesktopFiltersPanel,
                           onClose: _closeDesktopFiltersPanel)),
-                  Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 21),
-                      child: Text(l.desktopMapSortByTitle, style: t.rowTitle)),
-                  for (final option in {
-                    'distance': l.desktopMapSortDistance,
-                    'popularity': l.desktopMapSortPopularity,
-                    'newest': l.desktopMapSortNewest,
-                    'rating': l.desktopMapSortRating
-                  }.entries)
-                    KubusPressable(
-                        label: option.value,
-                        selected: _selectedSort == option.key,
-                        onPressed: () =>
-                            setState(() => _selectedSort = option.key),
-                        child: Padding(
-                            padding: const EdgeInsets.fromLTRB(21, 13, 21, 13),
-                            child: Text(option.value,
-                                style: _selectedSort == option.key
-                                    ? t.link
-                                    : t.body)))
                 ])));
   }
 

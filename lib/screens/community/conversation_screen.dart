@@ -1992,11 +1992,57 @@ class _ConversationScreenState extends State<ConversationScreen>
     final scaffold = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     return [
-      PopupMenuButton<String>(
+      IconButton(
         tooltip: l10n.commonMore,
         icon: KubusIcon(KubusGlyph.more,
             color: KubusFamilyColors.of(context).ink),
-        onSelected: (value) async {
+        style: IconButton.styleFrom(shape: const RoundedRectangleBorder()),
+        onPressed: () async {
+          if (_managementActionInFlight) return;
+          final openedScope = AccountCacheScope.capture();
+          final openedConversationId = widget.conversation.id;
+          final openedConversationEpoch = _conversationEpoch;
+          final value = await showKubusSheet<String>(
+            context: context,
+            title: l10n.profileMoreOptionsTitle,
+            tapBesideCloses: true,
+            builder: (sheetContext) {
+              Widget option(String value, String label,
+                      {bool destructive = false}) =>
+                  KubusOptionRow(
+                    label: label,
+                    destructive: destructive,
+                    onTap: () => Navigator.of(sheetContext).pop(value),
+                  );
+
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  option('members', l10n.commonMembers),
+                  option('add_member', l10n.messagesMenuAddMember),
+                  if (widget.conversation.isGroup) ...[
+                    option('rename', l10n.messagesMenuRenameConversation),
+                    option('change_group_avatar',
+                        l10n.messagesMenuChangeGroupAvatar),
+                    option('leave_group', l10n.messagesLeaveGroup,
+                        destructive: true),
+                  ] else
+                    option('delete_conversation',
+                        l10n.messagesMenuDeleteConversation,
+                        destructive: true),
+                ],
+              );
+            },
+          );
+          if (value == null ||
+              !mounted ||
+              !context.mounted ||
+              !openedScope.isCurrent ||
+              openedConversationEpoch != _conversationEpoch ||
+              openedConversationId != widget.conversation.id) {
+            return;
+          }
           if (_managementActionInFlight) return;
           _managementActionInFlight = true;
           final conversationId = widget.conversation.id;
@@ -2411,42 +2457,8 @@ class _ConversationScreenState extends State<ConversationScreen>
             }
           }
         },
-        itemBuilder: (ctx) => [
-          _menuItem('members', Icons.people_outline, l10n.commonMembers),
-          _menuItem('add_member', Icons.person_add_outlined,
-              l10n.messagesMenuAddMember),
-          // A conversation of two carries the other person's name and picture.
-          if (widget.conversation.isGroup) ...[
-            _menuItem('rename', Icons.edit_outlined,
-                l10n.messagesMenuRenameConversation),
-            _menuItem('change_group_avatar', Icons.image_outlined,
-                l10n.messagesMenuChangeGroupAvatar),
-          ],
-          // A group is left; a conversation of two is deleted for oneself.
-          if (widget.conversation.isGroup)
-            _menuItem('leave_group', Icons.logout, l10n.messagesLeaveGroup,
-                color: KubusColorRoles.of(ctx).destructive)
-          else
-            _menuItem('delete_conversation', Icons.delete_outline,
-                l10n.messagesMenuDeleteConversation,
-                color: KubusColorRoles.of(ctx).destructive),
-        ],
       ),
     ];
-  }
-
-  PopupMenuItem<String> _menuItem(String value, IconData icon, String label,
-      {Color? color}) {
-    return PopupMenuItem<String>(
-      value: value,
-      child: Row(
-        children: [
-          KubusStockIcon(icon, color: color),
-          const SizedBox(width: KubusSpacing.sm),
-          Flexible(child: Text(label, style: TextStyle(color: color))),
-        ],
-      ),
-    );
   }
 
   Widget _buildMessagesList(EdgeInsets side, {required bool wide}) {
@@ -3843,9 +3855,13 @@ class _MembersDialogState extends State<MembersDialog> {
                 detail: detail,
                 menu: !widget.isOwner || member['self'] == true
                     ? null
-                    : PopupMenuButton<String>(
+                    : IconButton(
+                        tooltip: l10n.commonMore,
                         icon: const KubusStockIcon(Icons.more_vert),
-                        onSelected: (choice) async {
+                        style: IconButton.styleFrom(
+                          shape: const RoundedRectangleBorder(),
+                        ),
+                        onPressed: () async {
                           if (_managementActionInFlight) return;
                           _managementActionInFlight = true;
                           final notices = ScaffoldMessenger.of(context);
@@ -3863,115 +3879,107 @@ class _MembersDialogState extends State<MembersDialog> {
 
                           if (_failure != null) setState(() => _failure = null);
                           try {
-                            switch (choice) {
-                              case 'manage':
-                                // The same menu as everywhere else.
-                                final action = await showKubusSheet<String>(
-                                  context: context,
-                                  title: l10n.messagesMemberOptionsTitle,
-                                  builder: (c) => Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      Text(
-                                        l10n.messagesMemberOptionsBody(
-                                            formatted.primary),
-                                        style: KubusFamilyType.of(c).body,
-                                      ),
-                                      const SizedBox(height: KubusSpace.s13),
-                                      KubusOptionRow(
-                                        label: l10n
-                                            .messagesTransferOwnershipAction,
-                                        onTap: () =>
-                                            Navigator.of(c).pop('transfer'),
-                                      ),
-                                      KubusOptionRow(
-                                        label: l10n.messagesRemoveMemberAction,
-                                        destructive: true,
-                                        onTap: () =>
-                                            Navigator.of(c).pop('remove'),
-                                      ),
-                                    ],
+                            final action = await showKubusSheet<String>(
+                              context: context,
+                              title: l10n.messagesMemberOptionsTitle,
+                              tapBesideCloses: true,
+                              builder: (c) => Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text(
+                                    l10n.messagesMemberOptionsBody(
+                                        formatted.primary),
+                                    style: KubusFamilyType.of(c).body,
                                   ),
-                                );
+                                  const SizedBox(height: KubusSpace.s13),
+                                  KubusOptionRow(
+                                    label: l10n.messagesTransferOwnershipAction,
+                                    onTap: () =>
+                                        Navigator.of(c).pop('transfer'),
+                                  ),
+                                  KubusOptionRow(
+                                    label: l10n.messagesRemoveMemberAction,
+                                    destructive: true,
+                                    onTap: () => Navigator.of(c).pop('remove'),
+                                  ),
+                                ],
+                              ),
+                            );
 
-                                if (!context.mounted) return;
-                                if (action == null) return;
-                                if (action == 'remove') {
-                                  // The caller removes, so it can say what happened.
-                                  Navigator.of(context)
-                                      .pop((wallet: wallet, userId: userId));
-                                  return;
-                                }
-                                if (action == 'transfer') {
-                                  // Confirm transfer
-                                  final confirmed = await showKubusDialog<bool>(
-                                    context: context,
-                                    builder: (c) => KubusAlertDialog(
-                                      size: KubusDialogSize.compact,
-                                      title: Text(
-                                          l10n.messagesTransferOwnershipTitle),
-                                      content: Text(
-                                          l10n.messagesTransferOwnershipBody(
-                                              formatted.primary)),
-                                      actions: [
-                                        TextButton(
-                                            onPressed: () =>
-                                                Navigator.of(c).pop(false),
-                                            child: Text(l10n.commonCancel)),
-                                        FilledButton(
-                                          onPressed: () =>
-                                              Navigator.of(c).pop(true),
-                                          child: Text(l10n
-                                              .messagesTransferOwnershipAction),
-                                        ),
-                                      ],
+                            if (!context.mounted || !scope.isCurrent) return;
+                            if (action == null) return;
+                            if (action == 'remove') {
+                              // The caller removes, so it can say what happened.
+                              Navigator.of(context)
+                                  .pop((wallet: wallet, userId: userId));
+                              return;
+                            }
+                            if (action == 'transfer') {
+                              final confirmed = await showKubusDialog<bool>(
+                                context: context,
+                                builder: (c) => KubusAlertDialog(
+                                  size: KubusDialogSize.compact,
+                                  title:
+                                      Text(l10n.messagesTransferOwnershipTitle),
+                                  content: Text(
+                                      l10n.messagesTransferOwnershipBody(
+                                          formatted.primary)),
+                                  actions: [
+                                    TextButton(
+                                        onPressed: () =>
+                                            Navigator.of(c).pop(false),
+                                        child: Text(l10n.commonCancel)),
+                                    FilledButton(
+                                      onPressed: () =>
+                                          Navigator.of(c).pop(true),
+                                      child: Text(
+                                          l10n.messagesTransferOwnershipAction),
                                     ),
+                                  ],
+                                ),
+                              );
+                              if (!context.mounted || !scope.isCurrent) return;
+                              if (confirmed == true) {
+                                try {
+                                  final chatProvider =
+                                      Provider.of<ChatProvider>(context,
+                                          listen: false);
+                                  final navigator = Navigator.of(context);
+                                  final scaffold =
+                                      ScaffoldMessenger.of(context);
+                                  final cacheScope =
+                                      AccountCacheScope.capture();
+                                  final result =
+                                      await chatProvider.transferOwnership(
+                                    widget.conversationId,
+                                    wallet,
+                                    userId: userId,
                                   );
-                                  if (!context.mounted) return;
-                                  if (confirmed == true) {
-                                    try {
-                                      final chatProvider =
-                                          Provider.of<ChatProvider>(context,
-                                              listen: false);
-                                      final navigator = Navigator.of(context);
-                                      final scaffold =
-                                          ScaffoldMessenger.of(context);
-                                      final cacheScope =
-                                          AccountCacheScope.capture();
-                                      final result =
-                                          await chatProvider.transferOwnership(
-                                        widget.conversationId,
-                                        wallet,
-                                        userId: userId,
-                                      );
-                                      if (!cacheScope.isCurrent) return;
-                                      if (result['success'] != true) {
-                                        say(l10n.messagesTransferFailedToast);
-                                        return;
-                                      }
-                                      if (!context.mounted ||
-                                          !(dialog?.isActive ?? true)) {
-                                        return;
-                                      }
-                                      scaffold.showKubusSnackBar(SnackBar(
-                                          content: Text(l10n
-                                              .messagesOwnershipTransferredToast)));
-                                      // Close members dialog to surface updated ownership state
-                                      navigator.pop();
-                                    } on ChatMemberFailure catch (e) {
-                                      say(memberFailureText(l10n, e.code));
-                                    } catch (e) {
-                                      if (kDebugMode) {
-                                        debugPrint(
-                                            'MembersDialog: transfer ownership failed: $e');
-                                      }
-                                      say(l10n.messagesTransferFailedToast);
-                                    }
+                                  if (!cacheScope.isCurrent) return;
+                                  if (result['success'] != true) {
+                                    say(l10n.messagesTransferFailedToast);
+                                    return;
                                   }
+                                  if (!context.mounted ||
+                                      !(dialog?.isActive ?? true)) {
+                                    return;
+                                  }
+                                  scaffold.showKubusSnackBar(SnackBar(
+                                      content: Text(l10n
+                                          .messagesOwnershipTransferredToast)));
+                                  // Close members dialog to surface updated ownership state
+                                  navigator.pop();
+                                } on ChatMemberFailure catch (e) {
+                                  say(memberFailureText(l10n, e.code));
+                                } catch (e) {
+                                  if (kDebugMode) {
+                                    debugPrint(
+                                        'MembersDialog: transfer ownership failed: $e');
+                                  }
+                                  say(l10n.messagesTransferFailedToast);
                                 }
-                                break;
+                              }
                             }
                           } catch (e) {
                             debugPrint('MembersDialog menu action failed: $e');
@@ -3980,11 +3988,6 @@ class _MembersDialogState extends State<MembersDialog> {
                             if (mounted) _managementActionInFlight = false;
                           }
                         },
-                        itemBuilder: (menuCtx) => [
-                          PopupMenuItem(
-                              value: 'manage',
-                              child: Text(l10n.messagesManageMemberAction)),
-                        ],
                       ),
               );
             },

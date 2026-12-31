@@ -342,6 +342,48 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('missing linked works and readiness use family words and rows',
+      (tester) async {
+    await _pump(
+      tester,
+      _Shows(),
+      initial: const Exhibition(
+        id: 'old-show',
+        title: 'Existing exhibition',
+        myRole: 'owner',
+        artworkIds: ['missing-work'],
+      ),
+    );
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+    final firstL10n = AppLocalizations.of(
+      tester.element(find.byType(ExhibitionCreatorScreen)),
+    )!;
+    expect(find.text(firstL10n.commonUntitled), findsOneWidget);
+    expect(find.text('missing-work'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pump(tester, _Shows(), forceDraft: true);
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ExhibitionCreatorScreen)),
+    )!;
+    await tester.enterText(_title, 'Readiness check');
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+
+    final readiness = find.text(l10n.exhibitionCreatorReadinessTitle);
+    expect(readiness, findsOneWidget);
+    await _tap(tester, readiness);
+    expect(
+      find.text(
+        '${l10n.exhibitionCreatorSummaryVisibilityLabel}: ${l10n.commonPrivate}',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(ExpansionTile), findsNothing);
+  });
+
   testWidgets(
       'four steps validate, retain edits and retry without a duplicate exhibition',
       (tester) async {

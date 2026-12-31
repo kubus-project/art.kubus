@@ -198,11 +198,12 @@ void main() {
     // An address with other capital letters is another wallet.
     expect(editions.getCollectiblesByOwner(_first), hasLength(1));
     expect(editions.getCollectiblesByOwner(_first.toLowerCase()), isEmpty);
-    expect(
-      editions
-          .getMarketplaceEntryForCollectible(editions.allCollectibles.single)
-          ?.title,
-      'Light over water',
-    );
+    final entry = editions
+        .getMarketplaceEntryForCollectible(editions.allCollectibles.single)!;
+    expect(entry.title, 'Light over water');
+    // One token in a wallet does not say how many there are.
+    expect(entry.totalSupply, isNull);
+    expect(entry.mintedCount, isNull);
+    expect(entry.isSoldOut, isFalse);
   });
 }

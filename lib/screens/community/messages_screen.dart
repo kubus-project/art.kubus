@@ -24,6 +24,7 @@ import '../../widgets/avatar_widget.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/user_activity_status_line.dart';
 import '../../widgets/common/kubus_dialog_plate.dart';
+import '../../widgets/common/kubus_check_square.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_square_title.dart';
 import '../../widgets/states/kubus_product_states.dart';
@@ -2365,19 +2366,10 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
                             style: type.control),
                       ),
                       Semantics(
+                        key: const Key('new_group_box'),
                         checked: _isGroup,
-                        child: Container(
-                          key: const Key('new_group_box'),
-                          width: 24,
-                          height: 24,
-                          decoration: BoxDecoration(
-                            color: _isGroup ? colors.ink : null,
-                            border: Border.all(color: colors.ink, width: 2),
-                          ),
-                          child: _isGroup
-                              ? KubusIcon(KubusGlyph.check,
-                                  size: 18, color: colors.ground)
-                              : null,
+                        child: KubusCheckSquare(
+                          value: _isGroup,
                         ),
                       ),
                     ],

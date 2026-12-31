@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:ui' show PlatformDispatcher;
 
+import '../utils/kubus_slider_track.dart';
 import '../services/web_page_theme.dart';
 import '../utils/app_animations.dart';
 import '../utils/app_color_utils.dart';
@@ -389,6 +390,22 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
         shape: _square,
       ),
       checkboxTheme: const CheckboxThemeData(shape: _square),
+      // The line and knob of the approved cover drawing. The value stands in
+      // words beside every slider, so no bubble says it again.
+      sliderTheme: SliderThemeData(
+        trackHeight: 2,
+        trackShape: KubusSliderTrackShape(family.ink),
+        activeTrackColor: family.active,
+        inactiveTrackColor: family.ground,
+        disabledActiveTrackColor: family.offset,
+        disabledInactiveTrackColor: family.ground,
+        activeTickMarkColor: Colors.transparent,
+        inactiveTickMarkColor: Colors.transparent,
+        thumbColor: family.active,
+        disabledThumbColor: family.offset,
+        overlayColor: family.active.withValues(alpha: 0.16),
+        showValueIndicator: ShowValueIndicator.never,
+      ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ButtonStyle(
           // Inner ring in the on-active colour: it reads on the active fill.

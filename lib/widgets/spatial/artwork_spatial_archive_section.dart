@@ -255,7 +255,7 @@ class _ArtworkSpatialArchiveSectionState
               Expanded(
                 child: Semantics(
                   headingLevel: 2,
-                  child: Text(l10n.spatialUploadWord, style: type.section),
+                  child: Text(l10n.spatialUploadWord, style: type.subheading),
                 ),
               ),
               if (hasPublic)

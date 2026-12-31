@@ -12,6 +12,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/community/community_comment_row.dart';
+import 'package:art_kubus/widgets/common/kubus_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -94,12 +95,12 @@ Future<void> _drain(WidgetTester tester, {int steps = 80}) async {
   }
 }
 
-/// The edit and delete menu of the comment row for [commentId].
+/// The edit and delete sheet opener of the comment row for [commentId].
 Finder _menuOf(String commentId) => find.descendant(
       of: find.byWidgetPredicate(
         (w) => w is CommunityCommentRow && w.comment.id == commentId,
       ),
-      matching: find.byType(PopupMenuButton<String>),
+      matching: find.byType(IconButton),
     );
 
 /// Pumps the post as [accountId], a walletless session, and waits for comments.
@@ -273,6 +274,12 @@ void main() {
       if (editing) {
         await tester.tap(_menuOf('c1'));
         await _drain(tester, steps: 3);
+        expect(find.text(l10n.commonEdit), findsOneWidget);
+        final deleteRow = find.ancestor(
+          of: find.text(l10n.commonDelete),
+          matching: find.byType(KubusOptionRow),
+        );
+        expect(tester.widget<KubusOptionRow>(deleteRow).destructive, isTrue);
         await tester.tap(find.text(l10n.commonEdit));
         await _drain(tester, steps: 3);
         await tester.enterText(find.byType(TextField).last, 'New text');

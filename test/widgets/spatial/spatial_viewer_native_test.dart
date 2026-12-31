@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:art_kubus/l10n/app_localizations_en.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/kubus_node_models.dart';
 import 'package:art_kubus/services/kubus_node_service.dart';
 import 'package:art_kubus/services/spatial_content_proxy.dart';
 import 'package:art_kubus/services/spatial_device_class.dart';
 import 'package:art_kubus/services/spatial_web_delivery.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/spatial/spatial_viewer_native.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
@@ -380,6 +382,28 @@ void main() {
   });
 
   group('fullscreen', () {
+    testWidgets('the fullscreen route has the family back control',
+        (tester) async {
+      await tester.pumpWidget(_host(debugNativeSpatialViewer(
+        content: full,
+        nodeService: _RecordingNode(),
+        loaded: true,
+      )));
+      await tester.pump();
+
+      final l10n = AppLocalizationsEn();
+      await tester.tap(find.byTooltip(l10n.spatialViewerFullscreen));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip(l10n.commonBack), findsOneWidget);
+      expect(
+        tester
+            .widgetList<KubusIcon>(find.byType(KubusIcon))
+            .any((icon) => icon.glyph == KubusGlyph.back),
+        isTrue,
+      );
+    });
+
     testWidgets(
         'opens the variant the visitor already has, without asking again '
         'and without falling back to the preview', (tester) async {

@@ -816,6 +816,9 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
             else if (!_membersLoadFailed)
               IconButton(
                 tooltip: AppLocalizations.of(context)!.commonRefresh,
+                // The sign ends where the field under it ends.
+                padding: EdgeInsets.zero,
+                alignment: AlignmentDirectional.centerEnd,
                 onPressed: _loadMembers,
                 icon: KubusIcon(
                   KubusGlyph.refresh,

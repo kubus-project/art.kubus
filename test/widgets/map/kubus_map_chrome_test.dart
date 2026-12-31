@@ -23,6 +23,7 @@ import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/kubus_map_tokens.dart';
 import 'package:art_kubus/widgets/app_logo.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/map/controls/kubus_map_primary_controls.dart';
 import 'package:art_kubus/widgets/map/kubus_activation_prompt_card.dart';
 import 'package:art_kubus/widgets/map/kubus_map_chrome.dart';
@@ -500,6 +501,43 @@ void main() {
         tester.getSize(find.byType(IconButton)).height,
         greaterThanOrEqualTo(KubusMapMetrics.mobileControlSize),
       );
+    });
+
+    testWidgets('phone activation prompt uses a 21px side gutter',
+        (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final provider = ActivationPromptProvider();
+      addTearDown(provider.dispose);
+      await tester.runAsync(() async {
+        for (var i = 0; i < ActivationPromptProvider.viewsBeforePrompt; i++) {
+          await provider.recordEntityView();
+        }
+      });
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<ActivationPromptProvider>.value(
+          value: provider,
+          child: MaterialApp(
+            theme: ThemeData(
+              extensions: <ThemeExtension<dynamic>>[KubusColorRoles.light],
+            ),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(
+              body: SizedBox(
+                width: 390,
+                child: KubusActivationPromptCard(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(tester.getRect(find.byType(KubusOffsetBlock)).left, 21);
     });
 
     testWidgets('"Create a free account" asks for the form that makes one',

@@ -9,6 +9,7 @@ import 'package:intl/intl.dart' show NumberFormat;
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import '../../../widgets/common/kubus_date_picker.dart';
 import '../../../config/config.dart';
 import '../../../models/event.dart';
 import '../../../models/exhibition.dart';
@@ -906,8 +907,12 @@ class _EventCreatorState extends State<EventCreator> {
     final selected =
         DateUtils.dateOnly((isStart ? _startDate : _endDate) ?? today);
     final limit = today.add(const Duration(days: 365));
-    final date = await showDatePicker(
+    final l10n = AppLocalizations.of(context)!;
+    final date = await showKubusDatePicker(
       context: context,
+      title: isStart
+          ? l10n.eventCreatorStartDateLabel
+          : l10n.eventCreatorEndDateLabel,
       initialDate: selected,
       firstDate: selected.isBefore(today) ? selected : today,
       lastDate: selected.isAfter(limit) ? selected : limit,
@@ -924,8 +929,12 @@ class _EventCreatorState extends State<EventCreator> {
   }
 
   Future<void> _selectTime(bool isStart) async {
-    final time = await showTimePicker(
+    final l10n = AppLocalizations.of(context)!;
+    final time = await showKubusTimePicker(
       context: context,
+      title: isStart
+          ? l10n.eventCreatorStartTimeLabel
+          : l10n.eventCreatorEndTimeLabel,
       initialTime: (isStart ? _startTime : _endTime) ?? TimeOfDay.now(),
     );
     if (time != null) {
