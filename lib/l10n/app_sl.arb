@@ -8392,6 +8392,7 @@
   "spatialReviewGrantRequired": "Pred oddajo mora biti vpisano veljavno dovoljenje.",
   "spatialReviewMarker": "Označevalec dela",
   "spatialReviewDate": "Datum zajema",
+  "spatialReviewTime": "Čas zajema",
   "spatialReviewAttribution": "Javna navedba avtorstva zajema (neobvezno)",
   "spatialReviewEvidence": "Zasebni povzetek dovoljenj",
   "spatialReviewDocument": "Zasebni sklic na zapis o dovoljenju",

@@ -569,9 +569,10 @@ class _ProgrammeRow extends StatelessWidget {
         ? null
         : formatDistanceMeters(l10n, distanceMeters!);
 
-    return MapResultRow(
+    final row = MapResultRow(
       title: item.title,
-      detail: detail,
+      // Spoken with the row: the byline below is only its drawing.
+      detail: [detail, if (date != null) date].join(', '),
       color: AppColorUtils.markerSubjectColor(
         markerType: item.type,
         metadata: null,
@@ -598,13 +599,22 @@ class _ProgrammeRow extends StatelessWidget {
             const SizedBox(height: KubusSpace.s8),
             Text(date, style: type.small),
           ],
-          if (ProgrammeSourceCredit.hasContent(item.sourceAttribution)) ...[
-            const SizedBox(height: KubusSpace.s8),
-            ProgrammeSourceCredit(credit: item.sourceAttribution),
-          ],
         ],
       ),
       onTap: () => onTap(venue, item),
+    );
+    if (!ProgrammeSourceCredit.hasContent(item.sourceAttribution)) return row;
+    // The source is a link of its own, under the words of the row.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        row,
+        Padding(
+          padding: const EdgeInsetsDirectional.only(start: 77 + KubusSpace.s13),
+          child: ProgrammeSourceCredit(credit: item.sourceAttribution),
+        ),
+      ],
     );
   }
 }

@@ -1060,7 +1060,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                                       }
                                       final time = await showKubusTimePicker(
                                         context: context,
-                                        title: l10n.spatialReviewDate,
+                                        title: l10n.spatialReviewTime,
                                         initialTime: TimeOfDay.fromDateTime(
                                             _captureDate ?? now),
                                       );

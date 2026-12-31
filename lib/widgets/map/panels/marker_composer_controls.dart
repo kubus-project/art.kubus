@@ -213,19 +213,20 @@ class _MarkerDisclosureState extends State<MarkerDisclosure> {
   @override
   Widget build(BuildContext context) {
     final c = KubusFamilyColors.of(context);
+    // Only the dashed frame sets its words in; without it they stand on the
+    // edge of the form.
+    final framed = widget.icon == KubusGlyph.add;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       KubusPressable(
           label: widget.label,
           selected: open,
           onPressed: () => setState(() => open = !open),
           child: CustomPaint(
-              painter: widget.icon == KubusGlyph.add
-                  ? _LinkBorder(c.secondary)
-                  : null,
+              painter: framed ? _LinkBorder(c.secondary) : null,
               child: Container(
                   constraints: const BoxConstraints(minHeight: 55),
-                  padding: EdgeInsetsDirectional.fromSTEB(
-                      13, 5, widget.trailing == null ? 13 : 0, 5),
+                  padding: EdgeInsetsDirectional.fromSTEB(framed ? 13 : 0, 5,
+                      framed && widget.trailing == null ? 13 : 0, 5),
                   child: Row(children: [
                     KubusIcon(open ? KubusGlyph.minus : widget.icon, size: 21),
                     const SizedBox(width: 13),

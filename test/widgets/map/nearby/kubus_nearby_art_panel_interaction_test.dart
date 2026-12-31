@@ -314,7 +314,10 @@ void main() {
           'type': 'event',
           'title': 'Event row',
           'startsAt': '2026-12-13T14:00:00Z',
-          'sourceAttribution': {'label': 'Event source'},
+          'sourceAttribution': {
+            'label': 'Event source',
+            'sourceUrl': 'https://example.org/programme',
+          },
         },
       ],
     }, expectedInstitutionId: institutionId)!;
@@ -363,8 +366,20 @@ void main() {
       )!),
       findsOneWidget,
     );
-    expect(find.text(l10n.eventDetailOfficialSource('Event source')),
+    final credit = find.text(l10n.eventDetailOfficialSource('Event source'));
+    expect(credit, findsOneWidget);
+    expect(find.descendant(of: row, matching: credit), findsNothing);
+    expect(tester.getTopLeft(credit).dx,
+        tester.getTopLeft(find.text('Event row')).dx);
+    final semantics = tester.ensureSemantics();
+    expect(find.bySemanticsLabel(RegExp(r'^Event row, .*Venue, .*2026')),
         findsOneWidget);
+    expect(
+        find.bySemanticsLabel(RegExp(RegExp.escape(
+            l10n.institutionDetailDataSourceLinkSemantics(
+                l10n.eventDetailOfficialSource('Event source'))))),
+        findsOneWidget);
+    semantics.dispose();
     final drawing = find.descendant(
       of: row,
       matching: find.byType(MapRecordDrawing),

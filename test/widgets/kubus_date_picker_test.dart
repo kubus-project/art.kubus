@@ -83,6 +83,12 @@ void main() {
       final colors = KubusFamilyColors.of(tester.element(day(2027, 1, 31)));
       expect(ground(tester, day(2027, 1, 31)), colors.ink);
 
+      // The arrows stand over the last two columns.
+      expect(tester.getCenter(find.byTooltip('Previous month')).dx,
+          closeTo(tester.getCenter(day(2027, 1, 2)).dx, 0.5));
+      expect(tester.getCenter(find.byTooltip('Next month')).dx,
+          closeTo(tester.getCenter(day(2027, 1, 3)).dx, 0.5));
+
       final cell = tester.getRect(day(2027, 1, 12));
       expect(cell.height, 44);
       expect(cell.width, greaterThanOrEqualTo(size.width < 761 ? 39 : 44));

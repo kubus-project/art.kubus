@@ -8752,6 +8752,7 @@
   "spatialReviewGrantRequired": "An active permission record is required before submission.",
   "spatialReviewMarker": "Artwork marker",
   "spatialReviewDate": "Capture date",
+  "spatialReviewTime": "Capture time",
   "spatialReviewAttribution": "Public capture credit (optional)",
   "spatialReviewEvidence": "Private rights summary",
   "spatialReviewDocument": "Private permission record reference",

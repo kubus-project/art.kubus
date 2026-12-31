@@ -222,18 +222,21 @@ class _DateWindowState extends State<KubusDateWindow> {
 
     Widget turn(int months, String label, int quarterTurns) {
       final on = _hasMonth(DateUtils.addMonthsToMonthDate(_month, months));
-      return KubusPressable(
-        label: label,
-        tooltip: label,
-        focusGap: 0,
-        onPressed: on ? () => _turn(months) : null,
-        child: SizedBox.square(
-          dimension: 48,
-          child: Center(
-            child: KubusIcon(
-              KubusGlyph.chevron,
-              quarterTurns: quarterTurns,
-              color: on ? colors.ink : colors.offset,
+      // As wide as a day, so each arrow stands over its column.
+      return Expanded(
+        child: KubusPressable(
+          label: label,
+          tooltip: label,
+          focusGap: 0,
+          onPressed: on ? () => _turn(months) : null,
+          child: SizedBox(
+            height: 48,
+            child: Center(
+              child: KubusIcon(
+                KubusGlyph.chevron,
+                quarterTurns: quarterTurns,
+                color: on ? colors.ink : colors.offset,
+              ),
             ),
           ),
         ),
@@ -261,6 +264,7 @@ class _DateWindowState extends State<KubusDateWindow> {
     return Row(
       children: [
         Expanded(
+          flex: 5,
           child: Align(
             alignment: AlignmentDirectional.centerStart,
             child: manyYears

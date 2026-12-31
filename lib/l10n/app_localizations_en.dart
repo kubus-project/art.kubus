@@ -20257,6 +20257,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spatialReviewDate => 'Capture date';
 
   @override
+  String get spatialReviewTime => 'Capture time';
+
+  @override
   String get spatialReviewAttribution => 'Public capture credit (optional)';
 
   @override

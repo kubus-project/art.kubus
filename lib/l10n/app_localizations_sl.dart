@@ -20498,6 +20498,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get spatialReviewDate => 'Datum zajema';
 
   @override
+  String get spatialReviewTime => 'Čas zajema';
+
+  @override
   String get spatialReviewAttribution =>
       'Javna navedba avtorstva zajema (neobvezno)';
 

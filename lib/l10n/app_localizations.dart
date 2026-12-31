@@ -34744,6 +34744,12 @@ abstract class AppLocalizations {
   /// **'Capture date'**
   String get spatialReviewDate;
 
+  /// No description provided for @spatialReviewTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Capture time'**
+  String get spatialReviewTime;
+
   /// No description provided for @spatialReviewAttribution.
   ///
   /// In en, this message translates to:
