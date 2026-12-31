@@ -12,6 +12,7 @@ import '../../providers/account_verification_provider.dart';
 import '../../screens/web3/institution/institution_claim_sheet.dart';
 import '../../services/backend_api_service.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/institution_kind_label.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_sheet.dart';
@@ -568,23 +569,6 @@ const List<(String, InstitutionKind)> _requestKinds = [
   ('other', InstitutionKind.other),
 ];
 
-String _kindLabel(AppLocalizations l10n, InstitutionKind kind) {
-  switch (kind) {
-    case InstitutionKind.museum:
-      return l10n.institutionDetailKindMuseum;
-    case InstitutionKind.gallery:
-      return l10n.institutionDetailKindGallery;
-    case InstitutionKind.artsCentre:
-      return l10n.institutionDetailKindArtsCentre;
-    case InstitutionKind.exhibitionSpace:
-      return l10n.institutionDetailKindExhibitionSpace;
-    case InstitutionKind.culturalCentre:
-      return l10n.institutionDetailKindCulturalCentre;
-    case InstitutionKind.other:
-      return l10n.institutionDetailKindOther;
-  }
-}
-
 /// Opens the request form for a new institutional presence. Returns true once
 /// a request was sent.
 Future<bool> showInstitutionPresenceRequestSheet(BuildContext context) async {
@@ -795,7 +779,7 @@ class _PresenceRequestSheetState extends State<_PresenceRequestSheet> {
             label: l10n.verificationPresenceFieldKind,
             options: [
               for (final (code, kind) in _requestKinds)
-                (code, _kindLabel(l10n, kind)),
+                (code, institutionKindLabel(l10n, kind)),
             ],
             selected: _kind,
             onSelected:

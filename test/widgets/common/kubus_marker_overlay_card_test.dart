@@ -270,6 +270,47 @@ void main() {
             'Two description lines must fit above the institution actions.');
   });
 
+  testWidgets('a place names its kind in words, never by its code',
+      (tester) async {
+    for (final (locale, words) in const [
+      (Locale('en'), 'Arts centre'),
+      (Locale('sl'), 'Umetniški center'),
+    ]) {
+      await tester.pumpWidget(_wrap(
+        SizedBox(
+          width: 348,
+          child: KubusMarkerOverlayCard(
+            marker: ArtMarker(
+              id: 'marker-${locale.languageCode}',
+              name: 'Galerija Jakopič',
+              description: 'One of the city galleries.',
+              position: const LatLng(46, 14),
+              type: ArtMarkerType.institution,
+              createdAt: DateTime(2026),
+              createdBy: 'fixture',
+              metadata: const {
+                'subjectId': 'institution-7',
+                'subjectCategory': 'arts_centre',
+              },
+            ),
+            displayTitle: 'Galerija Jakopič',
+            linkedSubjectTypeLabel: 'Institution',
+            baseColor: Colors.teal,
+            canPresentExhibition: false,
+            onClose: () {},
+            onPrimaryAction: () {},
+            primaryActionLabel: 'View place',
+            maxHeight: 420,
+          ),
+        ),
+        locale: locale,
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text(words), findsOneWidget);
+      expect(find.textContaining('_centre'), findsNothing);
+    }
+  });
+
   tearDownAll(() async {
     StorageConfig.customHttpBackend = null;
     await _imageServer.close(force: true);

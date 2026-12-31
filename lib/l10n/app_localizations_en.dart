@@ -18962,6 +18962,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get institutionDetailKindCulturalCentre => 'Cultural centre';
 
   @override
+  String get institutionDetailKindArtistRunSpace => 'Artist-run space';
+
+  @override
+  String get institutionDetailKindFoundation => 'Foundation';
+
+  @override
+  String get institutionDetailKindArchive => 'Archive';
+
+  @override
+  String get institutionDetailKindLibrary => 'Library';
+
+  @override
   String get institutionDetailKindOther => 'Other venue';
 
   @override

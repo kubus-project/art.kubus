@@ -19180,6 +19180,19 @@ class AppLocalizationsSl extends AppLocalizations {
   String get institutionDetailKindCulturalCentre => 'Kulturni center';
 
   @override
+  String get institutionDetailKindArtistRunSpace =>
+      'Neodvisni umetniški prostor';
+
+  @override
+  String get institutionDetailKindFoundation => 'Fundacija';
+
+  @override
+  String get institutionDetailKindArchive => 'Arhiv';
+
+  @override
+  String get institutionDetailKindLibrary => 'Knjižnica';
+
+  @override
   String get institutionDetailKindOther => 'Drug prostor';
 
   @override

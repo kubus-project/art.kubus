@@ -120,6 +120,30 @@ void main() {
       expect(plan.canApplyCorrection, isTrue);
     });
 
+    test('a building stands lower, with room for its tip, where it fits', () {
+      double target(double height, double? room) =>
+          planSelectedMarkerOverlayViewport(
+            viewportSize: Size(390, height),
+            markerAnchor: Offset(195, height / 2),
+            cardSize: const Size(348, 319),
+            safeInsets: const EdgeInsets.only(top: 13),
+            topChromePx: 12,
+            bottomChromePx: 111,
+            markerRoomPx: room,
+            markerOffset: 24,
+            anchorPreference: MapMarkerOverlayAnchorPreference.phone,
+            verticalComposition: MapMarkerOverlayVerticalComposition.lowerThird,
+            maxNudgePx: 650,
+          ).targetAnchorY;
+
+      expect(target(844, 290), closeTo(303, 0.1));
+      expect(target(844, 290), greaterThan(target(844, null)));
+      // A cube never asks for less than it had.
+      expect(target(844, 20), target(844, null));
+      // On a short phone the card keeps its place: the tip gives way.
+      expect(target(640, 290), target(640, null));
+    });
+
     // On a 640 px phone the card jumped over the search field and its marker.
     for (final size in const [Size(360, 640), Size(412, 641), Size(375, 667)]) {
       test('a short phone keeps the card under its marker, $size', () {
