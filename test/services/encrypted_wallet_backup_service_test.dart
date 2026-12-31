@@ -7,9 +7,11 @@ String _tamperBase64Url(String value) {
     return value;
   }
 
+  // The first letter always stands for whole bits of the first byte. The last
+  // one may hold spare bits, and changing those makes the text unreadable
+  // instead of altered.
   final chars = value.split('');
-  final index = chars.length - 1;
-  chars[index] = chars[index] == 'A' ? 'B' : 'A';
+  chars[0] = chars[0] == 'A' ? 'B' : 'A';
   return chars.join();
 }
 
