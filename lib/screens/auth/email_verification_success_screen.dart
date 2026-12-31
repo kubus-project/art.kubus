@@ -14,6 +14,7 @@ import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/screens/onboarding/onboarding_flow_screen.dart';
+import 'package:art_kubus/services/app_bootstrap_service.dart';
 import 'package:art_kubus/services/auth_gating_service.dart';
 import 'package:art_kubus/services/auth_onboarding_service.dart';
 import 'package:art_kubus/services/auth_redirect_controller.dart';
@@ -307,26 +308,15 @@ class _EmailVerificationSuccessScreenState
       }
 
       // A session that a mailed link made has no sign-in run behind it: the
-      // wallet kept on this device is settled for its account here.
+      // wallet kept on this device is settled for its account here. The
+      // account's profile comes first: once it is held, a change of wallet
+      // reads that account again, never the profile behind an address.
       if (hasSession &&
           !_walletSettled &&
-          AppConfig.web3Enabled &&
           (widget.sessionEstablished || _verificationResponseAccepted)) {
-        try {
-          await walletProvider
-              .initialize()
-              .then((_) => walletProvider.restoreAccountShellFromBackend(
-                    allowRefresh: false,
-                    loadWalletData: false,
-                  ))
-              .timeout(const Duration(seconds: 8));
-        } catch (error) {
-          AppConfig.debugPrint(
-            'EmailVerificationSuccessScreen: wallet not settled: ${error.runtimeType}',
-          );
-        } finally {
-          _walletSettled = true;
-        }
+        await const AppBootstrapService(taskTimeout: Duration(seconds: 8))
+            .settleAccountWallet(walletProvider);
+        _walletSettled = true;
         if (!mounted || !isSessionCurrent() || !isOwnRouteCurrent()) return;
       }
 

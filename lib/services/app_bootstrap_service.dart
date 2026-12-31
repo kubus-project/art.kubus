@@ -306,6 +306,22 @@ class AppBootstrapService {
     }
   }
 
+  /// Settles the wallet kept on this device for the account that is signed in:
+  /// first what the device keeps, then what the account says. A sign-in that
+  /// makes no full [warmUp], such as a mailed link, goes through here. One
+  /// task: when the time is up, the account still has the last word over what
+  /// the device keeps.
+  Future<void> settleAccountWallet(WalletProvider walletProvider) async {
+    if (!AppConfig.web3Enabled) return;
+    await _runTask('account_wallet', () async {
+      await walletProvider.initialize();
+      await walletProvider.restoreAccountShellFromBackend(
+        allowRefresh: false,
+        loadWalletData: false,
+      );
+    });
+  }
+
   Future<void> _runTask(String label, FutureOr<void> Function() task) async {
     try {
       await Future<void>.sync(task).timeout(taskTimeout);

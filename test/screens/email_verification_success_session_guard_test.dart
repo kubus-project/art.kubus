@@ -25,9 +25,11 @@ class _HeldProfileProvider extends ProfileProvider {
 
   final Completer<void> started;
   final Completer<void> release;
+  void Function()? onRead;
 
   @override
   Future<void> loadAuthenticatedProfile() async {
+    onRead?.call();
     if (!started.isCompleted) started.complete();
     await release.future;
   }
@@ -39,12 +41,16 @@ class _LeftWalletProvider extends WalletProvider {
       : super(solanaWalletService: service, deferInit: true);
 
   final String? accountWallet;
+  final List<String> steps = <String>[];
 
   @override
-  Future<void> initialize() async {}
+  Future<void> initialize() async => steps.add('device');
 
   @override
-  Future<String?> readAccountWallet() async => accountWallet;
+  Future<String?> readAccountWallet() async {
+    steps.add('account');
+    return accountWallet;
+  }
 }
 
 Widget _buildApp({
@@ -250,7 +256,12 @@ void main() {
       });
       final earlier = walletProvider.currentWalletAddress;
       expect(walletProvider.canTransact, isTrue);
-      final profileProvider = _HeldProfileProvider(open, open);
+      final usableAtProfileRead = <bool>[];
+      final profileProvider = _HeldProfileProvider(open, open)
+        ..onRead = () {
+          walletProvider.steps.add('profile');
+          usableAtProfileRead.add(walletProvider.canTransact);
+        };
       addTearDown(profileProvider.dispose);
       addTearDown(walletProvider.dispose);
       await tester.pumpWidget(_buildApp(
@@ -286,6 +297,8 @@ void main() {
       expect(find.text('route:/main'), findsOneWidget);
       expect(api.authAccountKey, 'account-b');
       expect(walletProvider.canTransact, isFalse);
+      expect(walletProvider.steps, ['profile', 'device', 'account']);
+      expect(usableAtProfileRead, [false]);
       expect(walletProvider.currentWalletAddress,
           accountWallet == null ? earlier : isNull);
     });
