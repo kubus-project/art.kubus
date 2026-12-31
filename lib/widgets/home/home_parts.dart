@@ -734,13 +734,28 @@ class HomeRow extends StatelessWidget {
             ),
           );
         }
-        final label = KubusFamilyBrandText(entry.title,
-            style: type.body.copyWith(height: 21 / 17));
+        final titleStyle = type.body.copyWith(height: 21 / 17);
+        final label = KubusFamilyBrandText(entry.title, style: titleStyle);
         // Beside the title the note ends on the row's right edge, also wrapped.
         final note = KubusFamilyBrandText(entry.detail ?? '',
             style: type.small,
             textAlign: compact ? TextAlign.start : TextAlign.end);
         final flush = !inset && entry.photo == null && entry.glyph == null;
+        // A short title leaves the note its room, so the note breaks only when
+        // the two do not fit beside each other.
+        final besideTitle = rowBox.maxWidth -
+            (flush ? 0 : KubusSpace.s13) -
+            (entry.photo != null
+                ? 55
+                : entry.glyph != null
+                    ? 24
+                    : 0) -
+            _homeTextWidth(context, entry.title, titleStyle, rowBox.maxWidth) -
+            KubusSpace.s21 -
+            (arrow ? KubusSpace.s13 + 16 : 0) -
+            (trailingControl != null
+                ? KubusSpace.s13 + rowBox.maxWidth * .4
+                : 0);
         return _row(
             // The frame reaches out past words that stand on the edge.
             focusGap: flush ? KubusSpace.s13 : KubusPressable.defaultFocusGap,
@@ -765,8 +780,9 @@ class HomeRow extends StatelessWidget {
                   if (!compact && entry.detail != null) ...[
                     const SizedBox(width: KubusSpace.s13),
                     ConstrainedBox(
-                        constraints:
-                            BoxConstraints(maxWidth: rowBox.maxWidth * .38),
+                        constraints: BoxConstraints(
+                            maxWidth:
+                                math.max(rowBox.maxWidth * .38, besideTitle)),
                         child: note)
                   ],
                   if (arrow) ...[

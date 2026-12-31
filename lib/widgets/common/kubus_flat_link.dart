@@ -50,7 +50,7 @@ class KubusFlatLink extends StatelessWidget {
       shape: const RoundedRectangleBorder(),
       textStyle: KubusTypography.content(
         fontSize: 15,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w800,
       ).copyWith(
         decoration:
             onPressed == null ? TextDecoration.none : TextDecoration.underline,

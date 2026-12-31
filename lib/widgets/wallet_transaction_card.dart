@@ -95,28 +95,24 @@ class _WalletTransactionCardState extends State<WalletTransactionCard> {
                         children: <Widget>[
                           // What happened on the left, the amount at the right
                           // edge. An amount too long for that goes below it.
-                          OverflowBar(
-                            alignment: MainAxisAlignment.spaceBetween,
-                            overflowAlignment: OverflowBarAlignment.end,
-                            spacing: KubusSpace.s13,
-                            children: <Widget>[
-                              Text(
-                                walletTransactionTitle(l10n, tx),
-                                key: const Key('wallet_transaction_title'),
-                                style: type.rowTitle,
+                          _titleAndAmount(
+                            context,
+                            Text(
+                              walletTransactionTitle(l10n, tx),
+                              key: const Key('wallet_transaction_title'),
+                              style: type.rowTitle,
+                            ),
+                            Text(
+                              _amountText(tx),
+                              key: const Key('wallet_transaction_amount'),
+                              textAlign: TextAlign.end,
+                              style: type.body.copyWith(
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: const <FontFeature>[
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
-                              Text(
-                                _amountText(tx),
-                                key: const Key('wallet_transaction_amount'),
-                                textAlign: TextAlign.end,
-                                style: type.body.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  fontFeatures: const <FontFeature>[
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                           if (!_settled(tx.status))
                             Text(
@@ -420,6 +416,37 @@ class _WalletTransactionCardState extends State<WalletTransactionCard> {
     return count > 0 && tx.finality != WalletTransactionFinality.finalized
         ? '$label · ${l10n.walletTransactionConfirmationsLabel(count)}'
         : label;
+  }
+
+  /// One line while both fit it. Otherwise the amount goes below, still at the
+  /// right edge, and what happened keeps the left one.
+  Widget _titleAndAmount(BuildContext context, Text title, Text amount) {
+    double widthOf(Text text) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: text.data,
+          style: DefaultTextStyle.of(context).style.merge(text.style),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width;
+    }
+
+    return LayoutBuilder(
+      builder: (context, box) =>
+          widthOf(title) + KubusSpace.s13 + widthOf(amount) <= box.maxWidth
+              ? Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[title, amount],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[title, amount],
+                ),
+    );
   }
 
   /// Only what is not over yet, or failed, has a colour.

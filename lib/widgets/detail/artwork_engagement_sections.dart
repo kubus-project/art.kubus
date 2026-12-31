@@ -4,6 +4,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/record_page_memory.dart';
 import '../../models/artwork.dart';
 import '../../models/artwork_comment.dart';
 import '../../models/pending_action_intent.dart';
@@ -13,6 +14,7 @@ import '../../providers/profile_provider.dart';
 import '../../services/account_identity.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/contextual_auth_gate.dart';
+import '../../services/share/share_types.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_date_format.dart';
 import '../identity/kubus_identity_avatar.dart';
@@ -230,6 +232,25 @@ class _ArtworkCommentsExpandableCardState
   late final TextEditingController _commentController;
   late final FocusNode _commentFocusNode;
   late final ScrollController _commentsScrollController;
+
+  /// The comment being written here. It outlives this card, whose window closes
+  /// on a tap beside it and whose panel moves on to the next work.
+  RecordPageMemory _memoryOf(String artworkId) =>
+      RecordPageMemory.of(ShareEntityType.artwork, 'comments/$artworkId');
+
+  void _rememberWords() => _memoryOf(widget.artwork.id).write(
+        text: _commentController.text,
+        replyToCommentId: _replyToCommentId,
+        replyToAuthorName: _replyToAuthorName,
+      );
+
+  void _takeRememberedWords() {
+    final draft = _memoryOf(widget.artwork.id).draft;
+    _commentController.text = draft?.text ?? '';
+    _replyToCommentId = draft?.replyToCommentId;
+    _replyToAuthorName = draft?.replyToAuthorName;
+  }
+
   String? _replyToCommentId;
   String? _replyToAuthorName;
   PendingActionProvider? _pendingActions;
@@ -247,6 +268,7 @@ class _ArtworkCommentsExpandableCardState
     _commentFocusNode = FocusNode();
     _commentsScrollController = ScrollController();
     widget.controller?._attach(_openAndScrollToTop);
+    _takeRememberedWords();
     _ensureCommentsLoaded(force: true);
   }
 
@@ -260,9 +282,7 @@ class _ArtworkCommentsExpandableCardState
     }
 
     if (oldWidget.artwork.id != widget.artwork.id) {
-      _replyToCommentId = null;
-      _replyToAuthorName = null;
-      _commentController.clear();
+      _takeRememberedWords();
       _restoredCommentIntent = null;
       _expanded = widget.initiallyExpanded;
       _ensureCommentsLoaded(force: true);
@@ -300,6 +320,7 @@ class _ArtworkCommentsExpandableCardState
     _commentController.text = intent.draftText ?? '';
     _replyToCommentId = intent.replyToCommentId;
     _replyToAuthorName = intent.replyToAuthorName;
+    _rememberWords();
     setState(() {});
   }
 
@@ -929,6 +950,7 @@ class _ArtworkCommentsExpandableCardState
                             TextSelection.fromPosition(
                           TextPosition(offset: _commentController.text.length),
                         );
+                        _rememberWords();
                         FocusScope.of(context).requestFocus(_commentFocusNode);
                       },
                       child: Text(l10n.commonReply, style: type.link),
@@ -971,6 +993,7 @@ class _ArtworkCommentsExpandableCardState
                       _replyToCommentId = null;
                     });
                     _commentController.clear();
+                    _rememberWords();
                   },
                   icon: const KubusIcon(KubusGlyph.close),
                 ),
@@ -983,6 +1006,7 @@ class _ArtworkCommentsExpandableCardState
               child: TextField(
                 controller: _commentController,
                 focusNode: _commentFocusNode,
+                onChanged: (_) => _rememberWords(),
                 minLines: 1,
                 maxLines: 4,
                 style: type.body,
@@ -1051,6 +1075,12 @@ class _ArtworkCommentsExpandableCardState
         if (_restoredCommentIntent == restoredIntent) {
           _restoredCommentIntent = null;
         }
+      }
+      // Sent, so no longer kept, even if the card has closed meanwhile.
+      final kept = _memoryOf(artworkId);
+      if (kept.draft?.text.trim() == content &&
+          kept.draft?.replyToCommentId == parentId) {
+        kept.clear();
       }
       if (!mounted || !accountStillHeld()) return;
       // Words written meanwhile, here or on the next work, are not the sent

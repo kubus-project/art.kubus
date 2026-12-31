@@ -151,14 +151,12 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
       context: context,
       builder: (dialogContext) => KubusAlertDialog(
         size: KubusDialogSize.compact,
-        title:
-            Text(l10n.communityUnrepostTitle, style: KubusTypography.inter()),
-        content: Text(l10n.communityUnrepostConfirmBody,
-            style: KubusTypography.inter()),
+        title: Text(l10n.communityUnrepostTitle),
+        content: Text(l10n.communityUnrepostConfirmBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(l10n.commonCancel, style: KubusTypography.inter()),
+            child: Text(l10n.commonCancel),
           ),
           FilledButton(
             style: kubusDestructiveStyle(dialogContext),

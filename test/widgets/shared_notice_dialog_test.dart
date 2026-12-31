@@ -137,6 +137,54 @@ void main() {
       });
     }
 
+    for (final (width, left, right) in [
+      // Up to a tablet it covers the "Nearby" bar whole, as on a phone.
+      (390.0, 21.0, 369.0),
+      (834.0, 21.0, 411.0),
+      // The discovery path stands 40 from the edge and is 324 wide.
+      (1100.0, 333.0, 723.0),
+    ]) {
+      testWidgets('over the map it stands clear of its corners at $width',
+          (tester) async {
+        _view(tester, Size(width, 900));
+        await tester.pumpWidget(_app(const Scaffold(body: _body)));
+        _messenger(tester).showKubusSnackBar(
+            const SnackBar(content: Text('Saved.')),
+            overMap: true);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        final notice = tester.getRect(find.byKey(_notice));
+        expect(notice.left, closeTo(left, .01));
+        expect(notice.right, closeTo(right, .01));
+      });
+    }
+
+    testWidgets('a long notice has its action under the words', (tester) async {
+      _view(tester, const Size(390, 844));
+      Future<(Rect, Rect)> shown(String words, String action) async {
+        await tester.pumpWidget(_app(const Scaffold(body: _body)));
+        _messenger(tester).showKubusSnackBar(SnackBar(
+            content: Text(words),
+            action: SnackBarAction(label: action, onPressed: () {})));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        return (
+          tester.getRect(find.text(words)),
+          tester.getRect(find.widgetWithText(TextButton, action))
+        );
+      }
+
+      final (words, action) = await shown(
+          'Your wallet is not set up on this device. '
+              'Restore it, then add the marker.',
+          'Restore wallet');
+      expect(action.top, greaterThanOrEqualTo(words.bottom));
+      final (short, beside) = await shown('Saved.', 'Undo');
+      expect(beside.left, greaterThan(short.left));
+      expect(beside.center.dy, closeTo(short.center.dy, 1));
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('speaks its tone and keeps the action', (tester) async {
       final semantics = tester.ensureSemantics();
       var pressed = 0;

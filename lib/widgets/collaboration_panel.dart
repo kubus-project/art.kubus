@@ -404,7 +404,9 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
               foregroundColor: KubusFamilyColors.of(context).active,
               minimumSize: const Size(48, 48),
               padding: EdgeInsets.zero,
-              textStyle: style.copyWith(decoration: TextDecoration.underline),
+              textStyle: style.copyWith(
+                  fontWeight: FontWeight.w800,
+                  decoration: TextDecoration.underline),
             ),
             child: Text(l10n.commonRetry),
           ),

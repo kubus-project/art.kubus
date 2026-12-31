@@ -46,6 +46,7 @@ import '../../../widgets/institution/institution_logo_mark.dart';
 import '../../../widgets/institution/institution_follow_button.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/detail/public_link_blocks.dart';
+import '../../../widgets/detail/place_square.dart' show placeLinkStyle;
 import '../../../widgets/detail/expandable_detail_text.dart';
 import '../../../widgets/kubus_snackbar.dart';
 import '../../../widgets/common/kubus_icon.dart';
@@ -1782,8 +1783,7 @@ class _TextLink extends StatelessWidget {
           alignment: AlignmentDirectional.topStart,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           visualDensity: VisualDensity.standard,
-          textStyle: venueCreditStyle(context)
-              .copyWith(decoration: TextDecoration.underline),
+          textStyle: placeLinkStyle(context),
           foregroundColor: KubusFamilyColors.of(context).active,
         ),
         child: Text(label),

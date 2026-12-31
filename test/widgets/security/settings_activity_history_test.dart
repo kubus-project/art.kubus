@@ -51,10 +51,15 @@ Future<AppLocalizations> _open(
   AccountSecurityProvider provider, {
   Size size = const Size(390, 844),
   bool verified = true,
+  String language = 'en',
+  double scale = 1,
 }) async {
   addTearDown(provider.dispose);
   await settingsFixture(tester, size,
-      verified: verified, accountSecurityProvider: provider);
+      verified: verified,
+      language: language,
+      scale: scale,
+      accountSecurityProvider: provider);
   await openSetting(
       tester,
       size.width >= 1024
@@ -114,6 +119,52 @@ void main() {
     expect(find.text(l.settingsActivityHistory3Months), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets(
+        'the explanation follows the name, the value stands '
+        '${scale == 1 ? 'beside' : 'under'} both', (tester) async {
+      for (final (width, language) in [
+        for (final width in [360.0, 390.0, 1366.0])
+          for (final language in ['en', 'sl']) (width, language)
+      ]) {
+        final l = await _open(
+          tester,
+          _Server().provider(),
+          size: Size(width, 1200),
+          language: language,
+          scale: scale,
+        );
+        final row = find.byKey(const Key('settings_row_activityHistory'));
+        await tester.ensureVisible(row);
+        final title = find.descendant(
+            of: row, matching: find.text(l.settingsActivityHistoryTitle));
+        final help = find.descendant(
+            of: row, matching: find.text(l.settingsActivityHistorySubtitle));
+        final value = find.descendant(
+            of: row, matching: find.text(l.settingsActivityHistoryKeep));
+        expect(title, findsOneWidget);
+        expect(help, findsOneWidget);
+        expect(value, findsOneWidget);
+        final titleRect = tester.getRect(title);
+        final helpRect = tester.getRect(help);
+        final valueRect = tester.getRect(value);
+        final rowRect = tester.getRect(row);
+        expect(helpRect.left, closeTo(titleRect.left, 1));
+        expect(helpRect.top - titleRect.bottom, lessThanOrEqualTo(10));
+        if (scale == 1) {
+          expect(helpRect.right, lessThanOrEqualTo(valueRect.left));
+          expect(valueRect.top, lessThan(helpRect.top));
+        } else {
+          expect(valueRect.top, greaterThanOrEqualTo(helpRect.bottom));
+          expect(valueRect.left, closeTo(titleRect.left, 1));
+        }
+        expect(valueRect.right, lessThanOrEqualTo(rowRect.right));
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      }
+    });
+  }
 
   testWidgets('the question compares with the value at the tap',
       (tester) async {

@@ -161,7 +161,9 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
                     }));
                 if (!ok && context.mounted) {
                   ScaffoldMessenger.of(context).showKubusSnackBar(
-                      SnackBar(content: Text(l10n.commonSomethingWentWrong)));
+                    SnackBar(content: Text(l10n.commonSomethingWentWrong)),
+                    overMap: true,
+                  );
                 }
               });
   }

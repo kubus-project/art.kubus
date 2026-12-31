@@ -98,7 +98,7 @@ void main() {
     await tester.tap(find.text('Find Node'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Authorize this Node?'), findsOneWidget);
+    expect(find.text('Authorise this Node?'), findsOneWidget);
     expect(find.text('Studio'), findsOneWidget);
     expect(find.textContaining('a' * 16), findsOneWidget);
     expect(find.textContaining('archive availability'), findsOneWidget);
@@ -106,12 +106,12 @@ void main() {
     expect(node.authorized, isEmpty);
 
     // The action sits below the default 800x600 test viewport.
-    await tester.ensureVisible(find.text('Authorize'));
+    await tester.ensureVisible(find.text('Authorise'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Authorize'));
+    await tester.tap(find.text('Authorise'));
     await tester.pumpAndSettle();
     expect(node.authorized, ['install-1']);
-    expect(find.textContaining('Authorized.'), findsOneWidget);
+    expect(find.textContaining('Authorised.'), findsOneWidget);
   });
 
   testWidgets('declining issues nothing and says so', (tester) async {
@@ -144,6 +144,6 @@ void main() {
 
     expect(find.textContaining('No Node is waiting for that code'),
         findsOneWidget);
-    expect(find.text('Authorize this Node?'), findsNothing);
+    expect(find.text('Authorise this Node?'), findsNothing);
   });
 }

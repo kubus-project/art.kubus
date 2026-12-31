@@ -41,7 +41,7 @@ import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../../widgets/navigation/kubus_island.dart';
 import '../../desktop/desktop_shell.dart';
-import '../../settings/settings_check.dart';
+import '../../../widgets/common/settings_check.dart';
 
 /// The event creator in four steps. After the first save it edits the event it
 /// made (R56.3); coordinates are sent only from a chosen place (R56.2).

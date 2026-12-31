@@ -6,8 +6,6 @@ import '../../providers/community_interactions_provider.dart';
 import '../../providers/community_session.dart';
 import '../../providers/profile_provider.dart';
 import '../../services/block_list_service.dart';
-import '../../utils/design_tokens.dart';
-import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_account_watch.dart';
 import '../glass_components.dart';
 import '../kubus_snackbar.dart';
@@ -28,13 +26,10 @@ Future<bool> confirmCommunityBlock(
     context: context,
     builder: (dialogContext) => KubusAlertDialog(
       size: KubusDialogSize.compact,
-      title: Text(l10n.userProfileBlockDialogTitle(name),
-          style: KubusTextStyles.sectionTitle),
-      content: Text(
-          signedIn
-              ? l10n.userProfileBlockDialogAccountDescription
-              : l10n.userProfileBlockDialogDescription,
-          style: KubusFamilyType.of(dialogContext).body),
+      title: Text(l10n.userProfileBlockDialogTitle(name)),
+      content: Text(signedIn
+          ? l10n.userProfileBlockDialogAccountDescription
+          : l10n.userProfileBlockDialogDescription),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialogContext, false),

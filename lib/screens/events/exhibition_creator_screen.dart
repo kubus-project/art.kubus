@@ -30,6 +30,7 @@ import '../../utils/creator_shell_navigation.dart';
 import '../desktop/desktop_shell.dart';
 import '../../widgets/creator/creator_kit.dart';
 import '../../widgets/creator/creator_poap_section.dart';
+import '../../widgets/common/kubus_glyph.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
 import '../../widgets/creator/flat/creator_frame.dart';
 import '../../widgets/creator/flat/unsaved_guard.dart';
@@ -594,23 +595,22 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                 }));
   }
 
+  /// The name of a part of the form ("Programme", "Works").
+  Widget _partTitle(String text, bool wide) => Text(text,
+      style: KubusTypography.content(
+          fontSize: wide ? 24 : 21, height: 1.2, fontWeight: FontWeight.w800));
+
   Widget _program(AppLocalizations l10n, bool wide) {
-    final scheme = Theme.of(context).colorScheme;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
-        Expanded(
-            child: Text(l10n.exhibitionCreatorProgramTitle,
-                style: KubusTypography.content(
-                    fontSize: wide ? 24 : 21,
-                    height: 1.2,
-                    fontWeight: FontWeight.w800))),
+        Expanded(child: _partTitle(l10n.exhibitionCreatorProgramTitle, wide)),
         Expanded(
             child: Text(l10n.exhibitionCreatorProgramKinds,
                 textAlign: TextAlign.end,
                 style: KubusTypography.content(
                     fontSize: 15,
                     height: 1.4,
-                    color: scheme.onSurfaceVariant))),
+                    color: KubusFamilyColors.of(context).secondary))),
       ]),
       if (wide) ...[
         const SizedBox(height: 8),
@@ -671,23 +671,19 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                     const KubusStockIcon(Icons.chevron_right, size: 18),
                   ])));
         }),
-      Wrap(spacing: 8, children: [
-        TextButton.icon(
-            onPressed: _submitting ? null : _showAttachEventDialog,
-            style: TextButton.styleFrom(
-                foregroundColor: scheme.secondary,
-                padding: EdgeInsets.zero,
-                alignment: Alignment.centerLeft),
-            icon: const KubusStockIcon(Icons.add),
-            label: Text(l10n.exhibitionCreatorAttachEvent)),
-        TextButton.icon(
+      Wrap(spacing: KubusSpace.s21, children: [
+        CreatorLink(
+            icon: KubusGlyph.add,
+            label: l10n.exhibitionCreatorAttachEvent,
+            onPressed: _submitting ? null : _showAttachEventDialog),
+        CreatorLink(
+            icon: KubusGlyph.add,
+            label: l10n.exhibitionCreatorCreateEventForExhibition,
             onPressed: _submitting
                 ? null
                 : () => CreatorShellNavigation.openEventCreatorWorkspace(
                     context,
-                    overShell: true),
-            icon: const KubusStockIcon(Icons.add),
-            label: Text(l10n.exhibitionCreatorCreateEventForExhibition))
+                    overShell: true)),
       ]),
     ]);
   }
@@ -695,12 +691,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
   Widget _visibility(AppLocalizations l10n) {
     final scheme = Theme.of(context).colorScheme;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(l10n.exhibitionCreatorPublishTitle,
-          style: KubusTypography.content(
-              fontSize: 15,
-              height: 1.4,
-              fontWeight: FontWeight.w800,
-              color: scheme.onSurfaceVariant)),
+      CreatorLabel(l10n.exhibitionCreatorPublishTitle),
       const SizedBox(height: 8),
       Wrap(spacing: 8, children: [
         for (final visible in [false, true])
@@ -716,7 +707,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                       disabledForegroundColor:
                           visible == (_published && !widget.forceDraftOnly)
                               ? scheme.surface
-                              : scheme.onSurfaceVariant,
+                              : KubusFamilyColors.of(context).secondary,
                       disabledBackgroundColor:
                           visible == (_published && !widget.forceDraftOnly)
                               ? scheme.onSurface
@@ -743,9 +734,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     final url = MediaUrlResolver.resolveDisplayUrl(existing?.coverUrl);
     final scheme = Theme.of(context).colorScheme;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(l10n.commonCoverImage,
-          style: KubusTypography.content(
-              fontSize: 15, height: 1.4, fontWeight: FontWeight.w800)),
+      CreatorLabel(l10n.commonCoverImage),
       const SizedBox(height: 8),
       Row(children: [
         SizedBox.square(
@@ -758,16 +747,18 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                         color: Theme.of(context).brightness == Brightness.dark
                             ? KubusProductPalette.mediaPlaceholderDark
                             : KubusProductPalette.mediaPlaceholderLight)),
-        const SizedBox(width: 8),
+        const SizedBox(width: KubusSpace.s13),
         Flexible(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          TextButton.icon(
-              onPressed: _submitting ? null : _pickCoverImage,
-              icon: const KubusStockIcon(Icons.image_outlined),
-              label: Text(url != null || _coverBytes != null
+          CreatorLink(
+              // What is done with a picture is ink in every form.
+              isInkAction: true,
+              icon: KubusGlyph.upload,
+              label: url != null || _coverBytes != null
                   ? l10n.commonChangeCover
-                  : l10n.commonUpload)),
+                  : l10n.commonUpload,
+              onPressed: _submitting ? null : _pickCoverImage),
           if (_coverBytes != null)
             IconButton(
                 onPressed: _submitting
@@ -784,7 +775,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     ]);
   }
 
-  Widget _works(AppLocalizations l10n) {
+  Widget _works(AppLocalizations l10n, bool wide) {
     final ids = _workIds;
     final catalog = context.watch<ArtworkProvider?>();
     String linkedTitle(String id) {
@@ -795,8 +786,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     }
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(l10n.exhibitionCreatorWorksStep,
-          style: Theme.of(context).textTheme.headlineSmall),
+      _partTitle(l10n.exhibitionCreatorWorksStep, wide),
       const SizedBox(height: 13),
       if (ids.isEmpty) Text(l10n.exhibitionDetailNoArtworksLinkedYet),
       for (final id in ids)
@@ -813,10 +803,10 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                           }
                         }),
                 icon: const KubusStockIcon(Icons.close))),
-      TextButton.icon(
-          onPressed: _submitting ? null : _selectWorks,
-          icon: const KubusStockIcon(Icons.add),
-          label: Text(l10n.exhibitionCreatorWorksHint)),
+      CreatorLink(
+          icon: KubusGlyph.add,
+          label: l10n.exhibitionCreatorWorksHint,
+          onPressed: _submitting ? null : _selectWorks),
     ]);
   }
 
@@ -892,11 +882,11 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                           else
                             Align(
                                 alignment: Alignment.centerLeft,
-                                child: TextButton(
+                                child: CreatorLink(
+                                    label: l10n
+                                        .exhibitionCreatorCollaborationTitle,
                                     onPressed: () =>
-                                        _goTo(_CreatorStep.publish),
-                                    child: Text(l10n
-                                        .exhibitionCreatorCollaborationTitle)))
+                                        _goTo(_CreatorStep.publish)))
                         ],
                       ])),
               gap: 34);
@@ -908,7 +898,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
           add(_visibility(l10n), gap: 34);
         }
       case _CreatorStep.works:
-        add(_works(l10n));
+        add(_works(l10n, wide));
       case _CreatorStep.publish:
         add(_visibility(l10n));
         add(_cover(l10n));
@@ -960,13 +950,16 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
         if (saved != null) {
           add(SelectableText(
               '${l10n.exhibitionCreatorSummaryIdLabel}: ${saved.id}'));
-          add(TextButton(
-              onPressed: () =>
-                  CreatorShellNavigation.openExhibitionDetailWorkspace(context,
-                      exhibitionId: saved.id,
-                      initialExhibition: saved,
-                      titleOverride: saved.title),
-              child: Text(l10n.exhibitionCreatorQuickActionOpen)));
+          add(Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: CreatorLink(
+                  label: l10n.exhibitionCreatorQuickActionOpen,
+                  onPressed: () =>
+                      CreatorShellNavigation.openExhibitionDetailWorkspace(
+                          context,
+                          exhibitionId: saved.id,
+                          initialExhibition: saved,
+                          titleOverride: saved.title))));
         }
     }
 

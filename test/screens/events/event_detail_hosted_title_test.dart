@@ -1,14 +1,20 @@
+import 'dart:async';
+
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
+import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
@@ -258,5 +264,50 @@ void main() {
     expect(find.text('Event · Postponed'), findsOneWidget);
     expect(find.textContaining('Scheduled'), findsNothing);
     expect(find.textContaining('Ended'), findsNothing);
+  });
+
+  testWidgets('unknown programme records show a square mark, not a top line',
+      (tester) async {
+    addTearDown(
+        () => BackendApiService().setHttpClient(createPlatformHttpClient()));
+    for (final kind in ['event', 'exhibition']) {
+      // The answer is on its way until the page has been measured.
+      final answer = Completer<http.Response>();
+      BackendApiService().setHttpClient(MockClient((_) => answer.future));
+      final page = kind == 'event'
+          ? const EventDetailScreen(eventId: 'event-loading')
+          : const ExhibitionDetailScreen(exhibitionId: 'exhibition-loading');
+      final renderErrors = await _pump(
+        tester,
+        size: const Size(1440, 900),
+        child: _shell(DesktopSubScreen(title: kind, child: page)),
+      );
+      expect(renderErrors, isEmpty);
+
+      final square = find.byWidgetPredicate(
+        (widget) =>
+            widget is InlineLoading &&
+            widget.width == 34 &&
+            widget.height == 34 &&
+            widget.semanticLabel != null,
+      );
+      final rect = tester.getRect(square);
+      expect(rect.width, closeTo(34, 0.1));
+      expect(rect.height, closeTo(34, 0.1));
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is InlineLoading && widget.height == 4,
+        ),
+        findsNothing,
+      );
+      final cover = tester.widget<KubusPage>(find.byType(KubusPage)).cover!;
+      expect(
+        rect.top,
+        greaterThanOrEqualTo(tester.getRect(find.byWidget(cover)).bottom),
+      );
+      answer.complete(http.Response('{}', 404));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
   });
 }

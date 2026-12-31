@@ -458,6 +458,7 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
           ),
           textStyle: WidgetStateProperty.resolveWith<TextStyle?>(
             (states) => textTheme.labelLarge?.copyWith(
+              fontWeight: FontWeight.w800,
               decoration: states.contains(WidgetState.disabled)
                   ? TextDecoration.none
                   : TextDecoration.underline,

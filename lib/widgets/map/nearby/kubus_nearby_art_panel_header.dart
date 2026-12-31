@@ -182,7 +182,8 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
                       child: Row(children: [
                         Expanded(child: count),
                         if (onClose != null)
-                          MapSquare(l10n.commonClose, KubusGlyph.close, onClose)
+                          MapSquare(l10n.commonClose, KubusGlyph.close, onClose,
+                              alignInkToEnd: true)
                       ])),
                   Positioned(top: 29, left: 0, right: 0, child: title),
                   Positioned(top: 234, left: 0, right: 0, child: tools)
@@ -219,7 +220,8 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
                       Row(children: [
                         Expanded(child: count),
                         if (onClose != null)
-                          MapSquare(l10n.commonClose, KubusGlyph.close, onClose)
+                          MapSquare(l10n.commonClose, KubusGlyph.close, onClose,
+                              alignInkToEnd: !mobile)
                       ]),
                     title,
                     if (showTools) tools

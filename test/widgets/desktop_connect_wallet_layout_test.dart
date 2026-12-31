@@ -82,6 +82,37 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
   });
 
+  testWidgets('phone and tablet wallet choices explain account recovery once',
+      (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    for (final width in <double>[390, 768]) {
+      await tester.binding.setSurfaceSize(Size(width, 1024));
+      await tester.pumpWidget(_harness(screen: const ConnectWallet()));
+      await tester.pumpAndSettle();
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(ConnectWallet)))!;
+      final clarifier = find.text(l10n.walletSecurityBackendBackupClarifier);
+      expect(clarifier, findsOneWidget);
+      expect(
+        tester.getTopLeft(clarifier).dy,
+        greaterThan(
+          tester.getBottomRight(find.byType(KubusOptionRow).last).dy,
+        ),
+      );
+    }
+
+    await tester.binding.setSurfaceSize(const Size(1280, 1024));
+    await tester.pumpWidget(_harness());
+    await tester.pumpAndSettle();
+    final desktopL10n =
+        AppLocalizations.of(tester.element(find.byType(ConnectWallet)))!;
+    expect(
+      find.text(desktopL10n.walletSecurityBackendBackupClarifier),
+      findsOneWidget,
+    );
+  });
+
   testWidgets(
       'recovery phrase entry is a flat form at phone and desktop widths',
       (tester) async {

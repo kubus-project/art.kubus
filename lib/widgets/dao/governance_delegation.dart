@@ -111,10 +111,7 @@ void confirmGovernanceDelegation(
     builder: (context) {
       final type = KubusFamilyType.of(context);
       return KubusAlertDialog(
-        title: Text(
-          l10n.daoDelegateVotingPowerDialogTitle,
-          style: type.subheading,
-        ),
+        title: Text(l10n.daoDelegateVotingPowerDialogTitle),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,

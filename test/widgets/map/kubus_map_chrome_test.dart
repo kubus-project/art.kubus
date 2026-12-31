@@ -247,7 +247,7 @@ void main() {
                 nearbyTooltipWhenInactive: 'Nearby art',
                 zoomInTooltip: 'Zoom in',
                 zoomOutTooltip: 'Zoom out',
-                centerOnMeTooltip: 'Center on me',
+                centerOnMeTooltip: 'Centre on me',
                 createMarkerTooltip: 'Create marker here',
               ),
             ),
@@ -270,7 +270,7 @@ void main() {
 
       const labels = [
         'Point north',
-        'Center on me',
+        'Centre on me',
         'Zoom in',
         'Zoom out',
         'Create marker here',
@@ -330,7 +330,7 @@ void main() {
                 buttonSize: 48,
                 zoomInTooltip: 'Zoom in',
                 zoomOutTooltip: 'Zoom out',
-                centerOnMeTooltip: 'Center on me',
+                centerOnMeTooltip: 'Centre on me',
                 createMarkerTooltip: 'Create marker here',
               ),
             ),
@@ -352,7 +352,7 @@ void main() {
       expect(tester.widgetList<MapSquare>(buttons).map((b) => b.label), [
         'Switch to 2D',
         'Point north',
-        'Center on me',
+        'Centre on me',
         'Create marker here',
         'Zoom in',
         'Zoom out'

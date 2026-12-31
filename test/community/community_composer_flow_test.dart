@@ -596,8 +596,35 @@ void main() {
             ),
             findsOneWidget,
             reason: '$surface must paint the family field used by creators');
+        if (surface == 'dialog') {
+          expect(find.text(_l10n.communityComposerTextHint), findsOneWidget);
+          expect(find.text(_l10n.desktopCommunityComposerWhatsHappeningHint),
+              findsNothing);
+        }
         await flush(tester);
       }, timeout: const Timeout(Duration(seconds: 120)));
+
+      testWidgets('phone submit follows whether the post has content',
+          (tester) async {
+        await openComposer(tester, 0);
+        final action = find.byKey(
+          const ValueKey<String>('community_composer_submit'),
+        );
+        final field = find.descendant(
+          of: find.byType(CommunityComposerTextField),
+          matching: find.byType(EditableText),
+        );
+        expect(tester.widget<KubusSquareButton>(action).onPressed, isNull);
+        await tester.enterText(field, 'A complete post');
+        await tester.pump();
+        expect(tester.widget<KubusSquareButton>(action).onPressed, isNotNull);
+        await tester.enterText(field, '   ');
+        await tester.pump();
+        expect(tester.widget<KubusSquareButton>(action).onPressed, isNull);
+        await flush(tester);
+      },
+          skip: surface != 'mobile',
+          timeout: const Timeout(Duration(seconds: 120)));
 
       for (final language in const ['en', 'sl']) {
         testWidgets('R74 kind is one accessible choice in $language',

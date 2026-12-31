@@ -3319,7 +3319,7 @@ void main() {
       expect(retry.hitTestable(), findsOneWidget);
       _expectTextAtLeast15(tester, message);
 
-      expect(find.text(l10n.communityGroupsEmptyTitle), findsNothing);
+      expect(find.text(l10n.communityGroupsEmptyDescription), findsNothing);
       backend
         ..failGroups = false
         ..groups = [];

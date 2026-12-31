@@ -191,13 +191,7 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
       builder: (context) => KubusAlertDialog(
         shape: const RoundedRectangleBorder(),
         backgroundColor: Theme.of(context).colorScheme.surface,
-        title: Text(
-          l10n.settingsAppVersionDialogTitle,
-          style: KubusTypography.inter(
-            color: Theme.of(context).colorScheme.onSurface,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        title: Text(l10n.settingsAppVersionDialogTitle),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -259,13 +253,7 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
       builder: (context) => KubusAlertDialog(
         shape: const RoundedRectangleBorder(),
         backgroundColor: Theme.of(context).colorScheme.surface,
-        title: Text(
-          l10n.settingsTermsDialogTitle,
-          style: KubusTypography.inter(
-            color: Theme.of(context).colorScheme.onSurface,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        title: Text(l10n.settingsTermsDialogTitle),
         content: SingleChildScrollView(
           child: KubusFamilyBrandText(
             termsSummaryFor(l10n),
@@ -294,13 +282,7 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
       builder: (context) => KubusAlertDialog(
         shape: const RoundedRectangleBorder(),
         backgroundColor: Theme.of(context).colorScheme.surface,
-        title: Text(
-          l10n.settingsPrivacyPolicyDialogTitle,
-          style: KubusTypography.inter(
-            color: Theme.of(context).colorScheme.onSurface,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        title: Text(l10n.settingsPrivacyPolicyDialogTitle),
         content: SingleChildScrollView(
           child: KubusFamilyBrandText(
             privacySummaryFor(l10n),

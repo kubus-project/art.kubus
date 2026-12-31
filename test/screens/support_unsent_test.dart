@@ -6,7 +6,7 @@ import 'dart:convert';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/support_center_provider.dart';
-import 'package:art_kubus/screens/settings/settings_check.dart';
+import 'package:art_kubus/widgets/common/settings_check.dart';
 import 'package:art_kubus/screens/support_center_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';

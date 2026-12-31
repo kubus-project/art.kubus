@@ -182,8 +182,11 @@ class _EmailRegistrationFormState extends State<EmailRegistrationForm> {
                   FocusManager.instance.primaryFocus?.unfocus(),
               decoration: _decoration(
                 labelText: widget.requireUsername
-                    ? l10n.profileEditUsernameHint
+                    ? l10n.profileEditUsernameLabel
                     : l10n.commonUsernameOptional,
+                hintText: widget.requireUsername
+                    ? l10n.profileEditUsernameHint
+                    : null,
                 errorText: widget.usernameError,
               ),
             ),
@@ -211,11 +214,13 @@ class _EmailRegistrationFormState extends State<EmailRegistrationForm> {
 
   InputDecoration _decoration({
     required String labelText,
+    String? hintText,
     String? errorText,
     Widget? suffixIcon,
   }) {
     return InputDecoration(
       labelText: labelText,
+      hintText: hintText,
       errorText: errorText,
       errorMaxLines: 3,
       suffixIcon: suffixIcon,

@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/events_provider.dart';
@@ -10,6 +12,7 @@ import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -226,6 +229,52 @@ void main() {
       tester.getTopLeft(button).dy,
       greaterThan(tester.getBottomRight(empty).dy),
     );
+  });
+
+  testWidgets('the dashed New event stroke stays inside its measured box',
+      (tester) async {
+    const captureKey = Key('event-manager-dashed-capture');
+    await _mount(
+      tester,
+      size: const Size(1440, 1000),
+      profile: _profile(),
+      respond: (_) => _page(const []),
+      child: const RepaintBoundary(
+        key: captureKey,
+        child: EventManager(),
+      ),
+    );
+
+    final capture = find.byKey(captureKey);
+    final frame = find.byKey(const Key('event-manager-new-event-dashed'));
+    final captureRect = tester.getRect(capture);
+    final frameRect = tester.getRect(frame);
+    expect(frameRect.height, closeTo(48, 0.1));
+    late final ui.Image image;
+    late final ByteData bytes;
+    // Drawing into a picture needs real time.
+    await tester.runAsync(() async {
+      image = await tester
+          .renderObject<RenderRepaintBoundary>(capture)
+          .toImage(pixelRatio: 1);
+      bytes = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+    });
+    addTearDown(image.dispose);
+
+    List<int> pixel(int x, int y) {
+      final offset = (y * image.width + x) * 4;
+      return [
+        bytes.getUint8(offset),
+        bytes.getUint8(offset + 1),
+        bytes.getUint8(offset + 2),
+        bytes.getUint8(offset + 3),
+      ];
+    }
+
+    final left = (frameRect.left - captureRect.left).round();
+    final top = (frameRect.top - captureRect.top).round();
+    expect(pixel(left - 1, top + 4), pixel(left - 3, top + 4));
+    expect(pixel(left, top + 4), isNot(pixel(left - 3, top + 4)));
   });
 
   testWidgets('starting soon uses managed rows and draft share is absent',

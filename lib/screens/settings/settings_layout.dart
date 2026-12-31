@@ -171,16 +171,17 @@ extension _SettingsLayout on _SettingsScreenState {
                             }
                             final value = Text(item.value!,
                                 style: type.small.copyWith(color: sub));
+                            // Without room the value stands under the words.
                             if (box.maxWidth < 230 ||
                                 MediaQuery.textScalerOf(context).scale(17) >
                                     21) {
-                              return explain(_column([name, value]));
+                              return _column([explain(name), value]);
                             }
-                            return explain(Row(
+                            return Row(
                                 crossAxisAlignment: CrossAxisAlignment.baseline,
                                 textBaseline: TextBaseline.alphabetic,
                                 children: [
-                                  Expanded(child: name),
+                                  Expanded(child: explain(name)),
                                   const SizedBox(width: 13),
                                   ConstrainedBox(
                                       constraints: BoxConstraints(
@@ -188,7 +189,7 @@ extension _SettingsLayout on _SettingsScreenState {
                                       child: DefaultTextStyle.merge(
                                           textAlign: TextAlign.end,
                                           child: value))
-                                ]));
+                                ]);
                           })),
                           if (tap != null) ...[
                             const SizedBox(width: 13),

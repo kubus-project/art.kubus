@@ -8,7 +8,7 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/tile_providers.dart';
 import 'package:art_kubus/providers/web3provider.dart';
-import 'package:art_kubus/screens/settings/settings_check.dart';
+import 'package:art_kubus/widgets/common/settings_check.dart';
 import 'package:art_kubus/screens/web3/artist/artwork_creator_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -190,7 +190,7 @@ void main() {
 
     testWidgets('the label and helper are localized', (tester) async {
       await pump(tester, locale: const Locale('sl'));
-      expect(find.text('Sem ustvarjalec'), findsOneWidget);
+      expect(find.text('To je moje delo'), findsOneWidget);
     });
   });
 }

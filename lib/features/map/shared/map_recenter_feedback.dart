@@ -27,6 +27,7 @@ abstract final class MapRecenterFeedback {
     if (messenger == null || l10n == null) return;
     messenger.showKubusSnackBar(
       SnackBar(content: Text(l10n.mapCenterOnMeLocating)),
+      overMap: true,
     );
   }
 
@@ -104,6 +105,7 @@ abstract final class MapRecenterFeedback {
           content: Text(message),
           action: SnackBarAction(label: label, onPressed: action)),
       tone: KubusSnackBarTone.warning,
+      overMap: forMap,
     );
   }
 }

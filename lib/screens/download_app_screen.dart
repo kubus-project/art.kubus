@@ -97,7 +97,7 @@ class DownloadAppScreen extends StatelessWidget
                       padding: EdgeInsets.zero,
                       shape: square,
                       textStyle: type.body.copyWith(
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w800,
                           decoration: TextDecoration.underline),
                     ),
                     child: Text(l10n.downloadAppContinueBrowsingButton),

@@ -167,6 +167,7 @@ class _InstitutionClaimSheetState extends State<InstitutionClaimSheet> {
             maxLength: 255,
             textInputAction: TextInputAction.next,
             label: l10n.institutionClaimTitleLabel,
+            fieldHeight: 55,
           ),
           const SizedBox(height: KubusSpace.s21),
           CreatorTextBox(
@@ -192,6 +193,7 @@ class _InstitutionClaimSheetState extends State<InstitutionClaimSheet> {
             keyboardType: TextInputType.url,
             textInputAction: TextInputAction.done,
             label: l10n.institutionClaimEvidenceLabel,
+            fieldHeight: 55,
             validator: (value) => _validateEvidence(value, l10n),
             onSubmitted: (_) => _send(),
           ),

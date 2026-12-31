@@ -676,7 +676,7 @@ void main() {
     final record = _exhibition();
     await _pumpExhibition(tester, record,
         exhibitions: _Exhibitions(record, failProgram: true, failPoap: true));
-    expect(find.text('The program could not be loaded.'), findsOneWidget);
+    expect(find.text('The programme could not be loaded.'), findsOneWidget);
     expect(find.textContaining('badge'), findsNothing);
   });
 

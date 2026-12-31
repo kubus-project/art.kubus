@@ -19,7 +19,12 @@ import 'dialogs/kubus_map_attribution_dialog.dart';
 
 class MapSquare extends StatelessWidget {
   const MapSquare(this.label, this.glyph, this.press,
-      {super.key, this.color, this.selected, this.child, this.size = 24});
+      {super.key,
+      this.color,
+      this.selected,
+      this.child,
+      this.size = 24,
+      this.alignInkToEnd = false});
   final String label;
   final KubusGlyph? glyph;
   final VoidCallback? press;
@@ -27,6 +32,7 @@ class MapSquare extends StatelessWidget {
   final bool? selected;
   final Widget? child;
   final double size;
+  final bool alignInkToEnd;
   @override
   Widget build(BuildContext context) => KubusPressable(
       label: label,
@@ -36,7 +42,10 @@ class MapSquare extends StatelessWidget {
       focusGap: -2,
       child: SizedBox.square(
           dimension: 48,
-          child: Center(
+          child: Align(
+              alignment: alignInkToEnd
+                  ? AlignmentDirectional.centerEnd
+                  : Alignment.center,
               child: child ?? KubusIcon(glyph!, color: color, size: size))));
 }
 
@@ -136,8 +145,17 @@ class _MapSearchRowState extends State<MapSearchRow> {
                             listenable: controller,
                             builder: (context, _) {
                               final clear = controller.state.query.isNotEmpty;
-                              return SizedBox(
+                              return Container(
                                   height: MapSearchRow.height(context),
+                                  // The one edge every search field has while
+                                  // it is written in. The box is always there:
+                                  // one that came with the focus would give
+                                  // the field a new place and drop its words.
+                                  foregroundDecoration: BoxDecoration(
+                                      border: widget.focus.hasFocus
+                                          ? Border.all(
+                                              color: colors.active, width: 2)
+                                          : null),
                                   child: Row(children: [
                                     const SizedBox(width: inset),
                                     if (!clear || !tight) ...[

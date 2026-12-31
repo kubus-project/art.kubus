@@ -1357,7 +1357,7 @@ void _repairs() {
         (tester) async {
       _homeContent();
       final l = await _home(tester, size);
-      expect(find.text('Explore Map'), findsNothing);
+      expect(find.text(l.navigationScreenExploreMap), findsNothing);
       for (final (heading, row) in [
         (l.homeQuickActionsTitle, l.homeIntroExploreMapAction),
         (l.supportSectionTitle, l.supportMethodKofi),

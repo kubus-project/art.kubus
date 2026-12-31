@@ -2585,7 +2585,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       MapTargetResult.transientFailure => l10n.entityUnavailableBody,
       _ => l10n.mapTargetNotFoundToast,
     };
-    messenger.showKubusSnackBar(SnackBar(content: Text(message)));
+    messenger.showKubusSnackBar(
+      SnackBar(content: Text(message)),
+      overMap: true,
+    );
   }
 
   void _signalMarkerTakeoverOutcome(
@@ -4667,6 +4670,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                         content: Text(l10n.desktopMapNoArAssetToast),
                       ),
                       tone: KubusSnackBarTone.warning,
+                      overMap: true,
                     );
                     return;
                   }
@@ -5519,6 +5523,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         ),
         tone:
             linkFailed ? KubusSnackBarTone.warning : KubusSnackBarTone.success,
+        overMap: true,
       );
       await _loadMarkersForCurrentView(force: true);
     }
@@ -7419,6 +7424,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     ScaffoldMessenger.of(context).showKubusSnackBar(
       SnackBar(content: Text(message)),
       tone: KubusSnackBarTone.error,
+      overMap: true,
     );
   }
 
@@ -7598,6 +7604,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.mapExhibitionsUnavailableToast)),
         tone: KubusSnackBarTone.warning,
+        overMap: true,
       );
       setState(() {});
       return;
@@ -7634,6 +7641,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.mapExhibitionsUnavailableToast)),
           tone: KubusSnackBarTone.warning,
+          overMap: true,
         );
         setState(() {});
       }
@@ -7684,6 +7692,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.exhibitionDetailPoapClaimFailedToast)),
           tone: KubusSnackBarTone.warning,
+          overMap: true,
         );
         return;
       }
@@ -7692,12 +7701,14 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.exhibitionDetailPoapClaimSuccessToast)),
         tone: KubusSnackBarTone.success,
+        overMap: true,
       );
     } catch (_) {
       if (!mounted) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.exhibitionDetailPoapClaimFailedToast)),
         tone: KubusSnackBarTone.error,
+        overMap: true,
       );
     } finally {
       if (mounted) {
@@ -8098,6 +8109,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         ScaffoldMessenger.of(context).showKubusSnackBar(
           SnackBar(content: Text(l10n.mapMarkerCreateFailedToast)),
           tone: KubusSnackBarTone.error,
+          overMap: true,
         );
       }
       AppConfig.debugPrint(

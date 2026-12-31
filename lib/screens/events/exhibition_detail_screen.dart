@@ -54,6 +54,7 @@ import '../../widgets/common/programme_load_failure.dart';
 import '../../widgets/common/programme_place_row.dart' show GapAboveIfAny;
 import '../../widgets/common/programme_host_line.dart';
 import '../../widgets/common/programme_source_credit.dart';
+import '../../widgets/detail/place_square.dart' show placeLinkStyle;
 import '../../widgets/kubus_button.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_opened_page.dart';
@@ -1291,7 +1292,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
                 )
               : null;
 
-          final body = Column(
+          final knownBody = Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final panel in galleryPanels) ...[
@@ -1363,6 +1364,17 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
               ),
             ],
           );
+          // An own draft is known before its exact read.
+          final nothingKnown = exactExhibition == null && ownRecord == null;
+          final body = nothingKnown
+              ? Center(
+                  child: InlineLoading.square(
+                    size: 34,
+                    tileSize: 6,
+                    semanticLabel: l10n.commonLoading,
+                  ),
+                )
+              : knownBody;
           return Stack(
             children: [
               RecordColumns(
@@ -1390,7 +1402,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
                   SliverToBoxAdapter(child: body),
                 ],
               )),
-              if (provider.isDetailLoading)
+              if (provider.isDetailLoading && !nothingKnown)
                 Positioned(
                   top: 0,
                   left: 0,
@@ -1628,12 +1640,7 @@ class _ExhibitionDetails extends StatelessWidget {
                     : AlignmentDirectional.topStart,
                 padding: EdgeInsets.zero,
                 minimumSize: const Size(44, 48),
-                textStyle: type.small.copyWith(
-                  fontSize: 15,
-                  height: 21 / 15,
-                  letterSpacing: 0,
-                  decoration: TextDecoration.underline,
-                ),
+                textStyle: placeLinkStyle(context),
                 foregroundColor: colors.active,
               ),
               child: Text(l10n.commonOpenOnMap),

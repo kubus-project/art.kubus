@@ -1428,13 +1428,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get uploadCompressionProcessing => 'Preparing media…';
 
   @override
-  String get uploadCompressionImageProcessing => 'Optimizing image…';
+  String get uploadCompressionImageProcessing => 'Optimising image…';
 
   @override
-  String get uploadCompressionVideoProcessing => 'Optimizing video…';
+  String get uploadCompressionVideoProcessing => 'Optimising video…';
 
   @override
-  String get uploadCompressionModelProcessing => 'Optimizing 3D asset…';
+  String get uploadCompressionModelProcessing => 'Optimising 3D asset…';
 
   @override
   String get uploadCompressionDone => 'Media ready';
@@ -1581,7 +1581,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exhibitionCreatorBasicsHint => 'Title, about, place name';
 
   @override
-  String get exhibitionCreatorWhenHint => 'Opens, closes, program';
+  String get exhibitionCreatorWhenHint => 'Opens, closes, programme';
 
   @override
   String get exhibitionCreatorWorksHint => 'Link artworks';
@@ -1620,7 +1620,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get exhibitionCreatorCollabHint =>
-      'After creating, you can invite collaborators from the exhibition detail screen.';
+      'Once it is saved, you can invite collaborators on the exhibition\'s page.';
 
   @override
   String get exhibitionDetailRefreshTooltip => 'Refresh';
@@ -1800,7 +1800,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get exhibitionCreatorCollaborationLockedSubtitle =>
-      'Save once to unlock collaboration.';
+      'Save it once, then you can invite collaborators.';
 
   @override
   String get exhibitionCreatorCollaborationLockedMessage =>
@@ -1924,7 +1924,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get postAuthPreparingSessionBody =>
-      'Finalizing your sign-in and preparing the workspace.';
+      'Finalising your sign-in and preparing the workspace.';
 
   @override
   String get postAuthSecuringWalletBody =>
@@ -2310,10 +2310,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authOrUseEmail => 'Or use email';
 
   @override
-  String get authNeedAccountRegister => 'Need an account? Register';
+  String get authNeedAccountRegister => 'No account yet? Create one';
 
   @override
-  String get authHaveAccountSignIn => 'Have an account? Sign in';
+  String get authHaveAccountSignIn => 'Already have an account? Sign in';
 
   @override
   String get authSignInWithEmail => 'Sign in with email';
@@ -3256,7 +3256,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsNetworkDevnetSubtitle =>
-      'Devnet. kubus web3 runs on a test network only.';
+      'kubus web3 runs on a test network only.';
 
   @override
   String get settingsTransactionHistoryTileTitle => 'Transaction history';
@@ -3414,10 +3414,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAboutSupportTileSubtitle => 'Get help or report issues';
 
   @override
-  String get settingsAboutLicensesTileTitle => 'Open source licenses';
+  String get settingsAboutLicensesTileTitle => 'Open source licences';
 
   @override
-  String get settingsAboutLicensesTileSubtitle => 'View third-party licenses';
+  String get settingsAboutLicensesTileSubtitle => 'View third-party licences';
 
   @override
   String get settingsDangerZoneSectionTitle => 'Danger zone';
@@ -3754,11 +3754,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsContactSupportButton => 'Contact support';
 
   @override
-  String get settingsLicensesDialogTitle => 'Open source licenses';
+  String get settingsLicensesDialogTitle => 'Open source licences';
 
   @override
   String get settingsLicensesDialogBody =>
-      'This app uses the following open source libraries:\n\n• Flutter SDK (BSD License)\n• Material Design Icons (Apache 2.0)\n• SharedPreferences (BSD License)\n• HTTP (BSD License)\n• Path Provider (BSD License)\n\nFull license texts are available in the app repository.';
+      'This app uses the following open source libraries:\n\n• Flutter SDK (BSD License)\n• Material Design Icons (Apache 2.0)\n• SharedPreferences (BSD License)\n• HTTP (BSD License)\n• Path Provider (BSD License)\n\nFull licence texts are available in the app repository.';
 
   @override
   String get settingsPrivacySettingsDialogTitle => 'Privacy settings';
@@ -4179,7 +4179,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Present artworks and digital editions. Upload, organise and describe your practice.';
 
   @override
-  String get web3ArtistStudioP2Feature1 => 'Upload and organize artworks';
+  String get web3ArtistStudioP2Feature1 => 'Upload and organise artworks';
 
   @override
   String get web3ArtistStudioP2Feature2 => 'Add titles and descriptions';
@@ -4252,7 +4252,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get web3InstitutionHubP1Description =>
-      'Manage events, exhibitions, and educational programs. Connect your institution with the art community.';
+      'Manage events, exhibitions, and educational programmes. Connect your institution with the art community.';
 
   @override
   String get web3InstitutionHubP1Feature1 => 'Create and manage events';
@@ -4271,7 +4271,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get web3InstitutionHubP2Description =>
-      'Organize exhibitions, workshops, and events. Manage scheduling, registrations, and updates.';
+      'Organise exhibitions, workshops, and events. Manage scheduling, registrations, and updates.';
 
   @override
   String get web3InstitutionHubP2Feature1 =>
@@ -4319,7 +4319,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get web3InstitutionHubP4Feature2 => 'Monitor community interest';
 
   @override
-  String get web3InstitutionHubP4Feature3 => 'Analyze participant feedback';
+  String get web3InstitutionHubP4Feature3 => 'Analyse participant feedback';
 
   @override
   String get web3InstitutionHubP4Feature4 => 'Export reports';
@@ -4406,7 +4406,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get web3MarketplaceP2Feature3 => 'Check provenance and authenticity';
 
   @override
-  String get web3MarketplaceP2Feature4 => 'Save favorites to a wishlist';
+  String get web3MarketplaceP2Feature4 => 'Save favourites to a wishlist';
 
   @override
   String get web3MarketplaceP3Title => 'Support artists carefully';
@@ -4467,7 +4467,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get web3FeaturesP1Feature4 => 'Access you can restore and move';
 
   @override
-  String get web3FeaturesP2Title => 'Digital edition catalog';
+  String get web3FeaturesP2Title => 'Digital edition catalogue';
 
   @override
   String get web3FeaturesP2Description =>
@@ -4486,7 +4486,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get web3FeaturesP2Feature4 => 'Support artists when enabled';
 
   @override
-  String get web3FeaturesP2Feature5 => 'Save favorites for later';
+  String get web3FeaturesP2Feature5 => 'Save favourites for later';
 
   @override
   String get web3FeaturesP3Title => 'Artist studio';
@@ -4496,7 +4496,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Create and manage artworks, build your portfolio, and publish digital editions when a project calls for them.';
 
   @override
-  String get web3FeaturesP3Feature1 => 'Upload and organize artworks';
+  String get web3FeaturesP3Feature1 => 'Upload and organise artworks';
 
   @override
   String get web3FeaturesP3Feature2 => 'Create AR markers';
@@ -4537,7 +4537,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get web3FeaturesP5Description =>
-      'Work with galleries and cultural institutions on events, exhibitions, and longer-term programs.';
+      'Work with galleries and cultural institutions on events, exhibitions, and longer-term programmes.';
 
   @override
   String get web3FeaturesP5Feature1 => 'Partner with verified institutions';
@@ -4761,7 +4761,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapMarkerDialogLongitudeLabel => 'Longitude *';
 
   @override
-  String get mapMarkerDialogUseMapCenterButton => 'Use map center';
+  String get mapMarkerDialogUseMapCenterButton => 'Use map centre';
 
   @override
   String get mapMarkerDialogCreateButton => 'Create marker';
@@ -4841,14 +4841,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Photo author is required for street art.';
 
   @override
-  String get mapMarkerDialogImageLicenseLabel => 'Photo license';
+  String get mapMarkerDialogImageLicenseLabel => 'Photo licence';
 
   @override
   String get mapMarkerDialogImageLicenseHint => 'e.g. CC BY-SA 4.0';
 
   @override
   String get mapMarkerDialogImageLicenseRequiredError =>
-      'Photo license is required for street art.';
+      'Photo licence is required for street art.';
 
   @override
   String get markerAttributionArtistLabel => 'Artist';
@@ -5057,7 +5057,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapFilterArEnabled => 'AR ready';
 
   @override
-  String get mapFilterFavorites => 'Favorites';
+  String get mapFilterFavorites => 'Favourites';
 
   @override
   String get mapFilterScopeTitle => 'Area';
@@ -5150,18 +5150,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapSortResultsTooltip => 'Sort results';
 
   @override
-  String get mapCenterOnMeTooltip => 'Center on me';
+  String get mapCenterOnMeTooltip => 'Centre on me';
 
   @override
   String get mapCenterOnMeLocating => 'Finding your location…';
 
   @override
   String get mapCenterOnMePermissionDenied =>
-      'Allow location access to center the map on you.';
+      'Allow location access to centre the map on you.';
 
   @override
   String get mapCenterOnMePermissionBlocked =>
-      'Location access is blocked for art.kubus. Enable it in app settings to center the map on you.';
+      'Location access is blocked for art.kubus. Enable it in app settings to centre the map on you.';
 
   @override
   String get mapCenterOnMePermissionBlockedBrowser =>
@@ -5169,7 +5169,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mapCenterOnMeServicesDisabled =>
-      'Turn on location services to center the map on you.';
+      'Turn on location services to centre the map on you.';
 
   @override
   String get mapCenterOnMeTimedOut =>
@@ -5226,7 +5226,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mapTutorialStepMarkersBody =>
-      'Shape and color tell you what the marker represents.';
+      'Shape and colour tell you what the marker represents.';
 
   @override
   String get mapTutorialStepCreateMarkerTitle => 'Add a marker';
@@ -5265,7 +5265,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Filters narrow places by kind, distance, and discovery state.';
 
   @override
-  String get mapTutorialStepRecenterTitle => 'Recenter';
+  String get mapTutorialStepRecenterTitle => 'Recentre';
 
   @override
   String get mapTutorialStepRecenterBody =>
@@ -5447,7 +5447,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get arInitializingTitle => 'Initializing AR…';
+  String get arInitializingTitle => 'Initialising AR…';
 
   @override
   String get arReadyStatus => 'AR is ready';
@@ -5587,7 +5587,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get artworkProvenanceImageCreator => 'Image creator';
 
   @override
-  String get artworkProvenanceLicense => 'Image license';
+  String get artworkProvenanceLicense => 'Image licence';
 
   @override
   String get artworkProvenanceCredit => 'Image credit';
@@ -5606,6 +5606,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commonDidNotLoad => 'This did not load.';
+
+  @override
+  String get updatesNotMarkedRead => 'These updates were not marked as read.';
+
+  @override
+  String get updatesChoiceNotSaved => 'Your choice was not saved.';
 
   @override
   String get commonOffline => 'We cannot reach kubus right now.';
@@ -5993,7 +5999,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get userProfileInstitutionHighlightsDesktopSubtitle =>
-      'Featured exhibitions and programs';
+      'Featured exhibitions and programmes';
 
   @override
   String get userProfileArtistPortfolioDesktopSubtitle =>
@@ -6004,7 +6010,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get userProfileNoInstitutionContentDescription =>
-      'No exhibitions or programs to display yet';
+      'No exhibitions or programmes to display yet';
 
   @override
   String get userProfileNoArtistContentDescription =>
@@ -6102,7 +6108,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileAchievementsPreviewSubtitle =>
-      'Milestones recognized through activity across art.kubus.';
+      'Milestones recognised through activity across art.kubus.';
 
   @override
   String userProfileAchievementsProgressLabel(Object completed, Object total) {
@@ -6166,7 +6172,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String userProfileInstitutionHighlightsSubtitle(Object name) {
-    return 'Programs and collections curated by $name.';
+    return 'Programmes and collections curated by $name.';
   }
 
   @override
@@ -7309,7 +7315,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get kubusNodeSpatialBody =>
-      'Turn a capture into an optimized spatial record without uploading the source material to a processing server.';
+      'Turn a capture into an optimised spatial record without uploading the source material to a processing server.';
 
   @override
   String get kubusNodeWorker => 'Spatial worker';
@@ -9037,7 +9043,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eventCreatorCollaborationLockedSubtitle =>
-      'Save once to unlock collaboration.';
+      'Save it once, then you can invite collaborators.';
 
   @override
   String get eventCreatorCollaborationLockedMessage =>
@@ -10873,7 +10879,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String communityArtFeedCenterSubtitle(Object lat, Object lng) {
-    return 'Center: $lat, $lng';
+    return 'Centre: $lat, $lng';
   }
 
   @override
@@ -11261,7 +11267,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeStatExhibitions => 'Exhibitions';
 
   @override
-  String get homeStatProgramViews => 'Program views';
+  String get homeStatProgramViews => 'Programme views';
 
   @override
   String get homeStatDiscovered => 'Discovered';
@@ -11566,7 +11572,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeWeb3InstitutionTitle => 'Institution';
 
   @override
-  String get homeWeb3InstitutionSubtitle => 'Programs and exhibitions';
+  String get homeWeb3InstitutionSubtitle => 'Programmes and exhibitions';
 
   @override
   String get homeWeb3MarketplaceTitle => 'Digital editions';
@@ -11595,7 +11601,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get season0BannerTitle => 'Season 0, Ljubljana (beta)';
 
   @override
-  String get season0BannerTap => 'Read more about the launch program';
+  String get season0BannerTap => 'Read more about the launch programme';
 
   @override
   String get season0ScreenTitle => 'Season 0';
@@ -11605,7 +11611,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get season0ScreenDescription =>
-      'Join the founding program of art.kubus in Ljubljana. Apply as an artist or institution to shape the first season of the platform.';
+      'Join the founding programme of art.kubus in Ljubljana. Apply as an artist or institution to shape the first season of the platform.';
 
   @override
   String get season0ApplyArtistCta => 'Apply as artist';
@@ -11894,7 +11900,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Restore available from encrypted backup';
 
   @override
-  String get walletSecuritySignerMissingValue => 'Wallet access missing';
+  String get walletSecuritySignerMissingValue => 'Not on this device';
 
   @override
   String walletSecurityExternalWalletConnectedValue(Object walletName) {
@@ -12802,7 +12808,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get walletBackupProtectionAddPasskeyDescription =>
-      'Give this passkey a label so you can recognize the device or browser later.';
+      'Give this passkey a label so you can recognise the device or browser later.';
 
   @override
   String get walletBackupProtectionDefaultPasskeyName => 'This device';
@@ -13071,7 +13077,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walletTransactionStatusConfirmed => 'Confirmed';
 
   @override
-  String get walletTransactionStatusFinalized => 'Finalized';
+  String get walletTransactionStatusFinalized => 'Finalised';
 
   @override
   String get walletTransactionStatusFailed => 'Failed';
@@ -13086,7 +13092,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walletTransactionFinalityConfirmed => 'Confirmed';
 
   @override
-  String get walletTransactionFinalityFinalized => 'Finalized';
+  String get walletTransactionFinalityFinalized => 'Finalised';
 
   @override
   String get walletTransactionCopySignatureTooltip => 'Copy transaction ID';
@@ -13245,10 +13251,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get manageMarkersSearchSubjectsHint => 'Search subjects';
 
   @override
-  String get manageMarkersPickArAssetTitle => 'Pick AR asset';
+  String get manageMarkersPickArAssetTitle =>
+      'Choose an artwork with an AR scene';
 
   @override
-  String get manageMarkersSearchArAssetsHint => 'Search AR assets';
+  String get manageMarkersSearchArAssetsHint => 'Search artworks';
 
   @override
   String get manageMarkersClearSelectionTooltip => 'Clear selection';
@@ -13290,7 +13297,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get manageMarkersPickArAssetPlaceholder => 'Select an AR asset';
+  String get manageMarkersPickArAssetPlaceholder => 'Choose an artwork';
 
   @override
   String get commonExhibition => 'Exhibition';
@@ -13437,7 +13444,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopShellNavCreate => 'Create';
 
   @override
-  String get desktopShellNavOrganize => 'Organize';
+  String get desktopShellNavOrganize => 'Organise';
 
   @override
   String get desktopShellNavGovern => 'Govern';
@@ -14529,7 +14536,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopCommunitySuggestionsEmptyLabel =>
-      'Follow artists to personalize your feed.';
+      'Follow artists to personalise your feed.';
 
   @override
   String get profileInvitesTooltip => 'Invites';
@@ -14560,7 +14567,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileArtistHighlightsSubtitle =>
-      'Keep your artworks and collections front and center.';
+      'Keep your artworks and collections front and centre.';
 
   @override
   String get profileArtistArtworksEmptyLabel =>
@@ -14878,7 +14885,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopProfileNoCollectionsDescription =>
-      'Create collections to organize and curate your work.';
+      'Create collections to organise and curate your work.';
 
   @override
   String get desktopProfileEventsTitle => 'Events';
@@ -14894,7 +14901,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Plan exhibitions, workshops, or meetups to engage with collectors.';
 
   @override
-  String get desktopProfileInstitutionProgramsTitle => 'Exhibitions & Programs';
+  String get desktopProfileInstitutionProgramsTitle =>
+      'Exhibitions & Programmes';
 
   @override
   String get desktopProfileInstitutionProgramsSubtitle =>
@@ -14905,7 +14913,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopProfileNoExhibitionsDescription =>
-      'Create exhibitions and programs to showcase your institutional activities.';
+      'Create exhibitions and programmes to showcase your institutional activities.';
 
   @override
   String get desktopProfilePermanentCollectionTitle => 'Permanent collection';
@@ -15382,7 +15390,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Linked exhibitions could not be loaded.';
 
   @override
-  String get programmeProgramLoadFailed => 'The program could not be loaded.';
+  String get programmeProgramLoadFailed => 'The programme could not be loaded.';
 
   @override
   String get programmeWorksLoadFailed => 'Works could not be loaded.';
@@ -15478,7 +15486,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get exhibitionDetailPoapClaimFailedToast =>
-      'The badge cannot be claimed right now.';
+      'The badge could not be claimed. Try again.';
 
   @override
   String get scanProofDetectedToast => 'Scan detected.';
@@ -15588,7 +15596,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exhibitionNotFound => 'Exhibition not found';
 
   @override
-  String get exhibitionDetailProgramTitle => 'Program';
+  String get exhibitionDetailProgramTitle => 'Programme';
 
   @override
   String get exhibitionDetailProgramEmpty =>
@@ -15604,7 +15612,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exhibitionDetailProgramCreateEvent => 'Create event';
 
   @override
-  String get exhibitionDetailProgramRemoveEvent => 'Remove from program';
+  String get exhibitionDetailProgramRemoveEvent => 'Remove from programme';
 
   @override
   String get exhibitionDetailPoapNoneConfiguredOwnerHint =>
@@ -15632,7 +15640,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventRelationTypeScreening => 'Screening';
 
   @override
-  String get eventRelationTypeProgram => 'Program';
+  String get eventRelationTypeProgram => 'Programme';
 
   @override
   String get eventRelationTypeOther => 'Other';
@@ -15793,7 +15801,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'You don\'t manage any exhibitions yet.';
 
   @override
-  String get exhibitionCreatorProgramTitle => 'Program';
+  String get exhibitionCreatorProgramTitle => 'Programme';
 
   @override
   String get exhibitionCreatorProgramSubtitle =>
@@ -17724,7 +17732,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get kubusComputeAuthorizationRequired =>
-      'Compute authorization required. Update this Node’s permissions to use network compute. Your Node stays paired.';
+      'Compute authorisation required. Update this Node’s permissions to use network compute. Your Node stays paired.';
 
   @override
   String get kubusConnectionIdentityMismatch =>
@@ -17753,7 +17761,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get kubusMyNodesUnavailable =>
-      'Remote connection is unavailable. Start your Node and check that it has current software and signaling permissions.';
+      'Remote connection is unavailable. Start your Node and check that it has current software and signalling permissions.';
 
   @override
   String get kubusMyNodesAttaching => 'Connecting securely…';
@@ -17796,31 +17804,31 @@ class AppLocalizationsEn extends AppLocalizations {
       'No Node is waiting for that code. Check the code on the setup page, or start setup again.';
 
   @override
-  String get kubusAddNodeReview => 'Authorize this Node?';
+  String get kubusAddNodeReview => 'Authorise this Node?';
 
   @override
   String get kubusAddNodeFingerprint => 'Node fingerprint';
 
   @override
   String get kubusAddNodeGrants =>
-      'Authorizing issues this Node a credential for archive availability, connection signaling and network compute. Your captures are processed on your node. They leave it only if you choose network processing, as an encrypted copy.';
+      'Authorising issues this Node a credential for archive availability, connection signalling and network compute. Your captures are processed on your node. They leave it only if you choose network processing, as an encrypted copy.';
 
   @override
-  String get kubusAddNodeAuthorize => 'Authorize';
+  String get kubusAddNodeAuthorize => 'Authorise';
 
   @override
   String get kubusAddNodeDecline => 'Decline';
 
   @override
   String get kubusAddNodeAuthorized =>
-      'Authorized. Your Node is finishing setup and will appear in My Nodes shortly.';
+      'Authorised. Your Node is finishing setup and will appear in My Nodes shortly.';
 
   @override
   String get kubusAddNodeDeclined => 'Declined. No credential was issued.';
 
   @override
   String get kubusAddNodeFailed =>
-      'Could not complete authorization. Nothing was issued; try again.';
+      'Could not complete authorisation. Nothing was issued; try again.';
 
   @override
   String get kubusNodeDidNotLoad => 'This did not load.';
@@ -17836,7 +17844,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get kubusPermissionUpdateBody =>
-      'This Node was set up before the current permissions. Authorize an updated credential to use network compute. Its identity, pairings, captures and archive stay exactly as they are.';
+      'This Node was set up before the current permissions. Authorise an updated credential to use network compute. Its identity, pairings, captures and archive stay exactly as they are.';
 
   @override
   String get kubusPermissionUpdateAction => 'Update permissions';
@@ -22122,7 +22130,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artworkCreatorAfterPublishingWeb3 =>
-      'After publishing: AR marker, spatial archive and digital edition (test network).';
+      'After publishing: AR marker, spatial archive and digital edition (a test).';
 
   @override
   String get artworkCreatorAfterTitle => 'After publishing';
@@ -22148,7 +22156,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get artworkCreatorAfterEditionHelp =>
-      'Test network only · needs a wallet';
+      'A test kept on this device · needs a wallet';
 
   @override
   String get artworkCreatorAddLocation => 'Add location now';
@@ -24084,22 +24092,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String analyticsFindingPeakDay(String value) {
-    return 'The busiest day had $value';
+    return 'Most in one day: $value';
   }
 
   @override
   String analyticsFindingPeakHour(String value) {
-    return 'The busiest hour had $value';
+    return 'Most in one hour: $value';
   }
 
   @override
   String analyticsFindingPeakWeek(String value) {
-    return 'The busiest week had $value';
+    return 'Most in one week: $value';
   }
 
   @override
   String analyticsFindingPeakBody(String date) {
-    return 'That was $date.';
+    return 'When: $date';
   }
 
   @override

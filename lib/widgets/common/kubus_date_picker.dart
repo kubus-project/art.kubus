@@ -356,6 +356,25 @@ class _DateWindowState extends State<KubusDateWindow> {
             ? colors.offset
             : null;
     final press = open ? () => _pick(day) : null;
+    final side = _rowHeight(context);
+    final mark = DecoratedBox(
+      decoration: BoxDecoration(
+        color: chosen ? colors.ink : null,
+        border: frame == null ? null : Border.all(color: frame, width: 2),
+      ),
+      child: Center(
+        child: Text(
+          '${day.day}',
+          style: (chosen ? type.control : type.body).copyWith(
+            color: chosen
+                ? colors.ground
+                : open
+                    ? colors.ink
+                    : colors.offset,
+          ),
+        ),
+      ),
+    );
     return Semantics(
       button: true,
       enabled: open,
@@ -367,23 +386,18 @@ class _DateWindowState extends State<KubusDateWindow> {
         key: ValueKey<DateTime>(day),
         canRequestFocus: false,
         onTap: press,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: chosen ? colors.ink : null,
-            border: frame == null ? null : Border.all(color: frame, width: 2),
-          ),
-          child: Center(
-            child: Text(
-              '${day.day}',
-              style: (chosen ? type.control : type.body).copyWith(
-                color: chosen
-                    ? colors.ground
-                    : open
-                        ? colors.ink
-                        : colors.offset,
-              ),
-            ),
-          ),
+        // A square as high as its row. On a phone it may look a little past its
+        // column; beside large numbers it keeps to it.
+        child: Center(
+          child: side > 44
+              ? SizedBox.square(dimension: side, child: mark)
+              : OverflowBox(
+                  minWidth: side,
+                  maxWidth: side,
+                  minHeight: side,
+                  maxHeight: side,
+                  child: mark,
+                ),
         ),
       ),
     );

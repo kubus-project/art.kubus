@@ -98,6 +98,25 @@ void main() {
     expect(wrapped.textAlign, TextAlign.end);
     expect(tester.getRect(find.text('Coffee-sized support')).right,
         tester.getRect(find.text('Donate via PayPal')).right);
+    // Beside a short title the note has room for one line.
+    expect(tester.getSize(find.text('Coffee-sized support')).height,
+        tester.getSize(find.text('Donate via PayPal')).height);
+  });
+
+  testWidgets('beside a long title the note keeps to its share of the row',
+      (tester) async {
+    const title = 'An evening of drawing by the river with everybody';
+    await _pump(
+        tester,
+        SizedBox(
+            width: 318,
+            child: HomeRow(_entry(title, detail: 'Coffee-sized support'),
+                arrow: true)),
+        size: const Size(360, 669));
+    final note = tester.getRect(find.text('Coffee-sized support'));
+    expect(note.width, lessThanOrEqualTo(318 * .38));
+    expect(tester.getRect(find.text(title)).right,
+        lessThanOrEqualTo(note.left - 13));
   });
 
   testWidgets('lists side by side start on one line, with "All" or without',

@@ -182,7 +182,7 @@ void main() {
 
     // What is over needs no word about its state, and no number of
     // confirmations either; the details have the first.
-    expect(find.text('Finalized').hitTestable(), findsNothing);
+    expect(find.text('Finalised').hitTestable(), findsNothing);
     expect(find.text('32 confirmations'), findsNothing);
     expect(find.byType(Chip), findsNothing);
 
@@ -264,8 +264,12 @@ void main() {
       for (var i = 0; i < 3; i++) tester.getTopRight(amounts.at(i)).dx,
     };
     expect(edges, hasLength(1));
-    // Beside the name while there is room, below it when there is not.
+    // Beside the name while there is room, below it when there is not. The
+    // name keeps the left edge either way.
     final titles = find.byKey(const Key('wallet_transaction_title'));
+    expect(<double>{
+      for (var i = 0; i < 3; i++) tester.getTopLeft(titles.at(i)).dx,
+    }, hasLength(1));
     expect(tester.getCenter(amounts.at(1)).dy,
         closeTo(tester.getCenter(titles.at(1)).dy, 1));
     expect(find.text('+1234567.123456 K'), findsOneWidget);

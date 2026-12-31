@@ -22,7 +22,6 @@ import '../../../providers/web3provider.dart';
 import '../../../services/nft_minting_service.dart';
 import '../../../utils/artwork_navigation.dart';
 import '../../../utils/authored_by_self.dart';
-import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/wallet_utils.dart';
 import '../../../widgets/authored_by_self_toggle.dart';
@@ -41,7 +40,7 @@ import '../../../widgets/inline_loading.dart';
 import '../../../widgets/kubus_snackbar.dart';
 import '../../../widgets/navigation/kubus_island.dart';
 import '../../desktop/desktop_shell.dart';
-import '../../settings/settings_check.dart';
+import '../../../widgets/common/settings_check.dart';
 import 'artwork_ar_manager_screen.dart';
 
 class ArtworkCreatorScreen extends StatefulWidget implements KubusIslandAware {
@@ -651,10 +650,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
       builder: (context) => KubusAlertDialog(
         size: KubusDialogSize.compact,
         backgroundColor: scheme.surface,
-        title: Text(
-          l10n.pushArchiveObjectCreatingTitle,
-          style: KubusTextStyles.detailSectionTitle,
-        ),
+        title: Text(l10n.pushArchiveObjectCreatingTitle),
         content: Row(
           children: [
             const SizedBox(

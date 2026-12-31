@@ -972,6 +972,8 @@ class _Line extends StatelessWidget {
           child: Text(
             text,
             style: body.copyWith(
+              // One of several scans is a choice; the rest are actions.
+              fontWeight: selected == null ? FontWeight.w800 : null,
               color: onPressed == null
                   ? colors.secondary
                   : selected == false

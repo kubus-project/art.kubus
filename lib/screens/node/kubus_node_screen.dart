@@ -24,7 +24,7 @@ import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/node/node_installation_pairing.dart';
 import '../../widgets/node/node_ui.dart';
 import '../../widgets/node/owned_nodes.dart';
-import '../settings/settings_check.dart';
+import '../../widgets/common/settings_check.dart';
 import '../../widgets/common/kubus_kind_square.dart';
 import 'add_node_screen.dart';
 import 'my_nodes_screen.dart';

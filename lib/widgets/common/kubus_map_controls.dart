@@ -38,7 +38,7 @@ class KubusMapControls extends StatelessWidget {
     this.zoomOutTooltip = 'Zoom out',
     this.resetBearingTooltip = 'Reset bearing',
     this.centerOnMeKey,
-    this.centerOnMeTooltip = 'Center on me',
+    this.centerOnMeTooltip = 'Centre on me',
     this.createMarkerKey,
     this.createMarkerTooltip = 'Create marker here',
     this.createMarkerHighlighted = false,

@@ -9,7 +9,8 @@ import '../../common/kubus_family_brand.dart';
 import '../../common/kubus_icon.dart';
 import '../../inline_loading.dart';
 import '../../common/kubus_kind_square.dart';
-import '../../forms/kubus_form.dart' show kubusPressedFieldPadding;
+import '../../forms/kubus_form.dart'
+    show kubusCreatorFieldHeight, kubusPressedFieldPadding;
 
 /// The fields of the family creators: a label over a square 2 px ink box,
 /// square choices, square buttons and underlined picture links.
@@ -82,7 +83,8 @@ class CreatorTextBox extends StatelessWidget {
     final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
     final error = KubusColorRoles.of(context).destructive;
-    final fieldHeight = this.fieldHeight;
+    final fieldHeight =
+        this.fieldHeight ?? (maxLines == 1 ? kubusCreatorFieldHeight : null);
     // A least height on the decoration does not stretch the outline, so the
     // lines are brought to it by the room above and below the words.
     final fontSize = MediaQuery.textScalerOf(context).scale(
@@ -241,6 +243,11 @@ class CreatorChoice<T> extends StatefulWidget {
 class _CreatorChoiceState<T> extends State<CreatorChoice<T>> {
   bool _open = false;
 
+  /// Nothing is chosen when the row first stands there: frames say that these
+  /// words can be chosen, begin on the edge, and stay after the choice.
+  late final bool _framed =
+      widget.options.every((option) => option.$1 != widget.selected);
+
   @override
   Widget build(BuildContext context) {
     final count = widget.visible ?? widget.options.length;
@@ -277,6 +284,7 @@ class _CreatorChoiceState<T> extends State<CreatorChoice<T>> {
                     again: widget.onSelectedAgain != null,
                     style: widget.style,
                     wide: widget.wide,
+                    framed: _framed,
                     group: RadioGroup.maybeOf<T>(context)!,
                   ),
                 if (widget.trailing != null) widget.trailing!,
@@ -285,6 +293,7 @@ class _CreatorChoiceState<T> extends State<CreatorChoice<T>> {
                     onTap: () => setState(() => _open = true),
                     child: _Word(
                       label: widget.moreLabel!,
+                      framed: _framed,
                       color: KubusFamilyColors.of(context).ink,
                     ),
                   ),
@@ -310,6 +319,7 @@ class _Tile<T> extends StatefulWidget {
     required this.again,
     required this.style,
     required this.wide,
+    required this.framed,
     required this.group,
   });
 
@@ -318,7 +328,7 @@ class _Tile<T> extends StatefulWidget {
   final bool enabled;
   final bool again;
   final CreatorChoiceStyle style;
-  final bool wide;
+  final bool wide, framed;
   final RadioGroupRegistry<T> group;
 
   @override
@@ -375,6 +385,7 @@ class _TileState<T> extends State<_Tile<T>> {
               selected: chosen,
               style: widget.style,
               wide: widget.wide,
+              framed: widget.framed,
               fill: !chosen
                   ? null
                   : widget.enabled
@@ -402,6 +413,7 @@ class _Word extends StatelessWidget {
     this.selected = false,
     this.style = CreatorChoiceStyle.standard,
     this.wide = false,
+    this.framed = false,
     this.fill,
     this.focused = false,
   });
@@ -410,7 +422,7 @@ class _Word extends StatelessWidget {
   final Color color;
   final bool selected;
   final CreatorChoiceStyle style;
-  final bool wide;
+  final bool wide, framed;
   final Color? fill;
   final bool focused;
 
@@ -467,7 +479,11 @@ class _Word extends StatelessWidget {
       decoration: BoxDecoration(
         color: fill,
         border: Border.all(
-          color: focused ? family.active : Colors.transparent,
+          color: focused
+              ? family.active
+              : framed
+                  ? fill ?? family.offset
+                  : Colors.transparent,
           width: 2,
         ),
       ),
@@ -522,7 +538,7 @@ class CreatorButton extends StatelessWidget {
         .copyWith(color: foreground, decoration: TextDecoration.none);
     final style = ButtonStyle(
       shape: const WidgetStatePropertyAll(RoundedRectangleBorder()),
-      minimumSize: WidgetStatePropertyAll(Size(minWidth, filled ? 55 : 48)),
+      minimumSize: WidgetStatePropertyAll(Size(minWidth, 55)),
       padding: const WidgetStatePropertyAll(
         EdgeInsets.symmetric(
           horizontal: KubusSpace.s21,
@@ -726,14 +742,16 @@ class CreatorPickBox<T> extends StatelessWidget {
           child: InkWell(
             onTap: onPick,
             child: Container(
-              constraints: const BoxConstraints(minHeight: 48),
+              constraints:
+                  const BoxConstraints(minHeight: kubusCreatorFieldHeight),
               padding: const EdgeInsets.symmetric(
                 horizontal: kubusPressedFieldPadding,
-                vertical: KubusSpace.s13,
+                vertical: KubusSpace.s8,
               ),
               decoration: BoxDecoration(
                 border: Border.all(color: colors.ink, width: 2),
               ),
+              alignment: AlignmentDirectional.centerStart,
               child: Text(
                 text,
                 style: value == null && !named

@@ -186,7 +186,7 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
             spacing: KubusSpace.s34,
             children: [
               if (failed && !offline && unread)
-                HomeMessage(l.commonSomethingWentWrong,
+                HomeMessage(l.updatesNotMarkedRead,
                     retry: marking ? null : _mark),
               if (!signedIn)
                 KubusEmptyState(

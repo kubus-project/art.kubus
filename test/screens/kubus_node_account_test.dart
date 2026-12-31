@@ -795,10 +795,10 @@ void main() {
       await _show(
           tester, _Lookups(), const Scaffold(body: NodeInstallationPairing()));
       await _find(tester);
-      expect(find.text('Authorize'), findsOneWidget);
+      expect(find.text('Authorise'), findsOneWidget);
       _signIn('account-b');
       await _settle(tester);
-      expect(find.text('Authorize'), findsNothing);
+      expect(find.text('Authorise'), findsNothing);
       expect(find.text('Studio tower'), findsNothing);
       expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
           isEmpty);
@@ -814,7 +814,7 @@ void main() {
       _signIn('account-b');
       node.hold!.complete();
       await _settle(tester);
-      expect(find.text('Authorize'), findsNothing);
+      expect(find.text('Authorise'), findsNothing);
     });
 
     testWidgets('Enter looks the code up', (tester) async {
@@ -825,7 +825,7 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await _settle(tester);
       expect(node.asked, ['ABCDEFGH']);
-      expect(find.text('Authorize'), findsOneWidget);
+      expect(find.text('Authorise'), findsOneWidget);
     });
 
     for (final (failure, said, retry) in <(Object, String, bool)>[
@@ -876,7 +876,7 @@ void main() {
       await _show(
           tester, node, const Scaffold(body: NodeInstallationPairing()));
       await _find(tester);
-      await tester.tap(find.text('Authorize'));
+      await tester.tap(find.text('Authorise'));
       await _settle(tester);
       expect(
           find.textContaining('not known whether it worked'), findsOneWidget);

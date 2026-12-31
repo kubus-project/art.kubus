@@ -3,6 +3,7 @@ import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
 import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -39,7 +40,8 @@ void main() {
       await tester.tap(find.byKey(const Key('inbox_new')));
       await tester.pumpAndSettle();
 
-      expect(find.text(l10n.messagesToLabel), findsOneWidget);
+      expect(find.widgetWithText(CreatorLabel, l10n.messagesToLabel),
+          findsOneWidget);
       expect(find.text(l10n.messagesToHint), findsOneWidget);
       expect(find.textContaining(RegExp('[Ww]allet')), findsNothing);
       expect(find.text(l10n.messagesCreateConversationTitleOptionalLabel),
@@ -58,11 +60,13 @@ void main() {
             contains(anyOf(l10n.messagesNewTitle, l10n.messagesNewTitleShort)));
       }
 
+      // The phone page ends in a wide button, the window in its own row.
       Finder button(String label) => find.ancestor(
-          of: find.text(label), matching: find.byType(TextButton));
+          of: find.text(label),
+          matching: find.byType(width < 600 ? TextButton : FilledButton));
       expect(
           tester
-              .widget<TextButton>(button(l10n.messagesStartConversation))
+              .widget<ButtonStyleButton>(button(l10n.messagesStartConversation))
               .onPressed,
           isNull);
       expect(find.bySemanticsLabel(RegExp(l10n.messagesStartConversation)),
@@ -74,7 +78,7 @@ void main() {
       await tester.pump();
       expect(
           tester
-              .widget<TextButton>(button(l10n.messagesStartConversation))
+              .widget<ButtonStyleButton>(button(l10n.messagesStartConversation))
               .onPressed,
           isNotNull);
 

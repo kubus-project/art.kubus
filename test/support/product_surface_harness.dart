@@ -98,6 +98,10 @@ Future<List<String>> pumpProductSurface(
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
+  // Windows, sheets and menus hang on the navigator, above the page's own
+  // MediaQuery: they take the size of the letters from the device.
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
   final themeProvider = ThemeProvider();
   final surfaceLocale = LocaleProvider();

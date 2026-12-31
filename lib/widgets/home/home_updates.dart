@@ -9,12 +9,13 @@ import '../common/kubus_pressable.dart';
 import '../../models/user_profile.dart';
 import '../../config/config.dart';
 import '../../providers/promotion_provider.dart';
+import '../navigation/kubus_family_header.dart';
 import '../navigation/kubus_island.dart';
 import '../navigation/kubus_rail_ground.dart';
-import '../common/kubus_check_square.dart';
 import '../common/kubus_square_title.dart';
 import 'home_parts.dart';
 import '../common/kubus_ground.dart';
+import '../common/settings_check.dart';
 
 const _homeTitleColumnSpan = 3;
 
@@ -28,6 +29,93 @@ class UpdateEntry {
   final bool read;
   final VoidCallback open;
 }
+
+/// The kinds of notification in the one order Settings and Updates show.
+class NotificationPreferenceOption {
+  const NotificationPreferenceOption({
+    required this.id,
+    required this.title,
+    required this.help,
+    required this.value,
+    required this.update,
+    this.master = false,
+  });
+
+  final String id;
+  final String title;
+  final String help;
+  final bool value;
+  final bool master;
+  final NotificationPreferenceSettings Function(bool) update;
+}
+
+List<NotificationPreferenceOption> notificationPreferenceOptions(
+  AppLocalizations l10n,
+  NotificationPreferenceSettings value, {
+  required bool includeDao,
+  required bool includePromotion,
+}) =>
+    [
+      NotificationPreferenceOption(
+        id: 'enabled',
+        title: l10n.settingsInAppNotificationsMasterTitle,
+        help: l10n.settingsInAppNotificationsMasterSubtitle,
+        value: value.enabled,
+        update: (enabled) => value.copyWith(enabled: enabled),
+        master: true,
+      ),
+      NotificationPreferenceOption(
+        id: 'art',
+        title: l10n.settingsInAppNotificationsArtTitle,
+        help: l10n.settingsInAppNotificationsArtSubtitle,
+        value: value.art,
+        update: (enabled) => value.copyWith(art: enabled),
+      ),
+      NotificationPreferenceOption(
+        id: 'community',
+        title: l10n.settingsInAppNotificationsCommunityTitle,
+        help: l10n.settingsInAppNotificationsCommunitySubtitle,
+        value: value.community,
+        update: (enabled) => value.copyWith(community: enabled),
+      ),
+      if (includeDao)
+        NotificationPreferenceOption(
+          id: 'dao',
+          title: l10n.settingsInAppNotificationsDaoTitle,
+          help: l10n.settingsInAppNotificationsDaoSubtitle,
+          value: value.dao,
+          update: (enabled) => value.copyWith(dao: enabled),
+        ),
+      NotificationPreferenceOption(
+        id: 'artistHub',
+        title: l10n.settingsInAppNotificationsArtistHubTitle,
+        help: l10n.settingsInAppNotificationsArtistHubSubtitle,
+        value: value.artistHub,
+        update: (enabled) => value.copyWith(artistHub: enabled),
+      ),
+      NotificationPreferenceOption(
+        id: 'institutionHub',
+        title: l10n.settingsInAppNotificationsInstitutionHubTitle,
+        help: l10n.settingsInAppNotificationsInstitutionHubSubtitle,
+        value: value.institutionHub,
+        update: (enabled) => value.copyWith(institutionHub: enabled),
+      ),
+      NotificationPreferenceOption(
+        id: 'account',
+        title: l10n.settingsInAppNotificationsAccountTitle,
+        help: l10n.settingsInAppNotificationsAccountSubtitle,
+        value: value.account,
+        update: (enabled) => value.copyWith(account: enabled),
+      ),
+      if (includePromotion)
+        NotificationPreferenceOption(
+          id: 'promotion',
+          title: l10n.settingsInAppNotificationsPromotionTitle,
+          help: l10n.settingsInAppNotificationsPromotionSubtitle,
+          value: value.promotion,
+          update: (enabled) => value.copyWith(promotion: enabled),
+        ),
+    ];
 
 class UpdateList extends StatelessWidget {
   const UpdateList(this.items, this.now, this.time, {super.key});
@@ -135,42 +223,25 @@ class UpdatePreferences extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    final c = KubusFamilyColors.of(context);
     final t = KubusFamilyType.of(context);
     final promotionsOpen = AppConfig.web3Enabled &&
         (context.watch<PromotionProvider?>()?.isOpen ?? false);
+    final options = notificationPreferenceOptions(
+      l,
+      value,
+      includeDao: AppConfig.allowsDestination(AppDestination.governance),
+      includePromotion: promotionsOpen,
+    );
     Widget choice(String title, String detail, bool selected,
         NotificationPreferenceSettings next,
         {bool master = false}) {
       final enabled = !busy && (master || value.enabled);
-      return Semantics(
-          checked: selected,
-          enabled: enabled,
-          label: [title, detail].join(', '),
-          onTap: enabled ? () => save(next) : null,
-          child: ExcludeSemantics(
-              child: KubusPressable(
-                  label: title,
-                  onPressed: enabled ? () => save(next) : null,
-                  child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 55),
-                      child: Row(children: [
-                        Expanded(
-                            child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                              KubusFamilyBrandText(title,
-                                  style: selected && enabled
-                                      ? t.rowTitle
-                                      : t.body.copyWith(
-                                          height: 21 / 17,
-                                          color:
-                                              enabled ? c.ink : c.secondary)),
-                              KubusFamilyBrandText(detail, style: t.small)
-                            ])),
-                        const SizedBox(width: KubusSpace.s13),
-                        KubusCheckSquare(value: selected, enabled: enabled)
-                      ])))));
+      return SettingsCheck(
+        title: title,
+        help: detail,
+        value: selected,
+        onChanged: enabled ? (_) => save(next) : null,
+      );
     }
 
     return Column(
@@ -182,50 +253,15 @@ class UpdatePreferences extends StatelessWidget {
                 header: true,
                 child: Text(l.homeBoardNotify, style: t.subheading)),
           if (error)
-            HomeMessage(l.commonSomethingWentWrong, retry: busy ? null : retry),
-          choice(
-              l.settingsInAppNotificationsMasterTitle,
-              l.settingsInAppNotificationsMasterSubtitle,
-              value.enabled,
-              value.copyWith(enabled: !value.enabled),
-              master: true),
-          choice(
-              l.settingsInAppNotificationsCommunityTitle,
-              l.settingsInAppNotificationsCommunitySubtitle,
-              value.community,
-              value.copyWith(community: !value.community)),
-          choice(
-              l.settingsInAppNotificationsArtTitle,
-              l.settingsInAppNotificationsArtSubtitle,
-              value.art,
-              value.copyWith(art: !value.art)),
-          choice(
-              l.settingsInAppNotificationsArtistHubTitle,
-              l.settingsInAppNotificationsArtistHubSubtitle,
-              value.artistHub,
-              value.copyWith(artistHub: !value.artistHub)),
-          choice(
-              l.settingsInAppNotificationsInstitutionHubTitle,
-              l.settingsInAppNotificationsInstitutionHubSubtitle,
-              value.institutionHub,
-              value.copyWith(institutionHub: !value.institutionHub)),
-          choice(
-              l.settingsInAppNotificationsAccountTitle,
-              l.settingsInAppNotificationsAccountSubtitle,
-              value.account,
-              value.copyWith(account: !value.account)),
-          if (promotionsOpen)
+            HomeMessage(l.updatesChoiceNotSaved, retry: busy ? null : retry),
+          for (final option in options)
             choice(
-                l.settingsInAppNotificationsPromotionTitle,
-                l.settingsInAppNotificationsPromotionSubtitle,
-                value.promotion,
-                value.copyWith(promotion: !value.promotion)),
-          if (AppConfig.allowsDestination(AppDestination.governance))
-            choice(
-                l.settingsInAppNotificationsDaoTitle,
-                l.settingsInAppNotificationsDaoSubtitle,
-                value.dao,
-                value.copyWith(dao: !value.dao)),
+              option.title,
+              option.help,
+              option.value,
+              option.update(!option.value),
+              master: option.master,
+            ),
         ]);
   }
 }
@@ -250,6 +286,9 @@ class UpdatesLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     final grid = KubusGrid.of(context);
     final wide = grid.isDesktop;
+    // The drawing, not its 48 px target, stands on the word's edge, as on
+    // every [KubusPage].
+    const hang = KubusGrid.toolInset;
     final l = AppLocalizations.of(context)!;
     // Beside the rail there is no Back to draw, at any width.
     final noBack = wide || KubusIslandScope.railHasBackOf(context);
@@ -263,7 +302,7 @@ class UpdatesLayout extends StatelessWidget {
         : HomeSquare(KubusGlyph.settings, l.homeBoardNotify, openPreferences);
     final title = KubusSquareTitle(
         title: l.homeBoardUpdates,
-        gutter: wide ? homeNoSpacing : grid.gutter,
+        gutter: wide ? hang : grid.gutter,
         overLowEnd:
             noBack ? settings : HomeSquare(KubusGlyph.back, l.commonBack, back),
         besideHighEnd: noBack ? null : settings,
@@ -280,23 +319,27 @@ class UpdatesLayout extends StatelessWidget {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.only(
             top: MediaQuery.paddingOf(context).top +
-                (wide ? KubusSpace.s34 : KubusSpace.s8),
+                (wide ? KubusFamilySquare.top : KubusSpace.s8),
             bottom: wide
                 ? KubusSpace.s55
                 : KubusIslandMetrics.contentClearance(context)),
         children: [
           if (wide)
             Padding(
-                padding: EdgeInsets.only(left: grid.titleX, right: grid.gutter),
+                padding: EdgeInsets.only(
+                    left: grid.titleX - hang, right: grid.gutter),
                 child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: grid.gap,
                     children: [
                       SizedBox(
-                          width: grid.span(_homeTitleColumnSpan), child: title),
+                          width: grid.span(_homeTitleColumnSpan) + 2 * hang,
+                          child: title),
+                      SizedBox(width: grid.gap - hang),
                       Expanded(child: contents),
-                      if (wide && preferences != null && showPreferences)
+                      if (preferences != null && showPreferences) ...[
+                        SizedBox(width: grid.gap),
                         Expanded(child: preferences!)
+                      ]
                     ]))
           else ...[
             title,

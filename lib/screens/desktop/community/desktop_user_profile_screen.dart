@@ -5,8 +5,8 @@ import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import '../../../widgets/navigation/kubus_place.dart';
 import 'package:flutter/services.dart';
+import '../../../widgets/navigation/kubus_place.dart';
 import '../../../core/public_entry_navigation.dart';
 import '../../../widgets/navigation/kubus_family_header.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -922,31 +922,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
   }
 
-  Future<void> _copyProfileLink(ShareTarget target) async {
-    final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-    final url = ShareService().buildShareUrl(
-      target,
-      locale: Localizations.localeOf(context).languageCode,
-    );
-    var copied = true;
-    try {
-      await Clipboard.setData(ClipboardData(text: url.toString()));
-    } catch (e) {
-      debugPrint('DesktopUserProfileScreen: failed to copy link: $e');
-      copied = false;
-    }
-    if (!mounted) return;
-    messenger.showKubusSnackBar(
-      SnackBar(
-        content: Text(copied
-            ? l10n.userProfileLinkCopiedToast
-            : l10n.commonActionFailedToast),
-        duration: const Duration(seconds: 2),
-      ),
-    );
-  }
-
   void _handleAnalytics() {
     final wallet = user?.id.toString().trim() ?? '';
     if (wallet.isEmpty) return;
@@ -1466,7 +1441,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             ? null
             : () {
                 Navigator.of(sheetContext).pop();
-                unawaited(_copyProfileLink(shareTarget));
+                unawaited(
+                    ProfileScreenMethods.copyProfileLink(context, shareTarget));
               },
       ),
     );

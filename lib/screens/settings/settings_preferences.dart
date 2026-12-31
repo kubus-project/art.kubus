@@ -298,21 +298,30 @@ extension _Preferences on _SettingsScreenState {
             group: group,
             icon: KubusGlyph.mail,
             enabled: provider.canEdit);
-    _Entry category(String id, String title, String help, bool value,
-            NotificationPreferenceSettings Function(bool) next) =>
-        _toggle(
-            'app_$id',
-            title,
-            value,
-            (v) async =>
-                _current(profile, key) &&
-                await profile.updateNotificationPreferences(next(v),
-                    rollbackOnFailure: true),
-            help: help,
-            icon: KubusGlyph.bell,
-            enabled: _current(profile, key) &&
-                !profile.isSavingPreferences &&
-                (id == 'enabled' || app.enabled));
+    List<_Entry> categories() => [
+          for (final option in notificationPreferenceOptions(
+            l,
+            app,
+            includeDao: governance,
+            includePromotion: promotionsOpen,
+          ))
+            _toggle(
+              'app_${option.id}',
+              option.title,
+              option.value,
+              (enabled) async =>
+                  _current(profile, key) &&
+                  await profile.updateNotificationPreferences(
+                    option.update(enabled),
+                    rollbackOnFailure: true,
+                  ),
+              help: option.help,
+              icon: KubusGlyph.bell,
+              enabled: _current(profile, key) &&
+                  !profile.isSavingPreferences &&
+                  (option.master || app.enabled),
+            ),
+        ];
     return _Entry('notifications', l.commonNotifications, KubusGlyph.bell,
         words: 'notifications obvestila email',
         key: ValueKey(widget.desktop
@@ -429,56 +438,7 @@ extension _Preferences on _SettingsScreenState {
               body: () => Text(l.settingsAppNotificationsSectionSubtitle,
                   style: type.small)),
           _device,
-          category(
-              'enabled',
-              l.settingsInAppNotificationsMasterTitle,
-              l.settingsInAppNotificationsMasterSubtitle,
-              app.enabled,
-              (v) => app.copyWith(enabled: v)),
-          category(
-              'art',
-              l.settingsInAppNotificationsArtTitle,
-              l.settingsInAppNotificationsArtSubtitle,
-              app.art,
-              (v) => app.copyWith(art: v)),
-          category(
-              'community',
-              l.settingsInAppNotificationsCommunityTitle,
-              l.settingsInAppNotificationsCommunitySubtitle,
-              app.community,
-              (v) => app.copyWith(community: v)),
-          if (governance)
-            category(
-                'dao',
-                l.settingsInAppNotificationsDaoTitle,
-                l.settingsInAppNotificationsDaoSubtitle,
-                app.dao,
-                (v) => app.copyWith(dao: v)),
-          category(
-              'artistHub',
-              l.settingsInAppNotificationsArtistHubTitle,
-              l.settingsInAppNotificationsArtistHubSubtitle,
-              app.artistHub,
-              (v) => app.copyWith(artistHub: v)),
-          category(
-              'institutionHub',
-              l.settingsInAppNotificationsInstitutionHubTitle,
-              l.settingsInAppNotificationsInstitutionHubSubtitle,
-              app.institutionHub,
-              (v) => app.copyWith(institutionHub: v)),
-          category(
-              'account',
-              l.settingsInAppNotificationsAccountTitle,
-              l.settingsInAppNotificationsAccountSubtitle,
-              app.account,
-              (v) => app.copyWith(account: v)),
-          if (promotionsOpen)
-            category(
-                'promotion',
-                l.settingsInAppNotificationsPromotionTitle,
-                l.settingsInAppNotificationsPromotionSubtitle,
-                app.promotion,
-                (v) => app.copyWith(promotion: v)),
+          ...categories(),
         ]);
   }
 

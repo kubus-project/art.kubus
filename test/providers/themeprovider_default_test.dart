@@ -135,6 +135,8 @@ void main() {
       expect(style.textStyle!.resolve(off)!.decoration, TextDecoration.none);
       expect(style.textStyle!.resolve({})!.fontSize,
           theme.textTheme.labelLarge!.fontSize);
+      expect(style.textStyle!.resolve({})!.fontWeight, FontWeight.w800,
+          reason: 'as bold as every link of the family');
     }
   });
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/content_report_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
@@ -28,6 +29,7 @@ Future<void> _open(
   Future<void> Function(ContentReportDraft)? onSubmit,
   bool realSend = false,
   Size size = const Size(900, 1800),
+  ThemeData? theme,
 }) async {
   _result = null;
   _closed = false;
@@ -40,6 +42,7 @@ Future<void> _open(
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(MaterialApp(
+    theme: theme,
     locale: locale,
     supportedLocales: AppLocalizations.supportedLocales,
     localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -93,11 +96,43 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
+  testWidgets('the reasons stand in frames that begin on the edge',
+      (tester) async {
+    await _open(tester);
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    Border frame(int i) => (tester
+            .widget<Container>(find.descendant(
+                of: find.byKey(Key('choice_$i')),
+                matching: find.byType(Container)))
+            .decoration! as BoxDecoration)
+        .border! as Border;
+    // Before a choice every frame can be seen, and the first begins under the
+    // question.
+    for (var i = 0; i < ReportCategory.values.length; i++) {
+      expect(frame(i).top.color.a, 1, reason: 'reason $i');
+    }
+    expect(tester.getTopLeft(find.byKey(const Key('choice_0'))).dx,
+        tester.getTopLeft(find.text(l10n.reportContentCategoryLabel)).dx);
+    // The frames of the others stay when one is chosen.
+    await tester.tap(find.byKey(const Key('choice_4')));
+    await tester.pumpAndSettle();
+    expect(frame(0).top.color.a, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('send is disabled until a category is chosen', (tester) async {
     await _open(tester);
     expect(_submitEnabled(tester), isFalse);
     await _pick(tester, ReportCategory.spam);
     expect(_submitEnabled(tester), isTrue);
+  });
+
+  testWidgets('the details counter ends on the field edge', (tester) async {
+    await _open(tester, theme: ThemeProvider().lightTheme);
+    final details = find.byKey(const ValueKey<String>('report-details'));
+    final counter = find.text('0/5000');
+    expect(tester.getRect(counter).right,
+        closeTo(tester.getRect(details).right, 1));
   });
 
   testWidgets(
@@ -212,6 +247,11 @@ void main() {
     await _pick(tester, ReportCategory.spam);
     final email = find.byKey(const ValueKey<String>('report-contact-email'));
     await tester.ensureVisible(email);
+    final words = find.descendant(
+        of: find.byType(TextField), matching: find.byType(EditableText));
+    expect(words, findsNWidgets(2));
+    expect(tester.getTopLeft(words.first).dx, tester.getTopLeft(words.last).dx,
+        reason: 'both fields start on one line');
     await tester.enterText(email, 'not-an-address');
     await tester.pump();
     expect(_submitEnabled(tester), isFalse);

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -11,6 +12,8 @@ import '../../providers/wallet_provider.dart';
 import '../../services/account_cache_store.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/profile_package_service.dart';
+import '../../services/share/share_service.dart';
+import '../../services/share/share_types.dart';
 import '../../services/user_service.dart';
 import '../../utils/artwork_author_key.dart';
 import '../../utils/artwork_navigation.dart';
@@ -23,6 +26,7 @@ import '../../widgets/common/kubus_cached_image.dart';
 import '../../widgets/home/home_parts.dart';
 import '../../widgets/profile/profile_page_body.dart';
 import '../../widgets/states/kubus_product_states.dart';
+import '../../widgets/kubus_snackbar.dart';
 import '../art/ar_sheets.dart';
 import '../desktop/desktop_shell_scope.dart';
 import 'profile_people_screen.dart';
@@ -40,6 +44,34 @@ class _ProfileListCacheEntry {
 // Helper methods for ProfileScreen
 class ProfileScreenMethods {
   static const Duration _prefetchCacheTtl = Duration(minutes: 2);
+
+  static Future<void> copyProfileLink(
+    BuildContext context,
+    ShareTarget target,
+  ) async {
+    final l10n = AppLocalizations.of(context)!;
+    final messenger = ScaffoldMessenger.of(context);
+    final url = ShareService().buildShareUrl(
+      target,
+      locale: Localizations.localeOf(context).languageCode,
+    );
+    var copied = true;
+    try {
+      await Clipboard.setData(ClipboardData(text: url.toString()));
+    } catch (e) {
+      debugPrint('ProfileScreenMethods: failed to copy profile link: $e');
+      copied = false;
+    }
+    if (!context.mounted) return;
+    messenger.showKubusSnackBar(
+      SnackBar(
+        content: Text(copied
+            ? l10n.userProfileLinkCopiedToast
+            : l10n.commonActionFailedToast),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
 
   static final Map<String, _ProfileListCacheEntry> _followersCache =
       <String, _ProfileListCacheEntry>{};

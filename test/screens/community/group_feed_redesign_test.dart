@@ -703,6 +703,53 @@ void main() {
     expect(form.top - joined.bottom, 34);
   });
 
+  testWidgets('phone Post follows text and attachment changes', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // The page puts it away with itself.
+    final media = CommunityComposerMediaController(maxItems: 5);
+    await tester.pumpWidget(_surface(
+      profile: _SignedInProfile(),
+      child: GroupFeedScreen(
+        group: _group(isPublic: true).copyWith(isMember: true),
+        composerMediaController: media,
+      ),
+    ));
+    await tester.pump();
+
+    final action = find.byType(CommunityComposerSubmitAction);
+    final field = find.descendant(
+      of: find.byType(CommunityComposerFormBody),
+      matching: find.byType(TextFormField),
+    );
+    expect(
+        tester.widget<CommunityComposerSubmitAction>(action).onPressed, isNull);
+    await tester.enterText(field, 'A complete post');
+    await tester.pump();
+    expect(tester.widget<CommunityComposerSubmitAction>(action).onPressed,
+        isNotNull);
+    await tester.enterText(field, '   ');
+    await tester.pump();
+    expect(
+        tester.widget<CommunityComposerSubmitAction>(action).onPressed, isNull);
+
+    media.add([
+      CommunityComposerPickedMedia(
+        file: XFile('photo.png'),
+        kind: CommunityComposerMediaKind.image,
+        imageBytes: _onePixelPng,
+      ),
+    ]);
+    await tester.pump();
+    expect(tester.widget<CommunityComposerSubmitAction>(action).onPressed,
+        isNotNull);
+    media.remove(media.items.single.id);
+    await tester.pump();
+    expect(
+        tester.widget<CommunityComposerSubmitAction>(action).onPressed, isNull);
+  });
+
   testWidgets('group title falls back when the name is blank', (tester) async {
     await tester.pumpWidget(_surface(
       child: GroupFeedScreen(

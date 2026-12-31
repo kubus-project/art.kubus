@@ -3189,7 +3189,10 @@ class _MapScreenState extends State<MapScreen>
       MapTargetResult.transientFailure => l10n.entityUnavailableBody,
       _ => l10n.mapTargetNotFoundToast,
     };
-    messenger.showKubusSnackBar(SnackBar(content: Text(message)));
+    messenger.showKubusSnackBar(
+      SnackBar(content: Text(message)),
+      overMap: true,
+    );
   }
 
   void _handleMapTargetTerminal(
@@ -4462,6 +4465,7 @@ class _MapScreenState extends State<MapScreen>
         ),
         tone:
             linkFailed ? KubusSnackBarTone.warning : KubusSnackBarTone.success,
+        overMap: true,
       );
       await _loadArtMarkers(force: true);
     } finally {
@@ -4509,6 +4513,7 @@ class _MapScreenState extends State<MapScreen>
         notices.showKubusSnackBar(
           SnackBar(content: Text(l10n.mapMarkerCreateFailedToast)),
           tone: KubusSnackBarTone.error,
+          overMap: true,
         );
       }
       AppConfig.debugPrint(
@@ -5028,6 +5033,7 @@ class _MapScreenState extends State<MapScreen>
         messenger?.showKubusSnackBar(
           SnackBar(content: Text(l10n.mapLocationUnavailableToast)),
           tone: KubusSnackBarTone.warning,
+          overMap: true,
         );
       }
       if (kDebugMode) {
@@ -6736,6 +6742,7 @@ class _MapScreenState extends State<MapScreen>
     ScaffoldMessenger.of(context).showKubusSnackBar(
       SnackBar(content: Text(message)),
       tone: KubusSnackBarTone.error,
+      overMap: true,
     );
   }
 
@@ -7015,6 +7022,7 @@ class _MapScreenState extends State<MapScreen>
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.mapExhibitionsUnavailableToast)),
         tone: KubusSnackBarTone.warning,
+        overMap: true,
       );
       setState(() {});
       return;
@@ -7051,6 +7059,7 @@ class _MapScreenState extends State<MapScreen>
         messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.mapExhibitionsUnavailableToast)),
           tone: KubusSnackBarTone.warning,
+          overMap: true,
         );
         setState(() {});
       }

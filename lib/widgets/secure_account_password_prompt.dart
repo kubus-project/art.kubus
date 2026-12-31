@@ -1,6 +1,5 @@
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
 
@@ -39,20 +38,8 @@ Future<void> maybeShowGooglePasswordUpgradePrompt(
     builder: (dialogContext) => KubusAlertDialog(
       size: KubusDialogSize.compact,
       backgroundColor: scheme.surface,
-      title: Text(
-        l10n.authSecureAccountAddPasswordTitle,
-        style: KubusTextStyles.sheetTitle.copyWith(
-          color: scheme.onSurface,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-      content: Text(
-        l10n.authSecureAccountPromptAddPasswordBody,
-        style: KubusTextStyles.detailBody.copyWith(
-          color: scheme.onSurface.withValues(alpha: 0.78),
-          height: 1.4,
-        ),
-      ),
+      title: Text(l10n.authSecureAccountAddPasswordTitle),
+      content: Text(l10n.authSecureAccountPromptAddPasswordBody),
       actions: <Widget>[
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(false),

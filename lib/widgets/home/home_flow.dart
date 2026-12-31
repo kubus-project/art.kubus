@@ -922,12 +922,17 @@ class _ArrangeState extends State<_Arrange> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
+    // The arrow, not its 48 px target, stands on the page's edge.
+    final hang = widget.railBack ? homeNoSpacing : KubusGrid.toolInset;
     return Scaffold(
         backgroundColor: KubusFamilyColors.of(context).ground,
         body: SafeArea(
             child: ListView(
-                padding: EdgeInsets.fromLTRB(KubusSpace.s21 + widget.railInset,
-                    KubusSpace.s21, KubusSpace.s21, KubusSpace.s21),
+                padding: EdgeInsets.fromLTRB(
+                    KubusSpace.s21 + widget.railInset - hang,
+                    KubusSpace.s21,
+                    KubusSpace.s21,
+                    KubusSpace.s21),
                 children: [
               Row(children: [
                 if (!widget.railBack)
@@ -935,12 +940,25 @@ class _ArrangeState extends State<_Arrange> {
                       widget.onCancel ?? () => Navigator.pop(context)),
                 Expanded(child: HomeHeading(l.homeBoardArrange))
               ]),
-              list(widget.sections),
-              HomeHeading(widget.title),
-              list(widget.shortcuts),
-              HomeLink(l.commonDone,
-                  widget.onDone ?? () => Navigator.pop(context, true),
-                  ink: true)
+              for (final part in <Widget>[
+                list(widget.sections),
+                if (widget.sections.isEmpty ||
+                    widget.title != widget.sections.last.label) ...[
+                  const SizedBox(height: KubusSpace.s34),
+                  HomeHeading(widget.title),
+                  list(widget.shortcuts),
+                ] else
+                  Semantics(
+                    container: true,
+                    explicitChildNodes: true,
+                    label: widget.title,
+                    child: list(widget.shortcuts),
+                  ),
+                HomeLink(l.commonDone,
+                    widget.onDone ?? () => Navigator.pop(context, true),
+                    ink: true)
+              ])
+                Padding(padding: EdgeInsets.only(left: hang), child: part),
             ])));
   }
 }

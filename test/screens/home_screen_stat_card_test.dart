@@ -828,6 +828,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Arrange home'));
     await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.widgetWithText(HomeHeading, 'recent')).dy -
+          tester.getBottomLeft(find.byKey(const ValueKey('two')).last).dy,
+      closeTo(34, 1),
+    );
     final drag = find
         .byWidgetPredicate((w) => w is KubusIcon && w.glyph == KubusGlyph.drag);
     await tester.timedDrag(
@@ -848,5 +853,41 @@ void main() {
         (await SharedPreferences.getInstance())
             .getStringList('home.example.actions'),
         ['community', 'map']);
+  });
+
+  testWidgets('arrange home keeps the shortcut list name without repeating it',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: HomeFlow(
+          header: const SizedBox(),
+          sections: const [
+            (id: 'start', label: 'Start here', child: Text('section'))
+          ],
+          shortcuts: const [(id: 'map', label: 'Map', child: Text('map'))],
+          owner: 'example',
+          slot: 'quick',
+          shortcutsTitle: 'Start here',
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Arrange home'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Start here'), findsOneWidget);
+    final listName = find.ancestor(
+      of: find.text('Map'),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.container &&
+            widget.properties.label == 'Start here',
+      ),
+    );
+    expect(listName, findsOneWidget);
   });
 }

@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../../screens/settings/settings_check.dart';
+import '../common/settings_check.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_flat_link.dart';
 import 'support_parts.dart';

@@ -1,5 +1,6 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/l10n/app_localizations_en.dart';
+import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/institution.dart';
 import 'package:art_kubus/models/map_marker_subject.dart';
 import 'package:art_kubus/utils/map_marker_subject_loader.dart';
@@ -35,6 +36,63 @@ Institution _place(String id, String name) => Institution.fromJson({
 
 void main() {
   setUpAll(QaFontLoader.ensureLoaded);
+
+  testWidgets('selected distance stays on the row baseline', (tester) async {
+    tester.view.physicalSize = const Size(850, 1500);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final title = TextEditingController();
+    final description = TextEditingController();
+    final category = TextEditingController();
+    final radius = TextEditingController(text: '50');
+    addTearDown(title.dispose);
+    addTearDown(description.dispose);
+    addTearDown(category.dispose);
+    addTearDown(radius.dispose);
+
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: MarkerComposer(
+          formKey: GlobalKey<FormState>(),
+          subject: MarkerSubjectType.streetArt,
+          types: const {MarkerSubjectType.streetArt},
+          changeSubject: (_) {},
+          layer: ArtMarkerType.artwork,
+          layers: const {ArtMarkerType.artwork},
+          changeLayer: (_) {},
+          title: title,
+          description: description,
+          category: category,
+          link: const SizedBox.shrink(),
+          placement: const SizedBox.shrink(),
+          coordinates: '46.05, 14.5',
+          radius: radius,
+          flags: const [],
+          submit: () {},
+          submitLabel: 'Save',
+          showHeader: false,
+          scrollable: false,
+          gutter: false,
+        ),
+      ),
+    ));
+    await tester.pump();
+
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(MarkerComposer)))!;
+    final selected = find.text(l10n.commonDistanceM(50));
+    final neighbor = find.text(l10n.commonDistanceM(30));
+    expect(
+      tester.getSize(selected).height,
+      closeTo(tester.getSize(neighbor).height, 0.1),
+    );
+    expect(
+      tester.getCenter(selected).dy,
+      closeTo(tester.getCenter(neighbor).dy, 0.1),
+    );
+  });
 
   testWidgets('the list of places stands like the fields around it',
       (tester) async {

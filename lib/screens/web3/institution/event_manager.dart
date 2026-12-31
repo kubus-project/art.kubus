@@ -1207,25 +1207,20 @@ class _DashedOutlinePainter extends CustomPainter {
       ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = KubusBorders.outlineWidth;
+    final inset = paint.strokeWidth / 2;
+    final right = size.width - inset;
+    final bottom = size.height - inset;
     final dash = KubusSpace.s8;
     final step = KubusSpace.s21;
-    for (var x = 0.0; x < size.width; x += step) {
-      final end = math.min(x + dash, size.width);
-      canvas.drawLine(Offset(x, 0), Offset(end, 0), paint);
-      canvas.drawLine(
-        Offset(x, size.height),
-        Offset(end, size.height),
-        paint,
-      );
+    for (var x = inset; x < right; x += step) {
+      final end = math.min(x + dash, right);
+      canvas.drawLine(Offset(x, inset), Offset(end, inset), paint);
+      canvas.drawLine(Offset(x, bottom), Offset(end, bottom), paint);
     }
-    for (var y = 0.0; y < size.height; y += step) {
-      final end = math.min(y + dash, size.height);
-      canvas.drawLine(Offset(0, y), Offset(0, end), paint);
-      canvas.drawLine(
-        Offset(size.width, y),
-        Offset(size.width, end),
-        paint,
-      );
+    for (var y = inset; y < bottom; y += step) {
+      final end = math.min(y + dash, bottom);
+      canvas.drawLine(Offset(inset, y), Offset(inset, end), paint);
+      canvas.drawLine(Offset(right, y), Offset(right, end), paint);
     }
   }
 

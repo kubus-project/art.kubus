@@ -27,7 +27,6 @@ import '../../utils/artwork_media_resolver.dart';
 import '../../utils/kubus_date_format.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/creator_shell_navigation.dart';
-import '../../utils/design_tokens.dart';
 import '../../utils/institution_navigation.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_entity_semantics.dart';
@@ -1433,14 +1432,8 @@ Future<void> showSavedItemsClearAllDialog(BuildContext context) async {
     context: context,
     builder: (dialogContext) => KubusAlertDialog(
       size: KubusDialogSize.compact,
-      title: Text(
-        l10n.savedItemsClearAllDialogTitle,
-        style: KubusTypography.inter(fontWeight: FontWeight.w700),
-      ),
-      content: Text(
-        l10n.savedItemsClearAllDialogMessage,
-        style: KubusTypography.inter(),
-      ),
+      title: Text(l10n.savedItemsClearAllDialogTitle),
+      content: Text(l10n.savedItemsClearAllDialogMessage),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(),

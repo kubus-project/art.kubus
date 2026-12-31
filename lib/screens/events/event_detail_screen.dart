@@ -50,6 +50,7 @@ import '../../utils/creator_shell_navigation.dart';
 import '../../utils/map_navigation.dart';
 import '../../utils/institution_navigation.dart';
 import '../../utils/media_url_resolver.dart';
+import '../../widgets/detail/place_square.dart' show placeLinkStyle;
 import '../../widgets/common/kubus_cached_image.dart';
 import '../../widgets/common/programme_cover_fallback.dart';
 import '../../widgets/common/programme_place_row.dart';
@@ -845,7 +846,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
                 onOwnedRouteOpened: closeWithAccount,
               ),
           ];
-          final body = Column(
+          final knownBody = Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               eventPoapCard,
@@ -869,6 +870,15 @@ class _EventDetailScreenState extends State<EventDetailScreen>
                   event: event, includeEventAttribution: coverUrl == null),
             ],
           );
+          final body = exactEvent == null
+              ? Center(
+                  child: InlineLoading.square(
+                    size: 34,
+                    tileSize: 6,
+                    semanticLabel: l10n.commonLoading,
+                  ),
+                )
+              : knownBody;
           return Stack(
             children: [
               RecordColumns(
@@ -889,7 +899,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
                   ],
                 ),
               ),
-              if (events.isDetailLoading)
+              if (events.isDetailLoading && exactEvent != null)
                 Positioned(
                   top: 0,
                   left: 0,
@@ -1209,12 +1219,7 @@ class _PublicEventPlaceRow extends StatelessWidget {
               alignment: AlignmentDirectional.topStart,
               padding: EdgeInsets.zero,
               minimumSize: const Size(44, 48),
-              textStyle: KubusFamilyType.of(context).small.copyWith(
-                    fontSize: 15,
-                    height: 21 / 15,
-                    letterSpacing: 0,
-                    decoration: TextDecoration.underline,
-                  ),
+              textStyle: placeLinkStyle(context),
               foregroundColor: KubusFamilyColors.of(context).active,
             ),
             child: Text(l10n.commonOpenOnMap),

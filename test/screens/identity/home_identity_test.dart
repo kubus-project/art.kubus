@@ -335,6 +335,20 @@ void main() {
                 .first);
         await tester.pumpAndSettle();
         expect(arrange.hitTestable(), findsOneWidget);
+        await tester.tap(arrange);
+        await tester.pumpAndSettle();
+        final back = find.byWidgetPredicate(
+            (w) => w is KubusIcon && w.glyph == KubusGlyph.back);
+        expect(tester.getTopLeft(back.last).dx, KubusSpace.s21,
+            reason: 'the arrow stands on the edge of the page');
+        expect(
+            tester
+                .getTopLeft(find
+                    .byWidgetPredicate(
+                        (w) => w is KubusIcon && w.glyph == KubusGlyph.drag)
+                    .first)
+                .dx,
+            KubusSpace.s21);
         expect(tester.takeException(), isNull);
       });
     }

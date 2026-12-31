@@ -54,7 +54,6 @@ import '../../../widgets/profile/profile_badges_verification_section.dart';
 import '../../../widgets/profile/profile_page_body.dart';
 import '../../../widgets/profile/profile_opening.dart';
 import '../../../widgets/profile/profile_desktop_board.dart';
-import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/profile/family_page_measure.dart';
 import '../../../widgets/states/kubus_product_states.dart';
@@ -507,10 +506,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final scheme = Theme.of(dialogContext).colorScheme;
         return KubusAlertDialog(
           backgroundColor: scheme.surface,
-          title: Text(
-            l10n.navigationScreenAnalytics,
-            style: KubusTypography.inter(fontWeight: FontWeight.w700),
-          ),
+          title: Text(l10n.navigationScreenAnalytics),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,

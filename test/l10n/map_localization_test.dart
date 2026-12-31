@@ -127,7 +127,7 @@ void main() {
     final sl = AppLocalizationsSl();
 
     expect(en.mapTutorialStepMarkersBody,
-        'Shape and color tell you what the marker represents.');
+        'Shape and colour tell you what the marker represents.');
     expect(en.mapTutorialStepFiltersBody,
         'Filters narrow the map and list by place kind, distance, and discovery state.');
     expect(en.mapTutorialStepFiltersDesktopBody,

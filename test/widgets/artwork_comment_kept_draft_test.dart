@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:art_kubus/core/record_page_memory.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/pending_action_intent.dart';
@@ -64,6 +65,8 @@ PendingActionIntent _kept({String? parent, String? author}) =>
 void main() {
   final l10n = lookupAppLocalizations(const Locale('en'));
   const service = PendingActionService();
+
+  setUp(RecordPageMemory.resetForTest);
 
   Future<void> frames(WidgetTester tester) async {
     for (var i = 0; i < 6; i++) {
@@ -217,6 +220,41 @@ void main() {
     // Its own answer still empties the field.
     await tester.tap(send);
     await frames(tester);
+    expect(words(), isEmpty);
+    await close(tester);
+  });
+
+  testWidgets('words begun stay when the card closes, until they are sent',
+      (tester) async {
+    final provider = _SentComments();
+    final shown = ValueNotifier<Artwork?>(null);
+    addTearDown(shown.dispose);
+    await showCard(tester, provider, shown: shown);
+    String words() =>
+        tester.widget<TextField>(find.byType(TextField)).controller!.text;
+    await tester.enterText(find.byType(TextField), 'Half a thought');
+    await close(tester);
+
+    await showCard(tester, provider, shown: shown);
+    expect(words(), 'Half a thought');
+    // The next work has its own words, and the first one keeps its.
+    final first = shown.value!;
+    shown.value = first.copyWith(id: 'work-3');
+    await frames(tester);
+    expect(words(), isEmpty);
+    shown.value = first;
+    await frames(tester);
+    expect(words(), 'Half a thought');
+
+    // Sent while the card closes: not offered again.
+    provider.held = Completer<void>();
+    await tester.tap(find.widgetWithText(KubusSquareButton, l10n.commonSend));
+    await frames(tester);
+    await close(tester);
+    provider.held!.complete();
+    await tester.pump(const Duration(seconds: 1));
+    await showCard(tester, provider, shown: shown);
+    expect(provider.sent, [('Half a thought', null)]);
     expect(words(), isEmpty);
     await close(tester);
   });

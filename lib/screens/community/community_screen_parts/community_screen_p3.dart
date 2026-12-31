@@ -353,26 +353,39 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
                                           },
                                         ),
                               ),
-                        action: CommunityComposerSubmitAction(
-                          label: l10n.communityComposerSubmitPostButton,
-                          isLoading: composerDraft.isPosting,
-                          onPressed: composerDraft.isPosting
-                              ? null
-                              : () => _submitComposer(
-                                    pageContext: pageContext,
-                                    composerDraft: composerDraft,
-                                    setPageState: setPageState,
-                                    hub: provider,
-                                    onPublished: (_) {
-                                      postPublished = true;
-                                      if (!mounted && pageContext.mounted) {
-                                        Provider.of<AppRefreshProvider?>(
-                                          pageContext,
-                                          listen: false,
-                                        )?.triggerCommunity();
-                                      }
-                                    },
-                                  ),
+                        action: ListenableBuilder(
+                          listenable: Listenable.merge(<Listenable>[
+                            composerDraft.bodyController,
+                            composerDraft.media,
+                          ]),
+                          builder: (context, _) =>
+                              CommunityComposerSubmitAction(
+                            label: l10n.communityComposerSubmitPostButton,
+                            isLoading: composerDraft.isPosting,
+                            onPressed: composerDraft.isPosting ||
+                                    (composerDraft.bodyController.text
+                                            .trim()
+                                            .isEmpty &&
+                                        composerDraft.media.isEmpty) ||
+                                    communityPostExceedsLimit(
+                                        composerDraft.bodyController.text)
+                                ? null
+                                : () => _submitComposer(
+                                      pageContext: pageContext,
+                                      composerDraft: composerDraft,
+                                      setPageState: setPageState,
+                                      hub: provider,
+                                      onPublished: (_) {
+                                        postPublished = true;
+                                        if (!mounted && pageContext.mounted) {
+                                          Provider.of<AppRefreshProvider?>(
+                                            pageContext,
+                                            listen: false,
+                                          )?.triggerCommunity();
+                                        }
+                                      },
+                                    ),
+                          ),
                         ),
                       ),
                     ),

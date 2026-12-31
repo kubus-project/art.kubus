@@ -86,13 +86,14 @@ class KubusMapFilterContent extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 11),
             child: Text(l10n.commonReset, style: t.link)));
     // "Active filters: 0" says nothing: the line appears with something to say.
+    // The quiet names above a choice, and the count, as drawn.
+    final quiet = t.smallStrong.copyWith(color: c.secondary);
     final countText = !loading && count == null && state.activeFilterCount == 0
         ? null
         : Semantics(
             key: const ValueKey('map_filter_active_count'),
             liveRegion: true,
-            child: Text(loading ? l10n.commonLoading : label,
-                style: t.smallStrong));
+            child: Text(loading ? l10n.commonLoading : label, style: quiet));
     final closing = onClose != null;
     return Padding(
         padding: EdgeInsets.fromLTRB(21, closing ? 13 : 3, 21, 34),
@@ -101,7 +102,8 @@ class KubusMapFilterContent extends StatelessWidget {
           if (closing)
             Row(children: [
               Expanded(child: countText ?? const SizedBox.shrink()),
-              MapSquare(l10n.commonClose, KubusGlyph.close, onClose)
+              MapSquare(l10n.commonClose, KubusGlyph.close, onClose,
+                  alignInkToEnd: true)
             ]),
           LayoutBuilder(builder: (context, box) {
             final compact = box.maxWidth < 320 ||
@@ -114,7 +116,7 @@ class KubusMapFilterContent extends StatelessWidget {
                 title: l10n.mapFiltersTitle,
                 square: closing ? 10 : 8,
                 maxWidth: closing ? 218 : null,
-                contentGap: 0,
+                contentGap: KubusSpace.s34,
                 underHighEnd: compact && shown != null
                     ? Align(alignment: Alignment.centerRight, child: shown)
                     : null);
@@ -135,7 +137,7 @@ class KubusMapFilterContent extends StatelessWidget {
           }),
           if (onRetry != null)
             MapRequestFailure(retry: onRetry!, filters: true),
-          Text(l10n.mapFilterWhere, style: t.smallStrong),
+          Text(l10n.mapFilterWhere, style: quiet),
           const SizedBox(height: 8),
           Wrap(spacing: 8, children: [
             choice(l10n.mapFilterAreaChoice, !near,
@@ -144,7 +146,7 @@ class KubusMapFilterContent extends StatelessWidget {
                 () => _emit(state.withScope(KubusMapScope.nearMe)))
           ]),
           const SizedBox(height: 21),
-          Text(l10n.mapFilterFoundByYou, style: t.smallStrong),
+          Text(l10n.mapFilterFoundByYou, style: quiet),
           const SizedBox(height: 8),
           Wrap(spacing: 8, children: [
             for (final entry in {

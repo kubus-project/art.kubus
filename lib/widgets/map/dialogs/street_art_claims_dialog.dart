@@ -349,11 +349,13 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
                   CreatorTextBox(
                     controller: _evidenceController,
                     label: l10n.mapMarkerClaimEvidenceUrlLabel,
+                    fieldHeight: 55,
                   ),
                   const SizedBox(height: KubusSpace.s13),
                   CreatorTextBox(
                     controller: _profileNameController,
                     label: l10n.mapMarkerClaimProfileNameLabel,
+                    fieldHeight: 55,
                   ),
                   const SizedBox(height: KubusSpace.s21),
                   KubusButton(

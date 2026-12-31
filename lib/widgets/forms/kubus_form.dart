@@ -114,6 +114,9 @@ const double _flatFieldInset = 13 + 4;
 const double kubusPressedFieldPadding =
     _flatFieldInset - kubusFlatFieldEdgeWidth;
 
+/// The minimum height shared by one-line fields in the creator forms.
+const double kubusCreatorFieldHeight = 48;
+
 /// Puts a line under the flat field on the field's own edge: the left one for
 /// words, the right one ([end]) for a count.
 Widget _onFieldEdge(BuildContext context, Widget child, {bool end = false}) {
@@ -122,6 +125,25 @@ Widget _onFieldEdge(BuildContext context, Widget child, {bool end = false}) {
   return Transform.translate(
     offset: Offset(outwards * _flatFieldInset, 0),
     child: child,
+  );
+}
+
+/// Counter aligned with the outside edge of the shared field family.
+Widget kubusFieldCharacterCounter(
+  BuildContext context, {
+  required int currentLength,
+  required int? maxLength,
+}) {
+  final maximum = maxLength ?? 0;
+  return _onFieldEdge(
+    context,
+    Text(
+      '$currentLength/$maximum',
+      semanticsLabel: MaterialLocalizations.of(context)
+          .remainingTextFieldCharacterCount(maximum - currentLength),
+      style: _flatFieldNoteStyle(context),
+    ),
+    end: true,
   );
 }
 
@@ -462,16 +484,10 @@ class _KubusFormTextFieldState extends State<KubusFormTextField> {
                   {required currentLength,
                   required isFocused,
                   required maxLength}) =>
-              _onFieldEdge(
+              kubusFieldCharacterCounter(
                 context,
-                Text(
-                  '$currentLength/$maxLength',
-                  semanticsLabel: MaterialLocalizations.of(context)
-                      .remainingTextFieldCharacterCount(
-                          (maxLength ?? 0) - currentLength),
-                  style: _flatFieldNoteStyle(context),
-                ),
-                end: true,
+                currentLength: currentLength,
+                maxLength: maxLength,
               )
           : null,
       errorBuilder: widget.flat

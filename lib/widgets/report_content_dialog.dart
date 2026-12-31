@@ -12,6 +12,7 @@ import 'common/kubus_check_square.dart';
 import 'common/kubus_inputs_while_busy.dart';
 import 'common/kubus_problem_line.dart';
 import 'creator/flat/creator_fields.dart';
+import 'forms/kubus_form.dart';
 import 'glass_components.dart';
 import 'legal_document_link_action.dart';
 
@@ -209,8 +210,21 @@ class _ReportContentDialogState extends State<_ReportContentDialog> {
                   minLines: 2,
                   maxLines: 5,
                   maxLength: 5000,
+                  buildCounter: (context,
+                          {required currentLength,
+                          required isFocused,
+                          required maxLength}) =>
+                      kubusFieldCharacterCounter(
+                    context,
+                    currentLength: currentLength,
+                    maxLength: maxLength,
+                  ),
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
+                    // The sides of the family's fields: the count ends on the
+                    // edge.
+                    contentPadding: const EdgeInsets.fromLTRB(
+                        KubusSpace.s13, 20, KubusSpace.s13, 12),
                     labelText: l10n.reportContentDetailsLabel,
                     helperText: needsStatement
                         ? l10n.reportContentDetailsRequired
@@ -235,6 +249,8 @@ class _ReportContentDialogState extends State<_ReportContentDialog> {
                 autofillHints: const [AutofillHints.email],
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
+                  contentPadding: const EdgeInsets.fromLTRB(
+                      KubusSpace.s13, 20, KubusSpace.s13, 12),
                   labelText: l10n.reportContentContactLabel,
                   errorText:
                       emailInvalid ? l10n.reportContentContactInvalid : null,

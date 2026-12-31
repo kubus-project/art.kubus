@@ -7,9 +7,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/product_surface_harness.dart';
+import '../support/qa_font_loader.dart';
 
 /// The app's own calendar and clock (N286).
 void main() {
+  // The app's own letters: the test's are square and twice as wide.
+  setUpAll(QaFontLoader.ensureLoaded);
   Object? answer;
 
   Future<void> open(
@@ -89,9 +92,19 @@ void main() {
       expect(tester.getCenter(find.byTooltip('Next month')).dx,
           closeTo(tester.getCenter(day(2027, 1, 3)).dx, 0.5));
 
-      final cell = tester.getRect(day(2027, 1, 12));
-      expect(cell.height, 44);
-      expect(cell.width, greaterThanOrEqualTo(size.width < 761 ? 39 : 44));
+      final pressArea = tester.getRect(day(2027, 1, 12));
+      final drawing = tester.getRect(find.descendant(
+        of: day(2027, 1, 12),
+        matching: find.byType(DecoratedBox),
+      ));
+      expect(pressArea.height, closeTo(44, 0.1));
+      expect(drawing.height, closeTo(44, 0.1));
+      expect(drawing.width, closeTo(44, 0.1));
+      expect(drawing.center.dx, closeTo(pressArea.center.dx, 0.1));
+      expect(
+        pressArea.width,
+        greaterThanOrEqualTo(size.width < 761 ? 39 : 44),
+      );
 
       await tester.tap(day(2027, 1, 12));
       await tester.pump();
@@ -116,6 +129,14 @@ void main() {
           locale: locale,
           textScale: 2);
       expect(tester.takeException(), isNull);
+
+      // The chosen day's square does not lie over the day before it.
+      final square = tester.getRect(find.descendant(
+          of: day(2027, 1, 31), matching: find.byType(DecoratedBox)));
+      final before = tester.getRect(day(2027, 1, 30));
+      expect(ground(tester, day(2027, 1, 31)), isNotNull);
+      expect(square.left, greaterThanOrEqualTo(before.right - 0.1));
+      expect(square.height, closeTo(54, 0.1));
 
       // Every word keeps to one line inside its cell.
       void fits(Finder cell) {

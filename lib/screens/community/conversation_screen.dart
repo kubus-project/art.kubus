@@ -2770,8 +2770,7 @@ class _ConversationScreenState extends State<ConversationScreen>
       key: const Key('thread_older_retry'),
       style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
       onPressed: () => unawaited(_chatProvider.loadOlderMessages(id)),
-      child: Text(l10n.messagesOlderRetry,
-          textAlign: TextAlign.center, style: type.small),
+      child: Text(l10n.messagesOlderRetry, textAlign: TextAlign.center),
     );
   }
 

@@ -8,7 +8,12 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/map/filters/kubus_map_filter_content.dart';
+import 'package:art_kubus/widgets/map/map_family_chrome.dart';
+import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel_header.dart';
+import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel_types.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -68,6 +73,15 @@ void main() {
     expect(find.text('Near me'), findsOneWidget);
     // Ruling (coordinator item 4): no count of nothing.
     expect(find.text('Active filters: 0'), findsNothing);
+    // As drawn: 34 px under the word, and the names above a choice are quiet.
+    final word = tester.widget<KubusSquareTitle>(find.byType(KubusSquareTitle));
+    expect(word.contentGap, 34);
+    final secondary =
+        KubusFamilyColors.of(tester.element(find.text('Where'))).secondary;
+    for (final title in ['Where', 'Found by you']) {
+      expect(tester.widget<Text>(find.text(title)).style?.color, secondary,
+          reason: title);
+    }
   });
 
   testWidgets('desktop sort slot uses a filled choice above Show places',
@@ -119,6 +133,74 @@ void main() {
         colors.ground);
   });
 
+  testWidgets('wide map panel close ink reaches its edge inside the target',
+      (tester) async {
+    void expectCloseAtEdge(Finder close) {
+      final target = tester.getRect(close);
+      final ink = tester.getRect(
+        find.descendant(
+          of: close,
+          matching: find.byType(KubusIcon),
+        ),
+      );
+      expect(tester.widget<MapSquare>(close).alignInkToEnd, isTrue);
+      expect(target.width, closeTo(48, 0.1));
+      expect(ink.right, closeTo(target.right, 0.1));
+    }
+
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: SizedBox(
+            width: 600,
+            child: KubusMapFilterContent(
+              state: KubusMapFilterState.defaults(),
+              onChanged: (_) {},
+              resultCount: 3,
+              onShow: () {},
+              onClose: () {},
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expectCloseAtEdge(find.byType(MapSquare));
+
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: SizedBox(
+          width: 600,
+          child: KubusNearbyArtPanelHeader(
+            layout: KubusNearbyArtPanelLayout.desktopSidePanel,
+            titleKey: null,
+            measurementKey: null,
+            artworkCount: 3,
+            discoveryProgress: null,
+            viewportScope: false,
+            radiusKm: 5,
+            useGrid: false,
+            sort: KubusNearbyArtSort.nearest,
+            accentColor: Colors.blue,
+            onClose: () {},
+            onRadiusTap: () {},
+            onExpand: null,
+            onToggleGrid: () {},
+            onSortChanged: (_) {},
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expectCloseAtEdge(find.byType(MapSquare).first);
+  });
+
   testWidgets(
     'scope and discovery choices update exclusively and immediately',
     (tester) async {
@@ -140,6 +222,7 @@ void main() {
         findsOneWidget,
       );
 
+      await tester.ensureVisible(find.text('Found'));
       await tester.tap(find.text('Found'));
       await tester.pump();
 

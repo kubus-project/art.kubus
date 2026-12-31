@@ -751,6 +751,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   Future<void> _showMoreOptions() async {
     if (_viewerIsSubject) return;
+    final shareTarget = _shareTarget;
     await showKubusSheet<void>(
       context: context,
       title: AppLocalizations.of(context)!.profileMoreOptionsTitle,
@@ -769,6 +770,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           Navigator.of(sheetContext).pop();
           _showReportDialog();
         },
+        onCopyLink: shareTarget == null
+            ? null
+            : () {
+                Navigator.of(sheetContext).pop();
+                unawaited(
+                    ProfileScreenMethods.copyProfileLink(context, shareTarget));
+              },
       ),
     );
   }

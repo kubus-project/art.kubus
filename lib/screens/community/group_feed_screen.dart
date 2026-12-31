@@ -41,7 +41,6 @@ import '../../utils/community_screen_utils.dart';
 import '../../utils/community_subject_navigation.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/profile_identity_navigation.dart';
-import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_family_brand.dart';
@@ -729,13 +728,22 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
                     onRetry:
                         _posting ? null : () => _submitGroupPost(summary, hub),
                   ),
-        action: CommunityComposerSubmitAction(
-          label: l10n.communityComposerSubmitPostButton,
-          isLoading: _posting,
-          width: MediaQuery.sizeOf(context).width >= KubusGrid.desktopFrom
-              ? 208
-              : null,
-          onPressed: _posting ? null : () => _submitGroupPost(summary, hub),
+        action: ListenableBuilder(
+          listenable: Listenable.merge(
+              <Listenable>[_composerController, _composerMedia]),
+          builder: (context, _) => CommunityComposerSubmitAction(
+            label: l10n.communityComposerSubmitPostButton,
+            isLoading: _posting,
+            width: MediaQuery.sizeOf(context).width >= KubusGrid.desktopFrom
+                ? 208
+                : null,
+            onPressed: _posting ||
+                    (_composerController.text.trim().isEmpty &&
+                        _composerMedia.isEmpty) ||
+                    communityPostExceedsLimit(_composerController.text)
+                ? null
+                : () => _submitGroupPost(summary, hub),
+          ),
         ),
       ),
     );
@@ -1504,16 +1512,12 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       context: context,
       builder: (dialogContext) => KubusAlertDialog(
         size: KubusDialogSize.compact,
-        title:
-            Text(l10n.communityUnrepostTitle, style: KubusTypography.inter()),
-        content: Text(
-          l10n.communityUnrepostConfirmBody,
-          style: KubusTypography.inter(),
-        ),
+        title: Text(l10n.communityUnrepostTitle),
+        content: Text(l10n.communityUnrepostConfirmBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(l10n.commonCancel, style: KubusTypography.inter()),
+            child: Text(l10n.commonCancel),
           ),
           FilledButton(
             style: kubusDestructiveStyle(dialogContext),

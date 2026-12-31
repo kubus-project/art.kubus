@@ -47,6 +47,25 @@ void main() {
     ], isEmpty);
   });
 
+  test('a window that asks keeps the title of KubusAlertDialog', () {
+    // N327: 17 px, 800. Only a window that shows something has a heading.
+    expect([
+      for (final (path, source) in _sources())
+        for (final match in RegExp(r'\bKubusAlertDialog\(').allMatches(source))
+          if (RegExp(r'\btitle:\s*(const )?(Text|KubusFamilyBrandText|KubusWholeWords)\(')
+                  .firstMatch(_call(source, match.end - 1))
+              case final title?
+              when _call(_call(source, match.end - 1), title.end - 1)
+                  .contains('style:'))
+            '$path:${_line(source, match.start)}',
+    ], [
+      startsWith('lib/screens/home_metrics.dart:'),
+      // The words of a new wallet, and what a wallet is.
+      startsWith('lib/screens/onboarding/onboarding_flow_screen.dart:'),
+      startsWith('lib/screens/web3/wallet/connectwallet_screen.dart:'),
+    ]);
+  });
+
   test('a dialog that asks has one filled button beside its plain words', () {
     // R55, R60.4: the act asked about is the filled one, red when it deletes
     // or discards; Cancel is plain text.

@@ -27,7 +27,7 @@ import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/node/node_ui.dart';
 import '../node/kubus_node_screen.dart' show showKubusNodeAbout;
-import '../settings/settings_check.dart';
+import '../../widgets/common/settings_check.dart';
 
 /// The advanced, operator side of a Node: its standing, pairing and the access
 /// tokens a self-run Node signs in with.

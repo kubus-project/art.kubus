@@ -5,6 +5,7 @@ import '../../models/public_venue_projection.dart';
 import '../../utils/map_coordinate_rules.dart';
 import '../../utils/map_navigation.dart';
 import '../../utils/kubus_family_tokens.dart';
+import 'place_square.dart' show placeLinkStyle;
 
 /// Shows a map action only after the anonymous projection proves that this
 /// exact public record is on this institution's canonical venue marker.
@@ -67,12 +68,7 @@ class PublicVenueMapAction extends StatelessWidget {
                   ? AlignmentDirectional.centerStart
                   : AlignmentDirectional.topStart,
               minimumSize: const Size(44, 48),
-              textStyle: KubusFamilyType.of(context).small.copyWith(
-                    fontSize: 15,
-                    height: 21 / 15,
-                    letterSpacing: 0,
-                    decoration: TextDecoration.underline,
-                  ),
+              textStyle: placeLinkStyle(context),
               foregroundColor: KubusFamilyColors.of(context).active,
             ),
             child: Text(label),

@@ -66,7 +66,8 @@ Widget _choice(BuildContext context, bool wide, String label, bool selected,
                   ? Border.all(color: selected ? c.ink : c.offset, width: 2)
                   : null),
           child: Text(label,
-              style: (selected || wide ? t.control : t.body).copyWith(
+              style: (wide ? t.control : t.body).copyWith(
+                  fontWeight: selected ? t.control.fontWeight : null,
                   color: !wide && selected
                       ? c.ground
                       : selected || wide

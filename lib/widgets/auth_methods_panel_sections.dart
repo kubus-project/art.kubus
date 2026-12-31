@@ -174,12 +174,8 @@ class AuthMethodsPanelRegistrationMethods extends StatelessWidget {
         ),
         const AccountTermsLine(),
         SizedBox(height: methodGap),
-        Align(
-          alignment: Alignment.center,
-          child: TextButton(
-            onPressed: held ? null : onRevealAllRegistrationMethods,
-            child: Text(l10n.authShowOtherOptions),
-          ),
+        AuthOtherWays(
+          onPressed: held ? null : onRevealAllRegistrationMethods,
         ),
       ],
     );
