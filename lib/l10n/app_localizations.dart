@@ -8257,7 +8257,7 @@ abstract class AppLocalizations {
   /// No description provided for @mapMarkerDialogLinkedArAssetTitle.
   ///
   /// In en, this message translates to:
-  /// **'Linked AR asset'**
+  /// **'Linked AR scene'**
   String get mapMarkerDialogLinkedArAssetTitle;
 
   /// No description provided for @mapMarkerDialogNoArEnabledArtworksHint.

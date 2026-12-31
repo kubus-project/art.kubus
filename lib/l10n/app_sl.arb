@@ -1780,8 +1780,8 @@
     }
   },
   "mapMarkerDialogMiscHint": "Označevalci »Razno« ne potrebujejo povezanega predmeta. Spodaj vnesi naslov in opis.",
-  "mapMarkerDialogLinkedArAssetTitle": "Povezano AR sredstvo",
-  "mapMarkerDialogNoArEnabledArtworksHint": "Ni AR-omogočenih umetnin. Najprej ustvari eno.",
+  "mapMarkerDialogLinkedArAssetTitle": "Povezan prizor AR",
+  "mapMarkerDialogNoArEnabledArtworksHint": "Nobena umetnina še nima prizora AR. Najprej ga dodaj.",
   "mapMarkerDialogMarkerTitleLabel": "Naslov označevalca *",
   "mapMarkerDialogDescriptionLabel": "Opis *",
   "mapMarkerDialogCategoryLabel": "Kategorija",
@@ -1793,7 +1793,7 @@
   "mapMarkerDialogUseMapCenterButton": "Uporabi središče zemljevida",
   "mapMarkerDialogCreateButton": "Ustvari označevalec",
   "mapMarkerDialogSelectSubjectToast": "Za nadaljevanje izberi predmet",
-  "mapMarkerDialogSelectArArtworkToast": "Izberi AR-omogočeno umetnino za povezavo",
+  "mapMarkerDialogSelectArArtworkToast": "Izberi umetnino s prizorom AR",
   "mapMarkerDialogEnterTitleError": "Vnesi naslov",
   "mapMarkerDialogTitleMinLengthError": "Naslov mora imeti vsaj {min} znake",
   "@mapMarkerDialogTitleMinLengthError": {

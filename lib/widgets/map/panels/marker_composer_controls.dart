@@ -239,7 +239,9 @@ class _MarkerDisclosureState extends State<MarkerDisclosure> {
                   ])))),
       Offstage(
           offstage: !open,
-          child: ExcludeFocus(excluding: !open, child: widget.child))
+          child: Padding(
+              padding: const EdgeInsets.only(top: KubusSpace.s13),
+              child: ExcludeFocus(excluding: !open, child: widget.child)))
     ]);
   }
 }

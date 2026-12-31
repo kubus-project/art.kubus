@@ -1928,7 +1928,7 @@
     }
   },
   "mapMarkerDialogMiscHint": "Misc markers do not need a linked subject. Provide a custom title and description below.",
-  "mapMarkerDialogLinkedArAssetTitle": "Linked AR asset",
+  "mapMarkerDialogLinkedArAssetTitle": "Linked AR scene",
   "mapMarkerDialogNoArEnabledArtworksHint": "No AR-enabled artworks available. Create one first.",
   "mapMarkerDialogMarkerTitleLabel": "Marker title *",
   "mapMarkerDialogDescriptionLabel": "Description *",

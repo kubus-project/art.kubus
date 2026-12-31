@@ -4790,11 +4790,11 @@ class AppLocalizationsSl extends AppLocalizations {
       'Označevalci »Razno« ne potrebujejo povezanega predmeta. Spodaj vnesi naslov in opis.';
 
   @override
-  String get mapMarkerDialogLinkedArAssetTitle => 'Povezano AR sredstvo';
+  String get mapMarkerDialogLinkedArAssetTitle => 'Povezan prizor AR';
 
   @override
   String get mapMarkerDialogNoArEnabledArtworksHint =>
-      'Ni AR-omogočenih umetnin. Najprej ustvari eno.';
+      'Nobena umetnina še nima prizora AR. Najprej ga dodaj.';
 
   @override
   String get mapMarkerDialogMarkerTitleLabel => 'Naslov označevalca *';
@@ -4833,7 +4833,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get mapMarkerDialogSelectArArtworkToast =>
-      'Izberi AR-omogočeno umetnino za povezavo';
+      'Izberi umetnino s prizorom AR';
 
   @override
   String get mapMarkerDialogEnterTitleError => 'Vnesi naslov';

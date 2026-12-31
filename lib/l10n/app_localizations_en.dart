@@ -4746,7 +4746,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Misc markers do not need a linked subject. Provide a custom title and description below.';
 
   @override
-  String get mapMarkerDialogLinkedArAssetTitle => 'Linked AR asset';
+  String get mapMarkerDialogLinkedArAssetTitle => 'Linked AR scene';
 
   @override
   String get mapMarkerDialogNoArEnabledArtworksHint =>
