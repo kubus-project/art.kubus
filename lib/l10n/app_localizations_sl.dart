@@ -21051,6 +21051,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get mapComingBack => 'Zemljevid se vrača.';
 
   @override
+  String get mapStillLoading => 'Zemljevid se še nalaga.';
+
+  @override
   String get mapCredits => 'Viri zemljevida';
 
   @override

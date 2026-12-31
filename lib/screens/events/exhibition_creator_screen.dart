@@ -558,6 +558,14 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
         onChanged: _clearError);
   }
 
+  /// The day in words; the year only when it is not this one.
+  static String _day(BuildContext context, DateTime date) {
+    final locale = Localizations.localeOf(context);
+    final day = locale.languageCode == 'sl' ? 'EEE, d. MMMM' : 'EEE d MMMM';
+    final year = date.year == DateTime.now().year ? '' : ' y';
+    return DateFormat('$day$year', locale.toString()).format(date);
+  }
+
   Widget _dateField(bool start, AppLocalizations l10n) {
     final date = start ? _startsAt : _endsAt;
     return ExhibitionFormField(
@@ -567,12 +575,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
             : l10n.exhibitionCreatorEndsLabel,
         value: date == null
             ? l10n.exhibitionCreatorNotSetLabel
-            : DateFormat(
-                    Localizations.localeOf(context).languageCode == 'sl'
-                        ? 'EEE, d. MMMM'
-                        : 'EEE d MMMM',
-                    l10n.localeName)
-                .format(date),
+            : _day(context, date),
         semanticValue: date == null
             ? null
             : MaterialLocalizations.of(context).formatFullDate(date),

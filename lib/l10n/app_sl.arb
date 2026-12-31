@@ -8674,6 +8674,7 @@
   "mapSearchFieldHint": "Išči umetnine in umetnike",
   "mapSearchFieldLabel": "Išči umetnine, umetnike, kraje in dogodke",
   "mapComingBack": "Zemljevid se vrača.",
+  "mapStillLoading": "Zemljevid se še nalaga.",
   "mapCredits": "Viri zemljevida",
   "mapViewPlace": "Poglej kraj",
   "mapCardOthersNearby": "Še {count} v bližini",

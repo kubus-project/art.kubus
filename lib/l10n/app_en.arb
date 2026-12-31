@@ -9101,6 +9101,7 @@
     "description": "Map search accessibility label on the map."
   },
   "mapComingBack": "The map is coming back.",
+  "mapStillLoading": "The map is still loading.",
   "mapCredits": "Map credits",
   "@mapCredits": {
     "description": "Phone and desktop credits on the map."

@@ -9,6 +9,7 @@ import '../../common/kubus_family_brand.dart';
 import '../../common/kubus_icon.dart';
 import '../../inline_loading.dart';
 import '../../common/kubus_kind_square.dart';
+import '../../forms/kubus_form.dart' show kubusPressedFieldPadding;
 
 /// The fields of the family creators: a label over a square 2 px ink box,
 /// square choices, square buttons and underlined picture links.
@@ -726,7 +727,10 @@ class CreatorPickBox<T> extends StatelessWidget {
             onTap: onPick,
             child: Container(
               constraints: const BoxConstraints(minHeight: 48),
-              padding: const EdgeInsets.all(KubusSpace.s13),
+              padding: const EdgeInsets.symmetric(
+                horizontal: kubusPressedFieldPadding,
+                vertical: KubusSpace.s13,
+              ),
               decoration: BoxDecoration(
                 border: Border.all(color: colors.ink, width: 2),
               ),

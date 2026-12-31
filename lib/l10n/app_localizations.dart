@@ -35614,6 +35614,12 @@ abstract class AppLocalizations {
   /// **'The map is coming back.'**
   String get mapComingBack;
 
+  /// No description provided for @mapStillLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'The map is still loading.'**
+  String get mapStillLoading;
+
   /// Phone and desktop credits on the map.
   ///
   /// In en, this message translates to:

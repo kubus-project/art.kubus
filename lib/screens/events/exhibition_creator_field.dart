@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../utils/design_tokens.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
+import '../../widgets/forms/kubus_form.dart' show kubusPressedFieldPadding;
 
 class ExhibitionFormField extends StatelessWidget {
   const ExhibitionFormField(
@@ -73,7 +74,8 @@ class ExhibitionFormField extends StatelessWidget {
                     constraints: const BoxConstraints(minHeight: 48),
                     decoration: BoxDecoration(
                         border: Border.all(width: 2, color: scheme.onSurface)),
-                    padding: const EdgeInsetsDirectional.only(start: 13),
+                    padding: const EdgeInsetsDirectional.only(
+                        start: kubusPressedFieldPadding),
                     child: Row(children: [
                       Expanded(child: Text(value ?? '', style: style)),
                       if (onClear != null)

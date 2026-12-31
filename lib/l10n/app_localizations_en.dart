@@ -20808,6 +20808,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapComingBack => 'The map is coming back.';
 
   @override
+  String get mapStillLoading => 'The map is still loading.';
+
+  @override
   String get mapCredits => 'Map credits';
 
   @override

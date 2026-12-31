@@ -738,6 +738,31 @@ void main() {
     expect(shows.payload!.containsKey('endsAt'), isFalse);
     expect(shows.payload!.containsKey('status'), isFalse);
   });
+  for (final (locale, thisYear, nextYear) in [
+    ('en', RegExp(r'^[A-Z][a-z]{2} 5 March$'), 'March 9'),
+    ('sl', RegExp(r'^[a-z\u010d]{3}\., 5\. marec$'), 'marec 9'),
+  ]) {
+    testWidgets('a day of another year says its year, $locale', (tester) async {
+      final year = DateTime.now().year;
+      await _pump(tester, _Shows(),
+          locale: locale,
+          initial: Exhibition(
+              id: 'old-show',
+              title: 'Saved show',
+              myRole: 'editor',
+              status: 'published',
+              startsAt: DateTime(year, 3, 5),
+              endsAt: DateTime(9026, 3, 5)));
+      await _tap(tester, _next);
+      String day(String key) => tester
+          .widgetList<Text>(find.descendant(
+              of: find.byKey(ValueKey(key)), matching: find.byType(Text)))
+          .last
+          .data!;
+      expect(day('show-opens'), matches(thisYear));
+      expect(day('show-closes'), endsWith('${nextYear}026'));
+    });
+  }
   for (final (width, dark, locale) in [
     (390.0, false, 'en'),
     (390.0, true, 'sl'),

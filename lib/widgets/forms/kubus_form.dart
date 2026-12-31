@@ -105,9 +105,14 @@ InputDecoration kubusFieldDecoration(
 /// ink edge, no fill, no radius).
 const double kubusFlatFieldEdgeWidth = 2;
 
-/// How far InputDecorator indents the line under an outlined field: the
-/// content padding and the border's gap.
+/// How far InputDecorator indents the words of an outlined field and the line
+/// under it: the content padding and the border's gap.
 const double _flatFieldInset = 13 + 4;
+
+/// The padding inside the edge of a field that is pressed instead of typed in,
+/// so that its words begin where those of the typed fields beside it begin.
+const double kubusPressedFieldPadding =
+    _flatFieldInset - kubusFlatFieldEdgeWidth;
 
 /// Puts a line under the flat field on the field's own edge: the left one for
 /// words, the right one ([end]) for a count.
