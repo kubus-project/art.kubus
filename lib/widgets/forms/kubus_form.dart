@@ -287,12 +287,10 @@ class KubusFieldLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
-    final style = flat
-        ? KubusFamilyType.of(context).rowTitle
-        : KubusTextStyles.detailLabel.copyWith(
-            color: enabled ? roles.foreground : roles.foregroundMuted,
-            fontWeight: FontWeight.w600,
-          );
+    // The name of a field looks the same in every form (N316).
+    final style = KubusFamilyType.of(context)
+        .smallStrong
+        .copyWith(color: KubusFamilyColors.of(context).secondary);
     final requiredWord = required
         ? (AppLocalizations.of(context)?.commonRequired ?? 'Required')
         : null;

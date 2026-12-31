@@ -36,6 +36,7 @@ import 'package:art_kubus/widgets/auth/post_auth_loading_screen.dart';
 import 'package:art_kubus/widgets/auth_entry_shell.dart';
 import 'package:art_kubus/widgets/auth_methods_panel.dart';
 import 'package:art_kubus/widgets/auth_methods_panel_sections.dart';
+import 'package:art_kubus/widgets/google_sign_in_web_button.dart';
 import 'package:art_kubus/widgets/kubus_auth_method_button.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
@@ -1904,7 +1905,10 @@ void main() {
         reason: label);
   }
 
-  testWidgets('the Google gate puts other options at the left edge below terms',
+  // N312, N347: the link stands under the ways in, the terms close the page,
+  // in the same order as after the e-mail and the wallet.
+  testWidgets(
+      'the Google gate: other options at the left edge, the terms after them',
       (tester) async {
     final wallet = WalletProvider(deferInit: true);
     addTearDown(wallet.dispose);
@@ -1952,7 +1956,11 @@ void main() {
     );
     expect(
       tester.getTopLeft(link).dy,
-      greaterThan(tester.getBottomRight(terms).dy),
+      greaterThan(tester.getBottomLeft(find.byType(GoogleSignInWebButton)).dy),
+    );
+    expect(
+      tester.getTopLeft(terms).dy,
+      greaterThanOrEqualTo(tester.getBottomRight(link).dy),
     );
   });
 

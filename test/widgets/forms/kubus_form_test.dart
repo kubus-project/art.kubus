@@ -3,6 +3,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/forms/kubus_form.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -37,6 +38,19 @@ Widget _app(
 
 void main() {
   group('KubusFormTextField', () {
+    testWidgets('N316: the name over a field is 15 px, bold and secondary',
+        (tester) async {
+      for (final flat in const [true, false]) {
+        await tester.pumpWidget(
+            _app(KubusFormTextField(label: 'Username', flat: flat)));
+        final type = KubusFamilyType.of(tester.element(find.text('Username')));
+        final style = tester.widget<Text>(find.text('Username')).style!;
+        expect(style.fontSize, type.smallStrong.fontSize);
+        expect(style.fontWeight, type.smallStrong.fontWeight);
+        expect(style.color, type.small.color);
+      }
+    });
+
     testWidgets('keeps a persistent label that is the spoken field name',
         (tester) async {
       final handle = tester.ensureSemantics();

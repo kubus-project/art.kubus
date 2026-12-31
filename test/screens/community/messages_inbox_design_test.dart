@@ -9,7 +9,6 @@ import 'package:art_kubus/screens/community/conversation_screen.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/public_fallback_service.dart';
-import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
@@ -18,12 +17,15 @@ import 'package:art_kubus/widgets/messaging/inbox_widgets.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
+import 'package:art_kubus/widgets/states/kubus_product_states.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_registry.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart' show HomeLink;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -463,7 +465,7 @@ void main() {
     });
   }
 
-  testWidgets('empty on a wide page: shared message follows its cube',
+  testWidgets('empty on a wide page: the words stand beside the cube',
       (tester) async {
     final chat = InboxChat();
     final errors = await _pump(tester, chat, size: const Size(1440, 900));
@@ -472,15 +474,13 @@ void main() {
     expect(find.byType(KubusEmptyState), findsOneWidget);
     final message = find.text(l10n.messagesEmptyNoConversationsDescription);
     final cube = find.byKey(const ValueKey<String>('kubus-empty-open-cube'));
-    expect(
-      tester.getTopLeft(message).dx,
-      moreOrLessEquals(500.33, epsilon: 0.5),
-    );
-    expect(
-      tester.getTopLeft(message).dy,
-      moreOrLessEquals(tester.getRect(cube).bottom + KubusSpace.s34,
-          epsilon: 0.5),
-    );
+    // As on every empty page (screens-1): the sentence on the side column, the
+    // action's foot level with the cube's.
+    expect(tester.getTopLeft(message).dx, closeTo(920, 2));
+    final action =
+        find.widgetWithText(HomeLink, l10n.desktopCommunityNewMessageTitle);
+    expect(tester.getBottomLeft(action).dy,
+        closeTo(tester.getRect(cube).bottom, 1));
     expect(find.byKey(_plus), findsNothing);
     expect(find.text(l10n.desktopCommunityNewMessageTitle), findsOneWidget);
     expect(
@@ -576,10 +576,24 @@ void main() {
         expect(find.byKey(_plus), findsNothing);
         expect(_row('c1'), findsNothing);
         expect(find.byKey(const Key('thread_field')), findsNothing);
-        expect(find.text(l10n.commonOpenMap), findsOneWidget);
+        // Asking again is the page's action, the map the second way on.
+        KubusStateAction action(String label) =>
+            tester.widget(find.widgetWithText(KubusStateAction, label));
+        expect(action(l10n.commonRetry).primary, isTrue);
+        expect(action(l10n.commonOpenMap).primary, isFalse);
         await tester.tap(find.text(l10n.commonOpenMap));
         await tester.pump();
         expect(places, <KubusPlace>[KubusPlace.map]);
+        // kubus answers again: the messages come back by themselves.
+        fallback.bindHttpClient(MockClient((request) async {
+          expect(request.url.path, endsWith('/health/writable'));
+          return http.Response(
+              '{"writable":true,"databaseRole":"primary"}', 200);
+        }));
+        await tester.tap(find.text(l10n.commonRetry));
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.modeUnavailableSnapshotBody), findsNothing);
+        expect(_row('c1'), findsOneWidget);
         await _close(tester);
       } finally {
         if (DesktopShellRegistry.instance.context case final context?) {

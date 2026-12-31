@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:provider/provider.dart';
 import '../../providers/chat_provider.dart';
 import '../../providers/community_hub_provider.dart';
+import '../../widgets/app_mode_unavailable_state.dart';
 import '../../widgets/community/community_compose_intent_resumer.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/cache_provider.dart';
@@ -1071,11 +1072,19 @@ class _MessagesScreenState extends State<MessagesScreen> {
                     style: KubusFamilyType.of(context).body,
                   ),
                   const SizedBox(height: KubusSpace.s21),
-                  KubusStateAction(
-                    label: l10n.commonOpenMap,
-                    onPressed: () => unawaited(
-                      openKubusPlace(context, KubusPlace.map),
-                    ),
+                  Wrap(
+                    spacing: KubusSpace.s13,
+                    runSpacing: KubusSpace.s8,
+                    children: [
+                      const KubusTryAgain(),
+                      KubusStateAction(
+                        label: l10n.commonOpenMap,
+                        primary: false,
+                        onPressed: () => unawaited(
+                          openKubusPlace(context, KubusPlace.map),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -1317,7 +1326,12 @@ class _MessagesScreenState extends State<MessagesScreen> {
     if (_sessionPending) return const InboxLoading();
     if (!guest) {
       if (cp.isLoadingConversations) return const InboxLoading();
-      if (cp.conversationsFailure != null) return _notice(cp, overRows: false);
+      if (cp.conversationsFailure != null) {
+        return ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 554),
+          child: _notice(cp, overRows: false),
+        );
+      }
     }
     return InboxEmpty(
       guest: guest,
@@ -1420,10 +1434,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                     padding: EdgeInsets.only(top: top, right: grid.gutter),
                     child: Align(
                       alignment: Alignment.topLeft,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 554),
-                        child: _emptyState(cp, guest: guest),
-                      ),
+                      child: _emptyState(cp, guest: guest),
                     ),
                   ),
           ),

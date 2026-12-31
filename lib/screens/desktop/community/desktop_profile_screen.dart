@@ -511,10 +511,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                l10n.desktopProfileAnalyticsDialogIntro,
-                style: KubusFamilyType.of(dialogContext).small,
-              ),
+              Text(l10n.desktopProfileAnalyticsDialogIntro),
               const SizedBox(height: KubusSpace.s21),
               HomeLink(
                 l10n.profileAnalyticsProfileTitle,

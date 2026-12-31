@@ -65,6 +65,9 @@ class AppModeProvider extends ChangeNotifier {
 
   Future<void> refreshMode() => _fallbackService.refreshBackendMode();
 
+  /// For a person who asked: see [PublicFallbackService.checkRecovery].
+  Future<void> checkRecovery() => _fallbackService.checkRecovery();
+
   void _handleDependencyChanged() {
     notifyListeners();
   }

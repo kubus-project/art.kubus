@@ -120,6 +120,9 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
   bool _topArtistsFetchFailed = false;
   int _initialPanelReadsPending = 3;
   bool _initialPanelReadsComplete = false;
+
+  /// The first reads that can bring the opening its work are over.
+  bool _leadReadsOver = false;
   bool _artFeedLoadQueued = false;
   bool _platformStatsPrefetchQueued = false;
   @override
@@ -227,6 +230,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
         );
       }
     } finally {
+      if (mounted) setState(() => _leadReadsOver = true);
       _finishInitialPanelRead();
     }
   }
@@ -350,7 +354,8 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
         onRail: _openHomeRailItem,
         onSearch: _onSearch,
         leadCandidates: leadCandidates,
-        leadLoading: artworkProvider.isLoading('load_artworks') ||
+        leadLoading: !_leadReadsOver ||
+            artworkProvider.isLoading('load_artworks') ||
             communityProvider.artFeedLoading,
         leadFailed: artworkProvider.artworksReadFailed ||
             communityProvider.artFeedError != null,
