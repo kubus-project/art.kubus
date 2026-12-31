@@ -1,15 +1,19 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/screens/home_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/block_list_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/home/desktop_home_opening.dart';
 import 'package:art_kubus/widgets/home/home_opening.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -50,17 +54,28 @@ void main() {
       find.byWidgetPredicate((w) => w is KubusSquareTitle && w.title == 'Near');
   final chosen = find.byType(HomePhoneOpening);
 
+  // A device whose location is off answers at once. Without an answer the
+  // question of one test would still stand in the next one.
+  const place = MethodChannel('flutter.baseflow.com/geolocator');
+  setUp(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(place, (_) async => false));
+  tearDown(() => TestDefaultBinaryMessengerBinding
+      .instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(place, null));
+
   Future<Completer<http.Response>> pumpHome(
     WidgetTester tester, {
     HomeDesktopActions? desktop,
     Size size = const Size(390, 2400),
     ValueNotifier<bool>? inFront,
+    bool offline = false,
   }) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final answer = Completer<http.Response>();
     final api = BackendApiService();
     api.setHttpClient(MockClient((request) {
       if (request.url.path == '/api/public/home-rails') return answer.future;
+      if (offline) throw const SocketException('Failed host lookup');
       return Future<http.Response>.value(
           http.Response('{"success":true,"data":[]}', 200, headers: headers));
     }));
@@ -148,6 +163,20 @@ void main() {
     expect(near, findsOneWidget);
     expect(chosen, findsNothing);
     await leave(tester);
+  });
+
+  testWidgets('without a network Home says so at once', (tester) async {
+    final answer = await pumpHome(tester, offline: true);
+    answer.completeError(const SocketException('Failed host lookup'));
+    await settle(tester);
+
+    final l10n = AppLocalizations.of(tester.element(find.byType(HomeScreen)))!;
+    expect(find.text(l10n.commonOffline), findsOneWidget);
+    expect(find.text(l10n.commonDidNotLoad), findsNothing);
+    expect(chosen, findsNothing);
+    await leave(tester);
+    // The app goes on looking for the network after the page is gone.
+    await PublicFallbackService().resetForTesting();
   });
 
   testWidgets('a late answer moves nothing and opens the next visit',
