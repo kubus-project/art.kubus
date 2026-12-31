@@ -1,4 +1,4 @@
-﻿# Documentation
+# Documentation
 
 Start with [Getting started](GETTING_STARTED.md). The permanent active hierarchy is:
 
@@ -22,10 +22,10 @@ design versions or permanent implementation waves.
 - [Local verification](LOCAL_VERIFICATION.md): tools, docs doctor and QA commands.
 - [Features](FEATURES.md), [screen inventory](SCREENS.md), [screenshots](SCREENSHOTS.md).
 - [Open platform boundary](OPEN_PLATFORM.md) and [licensing](licensing.md).
-- [Backend setup](../backend/README.md): the private backend gitlink is independently
-  validated; unprivileged frontend jobs need not materialize it.
-- [Contribution](../CONTRIBUTING.md), [support](../SUPPORT.md), [security](../SECURITY.md)
-  and the domain-specific [node threat model](node/threat-model.md).
+- [Client contribution](../CONTRIBUTING.md): client contributors can follow the public setup and leave the backend submodule uninitialized.
+- [Backend setup](../backend/README.md): for maintainers with access to the private backend repository.
+- [Support](../SUPPORT.md), [security](../SECURITY.md) and the domain-specific
+  [node threat model](node/threat-model.md).
 
 ## Independent domain contracts
 
