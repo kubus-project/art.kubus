@@ -914,7 +914,9 @@ class _FollowedEventRow extends StatelessWidget {
         caption: starts == null
             ? ''
             : DateFormat.MMM(l10n.localeName).format(starts),
-        day: starts?.day.toString() ?? '',
+        day: starts == null
+            ? ''
+            : KubusDateFormat.dayNumber(starts, l10n.localeName),
         year: starts != null && starts.year != DateTime.now().year
             ? starts.year.toString()
             : null,

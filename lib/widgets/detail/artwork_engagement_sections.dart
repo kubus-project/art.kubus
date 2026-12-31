@@ -1060,6 +1060,8 @@ class _ArtworkCommentsExpandableCardState
 
     final parentId = _replyToCommentId;
     final keptIntent = _restoredCommentIntent;
+    // Taken now: a late answer must not touch the words of another account.
+    final kept = _memoryOf(artworkId);
 
     try {
       await provider.addComment(
@@ -1077,7 +1079,6 @@ class _ArtworkCommentsExpandableCardState
         }
       }
       // Sent, so no longer kept, even if the card has closed meanwhile.
-      final kept = _memoryOf(artworkId);
       if (kept.draft?.text.trim() == content &&
           kept.draft?.replyToCommentId == parentId) {
         kept.clear();

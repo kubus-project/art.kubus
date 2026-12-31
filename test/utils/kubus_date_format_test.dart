@@ -109,6 +109,13 @@ void main() {
       expect(find.text(shown), findsOneWidget);
     }
   });
+  test('a Slovene day number has its dot, once', () {
+    final at = DateTime(2027, 1, 2);
+    expect(KubusDateFormat.dayNumber(at, 'en'), '2');
+    expect(KubusDateFormat.dayNumber(at, 'sl'), '2.');
+    expect(KubusDateFormat.dayNumber(DateTime(2027, 1, 30), 'sl'), '30.');
+  });
+
   test('English dates stand day, month, year', () {
     final at = DateTime(2027, 1, 2);
     for (final locale in ['en', 'en_US', null]) {

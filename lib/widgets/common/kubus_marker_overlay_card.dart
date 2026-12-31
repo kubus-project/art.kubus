@@ -188,7 +188,10 @@ class KubusMarkerOverlayCard extends StatelessWidget {
     double? cardWidth,
   }) {
     return MarkerOverlayCardMetrics.resolveComposition(
-      spec: contentSpec(isCompactWidth: isCompactWidth),
+      spec: contentSpec(
+          isCompactWidth: isCompactWidth,
+          cardWidth: cardWidth ?? maxWidth,
+          textScale: textScale),
       availableHeight: availableHeight,
       isCompactWidth: isCompactWidth,
       textScale: textScale,
@@ -197,7 +200,8 @@ class KubusMarkerOverlayCard extends StatelessWidget {
   }
 
   /// The height-relevant content this card renders.
-  MarkerOverlayCardContentSpec contentSpec({bool isCompactWidth = false}) {
+  MarkerOverlayCardContentSpec contentSpec(
+      {bool isCompactWidth = false, double? cardWidth, double textScale = 1}) {
     final rawDescriptionCandidate = (description ??
             (marker.description.isNotEmpty
                 ? marker.description
@@ -230,6 +234,8 @@ class KubusMarkerOverlayCard extends StatelessWidget {
       titleLines: MarkerOverlayCardMetrics.titleLinesFor(
         displayTitle,
         isCompactWidth: isCompactWidth,
+        cardWidth: cardWidth,
+        textScale: textScale,
       ),
       hasKicker: (linkedSubjectTypeLabel ?? '').trim().isNotEmpty ||
           canPresentExhibition,
@@ -296,6 +302,7 @@ class KubusMarkerOverlayCard extends StatelessWidget {
     Widget buildCardSurface(
       MarkerOverlayCardComposition composition, {
       required String visibleDescription,
+      required int titleLines,
     }) {
       final imageHeight = composition.mediaHeight;
       final overhang = composition.coverOverhang;
@@ -377,6 +384,8 @@ class KubusMarkerOverlayCard extends StatelessWidget {
         linkedSubjectTitle: linkedSubjectTitle,
         linkedSubjectSubtitle: linkedSubjectSubtitle,
         placeText: placeText,
+        // Beside the cover the name has the lines it was measured at.
+        titleLines: overhang ? titleLines : 4,
         coverOverhang: overhang,
       );
       Widget footerPart(_FooterPart part) => _buildFooter(
@@ -591,7 +600,10 @@ class KubusMarkerOverlayCard extends StatelessWidget {
         );
         // One spec, one composition: the rendered content and the reserved
         // height are derived from the same model at the same width.
-        final spec = contentSpec(isCompactWidth: isCompactWidth);
+        final spec = contentSpec(
+            isCompactWidth: isCompactWidth,
+            cardWidth: resolvedMaxWidth,
+            textScale: textScale);
         final composition = MarkerOverlayCardMetrics.resolveComposition(
           spec: spec,
           availableHeight: resolvedMaxHeight ?? double.infinity,
@@ -603,6 +615,7 @@ class KubusMarkerOverlayCard extends StatelessWidget {
         final cardSurface = buildCardSurface(
           composition,
           visibleDescription: spec.description,
+          titleLines: spec.titleLines,
         );
 
         return ConstrainedBox(

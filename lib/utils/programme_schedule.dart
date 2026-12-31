@@ -385,10 +385,7 @@ class ProgrammeScheduleProjection {
     final dateLabel = yearShown
         ? KubusDateFormat.dMMMy(locale).format(displayValue)
         : KubusDateFormat.dMMM(locale).format(displayValue);
-    final numericDay = DateFormat.d(locale).format(displayValue);
-    final numericDayLabel = locale.toLowerCase().startsWith('sl')
-        ? (numericDay.endsWith('.') ? numericDay : '$numericDay.')
-        : numericDay;
+    final numericDayLabel = KubusDateFormat.dayNumber(displayValue, locale);
     var zoneName = zone?.name;
     if (zone != null && schedule.hasTime) {
       final instant = schedule.resolve(zone);

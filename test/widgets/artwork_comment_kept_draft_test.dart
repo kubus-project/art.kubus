@@ -9,6 +9,7 @@ import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/services/pending_action_service.dart';
+import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_square_button.dart';
 import 'package:art_kubus/widgets/detail/artwork_engagement_sections.dart';
@@ -256,6 +257,30 @@ void main() {
     await showCard(tester, provider, shown: shown);
     expect(provider.sent, [('Half a thought', null)]);
     expect(words(), isEmpty);
+    await close(tester);
+  });
+
+  testWidgets('a late answer leaves the words of the next account',
+      (tester) async {
+    final provider = _SentComments()..held = Completer<void>();
+    await showCard(tester, provider);
+    await tester.enterText(find.byType(TextField), 'The same words');
+    await tester.tap(find.widgetWithText(KubusSquareButton, l10n.commonSend));
+    await frames(tester);
+    expect(provider.sent, hasLength(1));
+
+    // The account is left while the comment is still on its way, and the next
+    // one begins the same words on the same work.
+    RecordPageMemory.forget();
+    final next =
+        RecordPageMemory.of(ShareEntityType.artwork, 'comments/$artworkKey')
+          ..write(
+              text: 'The same words',
+              replyToCommentId: null,
+              replyToAuthorName: null);
+    provider.held!.complete();
+    await frames(tester);
+    expect(next.draft?.text, 'The same words');
     await close(tester);
   });
 

@@ -392,7 +392,7 @@ class _HomeProgrammeState extends State<HomeProgramme> {
                             ),
                             programme: (
                               caption: weekday,
-                              day: day.day.toString(),
+                              day: KubusDateFormat.dayNumber(day, l.localeName),
                               year: null,
                               line: KubusDateFormat.eDMMM(l.localeName)
                                   .format(day),

@@ -38,6 +38,7 @@ import '../../services/contextual_auth_gate.dart';
 import '../../services/public_entity_load_outcome.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/artwork_media_resolver.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_entity_semantics.dart';
 import '../../utils/map_coordinate_rules.dart';
@@ -2164,7 +2165,8 @@ class _ProgramEventCard extends StatelessWidget {
                                 style: detailStyle,
                               ),
                               Text(
-                                DateFormat.d(l10n.localeName).format(date),
+                                KubusDateFormat.dayNumber(
+                                    date, l10n.localeName),
                                 style: type.numeral.copyWith(
                                   fontSize: 34,
                                   fontWeight: FontWeight.w300,

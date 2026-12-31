@@ -460,6 +460,24 @@ void main() {
     });
   }
 
+  testWidgets('a Slovene day at 2x text stays clear of the title',
+      (tester) async {
+    await _mount(
+      tester,
+      size: const Size(390, 1200),
+      textScale: 2,
+      locale: const Locale('sl'),
+      profile: _profile(),
+      respond: (_) => _page([
+        _event('day-28', 'Odprtje', startsAt: '2099-05-28T18:00:00Z'),
+      ]),
+    );
+    final number = find.byKey(const Key('event-manager-date-number-day-28'));
+    expect(tester.widget<Text>(number).data, '28.');
+    expect(tester.getRect(number).right,
+        lessThanOrEqualTo(tester.getRect(find.text('Odprtje')).left - 13));
+  });
+
   for (final localeName in const ['en', 'sl']) {
     for (final size in const [Size(390, 1200), Size(1440, 1200)]) {
       testWidgets(

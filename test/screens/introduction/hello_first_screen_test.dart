@@ -2,6 +2,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/locale_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/introduction/hello_page.dart';
+import 'package:art_kubus/widgets/auth_entry_shell.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
@@ -15,7 +16,8 @@ import '../../support/introduction_page_fixtures.dart';
 import '../../support/qa_font_loader.dart';
 
 /// The first page (V1 points 12 to 15), measured with the real fonts.
-Future<void> _pump(WidgetTester tester, Size size, String locale) async {
+Future<void> _pump(WidgetTester tester, Size size, String locale,
+    {Widget? home}) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -34,7 +36,8 @@ Future<void> _pump(WidgetTester tester, Size size, String locale) async {
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       theme: themes.lightTheme,
-      home: introductionPageFixtures(locale).whereType<HelloPage>().first,
+      home:
+          home ?? introductionPageFixtures(locale).whereType<HelloPage>().first,
     ),
   ));
   await tester.pump(const Duration(seconds: 1));
@@ -106,6 +109,29 @@ void main() {
               isFalse,
               reason: 'scrolled $at');
         }
+      }
+    });
+  }
+
+  for (final (width, edge) in const [
+    (360.0, 21.0),
+    (390.0, 21.0),
+    (834.0, 40.0)
+  ]) {
+    testWidgets('$width wide: the corner icons stand on the page\'s edge',
+        (tester) async {
+      Finder icon(KubusGlyph glyph) => find.byWidgetPredicate(
+          (widget) => widget is KubusIcon && widget.glyph == glyph);
+      for (final home in const <Widget?>[
+        null,
+        AuthEntryShell(title: 'Sign in', form: SizedBox(), onBack: null),
+      ]) {
+        await _pump(tester, Size(width, 844), 'en', home: home);
+        final moon = tester.getRect(icon(KubusGlyph.dark));
+        expect(moon.right, closeTo(width - edge, 0.1), reason: '$home');
+        expect(moon.left - tester.getRect(icon(KubusGlyph.globe)).left,
+            closeTo(48, 0.1),
+            reason: '$home');
       }
     });
   }

@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:flutter/painting.dart';
+
 import '../../../models/art_marker.dart';
 import '../../../models/artwork.dart';
 import '../../../models/event.dart';
@@ -311,15 +313,41 @@ class MarkerOverlayCardMetrics {
     return approx.clamp(1, MarkerAttributionSection.rowMaxLines).toInt();
   }
 
-  /// Title lines the header renders for [title].
-  static int titleLinesFor(String title, {required bool isCompactWidth}) {
+  /// Title lines the header renders for [title]. On the board the name is
+  /// measured in its own letters and column, so that it is never cut while a
+  /// line is free; the vertical flow of a very narrow card only needs a guess.
+  static int titleLinesFor(
+    String title, {
+    required bool isCompactWidth,
+    double? cardWidth,
+    double textScale = 1,
+  }) {
     final trimmed = title.trim();
     if (trimmed.isEmpty) return 1;
-    // Sofia Sans 800 at 21 px in the board's title column.
-    final charsPerLine = isCompactWidth ? 16.0 : 17.0;
-    final approx = (trimmed.length / charsPerLine).ceil();
-    return approx.clamp(1, headerTitleLines).toInt();
+    if (isCompactWidth) {
+      return (trimmed.length / 16).ceil().clamp(1, headerTitleLines).toInt();
+    }
+    final painter = TextPainter(
+      text: TextSpan(text: trimmed, style: titleStyle),
+      textDirection: TextDirection.ltr,
+      // The board holds to a scale of 1.05; beyond it the card flows.
+      textScaler: TextScaler.linear(textScale.clamp(1.0, 1.05).toDouble()),
+      maxLines: headerTitleLines,
+    )..layout(
+        maxWidth: math.max(
+            0, (cardWidth ?? boardWidth) - titleStart - touchTargetHeight));
+    final lines = painter.computeLineMetrics().length;
+    painter.dispose();
+    return lines.clamp(1, headerTitleLines).toInt();
   }
+
+  /// The letters of the name on the card.
+  static TextStyle get titleStyle => KubusTypography.content(
+        fontSize: 21,
+        height: titleHeight / 21,
+        fontWeight: FontWeight.w800,
+        letterSpacing: 0,
+      ).copyWith(leadingDistribution: TextLeadingDistribution.even);
 
   // --- Footer ---
   static const double actionRowHeight = touchTargetHeight;
@@ -695,6 +723,8 @@ class MarkerOverlayCardMetrics {
     bool hasSecondaryActions = false,
     int stackCount = 1,
     bool isCompactWidth = false,
+    double? cardWidth,
+    double textScale = 1,
     String? venueFactText,
     MapMarkerOverlayPresentation? presentation,
   }) {
@@ -738,7 +768,12 @@ class MarkerOverlayCardMetrics {
             total +
             attributionLinesForValue(value, isCompactWidth: isCompactWidth),
       ),
-      titleLines: titleLinesFor(displayTitle, isCompactWidth: isCompactWidth),
+      titleLines: titleLinesFor(
+        displayTitle,
+        isCompactWidth: isCompactWidth,
+        cardWidth: cardWidth,
+        textScale: textScale,
+      ),
       hasKicker: resolved.linkedSubject.kind !=
               MapMarkerOverlayLinkedSubjectKind.none ||
           canPresentExhibition,

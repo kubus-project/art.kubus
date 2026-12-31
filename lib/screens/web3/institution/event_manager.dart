@@ -890,13 +890,18 @@ class _EventManagerState extends State<EventManager> {
               softWrap: false,
               overflow: TextOverflow.visible,
             ),
-            Text(
-              MaterialLocalizations.of(context).formatDecimal(date.day),
-              key: Key('event-manager-date-number-${event.id}'),
-              style: type.numeral,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.visible,
+            // Large text never pushes the numeral into the title.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                KubusDateFormat.dayNumber(date, l10n.localeName),
+                key: Key('event-manager-date-number-${event.id}'),
+                style: type.numeral,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.visible,
+              ),
             ),
             Text(
               DateFormat.MMM(l10n.localeName).format(date),

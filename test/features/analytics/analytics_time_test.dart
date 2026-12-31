@@ -37,4 +37,20 @@ void main() {
     expect(summary.currentTotal, 3);
     expect(summary.groupTotals['first-week'], 3);
   });
+
+  test('the exported table names every period by its full date', () {
+    AnalyticsTimeWindow window(String timeframe) => AnalyticsTimeWindow.resolve(
+          timeframe: timeframe,
+          now: DateTime.utc(2026, 12, 30, 12),
+        );
+
+    for (final timeframe in ['7d', '30d', '90d', '1y']) {
+      final labels = window(timeframe).labels();
+      expect(labels, hasLength(window(timeframe).expectedPoints));
+      expect(labels, everyElement(matches(RegExp(r'^\d{4}-\d{2}-\d{2}$'))));
+      expect(labels, orderedEquals([...labels]..sort()));
+    }
+    expect(window('24h').labels(),
+        everyElement(matches(RegExp(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$'))));
+  });
 }

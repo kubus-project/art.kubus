@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../models/dao.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_problem_line.dart';
@@ -226,7 +227,7 @@ class _ClosingDay extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  '${end.day}',
+                  KubusDateFormat.dayNumber(end, locale),
                   style: type.numeralLarge
                       .copyWith(fontWeight: FontWeight.w300, height: 1),
                 ),

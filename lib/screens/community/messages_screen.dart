@@ -48,6 +48,7 @@ import '../../widgets/kubus_snackbar.dart';
 import '../../utils/media_url_resolver.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
+import '../../widgets/common/kubus_square_button.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
 import '../../widgets/common/kubus_family_brand.dart';
@@ -2400,22 +2401,11 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
           hint: _hasMember ? null : l10n.messagesNeedsMember,
           child: SizedBox(
             width: double.infinity,
-            child: TextButton(
+            // The same button as in the window of a wide screen.
+            child: KubusSquareButton(
+              label: submitLabel,
+              minHeight: 55,
               onPressed: canSubmit ? () => unawaited(_create()) : null,
-              style: TextButton.styleFrom(
-                backgroundColor: colors.ink,
-                disabledBackgroundColor: colors.panel,
-                foregroundColor: colors.ground,
-                disabledForegroundColor: colors.secondary,
-                minimumSize: const Size(44, 55),
-                shape: const RoundedRectangleBorder(),
-              ),
-              child: Text(submitLabel,
-                  textAlign: TextAlign.center,
-                  style: type.control.copyWith(
-                      color: canSubmit ? colors.ground : colors.secondary,
-                      // A filled button, not a text action (R64).
-                      decoration: TextDecoration.none)),
             ),
           ),
         ),

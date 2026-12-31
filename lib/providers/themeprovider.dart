@@ -276,6 +276,18 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
     );
     Color menuInk(Set<WidgetState> states) =>
         states.contains(WidgetState.disabled) ? family.secondary : family.ink;
+    // A filled button that cannot be pressed yet stands on the offset (R63.1),
+    // whatever its colour is otherwise.
+    WidgetStateProperty<Color?> fill(Color? on) =>
+        WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.disabled) ? family.offset : on);
+    WidgetStateProperty<Color?> onFill(Color? on) =>
+        WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.disabled)
+                ? (scheme.brightness == Brightness.dark
+                    ? family.ink
+                    : family.secondary)
+                : on);
     return ThemeData(
       useMaterial3: true,
       brightness: scheme.brightness,
@@ -410,6 +422,8 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
         style: ButtonStyle(
           // Inner ring in the on-active colour: it reads on the active fill.
           side: _keyboardFocusSide(roles.onActive),
+          foregroundColor: onFill(roles.onActive),
+          backgroundColor: fill(roles.active),
         ).merge(
           ElevatedButton.styleFrom(
             backgroundColor: roles.active,
@@ -470,8 +484,12 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
           side: _keyboardFocusSide(roles.focus),
         ),
       ),
-      filledButtonTheme: const FilledButtonThemeData(
-        style: ButtonStyle(shape: _controlShape),
+      filledButtonTheme: FilledButtonThemeData(
+        style: ButtonStyle(
+          shape: _controlShape,
+          foregroundColor: onFill(null),
+          backgroundColor: fill(null),
+        ),
       ),
       iconButtonTheme: IconButtonThemeData(
         style: ButtonStyle(

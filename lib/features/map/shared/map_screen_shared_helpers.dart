@@ -929,6 +929,8 @@ class KubusMarkerOverlayHelpers {
       hasSecondaryActions: hasSecondaryActions,
       stackCount: stackCount,
       isCompactWidth: isCompactWidth,
+      cardWidth: cardWidth,
+      textScale: textScale,
       venueFactText: venueFactText,
     );
     final composition = MarkerOverlayCardMetrics.resolveComposition(

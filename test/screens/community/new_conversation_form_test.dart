@@ -60,10 +60,9 @@ void main() {
             contains(anyOf(l10n.messagesNewTitle, l10n.messagesNewTitleShort)));
       }
 
-      // The phone page ends in a wide button, the window in its own row.
+      // One button on every width (N328).
       Finder button(String label) => find.ancestor(
-          of: find.text(label),
-          matching: find.byType(width < 600 ? TextButton : FilledButton));
+          of: find.text(label), matching: find.byType(FilledButton));
       expect(
           tester
               .widget<ButtonStyleButton>(button(l10n.messagesStartConversation))

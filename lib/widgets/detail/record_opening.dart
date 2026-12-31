@@ -82,9 +82,9 @@ class RecordOpeningActionPair extends StatelessWidget {
   double _requiredWidth(BuildContext context, String label, bool hasGlyph) {
     final style = Theme.of(context).textTheme.labelLarge?.copyWith(
               fontSize: 17,
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w800,
             ) ??
-        const TextStyle(fontSize: 17, fontWeight: FontWeight.bold);
+        const TextStyle(fontSize: 17, fontWeight: FontWeight.w800);
     final painter = TextPainter(
       text: TextSpan(text: label, style: style),
       textDirection: Directionality.of(context),

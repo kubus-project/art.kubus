@@ -6,6 +6,7 @@ import 'package:intl/intl.dart' show DateFormat;
 
 import '../../services/account_identity.dart';
 import '../../services/content_report_service.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/common/kubus_flat_link.dart';
 import '../../widgets/forms/kubus_form.dart';
@@ -504,7 +505,7 @@ class _Entry extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text('${value.day}',
+                Text(KubusDateFormat.dayNumber(value, locale),
                     style: type.numeralLarge
                         .copyWith(fontWeight: FontWeight.w300, height: 1)),
                 const SizedBox(width: 6),

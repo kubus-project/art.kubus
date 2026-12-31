@@ -139,4 +139,25 @@ void main() {
           reason: 'as bold as every link of the family');
     }
   });
+
+  test('a filled button that cannot be pressed stands on the offset', () async {
+    SharedPreferences.setMockInitialValues(const <String, Object>{});
+    final provider = ThemeProvider();
+    addTearDown(provider.dispose);
+    await pumpEventQueue();
+    for (final (theme, offset, words) in [
+      (provider.lightTheme, const Color(0xFFC9CEC7), const Color(0xFF465357)),
+      (provider.darkTheme, const Color(0xFF3A4447), const Color(0xFFEAECE7)),
+    ]) {
+      for (final style in [
+        theme.filledButtonTheme.style!,
+        theme.elevatedButtonTheme.style!,
+      ]) {
+        const off = {WidgetState.disabled};
+        expect(style.backgroundColor!.resolve(off), offset);
+        expect(style.foregroundColor!.resolve(off), words);
+        expect(style.backgroundColor!.resolve({}), isNot(offset));
+      }
+    }
+  });
 }

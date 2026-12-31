@@ -43,6 +43,14 @@ class KubusDateFormat {
   static DateFormat eeeeDMMMM([String? locale]) =>
       _day('EEEE, d MMMM', locale, DateFormat.MMMMEEEEd);
 
+  /// The day alone, as a large numeral: "2", in Slovene "2.".
+  static String dayNumber(DateTime date, String locale) {
+    final day = DateFormat.d(locale).format(date);
+    return locale.toLowerCase().startsWith('sl') && !day.endsWith('.')
+        ? '$day.'
+        : day;
+  }
+
   /// 2/1
   static DateFormat dM([String? locale]) => _day('d/M', locale, DateFormat.Md);
 

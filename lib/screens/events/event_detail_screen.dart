@@ -837,13 +837,18 @@ class _EventDetailScreenState extends State<EventDetailScreen>
                   ),
                 ),
               ),
-            // The panel applies its own gates; a visitor has no session.
+            // The panel applies its own gates; a visitor has no session. Under
+            // an action it is a section of its own, as on an exhibition; the
+            // action's own 48 px already hold some of that room.
             if (loadedEvent != null && isSignedIn)
-              CollaborationPanel(
-                entityType: 'events',
-                entityId: widget.eventId,
-                myRole: loadedEvent.myRole,
-                onOwnedRouteOpened: closeWithAccount,
+              GapAboveIfAny(
+                gap: canPromote || canEdit ? KubusSpace.s21 : 0,
+                child: CollaborationPanel(
+                  entityType: 'events',
+                  entityId: widget.eventId,
+                  myRole: loadedEvent.myRole,
+                  onOwnedRouteOpened: closeWithAccount,
+                ),
               ),
           ];
           final knownBody = Column(

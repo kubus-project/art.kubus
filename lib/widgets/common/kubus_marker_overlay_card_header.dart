@@ -88,6 +88,7 @@ extension _KubusMarkerOverlayCardHeaderParts on KubusMarkerOverlayCard {
     required String? linkedSubjectTitle,
     required String? linkedSubjectSubtitle,
     String? placeText,
+    required int titleLines,
     required bool coverOverhang,
   }) {
     final normalizedPlace = placeText?.trim();
@@ -101,10 +102,6 @@ extension _KubusMarkerOverlayCardHeaderParts on KubusMarkerOverlayCard {
     final showLinkedSubtitle =
         normalizedLinkedSubtitle != null && normalizedLinkedSubtitle.isNotEmpty;
     final showLinkedContext = showLinkedTitle || showLinkedSubtitle;
-    final titleLines = coverOverhang
-        ? MarkerOverlayCardMetrics.titleLinesFor(displayTitle,
-            isCompactWidth: false)
-        : 4;
     final category = _workCategory(marker, artwork, l10n);
     final longKind =
         category != null && category.isNotEmpty && category != 'General'
@@ -126,10 +123,8 @@ extension _KubusMarkerOverlayCardHeaderParts on KubusMarkerOverlayCard {
       displayTitle,
       maxLines: titleLines,
       overflow: TextOverflow.ellipsis,
-      style: KubusFamilyType.of(context).rowTitle.copyWith(
-            fontSize: 21,
-            height: 25 / 21,
-          ),
+      style: MarkerOverlayCardMetrics.titleStyle
+          .copyWith(color: KubusFamilyColors.of(context).ink),
     );
 
     final kindRow = _buildKindAndDistance(
