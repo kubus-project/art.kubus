@@ -7,6 +7,8 @@ import '../../providers/community_session.dart';
 import '../../providers/profile_provider.dart';
 import '../../services/block_list_service.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_account_watch.dart';
 import '../glass_components.dart';
 import '../kubus_snackbar.dart';
 
@@ -32,7 +34,7 @@ Future<bool> confirmCommunityBlock(
           signedIn
               ? l10n.userProfileBlockDialogAccountDescription
               : l10n.userProfileBlockDialogDescription,
-          style: KubusTextStyles.sectionSubtitle),
+          style: KubusFamilyType.of(dialogContext).body),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialogContext, false),
@@ -85,4 +87,28 @@ Future<bool> confirmCommunityBlock(
     ),
   );
   return true;
+}
+
+/// Takes a block back, from a profile or from the list in Settings, and says
+/// what came of it. The page may be gone by then, the account must not be.
+Future<void> unblockCommunityPerson(
+  BuildContext context, {
+  required String name,
+  required String targetId,
+}) async {
+  final l10n = AppLocalizations.of(context)!;
+  final messenger = ScaffoldMessenger.of(context);
+  final stillSame = kubusSameAccount(context);
+  var lifted = true;
+  try {
+    await BlockListService().unblockWallet(targetId);
+  } catch (_) {
+    lifted = false;
+  }
+  if (!stillSame() || !messenger.mounted) return;
+  messenger.showKubusSnackBar(SnackBar(
+    content: Text(lifted
+        ? l10n.settingsBlockedPeopleUnblocked(name)
+        : l10n.commonActionFailedToast),
+  ));
 }

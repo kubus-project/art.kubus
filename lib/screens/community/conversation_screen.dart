@@ -1284,7 +1284,7 @@ class _ConversationScreenState extends State<ConversationScreen>
               ),
               child: Text('+${count - visible.length}',
                   style: KubusTypography.inter(
-                      fontSize: KubusSizes.badgeCountFontSize,
+                      fontSize: 15,
                       color: Theme.of(context).colorScheme.onSurface)),
             ),
           ),

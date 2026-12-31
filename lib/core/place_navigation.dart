@@ -17,6 +17,7 @@ import '../services/contextual_auth_gate.dart';
 import '../utils/home/home_quick_action_executor.dart';
 import '../utils/home/home_quick_action_models.dart';
 import '../widgets/creator/flat/unsaved_guard.dart';
+import '../widgets/navigation/kubus_inner_steps.dart';
 import '../widgets/navigation/kubus_place.dart';
 import '../screens/home_updates_screen.dart';
 import 'mobile_shell_registry.dart';
@@ -144,20 +145,12 @@ Future<void> openShellTab(BuildContext context, int index,
     // Ask every page, including a standalone first route with a PopScope.
     // Only the first route's normal bubble disposition permits replacement.
     while (navigator.mounted) {
-      Route<dynamic>? top;
-      navigator.popUntil((route) {
-        top = route;
-        return true;
-      });
-      CreatorUnsavedGuard.afterLeave = () => unawaited(
-          openShellTab(navigator.context, index, onActivated: onActivated));
-      final handled = await navigator.maybePop();
-      CreatorUnsavedGuard.afterLeave = null;
-      if (!handled) {
-        if (top?.isCurrent != true || top?.isFirst != true) return;
-        break;
-      }
-      if (top?.isActive ?? true) return;
+      final answer = await _leaveTop(
+          navigator,
+          () => unawaited(openShellTab(navigator.context, index,
+              onActivated: onActivated)));
+      if (answer == _Answer.stays) return;
+      if (answer == _Answer.last) break;
     }
     if (!navigator.mounted) return;
     onActivated?.call();
@@ -195,18 +188,36 @@ Future<bool> leavePagesOver(BuildContext shell, VoidCallback again) async {
   if (shellRoute == null) return false;
   final navigator = Navigator.of(shell);
   while (navigator.mounted && !shellRoute.isCurrent) {
-    Route<dynamic>? top;
-    navigator.popUntil((route) {
-      top = route;
-      return true;
-    });
-    CreatorUnsavedGuard.afterLeave = () {
+    final answer = await _leaveTop(navigator, () {
       if (shell.mounted) again();
-    };
-    final handled = await navigator.maybePop();
-    CreatorUnsavedGuard.afterLeave = null;
-    if (!handled) return false;
-    if (top?.isActive ?? true) return false;
+    });
+    if (answer != _Answer.left) return false;
   }
   return shell.mounted;
+}
+
+/// What came of asking the page on top: it is gone, or gone on to its own
+/// beginning; it stays; or it is the last one and has nothing against going.
+enum _Answer { left, stays, last }
+
+/// Asks the page on top to go. Its inner steps do not hold it, and one it has
+/// left in the route's own history is taken like a page.
+Future<_Answer> _leaveTop(NavigatorState navigator, VoidCallback again) async {
+  late Route<dynamic> top;
+  navigator.popUntil((route) {
+    top = route;
+    return true;
+  });
+  CreatorUnsavedGuard.afterLeave = again;
+  var step = false;
+  final handled = await KubusInnerSteps.leaving(() {
+    step = top.willHandlePopInternally &&
+        top.popDisposition != RoutePopDisposition.doNotPop;
+    return navigator.maybePop();
+  });
+  CreatorUnsavedGuard.afterLeave = null;
+  if (!handled) {
+    return top.isCurrent && top.isFirst ? _Answer.last : _Answer.stays;
+  }
+  return step || !top.isActive ? _Answer.left : _Answer.stays;
 }

@@ -413,7 +413,7 @@ class WalletRecoveryFlowService {
       title: l10n.authRestoreWalletTitle,
       description: l10n.authRestoreWalletForAccountDescription,
       actionLabel: l10n.authRestoreWalletAction,
-      incorrectPasswordMessage: l10n.walletRecoveryPasswordFailedTitle,
+      incorrectPasswordMessage: l10n.walletBackupPasswordRefused,
       verifyPassword: (password) async {
         if (!context.mounted || !accountHeld()) return true;
         try {

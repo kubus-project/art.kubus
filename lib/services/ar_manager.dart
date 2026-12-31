@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'package:arcore_flutter_plugin/arcore_flutter_plugin.dart';
 import 'package:arkit_plugin/arkit_plugin.dart';
 
+import '../l10n/app_localizations.dart';
 import 'ar_placement_controller.dart';
 
 /// Unified AR Manager providing cross-platform AR functionality
@@ -584,7 +585,10 @@ class ARManager {
       );
     }
     return Center(
-      child: Text('Platform not supported: ${Platform.operatingSystem}'),
+      child: Builder(
+        builder: (context) =>
+            Text(AppLocalizations.of(context)!.arNotSupportedMessage),
+      ),
     );
   }
 

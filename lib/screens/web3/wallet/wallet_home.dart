@@ -31,6 +31,7 @@ import '../../../utils/wallet_presentation_state.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/wallet/kubus_token_identity.dart';
 import '../../../widgets/wallet/reads_wallet_editions.dart';
+import '../../../widgets/wallet/wallet_transaction_history_sheet.dart';
 import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
 import '../../desktop/desktop_settings_screen.dart';
@@ -42,7 +43,6 @@ import '../../../widgets/common/kubus_cube.dart';
 import '../../../widgets/common/kubus_tap_area.dart';
 import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/common/kubus_ink_numeral.dart';
-import '../../../widgets/common/kubus_sheet.dart';
 import '../../../widgets/common/kubus_square_title.dart';
 import '../../../widgets/common/subject_options_sheet.dart';
 import '../../../widgets/common/kubus_whole_words.dart';
@@ -1736,47 +1736,8 @@ class _WalletHomeState extends State<WalletHome>
     ).push(MaterialPageRoute(builder: (context) => const SettingsScreen()));
   }
 
-  void _showTransactionHistorySheet() {
-    final l10n = AppLocalizations.of(context)!;
-    final walletProvider = Provider.of<WalletProvider>(context, listen: false);
-    if (!walletProvider.holdingsAreCurrent) return;
-
-    showKubusSheet<void>(
-      context: context,
-      title: l10n.settingsTransactionHistoryDialogTitle,
-      builder: (_) => ListenableBuilder(
-        listenable: walletProvider,
-        builder: (context, _) {
-          final transactions = walletProvider.holdingsAreCurrent
-              ? walletProvider.getRecentTransactions(limit: 200)
-              : const <WalletTransaction>[];
-          final failed = walletProvider.holdingsReadFailed ||
-              walletProvider.lastError != null;
-          if (transactions.isEmpty) {
-            // A list that could not be read is not an empty one.
-            if (walletProvider.isLoading) {
-              return HomeMessage(l10n.commonLoading);
-            }
-            if (failed) {
-              return HomeMessage(
-                l10n.commonDidNotLoad,
-                retry: () => unawaited(_refresh(walletProvider)),
-              );
-            }
-            return HomeMessage(l10n.settingsNoTransactionsDescription);
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              for (final transaction in transactions)
-                WalletTransactionCard(
-                  transaction: transaction,
-                  margin: EdgeInsets.zero,
-                ),
-            ],
-          );
-        },
-      ),
-    );
-  }
+  void _showTransactionHistorySheet() => unawaited(showWalletTransactionHistory(
+        context,
+        refresh: () => _refresh(context.read<WalletProvider>()),
+      ));
 }

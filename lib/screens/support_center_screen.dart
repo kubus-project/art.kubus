@@ -16,6 +16,7 @@ import '../widgets/common/kubus_cube.dart';
 import '../widgets/common/kubus_flat_link.dart';
 import '../widgets/common/kubus_icon.dart';
 import '../widgets/kubus_snackbar.dart';
+import '../widgets/navigation/kubus_inner_steps.dart';
 import '../widgets/navigation/kubus_island.dart';
 import '../widgets/navigation/kubus_page.dart';
 import '../widgets/navigation/kubus_place.dart';
@@ -820,16 +821,17 @@ class _SupportCenterScreenState extends State<SupportCenterScreen>
             SupportSection.bug => l10n.helpFixTitle,
             _ => l10n.helpRepliesTitle,
           };
-    return PopScope(
-      canPop: !_inConversation && !level,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        if (_inConversation) {
-          setState(_closeTicket);
-        } else {
-          _go(SupportSection.faq);
-        }
-      },
+    void stepBack() {
+      if (_inConversation) {
+        setState(_closeTicket);
+      } else {
+        _go(SupportSection.faq);
+      }
+    }
+
+    return KubusInnerSteps(
+      open: _inConversation || level,
+      onBack: stepBack,
       child: KubusPage(
         title: title,
         place: KubusPlace.profile,
@@ -837,10 +839,8 @@ class _SupportCenterScreenState extends State<SupportCenterScreen>
         holdSide: true,
         evenStair: true,
         onBack: () {
-          if (_inConversation) {
-            setState(_closeTicket);
-          } else if (level) {
-            _go(SupportSection.faq);
+          if (_inConversation || level) {
+            stepBack();
           } else if (Navigator.of(context).canPop()) {
             Navigator.of(context).pop();
           } else {

@@ -250,6 +250,11 @@ extension _Preferences on _SettingsScreenState {
               help: l.settingsPageAllowHelp,
               group: l.messagesTitle,
               words: 'messages sporočila'),
+          if (profile.isSignedIn)
+            _Entry('blocked', l.settingsBlockedPeopleTitle, KubusGlyph.lock,
+                words: 'block blocked unblock blokiraj blokirane odblokiraj',
+                body: () => BlockedPeopleSettings(
+                    key: ValueKey('settings_blocked_$key'))),
           if (security?.model?.activityRetention != null)
             _activityHistoryEntry(security!),
         ]);

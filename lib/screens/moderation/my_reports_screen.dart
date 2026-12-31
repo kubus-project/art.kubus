@@ -552,11 +552,11 @@ class _Entry extends StatelessWidget {
         children: [
           SizedBox(width: double.infinity, child: words),
           if (numeral != null)
-            Positioned(
-              left: -(_column + KubusSpace.s13),
-              top: 0,
-              width: _column,
-              child: numeral,
+            // Not Positioned: a day taller than its words keeps the next entry
+            // at its distance.
+            Transform.translate(
+              offset: const Offset(-(_column + KubusSpace.s13), 0),
+              child: SizedBox(width: _column, child: numeral),
             ),
         ],
       );

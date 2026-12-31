@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/content_report_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/widgets/report_record.dart';
@@ -64,7 +65,7 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
       expect(find.text('River wall'), findsOneWidget);
-      final spam = find.byKey(const ValueKey<String>('report-category-spam'));
+      final spam = find.byKey(Key('choice_${ReportCategory.spam.index}'));
       await tester.ensureVisible(spam);
       await tester.tap(spam);
       await tester.pumpAndSettle();

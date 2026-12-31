@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/block_list_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/profile_package_service.dart';
 import 'package:art_kubus/services/user_service.dart';
@@ -67,9 +68,15 @@ void main() {
   // A signed-in surface has a live session behind its held profile.
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    // A profile's menu asks the shared block list, which outlives one test.
+    BlockListService()
+        .setReadAccountSetOverrideForTesting((_) async => <String>{});
     AccountSessionFixture.start(accountId: _accountId, wallet: _wallet);
   });
-  tearDown(AccountSessionFixture.end);
+  tearDown(() {
+    AccountSessionFixture.end();
+    BlockListService().setReadAccountSetOverrideForTesting(null);
+  });
 
   test('username lookup requires an exact match and keeps walletless IDs',
       () async {

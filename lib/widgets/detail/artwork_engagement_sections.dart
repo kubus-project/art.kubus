@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -482,7 +481,7 @@ class _ArtworkCommentsExpandableCardState
     }
     if (loadError != null) {
       return _buildCommentsError(
-        loadError,
+        AppLocalizations.of(context)!.communityCommentsLoadFailed,
         onRetry: () => _ensureCommentsLoaded(force: true),
       );
     }
@@ -1065,34 +1064,12 @@ class _ArtworkCommentsExpandableCardState
     } on BackendApiRequestException catch (e) {
       if (!mounted || !accountStillHeld()) return;
       final authRequired = e.statusCode == 401 || e.statusCode == 403;
-      String? backendMessage;
-      if (!authRequired) {
-        try {
-          final raw = (e.body ?? '').trim();
-          if (raw.isNotEmpty) {
-            final decoded = jsonDecode(raw);
-            if (decoded is Map<String, dynamic>) {
-              final msg = (decoded['error'] ?? decoded['message'] ?? '')
-                  .toString()
-                  .trim();
-              if (msg.isNotEmpty) {
-                backendMessage =
-                    msg.length > 140 ? '${msg.substring(0, 140)}\u2026' : msg;
-              }
-            }
-          }
-        } catch (_) {
-          // Ignore body parse failures and fall back to a generic message.
-        }
-      }
-
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
             authRequired
                 ? l10n.communityCommentAuthRequiredToast
-                : (backendMessage ??
-                    '${l10n.commonSomethingWentWrong} (${e.statusCode})'),
+                : l10n.postDetailAddCommentFailedToast,
             style: KubusTypography.inter(),
           ),
           action: authRequired

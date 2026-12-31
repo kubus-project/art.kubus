@@ -77,7 +77,6 @@ class StatsInteractiveLineChart extends StatelessWidget {
 
     final edge = padding.resolve(Directionality.of(context));
     final bottomLabelStyle = KubusTextStyles.navMetaLabel.copyWith(
-      fontSize: math.max(KubusChromeMetrics.navMetaLabel - 1, 11),
       color: scheme.onSurface.withValues(alpha: 0.55),
     );
     final bottomLabelWidth =

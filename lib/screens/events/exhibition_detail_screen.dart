@@ -837,12 +837,6 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         SnackBar(content: Text(l10n.commonSavedToast)),
         tone: KubusSnackBarTone.success,
       );
-    } on BackendApiRequestException catch (e) {
-      if (left()) return;
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(e.userMessage)),
-        tone: KubusSnackBarTone.error,
-      );
     } catch (e) {
       debugPrint('ExhibitionDetailScreen: link events failed: $e');
       if (left()) return;

@@ -66,6 +66,17 @@ void main() {
     ]);
   });
 
+  test('every asking window and every tick is the family one', () {
+    // KubusAlertDialog and KubusCheckSquare; Flutter's own look like neither.
+    final raw = RegExp(r'\b(AlertDialog|SimpleDialog|Checkbox|CheckboxListTile|'
+        r'SwitchListTile|RadioListTile)\(');
+    expect([
+      for (final (path, source) in _sources())
+        for (final match in raw.allMatches(source))
+          '$path:${_line(source, match.start)}'
+    ], isEmpty);
+  });
+
   test('every notice goes through showKubusSnackBar', () {
     final raw = RegExp(r'\bshowSnackBar\(');
     expect([
@@ -140,8 +151,8 @@ void main() {
         'warning sign, not a destructive act: recovery phrase export and wallet import'
       ),
       'lib/screens/settings_screen_parts/settings_screen_p3.dart': (
-        4,
-        'toast tone: the notice maps this background to its error square; outgoing direction of a transaction'
+        1,
+        'toast tone: the notice maps this background to its error square'
       ),
       'lib/screens/spatial/artwork_spatial_mask_review_screen.dart': (
         1,
@@ -212,15 +223,7 @@ void main() {
         1,
         'the opener of the confirmation, which closes with its session itself'
       ),
-      'lib/widgets/common/kubus_marker_overlay_card_footer.dart': (
-        1,
-        'public credits of a marker'
-      ),
       'lib/widgets/detail/public_link_blocks.dart': (1, 'public links'),
-      'lib/widgets/spatial/walk/walk_stage.dart': (
-        1,
-        'the size of a public download'
-      ),
       'lib/widgets/support/support_section.dart': (
         1,
         'public ways to support kubus'

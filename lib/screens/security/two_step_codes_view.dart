@@ -3,6 +3,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/common/kubus_check_square.dart';
 import '../../widgets/common/kubus_flat_link.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/kubus_button.dart';
@@ -135,14 +136,11 @@ class TwoStepCodesViewState extends State<TwoStepCodesView> {
           onPressed: _share,
         ),
         const SizedBox(height: KubusSpace.s13),
-        CheckboxListTile(
-          contentPadding: EdgeInsets.zero,
-          controlAffinity: ListTileControlAffinity.leading,
-          title: Text(l.twoStepRecoveryCodesSaved, style: type.body),
+        KubusCheckRow(
+          label: l.twoStepRecoveryCodesSaved,
+          title: Text(l.twoStepRecoveryCodesSaved),
           value: _saved,
-          onChanged: _taken
-              ? (value) => setState(() => _saved = value ?? false)
-              : null,
+          onChanged: _taken ? (value) => setState(() => _saved = value) : null,
         ),
         const SizedBox(height: KubusSpace.s13),
         KubusButton(

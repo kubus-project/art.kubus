@@ -6,10 +6,18 @@ import 'package:cryptography/cryptography.dart';
 
 import 'solana_wallet_service.dart';
 
-class EncryptedWalletBackupException implements Exception {
-  const EncryptedWalletBackupException(this.message);
+/// What went wrong with a wallet backup, for the words on the page.
+enum WalletBackupProblem { password, noBackup, noPhrase, passkeys, other }
 
+class EncryptedWalletBackupException implements Exception {
+  const EncryptedWalletBackupException(
+    this.message, {
+    this.problem = WalletBackupProblem.other,
+  });
+
+  /// For the log only, never shown.
   final String message;
+  final WalletBackupProblem problem;
 
   @override
   String toString() => 'EncryptedWalletBackupException($message)';
@@ -410,14 +418,17 @@ class EncryptedWalletBackupService {
     } on SecretBoxAuthenticationError {
       throw const EncryptedWalletBackupException(
         'Recovery password is incorrect or the backup data was tampered with.',
+        problem: WalletBackupProblem.password,
       );
     } on FormatException {
       throw const EncryptedWalletBackupException(
         'Recovery password is incorrect or the backup data was tampered with.',
+        problem: WalletBackupProblem.password,
       );
     } on ArgumentError {
       throw const EncryptedWalletBackupException(
         'Recovery password is incorrect or the backup data was tampered with.',
+        problem: WalletBackupProblem.password,
       );
     }
   }

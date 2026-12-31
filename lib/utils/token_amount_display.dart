@@ -4,6 +4,8 @@
 // same raw units the decision used, and must never round up: a balance of
 // 9.996 KUB8 against a 10 KUB8 requirement is insufficient and must not be
 // displayed as "10.00".
+import 'dart:math' as math;
+
 import 'token_amounts.dart';
 
 /// Formats [raw] base units with [decimals] as a decimal string, TRUNCATED
@@ -34,9 +36,18 @@ String formatTokenRawFloor(
 /// its end, never rounded up, and never nothing where there is something.
 String formatTokenAmount(double amount, {int decimals = 9, int places = 4}) {
   if (!amount.isFinite || decimals < 0 || decimals > 18) return '–';
+  // A double knows 15 digits. The ones after them are noise and would turn
+  // 1.2345 of a token with 18 decimals into 1.2344.
+  final whole = amount.abs().toStringAsFixed(0).length;
+  final known = math.min(decimals, math.max(0, 15 - whole));
+  final text = formatTokenRawFloor(
+    TokenAmounts.fromDouble(amount, known),
+    known,
+    maxFractionDigits: places,
+  );
+  if (text != '0' && text != '-0') return text;
   final units = TokenAmounts.fromDouble(amount, decimals);
-  final text = formatTokenRawFloor(units, decimals, maxFractionDigits: places);
-  return units != BigInt.zero && (text == '0' || text == '-0')
-      ? TokenAmounts.fromRawUnits(units, decimals)
-      : text;
+  return units == BigInt.zero
+      ? text
+      : TokenAmounts.fromRawUnits(units, decimals);
 }

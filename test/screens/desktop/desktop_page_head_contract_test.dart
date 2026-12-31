@@ -2221,6 +2221,36 @@ void main() {
     return lookupAppLocalizations(const Locale('en'));
   }
 
+  testWidgets('what a page over the shell says as it closes stays to be read',
+      (tester) async {
+    await openCommunity(tester, pushed: true);
+    try {
+      final navigator =
+          Navigator.of(tester.element(find.byType(DesktopCommunityScreen)));
+      navigator.push(MaterialPageRoute<void>(
+        builder: (_) =>
+            const Scaffold(body: SizedBox(key: ValueKey<String>('over'))),
+      ));
+      await _settle(tester);
+      ScaffoldMessenger.of(
+        tester.element(find.byKey(const ValueKey<String>('over'))),
+      ).showKubusSnackBar(const SnackBar(content: Text('Sent.')));
+      navigator.pop();
+      await _settle(tester);
+      expect(find.byKey(const ValueKey<String>('over')), findsNothing);
+      expect(find.text('Sent.').hitTestable(), findsOneWidget);
+      // The page itself still says its own things in the same place.
+      final page = tester.element(find.byType(DesktopCommunityScreen));
+      ScaffoldMessenger.of(page)
+          .showKubusSnackBar(const SnackBar(content: Text('Saved.')));
+      await _settle(tester);
+      expect(find.text('Sent.'), findsNothing);
+      expect(find.text('Saved.'), findsOneWidget);
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
   testWidgets('a real shell notice follows the full-window reading edge',
       (tester) async {
     await openCommunity(tester, pushed: true);

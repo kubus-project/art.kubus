@@ -1523,20 +1523,9 @@
   "browserSessionLogoutUnresolved": "We couldn't confirm that your earlier browser session ended. Sign out again when the connection is back.",
   "@browserSessionLogoutUnresolved": {"description": "Message shown when a web sign-out could not be confirmed on the server."},
   "settingsTransactionHistoryDialogTitle": "Transaction history",
-  "settingsRecentTransactionsTitle": "Recent transactions",
-  "settingsNoTransactionsTitle": "No transactions found",
   "settingsNoTransactionsDescription": "Your transaction history will appear here when you start making transactions.",
   "settingsTxReceivedLabel": "Received",
   "settingsTxSentLabel": "Sent",
-  "settingsTxFromLabel": "From",
-  "settingsTxToLabel": "To",
-  "settingsTxFromToLabel": "{directionLabel}: {addressPrefix}...",
-  "@settingsTxFromToLabel": {
-    "placeholders": {
-      "directionLabel": {},
-      "addressPrefix": {}
-    }
-  },
   "settingsAppVersionDialogTitle": "App version",
   "settingsVersionValue": "Version: {version}",
   "@settingsVersionValue": {
@@ -1927,7 +1916,7 @@
       "subjectType": {}
     }
   },
-  "mapMarkerDialogMiscHint": "Misc markers do not need a linked subject. Provide a custom title and description below.",
+  "mapMarkerDialogMiscHint": "Nothing has to be linked here. Give it a title and a few words below.",
   "mapMarkerDialogLinkedArAssetTitle": "Linked AR scene",
   "mapMarkerDialogNoArEnabledArtworksHint": "No AR-enabled artworks available. Create one first.",
   "mapMarkerDialogMarkerTitleLabel": "Marker title *",
@@ -1958,7 +1947,7 @@
   },
   "mapMarkerDialogValidLatitudeError": "Enter a valid latitude",
   "mapMarkerDialogValidLongitudeError": "Enter a valid longitude",
-  "mapMarkerDialogStreetArtHint": "Street art markers do not need a linked subject. Add a title and description for the public artwork you found.",
+  "mapMarkerDialogStreetArtHint": "Street art needs no linked record. Give the work you found a title and a few words below.",
   "mapMarkerDialogCoverImageTitle": "Cover image *",
   "mapMarkerDialogUploadCover": "Upload cover",
   "mapMarkerDialogChangeCover": "Change cover",
@@ -2804,6 +2793,7 @@
   },
   "collectionSettingsDeletedToast": "Collection deleted",
   "userProfileMoreOptionsBlockUser": "Block user",
+  "userProfileMoreOptionsUnblockUser": "Unblock user",
   "userProfileMoreOptionsReportUser": "Report user",
   "userProfileMoreOptionsCopyLink": "Copy profile link",
   "userProfileLinkCopiedToast": "Profile link copied to clipboard",
@@ -3544,19 +3534,12 @@
     }
   },
   "sendTokenQrScanErrorToast": "Error scanning QR code. Please try again.",
-  "sendTokenSendSuccessToast": "Sent {amount} {token} successfully",
+  "sendTokenSendSuccessToast": "{amount} {token} sent to {address}.",
   "@sendTokenSendSuccessToast": {
     "placeholders": {
       "amount": {},
-      "token": {}
-    }
-  },
-  "sendTokenSendSuccessWithSignatureToast": "{amount} {token} submitted. Tx: {signature}",
-  "@sendTokenSendSuccessWithSignatureToast": {
-    "placeholders": {
-      "amount": {},
       "token": {},
-      "signature": {}
+      "address": {}
     }
   },
   "sendTokenSendFailedToast": "Failed to send tokens. Please try again.",
@@ -5424,7 +5407,7 @@
   "securityHubPinDescription": "Protects sensitive account and wallet actions on this device.",
   "securityHubPinStoreDescription": "Protects sensitive account actions on this device.",
   "securityHubCreateBackupDescription": "Choose a recovery password. It decrypts the wallet backup on a new device.",
-  "securityHubVerifyBackupDescription": "Enter the recovery password to verify this backup can be decrypted locally.",
+  "securityHubVerifyBackupDescription": "Enter the recovery password. This device then checks that it can open the backup.",
   "securityHubBiometricUnlockPromptDescription": "Enable biometric unlock on this device, or skip it for now.",
   "securityHubEncryptedBackupDescription": "Create a password-protected encrypted backup for recovery.",
   "securityHubRecoveryPhraseOfflineDescription": "Store the recovery phrase offline before you rely on this wallet.",
@@ -5516,7 +5499,8 @@
   "walletRecoveryFallbackTitle": "Restore wallet access",
   "walletRecoveryPasskeyFailedTitle": "Passkey recovery failed",
   "walletRecoveryPasskeyUnavailableTitle": "Passkey recovery unavailable",
-  "walletRecoveryPasswordFailedTitle": "Recovery password failed",
+  "walletRecoveryPasswordFailedTitle": "The backup did not open",
+  "walletBackupPasswordRefused": "The backup did not open. Check the password and try again.",
   "walletRecoveryNoBackupTitle": "No encrypted backup found",
   "walletRecoveryBackupLookupFailed": "The encrypted backup could not be checked. You can still import the recovery phrase or continue without a wallet.",
   "walletRecoveryFallbackDescription": "Choose another way to restore wallet signing on this device.",
@@ -5675,18 +5659,23 @@
       }
     }
   },
-  "walletTransactionExplorerAction": "Open explorer",
+  "walletTransactionExplorerAction": "Open block explorer",
   "walletTransactionSignatureLabel": "Transaction ID",
   "walletTransactionFromLabel": "From",
   "walletTransactionToLabel": "To",
   "walletTransactionCounterpartyLabel": "Counterparty",
   "walletTransactionSlotLabel": "Slot",
   "walletTransactionFinalityLabel": "Finality",
+  "walletTransactionFeeModeLabel": "Fee settlement",
+  "walletTransactionFeeStatusLabel": "Fee settlement status",
+  "walletTransactionFeeDetailLabel": "Fee settlement details",
+  "walletTransactionFeeSignatureLabel": "Fee transaction ID",
+  "kubusNodePeerIdLabel": "Peer ID",
   "walletTransactionNetworkFeeLabel": "Network fee",
   "walletTransactionAssetChangesLabel": "Asset changes",
   "walletTransactionRelatedActionsLabel": "Related actions",
   "walletTransactionCopiedToast": "Transaction ID copied.",
-  "walletTransactionExplorerUnavailableToast": "Unable to open explorer.",
+  "walletTransactionExplorerUnavailableToast": "Unable to open the block explorer.",
   "walletTransactionFeeTransferTitle": "Fee transfer",
   "walletTransactionMovedTitle": "Moved",
   "walletTransactionSwapSubtitle": "{fromToken} to {toToken}",
@@ -9937,6 +9926,25 @@
     "description": "Settings page."
   },
   "settingsPageAllowHelp": "Your notification settings stay the same.",
+  "settingsBlockedPeopleTitle": "Blocked people",
+  "settingsBlockedPeopleNone": "You have not blocked anybody.",
+  "settingsBlockedPeopleSince": "Blocked on {date}",
+  "@settingsBlockedPeopleSince": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsBlockedPeopleUnblock": "Unblock",
+  "settingsBlockedPeopleUnblocked": "{name} is no longer blocked.",
+  "@settingsBlockedPeopleUnblocked": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "@settingsPageAllowHelp": {
     "description": "Settings page."
   },

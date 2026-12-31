@@ -765,9 +765,12 @@ void main() {
     // The opening draws its own picture, like the other records (V2, 6d).
     expect(find.byType(ArtworkWallDrawing), findsOneWidget);
     expect(find.text('Maja Novak'), findsOneWidget);
-    final inert = tester.widget<KubusPressable>(find.ancestor(
-        of: find.text('No address'), matching: find.byType(KubusPressable)));
-    expect(inert.onPressed, isNull);
+    // A work without an address says its name and is no button.
+    expect(
+      find.ancestor(
+          of: find.text('No address'), matching: find.byType(KubusPressable)),
+      findsNothing,
+    );
   });
 
   testWidgets('nothing is named before the server has answered',

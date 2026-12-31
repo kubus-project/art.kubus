@@ -342,12 +342,10 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
                 PositionedDirectional(
                   start: -KubusSpace.s13,
                   top: KubusSpace.s8,
-                  child: SizedBox(
-                    width: 4,
-                    height: 55,
-                    child: ColoredBox(
-                      color: KubusFamilyColors.of(context).ink,
-                    ),
+                  bottom: KubusSpace.s8,
+                  width: 4,
+                  child: ColoredBox(
+                    color: KubusFamilyColors.of(context).ink,
                   ),
                 ),
             ],

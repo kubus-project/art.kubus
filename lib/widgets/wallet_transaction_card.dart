@@ -212,25 +212,25 @@ class _WalletTransactionCardState extends State<WalletTransactionCard> {
                           if (tx.type == TransactionType.swap &&
                               (feeSettlementMode ?? '').trim().isNotEmpty)
                             _DetailRowData(
-                              label: 'Fee settlement mode',
+                              label: l10n.walletTransactionFeeModeLabel,
                               value: feeSettlementMode!,
                             ),
                           if (tx.type == TransactionType.swap &&
                               (feeSettlementStatus ?? '').trim().isNotEmpty)
                             _DetailRowData(
-                              label: 'Fee settlement status',
+                              label: l10n.walletTransactionFeeStatusLabel,
                               value: feeSettlementStatus!,
                             ),
                           if (tx.type == TransactionType.swap &&
                               (feeSettlementDetail ?? '').trim().isNotEmpty)
                             _DetailRowData(
-                              label: 'Fee settlement detail',
+                              label: l10n.walletTransactionFeeDetailLabel,
                               value: feeSettlementDetail!,
                             ),
                           if (tx.type == TransactionType.swap &&
                               (feeSettlementSignature ?? '').trim().isNotEmpty)
                             _DetailRowData(
-                              label: 'Settlement signature',
+                              label: l10n.walletTransactionFeeSignatureLabel,
                               value: feeSettlementSignature!,
                               onTap: () => _copySignature(
                                   context, feeSettlementSignature),
@@ -260,7 +260,9 @@ class _WalletTransactionCardState extends State<WalletTransactionCard> {
                           rows: <_DetailRowData>[
                             for (final change in tx.assetChanges)
                               _DetailRowData(
-                                label: change.label ?? change.symbol,
+                                label: change.isFee
+                                    ? l10n.walletTransactionNetworkFeeLabel
+                                    : change.label ?? change.symbol,
                                 value:
                                     '${change.amount >= 0 ? '+' : '-'}${TokenAmounts.formatActivity(change.absoluteAmount, change.decimals)} ${change.symbol}',
                               ),

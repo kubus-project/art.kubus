@@ -69,7 +69,6 @@ class _RepostInnerCard extends StatelessWidget {
                   _timeAgo(
                       context, post.timestamp, AppLocalizations.of(context)),
                   style: KubusTextStyles.compactBadge.copyWith(
-                    fontSize: KubusChromeMetrics.navBadgeLabel + 2,
                     color: scheme.onSurface.withValues(alpha: 0.5),
                   ),
                 ),

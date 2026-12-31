@@ -158,16 +158,12 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
                           if (entry is MarkerOverlayActionSpec) {
                             entry.onTap?.call();
                           } else if (entry == 'marker_attribution') {
-                            showDialog<void>(
+                            showKubusDialog<void>(
                               context: context,
-                              builder: (context) => AlertDialog(
-                                title: KubusWholeWords(
-                                    child:
-                                        Text(l.institutionDetailCreditsTitle)),
-                                content: SingleChildScrollView(
-                                  child: MarkerAttributionSection
-                                      .fromMarkerAndArtwork(marker, artwork),
-                                ),
+                              builder: (context) => KubusAlertDialog(
+                                title: Text(l.institutionDetailCreditsTitle),
+                                content: MarkerAttributionSection
+                                    .fromMarkerAndArtwork(marker, artwork),
                                 actions: [
                                   TextButton(
                                     onPressed: () => Navigator.pop(context),

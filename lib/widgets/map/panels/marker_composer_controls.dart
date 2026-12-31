@@ -122,11 +122,10 @@ class _SubjectGrid extends StatelessWidget {
           : box.maxWidth >= 240
               ? 2
               : 1;
-      final gap = wide ? 13.0 : 10.0;
       return Wrap(
           key: const Key('marker_kind_grid'),
-          spacing: gap,
-          runSpacing: wide ? 13 : 12,
+          spacing: KubusSpace.s13,
+          runSpacing: KubusSpace.s13,
           children: [
             for (final item in items)
               Builder(builder: (context) {
@@ -169,9 +168,8 @@ class _SubjectGrid extends StatelessWidget {
                       }
                     },
                     child: Container(
-                        width: !wide && cols == 3
-                            ? (box.maxWidth - 30) / cols
-                            : (box.maxWidth - (cols - 1) * gap) / cols,
+                        width:
+                            (box.maxWidth - (cols - 1) * KubusSpace.s13) / cols,
                         constraints: BoxConstraints(minHeight: wide ? 98 : 92),
                         padding: const EdgeInsets.fromLTRB(2, 8, 2, 6),
                         decoration: BoxDecoration(

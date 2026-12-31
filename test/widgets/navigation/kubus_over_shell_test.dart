@@ -35,6 +35,7 @@ import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/utils/user_profile_navigation.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/creator/flat/unsaved_guard.dart';
+import 'package:art_kubus/widgets/navigation/kubus_inner_steps.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
@@ -193,6 +194,80 @@ void main() {
     await settle(tester);
     expect(asked, 1);
     expect(find.byKey(body), findsOneWidget);
+    await close(tester);
+  });
+
+  // Back walks a page's own steps; a chosen place takes the page as a whole.
+  for (final hosted in [true, false]) {
+    testWidgets(
+        'a place chosen with a step open leaves a page '
+        '${hosted ? 'in' : 'over'} the app', (tester) async {
+      await pumpShell(tester);
+      final stepped = _Stepped(child: page());
+      if (hosted) {
+        DesktopShellScope.of(DesktopShellRegistry.instance.context!)!
+            .pushScreen(stepped);
+        await settle(tester);
+      } else {
+        await open(tester, stepped);
+      }
+      final state = tester.state<_SteppedState>(find.byType(_Stepped));
+
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(state.steps, 1);
+      expect(find.byKey(body), findsOneWidget);
+
+      state.open();
+      await settle(tester);
+      tester.widget<KubusUprightIslands>(rail).onPressed(KubusPlace.community);
+      await settle(tester);
+      expect(state.steps, 1);
+      expect(find.byKey(body), findsNothing);
+      expect(marked(tester), {KubusPlace.community});
+      await close(tester);
+    });
+  }
+
+  testWidgets('a place chosen from a page of Settings leaves Settings',
+      (tester) async {
+    await pumpShell(tester, size: const Size(950, 834));
+    await open(tester, const SettingsScreen());
+    await tester.tap(find.byKey(const ValueKey('settings_row_looks')));
+    await settle(tester);
+    tester.widget<KubusUprightIslands>(rail).onPressed(KubusPlace.community);
+    await settle(tester);
+    expect(find.byType(SettingsScreen), findsNothing);
+    expect(marked(tester), {KubusPlace.community});
+    await close(tester);
+  });
+
+  testWidgets('an open step stays open when the page asks and is kept',
+      (tester) async {
+    await pumpShell(tester);
+    var steps = 0;
+    await open(
+      tester,
+      CreatorUnsavedGuard(
+        dirty: true,
+        child:
+            KubusInnerSteps(open: true, onBack: () => steps++, child: page()),
+      ),
+    );
+    tester.widget<KubusUprightIslands>(rail).onPressed(KubusPlace.community);
+    await settle(tester);
+    expect(find.text('Leave without saving?'), findsOneWidget);
+    await tester.tap(find.text('Keep editing'));
+    await settle(tester);
+    expect(steps, 0);
+    expect(find.byKey(body), findsOneWidget);
+
+    tester.widget<KubusUprightIslands>(rail).onPressed(KubusPlace.community);
+    await settle(tester);
+    await tester.tap(find.text('Leave'));
+    await settle(tester);
+    expect(find.byKey(body), findsNothing);
+    expect(marked(tester), {KubusPlace.community});
     await close(tester);
   });
 
@@ -491,5 +566,32 @@ class _TapsState extends State<_Taps> {
   Widget build(BuildContext context) => TextButton(
         onPressed: () => setState(() => _count++),
         child: Text('$_count'),
+      );
+}
+
+/// A page with one step open that Back closes.
+class _Stepped extends StatefulWidget {
+  const _Stepped({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_Stepped> createState() => _SteppedState();
+}
+
+class _SteppedState extends State<_Stepped> {
+  bool _open = true;
+  int steps = 0;
+
+  void open() => setState(() => _open = true);
+
+  @override
+  Widget build(BuildContext context) => KubusInnerSteps(
+        open: _open,
+        onBack: () => setState(() {
+          _open = false;
+          steps++;
+        }),
+        child: widget.child,
       );
 }

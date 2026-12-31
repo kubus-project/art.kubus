@@ -1567,7 +1567,7 @@ class DesktopCreatorReadinessChecklist extends StatelessWidget {
                   TextSpan(
                     text: '/${items.length}',
                     style: KubusTextStyles.machineValue.copyWith(
-                      fontSize: 14,
+                      fontSize: 15,
                       color: scheme.onSurface.withValues(alpha: 0.6),
                     ),
                   ),

@@ -8090,10 +8090,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       final error = outcome.error;
       if (mounted) {
         ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(
-              content: Text(error is StateError
-                  ? error.message
-                  : l10n.mapMarkerCreateFailedToast)),
+          SnackBar(content: Text(l10n.mapMarkerCreateFailedToast)),
           tone: KubusSnackBarTone.error,
         );
       }

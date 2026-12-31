@@ -572,6 +572,30 @@ class HomeEntry {
       ].join(', ');
 }
 
+/// An entry that only says something is read out as words. It is no button,
+/// not even one that is switched off.
+Widget _homeEntryTarget(
+  HomeEntry entry, {
+  required Key key,
+  required Widget child,
+  double focusGap = KubusPressable.defaultFocusGap,
+}) =>
+    entry.inert
+        ? Semantics(
+            key: key,
+            container: true,
+            label: entry.label,
+            excludeSemantics: true,
+            child: child,
+          )
+        : KubusPressable(
+            key: key,
+            label: entry.label,
+            onPressed: entry.press,
+            focusGap: focusGap,
+            child: child,
+          );
+
 class HomeRow extends StatelessWidget {
   const HomeRow(
     this.entry, {
@@ -610,30 +634,16 @@ class HomeRow extends StatelessWidget {
   /// words start on the line of the heading above.
   final bool inset;
 
-  /// A row that only says something is read out as words. It is no button,
-  /// not even one that is switched off.
   Widget _row({
     required Widget child,
     double focusGap = KubusPressable.defaultFocusGap,
-  }) {
-    final key = ValueKey<String>('entry:${entry.id ?? entry.title}');
-    if (entry.inert) {
-      return Semantics(
-        key: key,
-        container: true,
-        label: entry.label,
-        excludeSemantics: true,
+  }) =>
+      _homeEntryTarget(
+        entry,
+        key: ValueKey<String>('entry:${entry.id ?? entry.title}'),
+        focusGap: focusGap,
         child: child,
       );
-    }
-    return KubusPressable(
-      key: key,
-      label: entry.label,
-      onPressed: entry.press,
-      focusGap: focusGap,
-      child: child,
-    );
-  }
 
   @override
   Widget build(BuildContext context) =>
@@ -1138,10 +1148,8 @@ class HomeNear extends StatelessWidget {
       return wide != falls ? count - 1 - column : column;
     }
 
-    Widget entry(int i, HomeEntry item) => KubusPressable(
+    Widget entry(int i, HomeEntry item) => _homeEntryTarget(item,
         key: ValueKey<String>('near:${item.id ?? item.title}'),
-        label: item.label,
-        onPressed: item.inert ? null : item.press,
         child: Padding(
             key: ValueKey<String>('near-stair:${item.id ?? item.title}'),
             padding:

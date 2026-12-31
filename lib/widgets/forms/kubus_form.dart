@@ -723,20 +723,17 @@ class KubusFormCheckboxRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
     final enabled = onChanged != null;
     return _KubusChoiceRow(
       title: title,
       description: description,
       enabled: enabled,
       onTap: enabled ? () => onChanged!(!value) : null,
-      control: Checkbox(
+      control: Semantics(
         key: checkboxKey,
-        value: value,
-        onChanged: enabled ? (next) => onChanged!(next ?? false) : null,
-        activeColor: roles.active,
-        checkColor: roles.onActive,
-        side: BorderSide(color: roles.ruleStrong, width: 1.5),
+        checked: value,
+        enabled: enabled,
+        child: KubusCheckSquare(value: value, enabled: enabled),
       ),
     );
   }

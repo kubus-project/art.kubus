@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../models/message.dart';
 import '../../providers/profile_provider.dart';
 import '../../services/backend_api_service.dart';
+import '../glass_components.dart';
 
 typedef _Account = ({String? id, String? wallet});
 
@@ -161,8 +162,8 @@ class KubusAccountBound extends StatelessWidget {
       );
 }
 
-// The raw Material openers, for a dialog or sheet that shows private things or
-// acts for an account: what they open closes with the account.
+// For a dialog or sheet that shows private things or acts for an account: what
+// they open closes with the account.
 
 Future<T?> showAccountDialog<T>({
   required BuildContext context,
@@ -170,12 +171,12 @@ Future<T?> showAccountDialog<T>({
   bool barrierDismissible = true,
   Color? barrierColor,
 }) =>
-    showDialog<T>(
+    showKubusDialog<T>(
       context: context,
       barrierDismissible: barrierDismissible,
       barrierColor: barrierColor,
-      builder: (context) =>
-          KubusAccountBound(enabled: true, child: Builder(builder: builder)),
+      closesWithAccount: true,
+      builder: builder,
     );
 
 Future<T?> showAccountModalBottomSheet<T>({

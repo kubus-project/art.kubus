@@ -523,10 +523,7 @@ class _EventManagerState extends State<EventManager> {
       );
     } catch (error) {
       if (!mounted || accountEpoch != _accountEpoch) return;
-      final message = error is BackendApiRequestException
-          ? error.userMessage
-          : l10n.commonActionFailedToast;
-      _showDeleteNotice(messenger, message, failed: true);
+      _showDeleteNotice(messenger, l10n.commonActionFailedToast, failed: true);
     } finally {
       _deleteInFlightEventIds.remove(event.id);
       if (mounted) setState(() {});

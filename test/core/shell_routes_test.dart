@@ -250,6 +250,43 @@ void main() {
     }
   });
 
+  test('a page with a language in its address waits for the session too', () {
+    // Help and the reports opened at once and left a signed-in person a guest
+    // on every page after them.
+    final pages = <String, String>{
+      '/en/support': '/support',
+      '/sl/support': '/support',
+      '/en/reports': '/reports',
+      '/en/saved': '/saved',
+      '/sl/messages': '/messages',
+      '/spatial-library': '/spatial-library',
+      '/en/spatial-library': '/spatial-library',
+      '/ar': '/ar',
+      if (AppConfig.enableWeb3)
+        '/settings/availability-node/advanced':
+            '/settings/availability-node/advanced',
+    };
+    for (final MapEntry(key: address, value: path) in pages.entries) {
+      final uri = Uri.parse(address);
+      expect(ShellRoutes.shouldWrapInitialUri(uri), isTrue, reason: address);
+      expect(ShellRoutes.coldShellDestination(uri)?.uri.path, path,
+          reason: address);
+    }
+    expect(ShellRoutes.shouldWrapInitialUri(Uri.parse('/en/settings')), isTrue);
+    // The account forms and a record in a language keep their own way.
+    for (final address in [
+      '/en/sign-in',
+      '/sl/register',
+      '/sign-in',
+      '/reset-password',
+      '/en/artworks/work-1',
+      '/sl/umetnine',
+    ]) {
+      expect(ShellRoutes.shouldWrapInitialUri(Uri.parse(address)), isFalse,
+          reason: address);
+    }
+  });
+
   test('a localized shell address starts through the initializer too', () {
     // Without it the stored browser session was never asked for: a signed-in
     // person who opened /en/map was shown as a guest.

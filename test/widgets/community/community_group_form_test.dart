@@ -1,4 +1,5 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/widgets/community/community_group_form.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
@@ -36,7 +37,7 @@ void main() {
     expect(
         find.text(l10n.communityCreateGroupDescriptionLabel), findsOneWidget);
     expect(find.text(l10n.communityCreateGroupPublicHint), findsOneWidget);
-    await tester.tap(find.byType(Checkbox));
+    await tester.tap(find.byType(KubusCheckSquare));
     await tester.pumpAndSettle();
     expect(isPublic, isFalse);
     await tester.enterText(
@@ -81,7 +82,9 @@ void main() {
         isFalse);
     expect(
         tester.widget<KubusButton>(find.byType(KubusButton)).onPressed, isNull);
-    expect(tester.widget<Checkbox>(find.byType(Checkbox)).onChanged, isNull);
+    expect(
+        tester.widget<KubusCheckSquare>(find.byType(KubusCheckSquare)).enabled,
+        isFalse);
     expect(find.byType(InlineLoading), findsOneWidget);
     name.dispose();
     description.dispose();

@@ -17,6 +17,7 @@ import '../../utils/keyboard_activation_tracker.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
 import '../artwork_creator_byline.dart';
+import '../glass_components.dart';
 import '../inline_loading.dart';
 import '../map/map_record_drawing.dart';
 import '../map/overlays/kubus_marker_overlay_card_wrapper.dart';
@@ -27,7 +28,6 @@ import '../../utils/kubus_family_tokens.dart';
 import 'kubus_icon.dart';
 import 'kubus_pressable.dart';
 import 'marker_attribution_section.dart';
-import 'kubus_whole_words.dart';
 import 'kubus_stock_icon.dart';
 
 part 'kubus_marker_overlay_card_focus.dart';

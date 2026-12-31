@@ -929,10 +929,10 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
       if (result == null) throw const MissingWalletToken();
       if (!mounted || !current()) return;
       submitted = true;
-      final receipt = l10n.sendTokenSendSuccessWithSignatureToast(
+      final receipt = l10n.sendTokenSendSuccessToast(
         amountText,
         label,
-        result.primarySignature,
+        _shortAddress(toAddress),
       );
       final partial = result.feeFailed || result.feeUnknown;
       ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -941,7 +941,6 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
           if (result.feeFailed) l10n.walletFeeIncomplete,
           if (result.feeUnknown) l10n.walletFeeUnknown,
           receipt,
-          '${l10n.walletTransactionToLabel} $toAddress',
         ].join('\n'))),
         tone: partial ? KubusSnackBarTone.warning : KubusSnackBarTone.success,
         persist: partial,

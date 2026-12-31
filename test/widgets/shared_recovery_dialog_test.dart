@@ -597,7 +597,7 @@ void main() {
       actionLabel: 'Save',
       verifyPassword: (_) async => false,
       incorrectPasswordMessage:
-          AppLocalizations.of(page)!.walletRecoveryPasswordFailedTitle,
+          AppLocalizations.of(page)!.walletBackupPasswordRefused,
     );
     await _settle(tester);
     final fields = find.byType(TextFormField);
@@ -605,7 +605,7 @@ void main() {
     final second = tester.widgetList<TextFormField>(fields).last.controller!;
     final l10n = AppLocalizations.of(page)!;
     final error = l10n.walletBackupPasswordsMismatchError;
-    final wrongPassword = l10n.walletRecoveryPasswordFailedTitle;
+    final wrongPassword = l10n.walletBackupPasswordRefused;
     await tester.enterText(fields.at(0), 'long-enough');
     await tester.enterText(fields.at(1), 'different');
     await tester.tap(find.text('Save'));
@@ -906,7 +906,9 @@ void main() {
     await _settle(tester);
     expect(find.byType(TextFormField), findsOneWidget);
     expect(controller.text, 'invented retry password');
-    expect(find.text('Recovery password failed'), findsOneWidget);
+    expect(
+        find.text('The backup did not open. Check the password and try again.'),
+        findsOneWidget);
     expect(run.wallet.restores, 1);
 
     await tester.tap(find.byType(FilledButton));
@@ -936,7 +938,9 @@ void main() {
     answer.complete(false);
     await _settle(tester);
     expect(find.byType(TextFormField), findsOneWidget);
-    expect(find.text('Recovery password failed'), findsOneWidget);
+    expect(
+        find.text('The backup did not open. Check the password and try again.'),
+        findsOneWidget);
   });
 
   testWidgets('a phrase of another wallet says so, until the next attempt',

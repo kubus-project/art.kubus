@@ -21,6 +21,7 @@ import 'package:art_kubus/screens/map_markers/marker_editor_view.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/map_marker_service.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:art_kubus/widgets/creator/flat/creator_frame.dart';
 import 'package:art_kubus/widgets/creator/flat/creator_list_row.dart';
@@ -2471,7 +2472,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(current);
       await tester.pumpAndSettle();
-      final dialog = find.byType(AlertDialog);
+      final dialog = find.byType(KubusAlertDialog);
       await tester.tap(
         find.descendant(of: dialog, matching: find.text(name)).last,
       );
@@ -2548,7 +2549,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(box);
     await tester.pumpAndSettle();
-    final dialog = find.byType(AlertDialog);
+    final dialog = find.byType(KubusAlertDialog);
     await tester.tap(
       find.descendant(of: dialog, matching: find.text('Second work')).last,
     );

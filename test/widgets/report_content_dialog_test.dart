@@ -77,7 +77,7 @@ bool _submitEnabled(WidgetTester tester) =>
     tester.widget<FilledButton>(_submit()).onPressed != null;
 
 Future<void> _pick(WidgetTester tester, ReportCategory category) async {
-  final tile = find.byKey(ValueKey<String>('report-category-${category.wire}'));
+  final tile = find.byKey(Key('choice_${category.index}'));
   await tester.ensureVisible(tile);
   await tester.tap(tile);
   await tester.pumpAndSettle();
@@ -275,8 +275,8 @@ void main() {
     expect(_closed, isFalse);
     expect(
       tester
-          .widget<RadioGroup<ReportCategory>>(
-              find.byType(RadioGroup<ReportCategory>))
+          .widget<RadioGroup<ReportCategory?>>(
+              find.byType(RadioGroup<ReportCategory?>))
           .groupValue,
       ReportCategory.copyright,
     );

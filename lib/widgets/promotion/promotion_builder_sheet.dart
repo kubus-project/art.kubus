@@ -1025,9 +1025,7 @@ class _ScheduledPromotionTileState extends State<_ScheduledPromotionTile> {
         ));
       } else {
         scaffold.showKubusSnackBar(SnackBar(
-          content: Text(result.message.isNotEmpty
-              ? result.message
-              : l10n.promotionBuilderCancelFailed),
+          content: Text(l10n.promotionBuilderCancelFailed),
         ));
       }
     } catch (e) {

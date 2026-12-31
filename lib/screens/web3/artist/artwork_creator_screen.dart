@@ -698,7 +698,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
       } else {
         messenger.showKubusSnackBar(
           SnackBar(
-            content: Text(result.error ?? l10n.archiveObjectCreateFailed),
+            content: Text(l10n.archiveObjectCreateFailed),
           ),
         );
       }

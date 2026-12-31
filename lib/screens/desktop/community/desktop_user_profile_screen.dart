@@ -26,6 +26,7 @@ import '../../../services/share/share_service.dart';
 import '../../../services/public_entity_load_outcome.dart';
 import '../../../services/share/share_types.dart';
 import '../../../services/block_list_service.dart';
+import '../../../widgets/community/community_block_dialog.dart';
 import '../../../services/contextual_auth_gate.dart';
 import '../../../utils/artwork_navigation.dart';
 import '../../../utils/profile_showcase_normalizer.dart';
@@ -1451,6 +1452,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           Navigator.of(sheetContext).pop();
           _confirmBlockUser();
         },
+        onUnblock: _isBlocked
+            ? () {
+                Navigator.of(sheetContext).pop();
+                unawaited(_unblock());
+              }
+            : null,
         onReport: () {
           Navigator.of(sheetContext).pop();
           _showReportDialog();
@@ -1463,6 +1470,16 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               },
       ),
     );
+  }
+
+  bool get _isBlocked => BlockListService().currentlyBlocks(
+      wallet: user?.messageTargetId, accountId: user?.messageTargetId);
+
+  Future<void> _unblock() async {
+    final profile = user;
+    if (profile == null) return;
+    await unblockCommunityPerson(context,
+        name: profile.name, targetId: profile.messageTargetId ?? '');
   }
 
   void _confirmBlockUser() {

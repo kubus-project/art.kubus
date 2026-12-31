@@ -451,9 +451,15 @@ void main() {
     ));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
-    expect(find.textContaining('2.00000001 ABC'), findsWidgets);
-    expect(find.textContaining(_recipient), findsWidgets);
-    expect(find.textContaining('MintB'), findsWidgets);
+    expect(
+      find.textContaining(l.sendTokenSendSuccessToast(
+        '2.00000001',
+        'ABC (MintB)',
+        '${_recipient.substring(0, 6)}...'
+            '${_recipient.substring(_recipient.length - 6)}',
+      )),
+      findsOneWidget,
+    );
     expect(find.textContaining(l.walletFeeIncomplete), findsWidgets);
     expect(find.textContaining('fake fee failure'), findsNothing);
     expect(wallet.sent, hasLength(1));

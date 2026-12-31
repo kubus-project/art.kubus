@@ -14,6 +14,7 @@ import '../../services/contextual_auth_gate.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/common/kubus_check_square.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_pressable.dart';
@@ -739,7 +740,6 @@ class _Tick extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = KubusFamilyColors.of(context);
     final toggle = onChanged == null ? null : () => onChanged!(!value);
     return Semantics(
       key: const Key('scan-answer-tick'),
@@ -756,18 +756,7 @@ class _Tick extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 48),
             child: Row(
               children: <Widget>[
-                Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    color: value ? colors.ink : null,
-                    border: Border.all(color: colors.ink, width: 2),
-                  ),
-                  child: value
-                      ? KubusIcon(KubusGlyph.check,
-                          size: 18, color: colors.ground)
-                      : null,
-                ),
+                KubusCheckSquare(value: value, enabled: toggle != null),
                 const SizedBox(width: 13),
                 Expanded(
                   child: Text(text, style: KubusFamilyType.of(context).body),

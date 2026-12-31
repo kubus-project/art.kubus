@@ -734,47 +734,18 @@ extension _Conversation on _ArtworkDetailState {
       if (!mounted) return;
       if (!_pageSessionStillHolds(session)) return;
       final authRequired = e.statusCode == 401 || e.statusCode == 403;
-      String? backendMessage;
-      if (!authRequired) {
-        try {
-          final raw = (e.body ?? '').trim();
-          if (raw.isNotEmpty) {
-            final decoded = jsonDecode(raw);
-            if (decoded is Map<String, dynamic>) {
-              final msg = (decoded['error'] ?? decoded['message'] ?? '')
-                  .toString()
-                  .trim();
-              if (msg.isNotEmpty) {
-                backendMessage =
-                    msg.length > 140 ? '${msg.substring(0, 140)}\u2026' : msg;
-              }
-            }
-          }
-        } catch (_) {
-          // Ignore body parse failures and fall back to a generic message.
-        }
-      }
-
-      backendMessage = backendMessage
-          ?.replaceAll('\u00C3\u00A2\u00E2\u201A\u00AC\u00C2\u00A6', '\u2026')
-          .replaceAll(
-            '\u00C3\u0192\u00C2\u00A2\u00C3\u00A2\u20AC\u0161\u00C2\u00AC\u00C3\u201A\u00C2\u00A6',
-            '\u2026',
-          );
-
-      final fallbackMessage = authRequired
+      final said = authRequired
           ? l10n.communityCommentAuthRequiredToast
-          : (backendMessage ??
-              '${l10n.commonSomethingWentWrong} (${e.statusCode})');
+          : l10n.postDetailAddCommentFailedToast;
       if (authRequired) {
         _closeEditor();
       } else if (_editorSheet?.isCurrent == true) {
-        _submitFailure = fallbackMessage;
+        _submitFailure = said;
         return;
       }
       messenger.showKubusSnackBar(
         SnackBar(
-          content: Text(fallbackMessage, style: KubusTypography.inter()),
+          content: Text(said, style: KubusTypography.inter()),
           action: authRequired
               ? SnackBarAction(
                   label: l10n.commonSignIn,

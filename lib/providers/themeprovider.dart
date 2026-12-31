@@ -419,6 +419,14 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
         ),
         labelStyle: TextStyle(color: roles.foregroundMuted),
         hintStyle: TextStyle(color: roles.foregroundSubtle),
+        // Nothing is written smaller than 15 px, and a sentence that says what
+        // is wrong is never cut. A label that has moved up is drawn at three
+        // quarters of its size: 20 reads as 15.
+        floatingLabelStyle: const TextStyle(fontSize: 20),
+        helperStyle: const TextStyle(fontSize: 15),
+        errorStyle: const TextStyle(fontSize: 15),
+        helperMaxLines: 3,
+        errorMaxLines: 3,
       ),
       // A text that does something is blue and underlined; without the line a
       // short bold word reads as a heading.

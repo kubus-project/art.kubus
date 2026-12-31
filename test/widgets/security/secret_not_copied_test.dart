@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/l10n/app_localizations_en.dart';
 import 'package:art_kubus/screens/security/two_step_codes_view.dart';
+import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/widgets/wallet_mnemonic_backup_prompt.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -42,10 +43,7 @@ void main() {
         tester, TwoStepCodesView(codes: const ['one', 'two'], onDone: () {}));
     await copyAndExpect(tester, l10n.twoStepRecoveryCodesCopyAll);
     expect(find.text(l10n.twoStepKeyCopied), findsNothing);
-    expect(
-        tester
-            .widget<CheckboxListTile>(find.byType(CheckboxListTile))
-            .onChanged,
+    expect(tester.widget<KubusCheckRow>(find.byType(KubusCheckRow)).onChanged,
         isNull,
         reason: 'codes nobody took cannot be marked as saved');
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));

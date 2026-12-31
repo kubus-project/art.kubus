@@ -57,6 +57,7 @@ import '../web3/wallet/mnemonic_reveal_screen.dart';
 import '../web3/wallet/wallet_backup_protection_screen.dart';
 import '../web3/wallet/wallet_home.dart';
 import 'web3/desktop_connect_wallet_screen.dart';
+import '../../widgets/navigation/kubus_inner_steps.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_island_panel.dart';
 import '../../widgets/navigation/kubus_place.dart';
@@ -466,8 +467,13 @@ class _DesktopShellState extends State<DesktopShell> {
   final List<LocalHistoryEntry> _history = [];
 
   /// Asks the page before it is replaced. [then] is what the person pressed;
-  /// it runs if they answer "Leave".
-  bool _pageRefusesDeparture([VoidCallback? then]) {
+  /// it runs if they answer "Leave". Without it this is Back, which walks the
+  /// page's own steps first.
+  bool _pageRefusesDeparture([VoidCallback? then]) => then == null
+      ? _askPage(null)
+      : KubusInnerSteps.leaving(() => _askPage(then));
+
+  bool _askPage(VoidCallback? then) {
     if (_departureAgreed) return false;
     if (then != null && _heldPageAsks(then)) return true;
     final route = ModalRoute.of(context);
@@ -1324,237 +1330,235 @@ class _DesktopShellState extends State<DesktopShell> {
           closeFunctionsPanel: _closeFunctionsPanel,
           canPop: _screenStack.isNotEmpty,
           isPublicEntityView: _screenStack.lastOrNull?.openedByAddress ?? false,
-          child: ScaffoldMessenger(
-            child: Builder(
-              builder: (shellContext) {
-                _shellScopeContext = shellContext;
-                DesktopShellRegistry.instance.register(shellContext);
-                final openingPublicEntry = _maybeConsumePendingDeepLink(
-                  shellContext,
-                );
-                final Widget routeScreen;
-                if (openingPublicEntry) {
-                  // The requested detail owns this entry. Mounting Home for
-                  // the startup frame would start requests for a hidden page.
-                  routeScreen = const SizedBox.expand();
-                } else {
-                  routeScreen = _buildCurrentScreen(effectiveRoute);
-                }
+          // No messenger of its own: what a page over the shell says as it
+          // closes would have no place here and never be seen.
+          child: Builder(
+            builder: (shellContext) {
+              _shellScopeContext = shellContext;
+              DesktopShellRegistry.instance.register(shellContext);
+              final openingPublicEntry = _maybeConsumePendingDeepLink(
+                shellContext,
+              );
+              final Widget routeScreen;
+              if (openingPublicEntry) {
+                // The requested detail owns this entry. Mounting Home for
+                // the startup frame would start requests for a hidden page.
+                routeScreen = const SizedBox.expand();
+              } else {
+                routeScreen = _buildCurrentScreen(effectiveRoute);
+              }
 
-                Widget hostedScreen(_DesktopShellEntry entry) {
-                  final screen = entry.screen;
-                  return switch (screen) {
-                    SavedItemsScreen(embedded: true) => _savedPage(
+              Widget hostedScreen(_DesktopShellEntry entry) {
+                final screen = entry.screen;
+                return switch (screen) {
+                  SavedItemsScreen(embedded: true) => _savedPage(
+                      shellContext,
+                      screen,
+                    ),
+                  InvitesInboxScreen(embedded: true) => DesktopSubScreen(
+                      title: AppLocalizations.of(
                         shellContext,
-                        screen,
-                      ),
-                    InvitesInboxScreen(embedded: true) => DesktopSubScreen(
-                        title: AppLocalizations.of(
-                          shellContext,
-                        )!
-                            .profileInvitesTooltip,
-                        child: screen,
-                      ),
-                    _ => screen,
-                  };
-                }
+                      )!
+                          .profileInvitesTooltip,
+                      child: screen,
+                    ),
+                  _ => screen,
+                };
+              }
 
-                final Widget topScreen = _screenStack.isEmpty
-                    ? routeScreen
-                    : hostedScreen(_screenStack.last);
+              final Widget topScreen = _screenStack.isEmpty
+                  ? routeScreen
+                  : hostedScreen(_screenStack.last);
 
-                final showingHome = topScreen is DesktopHomeScreen;
-                return FocusTraversalGroup(
-                  policy: OrderedTraversalPolicy(),
-                  child: PopScope(
-                    canPop: _screenStack.isNotEmpty ||
-                        _routeStep == null && !_hasLeftFirstPlace,
-                    onPopInvokedWithResult: (didPop, _) {
-                      if (!didPop) _backOnPlace();
-                    },
-                    child: Listener(
-                      onPointerDown: (_) => _firstRoute ??= _activeRoute,
-                      child: Stack(
-                        children: [
-                          Positioned.fill(
-                            child: ColoredBox(
-                              key: const ValueKey<String>(
-                                'desktop-shell-fallback-backdrop',
+              final showingHome = topScreen is DesktopHomeScreen;
+              return FocusTraversalGroup(
+                policy: OrderedTraversalPolicy(),
+                child: PopScope(
+                  canPop: _screenStack.isNotEmpty ||
+                      _routeStep == null && !_hasLeftFirstPlace,
+                  onPopInvokedWithResult: (didPop, _) {
+                    if (!didPop) _backOnPlace();
+                  },
+                  child: Listener(
+                    onPointerDown: (_) => _firstRoute ??= _activeRoute,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: ColoredBox(
+                            key: const ValueKey<String>(
+                              'desktop-shell-fallback-backdrop',
+                            ),
+                            color: KubusColorRoles.of(context).ground,
+                          ),
+                        ),
+                        DesktopShellFrame(
+                          fullWidth: DesktopShellFrame.fillsWindow(topScreen),
+                          messengerPadding: messengerPadding,
+                          island: _ordered(
+                            1,
+                            ListenableBuilder(
+                              listenable: _railGround,
+                              builder: (_, __) => KubusUprightIslands(
+                                selected: _selectedPlaces(),
+                                onPressed: _onPlacePressed,
+                                onOpen: () => unawaited(_openPlaces()),
+                                // The one Back of every pushed page (R65): the page's
+                                // own step, then its unsaved question, then the page
+                                // is left. On a main place it takes the page's step
+                                // back.
+                                onBack: _screenStack.isEmpty
+                                    ? _routeStep?.back
+                                    : _railBack,
+                                onPicture: topScreen is DesktopMapScreen ||
+                                    _railGround.isPicture,
+                                squareKey: _railGround.square,
                               ),
-                              color: KubusColorRoles.of(context).ground,
                             ),
                           ),
-                          DesktopShellFrame(
-                            fullWidth: DesktopShellFrame.fillsWindow(topScreen),
-                            messengerPadding: messengerPadding,
-                            island: _ordered(
-                              1,
-                              ListenableBuilder(
-                                listenable: _railGround,
-                                builder: (_, __) => KubusUprightIslands(
-                                  selected: _selectedPlaces(),
-                                  onPressed: _onPlacePressed,
-                                  onOpen: () => unawaited(_openPlaces()),
-                                  // The one Back of every pushed page (R65): the page's
-                                  // own step, then its unsaved question, then the page
-                                  // is left. On a main place it takes the page's step
-                                  // back.
-                                  onBack: _screenStack.isEmpty
-                                      ? _routeStep?.back
-                                      : _railBack,
-                                  onPicture: topScreen is DesktopMapScreen ||
-                                      _railGround.isPicture,
-                                  squareKey: _railGround.square,
-                                ),
-                              ),
-                            ),
-                            child: _ordered(
-                              2,
-                              Scaffold(
-                                backgroundColor: Colors.transparent,
-                                // Messenger surfaces use the rail safe area. Pages
-                                // already handle the inset, including full-bleed maps.
-                                body: Builder(
-                                  builder: (bodyContext) => MediaQuery(
-                                    data: MediaQuery.of(bodyContext).copyWith(
-                                      padding: MediaQuery.paddingOf(
-                                        bodyContext,
-                                      ).copyWith(left: media.padding.left),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        // Main content area (dominant workspace)
-                                        Expanded(
-                                          child: DesktopHomeSlot(
-                                            showingMap: kIsWeb &&
-                                                topScreen is DesktopMapScreen,
-                                            home: _clearOfIsland(
-                                              context,
-                                              const DesktopHomeScreen(),
-                                              setRailStep: _setRailStep,
-                                            ),
-                                            current: showingHome
-                                                ? null
-                                                // The web map is retained by the
-                                                // slot itself, so it stands alone.
-                                                : kIsWeb &&
-                                                        topScreen
-                                                            is DesktopMapScreen
-                                                    ? _clearOfIsland(
-                                                        context,
-                                                        topScreen,
-                                                        railHasBack: _screenStack
-                                                                .isNotEmpty ||
-                                                            _routeStep != null,
-                                                        setRailStep:
-                                                            _screenStack.isEmpty
-                                                                ? _setRailStep
-                                                                : null,
-                                                      )
-                                                    : _pageStack(
-                                                        shellContext,
-                                                        routeScreen,
-                                                        hostedScreen,
-                                                      ),
+                          child: _ordered(
+                            2,
+                            Scaffold(
+                              backgroundColor: Colors.transparent,
+                              // Messenger surfaces use the rail safe area. Pages
+                              // already handle the inset, including full-bleed maps.
+                              body: Builder(
+                                builder: (bodyContext) => MediaQuery(
+                                  data: MediaQuery.of(bodyContext).copyWith(
+                                    padding: MediaQuery.paddingOf(
+                                      bodyContext,
+                                    ).copyWith(left: media.padding.left),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      // Main content area (dominant workspace)
+                                      Expanded(
+                                        child: DesktopHomeSlot(
+                                          showingMap: kIsWeb &&
+                                              topScreen is DesktopMapScreen,
+                                          home: _clearOfIsland(
+                                            context,
+                                            const DesktopHomeScreen(),
+                                            setRailStep: _setRailStep,
                                           ),
+                                          current: showingHome
+                                              ? null
+                                              // The web map is retained by the
+                                              // slot itself, so it stands alone.
+                                              : kIsWeb &&
+                                                      topScreen
+                                                          is DesktopMapScreen
+                                                  ? _clearOfIsland(
+                                                      context,
+                                                      topScreen,
+                                                      railHasBack: _screenStack
+                                                              .isNotEmpty ||
+                                                          _routeStep != null,
+                                                      setRailStep:
+                                                          _screenStack.isEmpty
+                                                              ? _setRailStep
+                                                              : null,
+                                                    )
+                                                  : _pageStack(
+                                                      shellContext,
+                                                      routeScreen,
+                                                      hostedScreen,
+                                                    ),
                                         ),
+                                      ),
 
-                                        // Keep contextual panels available at medium widths.
-                                        if (!isCompact)
-                                          AnimatedContainer(
-                                            duration: panelDuration,
-                                            curve: Curves.easeOutCubic,
-                                            width: _functionsPanel ==
-                                                    DesktopFunctionsPanel.none
-                                                ? 0
-                                                : (isLarge
-                                                    ? functionsPanelWidthLarge
-                                                    : (isExpanded
-                                                        ? functionsPanelWidthExpanded
-                                                        : functionsPanelWidthMedium)),
-                                            child: ClipRect(
-                                              child: IgnorePointer(
-                                                ignoring: _functionsPanel ==
-                                                    DesktopFunctionsPanel.none,
-                                                child: AnimatedOpacity(
-                                                  opacity: _functionsPanel ==
-                                                          DesktopFunctionsPanel
-                                                              .none
-                                                      ? 0
-                                                      : 1,
-                                                  duration: fadeDuration,
-                                                  child: Builder(
-                                                    builder: (context) {
-                                                      final panel =
-                                                          AnimatedSwitcher(
-                                                        duration: panelDuration,
-                                                        switchInCurve:
-                                                            Curves.easeOutCubic,
-                                                        switchOutCurve:
-                                                            Curves.easeInCubic,
-                                                        child: switch (
-                                                            _functionsPanel) {
-                                                          DesktopFunctionsPanel
-                                                                .exploreNearby =>
-                                                            _functionsPanelContent ??
-                                                                const SizedBox
-                                                                    .shrink(
-                                                                  key: ValueKey<
-                                                                      String>(
-                                                                    'functions_explore_nearby_empty',
-                                                                  ),
+                                      // Keep contextual panels available at medium widths.
+                                      if (!isCompact)
+                                        AnimatedContainer(
+                                          duration: panelDuration,
+                                          curve: Curves.easeOutCubic,
+                                          width: _functionsPanel ==
+                                                  DesktopFunctionsPanel.none
+                                              ? 0
+                                              : (isLarge
+                                                  ? functionsPanelWidthLarge
+                                                  : (isExpanded
+                                                      ? functionsPanelWidthExpanded
+                                                      : functionsPanelWidthMedium)),
+                                          child: ClipRect(
+                                            child: IgnorePointer(
+                                              ignoring: _functionsPanel ==
+                                                  DesktopFunctionsPanel.none,
+                                              child: AnimatedOpacity(
+                                                opacity: _functionsPanel ==
+                                                        DesktopFunctionsPanel
+                                                            .none
+                                                    ? 0
+                                                    : 1,
+                                                duration: fadeDuration,
+                                                child: Builder(
+                                                  builder: (context) {
+                                                    final panel =
+                                                        AnimatedSwitcher(
+                                                      duration: panelDuration,
+                                                      switchInCurve:
+                                                          Curves.easeOutCubic,
+                                                      switchOutCurve:
+                                                          Curves.easeInCubic,
+                                                      child: switch (
+                                                          _functionsPanel) {
+                                                        DesktopFunctionsPanel
+                                                              .exploreNearby =>
+                                                          _functionsPanelContent ??
+                                                              const SizedBox
+                                                                  .shrink(
+                                                                key: ValueKey<
+                                                                    String>(
+                                                                  'functions_explore_nearby_empty',
                                                                 ),
-                                                          DesktopFunctionsPanel
-                                                                .none =>
-                                                            const SizedBox
-                                                                .shrink(
-                                                              key: ValueKey<
-                                                                  String>(
-                                                                'functions_empty',
                                                               ),
+                                                        DesktopFunctionsPanel
+                                                              .none =>
+                                                          const SizedBox.shrink(
+                                                            key: ValueKey<
+                                                                String>(
+                                                              'functions_empty',
                                                             ),
-                                                        },
-                                                      );
+                                                          ),
+                                                      },
+                                                    );
 
-                                                      if (!kIsWeb ||
-                                                          _functionsPanel ==
-                                                              DesktopFunctionsPanel
-                                                                  .none) {
-                                                        return RepaintBoundary(
-                                                          child: panel,
-                                                        );
-                                                      }
+                                                    if (!kIsWeb ||
+                                                        _functionsPanel ==
+                                                            DesktopFunctionsPanel
+                                                                .none) {
                                                       return RepaintBoundary(
-                                                        child:
-                                                            KubusPointerShield(
-                                                          child: panel,
-                                                        ),
+                                                        child: panel,
                                                       );
-                                                    },
-                                                  ),
+                                                    }
+                                                    return RepaintBoundary(
+                                                      child: KubusPointerShield(
+                                                        child: panel,
+                                                      ),
+                                                    );
+                                                  },
                                                 ),
                                               ),
                                             ),
                                           ),
-                                      ],
-                                    ),
+                                        ),
+                                    ],
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                          Positioned.fill(
-                            child: TutorialOverlayPresenter(
-                              controller: _tutorialOverlayController,
-                            ),
+                        ),
+                        Positioned.fill(
+                          child: TutorialOverlayPresenter(
+                            controller: _tutorialOverlayController,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
-                );
-              },
-            ),
+                ),
+              );
+            },
           ),
         ),
       ),

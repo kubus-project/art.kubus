@@ -388,9 +388,7 @@ class DetailMetadataBlock extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: DetailTypography.caption(context).copyWith(
-                    fontSize: dense
-                        ? KubusHeaderMetrics.sectionSubtitle - 2
-                        : KubusHeaderMetrics.sectionSubtitle - 1,
+                    fontSize: KubusHeaderMetrics.sectionSubtitle,
                     color: scheme.onSurfaceVariant,
                     height: 1.28,
                   ),
@@ -473,9 +471,7 @@ class DetailContextCluster extends StatelessWidget {
                 Text(
                   item.value,
                   style: DetailTypography.button(context).copyWith(
-                    fontSize: compact
-                        ? KubusHeaderMetrics.sectionSubtitle - 2
-                        : KubusHeaderMetrics.sectionSubtitle - 1,
+                    fontSize: KubusHeaderMetrics.sectionSubtitle,
                     color: item.color ?? scheme.onSurface,
                   ),
                 ),
@@ -484,9 +480,7 @@ class DetailContextCluster extends StatelessWidget {
                   Text(
                     item.label!,
                     style: DetailTypography.label(context).copyWith(
-                      fontSize: compact
-                          ? KubusHeaderMetrics.sectionSubtitle - 3
-                          : KubusHeaderMetrics.sectionSubtitle - 2,
+                      fontSize: KubusHeaderMetrics.sectionSubtitle,
                     ),
                   ),
                 ],
@@ -898,7 +892,7 @@ class _ActionFace extends StatelessWidget {
     final fg = isActive ? activeColor : scheme.onSurfaceVariant;
     final labelStyle = DetailTypography.button(context).copyWith(
       color: fg,
-      fontSize: KubusHeaderMetrics.sectionSubtitle - 2,
+      fontSize: KubusHeaderMetrics.sectionSubtitle,
     );
     final iconWidget = KubusStockIcon(icon, size: stacked ? 18 : 16, color: fg);
     final text = Text(
@@ -1025,7 +1019,7 @@ class _QuietActionButton extends StatelessWidget {
                 action.label,
                 style: DetailTypography.button(context).copyWith(
                   color: fg,
-                  fontSize: KubusHeaderMetrics.sectionSubtitle - 2,
+                  fontSize: KubusHeaderMetrics.sectionSubtitle,
                 ),
               ),
             ],
@@ -1087,7 +1081,7 @@ class DetailIdentityBlock extends StatelessWidget {
                 Text(
                   kicker!,
                   style: DetailTypography.label(context).copyWith(
-                    fontSize: KubusHeaderMetrics.sectionSubtitle - 2,
+                    fontSize: KubusHeaderMetrics.sectionSubtitle,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.2,
                     color: roles.foregroundMuted,

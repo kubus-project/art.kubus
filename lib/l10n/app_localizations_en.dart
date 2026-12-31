@@ -3677,12 +3677,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsTransactionHistoryDialogTitle => 'Transaction history';
 
   @override
-  String get settingsRecentTransactionsTitle => 'Recent transactions';
-
-  @override
-  String get settingsNoTransactionsTitle => 'No transactions found';
-
-  @override
   String get settingsNoTransactionsDescription =>
       'Your transaction history will appear here when you start making transactions.';
 
@@ -3691,17 +3685,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsTxSentLabel => 'Sent';
-
-  @override
-  String get settingsTxFromLabel => 'From';
-
-  @override
-  String get settingsTxToLabel => 'To';
-
-  @override
-  String settingsTxFromToLabel(Object directionLabel, Object addressPrefix) {
-    return '$directionLabel: $addressPrefix...';
-  }
 
   @override
   String get settingsAppVersionDialogTitle => 'App version';
@@ -4743,7 +4726,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mapMarkerDialogMiscHint =>
-      'Misc markers do not need a linked subject. Provide a custom title and description below.';
+      'Nothing has to be linked here. Give it a title and a few words below.';
 
   @override
   String get mapMarkerDialogLinkedArAssetTitle => 'Linked AR scene';
@@ -4816,7 +4799,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mapMarkerDialogStreetArtHint =>
-      'Street art markers do not need a linked subject. Add a title and description for the public artwork you found.';
+      'Street art needs no linked record. Give the work you found a title and a few words below.';
 
   @override
   String get mapMarkerDialogCoverImageTitle => 'Cover image *';
@@ -6518,6 +6501,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get userProfileMoreOptionsBlockUser => 'Block user';
+
+  @override
+  String get userProfileMoreOptionsUnblockUser => 'Unblock user';
 
   @override
   String get userProfileMoreOptionsReportUser => 'Report user';
@@ -8330,14 +8316,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Error scanning QR code. Please try again.';
 
   @override
-  String sendTokenSendSuccessToast(Object amount, Object token) {
-    return 'Sent $amount $token successfully';
-  }
-
-  @override
-  String sendTokenSendSuccessWithSignatureToast(
-      Object amount, Object token, Object signature) {
-    return '$amount $token submitted. Tx: $signature';
+  String sendTokenSendSuccessToast(
+      Object amount, Object token, Object address) {
+    return '$amount $token sent to $address.';
   }
 
   @override
@@ -12525,7 +12506,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get securityHubVerifyBackupDescription =>
-      'Enter the recovery password to verify this backup can be decrypted locally.';
+      'Enter the recovery password. This device then checks that it can open the backup.';
 
   @override
   String get securityHubBiometricUnlockPromptDescription =>
@@ -12703,7 +12684,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Passkey recovery unavailable';
 
   @override
-  String get walletRecoveryPasswordFailedTitle => 'Recovery password failed';
+  String get walletRecoveryPasswordFailedTitle => 'The backup did not open';
+
+  @override
+  String get walletBackupPasswordRefused =>
+      'The backup did not open. Check the password and try again.';
 
   @override
   String get walletRecoveryNoBackupTitle => 'No encrypted backup found';
@@ -13014,7 +12999,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get walletTransactionExplorerAction => 'Open explorer';
+  String get walletTransactionExplorerAction => 'Open block explorer';
 
   @override
   String get walletTransactionSignatureLabel => 'Transaction ID';
@@ -13035,6 +13020,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walletTransactionFinalityLabel => 'Finality';
 
   @override
+  String get walletTransactionFeeModeLabel => 'Fee settlement';
+
+  @override
+  String get walletTransactionFeeStatusLabel => 'Fee settlement status';
+
+  @override
+  String get walletTransactionFeeDetailLabel => 'Fee settlement details';
+
+  @override
+  String get walletTransactionFeeSignatureLabel => 'Fee transaction ID';
+
+  @override
+  String get kubusNodePeerIdLabel => 'Peer ID';
+
+  @override
   String get walletTransactionNetworkFeeLabel => 'Network fee';
 
   @override
@@ -13048,7 +13048,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get walletTransactionExplorerUnavailableToast =>
-      'Unable to open explorer.';
+      'Unable to open the block explorer.';
 
   @override
   String get walletTransactionFeeTransferTitle => 'Fee transfer';
@@ -21401,6 +21401,25 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsPageAllowHelp =>
       'Your notification settings stay the same.';
+
+  @override
+  String get settingsBlockedPeopleTitle => 'Blocked people';
+
+  @override
+  String get settingsBlockedPeopleNone => 'You have not blocked anybody.';
+
+  @override
+  String settingsBlockedPeopleSince(String date) {
+    return 'Blocked on $date';
+  }
+
+  @override
+  String get settingsBlockedPeopleUnblock => 'Unblock';
+
+  @override
+  String settingsBlockedPeopleUnblocked(String name) {
+    return '$name is no longer blocked.';
+  }
 
   @override
   String get settingsPageConfirmIntro => 'You’ll confirm each action first.';

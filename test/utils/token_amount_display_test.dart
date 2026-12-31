@@ -10,6 +10,18 @@ void main() {
     expect(formatTokenRawFloor(BigInt.from(70000000), 6), '70');
   });
 
+  test('a held balance is not shown a step too low', () {
+    // 18 decimals ask more of a double than it knows.
+    expect(formatTokenAmount(1.2345, decimals: 18), '1.2345');
+    expect(formatTokenAmount(0.1235, decimals: 18), '0.1235');
+    expect(formatTokenAmount(123456.2345, decimals: 18), '123456.2345');
+    expect(formatTokenAmount(1.23449, decimals: 18), '1.2344');
+    expect(formatTokenAmount(-0.249995, decimals: 9, places: 6), '-0.249995');
+    // Something is never shown as nothing.
+    expect(formatTokenAmount(0.00000001, decimals: 9), '0.00000001');
+    expect(formatTokenAmount(0, decimals: 18), '0');
+  });
+
   test('handles zero, whole units and no decimals', () {
     expect(formatTokenRawFloor(BigInt.zero, 6), '0');
     expect(formatTokenRawFloor(BigInt.from(250000000), 6), '250');

@@ -4506,10 +4506,7 @@ class _MapScreenState extends State<MapScreen>
       final error = outcome.error;
       if (notices.mounted) {
         notices.showKubusSnackBar(
-          SnackBar(
-              content: Text(error is StateError
-                  ? error.message
-                  : l10n.mapMarkerCreateFailedToast)),
+          SnackBar(content: Text(l10n.mapMarkerCreateFailedToast)),
           tone: KubusSnackBarTone.error,
         );
       }

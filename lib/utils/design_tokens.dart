@@ -419,9 +419,9 @@ class KubusHeaderMetrics {
 
   static const double mobileAppBarTitle = 18.0;
   static const double screenTitle = 20.0;
-  static const double screenSubtitle = 14.0;
+  static const double screenSubtitle = 15.0;
   static const double sectionTitle = 16.0;
-  static const double sectionSubtitle = 13.0;
+  static const double sectionSubtitle = 15.0;
   static const double actionIcon = 20.0;
   static const double actionHitArea = 44.0;
   static const double headerMinHeight = 56.0;
@@ -443,34 +443,37 @@ class KubusChromeMetrics {
   static const double cardPadding = 20.0;
   static const double compactCardPadding = 16.0;
   static const double statValue = 24.0;
-  static const double statLabel = 13.0;
-  static const double statChange = 12.0;
+  static const double statLabel = 15.0;
+  static const double statChange = 15.0;
   static const double heroTitle = 24.0;
 
   /// Headline figure in a balance/metric hero — one step above [heroTitle]
   /// so a wallet total reads as the page's primary number.
   static const double heroMetricValue = 34.0;
-  static const double heroSubtitle = 14.0;
+  static const double heroSubtitle = 15.0;
   static const double heroIconBox = 56.0;
   static const double heroIcon = 28.0;
   static const double sheetTitle = 20.0;
-  static const double sheetSubtitle = 14.0;
+  static const double sheetSubtitle = 15.0;
   static const double sheetHandleWidth = 40.0;
   static const double sheetHandleHeight = 4.0;
-  static const double navLabel = 14.0;
-  static const double navMetaLabel = 12.0;
+  static const double navLabel = 15.0;
+  static const double navMetaLabel = 15.0;
   static const double navIcon = 24.0;
   static const double navCompactIcon = 20.0;
   static const double navBadgeDot = 8.0;
-  static const double navBadgeLabel = 9.0;
   static const double railExpandedLogo = 32.0;
   static const double railCompactLogo = 28.0;
-  static const double profileName = 14.0;
-  static const double profileHandle = 12.0;
+  static const double profileName = 15.0;
+  static const double profileHandle = 15.0;
 }
 
 class KubusTypography {
   KubusTypography._();
+
+  /// No text in the app is set smaller (contract 4.2). The count on the
+  /// island and the map's own credit are the exceptions, and set their own.
+  static const double smallest = 15;
 
   static const String contentFamily = 'Sofia Sans';
   static const String structuralFamily = 'Space Mono';
@@ -619,29 +622,33 @@ class KubusTypography {
         fontWeight: FontWeight.w600,
         fontSize: 16,
       ),
+      titleSmall: untracked(
+        fontWeight: FontWeight.w600,
+        fontSize: smallest,
+      ),
       bodyLarge: untracked(
         fontWeight: FontWeight.w400,
         fontSize: 16,
       ),
       bodyMedium: untracked(
         fontWeight: FontWeight.w400,
-        fontSize: 14,
+        fontSize: smallest,
       ),
       bodySmall: untracked(
         fontWeight: FontWeight.w400,
-        fontSize: 12,
+        fontSize: smallest,
       ),
       labelLarge: untracked(
         fontWeight: FontWeight.w600,
-        fontSize: 14,
+        fontSize: smallest,
       ),
       labelMedium: untracked(
         fontWeight: FontWeight.w500,
-        fontSize: 12,
+        fontSize: smallest,
       ),
       labelSmall: untracked(
         fontWeight: FontWeight.w500,
-        fontSize: 10,
+        fontSize: smallest,
       ),
     );
   }
@@ -796,17 +803,17 @@ class KubusTextStyles {
   static TextStyle get caption => KubusTypography.textTheme.labelSmall!;
   static TextStyle get actionLabel => KubusTypography.textTheme.labelLarge!;
   static TextStyle get structuralLabel =>
-      KubusTypography.structural(fontSize: 12, fontWeight: FontWeight.w400);
+      KubusTypography.structural(fontSize: 15, fontWeight: FontWeight.w400);
   static TextStyle get metadataRegister =>
-      KubusTypography.structural(fontSize: 11, fontWeight: FontWeight.w400);
+      KubusTypography.structural(fontSize: 15, fontWeight: FontWeight.w400);
   static TextStyle get ordinal =>
-      KubusTypography.structural(fontSize: 12, fontWeight: FontWeight.w700);
+      KubusTypography.structural(fontSize: 15, fontWeight: FontWeight.w700);
   static TextStyle get machineValue =>
-      KubusTypography.machine(fontSize: 12, fontWeight: FontWeight.w400);
+      KubusTypography.machine(fontSize: 15, fontWeight: FontWeight.w400);
   static TextStyle get coordinate =>
-      KubusTypography.machine(fontSize: 11, fontWeight: FontWeight.w400);
+      KubusTypography.machine(fontSize: 15, fontWeight: FontWeight.w400);
   static TextStyle get version =>
-      KubusTypography.machine(fontSize: 11, fontWeight: FontWeight.w700);
+      KubusTypography.machine(fontSize: 15, fontWeight: FontWeight.w700);
 
   static TextStyle get screenTitle =>
       KubusTypography.textTheme.headlineMedium!.copyWith(
@@ -861,7 +868,7 @@ class KubusTextStyles {
       );
 
   static TextStyle get compactBadge => KubusTypography.content(
-        fontSize: KubusChromeMetrics.navBadgeLabel,
+        fontSize: KubusTypography.smallest,
         fontWeight: FontWeight.w700,
       );
 
@@ -953,7 +960,7 @@ class KubusTextStyles {
       .copyWith(height: 1.5, fontWeight: FontWeight.w400);
 
   static TextStyle get detailCaption =>
-      screenSubtitle.copyWith(fontSize: 13, fontWeight: FontWeight.w400);
+      screenSubtitle.copyWith(fontWeight: FontWeight.w400);
 
   static TextStyle get detailLabel => KubusTypography.textTheme.labelMedium!
       .copyWith(fontWeight: FontWeight.w500);

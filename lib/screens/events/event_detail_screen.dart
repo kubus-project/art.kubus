@@ -26,8 +26,7 @@ import '../../providers/public_entity_takeover_provider.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../services/public_entity_load_outcome.dart';
 import '../../services/telemetry/telemetry_service.dart';
-import '../../services/backend_api_service.dart'
-    show BackendApiRequestException, BackendApiService;
+import '../../services/backend_api_service.dart' show BackendApiService;
 import '../../services/share/share_service.dart';
 import '../../services/event_calendar_export.dart';
 import '../../services/share/share_types.dart';
@@ -383,12 +382,6 @@ class _EventDetailScreenState extends State<EventDetailScreen>
         SnackBar(content: Text(l10n.eventDetailPoapClaimSuccessToast)),
         tone: KubusSnackBarTone.success,
       );
-    } on BackendApiRequestException catch (e) {
-      if (left()) return;
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(e.userMessage)),
-        tone: KubusSnackBarTone.error,
-      );
     } catch (e) {
       debugPrint('EventDetailScreen: claim event POAP failed: $e');
       if (left()) return;
@@ -440,12 +433,6 @@ class _EventDetailScreenState extends State<EventDetailScreen>
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonSavedToast)),
         tone: KubusSnackBarTone.success,
-      );
-    } on BackendApiRequestException catch (e) {
-      if (left()) return;
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(e.userMessage)),
-        tone: KubusSnackBarTone.error,
       );
     } catch (e) {
       debugPrint('EventDetailScreen: link exhibitions failed: $e');

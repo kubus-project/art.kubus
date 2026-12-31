@@ -986,7 +986,7 @@ class _GalleryEditor extends StatelessWidget {
         final draft = controller.draft;
         final layout = controller.editing ?? draft?.defaultLayout;
         if (draft == null || layout == null) {
-          return AlertDialog(
+          return KubusAlertDialog(
             content: Text(l10n.galleryUnavailable),
             actions: [
               TextButton(
@@ -1251,16 +1251,16 @@ class _GalleryEditor extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     return await showAccountDialog<bool>(
           context: context,
-          builder: (context) => AlertDialog(
-            content: Text(l10n.galleryDiscardPrompt),
+          builder: (context) => KubusAlertDialog(
+            title: Text(l10n.galleryDiscardPrompt),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
                 child:
                     Text(MaterialLocalizations.of(context).cancelButtonLabel),
               ),
-              TextButton(
-                style: kubusDestructiveStyle(context, filled: false),
+              FilledButton(
+                style: kubusDestructiveStyle(context),
                 onPressed: () => Navigator.pop(context, true),
                 child: Text(l10n.galleryDiscard),
               ),

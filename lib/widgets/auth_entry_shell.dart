@@ -317,7 +317,6 @@ class _AuthEntryShellState extends State<AuthEntryShell> {
               authTextActionStyle(context, text: type.link).foregroundColor,
           textStyle: authTextActionStyle(context, text: type.link).textStyle,
         );
-    // Nothing under 15 px: a floating label is drawn at three quarters.
     final flat = theme.copyWith(
       textTheme: theme.textTheme.copyWith(
         bodyLarge: theme.textTheme.bodyLarge?.copyWith(fontSize: 17),

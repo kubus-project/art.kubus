@@ -21,7 +21,9 @@ import '../../common/kubus_offset_block.dart';
 import '../../common/kubus_pointer_shield.dart';
 import '../../common/kubus_pressable.dart';
 import '../../common/kubus_tap_area.dart';
+import '../../glass_components.dart';
 import '../../map/map_family_chrome.dart';
+import '../../navigation/kubus_inner_steps.dart';
 import '../../navigation/kubus_rail_ground.dart';
 import 'walk_around_mount.dart';
 import 'walk_viewport.dart';
@@ -440,10 +442,10 @@ class _WalkStageFrameState extends State<WalkStageFrame> {
   Future<bool> _confirm(SpatialVariant variant) async {
     final l = AppLocalizations.of(context)!;
     setState(() => _asking = true);
-    final answer = await showDialog<bool>(
+    final answer = await showKubusDialog<bool>(
       context: context,
       builder: (dialog) => KubusPointerShield(
-        child: AlertDialog(
+        child: KubusAlertDialog(
           title: Text(l.walkFinestQuestionTitle),
           content: Text(variant.sizeBytes > 0
               ? l.walkFinestQuestionBody('${_size(variant.sizeBytes)} MB')
@@ -919,11 +921,9 @@ class _WalkStageFrameState extends State<WalkStageFrame> {
       ],
     );
     // Back closes an open stage first, then leaves the page.
-    return PopScope(
-      canPop: !(_open && widget.closable),
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) widget.onClose();
-      },
+    return KubusInnerSteps(
+      open: _open && widget.closable,
+      onBack: widget.onClose,
       child: column,
     );
   }

@@ -7,9 +7,11 @@ import '../community/community_interactions.dart';
 import '../services/contextual_auth_gate.dart';
 import '../services/content_report_service.dart';
 import '../utils/design_tokens.dart';
+import '../utils/kubus_family_tokens.dart';
 import 'common/kubus_check_square.dart';
 import 'common/kubus_inputs_while_busy.dart';
 import 'common/kubus_problem_line.dart';
+import 'creator/flat/creator_fields.dart';
 import 'glass_components.dart';
 import 'legal_document_link_action.dart';
 
@@ -155,6 +157,7 @@ class _ReportContentDialogState extends State<_ReportContentDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
     final category = _category;
     final needsStatement = category?.needsGoodFaithStatement ?? false;
     final email = _email.text.trim();
@@ -174,21 +177,18 @@ class _ReportContentDialogState extends State<_ReportContentDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if ((widget.subject ?? '').trim().isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
-                  child: Text(widget.subject!.trim(),
-                      style: Theme.of(context).textTheme.bodyMedium),
-                ),
-              Semantics(
-                container: true,
+              if ((widget.subject ?? '').trim().isNotEmpty) ...[
+                Text(widget.subject!.trim(), style: type.body),
+                const SizedBox(height: KubusSpace.s21),
+              ],
+              CreatorChoice<ReportCategory?>(
                 label: l10n.reportContentCategoryLabel,
-                child: Text(l10n.reportContentCategoryLabel,
-                    style: Theme.of(context).textTheme.titleSmall),
-              ),
-              RadioGroup<ReportCategory>(
-                groupValue: category,
-                onChanged: (value) {
+                options: [
+                  for (final option in ReportCategory.values)
+                    (option, reportCategoryLabel(l10n, option)),
+                ],
+                selected: category,
+                onSelected: (value) {
                   setState(() {
                     _category = value;
                     _sendFailed = false;
@@ -199,21 +199,8 @@ class _ReportContentDialogState extends State<_ReportContentDialog> {
                     _bringIntoView(_detailsField);
                   }
                 },
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final option in ReportCategory.values)
-                      RadioListTile<ReportCategory>(
-                        key: ValueKey<String>('report-category-${option.wire}'),
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        value: option,
-                        title: Text(reportCategoryLabel(l10n, option)),
-                      ),
-                  ],
-                ),
               ),
-              const SizedBox(height: KubusSpacing.sm),
+              const SizedBox(height: KubusSpace.s21),
               KeyedSubtree(
                 key: _detailsField,
                 child: TextField(
@@ -257,7 +244,7 @@ class _ReportContentDialogState extends State<_ReportContentDialog> {
                 const SizedBox(height: KubusSpacing.sm),
                 Text(l10n.reportContentRightsNote,
                     key: const ValueKey<String>('report-rights-note'),
-                    style: Theme.of(context).textTheme.bodySmall),
+                    style: type.small),
                 const Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: LegalDocumentLinkAction(
@@ -265,8 +252,7 @@ class _ReportContentDialogState extends State<_ReportContentDialog> {
                 ),
               ],
               const SizedBox(height: KubusSpacing.sm),
-              Text(l10n.reportContentAccountNote,
-                  style: Theme.of(context).textTheme.bodySmall),
+              Text(l10n.reportContentAccountNote, style: type.small),
               if (_sendFailed) ...[
                 const SizedBox(height: KubusSpacing.sm),
                 KeyedSubtree(

@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../config/config.dart';
+import '../features/web3/web3_entry_gate.dart';
 import '../main_app.dart';
 import '../screens/activity/advanced_analytics_screen.dart';
 import '../screens/moderation/my_reports_screen.dart';
@@ -38,14 +39,29 @@ class ShellRoutes {
     analytics,
   };
 
+  /// Pages without a record or a place of their own. Opened by address they
+  /// wait for the session too, or a signed-in person is a guest from there on.
+  static const Set<String> _coldPages = <String>{
+    MyReportsScreen.route,
+    '/ar',
+    '/spatial-library',
+    '/settings/availability-node/advanced',
+  };
+
   /// A utility destination that must wait for session restoration on a cold
   /// browser load, then open through the same shell stack as a menu tap.
-  static ResolvedDestination? coldShellDestination(Uri uri) {
+  /// `/en/support` is the same page as `/support`.
+  static ResolvedDestination? coldShellDestination(Uri address) {
+    final uri = routeLookupUri(address);
     if (uri.path == notificationUpdatesRoutePath) {
       return AppDestination.resolve(notificationUpdatesRoutePath);
     }
     final destination = AppDestination.resolve(uri);
-    if (uri.path == MyReportsScreen.route) return destination;
+    if (_coldPages.contains(uri.path)) {
+      return Web3EntryGate.failClosedDestination(uri.path) == null
+          ? destination
+          : null;
+    }
     if (destination.kind == AppDestination.preparedScan) {
       return (destination.id?.length ?? 0) <= 128 ? destination : null;
     }
@@ -103,7 +119,7 @@ class ShellRoutes {
   static bool shouldWrapInitialUri(Uri uri) {
     if (coldShellDestination(uri) != null) return true;
     // Mails link here; the session must be restored before Settings opens.
-    if (SettingsEntryScreen.routeFor(uri) != null) return true;
+    if (SettingsEntryScreen.routeFor(routeLookupUri(uri)) != null) return true;
     // Analytics is a cold entry only after AppInitializer has hydrated the
     // existing provider tree. Query values are deliberately inert here.
     if (uri.path == analytics) return true;

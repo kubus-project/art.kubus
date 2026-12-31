@@ -2796,6 +2796,7 @@ class WalletProvider extends ChangeNotifier {
     if (effectiveMnemonic.isEmpty) {
       throw const EncryptedWalletBackupException(
         'This device does not have the recovery phrase cached.',
+        problem: WalletBackupProblem.noPhrase,
       );
     }
 
@@ -2880,6 +2881,7 @@ class WalletProvider extends ChangeNotifier {
     if (definition == null) {
       throw const EncryptedWalletBackupException(
         'No encrypted backup is configured for this wallet.',
+        problem: WalletBackupProblem.noBackup,
       );
     }
 
@@ -2993,6 +2995,7 @@ class WalletProvider extends ChangeNotifier {
     if (!supported) {
       throw const EncryptedWalletBackupException(
         'Passkeys are not available in this browser.',
+        problem: WalletBackupProblem.passkeys,
       );
     }
 
@@ -3057,11 +3060,13 @@ class WalletProvider extends ChangeNotifier {
       if (capability == PasskeyCapability.unsupported) {
         throw const EncryptedWalletBackupException(
           'Passkeys are not available in this browser.',
+          problem: WalletBackupProblem.passkeys,
         );
       }
       if (!capability.maySupportWalletRecovery) {
         throw const EncryptedWalletBackupException(
           'Passkey recovery is not available on this device.',
+          problem: WalletBackupProblem.passkeys,
         );
       }
 
@@ -3080,6 +3085,7 @@ class WalletProvider extends ChangeNotifier {
           (assertion.prfOutputBase64 ?? '').trim().isEmpty) {
         throw const EncryptedWalletBackupException(
           'Passkey recovery is not available on this device.',
+          problem: WalletBackupProblem.passkeys,
         );
       }
       final verifyResponse = await _apiService.recovery.verifyPasskeyRecover(
@@ -3170,6 +3176,7 @@ class WalletProvider extends ChangeNotifier {
     if (!AppConfig.isFeatureEnabled('walletBackupPasskeyWeb') || !kIsWeb) {
       throw const EncryptedWalletBackupException(
         'Passkeys are only available on web.',
+        problem: WalletBackupProblem.passkeys,
       );
     }
 
@@ -3189,6 +3196,7 @@ class WalletProvider extends ChangeNotifier {
     if (mnemonic.isEmpty) {
       throw const EncryptedWalletBackupException(
         'Recovery phrase is not available locally for passkey setup.',
+        problem: WalletBackupProblem.noPhrase,
       );
     }
 
@@ -3196,11 +3204,13 @@ class WalletProvider extends ChangeNotifier {
     if (capability == PasskeyCapability.unsupported) {
       throw const EncryptedWalletBackupException(
         'Passkeys are not available in this browser.',
+        problem: WalletBackupProblem.passkeys,
       );
     }
     if (!capability.maySupportWalletRecovery) {
       throw const EncryptedWalletBackupException(
         'Passkey recovery is not available on this device.',
+        problem: WalletBackupProblem.passkeys,
       );
     }
 
@@ -3216,6 +3226,7 @@ class WalletProvider extends ChangeNotifier {
     if (prfOutputBase64.isEmpty) {
       throw const EncryptedWalletBackupException(
         'Passkey recovery is not available on this device.',
+        problem: WalletBackupProblem.passkeys,
       );
     }
     final wrapped = await _walletPasskeyCryptoService.wrapMnemonic(

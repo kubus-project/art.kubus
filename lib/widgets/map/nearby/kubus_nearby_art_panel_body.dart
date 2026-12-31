@@ -547,7 +547,6 @@ class _ProgrammeRow extends StatelessWidget {
       onTap;
   @override
   Widget build(BuildContext context) => ListTile(
-        dense: true,
         contentPadding: EdgeInsets.zero,
         // No picture comes with a programme row: its default drawing.
         leading: SizedBox(

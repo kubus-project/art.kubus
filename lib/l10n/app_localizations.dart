@@ -6376,18 +6376,6 @@ abstract class AppLocalizations {
   /// **'Transaction history'**
   String get settingsTransactionHistoryDialogTitle;
 
-  /// No description provided for @settingsRecentTransactionsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Recent transactions'**
-  String get settingsRecentTransactionsTitle;
-
-  /// No description provided for @settingsNoTransactionsTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'No transactions found'**
-  String get settingsNoTransactionsTitle;
-
   /// No description provided for @settingsNoTransactionsDescription.
   ///
   /// In en, this message translates to:
@@ -6405,24 +6393,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sent'**
   String get settingsTxSentLabel;
-
-  /// No description provided for @settingsTxFromLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'From'**
-  String get settingsTxFromLabel;
-
-  /// No description provided for @settingsTxToLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'To'**
-  String get settingsTxToLabel;
-
-  /// No description provided for @settingsTxFromToLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'{directionLabel}: {addressPrefix}...'**
-  String settingsTxFromToLabel(Object directionLabel, Object addressPrefix);
 
   /// No description provided for @settingsAppVersionDialogTitle.
   ///
@@ -8251,7 +8221,7 @@ abstract class AppLocalizations {
   /// No description provided for @mapMarkerDialogMiscHint.
   ///
   /// In en, this message translates to:
-  /// **'Misc markers do not need a linked subject. Provide a custom title and description below.'**
+  /// **'Nothing has to be linked here. Give it a title and a few words below.'**
   String get mapMarkerDialogMiscHint;
 
   /// No description provided for @mapMarkerDialogLinkedArAssetTitle.
@@ -8377,7 +8347,7 @@ abstract class AppLocalizations {
   /// No description provided for @mapMarkerDialogStreetArtHint.
   ///
   /// In en, this message translates to:
-  /// **'Street art markers do not need a linked subject. Add a title and description for the public artwork you found.'**
+  /// **'Street art needs no linked record. Give the work you found a title and a few words below.'**
   String get mapMarkerDialogStreetArtHint;
 
   /// No description provided for @mapMarkerDialogCoverImageTitle.
@@ -11259,6 +11229,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Block user'**
   String get userProfileMoreOptionsBlockUser;
+
+  /// No description provided for @userProfileMoreOptionsUnblockUser.
+  ///
+  /// In en, this message translates to:
+  /// **'Unblock user'**
+  String get userProfileMoreOptionsUnblockUser;
 
   /// No description provided for @userProfileMoreOptionsReportUser.
   ///
@@ -14367,15 +14343,8 @@ abstract class AppLocalizations {
   /// No description provided for @sendTokenSendSuccessToast.
   ///
   /// In en, this message translates to:
-  /// **'Sent {amount} {token} successfully'**
-  String sendTokenSendSuccessToast(Object amount, Object token);
-
-  /// No description provided for @sendTokenSendSuccessWithSignatureToast.
-  ///
-  /// In en, this message translates to:
-  /// **'{amount} {token} submitted. Tx: {signature}'**
-  String sendTokenSendSuccessWithSignatureToast(
-      Object amount, Object token, Object signature);
+  /// **'{amount} {token} sent to {address}.'**
+  String sendTokenSendSuccessToast(Object amount, Object token, Object address);
 
   /// No description provided for @sendTokenSendFailedToast.
   ///
@@ -21528,7 +21497,7 @@ abstract class AppLocalizations {
   /// No description provided for @securityHubVerifyBackupDescription.
   ///
   /// In en, this message translates to:
-  /// **'Enter the recovery password to verify this backup can be decrypted locally.'**
+  /// **'Enter the recovery password. This device then checks that it can open the backup.'**
   String get securityHubVerifyBackupDescription;
 
   /// No description provided for @securityHubBiometricUnlockPromptDescription.
@@ -21792,8 +21761,14 @@ abstract class AppLocalizations {
   /// No description provided for @walletRecoveryPasswordFailedTitle.
   ///
   /// In en, this message translates to:
-  /// **'Recovery password failed'**
+  /// **'The backup did not open'**
   String get walletRecoveryPasswordFailedTitle;
+
+  /// No description provided for @walletBackupPasswordRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'The backup did not open. Check the password and try again.'**
+  String get walletBackupPasswordRefused;
 
   /// No description provided for @walletRecoveryNoBackupTitle.
   ///
@@ -22309,7 +22284,7 @@ abstract class AppLocalizations {
   /// No description provided for @walletTransactionExplorerAction.
   ///
   /// In en, this message translates to:
-  /// **'Open explorer'**
+  /// **'Open block explorer'**
   String get walletTransactionExplorerAction;
 
   /// No description provided for @walletTransactionSignatureLabel.
@@ -22348,6 +22323,36 @@ abstract class AppLocalizations {
   /// **'Finality'**
   String get walletTransactionFinalityLabel;
 
+  /// No description provided for @walletTransactionFeeModeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Fee settlement'**
+  String get walletTransactionFeeModeLabel;
+
+  /// No description provided for @walletTransactionFeeStatusLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Fee settlement status'**
+  String get walletTransactionFeeStatusLabel;
+
+  /// No description provided for @walletTransactionFeeDetailLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Fee settlement details'**
+  String get walletTransactionFeeDetailLabel;
+
+  /// No description provided for @walletTransactionFeeSignatureLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Fee transaction ID'**
+  String get walletTransactionFeeSignatureLabel;
+
+  /// No description provided for @kubusNodePeerIdLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Peer ID'**
+  String get kubusNodePeerIdLabel;
+
   /// No description provided for @walletTransactionNetworkFeeLabel.
   ///
   /// In en, this message translates to:
@@ -22375,7 +22380,7 @@ abstract class AppLocalizations {
   /// No description provided for @walletTransactionExplorerUnavailableToast.
   ///
   /// In en, this message translates to:
-  /// **'Unable to open explorer.'**
+  /// **'Unable to open the block explorer.'**
   String get walletTransactionExplorerUnavailableToast;
 
   /// No description provided for @walletTransactionFeeTransferTitle.
@@ -36592,6 +36597,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your notification settings stay the same.'**
   String get settingsPageAllowHelp;
+
+  /// No description provided for @settingsBlockedPeopleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked people'**
+  String get settingsBlockedPeopleTitle;
+
+  /// No description provided for @settingsBlockedPeopleNone.
+  ///
+  /// In en, this message translates to:
+  /// **'You have not blocked anybody.'**
+  String get settingsBlockedPeopleNone;
+
+  /// No description provided for @settingsBlockedPeopleSince.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked on {date}'**
+  String settingsBlockedPeopleSince(String date);
+
+  /// No description provided for @settingsBlockedPeopleUnblock.
+  ///
+  /// In en, this message translates to:
+  /// **'Unblock'**
+  String get settingsBlockedPeopleUnblock;
+
+  /// No description provided for @settingsBlockedPeopleUnblocked.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is no longer blocked.'**
+  String settingsBlockedPeopleUnblocked(String name);
 
   /// Settings page.
   ///

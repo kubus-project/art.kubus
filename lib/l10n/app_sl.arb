@@ -1405,20 +1405,9 @@
   "browserSessionRestoreUnavailable": "Seje brskalnika nismo mogli obnoviti. Za nadaljevanje se znova prijavi.",
   "browserSessionLogoutUnresolved": "Ne moremo potrditi, da se je tvoja prejšnja seja v brskalniku končala. Ko bo povezava spet na voljo, se znova odjavi.",
   "settingsTransactionHistoryDialogTitle": "Zgodovina transakcij",
-  "settingsRecentTransactionsTitle": "Nedavne transakcije",
-  "settingsNoTransactionsTitle": "Ni transakcij",
   "settingsNoTransactionsDescription": "Zgodovina transakcij se bo prikazala tukaj, ko začneš opravljati transakcije.",
   "settingsTxReceivedLabel": "Prejeto",
   "settingsTxSentLabel": "Poslano",
-  "settingsTxFromLabel": "Od",
-  "settingsTxToLabel": "Za",
-  "settingsTxFromToLabel": "{directionLabel}: {addressPrefix}...",
-  "@settingsTxFromToLabel": {
-    "placeholders": {
-      "directionLabel": {},
-      "addressPrefix": {}
-    }
-  },
   "settingsAppVersionDialogTitle": "Različica aplikacije",
   "settingsVersionValue": "Različica: {version}",
   "@settingsVersionValue": {
@@ -1779,7 +1768,7 @@
       "subjectType": {}
     }
   },
-  "mapMarkerDialogMiscHint": "Označevalci »Razno« ne potrebujejo povezanega predmeta. Spodaj vnesi naslov in opis.",
+  "mapMarkerDialogMiscHint": "Tu ni treba ničesar povezati. Spodaj vpiši naslov in nekaj besed.",
   "mapMarkerDialogLinkedArAssetTitle": "Povezan prizor AR",
   "mapMarkerDialogNoArEnabledArtworksHint": "Nobena umetnina še nima prizora AR. Najprej ga dodaj.",
   "mapMarkerDialogMarkerTitleLabel": "Naslov označevalca *",
@@ -1810,7 +1799,7 @@
   },
   "mapMarkerDialogValidLatitudeError": "Vnesi veljavno zemljepisno širino",
   "mapMarkerDialogValidLongitudeError": "Vnesi veljavno zemljepisno dolžino",
-  "mapMarkerDialogStreetArtHint": "Označevalci ulične umetnosti ne potrebujejo povezanega predmeta. Ko najdeš javno umetnino, dodaj njen naslov in opis.",
+  "mapMarkerDialogStreetArtHint": "Ulične umetnosti ni treba povezati z zapisom. Spodaj vpiši naslov in nekaj besed o najdenem delu.",
   "mapMarkerDialogCoverImageTitle": "Naslovna slika *",
   "mapMarkerDialogUploadCover": "Naloži naslovnico",
   "mapMarkerDialogChangeCover": "Zamenjaj naslovnico",
@@ -2629,6 +2618,7 @@
   },
   "collectionSettingsDeletedToast": "Zbirka izbrisana",
   "userProfileMoreOptionsBlockUser": "Blokiraj uporabnika",
+  "userProfileMoreOptionsUnblockUser": "Odblokiraj uporabnika",
   "userProfileMoreOptionsReportUser": "Prijavi uporabnika",
   "userProfileMoreOptionsCopyLink": "Kopiraj povezavo do profila",
   "userProfileLinkCopiedToast": "Povezava do profila kopirana",
@@ -3122,11 +3112,12 @@
     }
   },
   "sendTokenQrScanErrorToast": "Napaka pri skeniranju QR kode. Poskusi znova.",
-  "sendTokenSendSuccessToast": "Uspešno poslano {amount} {token}",
+  "sendTokenSendSuccessToast": "Poslano: {amount} {token} na {address}.",
   "@sendTokenSendSuccessToast": {
     "placeholders": {
       "amount": {},
-      "token": {}
+      "token": {},
+      "address": {}
     }
   },
   "sendTokenSendFailedToast": "Pošiljanje žetonov ni uspelo. Poskusi znova.",
@@ -4932,7 +4923,7 @@
   "securityHubPinDescription": "Varuje občutljiva dejanja z računom in denarnico na tej napravi.",
   "securityHubPinStoreDescription": "Varuje občutljiva dejanja z računom na tej napravi.",
   "securityHubCreateBackupDescription": "Izberi obnovitveno geslo. Z njim se kopija denarnice odklene na novi napravi.",
-  "securityHubVerifyBackupDescription": "Vnesi obnovitveno geslo, da preveriš, ali se ta kopija lahko odklene lokalno.",
+  "securityHubVerifyBackupDescription": "Vnesi obnovitveno geslo. Naprava preveri, ali lahko z njim odpre kopijo.",
   "securityHubBiometricUnlockPromptDescription": "Omogoči biometrično odklepanje na tej napravi ali ga zaenkrat preskoči.",
   "securityHubEncryptedBackupDescription": "Ustvari šifrirano kopijo, zaščiteno z geslom, za obnovo.",
   "securityHubRecoveryPhraseOfflineDescription": "Preden se zaneseš na to denarnico, obnovitveno frazo shrani brez povezave.",
@@ -5024,7 +5015,8 @@
   "walletRecoveryFallbackTitle": "Obnovi dostop do denarnice",
   "walletRecoveryPasskeyFailedTitle": "Obnova s ključem za dostop ni uspela",
   "walletRecoveryPasskeyUnavailableTitle": "Obnova s ključem za dostop ni na voljo",
-  "walletRecoveryPasswordFailedTitle": "Obnovitveno geslo ni uspelo",
+  "walletRecoveryPasswordFailedTitle": "Kopija se ni odprla",
+  "walletBackupPasswordRefused": "Kopija se ni odprla. Preveri geslo in poskusi znova.",
   "walletRecoveryNoBackupTitle": "Šifrirana kopija ni najdena",
   "walletRecoveryBackupLookupFailed": "Šifrirane kopije ni bilo mogoče preveriti. Še vedno lahko uvoziš obnovitveno frazo ali nadaljuješ brez denarnice.",
   "walletRecoveryFallbackDescription": "Izberi drug način za obnovo podpisovanja denarnice na tej napravi.",
@@ -6178,14 +6170,6 @@
   "savedItemsEmptyInstitutionsTitle": "Ni še shranjenih institucij",
   "savedItemsEmptyInstitutionsDescription": "Shrani institucije, da jih pozneje najdeš na enem mestu.",
   "commonEvent": "Dogodek",
-  "sendTokenSendSuccessWithSignatureToast": "{amount} {token} oddano. Tx: {signature}",
-  "@sendTokenSendSuccessWithSignatureToast": {
-    "placeholders": {
-      "amount": {},
-      "token": {},
-      "signature": {}
-    }
-  },
   "settingsBackupStatusChecking": "Preverjamo stanje denarnice…",
   "settingsBackupStatusWalletless": "Z računom ni povezana nobena denarnica",
   "walletBackupProtectionCheckingHeadline": "Preverjamo stanje denarnice…",
@@ -6208,18 +6192,23 @@
       }
     }
   },
-  "walletTransactionExplorerAction": "Odpri raziskovalec",
+  "walletTransactionExplorerAction": "Odpri raziskovalca blokov",
   "walletTransactionSignatureLabel": "ID transakcije",
   "walletTransactionFromLabel": "Od",
   "walletTransactionToLabel": "Za",
   "walletTransactionCounterpartyLabel": "Nasprotna stran",
   "walletTransactionSlotLabel": "Slot",
   "walletTransactionFinalityLabel": "Finalnost",
+  "walletTransactionFeeModeLabel": "Obračun provizije",
+  "walletTransactionFeeStatusLabel": "Stanje obračuna",
+  "walletTransactionFeeDetailLabel": "Podrobnosti obračuna",
+  "walletTransactionFeeSignatureLabel": "ID transakcije provizije",
+  "kubusNodePeerIdLabel": "ID v omrežju",
   "walletTransactionNetworkFeeLabel": "Omrežnina",
   "walletTransactionAssetChangesLabel": "Spremembe sredstev",
   "walletTransactionRelatedActionsLabel": "Povezana dejanja",
   "walletTransactionCopiedToast": "ID transakcije je kopiran.",
-  "walletTransactionExplorerUnavailableToast": "Raziskovalca ni mogoče odpreti.",
+  "walletTransactionExplorerUnavailableToast": "Raziskovalca blokov ni mogoče odpreti.",
   "walletTransactionFeeTransferTitle": "Prenos provizije",
   "walletTransactionMovedTitle": "Premaknjeno",
   "walletTransactionSwapSubtitle": "{fromToken} v {toToken}",
@@ -6305,7 +6294,7 @@
   "kubusNodeEntryFeatureArchive": "Ohranjaj javni arhiv dostopen",
   "kubusNodeEntryFeatureSpatial": "Prostorske zajeme obdelaj lokalno",
   "kubusNodeEntryFeatureNetwork": "Po potrebi uporabi zmogljivost GPU v omrežju",
-  "kubusNodeEntryFeatureContribution": "Ko se Node poveže, prikaže čakajoče prispevke KUB8.",
+  "kubusNodeEntryFeatureContribution": "Povezano vozlišče prikaže čakajoče prispevke KUB8.",
   "kubusNodeEntryConnectCta": "Poveži ali nastavi kubus Node",
   "kubusNodeEntryOpenCta": "Odpri kubus Node",
   "kubusNodeEntryAttention": "Vozlišče potrebuje pozornost",
@@ -7067,7 +7056,7 @@
   "spatialLibraryFilterReady": "Pripravljeno",
   "spatialLibraryFilterPublished": "Objavljeno",
   "spatialLibraryStatusCaptured": "Zajeto",
-  "spatialLibraryStatusWaiting": "Čaka na Node",
+  "spatialLibraryStatusWaiting": "Čaka na vozlišče",
   "spatialLibraryStatusUploading": "Nalaganje",
   "spatialLibraryStatusQueued": "V čakalni vrsti",
   "spatialLibraryStatusProcessing": "Obdelava",
@@ -7202,7 +7191,7 @@
   "spatialProcessOwnNodeRemote": "Povezano na daljavo",
   "spatialProcessOwnNodeLocal": "V tvojem omrežju",
   "spatialProcessOwnNodeUnpaired": "Ni povezano. Dotakni se za povezavo.",
-  "spatialProcessConnectOwnNode": "Poveži moj Node",
+  "spatialProcessConnectOwnNode": "Poveži svoje vozlišče",
   "spatialProcessNetworkSubtitle": "Zahtevaj obdelavo pri razpoložljivem ponudniku GPU.",
   "spatialProcessRequestNetwork": "Zahtevaj obdelavo v omrežju",
   "spatialProcessNoProviderNow": "Trenutno ni na voljo nobenega ponudnika. Zahteva ostane odprta, dokler se kateri ne pojavi.",
@@ -8301,7 +8290,7 @@
   "spatialReviewWithdrawn": "Umaknjeno",
   "spatialReviewNewCandidate": "Začni nov osnutek",
   "spatialReviewPlacement": "Matrika postavitve (neobvezno)",
-  "spatialReviewPlacementHelp": "Prilepi 16 vrednosti iz zajema Node, po stolpcih.",
+  "spatialReviewPlacementHelp": "Prilepi 16 vrednosti iz zajema na vozlišču, po stolpcih.",
   "spatialReviewPlacementInvalid": "Vnesi veljavno matriko postavitve.",
   "spatialSourceTitle": "Ustvari iz fotografij ali videa",
   "spatialSourceFormats": "Naloži fotografije JPEG ali PNG, posnetke MP4 ali MOV ali kombinacijo obojega. Skupna omejitev je 2 GiB.",
@@ -8857,6 +8846,25 @@
   "settingsPagePrivateHelp": "Če to izklopiš, bo tvoj profil javen.",
   "settingsPageLastHelp": "Če skriješ, kdaj si na spletu, se izklopi tudi ta možnost.",
   "settingsPageAllowHelp": "Nastavitve obvestil ostanejo enake.",
+  "settingsBlockedPeopleTitle": "Blokirane osebe",
+  "settingsBlockedPeopleNone": "Nobena oseba ni blokirana.",
+  "settingsBlockedPeopleSince": "Blokirano {date}",
+  "@settingsBlockedPeopleSince": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsBlockedPeopleUnblock": "Odblokiraj",
+  "settingsBlockedPeopleUnblocked": "{name}: blokada je odpravljena.",
+  "@settingsBlockedPeopleUnblocked": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "settingsPageConfirmIntro": "Vsako dejanje najprej potrdiš.",
   "settingsPageReview": "Zahtevaj trajno zaprtje računa.",
   "settingsPageCacheQ": "Želiš počistiti predpomnilnik?",

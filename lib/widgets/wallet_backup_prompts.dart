@@ -7,6 +7,7 @@ import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/utils/wallet_utils.dart';
+import 'package:art_kubus/widgets/common/kubus_kind_square.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/security/secure_screen.dart';
 import 'package:flutter/material.dart';
@@ -109,9 +110,6 @@ Future<bool> _confirmPhraseDeletion(
   );
   return context.mounted && confirmed == true;
 }
-
-/// A floating label is drawn at three quarters of its size: 20 reads as 15.
-const TextStyle _floatingLabel = TextStyle(fontSize: 20);
 
 enum WalletRecoveryFallbackChoice {
   passkey,
@@ -218,7 +216,6 @@ class _WalletBackupPasswordDialogState
                 labelText: widget.confirm
                     ? l10n.walletBackupRecoveryPasswordLabel
                     : l10n.commonPassword,
-                floatingLabelStyle: _floatingLabel,
               ),
               validator: (value) {
                 final password = (value ?? '').trim();
@@ -236,7 +233,6 @@ class _WalletBackupPasswordDialogState
                 obscureText: true,
                 decoration: InputDecoration(
                   labelText: l10n.commonConfirmPassword,
-                  floatingLabelStyle: _floatingLabel,
                 ),
                 validator: (value) {
                   if ((value ?? '') != _firstController.text) {
@@ -253,9 +249,17 @@ class _WalletBackupPasswordDialogState
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    ColoredBox(
-                      color: KubusColorRoles.of(context).destructive,
-                      child: const SizedBox(width: 13, height: 13),
+                    Padding(
+                      padding: EdgeInsets.only(
+                        top: KubusKindSquare.topBeside(
+                          context,
+                          KubusFamilyType.of(context).body,
+                        ),
+                      ),
+                      child: ColoredBox(
+                        color: KubusColorRoles.of(context).destructive,
+                        child: const SizedBox.square(dimension: 13),
+                      ),
                     ),
                     const SizedBox(width: KubusSpacing.sm),
                     Expanded(
@@ -501,7 +505,6 @@ class _WalletRecoveryPhraseDialogState
                 maxLines: 4,
                 decoration: InputDecoration(
                   labelText: l10n.walletRecoveryPhraseLabel,
-                  floatingLabelStyle: _floatingLabel,
                   hintText: l10n.connectWalletImportHint,
                 ),
                 validator: (value) {
@@ -628,7 +631,6 @@ class _WalletBackupTextDialogState extends State<_WalletBackupTextDialog> {
               autofocus: true,
               decoration: InputDecoration(
                 labelText: widget.label,
-                floatingLabelStyle: _floatingLabel,
               ),
               validator: (value) {
                 final trimmed = (value ?? '').trim();

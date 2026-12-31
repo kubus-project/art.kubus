@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show Tristate;
 
+import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/widgets/common/kubus_stock_icon.dart';
 import 'package:art_kubus/community/art_discovery.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
@@ -4083,7 +4084,7 @@ void main() {
             if (private) {
               await tester.tap(find.descendant(
                   of: find.byType(CommunityGroupForm),
-                  matching: find.byType(Checkbox)));
+                  matching: find.byType(KubusCheckSquare)));
               await tester.pump();
               expect(find.text(l10n.communityCreateGroupPrivateHint),
                   findsWidgets);

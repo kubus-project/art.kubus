@@ -10,7 +10,7 @@ void main() {
     expect(en.kubusNodeEntryFeatureContribution,
         'Once connected, your Node shows its pending KUB8 contributions.');
     expect(sl.kubusNodeEntryFeatureContribution,
-        'Ko se Node poveže, prikaže čakajoče prispevke KUB8.');
+        'Povezano vozlišče prikaže čakajoče prispevke KUB8.');
   });
 
   test('network compute privacy and reward rails are localized', () {

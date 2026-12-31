@@ -1173,7 +1173,8 @@ class _NodeSettingsPage extends StatelessWidget implements KubusIslandAware {
                               ),
                             if (peerId.isNotEmpty)
                               NodeIdentifierRow(
-                                  label: 'Peer ID', value: peerId),
+                                  label: l10n.kubusNodePeerIdLabel,
+                                  value: peerId),
                             // Recovery, not the normal path: kept behind this
                             // disclosure with its cost stated.
                             NodeDetailRow(
