@@ -173,6 +173,13 @@ class _ArtworkSpatialArchiveSectionState
   @override
   void initState() {
     super.initState();
+    _loadHistoryAfterFrame();
+  }
+
+  /// The provider announces the start of a load at once. Announced while the
+  /// page is being built, a release build would never redraw what listens to
+  /// it, so the load starts after the frame, for a changed artwork as well.
+  void _loadHistoryAfterFrame() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(
@@ -191,12 +198,7 @@ class _ArtworkSpatialArchiveSectionState
     if (kIsWeb) {
       _checkUploadAccess(context.read<ProfileProvider?>()?.isSignedIn ?? false);
     }
-    unawaited(
-      context
-          .read<ArtworkProvider>()
-          .loadSpatialHistory(widget.artwork.id)
-          .catchError((_) => const ArtworkSpatialHistory(history: [])),
-    );
+    _loadHistoryAfterFrame();
   }
 
   @override

@@ -129,6 +129,13 @@ Future<CollectiblesProvider> _seed(ArtworkProvider artworks) async {
         seriesId: series.id,
         ownerAddress: i == 2 && id != 'e' && id != 'd' ? 'someone' : _owner,
         transactionHash: 'tx-$id-$i',
+        // As the server's record of a wallet's editions brings them.
+        properties: {
+          'mint_address': 'mint-of-$id',
+          'ownership_state': 'creator_wallet_indexed_unverified',
+          'ownership_evidence': const {'currentOwnerVerified': false},
+          'collection_ids': const <String>[],
+        },
       );
       if (i == 0 && price != null) {
         await provider.listCollectibleForSale(
@@ -340,6 +347,25 @@ void main() {
       await _frame(tester, 'sheet-${size.width.toInt()}-en');
     });
   }
+
+  testWidgets('the sheet of an own edition says only what a reader can use',
+      (tester) async {
+    await _open(tester);
+    await _section(tester, 2);
+    await tester.ensureVisible(find.text('Night garden').first);
+    await tester.pump();
+    await tester.tap(find.text('Night garden').first);
+    await _settle(tester);
+    expect(find.text('Share collection'), findsOneWidget);
+    expect(find.text('Address on Solana'), findsOneWidget);
+    expect(find.text('mint-of-a'), findsOneWidget);
+    // What the record keeps for itself, and a name that repeats the title.
+    expect(find.textContaining('Ownership'), findsNothing);
+    expect(find.textContaining('Artwork Id'), findsNothing);
+    expect(find.textContaining('creator_wallet'), findsNothing);
+    expect(find.text('Artwork'), findsNothing);
+    expect(find.text('Collection'), findsNothing);
+  });
 
   testWidgets('phone filter sheet narrows the wall', (tester) async {
     await _open(tester);

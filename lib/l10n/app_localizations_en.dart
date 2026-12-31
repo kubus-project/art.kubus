@@ -7123,6 +7123,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walletHomeSafetySignNotYet => 'Not yet';
 
   @override
+  String get walletHomeSafetySignYes => 'Yes';
+
+  @override
   String get walletHomeSafetyBackupLabel => 'Backup copy';
 
   @override
@@ -8165,9 +8168,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sendTokenScanQrTooltip => 'Scan QR code';
 
   @override
-  String get sendTokenQrScannerUnavailableTooltip => 'QR scanner not available';
-
-  @override
   String get sendTokenSelectTokenTitle => 'Select token';
 
   @override
@@ -8229,11 +8229,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String sendTokenSummaryFeesLabel(Object percent) {
-    return 'kubus fees (~$percent%)';
+    return 'kubus fee ($percent%)';
   }
 
   @override
-  String get sendTokenSummaryEstimatedDebitLabel => 'Estimated token debit';
+  String get sendTokenSummaryEstimatedDebitLabel => 'Total';
 
   @override
   String get sendTokenSummaryUsdValueLabel => 'USD value';
@@ -8243,7 +8243,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sendTokenNetworkFeeNote =>
-      'Network fees are paid in SOL. Keep a small SOL balance for gas.';
+      'Network fees are paid in SOL. Keep a little SOL for them.';
 
   @override
   String get sendTokenNoTokensMessage =>
@@ -8304,18 +8304,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get sendTokenMaxAmountComputeFailedToast =>
       'Unable to compute max amount. Keep some balance for fees.';
-
-  @override
-  String get sendTokenQrScannerUnsupportedWeb =>
-      'QR code scanning is not available on web browsers. Please use the mobile or desktop app for this feature.';
-
-  @override
-  String get sendTokenQrScannerUnsupportedDesktop =>
-      'QR code scanning is not available on desktop platforms. Please use the mobile app for this feature.';
-
-  @override
-  String get sendTokenQrScannerUnsupportedPlatform =>
-      'QR code scanning is not supported on this platform.';
 
   @override
   String get sendTokenQrUnreadableToast => 'Unable to read QR code payload.';
@@ -9970,7 +9958,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get marketplacePriceInvalidError => 'Enter a price greater than 0.';
 
   @override
-  String get marketplacePropertyMintTimestampLabel => 'Issued at';
+  String get marketplacePropertyMintAddressLabel => 'Address on Solana';
 
   @override
   String get marketplacePropertyMintedByLabel => 'Issued by';
@@ -10066,12 +10054,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get daoVoteWalletRequiredToast => 'Connect a wallet before voting.';
 
   @override
-  String get daoVoteSubmittedYesToast => 'Vote Yes submitted';
-
-  @override
-  String get daoVoteSubmittedNoToast => 'Vote No submitted';
-
-  @override
   String get daoVoteSubmitFailedToast => 'Unable to submit vote right now.';
 
   @override
@@ -10081,13 +10063,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get daoVoteNoButton => 'Vote no';
 
   @override
-  String get daoVotingHistoryUnknownProposal => 'Unknown Proposal';
-
-  @override
-  String get daoVotingResultPassing => 'Passing';
-
-  @override
-  String get daoVotingResultNotPassing => 'Not Passing';
+  String get daoVotingHistoryUnknownProposal => 'Unknown proposal';
 
   @override
   String daoVotingHistoryYourPowerLabel(Object power) {
@@ -10146,7 +10122,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get daoDelegateActiveLabel => 'Active';
 
   @override
-  String get daoDelegateVotingPowerDialogTitle => 'Delegate Voting Power';
+  String get daoDelegateVotingPowerDialogTitle => 'Delegate voting power';
 
   @override
   String daoDelegateVotingPowerDialogBody(
@@ -10155,7 +10131,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get daoConfirmDelegationButton => 'Confirm Delegation';
+  String get daoConfirmDelegationButton => 'Confirm delegation';
 
   @override
   String daoDelegationSuccessToast(Object delegateName) {
@@ -11680,7 +11656,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'On-chain features available on dev-net for now';
 
   @override
-  String get mnemonicRevealPageTitle => 'Recovery phrase';
+  String get mnemonicRevealPageTitle => 'Phrase';
 
   @override
   String get mnemonicRevealTitle => 'Reveal Recovery Phrase';
@@ -11714,6 +11690,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mnemonicRevealShowButton => 'Show';
+
+  @override
+  String get mnemonicRevealHideButton => 'Hide';
 
   @override
   String get mnemonicRevealNotFound =>
@@ -13561,9 +13540,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopNavWalletEntry => 'Wallet';
 
   @override
-  String get daoHubAppBarTitle => 'Community governance';
-
-  @override
   String get labsDaoSemanticLabel => 'Community Governance';
 
   @override
@@ -14981,12 +14957,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonUnknownArtist => 'Unknown artist';
 
   @override
-  String get daoDelegationSelectDelegateTitle => 'Select a Delegate';
-
-  @override
-  String daoDelegationParticipationRateLabel(Object percent) {
-    return '$percent% participation';
-  }
+  String get daoDelegationSelectDelegateTitle => 'Choose a delegate';
 
   @override
   String get commonSearchHint => 'Search…';
@@ -17719,9 +17690,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String walletGalleryTransaction(Object hash) {
     return 'Transaction: $hash';
   }
-
-  @override
-  String get walletGalleryTransactionUnavailable => 'Transaction unavailable';
 
   @override
   String get walletGalleryStatusMinted => 'Issued';

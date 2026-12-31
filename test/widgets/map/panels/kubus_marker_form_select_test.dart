@@ -86,4 +86,44 @@ void main() {
     expect(frame.top - opener.bottom, closeTo(13, 0.01));
     expect(note.top - list.bottom, closeTo(13, 0.01));
   });
+
+  testWidgets('the sentence about street art stands clear of the choices',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 1500);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final l10n = AppLocalizationsEn();
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: KubusCreateMarkerPanel(
+          subjectData: MarkerSubjectData(
+            artworks: const [],
+            exhibitions: const [],
+            institutions: const [],
+            events: const [],
+            delegates: const [],
+          ),
+          onRefreshSubjects: ({bool force = false}) async => null,
+          initialPosition: const LatLng(46.05, 14.5),
+          initialSubjectType: MarkerSubjectType.streetArt,
+          allowedSubjectTypes: const {
+            MarkerSubjectType.streetArt,
+            MarkerSubjectType.institution,
+          },
+          onSubmit: (_) async {},
+          onCancel: () {},
+        ),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text(l10n.mapMarkerLinkExisting));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final choices = tester.getRect(find.descendant(
+        of: find.byType(MarkerLinkOptions), matching: find.byType(Wrap)));
+    final note = tester.getRect(find.text(l10n.mapMarkerDialogStreetArtHint));
+    expect(note.top - choices.bottom, closeTo(13, 0.01));
+  });
 }

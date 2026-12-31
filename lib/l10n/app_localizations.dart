@@ -12286,6 +12286,12 @@ abstract class AppLocalizations {
   /// **'Not yet'**
   String get walletHomeSafetySignNotYet;
 
+  /// No description provided for @walletHomeSafetySignYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes'**
+  String get walletHomeSafetySignYes;
+
   /// No description provided for @walletHomeSafetyBackupLabel.
   ///
   /// In en, this message translates to:
@@ -14093,12 +14099,6 @@ abstract class AppLocalizations {
   /// **'Scan QR code'**
   String get sendTokenScanQrTooltip;
 
-  /// No description provided for @sendTokenQrScannerUnavailableTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'QR scanner not available'**
-  String get sendTokenQrScannerUnavailableTooltip;
-
   /// No description provided for @sendTokenSelectTokenTitle.
   ///
   /// In en, this message translates to:
@@ -14205,13 +14205,13 @@ abstract class AppLocalizations {
   /// No description provided for @sendTokenSummaryFeesLabel.
   ///
   /// In en, this message translates to:
-  /// **'kubus fees (~{percent}%)'**
+  /// **'kubus fee ({percent}%)'**
   String sendTokenSummaryFeesLabel(Object percent);
 
   /// No description provided for @sendTokenSummaryEstimatedDebitLabel.
   ///
   /// In en, this message translates to:
-  /// **'Estimated token debit'**
+  /// **'Total'**
   String get sendTokenSummaryEstimatedDebitLabel;
 
   /// No description provided for @sendTokenSummaryUsdValueLabel.
@@ -14229,7 +14229,7 @@ abstract class AppLocalizations {
   /// No description provided for @sendTokenNetworkFeeNote.
   ///
   /// In en, this message translates to:
-  /// **'Network fees are paid in SOL. Keep a small SOL balance for gas.'**
+  /// **'Network fees are paid in SOL. Keep a little SOL for them.'**
   String get sendTokenNetworkFeeNote;
 
   /// No description provided for @sendTokenNoTokensMessage.
@@ -14327,24 +14327,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unable to compute max amount. Keep some balance for fees.'**
   String get sendTokenMaxAmountComputeFailedToast;
-
-  /// No description provided for @sendTokenQrScannerUnsupportedWeb.
-  ///
-  /// In en, this message translates to:
-  /// **'QR code scanning is not available on web browsers. Please use the mobile or desktop app for this feature.'**
-  String get sendTokenQrScannerUnsupportedWeb;
-
-  /// No description provided for @sendTokenQrScannerUnsupportedDesktop.
-  ///
-  /// In en, this message translates to:
-  /// **'QR code scanning is not available on desktop platforms. Please use the mobile app for this feature.'**
-  String get sendTokenQrScannerUnsupportedDesktop;
-
-  /// No description provided for @sendTokenQrScannerUnsupportedPlatform.
-  ///
-  /// In en, this message translates to:
-  /// **'QR code scanning is not supported on this platform.'**
-  String get sendTokenQrScannerUnsupportedPlatform;
 
   /// No description provided for @sendTokenQrUnreadableToast.
   ///
@@ -17150,11 +17132,11 @@ abstract class AppLocalizations {
   /// **'Enter a price greater than 0.'**
   String get marketplacePriceInvalidError;
 
-  /// No description provided for @marketplacePropertyMintTimestampLabel.
+  /// No description provided for @marketplacePropertyMintAddressLabel.
   ///
   /// In en, this message translates to:
-  /// **'Issued at'**
-  String get marketplacePropertyMintTimestampLabel;
+  /// **'Address on Solana'**
+  String get marketplacePropertyMintAddressLabel;
 
   /// No description provided for @marketplacePropertyMintedByLabel.
   ///
@@ -17336,18 +17318,6 @@ abstract class AppLocalizations {
   /// **'Connect a wallet before voting.'**
   String get daoVoteWalletRequiredToast;
 
-  /// No description provided for @daoVoteSubmittedYesToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Vote Yes submitted'**
-  String get daoVoteSubmittedYesToast;
-
-  /// No description provided for @daoVoteSubmittedNoToast.
-  ///
-  /// In en, this message translates to:
-  /// **'Vote No submitted'**
-  String get daoVoteSubmittedNoToast;
-
   /// No description provided for @daoVoteSubmitFailedToast.
   ///
   /// In en, this message translates to:
@@ -17369,20 +17339,8 @@ abstract class AppLocalizations {
   /// No description provided for @daoVotingHistoryUnknownProposal.
   ///
   /// In en, this message translates to:
-  /// **'Unknown Proposal'**
+  /// **'Unknown proposal'**
   String get daoVotingHistoryUnknownProposal;
-
-  /// No description provided for @daoVotingResultPassing.
-  ///
-  /// In en, this message translates to:
-  /// **'Passing'**
-  String get daoVotingResultPassing;
-
-  /// No description provided for @daoVotingResultNotPassing.
-  ///
-  /// In en, this message translates to:
-  /// **'Not Passing'**
-  String get daoVotingResultNotPassing;
 
   /// No description provided for @daoVotingHistoryYourPowerLabel.
   ///
@@ -17477,7 +17435,7 @@ abstract class AppLocalizations {
   /// No description provided for @daoDelegateVotingPowerDialogTitle.
   ///
   /// In en, this message translates to:
-  /// **'Delegate Voting Power'**
+  /// **'Delegate voting power'**
   String get daoDelegateVotingPowerDialogTitle;
 
   /// No description provided for @daoDelegateVotingPowerDialogBody.
@@ -17490,7 +17448,7 @@ abstract class AppLocalizations {
   /// No description provided for @daoConfirmDelegationButton.
   ///
   /// In en, this message translates to:
-  /// **'Confirm Delegation'**
+  /// **'Confirm delegation'**
   String get daoConfirmDelegationButton;
 
   /// No description provided for @daoDelegationSuccessToast.
@@ -20130,7 +20088,7 @@ abstract class AppLocalizations {
   /// No description provided for @mnemonicRevealPageTitle.
   ///
   /// In en, this message translates to:
-  /// **'Recovery phrase'**
+  /// **'Phrase'**
   String get mnemonicRevealPageTitle;
 
   /// No description provided for @mnemonicRevealTitle.
@@ -20186,6 +20144,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Show'**
   String get mnemonicRevealShowButton;
+
+  /// No description provided for @mnemonicRevealHideButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get mnemonicRevealHideButton;
 
   /// No description provided for @mnemonicRevealNotFound.
   ///
@@ -23314,12 +23278,6 @@ abstract class AppLocalizations {
   /// **'Wallet'**
   String get desktopNavWalletEntry;
 
-  /// No description provided for @daoHubAppBarTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Community governance'**
-  String get daoHubAppBarTitle;
-
   /// No description provided for @labsDaoSemanticLabel.
   ///
   /// In en, this message translates to:
@@ -25735,14 +25693,8 @@ abstract class AppLocalizations {
   /// No description provided for @daoDelegationSelectDelegateTitle.
   ///
   /// In en, this message translates to:
-  /// **'Select a Delegate'**
+  /// **'Choose a delegate'**
   String get daoDelegationSelectDelegateTitle;
-
-  /// No description provided for @daoDelegationParticipationRateLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'{percent}% participation'**
-  String daoDelegationParticipationRateLabel(Object percent);
 
   /// No description provided for @commonSearchHint.
   ///
@@ -30423,12 +30375,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Transaction: {hash}'**
   String walletGalleryTransaction(Object hash);
-
-  /// No description provided for @walletGalleryTransactionUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'Transaction unavailable'**
-  String get walletGalleryTransactionUnavailable;
 
   /// No description provided for @walletGalleryStatusMinted.
   ///

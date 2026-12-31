@@ -23,14 +23,14 @@ String editionStatusLabel(CollectibleStatus status, AppLocalizations l10n) =>
       CollectibleStatus.burned => l10n.collectibleStatusBurned,
     };
 
-String editionPropertyLabel(String key, AppLocalizations l10n) => switch (key) {
-      'mint_timestamp' => l10n.marketplacePropertyMintTimestampLabel,
+/// The name of a recorded property that says something to a reader. Everything
+/// else the record carries (its own keys, evidence, lists) is null and is not
+/// shown.
+String? editionPropertyLabel(String key, AppLocalizations l10n) =>
+    switch (key) {
       'minted_by' => l10n.marketplacePropertyMintedByLabel,
-      _ => key
-          .split('_')
-          .where((part) => part.trim().isNotEmpty)
-          .map((part) => part[0].toUpperCase() + part.substring(1))
-          .join(' '),
+      'mint_address' => l10n.marketplacePropertyMintAddressLabel,
+      _ => null,
     };
 
 String editionDate(BuildContext context, DateTime date) =>

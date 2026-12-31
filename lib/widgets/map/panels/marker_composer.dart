@@ -28,13 +28,18 @@ class MarkerLinkOptions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    return Wrap(spacing: 8, runSpacing: 8, children: [
+    final choices = [
       for (final type in types)
         if (type != MarkerSubjectType.streetArt &&
             type != MarkerSubjectType.misc)
           _choice(context, true, markerSubjectLabel(l, type), false,
               () => select(type))
-    ]);
+    ];
+    if (choices.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: KubusSpace.s13),
+      child: Wrap(spacing: 8, runSpacing: 8, children: choices),
+    );
   }
 }
 

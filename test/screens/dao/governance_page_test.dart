@@ -498,7 +498,7 @@ void main() {
     expect(find.textContaining('does not vote for you'), findsOneWidget);
     await tester.tap(find.widgetWithText(KubusButton, 'Delegate'));
     await _settle(tester);
-    expect(find.text('Confirm Delegation'), findsOneWidget);
+    expect(find.text('Confirm delegation'), findsOneWidget);
   });
 
   testWidgets('the old create index opens the page of its own', (tester) async {

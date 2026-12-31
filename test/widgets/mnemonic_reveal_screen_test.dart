@@ -380,7 +380,7 @@ void main() {
 
       expect(
         l10n.mnemonicRevealPageTitle,
-        locale.languageCode == 'sl' ? 'Obnovitvena fraza' : 'Recovery phrase',
+        locale.languageCode == 'sl' ? 'Fraza' : 'Phrase',
       );
       _expectRevealTitle(tester, l10n);
       expect(
@@ -409,6 +409,11 @@ void main() {
       _expectRevealTitle(tester, l10n);
       expect(find.text(l10n.walletRecoveryPhraseOtherWalletNotice(short)),
           findsOneWidget);
+      expect(find.text('alpha'), findsOneWidget);
+      // Hidden again, they can still be confirmed.
+      await press(l10n.mnemonicRevealHideButton);
+      expect(find.text('alpha'), findsNothing);
+      expect(find.text(l10n.mnemonicRevealShowButton), findsOneWidget);
       await press(l10n.walletBackupConfirmAction);
       expect(wallet.markedWallet, other);
     });
@@ -417,6 +422,9 @@ void main() {
   for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
     testWidgets('unknown wallet page copy is neutral in ${locale.languageCode}',
         (tester) async {
+      // Tall enough that the title stays built above the button.
+      await tester.binding.setSurfaceSize(const Size(800, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final wallet = _FakeWalletProvider(mnemonic: mnemonic, stored: [
         const StoredRecoveryPhrase(phrase: mnemonic, walletAddress: ''),
       ]);
@@ -432,7 +440,7 @@ void main() {
 
       expect(
         l10n.mnemonicRevealPageTitle,
-        locale.languageCode == 'sl' ? 'Obnovitvena fraza' : 'Recovery phrase',
+        locale.languageCode == 'sl' ? 'Fraza' : 'Phrase',
       );
       expect(
         l10n.mnemonicRevealPrivacyWarning,

@@ -18,6 +18,7 @@ import 'package:art_kubus/screens/web3/wallet/wallet_home.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/utils/wallet_transfer.dart';
+import 'package:art_kubus/widgets/common/kubus_sheet.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
@@ -79,6 +80,14 @@ class _Gate extends SecurityGateProvider {
     checks++;
     return allow;
   }
+}
+
+class _NoScanner extends ChangeNotifier implements PlatformProvider {
+  @override
+  bool get supportsQRScanning => false;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _Wallet extends WalletProvider {
@@ -144,6 +153,8 @@ class _Wallet extends WalletProvider {
   @override
   List<Token> tokens = [_holding('MintA', 1), _holding('MintB', 5)];
 
+  List<WalletTransaction> payments = <WalletTransaction>[];
+
   void removeLast() {
     tokens.removeLast();
     notifyListeners();
@@ -190,7 +201,10 @@ class _Wallet extends WalletProvider {
   List<WalletTransaction> getTransactionsByType(TransactionType type) =>
       type == TransactionType.receive
           ? retainedIncoming
-          : super.getTransactionsByType(type);
+          : <WalletTransaction>[
+              ...super.getTransactionsByType(type),
+              ...payments.where((payment) => payment.type == type),
+            ];
 
   Completer<int>? feeAnswer;
   @override
@@ -301,7 +315,7 @@ class _OwnershipWalletService extends SolanaWalletService {
 
 Future<AppLocalizations> _open(
     WidgetTester tester, Widget page, WalletProvider wallet,
-    {_Gate? gate}) async {
+    {_Gate? gate, PlatformProvider? platform}) async {
   final prior = FlutterError.onError;
   final nav = GlobalKey<NavigatorState>();
   final errors = await pumpProductSurface(
@@ -314,7 +328,8 @@ Future<AppLocalizations> _open(
       ChangeNotifierProvider<WalletProvider>.value(value: wallet),
       ChangeNotifierProvider<SecurityGateProvider>.value(
           value: gate ?? _Gate()),
-      ChangeNotifierProvider<PlatformProvider>.value(value: PlatformProvider()),
+      ChangeNotifierProvider<PlatformProvider>.value(
+          value: platform ?? PlatformProvider()),
     ],
   );
   FlutterError.onError = prior;
@@ -369,7 +384,7 @@ void main() {
     expect(find.bySemanticsLabel(l.walletAddressSemantic(_address)),
         findsOneWidget);
     expect(find.text('111111...1111'), findsOneWidget);
-    expect(find.text('42.000'), findsNothing);
+    expect(find.text('42'), findsNothing);
     expect(find.text(l.walletTransactionStatusFailed), findsNothing);
     await tester.tap(find.byTooltip(l.walletCopyAddressTooltip));
     await tester.pump();
@@ -624,6 +639,47 @@ void main() {
   }
 
   // Receive resolved the first symbol again when constructing a request.
+  testWidgets('an earlier recipient changes the address and nothing else',
+      (tester) async {
+    final wallet = _Wallet()
+      ..payments = [
+        _tx(TransactionStatus.finalized).copyWith(
+          toAddress: _recipient,
+          direction: WalletTransactionDirection.outgoing,
+          token: 'SOL',
+          tokenMint: 'native',
+          metadata: const <String, dynamic>{},
+        ),
+      ];
+    final l = await _open(tester, const SendTokenScreen(), wallet);
+    expect(find.text(l.sendTokenScanQrTooltip), findsOneWidget);
+
+    final row = find.byWidgetPredicate(
+        (w) => w is KubusOptionRow && w.label.startsWith('A8FtJ7'));
+    await tester.ensureVisible(row.first);
+    await tester.tap(row.first);
+    await tester.pumpAndSettle();
+    expect(find.text(_recipient), findsOneWidget);
+    // Nothing was typed yet, so nothing is wrong yet.
+    expect(find.text(l.sendTokenAmountRequiredError), findsNothing);
+    expect(
+      tester
+          .widgetList<KubusTokenChoiceRow>(find.byType(KubusTokenChoiceRow))
+          .where((choice) => choice.selected)
+          .single
+          .label,
+      contains('ABC'),
+    );
+  });
+
+  testWidgets('scanning is offered only where the app can scan',
+      (tester) async {
+    final l = await _open(tester, const SendTokenScreen(), _Wallet(),
+        platform: _NoScanner());
+    expect(find.text(l.sendTokenSidebarRecipientsTitle), findsWidgets);
+    expect(find.text(l.sendTokenScanQrTooltip), findsNothing);
+  });
+
   testWidgets('receive QR and copied request keep the second mint',
       (tester) async {
     final wallet = _Wallet();

@@ -1256,7 +1256,7 @@ class _ConversationScreenState extends State<ConversationScreen>
                     if (readAtStr != null && readAtStr.isNotEmpty) {
                       try {
                         final dt = DateTime.parse(readAtStr);
-                        suffix = ' • ${_formatTimeAgo(dt)}';
+                        suffix = ' · ${_formatTimeAgo(dt)}';
                       } catch (_) {}
                     }
                     return Tooltip(

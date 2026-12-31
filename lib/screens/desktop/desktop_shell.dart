@@ -53,6 +53,7 @@ import '../activity/advanced_analytics_screen.dart';
 import '../activity/advanced_stats_screen.dart';
 import '../support_center_screen.dart';
 import '../web3/wallet/connectwallet_screen.dart';
+import '../web3/wallet/mnemonic_reveal_screen.dart';
 import '../web3/wallet/wallet_backup_protection_screen.dart';
 import '../web3/wallet/wallet_home.dart';
 import 'web3/desktop_connect_wallet_screen.dart';
@@ -1007,7 +1008,8 @@ class _DesktopShellState extends State<DesktopShell> {
         WalletHome() ||
         ConnectWallet() ||
         DesktopConnectWalletScreen() ||
-        WalletBackupProtectionScreen() =>
+        WalletBackupProtectionScreen() ||
+        MnemonicRevealScreen() =>
           KubusPlace.wallet,
         _ => null,
       };

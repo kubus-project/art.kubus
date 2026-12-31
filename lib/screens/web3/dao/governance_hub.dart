@@ -13,6 +13,7 @@ import '../../../providers/wallet_provider.dart';
 import '../../../providers/web3provider.dart';
 import '../../../utils/dao_action_state.dart';
 import '../../../utils/kubus_family_tokens.dart';
+import '../../../utils/solana_network_label.dart';
 import '../../../utils/wallet_action_guard.dart';
 import '../../../utils/wallet_utils.dart';
 import '../../../widgets/common/kubus_cube.dart';
@@ -216,9 +217,8 @@ class _GovernanceHubState extends State<GovernanceHub> {
     final selected =
         visible.contains(_selectedIndex) ? _selectedIndex : visible.first;
     final wallet = context.watch<WalletProvider>();
-    final network = wallet.currentSolanaNetwork.trim().toLowerCase();
     final testNetwork = capabilities.hasWalletIdentity &&
-        (network.contains('devnet') || network.contains('testnet'));
+        isSolanaTestNetwork(wallet.currentSolanaNetwork);
     final desktop = KubusGrid.of(context).isDesktop;
     final labels = <int, String>{
       _proposals: l10n.daoHubTabActiveProposals,
@@ -585,9 +585,7 @@ class _GovernanceHubState extends State<GovernanceHub> {
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
-            isYes
-                ? l10n.daoVoteSubmittedYesToast
-                : l10n.daoVoteSubmittedNoToast,
+            isYes ? l10n.governanceVotedYes : l10n.governanceVotedNo,
           ),
         ),
       );

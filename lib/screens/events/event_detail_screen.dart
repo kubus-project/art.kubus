@@ -1828,7 +1828,7 @@ class _LinkedExhibitionPoapSection extends StatelessWidget {
       cards.add(
         PoapDetailCard(
           title: exhibition.title,
-          description: descriptionParts.join(' • '),
+          description: descriptionParts.join(' · '),
           code: poap.poap.code,
           iconUrl: poap.poap.iconUrl,
           rarityLabel: localizedPoapRarityLabel(l10n, poap.poap.rarity),

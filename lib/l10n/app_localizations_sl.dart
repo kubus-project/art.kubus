@@ -3611,7 +3611,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get settingsExportDataDialogBody =>
-      'Ustvari eno datoteko s podatki, ki jih hrani ta račun: profil, objave, komentarji, zbirke, umetniška dela, shranjeni elementi, obvestila, sporočila, ki si jih poslal/a, zahtevki za podporo in zapisi o nalaganjih. Gesla, prijavni žetoni in interne opombe osebja niso vključeni. Za vse ostalo piši na support@kubus.site.';
+      'Ustvari eno datoteko s podatki, ki jih hrani ta račun: profil, objave, komentarji, zbirke, umetniška dela, shranjeni elementi, obvestila, poslana sporočila, zahtevki za podporo in zapisi o nalaganjih. Gesla, prijavni žetoni in interne opombe osebja niso vključeni. Za vse ostalo piši na support@kubus.site.';
 
   @override
   String settingsDataExportedToast(Object count) {
@@ -6862,7 +6862,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get connectWalletOptionWalletConnectDescription =>
-      'Uporabi Phantom, Solflare, Backpack ali drugo združljivo Solana denarnico brez uvoza obnovitvene fraze.';
+      'Uporabi Phantom, Solflare, Backpack ali drugo združljivo denarnico Solana brez uvoza obnovitvene fraze.';
 
   @override
   String get connectWalletOptionSignInTitle => 'Vpiši se';
@@ -7044,14 +7044,14 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get connectWalletWalletConnectDescription =>
-      'Poveži Solana denarnico za podpisovanje. Na spletu art.kubus najprej samodejno prednostno ponudi združljive brskalniške denarnice, nato pa po potrebi preide na celoten seznam denarnic Reown.';
+      'Poveži denarnico Solana za podpisovanje. Na spletu art.kubus najprej samodejno prednostno ponudi združljive brskalniške denarnice, nato pa po potrebi preide na celoten seznam denarnic Reown.';
 
   @override
   String get connectWalletWalletConnectSupportedTitle => 'Podprte denarnice';
 
   @override
   String get connectWalletWalletConnectSupportedList =>
-      'Phantom, Solflare, Backpack in druge združljive Solana denarnice';
+      'Phantom, Solflare, Backpack in druge združljive denarnice Solana';
 
   @override
   String get connectWalletWalletConnectHowToTitle => 'Kako deluje';
@@ -7194,6 +7194,9 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get walletHomeSafetySignNotYet => 'Še ne';
+
+  @override
+  String get walletHomeSafetySignYes => 'Da';
 
   @override
   String get walletHomeSafetyBackupLabel => 'Varnostna kopija';
@@ -8235,7 +8238,7 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String receiveTokenSidebarTransferSubtitle(
       Object token, Object amount, Object date) {
-    return '$token • $amount • $date';
+    return '$token · $amount · $date';
   }
 
   @override
@@ -8243,9 +8246,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get sendTokenScanQrTooltip => 'Skeniraj QR kodo';
-
-  @override
-  String get sendTokenQrScannerUnavailableTooltip => 'QR skener ni na voljo';
 
   @override
   String get sendTokenSelectTokenTitle => 'Izberi žeton';
@@ -8290,7 +8290,7 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String sendTokenSidebarRecipientSubtitle(
       Object token, Object amount, Object date) {
-    return '$token • $amount • $date';
+    return '$token · $amount · $date';
   }
 
   @override
@@ -8309,11 +8309,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String sendTokenSummaryFeesLabel(Object percent) {
-    return 'kubus provizije (~$percent%)';
+    return 'kubus provizija ($percent %)';
   }
 
   @override
-  String get sendTokenSummaryEstimatedDebitLabel => 'Ocenjen odtegljaj';
+  String get sendTokenSummaryEstimatedDebitLabel => 'Skupaj';
 
   @override
   String get sendTokenSummaryUsdValueLabel => 'Vrednost v USD';
@@ -8323,7 +8323,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get sendTokenNetworkFeeNote =>
-      'Omrežne provizije se plačujejo v SOL. Imej nekaj SOL za provizije.';
+      'Omrežne provizije se plačujejo v SOL. Imej zanje nekaj SOL.';
 
   @override
   String get sendTokenNoTokensMessage =>
@@ -8366,7 +8366,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get sendTokenAddressRequiredError => 'Naslov je obvezen';
 
   @override
-  String get sendTokenAddressInvalidError => 'Vnesi veljaven Solana naslov';
+  String get sendTokenAddressInvalidError => 'Vnesi veljaven naslov Solana';
 
   @override
   String get sendTokenAmountRequiredError => 'Znesek je obvezen';
@@ -8384,18 +8384,6 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get sendTokenMaxAmountComputeFailedToast =>
       'Največjega zneska ni mogoče izračunati. Pusti nekaj sredstev za provizije.';
-
-  @override
-  String get sendTokenQrScannerUnsupportedWeb =>
-      'Skeniranje QR kod ni na voljo v spletnih brskalnikih. Za to funkcijo uporabi mobilno ali namizno aplikacijo.';
-
-  @override
-  String get sendTokenQrScannerUnsupportedDesktop =>
-      'Skeniranje QR kod ni na voljo na namiznih platformah. Za to funkcijo uporabi mobilno aplikacijo.';
-
-  @override
-  String get sendTokenQrScannerUnsupportedPlatform =>
-      'Skeniranje QR kod na tej platformi ni podprto.';
 
   @override
   String get sendTokenQrUnreadableToast =>
@@ -8447,7 +8435,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get sendTokenInvalidAddressBeforeSendToast =>
-      'Pred pošiljanjem vnesi veljaven Solana naslov.';
+      'Pred pošiljanjem vnesi veljaven naslov Solana.';
 
   @override
   String get sendTokenConnectWalletBeforeSendToast =>
@@ -8497,14 +8485,14 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get qrScannerStatusUnsupportedQrDescription =>
-      'Ta QR koda ne vsebuje veljavnega Solana naslova.';
+      'Ta QR koda ne vsebuje veljavnega naslova Solana.';
 
   @override
   String get qrScannerStatusReadyTitle => 'Pripravljeno na skeniranje';
 
   @override
   String get qrScannerStatusReadyDescription =>
-      'Poravnaj QR kodo znotraj okvirja, da zajameš Solana naslov.';
+      'Poravnaj QR kodo znotraj okvirja, da zajameš naslov Solana.';
 
   @override
   String get qrScannerMetaAmountLabel => 'Znesek';
@@ -8514,7 +8502,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get qrScannerInvalidQrToast =>
-      'Prosim, skeniraj QR kodo Solana denarnice.';
+      'Prosim, skeniraj QR kodo denarnice Solana.';
 
   @override
   String get qrScannerTorchNotSupportedToast =>
@@ -10072,7 +10060,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get marketplacePriceInvalidError => 'Vnesi ceno, večjo od 0.';
 
   @override
-  String get marketplacePropertyMintTimestampLabel => 'Izdano ob';
+  String get marketplacePropertyMintAddressLabel => 'Naslov na Solani';
 
   @override
   String get marketplacePropertyMintedByLabel => 'Kdo je izdal';
@@ -10169,12 +10157,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get daoVoteWalletRequiredToast => 'Pred glasovanjem poveži denarnico.';
 
   @override
-  String get daoVoteSubmittedYesToast => 'Glas ZA oddan';
-
-  @override
-  String get daoVoteSubmittedNoToast => 'Glas PROTI oddan';
-
-  @override
   String get daoVoteSubmitFailedToast => 'Glasu trenutno ni mogoče oddati.';
 
   @override
@@ -10185,12 +10167,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get daoVotingHistoryUnknownProposal => 'Neznan predlog';
-
-  @override
-  String get daoVotingResultPassing => 'Sprejet';
-
-  @override
-  String get daoVotingResultNotPassing => 'Ni sprejet';
 
   @override
   String daoVotingHistoryYourPowerLabel(Object power) {
@@ -11825,7 +11801,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Web3 funkcije so trenutno na voljo v dev-net omrežju.';
 
   @override
-  String get mnemonicRevealPageTitle => 'Obnovitvena fraza';
+  String get mnemonicRevealPageTitle => 'Fraza';
 
   @override
   String get mnemonicRevealTitle => 'Prikaži obnovitveno frazo';
@@ -11862,6 +11838,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get mnemonicRevealShowButton => 'Prikaži';
 
   @override
+  String get mnemonicRevealHideButton => 'Skrij';
+
+  @override
   String get mnemonicRevealNotFound =>
       'Na tej napravi nismo našli obnovitvene fraze.';
 
@@ -11879,7 +11858,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get mnemonicRevealEnterPinDialogTitle => 'Vnesi PIN';
 
   @override
-  String get walletBackupConfirmAction => 'Frazo sem varno shranil/a';
+  String get walletBackupConfirmAction => 'Fraza je varno shranjena';
 
   @override
   String get walletBackupMarkedCompleteToast =>
@@ -13118,7 +13097,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String walletSwapRecentPairSubtitle(Object amount, Object date) {
-    return '$amount • $date';
+    return '$amount · $date';
   }
 
   @override
@@ -13280,7 +13259,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String walletSwapTokenOptionSubtitle(Object symbol, Object balance) {
-    return '$symbol • Stanje $balance';
+    return '$symbol · Stanje $balance';
   }
 
   @override
@@ -13722,9 +13701,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get desktopNavWalletEntry => 'Denarnica';
-
-  @override
-  String get daoHubAppBarTitle => 'Skupnostno upravljanje';
 
   @override
   String get labsDaoSemanticLabel => 'Skupnostno upravljanje';
@@ -15172,11 +15148,6 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get daoDelegationSelectDelegateTitle => 'Izberi delegata';
-
-  @override
-  String daoDelegationParticipationRateLabel(Object percent) {
-    return '$percent% udeležbe';
-  }
 
   @override
   String get commonSearchHint => 'Išči…';
@@ -17936,9 +17907,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String walletGalleryTransaction(Object hash) {
     return 'Transakcija: $hash';
   }
-
-  @override
-  String get walletGalleryTransactionUnavailable => 'Transakcija ni na voljo';
 
   @override
   String get walletGalleryStatusMinted => 'Izdana';

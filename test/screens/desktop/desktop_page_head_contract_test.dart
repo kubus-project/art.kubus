@@ -919,8 +919,7 @@ List<_Case> _bare() => [
       const _Case('settings-bare', 'Settings',
           DesktopSettingsScreen(embeddedInShell: true)),
       const _Case('security', 'Security', WalletBackupProtectionScreen()),
-      _Case('recovery', 'Recovery phrase',
-          MnemonicRevealScreen(onShellExit: (_) {})),
+      _Case('recovery', 'Phrase', MnemonicRevealScreen(onShellExit: (_) {})),
       const _Case('support', 'Support',
           DesktopSubScreen(title: 'Support', child: SupportCenterScreen())),
       const _Case(
@@ -1003,7 +1002,7 @@ Finder _stateSays(_Case sample, _Read read) => switch ((sample.name, read)) {
       ('person-gone', _Read.loading) => find.byType(KubusPageLoading),
       ('post-bare', _Read.loading) => find.byType(InlineLoading),
       ('post-bare', _) => saidOnPage('This did not load.'),
-      ('recovery', _) => saidOnPage('Recovery phrase'),
+      ('recovery', _) => saidOnPage('Phrase'),
       // Its address answers 404 in both states.
       ('scan-gone', _Read.ready || _Read.failed) => find.descendant(
           of: find.byType(PreparedScanScreen),

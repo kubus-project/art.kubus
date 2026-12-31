@@ -4,6 +4,7 @@
 // same raw units the decision used, and must never round up: a balance of
 // 9.996 KUB8 against a 10 KUB8 requirement is insufficient and must not be
 // displayed as "10.00".
+import 'token_amounts.dart';
 
 /// Formats [raw] base units with [decimals] as a decimal string, TRUNCATED
 /// (never rounded up) to at most [maxFractionDigits], trailing zeros
@@ -27,4 +28,15 @@ String formatTokenRawFloor(
   fractionText = fractionText.replaceFirst(RegExp(r'0+$'), '');
   final sign = negative ? '-' : '';
   return fractionText.isEmpty ? '$sign$whole' : '$sign$whole.$fractionText';
+}
+
+/// An amount as every row writes it: at most [places] decimals, no zeros at
+/// its end, never rounded up, and never nothing where there is something.
+String formatTokenAmount(double amount, {int decimals = 9, int places = 4}) {
+  if (!amount.isFinite || decimals < 0 || decimals > 18) return '–';
+  final units = TokenAmounts.fromDouble(amount, decimals);
+  final text = formatTokenRawFloor(units, decimals, maxFractionDigits: places);
+  return units != BigInt.zero && (text == '0' || text == '-0')
+      ? TokenAmounts.fromRawUnits(units, decimals)
+      : text;
 }

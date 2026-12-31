@@ -1624,6 +1624,52 @@ void main() {
       expect(api.browserSessionBearerActive, isTrue);
     });
 
+    test('the signature of the signed-in account keeps the browser session',
+        () async {
+      session.restoreScript = () => BrowserSessionResult.success({
+            'data': {'token': sessionJwt('restored')}
+          });
+      await api.restoreBrowserSessionForStart();
+      expect(api.browserSessionBearerActive, isTrue);
+      final signed =
+          AccountSessionFixture.jwt(accountId: 'acct-1', wallet: 'sample');
+      serveAll(bearerBody(signed));
+
+      for (var signature = 1; signature <= 2; signature++) {
+        await api.loginWithWallet(
+            walletAddress: 'sample',
+            signature: 'sig-$signature',
+            message: 'msg',
+            signedInAs: api.getAuthToken());
+        expect(api.getAuthToken(), signed);
+        expect(session.logoutCalls, 0);
+      }
+
+      // What a new page would find: nothing is owed and the cookie is usable.
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      expect(prefs.getBool('browser_session_adopted_v1'), isNot(isFalse));
+      expect(await api.endBrowserSessionForLogout(), isTrue);
+      expect(session.logoutCalls, 1);
+    });
+
+    test('the signature of another account still ends the browser session',
+        () async {
+      session.restoreScript = () => BrowserSessionResult.success({
+            'data': {'token': sessionJwt('restored')}
+          });
+      await api.restoreBrowserSessionForStart();
+      final other =
+          AccountSessionFixture.jwt(accountId: 'acct-2', wallet: 'sample');
+      serveAll(bearerBody(other));
+
+      await api.loginWithWallet(
+          walletAddress: 'sample', signature: 'sig', message: 'msg');
+
+      expect(api.getAuthToken(), other);
+      expect(session.logoutCalls, 1);
+    });
+
     test('bind-wallet from an unbound bearer ends the browser session',
         () async {
       serveAll(bearerBody(jwt('wallet')));

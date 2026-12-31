@@ -609,6 +609,32 @@ class HomeRow extends StatelessWidget {
   /// Keeps the room of a leading drawing when there is none. Without it the
   /// words start on the line of the heading above.
   final bool inset;
+
+  /// A row that only says something is read out as words. It is no button,
+  /// not even one that is switched off.
+  Widget _row({
+    required Widget child,
+    double focusGap = KubusPressable.defaultFocusGap,
+  }) {
+    final key = ValueKey<String>('entry:${entry.id ?? entry.title}');
+    if (entry.inert) {
+      return Semantics(
+        key: key,
+        container: true,
+        label: entry.label,
+        excludeSemantics: true,
+        child: child,
+      );
+    }
+    return KubusPressable(
+      key: key,
+      label: entry.label,
+      onPressed: entry.press,
+      focusGap: focusGap,
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) =>
       LayoutBuilder(builder: (context, rowBox) {
@@ -617,10 +643,7 @@ class HomeRow extends StatelessWidget {
         final schedule = programme;
         if (schedule != null) {
           final hasDate = schedule.day.isNotEmpty;
-          return KubusPressable(
-            key: ValueKey<String>('entry:${entry.id ?? entry.title}'),
-            label: entry.label,
-            onPressed: entry.inert ? null : entry.press,
+          return _row(
             child: ConstrainedBox(
               constraints: BoxConstraints(minHeight: height),
               child: Row(
@@ -708,10 +731,7 @@ class HomeRow extends StatelessWidget {
             style: type.small,
             textAlign: compact ? TextAlign.start : TextAlign.end);
         final flush = !inset && entry.photo == null && entry.glyph == null;
-        return KubusPressable(
-            key: ValueKey<String>('entry:${entry.id ?? entry.title}'),
-            label: entry.label,
-            onPressed: entry.inert ? null : entry.press,
+        return _row(
             // The frame reaches out past words that stand on the edge.
             focusGap: flush ? KubusSpace.s13 : KubusPressable.defaultFocusGap,
             child: ConstrainedBox(

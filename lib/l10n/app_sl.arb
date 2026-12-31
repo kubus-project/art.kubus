@@ -1373,7 +1373,7 @@
   "settingsPinInvalidFormatError": "PIN mora imeti od 4 do 12 številk",
   "settingsPinClearFailedToast": "PIN-a ni bilo mogoče odstraniti",
   "settingsExportDataDialogTitle": "Prenesi kopijo svojih podatkov",
-  "settingsExportDataDialogBody": "Ustvari eno datoteko s podatki, ki jih hrani ta račun: profil, objave, komentarji, zbirke, umetniška dela, shranjeni elementi, obvestila, sporočila, ki si jih poslal/a, zahtevki za podporo in zapisi o nalaganjih. Gesla, prijavni žetoni in interne opombe osebja niso vključeni. Za vse ostalo piši na support@kubus.site.",
+  "settingsExportDataDialogBody": "Ustvari eno datoteko s podatki, ki jih hrani ta račun: profil, objave, komentarji, zbirke, umetniška dela, shranjeni elementi, obvestila, poslana sporočila, zahtevki za podporo in zapisi o nalaganjih. Gesla, prijavni žetoni in interne opombe osebja niso vključeni. Za vse ostalo piši na support@kubus.site.",
   "settingsDataExportedToast": "Podatki izvoženi: {count} kategorij",
   "@settingsDataExportedToast": {
     "placeholders": {
@@ -2767,7 +2767,7 @@
   "connectWalletChooseTitle": "Poveži denarnico",
   "connectWalletChooseDescription": "Izberi, kako želiš nastaviti denarnico računa. Ustvari ali uvozi lokalno obnovitveno frazo ali poveži zunanjo denarnico za podpisovanje.",
   "connectWalletOptionWalletConnectTitle": "Poveži zunanjo denarnico",
-  "connectWalletOptionWalletConnectDescription": "Uporabi Phantom, Solflare, Backpack ali drugo združljivo Solana denarnico brez uvoza obnovitvene fraze.",
+  "connectWalletOptionWalletConnectDescription": "Uporabi Phantom, Solflare, Backpack ali drugo združljivo denarnico Solana brez uvoza obnovitvene fraze.",
   "connectWalletOptionSignInTitle": "Vpiši se",
   "connectWalletOptionSignInDescription": "Vpiši se z e-naslovom in geslom",
   "connectWalletOptionRegisterTitle": "Registriraj se",
@@ -2833,9 +2833,9 @@
   "connectWalletWeb3GuideFeatureDefiDescription": "Isto denarnico lahko uporabljaš v prihodnjih funkcijah art.kubus in združljivih orodjih",
   "connectWalletWeb3GuideGotItButton": "Razumem!",
   "connectWalletWalletConnectTitle": "Poveži zunanjo denarnico",
-  "connectWalletWalletConnectDescription": "Poveži Solana denarnico za podpisovanje. Na spletu art.kubus najprej samodejno prednostno ponudi združljive brskalniške denarnice, nato pa po potrebi preide na celoten seznam denarnic Reown.",
+  "connectWalletWalletConnectDescription": "Poveži denarnico Solana za podpisovanje. Na spletu art.kubus najprej samodejno prednostno ponudi združljive brskalniške denarnice, nato pa po potrebi preide na celoten seznam denarnic Reown.",
   "connectWalletWalletConnectSupportedTitle": "Podprte denarnice",
-  "connectWalletWalletConnectSupportedList": "Phantom, Solflare, Backpack in druge združljive Solana denarnice",
+  "connectWalletWalletConnectSupportedList": "Phantom, Solflare, Backpack in druge združljive denarnice Solana",
   "connectWalletWalletConnectHowToTitle": "Kako deluje",
   "connectWalletWalletConnectStep1": "Izberi denarnico",
   "connectWalletWalletConnectStep2": "Potrdi Solana povezavo",
@@ -2892,6 +2892,7 @@
   "walletHomeSafetyHeading": "Je varna?",
   "walletHomeSafetySignLabel": "Ta naprava lahko podpisuje",
   "walletHomeSafetySignNotYet": "Še ne",
+  "walletHomeSafetySignYes": "Da",
   "walletHomeSafetyBackupLabel": "Varnostna kopija",
   "walletHomeLatelyHeading": "Nazadnje",
   "walletHomeAllActivity": "Vsa dejavnost",
@@ -3060,7 +3061,6 @@
   "receiveTokenNoTokensMessage": "Za prikaz žetonov poveži ali uvozi denarnico.",
   "sendTokenTitle": "Pošlji žeton",
   "sendTokenScanQrTooltip": "Skeniraj QR kodo",
-  "sendTokenQrScannerUnavailableTooltip": "QR skener ni na voljo",
   "sendTokenSelectTokenTitle": "Izberi žeton",
   "sendTokenRecipientAddressTitle": "Naslov prejemnika",
   "sendTokenRecipientAddressHint": "Vnesi naslov prejemnika",
@@ -3075,16 +3075,16 @@
   },
   "sendTokenTransactionSummaryTitle": "Povzetek transakcije",
   "sendTokenSummaryAmountLabel": "Znesek",
-  "sendTokenSummaryFeesLabel": "kubus provizije (~{percent}%)",
+  "sendTokenSummaryFeesLabel": "kubus provizija ({percent} %)",
   "@sendTokenSummaryFeesLabel": {
     "placeholders": {
       "percent": {}
     }
   },
-  "sendTokenSummaryEstimatedDebitLabel": "Ocenjen odtegljaj",
+  "sendTokenSummaryEstimatedDebitLabel": "Skupaj",
   "sendTokenSummaryUsdValueLabel": "Vrednost v USD",
   "sendTokenSummaryNetworkFeeLabel": "Omrežna provizija",
-  "sendTokenNetworkFeeNote": "Omrežne provizije se plačujejo v SOL. Imej nekaj SOL za provizije.",
+  "sendTokenNetworkFeeNote": "Omrežne provizije se plačujejo v SOL. Imej zanje nekaj SOL.",
   "sendTokenNoTokensMessage": "Poveži ali ustvari denarnico, da izbereš žetone za pošiljanje.",
   "walletTokenMissing": "Tega žetona ni v tvoji denarnici. Izberi drugega.",
   "walletFeeIncomplete": "Transakcija je oddana, vendar plačilo dela provizije ni uspelo. Ne pošiljaj je znova.",
@@ -3100,15 +3100,12 @@
     }
   },
   "sendTokenAddressRequiredError": "Naslov je obvezen",
-  "sendTokenAddressInvalidError": "Vnesi veljaven Solana naslov",
+  "sendTokenAddressInvalidError": "Vnesi veljaven naslov Solana",
   "sendTokenAmountRequiredError": "Znesek je obvezen",
   "sendTokenAmountGreaterThanZeroError": "Znesek mora biti večji od 0",
   "sendTokenInsufficientBalanceError": "Premalo sredstev",
   "sendTokenNoBalanceToast": "Za ta žeton ni na voljo stanja",
   "sendTokenMaxAmountComputeFailedToast": "Največjega zneska ni mogoče izračunati. Pusti nekaj sredstev za provizije.",
-  "sendTokenQrScannerUnsupportedWeb": "Skeniranje QR kod ni na voljo v spletnih brskalnikih. Za to funkcijo uporabi mobilno ali namizno aplikacijo.",
-  "sendTokenQrScannerUnsupportedDesktop": "Skeniranje QR kod ni na voljo na namiznih platformah. Za to funkcijo uporabi mobilno aplikacijo.",
-  "sendTokenQrScannerUnsupportedPlatform": "Skeniranje QR kod na tej platformi ni podprto.",
   "sendTokenQrUnreadableToast": "Ni mogoče prebrati vsebine QR kode.",
   "sendTokenQrInvalidAddressToast": "QR koda ne vsebuje veljavnega naslova.",
   "sendTokenQrScannedAddressLabel": "Naslov skeniran",
@@ -3135,7 +3132,7 @@
   "sendTokenSendFailedToast": "Pošiljanje žetonov ni uspelo. Poskusi znova.",
   "sendTokenInsufficientAfterFeesToast": "Premalo sredstev po protokolnih provizijah. Zmanjšaj znesek ali dopolni denarnico.",
   "sendTokenNoKeypairToast": "Ni na voljo ključnega para denarnice. Ponovno poveži ali znova uvozi denarnico.",
-  "sendTokenInvalidAddressBeforeSendToast": "Pred pošiljanjem vnesi veljaven Solana naslov.",
+  "sendTokenInvalidAddressBeforeSendToast": "Pred pošiljanjem vnesi veljaven naslov Solana.",
   "sendTokenConnectWalletBeforeSendToast": "Pred pošiljanjem žetonov poveži denarnico.",
   "qrScannerTitle": "Skeniraj QR kodo",
   "qrScannerWebUnavailableTitle": "QR skener ni na voljo",
@@ -3150,12 +3147,12 @@
   "qrScannerCameraErrorDescription": "Kamere ni mogoče zagnati. Preveri dovoljenja in poskusi znova.",
   "qrScannerStatusAddressCapturedTitle": "Naslov zajet",
   "qrScannerStatusUnsupportedQrTitle": "Nepodprta QR koda",
-  "qrScannerStatusUnsupportedQrDescription": "Ta QR koda ne vsebuje veljavnega Solana naslova.",
+  "qrScannerStatusUnsupportedQrDescription": "Ta QR koda ne vsebuje veljavnega naslova Solana.",
   "qrScannerStatusReadyTitle": "Pripravljeno na skeniranje",
-  "qrScannerStatusReadyDescription": "Poravnaj QR kodo znotraj okvirja, da zajameš Solana naslov.",
+  "qrScannerStatusReadyDescription": "Poravnaj QR kodo znotraj okvirja, da zajameš naslov Solana.",
   "qrScannerMetaAmountLabel": "Znesek",
   "qrScannerMetaMintLabel": "Izdaja",
-  "qrScannerInvalidQrToast": "Prosim, skeniraj QR kodo Solana denarnice.",
+  "qrScannerInvalidQrToast": "Prosim, skeniraj QR kodo denarnice Solana.",
   "qrScannerTorchNotSupportedToast": "Vklop bliskavice na tej napravi ni podprt.",
   "qrScannerSwitchCameraFailedToast": "Kamere ni mogoče zamenjati.",
   "qrScannerTorchOnTooltip": "Vklopi bliskavico",
@@ -3773,7 +3770,7 @@
   },
   "marketplacePriceRequiredError": "Vnesi ceno.",
   "marketplacePriceInvalidError": "Vnesi ceno, večjo od 0.",
-  "marketplacePropertyMintTimestampLabel": "Izdano ob",
+  "marketplacePropertyMintAddressLabel": "Naslov na Solani",
   "marketplacePropertyMintedByLabel": "Kdo je izdal",
   "collectibleRarityCommon": "Običajno",
   "collectibleRarityUncommon": "Neobičajno",
@@ -3804,14 +3801,10 @@
   "daoProposalSubmittedToast": "Predlog je oddan v DAO",
   "daoProposalSubmitFailedToast": "Predloga trenutno ni mogoče oddati.",
   "daoVoteWalletRequiredToast": "Pred glasovanjem poveži denarnico.",
-  "daoVoteSubmittedYesToast": "Glas ZA oddan",
-  "daoVoteSubmittedNoToast": "Glas PROTI oddan",
   "daoVoteSubmitFailedToast": "Glasu trenutno ni mogoče oddati.",
   "daoVoteYesButton": "Glasuj za",
   "daoVoteNoButton": "Glasuj proti",
   "daoVotingHistoryUnknownProposal": "Neznan predlog",
-  "daoVotingResultPassing": "Sprejet",
-  "daoVotingResultNotPassing": "Ni sprejet",
   "daoVotingHistoryYourPowerLabel": "Tvoja moč: {power}",
   "@daoVotingHistoryYourPowerLabel": {
     "placeholders": {
@@ -4620,7 +4613,7 @@
   "desktopArtistStudioQuickActionCollaborationInvitesTitle": "Vabila k sodelovanju",
   "desktopArtistStudioQuickActionExhibitionsTitle": "Moje razstave",
   "desktopArtistStudioQuickActionExhibitionsSubtitle": "Poglej razstave, pri katerih sodeluješ",
-  "mnemonicRevealPageTitle": "Obnovitvena fraza",
+  "mnemonicRevealPageTitle": "Fraza",
   "mnemonicRevealTitle": "Prikaži obnovitveno frazo",
   "mnemonicRevealPrivacyWarning": "To obnovitveno frazo ohrani zasebno",
   "mnemonicRevealBiometricUnavailable": "Biometrično odklepanje ni na voljo. Vnesi PIN, da prikažeš obnovitveno frazo.",
@@ -4636,6 +4629,7 @@
   "mnemonicRevealIncorrectPinError": "Napačen PIN",
   "mnemonicRevealCopiedToast": "Obnovitvena fraza je kopirana v odložišče",
   "mnemonicRevealShowButton": "Prikaži",
+  "mnemonicRevealHideButton": "Skrij",
   "mnemonicRevealNotFound": "Na tej napravi nismo našli obnovitvene fraze.",
   "mnemonicRevealForWallet": "Ta fraza odpre denarnico {address}.",
   "@mnemonicRevealForWallet": {
@@ -4654,7 +4648,7 @@
     }
   },
   "mnemonicRevealEnterPinDialogTitle": "Vnesi PIN",
-  "walletBackupConfirmAction": "Frazo sem varno shranil/a",
+  "walletBackupConfirmAction": "Fraza je varno shranjena",
   "walletBackupMarkedCompleteToast": "Varnostna kopija obnovitvene fraze je označena kot zaključena.",
   "walletBackupNotSavedToast": "Varnostna kopija obnovitvene fraze ni shranjena. Poskusi znova.",
   "walletBackupProtectionNoWalletHeadline": "Na tej napravi še ni povezane denarnice.",
@@ -5167,7 +5161,7 @@
       "message": {}
     }
   },
-  "walletSwapTokenOptionSubtitle": "{symbol} • Stanje {balance}",
+  "walletSwapTokenOptionSubtitle": "{symbol} · Stanje {balance}",
   "@walletSwapTokenOptionSubtitle": {
     "placeholders": {
       "symbol": {},
@@ -5375,7 +5369,6 @@
   "notificationMessagesChannelName": "Sporočila",
   "messagesNotificationConversationUnavailable": "Ta pogovor ni več na voljo.",
   "desktopNavWalletEntry": "Denarnica",
-  "daoHubAppBarTitle": "Skupnostno upravljanje",
   "labsDaoSemanticLabel": "Skupnostno upravljanje",
   "labsMarketplaceSemanticLabel": "Digitalne izdaje",
   "daoHubInfoDialogTitle": "Kako deluje skupnostno upravljanje",
@@ -5786,12 +5779,6 @@
   "profilePerformanceArtworksViewedTitle": "Ogledane umetnine",
   "profilePerformanceDiscoveriesTitle": "Odkritja",
   "daoDelegationSelectDelegateTitle": "Izberi delegata",
-  "daoDelegationParticipationRateLabel": "{percent}% udeležbe",
-  "@daoDelegationParticipationRateLabel": {
-    "placeholders": {
-      "percent": {}
-    }
-  },
   "commonSearchHint": "Išči…",
   "commonDialogSemanticLabel": "Dialog",
   "commonFailedToLoadLabel": "Nalaganje ni uspelo",
@@ -6471,7 +6458,7 @@
   "receiveTokenSidebarActivitySubtitle": "Nedavne nasprotne strani lahko tukaj preveriš ali znova uporabiš.",
   "receiveTokenSidebarNoActivityTitle": "Še ni prilivov",
   "receiveTokenSidebarNoActivityDescription": "Prihajajoči prenosi se bodo prikazali tukaj, ko ta denarnica prejme sredstva.",
-  "receiveTokenSidebarTransferSubtitle": "{token} • {amount} • {date}",
+  "receiveTokenSidebarTransferSubtitle": "{token} · {amount} · {date}",
   "@receiveTokenSidebarTransferSubtitle": {
     "placeholders": {
       "token": {},
@@ -6484,7 +6471,7 @@
   "sendTokenSidebarRecipientsSubtitle": "Ponovno uporabi nedavne cilje, ne da bi zapustil ta tok.",
   "sendTokenSidebarNoRecipientsTitle": "Še ni nedavnih prejemnikov",
   "sendTokenSidebarNoRecipientsDescription": "Nedavni cilji za pošiljanje se bodo prikazali tukaj po prvem prenosu.",
-  "sendTokenSidebarRecipientSubtitle": "{token} • {amount} • {date}",
+  "sendTokenSidebarRecipientSubtitle": "{token} · {amount} · {date}",
   "@sendTokenSidebarRecipientSubtitle": {
     "placeholders": {
       "token": {},
@@ -6499,7 +6486,7 @@
   "walletSwapQuoteSidebarSubtitle": "Pot, zdrs in izhodni znesek se posodabljajo ob vsaki spremembi.",
   "walletSwapRecentPairsTitle": "Nedavni pari",
   "walletSwapRecentPairsSubtitle": "Vrni se na nedavne poti brez ponovne sestave obrazca.",
-  "walletSwapRecentPairSubtitle": "{amount} • {date}",
+  "walletSwapRecentPairSubtitle": "{amount} · {date}",
   "@walletSwapRecentPairSubtitle": {
     "placeholders": {
       "amount": {},
@@ -7338,7 +7325,6 @@
       "hash": {}
     }
   },
-  "walletGalleryTransactionUnavailable": "Transakcija ni na voljo",
   "walletGalleryStatusMinted": "Izdana",
   "walletGalleryStatusListed": "V prodaji",
   "walletGalleryStatusSold": "Prodana",
