@@ -3,7 +3,6 @@
   "@@locale": "sl",
   "homeBoardPeople": "Ljudje",
   "homeBoardStudio": "Atelje",
-  "homeBoardDistance": "{meters} m",
   "homeBoardLately": "Zadnje dejavnosti",
   "homeBoardNumbers": "Tvoje številke",
   "homeBoardNear": "Blizu",
@@ -31,7 +30,7 @@
   "homeBoardClosing": "Kmalu konec",
   "homeBoardNow": "V teku",
   "homeBoardLastDay": "Zadnji dan",
-  "homeBoardAllWeek": "{count, plural, one{{count} dogodek ta teden} two{Oba dogodka ta teden} few{Vsi {count} dogodki ta teden} other{Vseh {count} dogodkov ta teden}}",
+  "homeBoardAllWeek": "{count, plural, one{{count} dogodek ta teden} two{{count} dogodka ta teden} few{Vsi {count} dogodki ta teden} other{Vseh {count} dogodkov ta teden}}",
   "homeBoardNoEvents": "Za ta izbor ni dogodkov.",
   "homeBoardLabs": "Testno omrežje",
   "homeBoardLabsShort": "Testno omrežje",
@@ -3413,7 +3412,7 @@
   "arMarkerScannerPointCameraLabel": "Usmeri kamero v QR kodo za odkrivanje AR umetnin",
   "arMarkerScannerLaunchingViewerLabel": "Zaganjam AR pregledovalnik…",
   "artistGalleryTitle": "Tvoja galerija",
-  "artistGalleryArtworkCount": "{count, plural, =1{1 umetnina} =2{2 umetnini} few{{count} umetnine} other{{count} umetnin}}",
+  "artistGalleryArtworkCount": "{count, plural, one{{count} umetnina} two{{count} umetnini} few{{count} umetnine} other{{count} umetnin}}",
   "@artistGalleryArtworkCount": {
     "placeholders": {
       "count": {}
@@ -4068,7 +4067,7 @@
   "communitySearchSheetHintDefault": "Išči…",
   "communitySearchUsersTitle": "Išči uporabnike",
   "communitySearchAddNewTag": "Dodaj kot novo oznako",
-  "communitySearchTagUses": "{count, plural, =1{1 uporaba} other{{count} uporab}}",
+  "communitySearchTagUses": "{count, plural, one{{count} uporaba} two{{count} uporabi} few{{count} uporabe} other{{count} uporab}}",
   "@communitySearchTagUses": {
     "placeholders": {
       "count": {}
@@ -4274,7 +4273,7 @@
   "@communityComposerMediaRetry": {
     "description": "0.8.2 community media"
   },
-  "communityComposerMediaUploadFailed": "{count} datotek ni bilo mogoče naložiti. Osnutek je ohranjen, lahko poskusiš znova.",
+  "communityComposerMediaUploadFailed": "{count, plural, one{{count} datoteke} other{{count} datotek}} ni bilo mogoče naložiti. Osnutek je ohranjen, lahko poskusiš znova.",
   "@communityComposerMediaUploadFailed": {
     "placeholders": {
       "count": {
@@ -4298,7 +4297,7 @@
   "@communityComposerMediaStatusDone": {
     "description": "0.8.2 community media"
   },
-  "communityComposerCharactersRemaining": "Še {count} znakov",
+  "communityComposerCharactersRemaining": "Še {count, plural, one{{count} znak} two{{count} znaka} few{{count} znaki} other{{count} znakov}}",
   "@communityComposerCharactersRemaining": {
     "placeholders": {
       "count": {
@@ -4557,7 +4556,7 @@
   "homeFollowEventsTitle": "Njihovi dogodki",
   "homeRailMoreEventsTitle": "Več dogodkov",
   "homeRailExhibitionsTitle": "Razstave",
-  "desktopHomePostsCount": "{count, plural, one{1 objava} two{2 objavi} few{{count} objave} other{{count} objav}}",
+  "desktopHomePostsCount": "{count, plural, one{{count} objava} two{{count} objavi} few{{count} objave} other{{count} objav}}",
   "@desktopHomePostsCount": {
     "placeholders": {
       "count": {}
@@ -4611,7 +4610,7 @@
   "mnemonicRevealPrivacyWarning": "To obnovitveno frazo ohrani zasebno",
   "mnemonicRevealBiometricUnavailable": "Biometrično odklepanje ni na voljo. Vnesi PIN, da prikažeš obnovitveno frazo.",
   "mnemonicRevealPinError": "PIN mora imeti vsaj 4 številke",
-  "mnemonicRevealPinLockedError": "PIN je zaklenjen za {seconds} sekund",
+  "mnemonicRevealPinLockedError": "PIN je zaklenjen za {seconds} s",
   "securityPinAttemptsRemaining": "Preostali poskusi: {remaining} / {max}",
   "@securityPinAttemptsRemaining": {
     "placeholders": {
@@ -5238,7 +5237,9 @@
   "manageMarkersPickArAssetPlaceholder": "Izberi umetnino",
   "@mnemonicRevealPinLockedError": {
     "placeholders": {
-      "seconds": {}
+      "seconds": {
+        "type": "int"
+      }
     }
   },
   "artworkCommentAddButton": "Dodaj komentar",
@@ -5566,7 +5567,7 @@
   "userProfileAchievementCategoryStreetArt": "Ulična umetnost",
   "daoHubStatYourVotingPowerLabel": "Tvoja glasovalna moč",
   "commonSubmit": "Pošlji",
-  "commonTimeAgoMonths": "{count, plural, =1{pred 1 mes.} other{pred {count} mes.}}",
+  "commonTimeAgoMonths": "{count, plural, one{pred {count} mes.} other{pred {count} mes.}}",
   "@commonTimeAgoMonths": {
     "placeholders": {
       "count": {}
@@ -5594,13 +5595,7 @@
   "communityRepostWithCommentHint": "Dodaj svoje misli (neobvezno)",
   "desktopCommunityActiveCommunitiesTitle": "Aktivne skupnosti",
   "desktopCommunityNoCommunitiesFoundLabel": "Ni najdenih skupnosti",
-  "desktopCommunityViewAllCommunitiesButtonLabel": "Prikaži vse {count, plural, =1{1 skupnost} other{{count} skupnosti}}",
-  "@desktopCommunityViewAllCommunitiesButtonLabel": {
-    "placeholders": {
-      "count": {}
-    }
-  },
-  "desktopCommunityGroupMembersLabel": "{count, plural, one{1 član} two{2 člana} few{{count} člani} other{{count} članov}}",
+  "desktopCommunityGroupMembersLabel": "{count, plural, one{{count} član} two{{count} člana} few{{count} člani} other{{count} članov}}",
   "@desktopCommunityGroupMembersLabel": {
     "placeholders": {
       "count": {}
@@ -5657,7 +5652,7 @@
     }
   },
   "desktopCommunityTagFeedSortedByPopularityDescription": "Razvrščeno po priljubljenosti (všečki, delitve, komentarji in ogledi).",
-  "desktopCommunityTagFeedTaggedPostsAcrossCommunityLabel": "{count, plural, one{1 objava z oznako v skupnosti} two{2 objavi z oznako v skupnosti} few{{count} objave z oznako v skupnosti} other{{count} objav z oznako v skupnosti}}",
+  "desktopCommunityTagFeedTaggedPostsAcrossCommunityLabel": "{count, plural, one{{count} objava z oznako v skupnosti} two{{count} objavi z oznako v skupnosti} few{{count} objave z oznako v skupnosti} other{{count} objav z oznako v skupnosti}}",
   "@desktopCommunityTagFeedTaggedPostsAcrossCommunityLabel": {
     "placeholders": {
       "count": {}
@@ -6128,7 +6123,7 @@
       "timestamp": {}
     }
   },
-  "savedItemsSummaryCount": "{count, plural, one{1 shranjen element} two{{count} shranjena elementa} few{{count} shranjeni elementi} other{{count} shranjenih elementov}}",
+  "savedItemsSummaryCount": "{count, plural, one{{count} shranjen element} two{{count} shranjena elementa} few{{count} shranjeni elementi} other{{count} shranjenih elementov}}",
   "@savedItemsSummaryCount": {
     "placeholders": {
       "count": {}
@@ -6186,7 +6181,7 @@
       "signature": {}
     }
   },
-  "walletTransactionConfirmationsLabel": "{count} potrditev",
+  "walletTransactionConfirmationsLabel": "{count, plural, one{{count} potrditev} two{{count} potrditvi} few{{count} potrditve} other{{count} potrditev}}",
   "@walletTransactionConfirmationsLabel": {
     "placeholders": {
       "count": {
@@ -6826,7 +6821,7 @@
   "spatialProcessLocalTitle": "To vozlišče kubus Node",
   "spatialProcessLocalPrivacy": "Izvorni zajem ostane na strojni opremi, ki jo nadzoruješ.",
   "spatialProcessNetworkTitle": "Omrežje kubus",
-  "spatialProcessNetworkAvailable": "Na voljo je {count} združljivih vozlišč",
+  "spatialProcessNetworkAvailable": "Na voljo {count, plural, one{je {count} združljivo vozlišče} two{sta {count} združljivi vozlišči} few{so {count} združljiva vozlišča} other{je {count} združljivih vozlišč}}",
   "@spatialProcessNetworkAvailable": {
     "placeholders": {
       "count": {
@@ -6842,7 +6837,7 @@
   "spatialProcessAutoSelect": "Samodejno izberi najboljše vozlišče",
   "spatialProcessAdvanced": "Izberi vozlišče",
   "spatialProcessReady": "Pripravljeno",
-  "spatialProcessJobsAhead": "Pred tabo je {count} nalog",
+  "spatialProcessJobsAhead": "Pred tabo {count, plural, one{je {count} naloga} two{sta {count} nalogi} few{so {count} naloge} other{je {count} nalog}}",
   "@spatialProcessJobsAhead": {
     "placeholders": {
       "count": {
@@ -6950,7 +6945,7 @@
   "spatialCaptureGuideReady": "Pokritost je zadostna. Zajem lahko zaključiš ali dodaš še nekaj kotov.",
   "spatialCaptureDepthAvailable": "globina je na voljo",
   "spatialCaptureRgbPose": "RGB in položaj kamere",
-  "spatialCaptureTrackedViews": "{count} sledenih pogledov · {detail}",
+  "spatialCaptureTrackedViews": "{count, plural, one{{count} sleden pogled} two{{count} sledena pogleda} few{{count} sledeni pogledi} other{{count} sledenih pogledov}} · {detail}",
   "@spatialCaptureTrackedViews": {
     "placeholders": {
       "count": {
@@ -6996,7 +6991,7 @@
   "spatialCaptureRetryTransfer": "Ponovi prenos",
   "spatialTransferPreparing": "Pripravljam zajem …",
   "spatialTransferCommitting": "Zaključujemo na tvojem vozlišču…",
-  "spatialTransferUploading": "Nalagam {done} od {total} datotek",
+  "spatialTransferUploading": "Nalagam {done} od {total} {total, plural, one{datoteke} other{datotek}}",
   "@spatialTransferUploading": {
     "placeholders": {
       "done": {
@@ -7011,7 +7006,7 @@
   "spatialArchiveEmptyBody": "Objavljeni in lokalno obdelani prostorski zapisi se bodo sčasoma pojavili tukaj.",
   "spatialArchiveRecord": "Prostorski zapis",
   "spatialRecoveryTitle": "Nedokončan zajem",
-  "spatialRecoveryBody": "{count} sledenih pogledov iz prekinjenega zajema je še vedno na tej napravi.",
+  "spatialRecoveryBody": "{count, plural, one{{count} sleden pogled iz prekinjenega zajema je} two{{count} sledena pogleda iz prekinjenega zajema sta} few{{count} sledeni pogledi iz prekinjenega zajema so} other{{count} sledenih pogledov iz prekinjenega zajema je}} še vedno na tej napravi.",
   "@spatialRecoveryBody": {
     "placeholders": {
       "count": {
@@ -7196,7 +7191,7 @@
   "spatialProcessNetworkSubtitle": "Zahtevaj obdelavo pri razpoložljivem ponudniku GPU.",
   "spatialProcessRequestNetwork": "Zahtevaj obdelavo v omrežju",
   "spatialProcessNoProviderNow": "Trenutno ni na voljo nobenega ponudnika. Zahteva ostane odprta, dokler se kateri ne pojavi.",
-  "spatialProviderQueueAhead": "{count, plural, =0{Ni opravil pred tabo} =1{1 opravilo pred tabo} other{Opravila pred tabo: {count}}}",
+  "spatialProviderQueueAhead": "{count, plural, =0{Ni opravil pred tabo} one{{count} opravilo pred tabo} other{Opravila pred tabo: {count}}}",
   "@spatialProviderQueueAhead": {
     "placeholders": {
       "count": {
@@ -7398,7 +7393,7 @@
       }
     }
   },
-  "spatialTransferFiles": "{done} / {total} datotek",
+  "spatialTransferFiles": "{done} / {total} {total, plural, one{datoteka} two{datoteki} few{datoteke} other{datotek}}",
   "@spatialTransferFiles": {
     "description": "Prenesene datoteke glede na skupno.",
     "placeholders": {
@@ -7446,7 +7441,7 @@
   "spatialFailureNodeCaptureIncomplete": "Nalaganje se ni dokončalo",
   "spatialFailureNodeValidation": "Tvoje vozlišče tega zajema ni moglo sprejeti",
   "spatialUploadIncompleteTitle": "Nalaganje zajema ni dokončano",
-  "spatialUploadIncompleteBody": "Za ta zajem tvoje vozlišče potrebuje še {count, plural, one{1 datoteko} two{{count} datoteki} few{{count} datoteke} other{{count} datotek}}.",
+  "spatialUploadIncompleteBody": "Za ta zajem tvoje vozlišče potrebuje še {count, plural, one{{count} datoteko} two{{count} datoteki} few{{count} datoteke} other{{count} datotek}}.",
   "@spatialUploadIncompleteBody": {
     "placeholders": {
       "count": {
@@ -7454,7 +7449,7 @@
       }
     }
   },
-  "spatialUploadAvailableFiles": "Na voljo {available} / {expected} datotek",
+  "spatialUploadAvailableFiles": "Na voljo {available} / {expected} {expected, plural, one{datoteka} two{datoteki} few{datoteke} other{datotek}}",
   "@spatialUploadAvailableFiles": {
     "placeholders": {
       "available": {
@@ -7712,6 +7707,14 @@
   "@communityComposerRateLimitedSeconds": {
     "placeholders": {
       "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "communityComposerRateLimitedMinutes": "Objavljanje je začasno omejeno. Poskusi znova čez približno {minutes} min. Osnutek je ohranjen.",
+  "@communityComposerRateLimitedMinutes": {
+    "placeholders": {
+      "minutes": {
         "type": "int"
       }
     }
@@ -8783,7 +8786,7 @@
   "workCancelReply": "Prekliči odgovor",
   "workAddComment": "Dodaj komentar",
   "workWriteComment": "Napiši komentar",
-  "workShowAllComments": "{count, plural, one{Pokaži vseh {count} komentar} two{Pokaži {count} komentarja} few{Pokaži vse {count} komentarje} other{Pokaži vseh {count} komentarjev}}",
+  "workShowAllComments": "{count, plural, one{Pokaži {count} komentar} two{Pokaži {count} komentarja} few{Pokaži vse {count} komentarje} other{Pokaži vseh {count} komentarjev}}",
   "workCoordinates": "Koordinate",
   "workPostComment": "Objavi komentar",
   "workPosted": "Komentar je objavljen.",
@@ -8887,9 +8890,9 @@
   "twoStepChallengeUseRecoveryCode": "Uporabi obnovitveno kodo",
   "twoStepChallengeUseApp": "Uporabi kodo iz aplikacije",
   "twoStepAuthenticatorUnavailable": "Kode iz aplikacije trenutno ne delujejo. Uporabi obnovitveno kodo.",
-  "twoStepCodeInvalid": "Koda se ne ujema. {count, plural, one{Ostane še 1 poskus} two{Ostaneta še 2 poskusa} few{Ostanejo še {count} poskusi} other{Ostane še {count} poskusov}}.",
-  "twoStepLockedMinutes": "Preveč poskusov. Poskusi znova čez {minutes, plural, one{1 minuto} two{2 minuti} few{{minutes} minute} other{{minutes} minut}}.",
-  "twoStepLockedHours": "Preveč poskusov. Poskusi znova čez {hours, plural, one{1 uro} two{2 uri} few{{hours} ure} other{{hours} ur}}.",
+  "twoStepCodeInvalid": "Koda se ne ujema. {count, plural, one{Ostane še {count} poskus} two{Ostaneta še {count} poskusa} few{Ostanejo še {count} poskusi} other{Ostane še {count} poskusov}}.",
+  "twoStepLockedMinutes": "Preveč poskusov. Poskusi znova čez {minutes, plural, one{{minutes} minuto} two{{minutes} minuti} few{{minutes} minute} other{{minutes} minut}}.",
+  "twoStepLockedHours": "Preveč poskusov. Poskusi znova čez {hours, plural, one{{hours} uro} two{{hours} uri} few{{hours} ure} other{{hours} ur}}.",
   "twoStepLockedUseRecoveryCode": "Na tej napravi lahko še vedno uporabiš obnovitveno kodo.",
   "twoStepPendingExpired": "Predolgo je trajalo. Prijavi se znova.",
   "twoStepUnavailable": "Prijava v dveh korakih trenutno ni na voljo. Poskusi znova pozneje.",
@@ -8904,7 +8907,7 @@
   "securityHubTwoStepNeedsPassword": "Najprej dodaj geslo.",
   "securityHubTwoStepPasswordTooNew": "Tvoje geslo je novo. To lahko vklopiš po {date}.",
   "securityHubTwoStepPasswordCooldown": "Po nedavni ponastavitvi gesla te spremembe ne moreš izvesti do {date}.",
-  "securityHubTwoStepRecoveryResetDelay": "Če ne moreš uporabiti aplikacije za kode ali obnovitvenih kod, obnovitev po e-pošti traja najmanj {hours, plural, one{1 uro} two{2 uri} few{{hours} ure} other{{hours} ur}}.",
+  "securityHubTwoStepRecoveryResetDelay": "Če ne moreš uporabiti aplikacije za kode ali obnovitvenih kod, obnovitev po e-pošti traja najmanj {hours, plural, one{{hours} uro} two{{hours} uri} few{{hours} ure} other{{hours} ur}}.",
   "securityHubTwoStepSetUpAction": "Nastavi",
   "securityHubTwoStepRecoveryCodesAction": "Obnovitvene kode",
   "securityHubTwoStepTurnOffAction": "Izklopi",
@@ -8940,7 +8943,7 @@
     }
   },
   "twoStepRecoveryBusy": "To ni uspelo. Poskusi znova čez trenutek.",
-  "twoStepRecoveryBody": "Prijavo v dveh korakih lahko izklopimo namesto tebe. Zaradi varnosti to traja {hours, plural, one{1 uro} two{2 uri} few{{hours} ure} other{{hours} ur}}, e-pošto pa ti pošljemo zdaj. Če telefon najdeš, se prijavi s kodo in zahteva se prekliče.",
+  "twoStepRecoveryBody": "Prijavo v dveh korakih lahko izklopimo namesto tebe. Zaradi varnosti to traja {hours, plural, one{{hours} uro} two{{hours} uri} few{{hours} ure} other{{hours} ur}}, e-pošto pa ti pošljemo zdaj. Če telefon najdeš, se prijavi s kodo in zahteva se prekliče.",
   "twoStepRecoveryStartAction": "Začni ponastavitev",
   "twoStepRecoveryPending": "Ponastavitev lahko dokončaš od {from} do {until}.",
   "twoStepRecoveryCompleteAction": "Dokončaj in se prijavi",
@@ -9974,8 +9977,8 @@
   "introWalletBackupNotDone": "Ni zaključeno",
   "eventDetailEntryPrice": "Vstopnina {price}",
   "@eventDetailEntryPrice": {"placeholders": {"price": {"type": "String"}}},
-  "eventDetailCapacity": "Največ {count, plural, one{# oseba} two{# osebi} few{# osebe} other{# oseb}}",
-  "@eventDetailCapacity": {"placeholders": {"count": {"type": "num"}}},
+  "eventDetailCapacity": "Največ {count, plural, one{{count} oseba} two{{count} osebi} few{{count} osebe} other{{count} oseb}}",
+  "@eventDetailCapacity": {"placeholders": {"count": {"type": "int"}}},
   "eventDetailRegister": "Prijavi se",
   "@eventDetailRegister": {"description": "Gumb za prijavo na dogodek."},
   "eventDetailRegisterOpens": "Odpre {host}",

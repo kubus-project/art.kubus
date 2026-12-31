@@ -176,11 +176,15 @@ class _AnalyticsPeriodBarsState extends State<AnalyticsPeriodBars> {
             children: <Widget>[
               for (final label in widget.axisLabels)
                 Flexible(
-                  child: Text(
-                    label,
-                    style: type.small,
-                    maxLines: 1,
-                    softWrap: false,
+                  // Large letters shrink rather than lose their end.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      style: type.small,
+                      maxLines: 1,
+                      softWrap: false,
+                    ),
                   ),
                 ),
             ],

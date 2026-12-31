@@ -400,7 +400,8 @@ String? _buildLocationAndDateSubtitle({
     parts.add(range);
   }
   if (parts.isEmpty) return null;
-  return parts.join(' - ');
+  // The place and the dates each begin a line of their own.
+  return parts.join('\n');
 }
 
 String? _normalizeText(dynamic raw) {

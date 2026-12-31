@@ -642,11 +642,13 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
             }
 
             final headTools = <Widget>[
-              HomeSquare(
-                KubusGlyph.share,
-                l10n.commonShare,
-                () => _shareCollection(collection, name),
-              ),
+              // Nobody else can open a private collection.
+              if (collection.isPublic)
+                HomeSquare(
+                  KubusGlyph.share,
+                  l10n.commonShare,
+                  () => _shareCollection(collection, name),
+                ),
               _menu(collection, name, canEdit: canEdit),
             ];
 

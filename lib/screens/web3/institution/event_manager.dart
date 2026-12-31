@@ -32,6 +32,7 @@ import '../../../widgets/navigation/kubus_place.dart';
 import '../../../utils/kubus_date_format.dart';
 import '../../../widgets/states/kubus_product_states.dart';
 import '../../../widgets/kubus_snackbar.dart';
+import '../../../widgets/common/kubus_whole_words.dart';
 
 class EventManager extends StatefulWidget
     with DesktopPageHead
@@ -866,12 +867,11 @@ class _EventManagerState extends State<EventManager> {
         return SizedBox(
           key: Key('event-manager-date-column-${event.id}'),
           width: stacked ? double.infinity : 77,
-          child: Text(
-            l10n.eventManagerNoDate,
-            style: type.small.copyWith(color: colors.secondary),
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.visible,
+          child: KubusWholeWords(
+            child: Text(
+              l10n.eventManagerNoDate,
+              style: type.small.copyWith(color: colors.secondary),
+            ),
           ),
         );
       }

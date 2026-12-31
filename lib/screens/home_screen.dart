@@ -72,6 +72,7 @@ import 'web3/artist/artist_studio.dart';
 import 'web3/institution/institution_hub.dart';
 import 'web3/marketplace/marketplace.dart';
 import '../models/event.dart';
+import '../utils/kubus_distance_format.dart';
 export '../widgets/home/home_activity.dart' show ActivityScreen;
 
 typedef HomeStoriesBuilder = HomeStories Function({
@@ -132,8 +133,9 @@ class HomeNearbyScope {
   final LatLng? origin;
   final bool isMapArea;
 
-  String detailLabel(AppLocalizations l10n, int distanceMeters) =>
-      isMapArea ? l10n.mapNearArea : l10n.homeBoardDistance(distanceMeters);
+  String detailLabel(AppLocalizations l10n, int distanceMeters) => isMapArea
+      ? l10n.mapNearArea
+      : formatDistanceMeters(l10n, distanceMeters.toDouble());
 }
 
 @visibleForTesting

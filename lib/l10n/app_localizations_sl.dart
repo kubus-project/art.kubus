@@ -18,11 +18,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get homeBoardStudio => 'Atelje';
 
   @override
-  String homeBoardDistance(int meters) {
-    return '$meters m';
-  }
-
-  @override
   String get homeBoardLately => 'Zadnje dejavnosti';
 
   @override
@@ -117,7 +112,7 @@ class AppLocalizationsSl extends AppLocalizations {
       locale: localeName,
       other: 'Vseh $count dogodkov ta teden',
       few: 'Vsi $count dogodki ta teden',
-      two: 'Oba dogodka ta teden',
+      two: '$count dogodka ta teden',
       one: '$count dogodek ta teden',
     );
     return '$_temp0';
@@ -9195,8 +9190,8 @@ class AppLocalizationsSl extends AppLocalizations {
       locale: localeName,
       other: '$count umetnin',
       few: '$count umetnine',
-      two: '2 umetnini',
-      one: '1 umetnina',
+      two: '$count umetnini',
+      one: '$count umetnina',
     );
     return '$_temp0';
   }
@@ -10832,7 +10827,9 @@ class AppLocalizationsSl extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count uporab',
-      one: '1 uporaba',
+      few: '$count uporabe',
+      two: '$count uporabi',
+      one: '$count uporaba',
     );
     return '$_temp0';
   }
@@ -11150,7 +11147,13 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String communityComposerMediaUploadFailed(int count) {
-    return '$count datotek ni bilo mogoče naložiti. Osnutek je ohranjen, lahko poskusiš znova.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count datotek',
+      one: '$count datoteke',
+    );
+    return '$_temp0 ni bilo mogoče naložiti. Osnutek je ohranjen, lahko poskusiš znova.';
   }
 
   @override
@@ -11167,7 +11170,15 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String communityComposerCharactersRemaining(int count) {
-    return 'Še $count znakov';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count znakov',
+      few: '$count znaki',
+      two: '$count znaka',
+      one: '$count znak',
+    );
+    return 'Še $_temp0';
   }
 
   @override
@@ -11664,8 +11675,8 @@ class AppLocalizationsSl extends AppLocalizations {
       locale: localeName,
       other: '$count objav',
       few: '$count objave',
-      two: '2 objavi',
-      one: '1 objava',
+      two: '$count objavi',
+      one: '$count objava',
     );
     return '$_temp0';
   }
@@ -11805,8 +11816,8 @@ class AppLocalizationsSl extends AppLocalizations {
   String get mnemonicRevealPinError => 'PIN mora imeti vsaj 4 številke';
 
   @override
-  String mnemonicRevealPinLockedError(Object seconds) {
-    return 'PIN je zaklenjen za $seconds sekund';
+  String mnemonicRevealPinLockedError(int seconds) {
+    return 'PIN je zaklenjen za $seconds s';
   }
 
   @override
@@ -13162,7 +13173,15 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String walletTransactionConfirmationsLabel(int count) {
-    return '$count potrditev';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count potrditev',
+      few: '$count potrditve',
+      two: '$count potrditvi',
+      one: '$count potrditev',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -14352,7 +14371,7 @@ class AppLocalizationsSl extends AppLocalizations {
       count,
       locale: localeName,
       other: 'pred $count mes.',
-      one: 'pred 1 mes.',
+      one: 'pred $count mes.',
     );
     return '$_temp0';
   }
@@ -14429,17 +14448,6 @@ class AppLocalizationsSl extends AppLocalizations {
   String get desktopCommunityNoCommunitiesFoundLabel => 'Ni najdenih skupnosti';
 
   @override
-  String desktopCommunityViewAllCommunitiesButtonLabel(num count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count skupnosti',
-      one: '1 skupnost',
-    );
-    return 'Prikaži vse $_temp0';
-  }
-
-  @override
   String get desktopCommunityGroupJoinedLabel => 'Pridruženo';
 
   @override
@@ -14452,8 +14460,8 @@ class AppLocalizationsSl extends AppLocalizations {
       locale: localeName,
       other: '$count članov',
       few: '$count člani',
-      two: '2 člana',
-      one: '1 član',
+      two: '$count člana',
+      one: '$count član',
     );
     return '$_temp0';
   }
@@ -14691,8 +14699,8 @@ class AppLocalizationsSl extends AppLocalizations {
       locale: localeName,
       other: '$count objav z oznako v skupnosti',
       few: '$count objave z oznako v skupnosti',
-      two: '2 objavi z oznako v skupnosti',
-      one: '1 objava z oznako v skupnosti',
+      two: '$count objavi z oznako v skupnosti',
+      one: '$count objava z oznako v skupnosti',
     );
     return '$_temp0';
   }
@@ -14841,7 +14849,7 @@ class AppLocalizationsSl extends AppLocalizations {
       other: '$count shranjenih elementov',
       few: '$count shranjeni elementi',
       two: '$count shranjena elementa',
-      one: '1 shranjen element',
+      one: '$count shranjen element',
     );
     return '$_temp0';
   }
@@ -16688,7 +16696,15 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String spatialProcessNetworkAvailable(int count) {
-    return 'Na voljo je $count združljivih vozlišč';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'je $count združljivih vozlišč',
+      few: 'so $count združljiva vozlišča',
+      two: 'sta $count združljivi vozlišči',
+      one: 'je $count združljivo vozlišče',
+    );
+    return 'Na voljo $_temp0';
   }
 
   @override
@@ -16719,7 +16735,15 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String spatialProcessJobsAhead(int count) {
-    return 'Pred tabo je $count nalog';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'je $count nalog',
+      few: 'so $count naloge',
+      two: 'sta $count nalogi',
+      one: 'je $count naloga',
+    );
+    return 'Pred tabo $_temp0';
   }
 
   @override
@@ -16944,7 +16968,15 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String spatialCaptureTrackedViews(int count, String detail) {
-    return '$count sledenih pogledov · $detail';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sledenih pogledov',
+      few: '$count sledeni pogledi',
+      two: '$count sledena pogleda',
+      one: '$count sleden pogled',
+    );
+    return '$_temp0 · $detail';
   }
 
   @override
@@ -17078,7 +17110,13 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String spatialTransferUploading(int done, int total) {
-    return 'Nalagam $done od $total datotek';
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: 'datotek',
+      one: 'datoteke',
+    );
+    return 'Nalagam $done od $total $_temp0';
   }
 
   @override
@@ -17096,7 +17134,15 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String spatialRecoveryBody(int count) {
-    return '$count sledenih pogledov iz prekinjenega zajema je še vedno na tej napravi.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sledenih pogledov iz prekinjenega zajema je',
+      few: '$count sledeni pogledi iz prekinjenega zajema so',
+      two: '$count sledena pogleda iz prekinjenega zajema sta',
+      one: '$count sleden pogled iz prekinjenega zajema je',
+    );
+    return '$_temp0 še vedno na tej napravi.';
   }
 
   @override
@@ -17617,7 +17663,7 @@ class AppLocalizationsSl extends AppLocalizations {
       count,
       locale: localeName,
       other: 'Opravila pred tabo: $count',
-      one: '1 opravilo pred tabo',
+      one: '$count opravilo pred tabo',
       zero: 'Ni opravil pred tabo',
     );
     return '$_temp0';
@@ -18108,7 +18154,15 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String spatialTransferFiles(int done, int total) {
-    return '$done / $total datotek';
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: 'datotek',
+      few: 'datoteke',
+      two: 'datoteki',
+      one: 'datoteka',
+    );
+    return '$done / $total $_temp0';
   }
 
   @override
@@ -18164,14 +18218,22 @@ class AppLocalizationsSl extends AppLocalizations {
       other: '$count datotek',
       few: '$count datoteke',
       two: '$count datoteki',
-      one: '1 datoteko',
+      one: '$count datoteko',
     );
     return 'Za ta zajem tvoje vozlišče potrebuje še $_temp0.';
   }
 
   @override
   String spatialUploadAvailableFiles(int available, int expected) {
-    return 'Na voljo $available / $expected datotek';
+    String _temp0 = intl.Intl.pluralLogic(
+      expected,
+      locale: localeName,
+      other: 'datotek',
+      few: 'datoteke',
+      two: 'datoteki',
+      one: 'datoteka',
+    );
+    return 'Na voljo $available / $expected $_temp0';
   }
 
   @override
@@ -18596,6 +18658,11 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String communityComposerRateLimitedSeconds(int seconds) {
     return 'Objavljanje je začasno omejeno. Poskusi znova čez $seconds s. Osnutek je ohranjen.';
+  }
+
+  @override
+  String communityComposerRateLimitedMinutes(int minutes) {
+    return 'Objavljanje je začasno omejeno. Poskusi znova čez približno $minutes min. Osnutek je ohranjen.';
   }
 
   @override
@@ -21449,7 +21516,7 @@ class AppLocalizationsSl extends AppLocalizations {
       other: 'Pokaži vseh $count komentarjev',
       few: 'Pokaži vse $count komentarje',
       two: 'Pokaži $count komentarja',
-      one: 'Pokaži vseh $count komentar',
+      one: 'Pokaži $count komentar',
     );
     return '$_temp0';
   }
@@ -21750,8 +21817,8 @@ class AppLocalizationsSl extends AppLocalizations {
       locale: localeName,
       other: 'Ostane še $count poskusov',
       few: 'Ostanejo še $count poskusi',
-      two: 'Ostaneta še 2 poskusa',
-      one: 'Ostane še 1 poskus',
+      two: 'Ostaneta še $count poskusa',
+      one: 'Ostane še $count poskus',
     );
     return 'Koda se ne ujema. $_temp0.';
   }
@@ -21763,8 +21830,8 @@ class AppLocalizationsSl extends AppLocalizations {
       locale: localeName,
       other: '$minutes minut',
       few: '$minutes minute',
-      two: '2 minuti',
-      one: '1 minuto',
+      two: '$minutes minuti',
+      one: '$minutes minuto',
     );
     return 'Preveč poskusov. Poskusi znova čez $_temp0.';
   }
@@ -21776,8 +21843,8 @@ class AppLocalizationsSl extends AppLocalizations {
       locale: localeName,
       other: '$hours ur',
       few: '$hours ure',
-      two: '2 uri',
-      one: '1 uro',
+      two: '$hours uri',
+      one: '$hours uro',
     );
     return 'Preveč poskusov. Poskusi znova čez $_temp0.';
   }
@@ -21845,8 +21912,8 @@ class AppLocalizationsSl extends AppLocalizations {
       locale: localeName,
       other: '$hours ur',
       few: '$hours ure',
-      two: '2 uri',
-      one: '1 uro',
+      two: '$hours uri',
+      one: '$hours uro',
     );
     return 'Če ne moreš uporabiti aplikacije za kode ali obnovitvenih kod, obnovitev po e-pošti traja najmanj $_temp0.';
   }
@@ -21955,8 +22022,8 @@ class AppLocalizationsSl extends AppLocalizations {
       locale: localeName,
       other: '$hours ur',
       few: '$hours ure',
-      two: '2 uri',
-      one: '1 uro',
+      two: '$hours uri',
+      one: '$hours uro',
     );
     return 'Prijavo v dveh korakih lahko izklopimo namesto tebe. Zaradi varnosti to traja $_temp0, e-pošto pa ti pošljemo zdaj. Če telefon najdeš, se prijavi s kodo in zahteva se prekliče.';
   }
@@ -23995,14 +24062,14 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
-  String eventDetailCapacity(num count) {
+  String eventDetailCapacity(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '# oseb',
-      few: '# osebe',
-      two: '# osebi',
-      one: '# oseba',
+      other: '$count oseb',
+      few: '$count osebe',
+      two: '$count osebi',
+      one: '$count oseba',
     );
     return 'Največ $_temp0';
   }

@@ -470,7 +470,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     final canPublish = canManage && ex.canPublish;
     final canPromote = canManage && _canPromoteExhibition(ex);
     return [
-      if (!placeholder)
+      if (!placeholder && !ex.isDraft)
         SubjectOptionsAction(
           id: 'share',
           icon: Icons.share_outlined,
@@ -1127,6 +1127,8 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
             .where((candidate) => candidate.id == widget.exhibitionId)
             .firstOrNull;
     final canManage = ownRecord != null && ownRecord.canManage;
+    // Nobody else can open a draft, so it cannot be sent.
+    final canBeSent = !(loadedExhibition ?? ownRecord ?? ex).isDraft;
     final actions = _exhibitionActions(
       loadedExhibition ?? ownRecord ?? ex,
       allowManagerActions: ownRecord != null,
@@ -1188,8 +1190,8 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
             key: const ValueKey<String>('programme-actions'),
             first: Semantics(toggled: saved, child: saveAction),
             firstLabel: saved ? l10n.commonSavedToast : l10n.commonSave,
-            second: inviteAction,
-            secondLabel: inviteLabel,
+            second: canBeSent ? inviteAction : null,
+            secondLabel: canBeSent ? inviteLabel : null,
           );
           // On the phone only Back and More stand on the picture, so Share is
           // the first entry of More.
@@ -1231,7 +1233,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
                 (widget.attendanceMarkerId ?? '').trim().isNotEmpty,
             actionPair: actionPair,
             // What is over has Share as its button.
-            share: isOver ? null : share,
+            share: isOver || !canBeSent ? null : share,
             more: moreButton(withShare: false),
             phoneMore: moreButton(withShare: true),
             attendance: _buildAttendanceConfirmSection(),

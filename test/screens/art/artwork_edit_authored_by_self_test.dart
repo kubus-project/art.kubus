@@ -249,6 +249,22 @@ void main() {
     expect(api.putBodies.single.containsKey('artistName'), isFalse);
   });
 
+  for (final open in const [true, false]) {
+    _editorTest(
+        'an artwork others ${open ? 'can' : 'cannot'} open '
+        '${open ? 'has' : 'has no'} Share in its editor', (tester) async {
+      await _open(
+        tester,
+        artwork: _artwork(authorProfileId: _profileId)
+            .copyWith(isPublic: open, mediaPreviewProvided: true),
+        profile: _signedInProfile(),
+      );
+      expect(find.byKey(const Key('artwork_edit_open')), findsOneWidget);
+      expect(find.byKey(const Key('artwork_edit_share')),
+          open ? findsOneWidget : findsNothing);
+    });
+  }
+
   _editorTest('an artwork attributed to someone else opens unticked',
       (tester) async {
     await _open(

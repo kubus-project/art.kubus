@@ -94,6 +94,10 @@ class Exhibition {
 
   bool get isPublished => (status ?? '').toLowerCase() == 'published';
 
+  /// Known to be unpublished: nobody else can open its page yet. A record
+  /// that came without a status is not taken for a draft.
+  bool get isDraft => (status ?? '').trim().toLowerCase() == 'draft';
+
   bool get _startIsDay => startPrecision?.toLowerCase() == 'date';
   bool get _endIsDay => endPrecision?.toLowerCase() == 'date';
   Object? get _startValue => _startIsDay

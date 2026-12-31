@@ -658,17 +658,17 @@ void main() {
   test('all this week copy names the counted event in both locales', () {
     final english = AppLocalizationsEn();
     final slovene = AppLocalizationsSl();
-    expect(english.homeBoardAllWeek(1), 'All 1 event this week');
+    expect(english.homeBoardAllWeek(1), '1 event this week');
     expect(english.homeBoardAllWeek(7), 'All 7 events this week');
     expect(
       [
-        for (final count in [1, 2, 3, 5]) slovene.homeBoardAllWeek(count)
+        for (final count in [101, 102, 7, 103]) slovene.homeBoardAllWeek(count)
       ],
       [
-        '1 dogodek ta teden',
-        'Oba dogodka ta teden',
-        'Vsi 3 dogodki ta teden',
-        'Vseh 5 dogodkov ta teden',
+        '101 dogodek ta teden',
+        '102 dogodka ta teden',
+        'Vseh 7 dogodkov ta teden',
+        'Vsi 103 dogodki ta teden',
       ],
     );
   });

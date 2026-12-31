@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../services/secret_clipboard.dart';
+import '../../../widgets/common/kubus_whole_words.dart';
 
 /// Full-screen recovery phrase reveal used from wallet settings/security.
 ///
@@ -396,8 +397,18 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
         final maxWidth = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : MediaQuery.of(context).size.width;
-        // Two columns on a phone, three where the form has a desktop width.
-        final columns = maxWidth >= 480 ? 3 : 2;
+        // Two columns on a phone, three where the form has a desktop width,
+        // fewer when large letters would break a word. The widest word of the
+        // list decides, never the phrase itself, so that hidden words and
+        // shown ones stand alike.
+        final wordRoom =
+            MediaQuery.textScalerOf(context).scale(KubusSpace.s21) +
+                KubusSpace.s8 +
+                kubusWidestWord(context, 'mushroom', type.control) +
+                1;
+        final columns = ((maxWidth + wordGap) / (wordRoom + wordGap))
+            .floor()
+            .clamp(1, maxWidth >= 480 ? 3 : 2);
         final itemWidth =
             ((maxWidth - wordGap * (columns - 1)) / columns).floorToDouble();
         // Shown words are read out; hidden ones are nowhere.

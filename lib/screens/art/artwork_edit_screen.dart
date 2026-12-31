@@ -272,21 +272,23 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
           unawaited(openArtwork(context, artwork.id, source: 'artwork_edit'));
         },
       ),
-      SubjectOptionsAction(
-        id: 'share',
-        icon: Icons.share_outlined,
-        label: l10n.commonShare,
-        onSelected: () {
-          ShareService().showShareSheet(
-            context,
-            target: ShareTarget.artwork(
-              artworkId: artwork.id,
-              title: artwork.title,
-            ),
-            sourceScreen: 'artwork_edit',
-          );
-        },
-      ),
+      // Only what others can open can be sent, as on the artwork's page.
+      if (artwork.isPublic && artwork.isActive)
+        SubjectOptionsAction(
+          id: 'share',
+          icon: Icons.share_outlined,
+          label: l10n.commonShare,
+          onSelected: () {
+            ShareService().showShareSheet(
+              context,
+              target: ShareTarget.artwork(
+                artworkId: artwork.id,
+                title: artwork.title,
+              ),
+              sourceScreen: 'artwork_edit',
+            );
+          },
+        ),
       if (canPublish)
         SubjectOptionsAction(
           id: artwork.isPublic ? 'unpublish' : 'publish',

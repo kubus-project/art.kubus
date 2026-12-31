@@ -288,7 +288,9 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
               }, childCount: run.length),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 mainAxisExtent:
-                    180 + MediaQuery.textScalerOf(context).scale(72),
+                    // The picture and its gaps, then five lines of words: the
+                    // kind, the name on two, the maker, the distance.
+                    138 + MediaQuery.textScalerOf(context).scale(114),
                 crossAxisCount: 2,
                 mainAxisSpacing: KubusSpace.s13,
                 crossAxisSpacing: KubusSpace.s13,

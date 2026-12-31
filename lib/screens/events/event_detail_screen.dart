@@ -612,7 +612,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
                   onRouteOpened: closeWithAccount,
                   title: event.title,
                   actions: [
-                    if (withShare && exactEvent != null)
+                    if (withShare && exactEvent != null && !event.isDraft)
                       SubjectOptionsAction(
                         id: 'event-share',
                         label: l10n.commonShare,
@@ -743,8 +743,9 @@ class _EventDetailScreenState extends State<EventDetailScreen>
               child: saveAction,
             ),
             firstLabel: saved ? l10n.commonSavedToast : l10n.commonSave,
-            second: inviteAction,
-            secondLabel: inviteLabel,
+            // Nobody else can open a draft, so it cannot be sent.
+            second: event.isDraft ? null : inviteAction,
+            secondLabel: event.isDraft ? null : inviteLabel,
           );
           final details = _EventDetails(
             event: event,
@@ -755,7 +756,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
             actionPair: actionPair,
             additionalActions: additionalActions,
             // What is over has Share as its button.
-            share: isOver ? null : share,
+            share: isOver || event.isDraft ? null : share,
             more: moreMenu(withShare: false),
             phoneMore: moreMenu(withShare: true),
             coverUrl: coverUrl,
@@ -1110,6 +1111,10 @@ class _EventDetails extends StatelessWidget {
       facts: <Widget>[
         if (openingFacts.isNotEmpty) RecordFactTable(facts: openingFacts),
         if (whenNotes != null) whenNotes,
+        if (entryFactWidgets.isNotEmpty) ...[
+          const SizedBox(height: KubusSpace.s8),
+          ...entryFactWidgets,
+        ],
       ],
       phoneFacts: entryFactWidgets,
       phoneTextBesideSquare: hasPlace || phoneWhen.isNotEmpty

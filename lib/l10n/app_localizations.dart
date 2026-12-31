@@ -126,12 +126,6 @@ abstract class AppLocalizations {
   /// **'Studio'**
   String get homeBoardStudio;
 
-  /// No description provided for @homeBoardDistance.
-  ///
-  /// In en, this message translates to:
-  /// **'{meters} m'**
-  String homeBoardDistance(int meters);
-
   /// No description provided for @homeBoardLately.
   ///
   /// In en, this message translates to:
@@ -297,7 +291,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeBoardAllWeek.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, one{All {count} event this week} other{All {count} events this week}}'**
+  /// **'{count, plural, one{{count} event this week} other{All {count} events this week}}'**
   String homeBoardAllWeek(int count);
 
   /// No description provided for @homeBoardNoEvents.
@@ -18839,13 +18833,13 @@ abstract class AppLocalizations {
   /// No description provided for @communityUploadRateLimitedSeconds.
   ///
   /// In en, this message translates to:
-  /// **'Upload limit reached. Try again in {seconds} seconds.'**
+  /// **'Upload limit reached. Try again in {seconds, plural, =1{1 second} other{{seconds} seconds}}.'**
   String communityUploadRateLimitedSeconds(int seconds);
 
   /// No description provided for @communityUploadRateLimitedMinutes.
   ///
   /// In en, this message translates to:
-  /// **'Upload limit reached. Try again in about {minutes} minutes.'**
+  /// **'Upload limit reached. Try again in about {minutes, plural, =1{1 minute} other{{minutes} minutes}}.'**
   String communityUploadRateLimitedMinutes(int minutes);
 
   /// 0.8.2 community media
@@ -18923,7 +18917,7 @@ abstract class AppLocalizations {
   /// No description provided for @communityComposerMediaUploadFailed.
   ///
   /// In en, this message translates to:
-  /// **'{count} files could not be uploaded. Your draft is kept, so you can retry.'**
+  /// **'{count, plural, =1{1 file} other{{count} files}} could not be uploaded. Your draft is kept, so you can retry.'**
   String communityComposerMediaUploadFailed(int count);
 
   /// 0.8.2 community media
@@ -18953,7 +18947,7 @@ abstract class AppLocalizations {
   /// No description provided for @communityComposerCharactersRemaining.
   ///
   /// In en, this message translates to:
-  /// **'{count} characters left'**
+  /// **'{count, plural, =1{1 character left} other{{count} characters left}}'**
   String communityComposerCharactersRemaining(int count);
 
   /// No description provided for @communityComposerCharacterLimitExceeded.
@@ -20099,8 +20093,8 @@ abstract class AppLocalizations {
   /// No description provided for @mnemonicRevealPinLockedError.
   ///
   /// In en, this message translates to:
-  /// **'PIN locked for {seconds} seconds'**
-  String mnemonicRevealPinLockedError(Object seconds);
+  /// **'PIN locked for {seconds, plural, =1{1 second} other{{seconds} seconds}}'**
+  String mnemonicRevealPinLockedError(int seconds);
 
   /// No description provided for @securityPinAttemptsRemaining.
   ///
@@ -22290,7 +22284,7 @@ abstract class AppLocalizations {
   /// No description provided for @walletTransactionConfirmationsLabel.
   ///
   /// In en, this message translates to:
-  /// **'{count} confirmations'**
+  /// **'{count, plural, =1{1 confirmation} other{{count} confirmations}}'**
   String walletTransactionConfirmationsLabel(int count);
 
   /// No description provided for @walletTransactionExplorerAction.
@@ -24530,12 +24524,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No communities found'**
   String get desktopCommunityNoCommunitiesFoundLabel;
-
-  /// No description provided for @desktopCommunityViewAllCommunitiesButtonLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'View all {count, plural, =1{1 community} other{{count} communities}}'**
-  String desktopCommunityViewAllCommunitiesButtonLabel(num count);
 
   /// No description provided for @desktopCommunityGroupJoinedLabel.
   ///
@@ -28296,7 +28284,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialProcessNetworkAvailable.
   ///
   /// In en, this message translates to:
-  /// **'{count} compatible nodes available'**
+  /// **'{count, plural, =1{1 compatible node available} other{{count} compatible nodes available}}'**
   String spatialProcessNetworkAvailable(int count);
 
   /// No description provided for @spatialProcessNetworkPrivacy.
@@ -28350,7 +28338,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialProcessJobsAhead.
   ///
   /// In en, this message translates to:
-  /// **'{count} jobs ahead'**
+  /// **'{count, plural, =1{1 job ahead} other{{count} jobs ahead}}'**
   String spatialProcessJobsAhead(int count);
 
   /// No description provided for @spatialProcessSuccessRate.
@@ -28716,7 +28704,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialCaptureTrackedViews.
   ///
   /// In en, this message translates to:
-  /// **'{count} tracked views · {detail}'**
+  /// **'{count, plural, =1{1 tracked view} other{{count} tracked views}} · {detail}'**
   String spatialCaptureTrackedViews(int count, String detail);
 
   /// No description provided for @mapSpatialAvailable.
@@ -28932,7 +28920,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialTransferUploading.
   ///
   /// In en, this message translates to:
-  /// **'Uploading {done} of {total} files'**
+  /// **'Uploading {done} of {total} {total, plural, =1{file} other{files}}'**
   String spatialTransferUploading(int done, int total);
 
   /// No description provided for @spatialArchiveEmptyTitle.
@@ -28962,7 +28950,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialRecoveryBody.
   ///
   /// In en, this message translates to:
-  /// **'{count} tracked views from an interrupted capture are still on this device.'**
+  /// **'{count, plural, =1{1 tracked view from an interrupted capture is} other{{count} tracked views from an interrupted capture are}} still on this device.'**
   String spatialRecoveryBody(int count);
 
   /// No description provided for @spatialRecoveryResume.
@@ -30726,7 +30714,7 @@ abstract class AppLocalizations {
   /// Files delivered over total.
   ///
   /// In en, this message translates to:
-  /// **'{done} / {total} files'**
+  /// **'{done} / {total} {total, plural, =1{file} other{files}}'**
   String spatialTransferFiles(int done, int total);
 
   /// No description provided for @spatialTransferRouteLocal.
@@ -30810,7 +30798,7 @@ abstract class AppLocalizations {
   /// No description provided for @spatialUploadAvailableFiles.
   ///
   /// In en, this message translates to:
-  /// **'{available} / {expected} files available'**
+  /// **'{available} / {expected} {expected, plural, =1{file} other{files}} available'**
   String spatialUploadAvailableFiles(int available, int expected);
 
   /// No description provided for @spatialUploadResume.
@@ -31459,8 +31447,14 @@ abstract class AppLocalizations {
   /// No description provided for @communityComposerRateLimitedSeconds.
   ///
   /// In en, this message translates to:
-  /// **'Posting is temporarily limited. Try again in {seconds} seconds. Your draft is kept.'**
+  /// **'Posting is temporarily limited. Try again in {seconds, plural, =1{1 second} other{{seconds} seconds}}. Your draft is kept.'**
   String communityComposerRateLimitedSeconds(int seconds);
+
+  /// No description provided for @communityComposerRateLimitedMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Posting is temporarily limited. Try again in about {minutes, plural, =1{1 minute} other{{minutes} minutes}}. Your draft is kept.'**
+  String communityComposerRateLimitedMinutes(int minutes);
 
   /// No description provided for @communityComposerRateLimitedGeneric.
   ///
@@ -38593,7 +38587,7 @@ abstract class AppLocalizations {
   /// Help, Reports and account closure pages.
   ///
   /// In en, this message translates to:
-  /// **'{count} characters left'**
+  /// **'{count, plural, =1{1 character left} other{{count} characters left}}'**
   String reportsCharactersLeft(int count);
 
   /// No description provided for @accountClosureCheckReceipt.
@@ -40111,8 +40105,8 @@ abstract class AppLocalizations {
   /// No description provided for @eventDetailCapacity.
   ///
   /// In en, this message translates to:
-  /// **'Up to {count, plural, one{# person} other{# people}}'**
-  String eventDetailCapacity(num count);
+  /// **'Up to {count, plural, =1{1 person} other{{count} people}}'**
+  String eventDetailCapacity(int count);
 
   /// Event registration button.
   ///
@@ -40381,7 +40375,7 @@ abstract class AppLocalizations {
   /// No description provided for @governanceVotesCast.
   ///
   /// In en, this message translates to:
-  /// **'{count} votes cast'**
+  /// **'{count, plural, =1{1 vote cast} other{{count} votes cast}}'**
   String governanceVotesCast(int count);
 
   /// No description provided for @governanceTrustCount.

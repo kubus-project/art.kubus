@@ -148,6 +148,24 @@ void main() {
       }
     });
 
+    test('a long wait after a create rate limit is said in minutes', () {
+      const error = BackendApiRequestException(
+        statusCode: 429,
+        path: '/api/community/posts',
+        retryAfter: Duration(minutes: 14, seconds: 10),
+      );
+      expect(
+          communityComposerFailureMessage(
+              lookupAppLocalizations(const Locale('en')), error),
+          'Posting is temporarily limited. Try again in about 15 minutes. '
+          'Your draft is kept.');
+      expect(
+          communityComposerFailureMessage(
+              lookupAppLocalizations(const Locale('sl')), error),
+          'Objavljanje je za\u010dasno omejeno. Poskusi znova \u010dez '
+          'pribli\u017eno 15 min. Osnutek je ohranjen.');
+    });
+
     test('other failures keep the supplied fallback', () {
       expect(
         communityComposerFailureMessage(

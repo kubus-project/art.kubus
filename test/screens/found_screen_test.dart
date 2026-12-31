@@ -259,7 +259,7 @@ void main() {
     await pressVisit(tester);
     await settleFound(tester);
     expect(inFound(find.textContaining('KUB8')), findsOneWidget);
-    expect(inFound(find.textContaining('Attendance record: claimable')),
+    expect(inFound(find.textContaining('Attendance record: Ready to record')),
         findsOneWidget);
     expect(inFound(find.byKey(const Key('found-claim'))), findsOneWidget);
   }, skip: !AppConfig.web3Enabled);

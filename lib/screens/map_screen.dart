@@ -179,6 +179,7 @@ import 'map_core/map_data_coordinator.dart';
 import 'map_core/map_ui_state_coordinator.dart';
 import 'map_core/map_marker_render_coordinator.dart';
 import '../widgets/map/kubus_activation_prompt_card.dart';
+import '../utils/kubus_distance_format.dart';
 
 enum _MarkerSocketScope { inScope, outOfScope, unknown }
 
@@ -3886,7 +3887,8 @@ class _MapScreenState extends State<MapScreen>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(l10n.commonDistanceKm(tempRadius.toStringAsFixed(1))),
+                  Text(l10n
+                      .commonDistanceKm(formatRadiusNumber(l10n, tempRadius))),
                   Slider(
                     min: 1,
                     max: 200,
@@ -6391,6 +6393,7 @@ class _MapScreenState extends State<MapScreen>
           maxCardHeight: maxCardHeight,
           cardWidth: cardWidth,
           textScale: mediaQuery.textScaler.scale(100) / 100,
+          locale: AppLocalizations.of(context)!.localeName,
           distanceText: KubusMarkerOverlayHelpers.resolveDistanceText(
             l10n: AppLocalizations.of(context)!,
             userLocation: _currentPosition,

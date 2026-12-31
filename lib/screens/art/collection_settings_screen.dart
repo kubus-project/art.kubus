@@ -653,11 +653,13 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
                 label: l10n.collectionCreatorQuickActionOpen,
                 onPressed: () => _open(collection),
               ),
-              CreatorLink(
-                key: const Key('collection_share'),
-                label: l10n.commonShare,
-                onPressed: () => _share(collection),
-              ),
+              // As it is saved: nobody else can open a private collection.
+              if (_savedPublic)
+                CreatorLink(
+                  key: const Key('collection_share'),
+                  label: l10n.commonShare,
+                  onPressed: () => _share(collection),
+                ),
             ],
           ),
           foot: [

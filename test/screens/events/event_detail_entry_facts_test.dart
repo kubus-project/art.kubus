@@ -112,10 +112,12 @@ Future<void> _pumpEvent(
   Map<String, Object?> event, {
   Locale locale = const Locale('en'),
   UserProfile? signedInProfile,
+  Size size = const Size(390, 844),
 }) async {
   _installEvent(event);
   final errors = await pumpProductSurface(
     tester,
+    size: size,
     locale: locale,
     signedInProfile: signedInProfile,
     child: const EventDetailScreen(eventId: 'event-1'),
@@ -214,6 +216,16 @@ void main() {
     );
     expect((facts.children.first as Text).data, l10n.eventCreatorFreeEntry);
     expect((facts.children[2] as Text).data, l10n.eventDetailCapacity(1));
+  });
+
+  testWidgets('a wide window names price and places too', (tester) async {
+    await _pumpEvent(
+      tester,
+      _event(priceAmount: 12, priceCurrency: 'EUR', capacity: 20),
+      size: const Size(1440, 900),
+    );
+    expect(find.text('Up to 20 people'), findsOneWidget);
+    expect(find.textContaining('€12'), findsOneWidget);
   });
 
   testWidgets('a zero price reads Free entry', (tester) async {

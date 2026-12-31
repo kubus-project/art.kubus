@@ -10,6 +10,7 @@ import '../../common/kubus_icon.dart';
 import '../../common/kubus_offset_block.dart';
 import '../../common/kubus_pressable.dart';
 import '../../search/kubus_search_controller.dart';
+import '../../../utils/kubus_distance_format.dart';
 
 /// Localised text of one map constraint. Shared by the strip and its tests so
 /// the words a visitor reads are asserted in one place.
@@ -21,7 +22,7 @@ String kubusMapConstraintLabel(
     case KubusMapConstraintKind.viewport:
       return l10n.mapFilterScopeCurrentViewport;
     case KubusMapConstraintKind.radius:
-      final km = _formatKm(constraint.radiusKm ?? 0);
+      final km = formatRadiusNumber(l10n, constraint.radiusKm ?? 0);
       return constraint.locationPending
           ? l10n.mapConstraintRadiusNoLocation(km)
           : l10n.commonDistanceKm(km);
@@ -39,9 +40,6 @@ String kubusMapConstraintLabel(
       return l10n.mapFilterHiddenKinds(constraint.hiddenLayers.length);
   }
 }
-
-String _formatKm(double km) =>
-    km == km.roundToDouble() ? km.round().toString() : km.toStringAsFixed(1);
 
 /// The list of what is currently narrowing the map, each with its own clear.
 ///

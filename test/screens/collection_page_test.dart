@@ -275,6 +275,21 @@ void main() {
     }
   }
 
+  testWidgets('a private collection has no Share, for nobody else can open it',
+      (tester) async {
+    final collections = _Collections();
+    collections.record = collections.record.copyWith(isPublic: false);
+    await _pump(tester, _changing,
+        collections: collections, size: const Size(1440, 1800));
+    expect(find.byKey(const Key('collection_open')), findsOneWidget);
+    expect(find.byKey(const Key('collection_share')), findsNothing);
+    // The switch alone changes nothing before it is saved.
+    await _tap(tester, find.byKey(const Key('collection_public')));
+    expect(find.byKey(const Key('collection_share')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('Save without a name says so and sends nothing', (tester) async {
     final collections = _Collections();
     await _pump(tester, _making, collections: collections);

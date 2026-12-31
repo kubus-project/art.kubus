@@ -297,6 +297,42 @@ void main() {
     );
   });
 
+  for (final scale in const [1.0, 1.5, 2.0]) {
+    testWidgets('a long name in the grid takes two lines at $scale',
+        (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      final controller = NearbyArtController(map: _FakeNearbyMapDelegate());
+      const name = 'Monument to the poet of the old town';
+      await tester.pumpWidget(_buildApp(SizedBox(
+        width: 360,
+        height: 900,
+        child: KubusNearbyArtPanel(
+          controller: controller,
+          layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
+          artworks: <Artwork>[
+            _artwork(title: name),
+            _artwork(id: 'art-2', title: 'Nearby Artwork 2'),
+          ],
+          markers: const <ArtMarker>[],
+          basePosition: const LatLng(46.0569, 14.5058),
+          viewportScope: true,
+          radiusKm: 2,
+        ),
+      )));
+      await tester.pumpAndSettle();
+      final l10n = AppLocalizations.of(
+          tester.element(find.byType(KubusNearbyArtPanel)))!;
+      await tester.tap(find.byTooltip(l10n.mapShowGridViewTooltip));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(find.text(name)).maxLines, 2);
+      expect(tester.getSize(find.text(name)).height,
+          greaterThan(1.5 * 15 * scale));
+      // The five lines have their room: nothing runs out of the cell.
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('programme rows use the map result drawing and details',
       (tester) async {
     final controller = NearbyArtController(map: _FakeNearbyMapDelegate());

@@ -3,8 +3,6 @@
   "@@locale": "en",
   "homeBoardPeople": "People",
   "homeBoardStudio": "Studio",
-  "homeBoardDistance": "{meters} m",
-  "@homeBoardDistance": {"placeholders":{"meters":{"type":"int"}}},
   "homeBoardLately": "Lately",
   "homeBoardNumbers": "Your numbers",
   "homeBoardNear": "Near",
@@ -39,7 +37,7 @@
   "homeBoardClosing": "Closing",
   "homeBoardNow": "On now",
   "homeBoardLastDay": "Last day",
-  "homeBoardAllWeek": "{count, plural, one{All {count} event this week} other{All {count} events this week}}",
+  "homeBoardAllWeek": "{count, plural, one{{count} event this week} other{All {count} events this week}}",
   "@homeBoardAllWeek": {
     "placeholders": {
       "count": {
@@ -4665,7 +4663,7 @@
   "communityGroupPickerJoinFirstToast": "Join a group to target your drop.",
   "communityComposerPostCreatedToast": "Post created",
   "communityComposerCreatePostFailedToast": "Failed to create post.",
-  "communityUploadRateLimitedSeconds": "Upload limit reached. Try again in {seconds} seconds.",
+  "communityUploadRateLimitedSeconds": "Upload limit reached. Try again in {seconds, plural, =1{1 second} other{{seconds} seconds}}.",
   "@communityUploadRateLimitedSeconds": {
     "placeholders": {
       "seconds": {
@@ -4673,7 +4671,7 @@
       }
     }
   },
-  "communityUploadRateLimitedMinutes": "Upload limit reached. Try again in about {minutes} minutes.",
+  "communityUploadRateLimitedMinutes": "Upload limit reached. Try again in about {minutes, plural, =1{1 minute} other{{minutes} minutes}}.",
   "@communityUploadRateLimitedMinutes": {
     "placeholders": {
       "minutes": {
@@ -4746,7 +4744,7 @@
   "@communityComposerMediaRetry": {
     "description": "0.8.2 community media"
   },
-  "communityComposerMediaUploadFailed": "{count} files could not be uploaded. Your draft is kept, so you can retry.",
+  "communityComposerMediaUploadFailed": "{count, plural, =1{1 file} other{{count} files}} could not be uploaded. Your draft is kept, so you can retry.",
   "@communityComposerMediaUploadFailed": {
     "placeholders": {
       "count": {
@@ -4770,7 +4768,7 @@
   "@communityComposerMediaStatusDone": {
     "description": "0.8.2 community media"
   },
-  "communityComposerCharactersRemaining": "{count} characters left",
+  "communityComposerCharactersRemaining": "{count, plural, =1{1 character left} other{{count} characters left}}",
   "@communityComposerCharactersRemaining": {
     "placeholders": {
       "count": {
@@ -5086,10 +5084,12 @@
   "mnemonicRevealPrivacyWarning": "Keep this recovery phrase private",
   "mnemonicRevealBiometricUnavailable": "Biometric unlock unavailable. Enter PIN to reveal your recovery phrase.",
   "mnemonicRevealPinError": "PIN must be at least 4 digits",
-  "mnemonicRevealPinLockedError": "PIN locked for {seconds} seconds",
+  "mnemonicRevealPinLockedError": "PIN locked for {seconds, plural, =1{1 second} other{{seconds} seconds}}",
   "@mnemonicRevealPinLockedError": {
     "placeholders": {
-      "seconds": {}
+      "seconds": {
+        "type": "int"
+      }
     }
   },
   "securityPinAttemptsRemaining": "Attempts remaining: {remaining} / {max}",
@@ -5653,7 +5653,7 @@
       "signature": {}
     }
   },
-  "walletTransactionConfirmationsLabel": "{count} confirmations",
+  "walletTransactionConfirmationsLabel": "{count, plural, =1{1 confirmation} other{{count} confirmations}}",
   "@walletTransactionConfirmationsLabel": {
     "placeholders": {
       "count": {
@@ -6118,12 +6118,6 @@
   "communityRepostedWithCommentToast": "Reposted with comment",
   "desktopCommunityActiveCommunitiesTitle": "Active communities",
   "desktopCommunityNoCommunitiesFoundLabel": "No communities found",
-  "desktopCommunityViewAllCommunitiesButtonLabel": "View all {count, plural, =1{1 community} other{{count} communities}}",
-  "@desktopCommunityViewAllCommunitiesButtonLabel": {
-    "placeholders": {
-      "count": {}
-    }
-  },
   "desktopCommunityGroupJoinedLabel": "Joined",
   "desktopCommunityGroupsSearchHint": "Search community groups",
   "desktopCommunityGroupMembersLabel": "{count, plural, =1{1 member} other{{count} members}}",
@@ -7048,7 +7042,7 @@
   "spatialProcessLocalTitle": "This kubus Node",
   "spatialProcessLocalPrivacy": "Source capture stays on hardware you control.",
   "spatialProcessNetworkTitle": "kubus network",
-  "spatialProcessNetworkAvailable": "{count} compatible nodes available",
+  "spatialProcessNetworkAvailable": "{count, plural, =1{1 compatible node available} other{{count} compatible nodes available}}",
   "@spatialProcessNetworkAvailable": {
     "placeholders": {
       "count": {
@@ -7064,7 +7058,7 @@
   "spatialProcessAutoSelect": "Auto-select best node",
   "spatialProcessAdvanced": "Choose a node",
   "spatialProcessReady": "Ready",
-  "spatialProcessJobsAhead": "{count} jobs ahead",
+  "spatialProcessJobsAhead": "{count, plural, =1{1 job ahead} other{{count} jobs ahead}}",
   "@spatialProcessJobsAhead": {
     "placeholders": {
       "count": {
@@ -7172,7 +7166,7 @@
   "spatialCaptureGuideReady": "Coverage is ready. You can finish or add a few more angles.",
   "spatialCaptureDepthAvailable": "depth available",
   "spatialCaptureRgbPose": "RGB and pose",
-  "spatialCaptureTrackedViews": "{count} tracked views · {detail}",
+  "spatialCaptureTrackedViews": "{count, plural, =1{1 tracked view} other{{count} tracked views}} · {detail}",
   "@spatialCaptureTrackedViews": {
     "placeholders": {
       "count": {
@@ -7218,7 +7212,7 @@
   "spatialCaptureRetryTransfer": "Retry transfer",
   "spatialTransferPreparing": "Preparing capture…",
   "spatialTransferCommitting": "Finalising on your node…",
-  "spatialTransferUploading": "Uploading {done} of {total} files",
+  "spatialTransferUploading": "Uploading {done} of {total} {total, plural, =1{file} other{files}}",
   "@spatialTransferUploading": {
     "placeholders": {
       "done": {
@@ -7233,7 +7227,7 @@
   "spatialArchiveEmptyBody": "Published and locally processed spatial records will appear here over time.",
   "spatialArchiveRecord": "Spatial record",
   "spatialRecoveryTitle": "Unfinished capture",
-  "spatialRecoveryBody": "{count} tracked views from an interrupted capture are still on this device.",
+  "spatialRecoveryBody": "{count, plural, =1{1 tracked view from an interrupted capture is} other{{count} tracked views from an interrupted capture are}} still on this device.",
   "@spatialRecoveryBody": {
     "placeholders": {
       "count": {
@@ -7640,7 +7634,7 @@
       }
     }
   },
-  "spatialTransferFiles": "{done} / {total} files",
+  "spatialTransferFiles": "{done} / {total} {total, plural, =1{file} other{files}}",
   "@spatialTransferFiles": {
     "description": "Files delivered over total.",
     "placeholders": {
@@ -7696,7 +7690,7 @@
       }
     }
   },
-  "spatialUploadAvailableFiles": "{available} / {expected} files available",
+  "spatialUploadAvailableFiles": "{available} / {expected} {expected, plural, =1{file} other{files}} available",
   "@spatialUploadAvailableFiles": {
     "placeholders": {
       "available": {
@@ -7955,10 +7949,18 @@
       "count": {}
     }
   },
-  "communityComposerRateLimitedSeconds": "Posting is temporarily limited. Try again in {seconds} seconds. Your draft is kept.",
+  "communityComposerRateLimitedSeconds": "Posting is temporarily limited. Try again in {seconds, plural, =1{1 second} other{{seconds} seconds}}. Your draft is kept.",
   "@communityComposerRateLimitedSeconds": {
     "placeholders": {
       "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "communityComposerRateLimitedMinutes": "Posting is temporarily limited. Try again in about {minutes, plural, =1{1 minute} other{{minutes} minutes}}. Your draft is kept.",
+  "@communityComposerRateLimitedMinutes": {
+    "placeholders": {
+      "minutes": {
         "type": "int"
       }
     }
@@ -10593,7 +10595,7 @@
   "@reportsDiscardLeave": {
     "description": "Help, Reports and account closure pages."
   },
-  "reportsCharactersLeft": "{count} characters left",
+  "reportsCharactersLeft": "{count, plural, =1{1 character left} other{{count} characters left}}",
   "@reportsCharactersLeft": {
     "description": "Help, Reports and account closure pages.",
     "placeholders": {
@@ -11364,8 +11366,8 @@
   "introWalletBackupNotDone": "Not done",
   "eventDetailEntryPrice": "Entry {price}",
   "@eventDetailEntryPrice": {"placeholders": {"price": {"type": "String"}}},
-  "eventDetailCapacity": "Up to {count, plural, one{# person} other{# people}}",
-  "@eventDetailCapacity": {"placeholders": {"count": {"type": "num"}}},
+  "eventDetailCapacity": "Up to {count, plural, =1{1 person} other{{count} people}}",
+  "@eventDetailCapacity": {"placeholders": {"count": {"type": "int"}}},
   "eventDetailRegister": "Sign up",
   "@eventDetailRegister": {"description": "Event registration button."},
   "eventDetailRegisterOpens": "Opens {host}",
@@ -11426,7 +11428,7 @@
   "governanceVotedNo": "You voted no.",
   "governanceVotedAbstain": "You abstained.",
   "governanceChangeVote": "Change your vote",
-  "governanceVotesCast": "{count} votes cast",
+  "governanceVotesCast": "{count, plural, =1{1 vote cast} other{{count} votes cast}}",
   "@governanceVotesCast": {
     "placeholders": {
       "count": {

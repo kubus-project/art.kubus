@@ -16,6 +16,7 @@ import 'common/kubus_flat_link.dart';
 import 'common/kubus_problem_line.dart';
 import 'forms/kubus_form.dart';
 import 'kubus_button.dart';
+import 'security/two_step_messages.dart';
 
 class SecurityGateOverlay extends StatefulWidget {
   const SecurityGateOverlay({super.key, required this.child, this.routes});
@@ -344,8 +345,7 @@ class _SecurityLockOverlayState extends State<_SecurityLockOverlay> {
     setState(() => _error = null);
 
     if (_lockoutRemainingSeconds > 0) {
-      setState(() =>
-          _error = l10n.mnemonicRevealPinLockedError(_lockoutRemainingSeconds));
+      setState(() => _error = pinLockedMessage(l10n, _lockoutRemainingSeconds));
       return;
     }
 
@@ -359,8 +359,7 @@ class _SecurityLockOverlayState extends State<_SecurityLockOverlay> {
     if (result.outcome == PinVerifyOutcome.lockedOut) {
       await _refreshLockout();
       if (!mounted) return;
-      setState(() =>
-          _error = l10n.mnemonicRevealPinLockedError(_lockoutRemainingSeconds));
+      setState(() => _error = pinLockedMessage(l10n, _lockoutRemainingSeconds));
       return;
     }
 

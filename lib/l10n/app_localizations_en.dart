@@ -18,11 +18,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeBoardStudio => 'Studio';
 
   @override
-  String homeBoardDistance(int meters) {
-    return '$meters m';
-  }
-
-  @override
   String get homeBoardLately => 'Lately';
 
   @override
@@ -116,7 +111,7 @@ class AppLocalizationsEn extends AppLocalizations {
       count,
       locale: localeName,
       other: 'All $count events this week',
-      one: 'All $count event this week',
+      one: '$count event this week',
     );
     return '$_temp0';
   }
@@ -10964,12 +10959,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String communityUploadRateLimitedSeconds(int seconds) {
-    return 'Upload limit reached. Try again in $seconds seconds.';
+    String _temp0 = intl.Intl.pluralLogic(
+      seconds,
+      locale: localeName,
+      other: '$seconds seconds',
+      one: '1 second',
+    );
+    return 'Upload limit reached. Try again in $_temp0.';
   }
 
   @override
   String communityUploadRateLimitedMinutes(int minutes) {
-    return 'Upload limit reached. Try again in about $minutes minutes.';
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes minutes',
+      one: '1 minute',
+    );
+    return 'Upload limit reached. Try again in about $_temp0.';
   }
 
   @override
@@ -11021,7 +11028,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String communityComposerMediaUploadFailed(int count) {
-    return '$count files could not be uploaded. Your draft is kept, so you can retry.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files',
+      one: '1 file',
+    );
+    return '$_temp0 could not be uploaded. Your draft is kept, so you can retry.';
   }
 
   @override
@@ -11038,7 +11051,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String communityComposerCharactersRemaining(int count) {
-    return '$count characters left';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count characters left',
+      one: '1 character left',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -11660,8 +11679,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mnemonicRevealPinError => 'PIN must be at least 4 digits';
 
   @override
-  String mnemonicRevealPinLockedError(Object seconds) {
-    return 'PIN locked for $seconds seconds';
+  String mnemonicRevealPinLockedError(int seconds) {
+    String _temp0 = intl.Intl.pluralLogic(
+      seconds,
+      locale: localeName,
+      other: '$seconds seconds',
+      one: '1 second',
+    );
+    return 'PIN locked for $_temp0';
   }
 
   @override
@@ -13001,7 +13026,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String walletTransactionConfirmationsLabel(int count) {
-    return '$count confirmations';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count confirmations',
+      one: '1 confirmation',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -14252,17 +14283,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopCommunityNoCommunitiesFoundLabel => 'No communities found';
-
-  @override
-  String desktopCommunityViewAllCommunitiesButtonLabel(num count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count communities',
-      one: '1 community',
-    );
-    return 'View all $_temp0';
-  }
 
   @override
   String get desktopCommunityGroupJoinedLabel => 'Joined';
@@ -16493,7 +16513,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spatialProcessNetworkAvailable(int count) {
-    return '$count compatible nodes available';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count compatible nodes available',
+      one: '1 compatible node available',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -16524,7 +16550,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spatialProcessJobsAhead(int count) {
-    return '$count jobs ahead';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count jobs ahead',
+      one: '1 job ahead',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -16743,7 +16775,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spatialCaptureTrackedViews(int count, String detail) {
-    return '$count tracked views · $detail';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count tracked views',
+      one: '1 tracked view',
+    );
+    return '$_temp0 · $detail';
   }
 
   @override
@@ -16876,7 +16914,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spatialTransferUploading(int done, int total) {
-    return 'Uploading $done of $total files';
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: 'files',
+      one: 'file',
+    );
+    return 'Uploading $done of $total $_temp0';
   }
 
   @override
@@ -16894,7 +16938,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spatialRecoveryBody(int count) {
-    return '$count tracked views from an interrupted capture are still on this device.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count tracked views from an interrupted capture are',
+      one: '1 tracked view from an interrupted capture is',
+    );
+    return '$_temp0 still on this device.';
   }
 
   @override
@@ -17891,7 +17941,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spatialTransferFiles(int done, int total) {
-    return '$done / $total files';
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: 'files',
+      one: 'file',
+    );
+    return '$done / $total $_temp0';
   }
 
   @override
@@ -17952,7 +18008,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String spatialUploadAvailableFiles(int available, int expected) {
-    return '$available / $expected files available';
+    String _temp0 = intl.Intl.pluralLogic(
+      expected,
+      locale: localeName,
+      other: 'files',
+      one: 'file',
+    );
+    return '$available / $expected $_temp0 available';
   }
 
   @override
@@ -18365,7 +18427,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String communityComposerRateLimitedSeconds(int seconds) {
-    return 'Posting is temporarily limited. Try again in $seconds seconds. Your draft is kept.';
+    String _temp0 = intl.Intl.pluralLogic(
+      seconds,
+      locale: localeName,
+      other: '$seconds seconds',
+      one: '1 second',
+    );
+    return 'Posting is temporarily limited. Try again in $_temp0. Your draft is kept.';
+  }
+
+  @override
+  String communityComposerRateLimitedMinutes(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes minutes',
+      one: '1 minute',
+    );
+    return 'Posting is temporarily limited. Try again in about $_temp0. Your draft is kept.';
   }
 
   @override
@@ -22588,7 +22667,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String reportsCharactersLeft(int count) {
-    return '$count characters left';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count characters left',
+      one: '1 character left',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -23667,12 +23752,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String eventDetailCapacity(num count) {
+  String eventDetailCapacity(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '# people',
-      one: '# person',
+      other: '$count people',
+      one: '1 person',
     );
     return 'Up to $_temp0';
   }
@@ -23830,7 +23915,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String governanceVotesCast(int count) {
-    return '$count votes cast';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count votes cast',
+      one: '1 vote cast',
+    );
+    return '$_temp0';
   }
 
   @override

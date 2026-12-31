@@ -19,6 +19,7 @@ import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/kubus_cached_image.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/map/map_record_drawing.dart';
+import '../../features/map/shared/map_marker_overlay_actions.dart';
 import '../../features/map/shared/map_marker_overlay_presentation.dart';
 import '../../widgets/map/panels/marker_info_detail_view.dart';
 import '../../widgets/navigation/kubus_page.dart';
@@ -144,14 +145,15 @@ class MarkerInfoDetailScreen extends StatelessWidget {
                       semanticsLabel:
                           l10n.artDetailNavigateToTitle(detail.title),
                     ),
-                  MarkerInfoDetailAction(
-                    icon: Icons.share_outlined,
-                    glyph: KubusGlyph.share,
-                    label: l10n.commonShare,
-                    onTap: () => _shareMarker(context),
-                    tooltip: l10n.commonShare,
-                    semanticsLabel: l10n.commonShare,
-                  ),
+                  if (markerCanBeShared(marker))
+                    MarkerInfoDetailAction(
+                      icon: Icons.share_outlined,
+                      glyph: KubusGlyph.share,
+                      label: l10n.commonShare,
+                      onTap: () => _shareMarker(context),
+                      tooltip: l10n.commonShare,
+                      semanticsLabel: l10n.commonShare,
+                    ),
                 ],
               ),
             ),

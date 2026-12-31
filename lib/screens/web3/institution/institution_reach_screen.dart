@@ -534,7 +534,6 @@ class _InstitutionReachDataPage extends StatelessWidget {
                 context,
                 summary: summary,
                 window: window,
-                periodLabels: periodLabels,
                 metric: effectiveMetric,
               ),
               icon: KubusIcon(KubusGlyph.share, color: colors.active),
@@ -575,7 +574,7 @@ class _InstitutionReachDataPage extends StatelessWidget {
                         ),
                       ),
                       HomeLink(
-                        _periodLabel(l10n, timeframe),
+                        analyticsPeriodWords(l10n, timeframe),
                         () => _openPeriodSheet(context, filters, timeframe),
                         ink: true,
                       ),
@@ -842,7 +841,6 @@ Future<void> _openShareSheet(
   BuildContext context, {
   required AnalyticsSeriesSummary summary,
   required AnalyticsTimeWindow window,
-  required List<String> periodLabels,
   required _ReachMetric metric,
 }) async {
   final l10n = AppLocalizations.of(context)!;
@@ -867,7 +865,6 @@ Future<void> _openShareSheet(
                   title: l10n.hubCubeReach,
                   metricLabel: subject,
                   timeframe: window.timeframe,
-                  periodLabel: _periodLabel(l10n, window.timeframe),
                   totalValue: summary.currentTotal.toStringAsFixed(0),
                   changeValue: _formatChange(l10n, summary.changePercent),
                 ),
@@ -884,7 +881,8 @@ Future<void> _openShareSheet(
                   context,
                   title: l10n.hubCubeReach,
                   metricLabel: subject,
-                  labels: periodLabels,
+                  // Whole dates; the short words belong to the drawing.
+                  labels: window.labels(),
                   values: summary.values,
                   previousValues: summary.previousValues,
                   hasData: canExport,
@@ -918,7 +916,7 @@ Future<void> _openPeriodSheet(
           Semantics(
             selected: timeframe == current,
             child: KubusOptionRow(
-              label: _periodLabel(l10n, timeframe),
+              label: analyticsPeriodWords(l10n, timeframe),
               trailing: timeframe == current
                   ? const KubusIcon(KubusGlyph.check, size: 21)
                   : null,
@@ -935,15 +933,6 @@ Future<void> _openPeriodSheet(
     ),
   );
 }
-
-String _periodLabel(AppLocalizations l10n, String timeframe) =>
-    switch (timeframe) {
-      '24h' => l10n.reachPeriod24h,
-      '7d' => l10n.reachPeriod7d,
-      '90d' => l10n.reachPeriod90d,
-      '1y' => l10n.reachPeriod1y,
-      _ => l10n.reachPeriod30d,
-    };
 
 String _formatChange(AppLocalizations l10n, double? value) {
   if (value == null) return l10n.reachNotAvailable;

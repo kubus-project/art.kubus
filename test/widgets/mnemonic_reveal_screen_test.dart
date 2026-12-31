@@ -12,6 +12,7 @@ import 'package:art_kubus/utils/wallet_utils.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -418,6 +419,36 @@ void main() {
       expect(wallet.markedWallet, other);
     });
   }
+
+  testWidgets('with large letters a word of the phrase is never broken',
+      (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    for (final (width, scale) in const [(360.0, 1.0), (360.0, 2.0)]) {
+      await tester.binding.setSurfaceSize(Size(width, 2400));
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(_buildEmbeddedApp(
+        gate: _QueuedSecurityGateProvider(<bool>[true]),
+        wallet: _FakeWalletProvider(mnemonic: mnemonic),
+        width: width,
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show'));
+      await tester.pumpAndSettle();
+      for (final word in mnemonic.split(' ')) {
+        final paragraph = tester.renderObject<RenderParagraph>(find
+            .descendant(of: find.text(word), matching: find.byType(RichText))
+            .first);
+        expect(
+          paragraph.getMinIntrinsicWidth(double.infinity),
+          lessThanOrEqualTo(paragraph.constraints.maxWidth),
+          reason: '$word at $width, $scale',
+        );
+      }
+      expect(tester.takeException(), isNull);
+    }
+  });
 
   for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
     testWidgets('unknown wallet page copy is neutral in ${locale.languageCode}',

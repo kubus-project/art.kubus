@@ -8,6 +8,7 @@ import '../../common/kubus_square_title.dart';
 import '../../common/kubus_tap_area.dart';
 import '../map_family_chrome.dart';
 import 'kubus_nearby_art_panel_types.dart';
+import '../../../utils/kubus_distance_format.dart';
 
 class KubusNearbyArtPanelHeader extends StatelessWidget {
   const KubusNearbyArtPanelHeader({
@@ -65,8 +66,8 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
     final mobile = layout == KubusNearbyArtPanelLayout.mobileBottomSheet;
     final c = KubusFamilyColors.of(context);
     final t = KubusFamilyType.of(context);
-    final km = l10n.commonDistanceKm(
-        radiusKm.toStringAsFixed(radiusKm == radiusKm.round() ? 0 : 1));
+    final radius = formatRadiusNumber(l10n, radiusKm);
+    final km = l10n.commonDistanceKm(radius);
     final summary = viewportScope
         ? l10n.mapNearAreaCount(artworkCount)
         : l10n.mapNearRadiusCount(artworkCount, km);
@@ -88,7 +89,7 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
                 key: const ValueKey('nearby.radius'),
                 label: viewportScope
                     ? l10n.mapFilterScopeCurrentViewport
-                    : l10n.mapNearbyRadiusTooltip(radiusKm.toInt()),
+                    : l10n.mapNearbyRadiusTooltip(radius),
                 onPressed: onRadiusTap,
                 child: ColoredBox(
                     color: c.ink,

@@ -18,6 +18,10 @@ String formatDistanceMeters(
   return away ? '$distance${l10n.mapDistanceAwaySuffix}' : distance;
 }
 
+/// A chosen radius: "5" or, with a half step, "2.5" ("2,5" in Slovene).
+String formatRadiusNumber(AppLocalizations l10n, double km) =>
+    NumberFormat('0.#', l10n.localeName).format(km);
+
 String? formatOptionalDistanceKm(
   AppLocalizations l10n,
   double? km, {

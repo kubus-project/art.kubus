@@ -474,9 +474,9 @@ class _SecureAccountScreenState extends State<SecureAccountScreen>
     if (_mode == _SecureAccountMode.loadError) {
       body = _buildLoadErrorState(l10n);
     } else if (isIpfsFallbackMode) {
-      body = const AppModeUnavailableState(
-        featureLabel: 'Secure account setup',
-        title: 'Secure account unavailable',
+      body = AppModeUnavailableState(
+        featureLabel: l10n.authSecureAccountTitle,
+        title: l10n.stateUnsupportedTitle,
         icon: Icons.security_outlined,
       );
     } else if (_verificationSent) {

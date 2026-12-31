@@ -10,6 +10,7 @@ import '../../common/kubus_square_title.dart';
 import '../map_family_chrome.dart';
 import '../map_request_failure.dart';
 import 'kubus_map_marker_layer_chips.dart';
+import '../../../utils/kubus_distance_format.dart';
 
 /// Semantic, live-update content for the shared map filter surface.
 ///
@@ -187,7 +188,8 @@ class KubusMapFilterContent extends StatelessWidget {
             for (final km in <num>{1, 5, 10, state.nearMeRadiusKm})
               if (km >= minNearMeRadiusKm && km <= maxNearMeRadiusKm)
                 choice(
-                    l10n.commonDistanceKm(km == km.round() ? km.round() : km),
+                    l10n.commonDistanceKm(
+                        formatRadiusNumber(l10n, km.toDouble())),
                     state.nearMeRadiusKm == km,
                     nearMeRadiusEnabled
                         ? () => _emit(state
@@ -279,17 +281,12 @@ class _NearMeRadiusControl extends StatelessWidget {
   final double max;
   final ValueChanged<double> onChanged;
 
-  String _formatRadius(double radius) {
-    return radius == radius.roundToDouble()
-        ? radius.toStringAsFixed(0)
-        : radius.toStringAsFixed(1);
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final resolvedValue = value.clamp(min, max).toDouble();
-    final label = l10n.mapFilterNearMeRadiusLabel(_formatRadius(resolvedValue));
+    final label = l10n
+        .mapFilterNearMeRadiusLabel(formatRadiusNumber(l10n, resolvedValue));
     final divisions = ((max - min) * 2).round();
 
     return Semantics(
@@ -310,9 +307,9 @@ class _NearMeRadiusControl extends StatelessWidget {
             min: min,
             max: max,
             divisions: divisions,
-            label: _formatRadius(resolvedValue),
-            semanticFormatterCallback: (radius) =>
-                l10n.mapFilterNearMeRadiusLabel(_formatRadius(radius)),
+            label: formatRadiusNumber(l10n, resolvedValue),
+            semanticFormatterCallback: (radius) => l10n
+                .mapFilterNearMeRadiusLabel(formatRadiusNumber(l10n, radius)),
             onChanged: enabled ? onChanged : null,
           ),
         ],

@@ -23,7 +23,8 @@ import 'map_marker_overlay_presentation.dart';
 import 'map_marker_selection_resolver.dart';
 import '../../../widgets/common/kubus_account_watch.dart';
 
-bool _canShareMarker(ArtMarker marker) =>
+/// Whether others can open the marker's own link.
+bool markerCanBeShared(ArtMarker marker) =>
     marker.isPublic &&
     marker.id.trim().isNotEmpty &&
     !marker.id.startsWith(kSearchTemporaryMarkerPrefix);
@@ -72,7 +73,7 @@ bool markerOverlayHasSecondaryActions({
   required bool canPresentExhibition,
   bool canClaimStreetArt = false,
 }) {
-  if (markerOverlayHasDirections(marker) || _canShareMarker(marker)) {
+  if (markerOverlayHasDirections(marker) || markerCanBeShared(marker)) {
     return true;
   }
   if (resolveMarkerOverlayLinkedSubjectKind(marker) ==
@@ -150,7 +151,7 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
   }
 
   void sharePublicMarker() {
-    if (_canShareMarker(marker)) {
+    if (markerCanBeShared(marker)) {
       addShare(ShareTarget.marker(markerId: marker.id, title: marker.name));
     }
   }
@@ -220,22 +221,23 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
           }());
         },
       ),
-      MarkerOverlayActionSpec(
-        icon: Icons.share_outlined,
-        label: l10n.commonShare,
-        isActive: false,
-        activeColor: baseColor,
-        tooltip: l10n.commonShare,
-        id: 'marker_event_share',
-        semanticsLabel: l10n.commonShare,
-        onTap: () {
-          ShareService().showShareSheet(
-            context,
-            target: ShareTarget.event(eventId: event.id, title: event.title),
-            sourceScreen: sourceScreen,
-          );
-        },
-      ),
+      if (!event.isDraft)
+        MarkerOverlayActionSpec(
+          icon: Icons.share_outlined,
+          label: l10n.commonShare,
+          isActive: false,
+          activeColor: baseColor,
+          tooltip: l10n.commonShare,
+          id: 'marker_event_share',
+          semanticsLabel: l10n.commonShare,
+          onTap: () {
+            ShareService().showShareSheet(
+              context,
+              target: ShareTarget.event(eventId: event.id, title: event.title),
+              sourceScreen: sourceScreen,
+            );
+          },
+        ),
     ]);
     return actions;
   }
@@ -271,25 +273,26 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
           }());
         },
       ),
-      MarkerOverlayActionSpec(
-        icon: Icons.share_outlined,
-        label: l10n.commonShare,
-        isActive: false,
-        activeColor: baseColor,
-        tooltip: l10n.commonShare,
-        id: 'marker_exhibition_share',
-        semanticsLabel: l10n.commonShare,
-        onTap: () {
-          ShareService().showShareSheet(
-            context,
-            target: ShareTarget.exhibition(
-              exhibitionId: exhibition.id,
-              title: exhibition.title,
-            ),
-            sourceScreen: sourceScreen,
-          );
-        },
-      ),
+      if (!exhibition.isDraft)
+        MarkerOverlayActionSpec(
+          icon: Icons.share_outlined,
+          label: l10n.commonShare,
+          isActive: false,
+          activeColor: baseColor,
+          tooltip: l10n.commonShare,
+          id: 'marker_exhibition_share',
+          semanticsLabel: l10n.commonShare,
+          onTap: () {
+            ShareService().showShareSheet(
+              context,
+              target: ShareTarget.exhibition(
+                exhibitionId: exhibition.id,
+                title: exhibition.title,
+              ),
+              sourceScreen: sourceScreen,
+            );
+          },
+        ),
     ]);
     return actions;
   }
@@ -408,25 +411,26 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
         }());
       },
     ),
-    MarkerOverlayActionSpec(
-      icon: Icons.share_outlined,
-      label: l10n.commonShare,
-      isActive: false,
-      activeColor: baseColor,
-      tooltip: l10n.commonShare,
-      id: 'marker_share',
-      semanticsLabel: l10n.commonShare,
-      onTap: () {
-        ShareService().showShareSheet(
-          context,
-          target: ShareTarget.artwork(
-            artworkId: artwork.id,
-            title: artwork.title,
-          ),
-          sourceScreen: sourceScreen,
-        );
-      },
-    ),
+    if (artwork.isPublic && artwork.isActive)
+      MarkerOverlayActionSpec(
+        icon: Icons.share_outlined,
+        label: l10n.commonShare,
+        isActive: false,
+        activeColor: baseColor,
+        tooltip: l10n.commonShare,
+        id: 'marker_share',
+        semanticsLabel: l10n.commonShare,
+        onTap: () {
+          ShareService().showShareSheet(
+            context,
+            target: ShareTarget.artwork(
+              artworkId: artwork.id,
+              title: artwork.title,
+            ),
+            sourceScreen: sourceScreen,
+          );
+        },
+      ),
     MarkerOverlayActionSpec(
       icon:
           artwork.isLikedByCurrentUser ? Icons.favorite : Icons.favorite_border,

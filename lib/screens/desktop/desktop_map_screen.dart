@@ -4749,22 +4749,23 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                 _mapCommentsPanelController.openAndScrollToTop();
               },
             ),
-            MarkerInfoDetailAction(
-              icon: Icons.share,
-              glyph: KubusGlyph.share,
-              label: '',
-              tooltip: l10n.commonShare,
-              onTap: () {
-                ShareService().showShareSheet(
-                  context,
-                  target: ShareTarget.artwork(
-                    artworkId: artwork.id,
-                    title: artwork.title,
-                  ),
-                  sourceScreen: 'desktop_map',
-                );
-              },
-            ),
+            if (artwork.isPublic && artwork.isActive)
+              MarkerInfoDetailAction(
+                icon: Icons.share,
+                glyph: KubusGlyph.share,
+                label: '',
+                tooltip: l10n.commonShare,
+                onTap: () {
+                  ShareService().showShareSheet(
+                    context,
+                    target: ShareTarget.artwork(
+                      artworkId: artwork.id,
+                      title: artwork.title,
+                    ),
+                    sourceScreen: 'desktop_map',
+                  );
+                },
+              ),
           ],
           description: artwork.description,
           children: [
@@ -5023,21 +5024,22 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
             );
           },
           actions: [
-            MarkerInfoDetailAction(
-              icon: Icons.share_outlined,
-              glyph: KubusGlyph.share,
-              label: l10n.commonShare,
-              onTap: () {
-                ShareService().showShareSheet(
-                  context,
-                  target: ShareTarget.exhibition(
-                    exhibitionId: exhibition.id,
-                    title: exhibition.title,
-                  ),
-                  sourceScreen: 'desktop_map',
-                );
-              },
-            ),
+            if (!exhibition.isDraft)
+              MarkerInfoDetailAction(
+                icon: Icons.share_outlined,
+                glyph: KubusGlyph.share,
+                label: l10n.commonShare,
+                onTap: () {
+                  ShareService().showShareSheet(
+                    context,
+                    target: ShareTarget.exhibition(
+                      exhibitionId: exhibition.id,
+                      title: exhibition.title,
+                    ),
+                    sourceScreen: 'desktop_map',
+                  );
+                },
+              ),
             if (exhibition.lat != null &&
                 exhibition.lng != null &&
                 MapDestination.isValidCoordinate(
@@ -5174,21 +5176,22 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
             );
           },
           actions: [
-            MarkerInfoDetailAction(
-              icon: Icons.share_outlined,
-              glyph: KubusGlyph.share,
-              label: l10n.commonShare,
-              onTap: () {
-                ShareService().showShareSheet(
-                  context,
-                  target: ShareTarget.event(
-                    eventId: event.id,
-                    title: event.title,
-                  ),
-                  sourceScreen: 'desktop_map',
-                );
-              },
-            ),
+            if (!event.isDraft)
+              MarkerInfoDetailAction(
+                icon: Icons.share_outlined,
+                glyph: KubusGlyph.share,
+                label: l10n.commonShare,
+                onTap: () {
+                  ShareService().showShareSheet(
+                    context,
+                    target: ShareTarget.event(
+                      eventId: event.id,
+                      title: event.title,
+                    ),
+                    sourceScreen: 'desktop_map',
+                  );
+                },
+              ),
             if (event.lat != null &&
                 event.lng != null &&
                 MapDestination.isValidCoordinate(
@@ -7162,6 +7165,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
               maxCardHeight: maxHeight,
               cardWidth: cardWidth,
               textScale: mediaQuery.textScaler.scale(100) / 100,
+              locale: AppLocalizations.of(context)!.localeName,
               distanceText: KubusMarkerOverlayHelpers.resolveDistanceText(
                 l10n: AppLocalizations.of(context)!,
                 userLocation: _userLocation,
@@ -7909,22 +7913,23 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
               ).showNavigationOptions(context),
             ),
           ),
-        MarkerInfoDetailAction(
-          icon: Icons.share_outlined,
-          label: l10n.commonShare,
-          tooltip: l10n.commonShare,
-          semanticsLabel: l10n.commonShare,
-          onTap: () {
-            ShareService().showShareSheet(
-              context,
-              target: ShareTarget.marker(
-                markerId: marker.id,
-                title: marker.name,
-              ),
-              sourceScreen: 'desktop_map_marker_info',
-            );
-          },
-        ),
+        if (markerCanBeShared(marker))
+          MarkerInfoDetailAction(
+            icon: Icons.share_outlined,
+            label: l10n.commonShare,
+            tooltip: l10n.commonShare,
+            semanticsLabel: l10n.commonShare,
+            onTap: () {
+              ShareService().showShareSheet(
+                context,
+                target: ShareTarget.marker(
+                  markerId: marker.id,
+                  title: marker.name,
+                ),
+                sourceScreen: 'desktop_map_marker_info',
+              );
+            },
+          ),
       ],
     );
   }
