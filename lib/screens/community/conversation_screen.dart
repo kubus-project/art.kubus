@@ -188,12 +188,12 @@ ResolvedMessagePresentation resolveMessagePresentationForTesting({
   final normalizedCurrentWallet = WalletUtils.normalize(currentUserWallet);
   final normalizedCurrentId = WalletUtils.normalize(currentUserId);
   final normalizedSender = WalletUtils.normalize(message.senderWallet);
-  // A walletless message has no wallet to compare, so it is own only when its
-  // sender account is the signed-in account.
-  final isMine = normalizedSender.isNotEmpty
-      ? (normalizedSender == normalizedCurrentWallet ||
-          normalizedSender == normalizedCurrentId)
-      : message.isSentBy(accountId: currentUserId, wallet: currentUserWallet);
+  // The sender's account says it for every message that names one: without a
+  // wallet, sent with an earlier wallet, or read before the profile arrived.
+  final isMine = (normalizedSender.isNotEmpty &&
+          (normalizedSender == normalizedCurrentWallet ||
+              normalizedSender == normalizedCurrentId)) ||
+      message.isSentBy(accountId: currentUserId, wallet: currentUserWallet);
 
   return ResolvedMessagePresentation(
     rowKey: conversationMessageRowKey(message),
@@ -226,7 +226,7 @@ ResolvedMessagePresentation resolveMessagePresentationForProfile({
     conversation: conversation,
     chatProvider: chatProvider,
     currentUserWallet: profile?.walletAddress,
-    currentUserId: profile?.accountId,
+    currentUserId: profileProvider.ownAccountId,
     currentUserDisplayName: profile?.displayName,
     currentUserAvatarUrl: profile?.avatar,
   );
@@ -712,16 +712,23 @@ class _ConversationScreenState extends State<ConversationScreen>
     // Load messages and return quickly to render UI. Heavy follow-ups run in background.
     List<ChatMessage> list = [];
     final drops = _chatProvider.dropCount(conversationId);
-    try {
-      list = await _chatProvider.loadMessages(conversationId);
-    } catch (e) {
-      debugPrint('ConversationScreen._load: loadMessages failed: $e');
-      list = [];
-    }
-    // Taken away meanwhile: nothing of it is read or subscribed again.
-    if (!isCurrentConversation() ||
-        drops != _chatProvider.dropCount(conversationId)) {
-      return;
+    while (true) {
+      final session = _chatProvider.sessionGeneration;
+      try {
+        list = await _chatProvider.loadMessages(conversationId);
+      } catch (e) {
+        debugPrint('ConversationScreen._load: loadMessages failed: $e');
+        list = [];
+      }
+      // Taken away meanwhile: nothing of it is read or subscribed again.
+      if (!isCurrentConversation() ||
+          drops != _chatProvider.dropCount(conversationId)) {
+        return;
+      }
+      // Opened by its address, the thread is asked for before the profile is
+      // there. That answer is thrown away with the wallet's arrival; an empty
+      // list would then read as "nobody has written yet". Ask again.
+      if (session == _chatProvider.sessionGeneration) break;
     }
     _threadLoading = false;
     _seedAndHydrateParticipants(list);
@@ -1556,10 +1563,9 @@ class _ConversationScreenState extends State<ConversationScreen>
 
     final reactionCounts = <String, int>{};
     final myReactions = <String>{};
-    final currentAccount =
-        Provider.of<ProfileProvider>(context, listen: false).currentUser;
-    final currentUserWallet = currentAccount?.walletAddress;
-    final currentAccountId = currentAccount?.accountId;
+    final profile = Provider.of<ProfileProvider>(context, listen: false);
+    final currentUserWallet = profile.currentUser?.walletAddress;
+    final currentAccountId = profile.ownAccountId;
 
     for (final r in message.reactions) {
       reactionCounts[r.emoji] = r.count;
@@ -1833,10 +1839,9 @@ class _ConversationScreenState extends State<ConversationScreen>
     );
   }
 
-  /// The signed-in account's id for a request, or empty when the profile
-  /// carries none.
+  /// The signed-in account's id for a request, or empty when it has none.
   String _myAccountId(ProfileProvider profile) {
-    final id = profile.currentUser?.accountId ?? '';
+    final id = profile.ownAccountId ?? '';
     return WalletUtils.isAccountUuid(id) ? id : '';
   }
 
@@ -3305,7 +3310,7 @@ class _ConversationScreenState extends State<ConversationScreen>
 
     final profile = Provider.of<ProfileProvider>(context, listen: false);
     final myWallet = profile.currentUser?.walletAddress ?? '';
-    final accountId = profile.currentUser?.accountId ?? '';
+    final accountId = profile.ownAccountId ?? '';
     final conversationId = widget.conversation.id;
     final sourceMessages =
         _chatProvider.messages[conversationId] ?? const <ChatMessage>[];

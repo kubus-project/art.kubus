@@ -72,7 +72,7 @@ class ActivationPromptProvider extends ChangeNotifier {
       AppConfig.isFeatureEnabled('activationPrompt') &&
       _armed &&
       !_resolvedThisSession &&
-      !(_identityOwner?.isSignedIn ?? false);
+      (_identityOwner?.isGuest ?? true);
 
   /// Records a meaningful entity view from a screen that may be rendered
   /// outside the app's provider tree (embedded shells, widget tests).
@@ -91,7 +91,7 @@ class ActivationPromptProvider extends ChangeNotifier {
   /// institution or a marker overlay opened on the map).
   Future<void> recordEntityView() async {
     if (!AppConfig.isFeatureEnabled('activationPrompt')) return;
-    if (_resolvedThisSession || (_identityOwner?.isSignedIn ?? false)) return;
+    if (_resolvedThisSession || !(_identityOwner?.isGuest ?? true)) return;
 
     _entityViews += 1;
     if (_entityViews < viewsBeforePrompt || _armed) return;

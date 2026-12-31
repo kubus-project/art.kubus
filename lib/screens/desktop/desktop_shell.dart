@@ -406,7 +406,7 @@ class _DesktopShellState extends State<DesktopShell> {
   /// The places this visitor can open now: a reload or a Forward never asks
   /// for sign-in and never opens what a press would not.
   KubusPlace? _placeNamed(String? name) {
-    final signedIn = context.read<ProfileProvider>().isSignedIn;
+    final signedIn = !context.read<ProfileProvider>().isGuest;
     final place = resolveKubusPlaces(signedIn: signedIn)
         .where((place) => place.name == name)
         .firstOrNull;
@@ -927,7 +927,7 @@ class _DesktopShellState extends State<DesktopShell> {
         })) {
       return;
     }
-    final isSignedIn = context.read<ProfileProvider>().isSignedIn;
+    final isSignedIn = !context.read<ProfileProvider>().isGuest;
     if (place.needsAccount && !isSignedIn) {
       unawaited(signInForPlace(context, place));
       return;
@@ -1263,7 +1263,7 @@ class _DesktopShellState extends State<DesktopShell> {
     // A switched-off place (a store build without web3, Node) has no page. A
     // route that names one, or nothing at all, shows Home.
     final hasActiveRoute = resolveKubusPlaces(
-      signedIn: isSignedIn,
+      signedIn: !profileProvider.isGuest,
     ).any((place) => place.route == _activeRoute);
     final effectiveRoute = hasActiveRoute ? _activeRoute : '/home';
     if (!hasActiveRoute && !_pendingRouteCorrection) {
@@ -1791,7 +1791,7 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   void _showProfile() {
-    if (!context.read<ProfileProvider>().isSignedIn) {
+    if (context.read<ProfileProvider>().isGuest) {
       Navigator.of(
         context,
       ).push(

@@ -101,6 +101,17 @@ class InstitutionReachScreen extends StatelessWidget
           ],
         );
 
+    final loading = Align(
+      alignment: Alignment.centerLeft,
+      child: InlineLoading(
+        tileSize: 10,
+        color: KubusFamilyColors.of(context).secondary,
+      ),
+    );
+    if (profile.isAccountArriving) return page(loading);
+    if (profile.isAccountUnread) {
+      return page(_ReachReadFailure(onRetry: profile.readAccountAgain));
+    }
     if (!profile.isSignedIn) {
       return page(
         notice(
@@ -118,15 +129,7 @@ class InstitutionReachScreen extends StatelessWidget
     }
 
     if (verification.load == AccountVerificationLoad.loading) {
-      return page(
-        Align(
-          alignment: Alignment.centerLeft,
-          child: InlineLoading(
-            tileSize: 10,
-            color: KubusFamilyColors.of(context).secondary,
-          ),
-        ),
-      );
+      return page(loading);
     }
     if (verification.load == AccountVerificationLoad.unavailable) {
       return page(

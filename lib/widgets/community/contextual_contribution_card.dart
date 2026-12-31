@@ -101,6 +101,9 @@ class _ContextualContributionCardState
 
   ContributionCardAction? _action(BuildContext context) {
     final profile = context.read<ProfileProvider>();
+    // Only a guest is asked to join, not an account whose profile is on its way
+    // or could not be read.
+    if (!profile.isSignedIn && !profile.isGuest) return null;
     final verification = context.read<AccountVerificationProvider>();
     return resolveContributionCardAction(
       signedIn: profile.isSignedIn,

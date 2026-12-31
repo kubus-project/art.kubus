@@ -318,7 +318,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         returnToOrigin: true,
       );
       if (!canPost || !ctx.mounted || !fence.isCurrent) return false;
-      return ctx.read<ProfileProvider>().isSignedIn;
+      return !ctx.read<ProfileProvider>().isGuest;
     } catch (e) {
       if (!fence.isCurrent) return false;
       if (kDebugMode) {

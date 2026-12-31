@@ -627,6 +627,7 @@ class _AppInitializerState extends State<AppInitializer> {
         // before the route is chosen (bounded), so the guest map is not shown first.
         await BackendApiService().restoreBrowserSessionForStart();
       }
+      profileProvider.readLateAccount();
       final inMemoryToken = BackendApiService().getAuthToken();
       final sessionStatus = (inMemoryToken != null &&
               inMemoryToken.trim().isNotEmpty &&
@@ -778,6 +779,7 @@ class _AppInitializerState extends State<AppInitializer> {
                   hasAuthenticatedSession: hasValidSession,
                   hasHydratedProfile: profileProvider.hasHydratedProfile,
                   hasUsableProfile: profileProvider.hasUsablePublicProfile,
+                  accountUnknown: profileProvider.isAccountUnknown,
                   requiresWalletBackup: requiresWalletBackup,
                   heuristicNextStepId:
                       profileProvider.nextStructuredOnboardingStepId,

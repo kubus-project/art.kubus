@@ -1223,7 +1223,8 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
                     )
                 : null,
             poap: poap,
-            isSignedIn: isSignedIn,
+            // Nobody is asked to sign in while their account is on its way.
+            isSignedIn: !context.watch<ProfileProvider>().isGuest,
             isClaimingPoap: _isClaimingPoap,
             isPoapLoading: provider.isPoapLoading,
             isPoapFailed: _poapLoadFailed,

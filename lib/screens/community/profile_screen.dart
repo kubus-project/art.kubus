@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import '../../l10n/app_localizations.dart';
 import '../../widgets/common/kubus_family_brand.dart';
+import '../../widgets/profile/absent_own_profile.dart';
 import '../../widgets/profile/profile_cover_field.dart';
 import '../../widgets/profile/profile_owner_roles.dart';
 import '../../widgets/profile/profile_owner_identity.dart';
@@ -69,7 +70,6 @@ import '../../widgets/navigation/kubus_opened_page.dart';
 import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
-import '../../widgets/states/kubus_product_states.dart';
 import '../../widgets/profile/family_page_measure.dart';
 import 'user_profile_screen.dart' as mobile_public;
 
@@ -222,32 +222,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         builder: _buildProfileWithGallery,
       );
 
-  /// No profile of this account is held: it is being read, or the read failed.
-  /// Nothing of a former account is painted in either case.
-  Widget _buildAbsentProfile(ProfileProvider provider) {
-    final l10n = AppLocalizations.of(context)!;
-    final failed = provider.currentUser == null &&
-        !provider.isLoading &&
-        !provider.isAccountProfileHydrationPending &&
-        provider.error != null;
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: failed
-          ? KubusStateView.reading(
-              kind: KubusFailureKind.unknown,
-              title: l10n.stateReadFailedTitle,
-              onRetry: () => unawaited(
-                provider.loadAuthenticatedProfile().catchError((Object _) {}),
-              ),
-            )
-          : KubusPageLoading(label: l10n.commonLoading),
-    );
-  }
-
   Widget _buildProfileWithGallery(BuildContext context) {
     final profileProvider = Provider.of<ProfileProvider>(context);
     if (!profileProvider.isSignedIn || profileProvider.currentUser == null) {
-      return _buildAbsentProfile(profileProvider);
+      return const AbsentOwnProfile(hosted: false);
     }
     final verification = Provider.of<AccountVerificationProvider>(context);
     final (:isArtist, :isInstitution) =

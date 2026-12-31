@@ -24,6 +24,7 @@ import '../../widgets/common/kubus_problem_line.dart';
 import '../../widgets/home/home_parts.dart';
 import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
+import '../../widgets/states/kubus_product_states.dart';
 import 'analytics_blocked_copy.dart';
 import 'analytics_capability_resolver.dart';
 import 'analytics_entity_registry.dart';
@@ -273,6 +274,23 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
     if (!capabilities.canView) {
       final blocked =
           capabilities.blockedReason ?? AnalyticsBlockedReason.privateOnly;
+      // Whose figures these are is not known yet.
+      if (profileProvider.isAccountArriving &&
+          blocked != AnalyticsBlockedReason.analyticsDisabledByPreference) {
+        return _frame(
+          place: _placeFor(_activePresetKind),
+          slivers: const <Widget>[
+            SliverToBoxAdapter(
+              child: KubusSectionLoading(rows: 4, rowHeight: 89),
+            ),
+          ],
+        );
+      }
+      if (profileProvider.isAccountUnread &&
+          blocked != AnalyticsBlockedReason.analyticsDisabledByPreference) {
+        return _emptyPage(l10n.commonDidNotLoad, l10n.commonRetry,
+            profileProvider.readAccountAgain);
+      }
       // The store version has no wallet to connect and never names one.
       final reason = blocked == AnalyticsBlockedReason.walletRequired &&
               !Web3EntryGate.canOpenRoute('/connect-wallet')

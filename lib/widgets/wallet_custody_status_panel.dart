@@ -73,7 +73,7 @@ class WalletCustodyStatusPanel extends StatelessWidget {
         ] else ...<Widget>[
           WalletStatusRow(
             label: l10n.walletSecurityStatusTitle,
-            value: _stateLabel(l10n, isSignedIn: account.isSignedIn),
+            value: _stateLabel(l10n, isSignedIn: !account.isGuest),
             valueColor: authority.recoveryNeeded ? roles.negativeAction : null,
             narrow: narrow,
           ),
@@ -200,6 +200,8 @@ class WalletCustodyStatusPanel extends StatelessWidget {
   }
 
   String _signInMethodLabel(AppLocalizations l10n, ProfileProvider account) {
+    if (account.isAccountArriving) return l10n.commonLoading;
+    if (account.isAccountUnread) return l10n.commonDidNotLoad;
     if (!account.isSignedIn) {
       return l10n.walletSecuritySignedOutMethod;
     }

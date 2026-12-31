@@ -53,6 +53,14 @@ class _HeldWalletIdentityProvider extends WalletProvider {
   }
 }
 
+/// This device has its PIN already.
+class _PinnedWalletProvider extends WalletProvider {
+  _PinnedWalletProvider() : super(deferInit: true);
+
+  @override
+  Future<bool> hasPin() async => true;
+}
+
 /// Captures exactly what [PostAuthCoordinator] asked to resolve, standing in
 /// for the real redirect logic so this test does not depend on a hydrated
 /// profile/wallet session.
@@ -68,6 +76,7 @@ class _SpyAuthRedirectController extends AuthRedirectController {
     required Map<String, dynamic> payload,
     required bool hasHydratedProfile,
     required bool hasUsableProfile,
+    bool accountUnknown = false,
     required bool requiresWalletBackup,
     String? walletAddress,
     String? userId,
@@ -304,6 +313,108 @@ void main() {
     expect(cleanupAttempted, isTrue);
     expect(result?.completed, isTrue);
     expect(result?.superseded, isFalse);
+  });
+
+  for (final readable in [true, false]) {
+    testWidgets(
+        readable
+            ? 'an account without a name owes it to an action that shows one'
+            : 'an account that could not be read is not asked for its name',
+        (tester) async {
+      AccountSessionFixture.start(accountId: 'user-1');
+      addTearDown(AccountSessionFixture.end);
+      BackendApiService().setHttpClient(MockClient((request) async {
+        if (readable && request.url.path.endsWith('/api/profiles/me')) {
+          return http.Response(
+              jsonEncode(<String, dynamic>{
+                'success': true,
+                'data': <String, dynamic>{
+                  'id': 'row-1',
+                  'userId': 'user-1',
+                  'username': '',
+                  'displayName': '',
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json'});
+        }
+        return http.Response('{}', 500);
+      }));
+      late BuildContext context;
+      await tester.pumpWidget(_harness(
+        pendingActionProvider: PendingActionProvider(),
+        child: Builder(builder: (value) {
+          context = value;
+          return const SizedBox.shrink();
+        }),
+      ));
+
+      PostAuthResult? result;
+      await tester.runAsync(() async {
+        result = await const PostAuthCoordinator().complete(
+          context: context,
+          origin: AuthOrigin.emailPassword,
+          payload: const <String, dynamic>{
+            'data': <String, dynamic>{
+              'user': <String, dynamic>{'id': 'user-1'},
+            },
+          },
+          redirectRoute: '/community',
+          requirements: ProtectedActionRequirements.participant,
+          onStageChanged: (_) {},
+        );
+      });
+
+      expect(context.read<ProfileProvider>().isAccountUnread, !readable);
+      expect(result?.completed, isTrue);
+      expect(result?.onboardingStepId, readable ? 'profile' : isNull);
+      expect(result?.routeName == '/community', !readable);
+    });
+  }
+
+  testWidgets('a wallet profile that is slow to arrive owes nothing yet',
+      (tester) async {
+    const wallet = '4Nd1mYw4pZ8n5kR2vT7xQ3sL6bC9fG1hJ8dK5mP2aBcD';
+    AccountSessionFixture.start(accountId: 'user-1', wallet: wallet);
+    addTearDown(AccountSessionFixture.end);
+    late BuildContext context;
+    await tester.pumpWidget(_harness(
+      pendingActionProvider: PendingActionProvider(),
+      walletProvider: _PinnedWalletProvider(),
+      child: Builder(builder: (value) {
+        context = value;
+        return const SizedBox.shrink();
+      }),
+    ));
+
+    PostAuthResult? result;
+    await tester.runAsync(() async {
+      // Longer than the wait of the sign-in, shorter than a read gives up.
+      BackendApiService().setHttpClient(MockClient((request) async {
+        if (request.url.path.contains('/api/profiles')) {
+          await Future<void>.delayed(const Duration(seconds: 7));
+        }
+        return http.Response('{}', 500);
+      }));
+      result = await const PostAuthCoordinator().complete(
+        context: context,
+        origin: AuthOrigin.wallet,
+        payload: const <String, dynamic>{
+          'data': <String, dynamic>{
+            'user': <String, dynamic>{'id': 'user-1'},
+          },
+        },
+        walletAddress: wallet,
+        userId: 'user-1',
+        redirectRoute: '/community',
+        requirements: ProtectedActionRequirements.participant,
+        onStageChanged: (_) {},
+      );
+      expect(context.read<ProfileProvider>().hasHydratedProfile, isFalse);
+    });
+
+    expect(result?.completed, isTrue);
+    expect(result?.onboardingStepId, isNull);
   });
 
   testWidgets('a wallet sign-in that ends at the lock goes no further',

@@ -288,7 +288,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
         list.error == null &&
         !query &&
         (context.watch<HomeFollowingProvider?>()?.isEventsEnabled ?? false);
-    final hasContribution = !context.watch<ProfileProvider>().isSignedIn &&
+    final hasContribution = context.watch<ProfileProvider>().isGuest &&
         !query &&
         list.error == null;
     final contributionIndex = math.min(3, posts.length);

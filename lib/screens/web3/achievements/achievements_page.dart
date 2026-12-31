@@ -87,6 +87,12 @@ class _AchievementsPageState extends State<AchievementsPage>
   Future<void> _refresh() =>
       context.read<TaskProvider>().refreshAchievementsForCurrentUser();
 
+  void _retry() {
+    final profile = context.read<ProfileProvider?>();
+    if (profile?.isAccountUnread ?? false) profile!.readAccountAgain();
+    unawaited(_refresh());
+  }
+
   Future<void> _loadSeen() async {
     final account = _account;
     final key = AccountIdentity.scopedKey(
@@ -191,8 +197,10 @@ class _AchievementsPageState extends State<AchievementsPage>
 
     final status = tasks.achievementHydrationStatus;
     final known = tasks.hasBackendAchievementDefinitions;
-    final signedOut = !known && profile != null && !profile.isSignedIn;
-    final failed = !signedOut && status == AchievementHydrationStatus.failed;
+    final signedOut = !known && (profile?.isGuest ?? false);
+    final failed = !signedOut &&
+        (status == AchievementHydrationStatus.failed ||
+            !known && (profile?.isAccountUnread ?? false));
     final board = known
         ? BadgeBoard.from(
             tasks.achievementDefinitions,
@@ -293,7 +301,7 @@ class _AchievementsPageState extends State<AchievementsPage>
         KubusStateView(
           kind: KubusFailureKind.network,
           title: l10n.badgesLoadFailed,
-          onRetry: _refresh,
+          onRetry: _retry,
           compact: true,
         ),
         const SizedBox(height: KubusSpace.s21),

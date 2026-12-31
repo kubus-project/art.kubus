@@ -377,7 +377,7 @@ class _ProfilePeopleScreenState extends State<ProfilePeopleScreen> {
                           ? l10n.userProfileNoFollowingDescription
                           : l10n.userProfileNoFollowersDescription,
                   viewerWallet: viewerWallet,
-                  showGuestFollowAction: !profile.isSignedIn,
+                  showGuestFollowAction: profile.isGuest,
                   contextualReturnRoute:
                       PublicEntityTakeoverProvider.returnRouteOr(
                     context,

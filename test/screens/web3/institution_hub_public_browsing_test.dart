@@ -47,6 +47,7 @@ class _NoSignerWalletService extends SolanaWalletService {
 UserProfile _emailOnlyUser() {
   return UserProfile(
     id: 'user-email-only',
+    userId: 'user-email-only',
     walletAddress: '',
     username: 'emailonly',
     displayName: 'Email only',
@@ -62,6 +63,7 @@ const _walletAddress = 'WalletHub1111111111111111111111111111111111';
 UserProfile _walletUser() {
   return UserProfile(
     id: 'user-wallet',
+    userId: 'user-wallet',
     walletAddress: _walletAddress,
     username: 'walletgallery',
     displayName: 'Wallet gallery',

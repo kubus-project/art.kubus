@@ -49,6 +49,7 @@ class _ReadyAuthRedirectController extends AuthRedirectController {
     required Map<String, dynamic> payload,
     required bool hasHydratedProfile,
     required bool hasUsableProfile,
+    bool accountUnknown = false,
     required bool requiresWalletBackup,
     String? walletAddress,
     String? userId,

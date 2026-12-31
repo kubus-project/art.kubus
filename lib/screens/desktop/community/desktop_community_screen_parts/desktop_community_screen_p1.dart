@@ -153,7 +153,9 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
   }) async {
     final l10n = AppLocalizations.of(context)!;
     final profileProvider = context.read<ProfileProvider>();
-    if (!profileProvider.isSignedIn) {
+    // A session whose profile is still being read, or could not be read, may
+    // follow: the gate would let it pass and nothing would happen.
+    if (profileProvider.isGuest) {
       await const ContextualAuthGate().ensureAuthenticated(
         context,
         actionLabel: l10n.commonFollow,

@@ -962,7 +962,7 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
             if (isEntityNotFoundError(error)) {
               gone = true;
             } else if (isEntityForbiddenError(error) ||
-                (mounted && !context.read<ProfileProvider>().isSignedIn)) {
+                (mounted && context.read<ProfileProvider>().isGuest)) {
               // A visitor without an account never edits: no Retry helps.
               denied = true;
             } else {

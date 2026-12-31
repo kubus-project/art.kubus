@@ -5,6 +5,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/conversation.dart';
 import 'package:art_kubus/models/message.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/screens/community/conversation_screen.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
@@ -15,6 +16,7 @@ import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/account_session_fixture.dart';
 import '../../support/messages_inbox_fixture.dart';
 import '../../support/messages_thread_fixture.dart';
 import '../../support/product_surface_harness.dart';
@@ -531,6 +533,37 @@ void main() {
     await _close(tester);
   });
 
+  testWidgets('leaving names the account although its profile was not read',
+      (tester) async {
+    const account = '3f0f2a55-6a0e-4c57-9a53-3a3f3c2c9d11';
+    final chat = _Leaving();
+    addTearDown(chat.dispose);
+    final unread = _UnreadProfile();
+    addTearDown(unread.dispose);
+    final previous = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      child: ConversationScreen(conversation: threadConversation(group: true)),
+      extraProviders: <SingleChildWidget>[
+        ChangeNotifierProvider<ChatProvider>.value(value: chat),
+        ChangeNotifierProvider<ProfileProvider>.value(value: unread),
+      ],
+      settle: const Duration(milliseconds: 400),
+    );
+    FlutterError.onError = previous;
+    AccountSessionFixture.start(accountId: account);
+    addTearDown(AccountSessionFixture.end);
+    final l10n = _l10n(tester, ConversationScreen);
+    await tester.tap(find.byTooltip(l10n.commonMore));
+    await _settle(tester);
+    await tester.tap(find.text(l10n.messagesLeaveGroup));
+    await _settle(tester);
+    await tester.tap(find.text(l10n.messagesLeaveGroup).last);
+    await _settle(tester);
+    expect(chat.askedUserId, account);
+    await _close(tester);
+  });
+
   testWidgets('an add refused for lack of an owner says so', (tester) async {
     final chat = _Ownerless();
     await _pump(tester, chat,
@@ -546,6 +579,15 @@ void main() {
     expect(find.text('The group has no owner now.'), findsOneWidget);
     await _close(tester);
   });
+}
+
+/// Signed in, and the read of the profile failed.
+class _UnreadProfile extends ProfileProvider {
+  @override
+  bool get isAccountArriving => false;
+
+  @override
+  bool get isAccountUnread => true;
 }
 
 /// A group this account leaves, and what the server is asked and answers.

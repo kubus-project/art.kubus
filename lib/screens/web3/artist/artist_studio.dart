@@ -206,52 +206,64 @@ class _ArtistStudioState extends State<ArtistStudio> {
         ),
     ];
 
+    // Not known, or not readable: neither is a "no" (N354).
+    final unknown = verification.isLoading || verification.isUnavailable;
     final slivers = <Widget>[
-      if (widget.showVerificationCard && !approved)
-        const SliverToBoxAdapter(child: ArtistVerificationPanel()),
-      SliverToBoxAdapter(
-        child: _sectionTabs(l10n, approved, portfolio),
-      ),
-      if (!approved)
+      if (unknown)
         SliverToBoxAdapter(
-          child: _buildLockedContent(
-            reviewPending:
-                verification.artistStatus == ArtistVerificationStatus.pending,
-            unavailable: verification.isUnavailable,
+          child: HomeMessage(
+            verification.isLoading ? l10n.commonLoading : l10n.commonDidNotLoad,
+            retry: verification.isLoading
+                ? null
+                : () => unawaited(verification.refresh()),
           ),
-        )
-      else if (_selectedIndex == _galleryIndex && portfolio != null) ...[
-        SliverToBoxAdapter(
-          child: ArtistPortfolioScreen(
-            key: ValueKey(
-              'studio-portfolio:${_accountKey(profile.currentUser) ?? ''}:${wallet.toLowerCase()}',
-            ),
-            walletAddress: wallet,
-            accountId: _accountKey(profile.currentUser),
-            onAccountSynchronized: _onPortfolioAccountSynchronized,
-            onCreateRequested: _openArtworkCreator,
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: _statsRow(
-            profile.currentUser?.accountId ?? '',
-          ),
-        ),
-      ] else if (exhibitionsEnabled && _selectedIndex == _exhibitionsIndex)
-        // Studio has the title and the Exhibition cube; the section only lists.
-        const SliverToBoxAdapter(
-          child: ExhibitionListScreen(embedded: true, hosted: true),
         )
       else ...[
-        if (_selectedIndex == _galleryIndex)
+        if (widget.showVerificationCard && !approved)
+          const SliverToBoxAdapter(child: ArtistVerificationPanel()),
+        SliverToBoxAdapter(
+          child: _sectionTabs(l10n, approved, portfolio),
+        ),
+        if (!approved)
+          SliverToBoxAdapter(
+            child: _buildLockedContent(
+              reviewPending:
+                  verification.artistStatus == ArtistVerificationStatus.pending,
+            ),
+          )
+        else if (_selectedIndex == _galleryIndex && portfolio != null) ...[
+          SliverToBoxAdapter(
+            child: ArtistPortfolioScreen(
+              key: ValueKey(
+                'studio-portfolio:${_accountKey(profile.currentUser) ?? ''}:${wallet.toLowerCase()}',
+              ),
+              walletAddress: wallet,
+              accountId: _accountKey(profile.currentUser),
+              onAccountSynchronized: _onPortfolioAccountSynchronized,
+              onCreateRequested: _openArtworkCreator,
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: _statsRow(
+              profile.currentUser?.accountId ?? '',
+            ),
+          ),
+        ] else if (exhibitionsEnabled && _selectedIndex == _exhibitionsIndex)
+          // Studio has the title and the Exhibition cube; the section only lists.
           const SliverToBoxAdapter(
-            child: InlineLoading(height: 4, borderRadius: BorderRadius.zero),
+            child: ExhibitionListScreen(embedded: true, hosted: true),
           )
         else ...[
-          SliverFillRemaining(
-            hasScrollBody: true,
-            child: const ArtistAnalytics(embedded: true),
-          ),
+          if (_selectedIndex == _galleryIndex)
+            const SliverToBoxAdapter(
+              child: InlineLoading(height: 4, borderRadius: BorderRadius.zero),
+            )
+          else ...[
+            SliverFillRemaining(
+              hasScrollBody: true,
+              child: const ArtistAnalytics(embedded: true),
+            ),
+          ],
         ],
       ],
     ];
@@ -773,26 +785,17 @@ class _ArtistStudioState extends State<ArtistStudio> {
     );
   }
 
-  Widget _buildLockedContent({
-    required bool reviewPending,
-    required bool unavailable,
-  }) {
+  Widget _buildLockedContent({required bool reviewPending}) {
     final l10n = AppLocalizations.of(context)!;
     return Padding(
       padding: const EdgeInsets.only(top: KubusSpace.s21),
       child: EmptyStateCard(
         icon: Icons.lock_outline,
         title: l10n.artistStudioLockedTitle,
-        description: unavailable
-            ? l10n.verificationUnavailable
-            : l10n.artistStudioLockedDescription,
+        description: l10n.artistStudioLockedDescription,
         showAction: !widget.showVerificationCard && !reviewPending,
-        actionLabel: unavailable
-            ? l10n.verificationCtaRetry
-            : l10n.verificationArtistCtaApply,
-        onAction: unavailable
-            ? () => context.read<AccountVerificationProvider>().refresh()
-            : () => showArtistApplicationSheet(context),
+        actionLabel: l10n.verificationArtistCtaApply,
+        onAction: () => showArtistApplicationSheet(context),
       ),
     );
   }

@@ -26,6 +26,19 @@ class InstitutionFollowButton extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final api = BackendApiService();
     final account = profile.currentUser?.accountId?.trim() ?? '';
+    if (profile.isAccountArriving) {
+      return KubusSquareButton(
+        outlined: true,
+        icon: KubusGlyph.institution,
+        label: l10n.commonLoading,
+        onPressed: null,
+      );
+    }
+    if (profile.isAccountUnread) {
+      return ProgrammeLoadFailure(
+          message: l10n.institutionFollowDidNotLoad,
+          onRetry: profile.readAccountAgain);
+    }
     if (!profile.isSignedIn) {
       return KubusSquareButton(
         // Beside the ink action of the opening this one stands in outline.

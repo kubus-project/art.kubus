@@ -501,8 +501,19 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     // (the backend checks the creator capability). Only a guest is stopped.
     final wallet = _resolveWalletAddress(context);
     final profileProvider = context.read<ProfileProvider>();
-    if (wallet.isEmpty && !profileProvider.isSignedIn) {
+    if (wallet.isEmpty && profileProvider.isGuest) {
       _say(l10n.artworkCreatorSignInToPublish);
+      return;
+    }
+    if (!profileProvider.isSignedIn && !profileProvider.isGuest) {
+      // The account's name is not known yet, and with it the tick "I made
+      // this" would be lost (N354).
+      if (profileProvider.isAccountUnread) {
+        profileProvider.readAccountAgain();
+        _say(l10n.commonOffline);
+      } else {
+        _say(l10n.commonLoading);
+      }
       return;
     }
     setState(() => _problem = null);

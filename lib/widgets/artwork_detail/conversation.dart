@@ -159,7 +159,7 @@ extension _Conversation on _ArtworkDetailState {
   }
 
   Widget _conversation(
-      Artwork artwork, ArtworkProvider provider, bool signed, double reading) {
+      Artwork artwork, ArtworkProvider provider, double reading) {
     final l = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
@@ -247,7 +247,8 @@ extension _Conversation on _ArtworkDetailState {
                               () => _update(() => _allComments = true)),
                         KeyedSubtree(
                             key: _composerKey,
-                            child: !signed
+                            // Only a guest is asked to sign in (N354).
+                            child: !_currentPageAccount.signedIn
                                 ? _textLink(
                                     'join', l.workJoin, () => _write(artwork))
                                 : !_writing || !KubusGrid.of(context).isDesktop

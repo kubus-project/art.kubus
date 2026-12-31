@@ -137,6 +137,13 @@ class _HeldWalletAddressStore extends InMemorySharedPreferencesStore {
   }
 }
 
+/// Every read by a wallet address fails.
+class _BrokenWalletApi extends _HeldApi {
+  @override
+  Future<Map<String, dynamic>> getProfileByWallet(String walletAddress) async =>
+      throw http.ClientException('no answer');
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -247,6 +254,79 @@ void main() {
 
     expect(provider.heldProfile, isNull);
     expect(notifications, notificationsAfterSignOut);
+  });
+
+  test('a read by the wallet that fails is over, not still on its way (N351)',
+      () async {
+    final provider = ProfileProvider(apiService: _BrokenWalletApi());
+    addTearDown(provider.dispose);
+    AccountSessionFixture.start(
+      accountId: 'user-person',
+      wallet: 'WalletAddr111',
+    );
+    addTearDown(AccountSessionFixture.end);
+    expect(provider.isAccountArriving, isTrue);
+    expect(provider.isGuest, isFalse);
+
+    await provider.loadProfile('WalletAddr111');
+
+    expect(provider.isSignedIn, isFalse);
+    expect(provider.error, isNotNull);
+    expect(provider.isAccountArriving, isFalse);
+    // Nobody is a guest while the session lives (N354).
+    expect(provider.isAccountUnread, isTrue);
+    expect(provider.isGuest, isFalse);
+
+    // The account's own read is what [readAccountAgain] asks for.
+    provider.readAccountAgain();
+    expect(provider.isAccountArriving, isTrue);
+    expect(provider.isAccountUnread, isFalse);
+    await pumpEventQueue();
+    expect(provider.isAccountUnread, isFalse);
+    expect(provider.isGuest, isFalse);
+  });
+
+  test('an account that could not be read is a guest once its session ended',
+      () async {
+    final provider = ProfileProvider(apiService: _BrokenWalletApi());
+    addTearDown(provider.dispose);
+    AccountSessionFixture.start(
+      accountId: 'user-person',
+      wallet: 'WalletAddr111',
+    );
+    addTearDown(AccountSessionFixture.end);
+    await provider.loadProfile('WalletAddr111');
+    expect(provider.isAccountUnread, isTrue);
+
+    AccountSessionFixture.end();
+    expect(provider.isAccountUnread, isFalse);
+    expect(provider.isGuest, isTrue);
+  });
+
+  test('a failed read of one account says nothing of the next one', () async {
+    final provider = ProfileProvider(apiService: _BrokenWalletApi());
+    addTearDown(provider.dispose);
+    // A guest's wallet: its public profile did not load.
+    await provider.loadProfile('WalletAddr111');
+    expect(provider.error, isNotNull);
+
+    AccountSessionFixture.start(accountId: 'user-person');
+    addTearDown(AccountSessionFixture.end);
+    expect(provider.isAccountUnread, isFalse);
+    expect(provider.isAccountArriving, isTrue);
+  });
+
+  test('a wallet read without a session makes nobody arrive (N351)', () async {
+    // A guest with a wallet left on the device: its public profile is read,
+    // but nobody is signed in.
+    final provider = ProfileProvider(apiService: _HeldApi());
+    addTearDown(provider.dispose);
+    final read = provider.loadProfile('WalletAddr111');
+    expect(provider.isLoading, isTrue);
+    expect(provider.isAccountArriving, isFalse);
+    expect(provider.isGuest, isTrue);
+    await read;
+    expect(provider.isGuest, isTrue);
   });
 
   test('a profile save for a session that stays open persists the account',

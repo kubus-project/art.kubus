@@ -83,7 +83,7 @@ Future<void> openPlaceOnPhone(BuildContext context, KubusPlace place) async {
   final tab = KubusPlace.main.indexOf(place);
   if (tab >= 0) return openShellTab(context, tab);
 
-  if (place.needsAccount && !context.read<ProfileProvider>().isSignedIn) {
+  if (place.needsAccount && context.read<ProfileProvider>().isGuest) {
     return signInForPlace(context, place);
   }
 

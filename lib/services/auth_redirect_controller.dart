@@ -81,6 +81,7 @@ class AuthRedirectController {
     required Map<String, dynamic> payload,
     required bool hasHydratedProfile,
     required bool hasUsableProfile,
+    bool accountUnknown = false,
     required bool requiresWalletBackup,
     String? walletAddress,
     String? userId,
@@ -122,6 +123,7 @@ class AuthRedirectController {
       hasAuthenticatedSession: true,
       hasHydratedProfile: hasHydratedProfile,
       hasUsableProfile: hasUsableProfile,
+      accountUnknown: accountUnknown,
       requiresWalletBackup: requiresWalletBackup && targetWallet.isNotEmpty,
       // Wallet setup is requested only by the protected action or a trusted
       // backend requirement. A wallet-authenticated session already has the
@@ -249,6 +251,7 @@ class AuthRedirectController {
       payload: payload,
       hasHydratedProfile: profileProvider.heldProfile != null,
       hasUsableProfile: profileProvider.hasUsablePublicProfile,
+      accountUnknown: profileProvider.isAccountUnknown,
       requiresWalletBackup: requiresWalletBackup,
       walletAddress: targetWallet,
       userId: userId,

@@ -737,8 +737,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
     ProfileProvider profile,
   ) =>
       // The requests stay for an account whose standing was read for it.
-      !profile.isSignedIn &&
-      verification.load == AccountVerificationLoad.signedOut;
+      profile.isGuest && verification.load == AccountVerificationLoad.signedOut;
 
   /// The requests an editor has not decided yet. Only a request for a new
   /// page can be withdrawn.
@@ -840,11 +839,14 @@ class _InstitutionHubState extends State<InstitutionHub> {
   ) {
     final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
-    if (verification.isLoading) {
+    if (verification.isLoading || profile.isAccountArriving) {
       return const Align(
         alignment: AlignmentDirectional.centerStart,
         child: InlineLoading(width: 40, height: 40),
       );
+    }
+    if (profile.isAccountUnread) {
+      return _Failed(onRetry: profile.readAccountAgain);
     }
     final guest = _isGuest(verification, profile);
     // A failed read denies nothing.

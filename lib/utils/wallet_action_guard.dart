@@ -34,7 +34,9 @@ class WalletSessionAccessSnapshot {
   }) {
     final authority = walletProvider.authority;
     return WalletSessionAccessSnapshot(
-      isSignedIn: profileProvider.isSignedIn,
+      // The session decides, not the profile that is still being read or could
+      // not be read (N354): a ready signer must never be refused in silence.
+      isSignedIn: !profileProvider.isGuest,
       hasWalletIdentity: authority.hasWalletIdentity,
       hasSigner: authority.canTransact,
       authorityState: authority.state,
@@ -186,7 +188,7 @@ class WalletActionGuard {
     bool refreshBackendSession = true,
   }) async {
     if (!Web3EntryGate.enabled) {
-      if (profileProvider.isSignedIn) return true;
+      if (!profileProvider.isGuest) return true;
       final route = (returnRoute ?? '').trim().isNotEmpty
           ? returnRoute!.trim()
           : (ModalRoute.of(context)?.settings.name ?? '/main');

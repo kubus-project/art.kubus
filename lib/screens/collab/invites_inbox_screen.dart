@@ -7,6 +7,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../core/page_address.dart';
 import '../../models/collab_invite.dart';
 import '../../providers/collab_provider.dart';
+import '../../providers/profile_provider.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/creator_shell_navigation.dart';
@@ -60,6 +61,9 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen>
   }
 
   Future<void> _refresh() async {
+    final profile = context.read<ProfileProvider?>();
+    // The invitations follow the account.
+    if (profile?.isAccountUnread ?? false) return profile!.readAccountAgain();
     final provider = context.read<CollabProvider>();
     try {
       await provider.refreshInvites();
@@ -77,6 +81,9 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen>
     final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
     final provider = context.watch<CollabProvider>();
+    final profile = context.watch<ProfileProvider?>();
+    final unread = profile?.isAccountUnread ?? false;
+    final loading = provider.isLoading || (profile?.isAccountArriving ?? false);
 
     final invites =
         provider.invitesInbox.where((i) => i.isPending).toList(growable: false);
@@ -105,7 +112,9 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen>
         failure(compact: true),
         const SizedBox(height: KubusSpace.s21),
       ],
-      if (provider.isLoading && invites.isEmpty)
+      if (unread && invites.isEmpty)
+        HomeMessage(l10n.commonDidNotLoad, retry: _refresh)
+      else if (loading && invites.isEmpty)
         const KubusSectionLoading(rows: 3, rowHeight: 132)
       else if (hasError && invites.isEmpty)
         failure(compact: false)
@@ -134,7 +143,7 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen>
       place: KubusPlace.invites,
       embedded: widget.embedded,
       onRefresh: _refresh,
-      desktopContent: invites.isEmpty && !provider.isLoading && !hasError
+      desktopContent: invites.isEmpty && !unread && !loading && !hasError
           ? KubusEmptyState(
               message: l10n.collabEmptyTitle,
               actionLabel: l10n.collabEmptyAction,

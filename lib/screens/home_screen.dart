@@ -297,8 +297,11 @@ class _HomeScreenState extends State<HomeScreen> {
     _nearError = null;
     _nearRefresh++;
     _refreshStories();
-    if (context.read<ProfileProvider>().isSignedIn) {
+    final profile = context.read<ProfileProvider>();
+    if (profile.isSignedIn) {
       unawaited(context.read<HomeFollowingProvider?>()?.refresh());
+    } else if (profile.isAccountUnread) {
+      profile.readAccountAgain();
     }
     _loadStats(force: true);
     final rails = context
@@ -485,6 +488,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final l = AppLocalizations.of(context)!;
     final profile = context.watch<ProfileProvider>();
     final user = profile.currentUser;
+    final arriving = profile.isAccountArriving;
     final web = AppConfig.web3Enabled ? context.watch<Web3Provider?>() : null;
     final wallet = profile.isSignedIn &&
             user?.walletAddress.trim() == web?.walletAddress.trim()
@@ -742,7 +746,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final nearOut = allFailed && _nearRead == _NearRead.failed;
     // The line stands under the first word that did not load.
     final nearPart = allFailed && _nearRead == _NearRead.partial;
-    final nearSaysIt = (nearOut || nearPart) && user == null;
+    // Whoever is still on the way gets the order of a signed-in Home: nothing
+    // moves once the name is there.
+    final guest = profile.isGuest;
+    final nearSaysIt = (nearOut || nearPart) && guest;
     void nearby() {
       if (nearSaysIt && nearOut) {
         section(
@@ -758,7 +765,7 @@ class _HomeScreenState extends State<HomeScreen> {
             l.homeBoardNear,
             _HomeNearChapter(
               key: ValueKey((_identity, _nearRefresh)),
-              guest: user == null,
+              guest: guest,
               quiet: allFailed,
               notice: nearSaysIt ? notLoaded() : null,
               onMap: () => _action('map'),
@@ -768,7 +775,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     // A guest reads what is near first, then what happens today.
-    if (user == null) nearby();
+    if (guest) nearby();
     if (!allFailed) {
       section(
           'programme',
@@ -782,7 +789,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 _retryProgrammeEvents,
                 _event,
                 // Near follows with the same link when it is on the page.
-                more: user == null || nearOut ? () => _action('map') : null,
+                more: guest || nearOut ? () => _action('map') : null,
                 headingFocusNode: _programmeHeadingFocusNode,
               ),
             ),
@@ -798,7 +805,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   stair:
                       HomeOpeningShown.of(context) ? besideOpening : stair)));
     }
-    if (user != null) nearby();
+    if (!guest) nearby();
     section(
         'follow',
         l.homeBoardFollow,
@@ -809,6 +816,9 @@ class _HomeScreenState extends State<HomeScreen> {
             () => _action('community'),
             () => _retryStoryPart(stories.retryPeople),
             quiet: allFailed,
+            arriving: arriving,
+            readAccountAgain:
+                profile.isAccountUnread ? profile.readAccountAgain : null,
           ),
         ));
     if (desktop != null) {
@@ -836,7 +846,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: KubusSpace.s34,
                     children: [
-                        if (!platformCounted) metrics,
+                        if (!platformCounted && guest) metrics,
                         Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             spacing: KubusSpace.s13,

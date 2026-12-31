@@ -15,6 +15,7 @@ import '../providers/profile_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../services/telemetry/telemetry_service.dart';
 import '../widgets/auth/contextual_activation_sheet.dart';
+import '../widgets/kubus_snackbar.dart';
 import 'backend_api_service.dart';
 import '../core/startup_trace.dart';
 
@@ -106,6 +107,7 @@ class ContextualAuthGate {
         ? _walletOf(context)
         : null;
     if (missingStep == null && wallet == null) return true;
+    if (missingStep != null && _saysAccountNotRead(context)) return false;
 
     final navigator = Navigator.maybeOf(context);
     if (navigator != null && _presentingOn[navigator] == true) return false;
@@ -446,8 +448,12 @@ class ContextualAuthGate {
         return 'role';
       }
       if (requirements.requiresProfile) {
-        // The same rule the post-auth resolver uses (`isUsablePublicProfile`).
-        if (!profile.hasUsablePublicProfile) return 'profile';
+        // The same rule the post-auth resolver uses (`isUsablePublicProfile`),
+        // but a held name stays one while the profile is read again.
+        if (!profile.hasUsablePublicProfile &&
+            (profile.currentUser?.displayName ?? '').trim().isEmpty) {
+          return 'profile';
+        }
       }
       if (requirements.requiresWallet &&
           !context.read<WalletProvider>().hasWalletIdentity) {
@@ -457,6 +463,29 @@ class ContextualAuthGate {
       // Provider-less tests and route shells still need account acquisition.
     }
     return null;
+  }
+
+  /// A signed-in person whose profile is on its way or could not be read is
+  /// not asked to fill in what the account already holds: that empty form would
+  /// overwrite it (N356). Says so instead, and reads the account again.
+  bool _saysAccountNotRead(BuildContext context) {
+    final ProfileProvider profile;
+    try {
+      profile = context.read<ProfileProvider>();
+    } catch (_) {
+      return false;
+    }
+    final unread = profile.isAccountUnread;
+    // A failed read by address also calls itself hydrated, with nothing held.
+    if (!unread && (profile.hasHydratedProfile || !profile.isAccountArriving)) {
+      return false;
+    }
+    if (unread) profile.readAccountAgain();
+    final l10n = AppLocalizations.of(context)!;
+    ScaffoldMessenger.maybeOf(context)?.showKubusSnackBar(SnackBar(
+      content: Text(unread ? l10n.commonOffline : l10n.commonLoading),
+    ));
+    return true;
   }
 
   WalletProvider? _walletOf(BuildContext context) {

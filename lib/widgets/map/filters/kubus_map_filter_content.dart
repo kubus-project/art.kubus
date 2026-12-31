@@ -296,6 +296,7 @@ class _NearMeRadiusControl extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          const SizedBox(height: KubusSpace.s13),
           Text(
             label,
             key: const ValueKey<String>('map_filter_radius_label'),

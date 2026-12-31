@@ -65,6 +65,7 @@ void main() {
     Future<PostAuthRedirectResult> resolve({
       required ProtectedActionRequirements requirements,
       required bool usable,
+      bool unknown = false,
       String? persona,
     }) async {
       final prefs = await SharedPreferences.getInstance();
@@ -74,6 +75,7 @@ void main() {
         // Hydrated either way: that is exactly the case under test.
         hasHydratedProfile: true,
         hasUsableProfile: usable,
+        accountUnknown: unknown,
         requiresWalletBackup: false,
         userId: 'user-1',
         persona: persona,
@@ -103,6 +105,22 @@ void main() {
       expect(result.onboardingStepId, 'profile');
       expect(result.completionRoute, '/u/profile-1');
       expect(result.requirements, ProtectedActionRequirements.participant);
+    });
+
+    test('an account that is not known yet owes neither profile nor role',
+        () async {
+      for (final requirements in [
+        ProtectedActionRequirements.participant,
+        ProtectedActionRequirements.creator,
+      ]) {
+        final result = await resolve(
+          requirements: requirements,
+          usable: false,
+          unknown: true,
+        );
+        expect(result.state, PostAuthRouteState.ready);
+        expect(result.routeName, '/u/profile-1');
+      }
     });
 
     test('PROFILE-REQUIRED: a usable display name continues', () async {
@@ -188,16 +206,18 @@ void main() {
                 return const Scaffold(body: Text('onboarding'));
               },
             },
-            home: Builder(
-              builder: (context) => TextButton(
-                onPressed: () async => allowed =
-                    await const ContextualAuthGate().ensureAuthenticated(
-                  context,
-                  actionLabel: 'act',
-                  returnRoute: '/u/profile-1',
-                  requirements: requirements,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () async => allowed =
+                      await const ContextualAuthGate().ensureAuthenticated(
+                    context,
+                    actionLabel: 'act',
+                    returnRoute: '/u/profile-1',
+                    requirements: requirements,
+                  ),
+                  child: const Text('act'),
                 ),
-                child: const Text('act'),
               ),
             ),
           ),
@@ -223,6 +243,41 @@ void main() {
       expect(openedStep, 'profile');
     });
 
+    for (final unread in [false, true]) {
+      testWidgets(
+          'an account that is ${unread ? 'unread' : 'on its way'} is not asked '
+          'to fill in what it holds', (tester) async {
+        final account = _Unnamed(unread: unread);
+        addTearDown(account.dispose);
+        profiles = account;
+        final allowed =
+            await tapAction(tester, ProtectedActionRequirements.participant);
+
+        expect(allowed, isFalse);
+        expect(openedStep, isNull);
+        expect(
+            find.text(unread ? 'We cannot reach kubus right now.' : 'Loading'),
+            findsOneWidget);
+        expect(account.readAgain, unread ? 1 : 0);
+
+        expect(await tapAction(tester, ProtectedActionRequirements.accountOnly),
+            isTrue,
+            reason: 'the session alone is enough here');
+      });
+    }
+
+    testWidgets('a held name stays one while the profile is read again',
+        (tester) async {
+      profiles = _ReadAgain()..setCurrentUser(profile('Ana'));
+      expect(profiles.hasUsablePublicProfile, isFalse);
+
+      final allowed =
+          await tapAction(tester, ProtectedActionRequirements.participant);
+
+      expect(allowed, isTrue);
+      expect(openedStep, isNull);
+    });
+
     testWidgets('profile-required proceeds once the display name exists',
         (tester) async {
       profiles.setCurrentUser(profile('Ana'));
@@ -234,4 +289,36 @@ void main() {
       expect(openedStep, isNull);
     });
   });
+}
+
+/// A session without a profile yet: still being read, or not readable.
+class _Unnamed extends ProfileProvider {
+  _Unnamed({required this.unread});
+
+  final bool unread;
+  int readAgain = 0;
+
+  @override
+  bool get isAccountArriving => !unread;
+
+  @override
+  bool get isAccountUnread => unread;
+
+  /// A failed read by address leaves "hydrated" behind without any profile.
+  @override
+  bool get hasHydratedProfile => unread;
+
+  @override
+  void readAccountAgain() => readAgain++;
+}
+
+class _ReadAgain extends ProfileProvider {
+  @override
+  bool get isSignedIn => true;
+
+  @override
+  bool get hasHydratedProfile => false;
+
+  @override
+  bool get hasUsablePublicProfile => false;
 }

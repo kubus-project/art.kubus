@@ -216,7 +216,11 @@ class ProfileProvider extends foundation.ChangeNotifier {
     if (hasHeld || _profileLoadAccountKey != key) {
       _profileLoadEpoch += 1;
     }
-    if (!hasHeld) return;
+    if (!hasHeld) {
+      // A read that failed for somebody else says nothing of this account.
+      if (_profileLoadAccountKey != key) _error = null;
+      return;
+    }
     _clearProfileState();
     notifyListeners();
   }
@@ -574,6 +578,45 @@ class ProfileProvider extends foundation.ChangeNotifier {
   /// profile load. A completed sign-out is settled, not pending hydration.
   bool get isAccountProfileHydrationPending =>
       _isAccountProfileHydrationPending;
+
+  /// Somebody is signed in and only their profile is still on its way. A page
+  /// waits then: it does not ask for a sign-in and tells nobody what a guest
+  /// is told.
+  bool get isAccountArriving =>
+      !isSignedIn &&
+      ((isAccountProfileHydrationPending && error == null) ||
+          (isLoading && BackendApiService().hasAuthSession));
+
+  /// Somebody is signed in, but the read of their profile failed. A page says
+  /// that and offers [readAccountAgain]: a sign-in is not what is missing.
+  bool get isAccountUnread =>
+      !isSignedIn &&
+      !isAccountArriving &&
+      error != null &&
+      BackendApiService().hasAuthSession;
+
+  /// Signed in, and nothing is known of the profile yet: what the account
+  /// holds or still owes cannot be told, so nothing is asked of it (N356).
+  bool get isAccountUnknown => isAccountArriving || isAccountUnread;
+  bool get isGuest => !isSignedIn && !isAccountUnknown;
+
+  /// The signed-in account's id, known from the session itself before the
+  /// profile has arrived. It says which records are one's own, nothing else.
+  String? get ownAccountId {
+    final known = currentUser?.accountId;
+    if (known != null || isGuest) return known;
+    final session = BackendApiService().authAccountKey;
+    return session.isEmpty ? null : session;
+  }
+
+  void readAccountAgain() =>
+      unawaited(loadAuthenticatedProfile().catchError((Object _) {}));
+
+  /// Reads the profile of a session that came back after the start had looked
+  /// for one: nobody else reads it then, and it would stay on its way.
+  void readLateAccount() {
+    if (isAccountArriving && !isLoading) readAccountAgain();
+  }
 
   /// See [isUsablePublicProfile]: hydrated, with a display name.
   bool get hasUsablePublicProfile => isUsablePublicProfile(
