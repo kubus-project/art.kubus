@@ -24137,34 +24137,43 @@ class AppLocalizationsSl extends AppLocalizations {
       'Slika je majhna in bo morda videti mehka.';
 
   @override
-  String get gangTipBillyClosedMonday => '';
+  String get gangTipBillyClosedMonday =>
+      'Ob ponedeljkih je zaprto. Končno ustanova z vrednotami.';
 
   @override
-  String get gangTipBillyHasLift => '';
+  String get gangTipBillyHasLift =>
+      'Imajo dvigalo. Stopnice poznam samo na videz.';
 
   @override
-  String get gangTipBillyOpen => '';
+  String get gangTipBillyOpen => 'Odprto je. Ti kar naprej. Čuvam stopnico.';
 
   @override
-  String get gangTipBillyNoHours => '';
+  String get gangTipBillyNoHours =>
+      'Odpiralni čas ni naveden. Vstanem, ko zašumi vrečka.';
 
   @override
-  String get gangTipRolliOpenMonday => '';
+  String get gangTipRolliOpenMonday =>
+      'Ta ponedeljek je odprto. Billyju niti besede.';
 
   @override
-  String get gangTipRolliClosed => '';
+  String get gangTipRolliClosed =>
+      'Zdaj je zaprto. Bova počakala. To nama gre.';
 
   @override
-  String get gangTipRolliFreeEntry => '';
+  String get gangTipRolliFreeEntry =>
+      'Vstop je prost. Itak vse zapravim za frizerja.';
 
   @override
-  String get gangTipRolliNoHours => '';
+  String get gangTipRolliNoHours =>
+      'Tu ni urnika. Bi šel vprašat, pa sem se ravno usedel.';
 
   @override
-  String get gangTipBothLastEntrySoon => '';
+  String get gangTipBothLastEntrySoon =>
+      'Zadnji vstop bo kmalu. Saj hitiva. Že od jutra.';
 
   @override
-  String get gangTipBothJustOpened => '';
+  String get gangTipBothJustOpened =>
+      'Pravkar so odprli. Dajva še midva. Vsak po eno oko.';
 
   @override
   String savedItemsFactUntil(String date) {
