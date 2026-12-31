@@ -9,12 +9,14 @@ import '../support/account_session_fixture.dart';
 /// between accounts. No wallet is involved: the email session has no wallet.
 class _SessionProfileApi implements ProfileBackendApi {
   Map<String, dynamic>? account;
+  int reads = 0;
 
   @override
   String get baseUrl => 'https://api.kubus.site';
 
   @override
   Future<Map<String, dynamic>> getMyProfile() async {
+    reads++;
     final current = account;
     if (current == null) {
       return <String, dynamic>{'success': false, 'status': 401};
@@ -91,6 +93,38 @@ void main() {
     AccountSessionFixture.start(accountId: 'user-a');
   });
   tearDown(AccountSessionFixture.end);
+
+  test('a session that comes back late has its profile read once', () async {
+    AccountSessionFixture.end();
+    final api = _SessionProfileApi()
+      ..account = _emailAccount(
+        userId: 'user-a',
+        username: 'alice',
+        displayName: 'Alice',
+      );
+    final provider = ProfileProvider(apiService: api);
+    addTearDown(provider.dispose);
+
+    // Nobody is signed in: there is nothing to read.
+    provider.readLateAccount();
+    expect(provider.isLoading, isFalse);
+    expect(api.reads, 0);
+
+    AccountSessionFixture.start(accountId: 'user-a');
+    expect(provider.isAccountArriving, isTrue);
+    expect(provider.isLoading, isFalse);
+    provider
+      ..readLateAccount()
+      ..readLateAccount();
+    await pumpEventQueue();
+    expect(api.reads, 1);
+    expect(provider.isSignedIn, isTrue);
+    expect(provider.currentUser?.displayName, 'Alice');
+
+    provider.readLateAccount();
+    await pumpEventQueue();
+    expect(api.reads, 1);
+  });
 
   test('(a) an email session without a wallet loads the account', () async {
     final api = _SessionProfileApi()

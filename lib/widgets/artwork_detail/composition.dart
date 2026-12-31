@@ -585,10 +585,7 @@ extension _Composition on _ArtworkDetailState {
               text: l.workClaim))
         ),
       if (closeBy != null) (gap, content(closeBy)),
-      (
-        columns ? KubusSpace.s89 : gap,
-        _conversation(a, provider, signed, reading)
-      ),
+      (columns ? KubusSpace.s89 : gap, _conversation(a, provider, reading)),
       (gap, words(_figures(a))),
       if (team)
         (

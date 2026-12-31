@@ -225,6 +225,11 @@ class AuthOnboardingService {
     /// Required whenever [requirements] is given: hydration alone is not a
     /// usable identity, and a scoped resolution must not treat it as one.
     bool? hasUsableProfile,
+
+    /// The profile has not arrived or could not be read: a scoped resolution
+    /// then owes no role and no profile, because an empty form would stand
+    /// where the account may already hold both.
+    bool accountUnknown = false,
     required bool requiresWalletBackup,
     bool requiresWalletSetup = false,
     required String? heuristicNextStepId,
@@ -339,6 +344,7 @@ class AuthOnboardingService {
         requirements: requirements,
         hasAuthenticatedSession: hasAuthenticatedSession,
         hasUsableProfile: hasUsableProfile ?? false,
+        accountUnknown: accountUnknown,
         requiresWalletSetup: requiresWalletSetup,
         persona: persona,
       );
@@ -461,6 +467,7 @@ class AuthOnboardingService {
     required ProtectedActionRequirements requirements,
     required bool hasAuthenticatedSession,
     required bool hasUsableProfile,
+    required bool accountUnknown,
     required bool requiresWalletSetup,
     required String? persona,
   }) {
@@ -471,9 +478,13 @@ class AuthOnboardingService {
       );
     }
     String? step;
-    if (requirements.requiresRole && (persona ?? '').trim().isEmpty) {
+    if (requirements.requiresRole &&
+        !accountUnknown &&
+        (persona ?? '').trim().isEmpty) {
       step = 'role';
-    } else if (requirements.requiresProfile && !hasUsableProfile) {
+    } else if (requirements.requiresProfile &&
+        !accountUnknown &&
+        !hasUsableProfile) {
       step = 'profile';
     } else if (requirements.requiresWallet && requiresWalletSetup) {
       step = normalizeStepId('walletSetup');

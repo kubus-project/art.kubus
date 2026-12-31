@@ -5,6 +5,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/collab_invite.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/main_tab_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/screens/collab/invites_inbox_screen.dart';
@@ -12,6 +13,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
+import 'package:art_kubus/widgets/states/kubus_product_states.dart';
 import 'package:art_kubus/services/collab_api.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,6 +54,23 @@ class _ScriptedCollabApi implements CollabApi {
       throw UnimplementedError(invocation.memberName.toString());
 }
 
+class _Account extends ProfileProvider {
+  bool arriving = true;
+  bool unread = false;
+  int readAgain = 0;
+
+  @override
+  bool get isAccountArriving => arriving;
+
+  @override
+  bool get isAccountUnread => unread;
+
+  @override
+  void readAccountAgain() => readAgain++;
+
+  void changed() => notifyListeners();
+}
+
 const _invite = CollabInvite(
   id: 'inv-1',
   entityType: 'exhibitions',
@@ -78,6 +97,7 @@ Future<(CollabProvider, _ScriptedCollabApi, List<String>)> _pumpInbox(
   List<CollabInvite> inbox = const <CollabInvite>[],
   List<Completer<List<CollabInvite>>> listAnswers =
       const <Completer<List<CollabInvite>>>[],
+  ProfileProvider? account,
 }) async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
   final api = _ScriptedCollabApi()
@@ -114,6 +134,8 @@ Future<(CollabProvider, _ScriptedCollabApi, List<String>)> _pumpInbox(
               ChangeNotifierProvider<MainTabProvider>(
                 create: (_) => MainTabProvider(),
               ),
+              if (account != null)
+                ChangeNotifierProvider<ProfileProvider>.value(value: account),
             ],
             child: KubusIslandScope(
               uprightInset: 0,
@@ -185,6 +207,36 @@ void _expectNoRawFailureText() {
 }
 
 void main() {
+  for (final size in const [Size(390, 800), Size(1440, 900)]) {
+    testWidgets('the invitations wait for the account and read it again $size',
+        (tester) async {
+      final account = _Account();
+      addTearDown(account.dispose);
+      await _pumpInbox(tester, size: size, account: account);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(KubusSectionLoading), findsOneWidget);
+      expect(find.byType(KubusEmptyState), findsNothing);
+
+      account
+        ..arriving = false
+        ..unread = true
+        ..changed();
+      await tester.pump();
+      expect(find.byType(KubusSectionLoading), findsNothing);
+      expect(find.byType(KubusEmptyState), findsNothing);
+      expect(find.text('This did not load.'), findsOneWidget);
+      await tester.tap(find.text('Retry'));
+      expect(account.readAgain, 1);
+
+      // The control: an account that is there and has none.
+      account
+        ..unread = false
+        ..changed();
+      await tester.pump();
+      expect(find.byType(KubusEmptyState), findsOneWidget);
+    });
+  }
+
   group('invite inbox failure taxonomy', () {
     _inboxTest('401 renders authentication with a Sign in action',
         (tester) async {

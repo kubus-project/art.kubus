@@ -601,6 +601,87 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('an account whose profile is on its way can follow',
+      (tester) async {
+    const suggestedWallet = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
+    final wallet = qaOwner().walletAddress;
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final profile = ProfileProvider();
+    addTearDown(profile.dispose);
+    AccountSessionFixture.start(accountId: 'fixture-owner', wallet: wallet);
+    addTearDown(AccountSessionFixture.end);
+    final suggestionsRequest = Completer<Future<void>>();
+    final followRequest = Completer<Future<void>>();
+    final follows = <String>[];
+    final mock = MockClient((request) async {
+      if (request.method == 'POST' &&
+          request.url.path.contains('/api/community/follow/')) {
+        follows.add(request.url.path);
+        return http.Response(
+            '{"success":true,"data":{"isFollowing":true}}', 200);
+      }
+      if (request.url.path.contains('/profiles/artists/list')) {
+        return http.Response(
+          jsonEncode(<String, Object>{
+            'data': <Map<String, String>>[
+              <String, String>{
+                'id': suggestedWallet,
+                'walletAddress': suggestedWallet,
+                'displayName': 'Suggested artist',
+                'username': 'suggested_artist',
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      return http.Response('{"data":[]}', 404);
+    });
+    final api = BackendApiService()..setHttpClient(mock);
+    addTearDown(() {
+      api.setHttpClient(http.Client());
+      mock.close();
+    });
+
+    final previousOnError = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      child: DesktopCommunityScreen(
+        onSuggestionsLoadForTesting: (request) {
+          if (!suggestionsRequest.isCompleted) {
+            suggestionsRequest.complete(request);
+          }
+        },
+        onFollowActionForTesting: (request) {
+          if (!followRequest.isCompleted) followRequest.complete(request);
+        },
+      ),
+      size: const Size(1440, 1000),
+      profileProvider: profile,
+      settle: Duration.zero,
+    );
+    FlutterError.onError = previousOnError;
+    final suggestionsLoad = await suggestionsRequest.future;
+    await tester.runAsync(() => suggestionsLoad);
+    await tester.pumpAndSettle();
+    expect(profile.isSignedIn, isFalse);
+    expect(profile.isGuest, isFalse);
+    final l10n = AppLocalizations.of(
+        tester.element(find.byType(DesktopCommunityScreen)))!;
+
+    await tester.tap(
+        find.widgetWithText(TextButton, l10n.desktopCommunityFollowButton));
+    final followAction = await followRequest.future;
+    await tester.runAsync(() => followAction);
+    await tester.pump();
+
+    expect(follows, hasLength(1));
+    expect(follows.single, endsWith(suggestedWallet));
+    // Let the unrelated wallet-cache startup timeout finish before disposal.
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
+  });
+
   for (final readable in <bool>[true, false]) {
     testWidgets(
         'a follow sent while its queue is read does not stay waiting '

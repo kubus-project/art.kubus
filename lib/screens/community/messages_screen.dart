@@ -28,6 +28,7 @@ import '../../widgets/common/kubus_check_square.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_square_title.dart';
 import '../../widgets/states/kubus_product_states.dart';
+import '../../widgets/home/home_parts.dart' show HomeMessage;
 import '../../widgets/messaging/inbox_search.dart';
 import '../../widgets/messaging/inbox_widgets.dart';
 import '../../widgets/messaging/thread_widgets.dart';
@@ -1095,11 +1096,11 @@ class _MessagesScreenState extends State<MessagesScreen> {
     }
     // Without a session there is nothing to know about anyone's messages.
     final profile = context.watch<ProfileProvider?>();
-    final sessionPending = profile != null &&
-        !profile.isSignedIn &&
-        (profile.isAccountProfileHydrationPending || profile.isLoading);
-    final guest = profile != null && !profile.isSignedIn && !sessionPending;
+    final sessionPending = profile?.isAccountArriving ?? false;
+    final guest = profile?.isGuest ?? false;
     _sessionPending = sessionPending;
+    _readAccountAgain =
+        profile?.isAccountUnread ?? false ? profile!.readAccountAgain : null;
     _askForInbox(profile);
     return Consumer<ChatProvider>(
       builder: (context, cp, _) => LayoutBuilder(
@@ -1134,6 +1135,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
   /// A session whose profile has not arrived yet: loading, not signed out.
   bool _sessionPending = false;
+
+  /// Set while a live session's profile could not be read.
+  VoidCallback? _readAccountAgain;
 
   /// List and thread stand side by side from here.
   static const double _twoColumnsFrom = 1200;
@@ -1235,7 +1239,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
   /// The count and the "+" under the title. A guest has neither, and while the
   /// empty state offers "New message" nothing says it a second time.
   Widget? _headActions(ChatProvider cp, {required bool guest}) {
-    if (_sessionPending) return null;
+    if (_sessionPending || _readAccountAgain != null) return null;
     final offeredBelow = cp.conversations.isEmpty &&
         !cp.isLoadingConversations &&
         cp.conversationsFailure == null;
@@ -1324,6 +1328,10 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
   Widget _emptyState(ChatProvider cp, {required bool guest}) {
     if (_sessionPending) return const InboxLoading();
+    if (_readAccountAgain case final again?) {
+      return HomeMessage(AppLocalizations.of(context)!.commonDidNotLoad,
+          retry: again);
+    }
     if (!guest) {
       if (cp.isLoadingConversations) return const InboxLoading();
       if (cp.conversationsFailure != null) {

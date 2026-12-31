@@ -204,9 +204,13 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
   _ArtworkPageAccount get _currentPageAccount {
     final profile = context.read<ProfileProvider>();
     final user = profile.currentUser;
-    final accountId = user?.accountId;
+    // The session names the account before its profile is read. When the
+    // profile then arrives nobody has changed: the page stays (N353).
+    final unnamed = user == null && !profile.isGuest;
+    final named = unnamed ? BackendApiService().authAccountKey : '';
+    final accountId = unnamed && named.isNotEmpty ? named : user?.accountId;
     return (
-      signedIn: profile.isSignedIn,
+      signedIn: profile.isSignedIn || unnamed,
       accountId: accountId,
       profileId: accountId == null ? user?.id : null,
       walletAddress: accountId == null ? user?.walletAddress : null,
@@ -827,8 +831,12 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
         missing = cached && provider.detailRefreshFoundNotFound(id);
         failed = !missing;
       } else {
-        await saved.hydrateSavedStatus(type: SavedItemType.artwork, ids: [id]);
-        if (!_pageSessionStillHolds(session)) return;
+        // Whether it is saved is told a moment later. The work neither waits
+        // for that answer nor fails with it.
+        unawaited(saved.hydrateSavedStatus(
+          type: SavedItemType.artwork,
+          ids: [id],
+        ).catchError((Object _) {}));
       }
     } catch (error) {
       if (!_pageSessionStillHolds(session)) return;

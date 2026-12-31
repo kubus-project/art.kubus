@@ -309,6 +309,41 @@ void main() {
       expect(isMineFor(walletless(otherAccountId)), isFalse);
     });
 
+    test('an own message is mine before the profile has arrived', () {
+      AccountSessionFixture.start(accountId: accountId);
+      final chatProvider = ChatProvider();
+      addTearDown(chatProvider.dispose);
+      final profileProvider = _ArrivingProfileProvider();
+      addTearDown(profileProvider.dispose);
+
+      bool isMineFor(ChatMessage candidate) =>
+          resolveMessagePresentationForProfile(
+            message: candidate,
+            conversation: Conversation(id: 'c1'),
+            chatProvider: chatProvider,
+            profileProvider: profileProvider,
+          ).isMine;
+
+      ChatMessage withWallet(String senderUserId) => ChatMessage(
+            id: 'sent-with-a-wallet',
+            conversationId: 'c1',
+            senderWallet: '0x1234567890abcdef1234567890abcdef12345678',
+            senderUserId: senderUserId,
+            message: 'hello',
+            createdAt: DateTime(2026, 1, 1, 12),
+          );
+
+      expect(profileProvider.currentUser, isNull);
+      expect(isMineFor(walletless(accountId)), isTrue);
+      expect(isMineFor(walletless(otherAccountId)), isFalse);
+      expect(isMineFor(withWallet(accountId)), isTrue);
+      expect(isMineFor(withWallet(otherAccountId)), isFalse);
+
+      // A guest owns nothing, whatever the session still says.
+      profileProvider.arriving = false;
+      expect(isMineFor(walletless(accountId)), isFalse);
+    });
+
     test('wallet account without user ids still owns its wallet messages', () {
       const wallet = '0x1234567890abcdef1234567890abcdef12345678';
       AccountSessionFixture.start(accountId: 'test-account', wallet: wallet);
@@ -328,4 +363,14 @@ void main() {
       expect(mine.isMine, isTrue);
     });
   });
+}
+
+class _ArrivingProfileProvider extends ProfileProvider {
+  bool arriving = true;
+
+  @override
+  bool get isAccountArriving => arriving;
+
+  @override
+  bool get isAccountUnread => false;
 }

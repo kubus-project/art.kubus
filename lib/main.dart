@@ -902,6 +902,10 @@ class _AppLauncherState extends State<AppLauncher> {
                   provider.bindAccount(
                     accountId: profileProvider.currentUser?.accountId,
                     isSignedIn: profileProvider.isSignedIn,
+                    isArriving: profileProvider.isAccountArriving,
+                    readAccountAgain: profileProvider.isAccountUnread
+                        ? profileProvider.readAccountAgain
+                        : null,
                   );
                   return provider;
                 },

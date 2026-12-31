@@ -134,6 +134,49 @@ void main() {
         reason: 'a stale approval must not authorise protected actions');
   });
 
+  test('an account on its way or unread is not signed out', () async {
+    var read = 0;
+    var again = 0;
+    final provider = AccountVerificationProvider(fetch: () async {
+      read++;
+      return state('acc-1', artist: true);
+    });
+    addTearDown(provider.dispose);
+    final seen = <AccountVerificationLoad>[];
+    provider.addListener(() => seen.add(provider.load));
+    void bind({bool arriving = false, bool unread = false, String? account}) =>
+        provider.bindAccount(
+          accountId: account,
+          isSignedIn: account != null,
+          isArriving: arriving,
+          readAccountAgain: unread ? () => again++ : null,
+        );
+
+    bind(arriving: true);
+    bind(arriving: true);
+    await Future<void>.delayed(Duration.zero);
+    expect(seen, [AccountVerificationLoad.loading], reason: 'said once');
+    await provider.refresh();
+    expect((read, again), (0, 0), reason: 'nobody to ask for yet');
+
+    bind(unread: true);
+    expect(provider.isUnavailable, isTrue);
+    await provider.refresh();
+    expect((read, again), (0, 1), reason: 'the account itself comes first');
+
+    bind(arriving: true);
+    expect(provider.isLoading, isTrue);
+    bind(account: 'acc-1');
+    await provider.refresh();
+    expect(provider.isArtist, isTrue);
+    expect(again, 1);
+
+    bind();
+    expect(provider.load, AccountVerificationLoad.signedOut);
+    await provider.refresh();
+    expect(again, 1, reason: 'a guest has no account to read');
+  });
+
   test('an answer for a different account than the signed-in one is refused',
       () async {
     final provider = AccountVerificationProvider(

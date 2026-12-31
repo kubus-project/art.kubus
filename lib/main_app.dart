@@ -729,7 +729,7 @@ class _MainAppState extends State<MainApp> {
         route = '/main/tab/home';
         break;
       case 4:
-        if (!profileProvider.isSignedIn) {
+        if (profileProvider.isGuest) {
           name = 'GuestAccount';
           route = '/main/tab/account';
         } else {
@@ -794,7 +794,7 @@ class ProfileScreenWrapper extends StatelessWidget {
   Widget build(BuildContext context) {
     final profileProvider = Provider.of<ProfileProvider>(context);
 
-    if (!profileProvider.isSignedIn) {
+    if (profileProvider.isGuest) {
       return const GuestAccountScreen();
     }
 

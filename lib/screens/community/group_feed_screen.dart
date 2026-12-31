@@ -585,6 +585,13 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     final draft = hub.draft;
     final wide = MediaQuery.sizeOf(context).width >= KubusGrid.desktopFrom;
 
+    if (profileProvider.isAccountArriving) {
+      return HomeMessage(l10n.commonLoading);
+    }
+    if (profileProvider.isAccountUnread) {
+      return HomeMessage(l10n.commonDidNotLoad,
+          retry: profileProvider.readAccountAgain);
+    }
     if (!isSignedIn) {
       return HomeMessage(
         l10n.groupFeedSignInToPostLabel,

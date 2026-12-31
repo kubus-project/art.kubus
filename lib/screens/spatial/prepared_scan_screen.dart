@@ -189,16 +189,27 @@ class _PreparedScanScreenState extends State<PreparedScanScreen> {
   Widget _body(BuildContext context, AppLocalizations l) {
     final type = KubusFamilyType.of(context);
     final scan = _scan.scan;
+    final profile = context.watch<ProfileProvider>();
+    final loading = Align(
+      alignment: Alignment.centerLeft,
+      child: Semantics(
+        label: l.commonLoading,
+        child: const InlineLoading(width: 24, height: 24, tileSize: 6),
+      ),
+    );
     switch (_scan.status) {
       case PreparedScanStatus.loading:
-        return Align(
-          alignment: Alignment.centerLeft,
-          child: Semantics(
-            label: l.commonLoading,
-            child: const InlineLoading(width: 24, height: 24, tileSize: 6),
-          ),
-        );
+        return loading;
       case PreparedScanStatus.signedOut:
+        // Signed in, and only the profile is missing: no sign-in helps then.
+        if (profile.isAccountArriving) return loading;
+        if (profile.isAccountUnread) {
+          return _Note(
+            text: l.commonDidNotLoad,
+            action: l.commonRetry,
+            onPressed: profile.readAccountAgain,
+          );
+        }
         return _Note(
           text: l.scanAnswerSignIn,
           action: l.commonSignIn,

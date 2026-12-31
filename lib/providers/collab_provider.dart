@@ -296,6 +296,7 @@ class CollabProvider extends ChangeNotifier {
       if (_lastAuthWallet.isNotEmpty ||
           _invitesInbox.isNotEmpty ||
           _membersByEntityKey.isNotEmpty ||
+          _isLoading ||
           _error != null) {
         // Schedule notifyListeners in microtask to avoid synchronous notification
         // during ProxyProvider update callback, which could cause infinite recursion.

@@ -496,7 +496,10 @@ class _EventDetailScreenState extends State<EventDetailScreen>
         isPublicEntityView || widget.programmePresentation;
     final hosted = DesktopPagePresentation.maybeOf(context) != null;
     final events = context.watch<EventsProvider>();
-    final isSignedIn = context.watch<ProfileProvider>().isSignedIn;
+    final profile = context.watch<ProfileProvider>();
+    final isSignedIn = profile.isSignedIn;
+    // Nobody is asked to sign in while their account is on its way.
+    final isGuest = profile.isGuest;
     final promotionsOpen = context.watch<PromotionProvider?>()?.isOpen ?? false;
     final savedItems = context.watch<SavedItemsProvider>();
 
@@ -767,7 +770,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
             isLoading: events.isPoapLoading,
             hasFailed: _eventPoapFailed,
             isClaiming: events.isPoapClaiming,
-            isSignedIn: isSignedIn,
+            isSignedIn: !isGuest,
             onClaim: _claimEventPoap,
             onRetry: () => unawaited(_load()),
           );
@@ -775,12 +778,12 @@ class _EventDetailScreenState extends State<EventDetailScreen>
           final exhibitionPoapSection = _LinkedExhibitionPoapSection(
             exhibitions: exhibitions,
             exhibitionsProvider: exhibitionsProvider,
-            isSignedIn: isSignedIn,
+            isSignedIn: !isGuest,
             isLoading: exhibitionsProvider.isPoapLoading,
             // The event's own badge line, with its Retry, already says
             // it and loads both again.
             hasFailed: _linkedExhibitionPoapsFailed &&
-                !(_eventPoapFailed && (eventPoap != null || isSignedIn)),
+                !(_eventPoapFailed && (eventPoap != null || !isGuest)),
             onRetry: () => unawaited(_load()),
           );
 

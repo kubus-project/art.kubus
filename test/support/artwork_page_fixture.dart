@@ -49,6 +49,12 @@ class ArtworkPageViewer extends ProfileProvider {
   bool owner;
   bool signedIn;
 
+  /// The session is there, its profile is still being read.
+  bool arriving = false;
+
+  @override
+  bool get isAccountProfileHydrationPending => arriving;
+
   @override
   void signOut() {
     owner = false;
@@ -75,9 +81,14 @@ class _Place extends PublicEntityTakeoverProvider {
 }
 
 class _Saved extends SavedItemsProvider {
+  _Saved(this.answer);
+  final Future<void>? answer;
+
   @override
   Future<void> hydrateSavedStatus(
-      {required SavedItemType type, required Iterable<String> ids}) async {}
+      {required SavedItemType type, required Iterable<String> ids}) async {
+    await answer;
+  }
 }
 
 class _Wallet extends WalletProvider {
@@ -313,6 +324,8 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
     bool noPhoto = false,
     bool? viewerOwns,
     bool? viewerSignedIn,
+    bool viewerArriving = false,
+    Future<void>? savedAnswer,
     int spatialCaptureCount = 0,
     List<ArtworkComment>? thread,
     String? category,
@@ -338,7 +351,7 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
   final profile = ArtworkPageViewer(
     viewerOwns ?? !sparse,
     signedIn: viewerSignedIn,
-  );
+  )..arriving = viewerArriving;
   if (initialProfile != null) profile.setCurrentUser(initialProfile);
   final provider = sample ?? SampleProvider();
   provider.viewer = profile;
@@ -565,7 +578,8 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
                 : sl
                     ? 'Vodnikov trg, Ljubljana'
                     : 'Vodnik Square, Ljubljana')),
-        ChangeNotifierProvider<SavedItemsProvider>(create: (_) => _Saved())
+        ChangeNotifierProvider<SavedItemsProvider>(
+            create: (_) => _Saved(savedAnswer))
       ],
       child: MaterialApp(
           navigatorObservers: [

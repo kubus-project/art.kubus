@@ -205,9 +205,16 @@ extension _SettingsLayout on _SettingsScreenState {
   }
 
   /// Who this is, and the line under the name.
-  (String, String) _identityWords(ProfileProvider profile) => profile.isSignedIn
-      ? (profile.currentUser?.displayName ?? l.settingsPageMe, l.settingsPageMe)
-      : (l.settingsPageGuest, l.settingsPageDevice);
+  (String, String) _identityWords(ProfileProvider profile) => profile.isGuest
+      ? (l.settingsPageGuest, l.settingsPageDevice)
+      : profile.isAccountArriving
+          ? (l.commonLoading, l.settingsPageMe)
+          : profile.isAccountUnread
+              ? (l.commonDidNotLoad, l.commonRetry)
+              : (
+                  profile.currentUser?.displayName ?? l.settingsPageMe,
+                  l.settingsPageMe
+                );
 
   bool _identityFits(double width) {
     final (name, line) = _identityWords(context.watch<ProfileProvider>());
@@ -219,7 +226,6 @@ extension _SettingsLayout on _SettingsScreenState {
   Widget _identity() {
     final profile = context.watch<ProfileProvider>();
     final user = profile.currentUser;
-    final guest = !profile.isSignedIn;
     final (name, line) = _identityWords(profile);
     return _target(
       ConstrainedBox(
@@ -230,18 +236,18 @@ extension _SettingsLayout on _SettingsScreenState {
                 child: SizedBox.square(
                     key: const Key('settings_avatar'),
                     dimension: 44,
-                    child: guest
+                    child: user == null
                         ? const Center(
                             child: KubusIcon(KubusGlyph.profile, size: 24))
                         // The same picture as everywhere else: the account's own,
                         // or the square portrait drawn for it.
                         : KubusIdentityAvatar(
-                            avatarUrl: user?.avatar,
-                            wallet: user?.walletAddress ?? '',
-                            displayName: user?.displayName,
+                            avatarUrl: user.avatar,
+                            wallet: user.walletAddress,
+                            displayName: user.displayName,
                             radius: 22,
-                            isArtist: user?.isArtist ?? false,
-                            isInstitution: user?.isInstitution ?? false,
+                            isArtist: user.isArtist,
+                            isInstitution: user.isInstitution,
                             fetchMissingAvatar: false))),
             const SizedBox(width: 13),
             Flexible(
@@ -253,10 +259,20 @@ extension _SettingsLayout on _SettingsScreenState {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: type.rowTitle),
-                  Text(line, style: type.small)
+                  Text(line,
+                      style: profile.isAccountUnread
+                          ? type.small.copyWith(
+                              color: colors.active,
+                              fontWeight: FontWeight.w700,
+                              decoration: TextDecoration.underline)
+                          : type.small)
                 ]))
           ])),
-      guest ? null : () => _go('profile'),
+      profile.isSignedIn
+          ? () => _go('profile')
+          : profile.isAccountUnread
+              ? profile.readAccountAgain
+              : null,
       key: const Key('settings_identity_target'),
     );
   }
@@ -473,7 +489,7 @@ extension _SettingsLayout on _SettingsScreenState {
             final ownBack = !widget.embeddedInShell && !railHasBack;
             final room = box.maxWidth - inset;
             final width = wide ? math.min(KubusGrid.widest, room) : room;
-            final guest = !context.watch<ProfileProvider>().isSignedIn;
+            final guest = context.watch<ProfileProvider>().isGuest;
             // After a resize the step follows what is on screen.
             final open = !wide && _openPage(groups) != null;
             _noteSecurityPage(groups, wide);

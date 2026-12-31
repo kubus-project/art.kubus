@@ -5,6 +5,8 @@ extension _SettingsCatalog on _SettingsScreenState {
     final profile = context.watch<ProfileProvider>();
     final wallet = context.watch<WalletProvider>();
     final signed = profile.isSignedIn;
+    // Nobody is kept in an account only because it could not be read (N354).
+    final leaves = signed || profile.isAccountUnread;
     final wide = widget.desktop && MediaQuery.sizeOf(context).width >= 1024;
     final account = signed || wallet.hasWalletIdentity;
     final web3 = AppConfig.allowsDestination('wallet');
@@ -87,7 +89,7 @@ extension _SettingsCatalog on _SettingsScreenState {
                   .pushNamed('/settings/availability-node')),
         // Without an account there is no exit page; the app itself can still be
         // put back to its first day.
-        if (!signed)
+        if (!leaves)
           _Entry('reset', l.settingsResetAppTileTitle, KubusGlyph.refresh,
               help: l.settingsResetAppDialogBody,
               action: _changing ? null : () => _leave(true)),
@@ -155,7 +157,7 @@ extension _SettingsCatalog on _SettingsScreenState {
                   ]
                 ]))
       ]),
-      if (signed)
+      if (leaves)
         _Entry('exit', l.settingsPageExit, KubusGlyph.signout, items: [
           _Entry('logout', l.settingsLogoutTileTitle, KubusGlyph.signout,
               words: 'logout odjava',

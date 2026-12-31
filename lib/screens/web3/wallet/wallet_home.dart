@@ -118,7 +118,7 @@ class _WalletHomeState extends State<WalletHome>
         final authority = walletProvider.authority;
         final presentationState = WalletPresentationStateResolver.resolve(
           authority,
-          isSignedIn: context.watch<ProfileProvider>().isSignedIn,
+          isSignedIn: !context.watch<ProfileProvider>().isGuest,
           sessionPhase: walletProvider.sessionPhase,
           accountLinkPhase: walletProvider.accountLinkPhase,
         );

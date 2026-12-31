@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/artwork.dart';
@@ -213,6 +214,7 @@ void main() {
   Future<(ArtworkDraftsProvider, String)> open(
     WidgetTester tester, {
     bool signedIn = true,
+    ProfileProvider? account,
     Size size = const Size(390, 844),
     List<NavigatorObserver> navigatorObservers = const <NavigatorObserver>[],
   }) async {
@@ -222,7 +224,8 @@ void main() {
     await pumpProductSurface(
       tester,
       size: size,
-      signedInProfile: signedIn ? _profile : null,
+      signedInProfile: signedIn && account == null ? _profile : null,
+      profileProvider: account,
       navigatorObservers: navigatorObservers,
       extraProviders: [
         ChangeNotifierProvider<ArtworkDraftsProvider>.value(value: drafts),
@@ -666,6 +669,45 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
+  testWidgets('an account that could not be read is not asked to sign in',
+      (tester) async {
+    server();
+    final account = _UnreadAccount();
+    addTearDown(account.dispose);
+    final (drafts, id) = await open(tester, account: account);
+    drafts.setCover(draftId: id, bytes: _png, fileName: 'cover.png');
+    drafts.updateBasics(draftId: id, authoredBySelf: true);
+    await toPublish(tester, drafts, id);
+    await press(tester, find.byKey(const Key('creator_publish')));
+    expect(find.text('Sign in to publish. What you entered stays here.'),
+        findsNothing);
+    expect(find.text('We cannot reach kubus right now.'), findsOneWidget);
+    expect(account.readAgain, 1);
+    expect(drafts.getDraft(id)!.title, 'Field');
+    expect(drafts.getDraft(id)!.authoredBySelf, isTrue);
+    expect(creates, 0);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('an account on its way is neither a guest nor out of reach',
+      (tester) async {
+    server();
+    final account = _UnreadAccount(arriving: true);
+    addTearDown(account.dispose);
+    final (drafts, id) = await open(tester, account: account);
+    drafts.setCover(draftId: id, bytes: _png, fileName: 'cover.png');
+    await toPublish(tester, drafts, id);
+    await press(tester, find.byKey(const Key('creator_publish')));
+    expect(find.text('Sign in to publish. What you entered stays here.'),
+        findsNothing);
+    expect(find.text('We cannot reach kubus right now.'), findsNothing);
+    expect(find.text('Loading'), findsOneWidget);
+    expect(account.readAgain, 0);
+    expect(drafts.getDraft(id)!.title, 'Field');
+    expect(creates, 0);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   test('a second submit returns the first work and sends nothing', () async {
     server();
     final drafts = ArtworkDraftsProvider();
@@ -798,4 +840,23 @@ void main() {
             .artworkCreatorAttendanceRecognitionAmountLabel),
         AppConfig.web3Enabled ? findsOneWidget : findsNothing);
   });
+}
+
+class _UnreadAccount extends ProfileProvider {
+  _UnreadAccount({this.arriving = false});
+
+  final bool arriving;
+  int readAgain = 0;
+
+  @override
+  bool get isAccountArriving => arriving;
+
+  @override
+  bool get isAccountUnread => !arriving;
+
+  @override
+  bool get isSignedIn => false;
+
+  @override
+  void readAccountAgain() => readAgain++;
 }

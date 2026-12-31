@@ -458,6 +458,7 @@ class _EmailVerificationSuccessScreenState
               hasAuthenticatedSession: true,
               hasHydratedProfile: profileProvider.hasHydratedProfile,
               hasUsableProfile: profileProvider.hasUsablePublicProfile,
+              accountUnknown: profileProvider.isAccountUnknown,
               requiresWalletBackup: requiresWalletBackup,
               heuristicNextStepId:
                   profileProvider.nextStructuredOnboardingStepId,

@@ -1,4 +1,5 @@
 import 'package:art_kubus/providers/activation_prompt_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -43,6 +44,27 @@ void main() {
 
     expect(provider.shouldPrompt, isFalse);
     expect(provider.entityViews, 0);
+  });
+
+  test('an account on its way or unread is not offered a new account',
+      () async {
+    final account = _Account();
+    addTearDown(account.dispose);
+    final provider = guestProvider()..bindIdentityOwner(account);
+    for (var i = 0; i < ActivationPromptProvider.viewsBeforePrompt; i++) {
+      await provider.recordEntityView();
+    }
+    expect(provider.shouldPrompt, isTrue, reason: 'the control: a guest');
+
+    account.arriving = true;
+    expect(provider.shouldPrompt, isFalse);
+    account
+      ..arriving = false
+      ..unread = true;
+    expect(provider.shouldPrompt, isFalse);
+    final seen = provider.entityViews;
+    await provider.recordEntityView();
+    expect(provider.entityViews, seen);
   });
 
   test('dismissal sticks for the rest of the session', () async {
@@ -130,4 +152,15 @@ void main() {
 
     expect(notifications, 1);
   });
+}
+
+class _Account extends ProfileProvider {
+  bool arriving = false;
+  bool unread = false;
+
+  @override
+  bool get isAccountArriving => arriving;
+
+  @override
+  bool get isAccountUnread => unread;
 }

@@ -937,6 +937,71 @@ void main() {
       await tester.pump();
       expect(find.text(l10n.artistGalleryDeleteArtworkTitle), findsNothing);
     });
+    testWidgets('only a guest is asked to sign in before writing $size',
+        (tester) async {
+      Future<void> expectBelow(String shown, String absent) async {
+        await tester.scrollUntilVisible(find.byKey(Key(shown)), 300,
+            scrollable: find.byType(Scrollable).first);
+        expect(find.byKey(Key(shown)), findsOneWidget);
+        expect(find.byKey(Key(absent)), findsNothing);
+      }
+
+      final provider = await showWork(
+        tester,
+        size,
+        viewerSignedIn: false,
+        viewerArriving: true,
+        accountId: 'account-a',
+      );
+      await expectBelow('work-compose', 'work-join');
+
+      provider.viewer
+        ..arriving = false
+        ..notifyListeners();
+      await tester.pumpAndSettle();
+      await expectBelow('work-join', 'work-compose');
+    });
+    testWidgets('the arriving profile does not read the work again $size',
+        (tester) async {
+      final provider = await showWork(
+        tester,
+        size,
+        viewerSignedIn: false,
+        viewerArriving: true,
+        accountId: 'account-a',
+      );
+      final name = find.byKey(const Key('work-name'));
+      expect(name, findsOneWidget);
+
+      // Any further read would now stay open, and the page empty.
+      provider.readBarrier = Completer<void>();
+      provider.viewer
+        ..signedIn = true
+        ..arriving = false
+        ..setCurrentUser(_profileForAccount('account-a'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(name, findsOneWidget);
+
+      // Another person is a change, as before.
+      provider.viewer.setCurrentUser(_profileForAccount('account-b'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(name, findsNothing);
+      provider.readBarrier!.complete();
+      await tester.pumpAndSettle();
+      expect(name, findsOneWidget);
+    });
+    testWidgets('the work does not wait for the answer about saving it $size',
+        (tester) async {
+      final saved = Completer<void>();
+      await showWork(tester, size, savedAnswer: saved.future);
+      expect(find.byKey(const Key('work-name')), findsOneWidget);
+      saved.completeError(StateError('no answer'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('work-name')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
     testWidgets('stale artwork load failure is discarded after account change',
         (tester) async {
       final viewedArtworkIds = <String>[];

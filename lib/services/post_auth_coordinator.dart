@@ -779,6 +779,10 @@ class PostAuthCoordinator {
         payload: payload,
         hasHydratedProfile: profileProvider.hasHydratedProfile,
         hasUsableProfile: profileProvider.hasUsablePublicProfile,
+        // A profile that did not arrive within the wait above is not known
+        // either: nobody is asked for a name they may already have.
+        accountUnknown: profileProvider.isAccountUnknown ||
+            !profileProvider.hasHydratedProfile,
         requiresWalletBackup: requiresWalletBackup,
         // Wallet setup is requested by the originating action or a trusted
         // backend requirement; generic account authentication stays Web3-free.

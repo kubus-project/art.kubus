@@ -12,13 +12,15 @@ enum AccountVerificationLoad {
   /// No account session: nothing to resolve, nothing is unlocked.
   signedOut,
 
-  /// A read for the current account is in flight and nothing is known yet.
+  /// The account is on its way, or the read for it is in flight: nothing is
+  /// known yet.
   loading,
 
   /// The server answered for the current account.
   ready,
 
-  /// The read failed. Nothing is unlocked and nothing is claimed to be denied.
+  /// The read of the account or of its standing failed. Nothing is unlocked and
+  /// nothing is claimed to be denied.
   unavailable,
 }
 
@@ -55,6 +57,7 @@ class AccountVerificationProvider extends ChangeNotifier {
   int _generation = 0;
   AccountVerificationState? _state;
   AccountVerificationLoad _load = AccountVerificationLoad.signedOut;
+  VoidCallback? _readAccountAgain;
   String? _selectedInstitutionId;
   bool _disposed = false;
 
@@ -140,27 +143,45 @@ class AccountVerificationProvider extends ChangeNotifier {
 
   /// Called by the provider graph whenever the auth context may have changed.
   /// Idempotent: nothing happens unless the account actually changed.
-  void bindAccount({required String? accountId, required bool isSignedIn}) {
+  ///
+  /// [isArriving] and [readAccountAgain] tell an account that is on its way, or
+  /// that could not be read, from a guest: a page must not tell an artist to
+  /// apply as one because their profile is not here yet.
+  void bindAccount({
+    required String? accountId,
+    required bool isSignedIn,
+    bool isArriving = false,
+    VoidCallback? readAccountAgain,
+  }) {
     final cleaned = (accountId ?? '').trim().toLowerCase();
     final next = isSignedIn && cleaned.isNotEmpty ? cleaned : null;
-    if (next == _accountId) return;
+    _readAccountAgain = next == null ? readAccountAgain : null;
+    if (next != null && next == _accountId) return;
+    final load = next != null || isArriving
+        ? AccountVerificationLoad.loading
+        : readAccountAgain != null
+            ? AccountVerificationLoad.unavailable
+            : AccountVerificationLoad.signedOut;
+    if (next == _accountId && load == _load) return;
 
-    _generation += 1;
+    if (next != _accountId) _generation += 1;
     _accountId = next;
     _state = null;
     _selectedInstitutionId = null;
-    _load = next == null
-        ? AccountVerificationLoad.signedOut
-        : AccountVerificationLoad.loading;
+    _load = load;
     // The provider graph updates during a build: never notify synchronously.
     scheduleMicrotask(_notify);
     if (next != null) unawaited(refresh());
   }
 
-  /// Read the account's standing from the server.
+  /// Read the account's standing from the server; first the account itself when
+  /// that is what could not be read.
   Future<void> refresh() async {
     final accountId = _accountId;
-    if (accountId == null) return;
+    if (accountId == null) {
+      _readAccountAgain?.call();
+      return;
+    }
     final generation = _generation;
     final owner = AuthAttempt.active;
     bool current() =>

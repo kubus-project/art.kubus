@@ -541,10 +541,19 @@ void _open(BuildContext context, CommunityPost post) =>
 
 class HomeFollow extends StatelessWidget {
   const HomeFollow(this.data, this.more, this.retryPeople,
-      {super.key, this.quiet = false});
+      {super.key,
+      this.quiet = false,
+      this.arriving = false,
+      this.readAccountAgain});
 
   /// Home has already said that nothing loaded.
   final bool quiet;
+
+  /// Somebody is signed in and their profile is still on its way.
+  final bool arriving;
+
+  /// Set while the profile of whoever is signed in could not be read.
+  final VoidCallback? readAccountAgain;
   final HomeStories data;
   final VoidCallback more;
   final VoidCallback retryPeople;
@@ -571,6 +580,15 @@ class HomeFollow extends StatelessWidget {
         (following.posts.items.isNotEmpty || following.events.items.isNotEmpty);
     final explore = HomeLink(l10n.homeExploreCommunity, more,
         ink: !KubusGrid.of(context).isDesktop);
+    if (arriving) {
+      return HomeChapter(l10n.homeBoardFollow, HomeMessage(l10n.commonLoading));
+    }
+    if (readAccountAgain != null) {
+      return quiet
+          ? const SizedBox.shrink()
+          : HomeChapter(l10n.homeBoardFollow,
+              HomeMessage(l10n.commonDidNotLoad, retry: readAccountAgain));
+    }
     if (!data.signedIn) {
       // A guest meets the community once, at the end of the feed.
       return HomeChapter(

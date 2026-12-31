@@ -29,6 +29,7 @@ const _viewerB = 'viewer-b';
 class _Requests {
   final sent = <({String account, String method, String path})>[];
   Completer<void>? holdMessages;
+  Completer<void>? holdFirstRead;
   var messageReads = 0;
   var messageIds = <String>['message-1', 'message-2'];
 
@@ -60,9 +61,9 @@ class _Requests {
         ));
         Object data = const <Object>[];
         if (request.method == 'GET' && path.endsWith('/messages')) {
-          messageReads += 1;
-          final hold = holdMessages;
-          if (messageReads > 1 && hold != null) await hold.future;
+          final read = messageReads += 1;
+          final hold = read == 1 ? holdFirstRead : holdMessages;
+          if (hold != null) await hold.future;
           data = <Object>[
             for (final id in messageIds)
               <String, Object?>{
@@ -215,6 +216,37 @@ void main() {
     expect(requests.by(_viewerA, messageRead), isEmpty);
     expect(requests.by(_viewerB, messageRead), hasLength(1));
     await close(tester);
+  });
+
+  testWidgets('a thread read before the wallet was known is read again',
+      (tester) async {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    final empty = find.text(l10n.messagesWriteFirst, findRichText: true);
+    requests
+      ..holdFirstRead = Completer<void>()
+      ..holdMessages = Completer<void>();
+    await open(tester);
+    for (var i = 0; i < 40 && requests.messageReads < 1; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    expect(empty, findsNothing);
+
+    // The profile arrives and with it the wallet: the first answer is void.
+    unawaited(
+        chat.setCurrentWallet('WalletViewerA11111111111111111111111111111'));
+    await tester.pump(const Duration(milliseconds: 10));
+    requests.holdFirstRead!.complete();
+    for (var i = 0; i < 50; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(empty, findsNothing, reason: 'nobody read an empty thread');
+    }
+    requests.holdMessages!.complete();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(empty, findsNothing);
+    expect(chat.messages['conversation-a'], hasLength(2));
+    await close(tester);
+    await chat.setCurrentWallet('');
   });
 
   testWidgets('members are not read as the account that arrives while opening',

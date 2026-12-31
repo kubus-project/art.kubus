@@ -146,7 +146,8 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
     final rows = provider.activities.where(isNotificationActivity).toList();
     final unread = rows.any((a) => !a.isRead);
     final now = DateTime.now();
-    final signedIn = context.watch<ProfileProvider>().isSignedIn;
+    final profile = context.watch<ProfileProvider>();
+    final signedIn = profile.isSignedIn;
     final width = MediaQuery.sizeOf(context).width;
     final phone = width < KubusIslandMetrics.uprightFrom;
     void back() {
@@ -188,7 +189,11 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
               if (failed && !offline && unread)
                 HomeMessage(l.updatesNotMarkedRead,
                     retry: marking ? null : _mark),
-              if (!signedIn)
+              if (profile.isAccountArriving)
+                HomeMessage(l.commonLoading)
+              else if (profile.isAccountUnread)
+                HomeMessage(l.commonDidNotLoad, retry: profile.readAccountAgain)
+              else if (!signedIn)
                 KubusEmptyState(
                     message: l.communityUpdatesSignIn,
                     actionLabel: l.commonSignIn,
@@ -256,9 +261,12 @@ class _Preferences extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final profile = context.watch<ProfileProvider>();
-    if (!profile.isSignedIn) {
-      return HomeMessage(AppLocalizations.of(context)!.commonSignIn);
+    final l = AppLocalizations.of(context)!;
+    if (profile.isAccountArriving) return HomeMessage(l.commonLoading);
+    if (profile.isAccountUnread) {
+      return HomeMessage(l.commonDidNotLoad, retry: profile.readAccountAgain);
     }
+    if (!profile.isSignedIn) return HomeMessage(l.commonSignIn);
     return UpdatePreferences(profile.preferences.notificationPreferences,
         profile.updateNotificationPreferences,
         heading: heading,
