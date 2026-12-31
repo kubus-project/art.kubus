@@ -10,6 +10,8 @@ import '../features/map/navigation/walking_navigation_models.dart';
 import '../features/map/session/kubus_map_session_memory.dart';
 import '../features/map/shared/map_recenter_feedback.dart';
 import '../utils/artwork_media_resolver.dart';
+import '../utils/media_url_resolver.dart';
+import '../services/block_list_service.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -32,6 +34,8 @@ import 'home_updates_screen.dart';
 import 'events/event_detail_screen.dart';
 import 'desktop/desktop_shell_scope.dart';
 import 'events/exhibition_detail_screen.dart';
+import 'art/collection_detail_screen.dart';
+import 'community/post_detail_screen.dart';
 import '../config/config.dart';
 import '../utils/map_navigation.dart';
 import '../utils/share_deep_link_navigation.dart';
@@ -67,6 +71,7 @@ import '../services/profile_package_mutation_tracker.dart';
 import 'home_metrics.dart';
 import '../widgets/home/home_panels.dart';
 import '../widgets/home/desktop_home_opening.dart';
+import '../widgets/home/home_opening.dart';
 import 'web3/dao/governance_hub.dart';
 import 'web3/artist/artist_studio.dart';
 import 'web3/institution/institution_hub.dart';
@@ -162,6 +167,17 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _programmeHasNoEvents = false;
   String? _identity;
   String? _locale;
+
+  /// How long Home waits for the record chosen to open it. Its place is not
+  /// given to anything else meanwhile, and nothing shown is ever replaced.
+  static const Duration _openingPatience = Duration(seconds: 2);
+  String? _openingLocale;
+  HomeOpeningRecord? _openingForVisit;
+  bool _openingDecided = false;
+  bool _openingMissed = false;
+  bool _openingWaitOver = false;
+  Timer? _openingWait;
+  bool _homeInFront = true;
   bool searching = false;
   int _nearRefresh = 0;
 
@@ -169,12 +185,15 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     ProfilePackageMutationTracker.followingRevision.addListener(_refreshFollow);
+    BlockListService().addListener(_openingBlocksChanged);
   }
 
   @override
   void dispose() {
     ProfilePackageMutationTracker.followingRevision
         .removeListener(_refreshFollow);
+    BlockListService().removeListener(_openingBlocksChanged);
+    _openingWait?.cancel();
     _programmeHeadingFocusNode.dispose();
     super.dispose();
   }
@@ -215,6 +234,59 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       });
     }
+    final inFront = TickerMode.valuesOf(context).enabled;
+    if (locale != _openingLocale) {
+      _openingLocale = locale;
+      _waitForOpening();
+    } else if (inFront && !_homeInFront && _openingMissed) {
+      // The answer came after this page had opened without it. Coming back to
+      // Home is a new visit.
+      _openingDecided = false;
+    }
+    _homeInFront = inFront;
+    if (_openingForVisit case final shown?
+        when _openingDecided && _openingBlocksUnread(shown)) {
+      // Another account has another block list. It is waited for as briefly as
+      // on the first visit.
+      _waitForOpening();
+    }
+    _decideOpening();
+  }
+
+  @override
+  void didUpdateWidget(HomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _decideOpening();
+  }
+
+  void _waitForOpening() {
+    _openingDecided = false;
+    _openingWaitOver = false;
+    _openingWait?.cancel();
+    _openingWait = Timer(_openingPatience, () {
+      _openingWaitOver = true;
+      if (mounted && !_openingDecided) setState(_decideOpening);
+    });
+  }
+
+  /// Settles once per visit what opens Home. A read that fails or takes too
+  /// long leaves the page as it is without a choice.
+  void _decideOpening() {
+    if (_openingDecided) return;
+    final rails = context.read<PromotionProvider>();
+    final answered = rails.homeRailsAnsweredFor(_openingLocale!);
+    final record = answered ? _usableHomeOpening(rails.homeOpening) : null;
+    final unread = record != null && _openingAwaitsBlocks(record);
+    if (!answered || unread) {
+      // The wide page is still looking for its own work anyway. A narrower one
+      // shows nothing below its head meanwhile, so it never waits any longer.
+      final lead = KubusGrid.of(context).isDesktop ? widget.desktop : null;
+      if (!_openingWaitOver || (lead?.leadLoading ?? false)) return;
+    }
+    _openingWait?.cancel();
+    _openingDecided = true;
+    _openingMissed = !answered || unread;
+    _openingForVisit = unread ? null : record;
   }
 
   void _refreshStories() {
@@ -241,6 +313,40 @@ class _HomeScreenState extends State<HomeScreen> {
       _stories?.retryPeople();
     });
   }
+
+  void _openingBlocksChanged() {
+    if (mounted) setState(_decideOpening);
+  }
+
+  HomeOpeningRecord? _usableHomeOpening(HomeOpeningRecord? record) =>
+      record == null ||
+              MediaUrlResolver.resolveDisplayUrl(record.imageUrl) == null
+          ? null
+          : record;
+
+  /// A person or a post is shown to a signed-in reader only once it is known
+  /// whom they have blocked. After a change of account that is asked again.
+  bool _openingBlocksUnread(HomeOpeningRecord record) =>
+      (record.entityType == HomeOpeningEntityType.profile ||
+          record.entityType == HomeOpeningEntityType.post) &&
+      !BlockListService().isLoadedForCurrent;
+
+  bool _openingAwaitsBlocks(HomeOpeningRecord record) {
+    if (!_openingBlocksUnread(record)) return false;
+    unawaited(BlockListService().readBlockedWallets().then<void>((_) {
+      if (mounted) setState(_decideOpening);
+    }, onError: (Object _, StackTrace __) {}));
+    return _openingBlocksUnread(record);
+  }
+
+  bool _homeOpeningIsBlocked(HomeOpeningRecord record) =>
+      switch (record.entityType) {
+        HomeOpeningEntityType.profile => BlockListService()
+            .currentlyBlocks(wallet: record.id, accountId: record.id),
+        HomeOpeningEntityType.post => BlockListService().currentlyBlocks(
+            wallet: record.authorWallet, accountId: record.authorId),
+        _ => false,
+      };
 
   void _retryStoryPart(VoidCallback retry) => setState(retry);
 
@@ -304,15 +410,25 @@ class _HomeScreenState extends State<HomeScreen> {
       profile.readAccountAgain();
     }
     _loadStats(force: true);
-    final rails = context
-        .read<PromotionProvider>()
-        .loadHomeRails(locale: _locale!, force: true);
+    final railsProvider = context.read<PromotionProvider>();
+    final railsRevision = railsProvider.homeRailsRevision;
+    final openingLocale = _openingLocale;
+    final rails = railsProvider.loadHomeRails(locale: _locale!, force: true);
     final activity =
         context.read<RecentActivityProvider>().refresh(force: true);
     widget.desktop?.onRefresh();
     // Every part says by itself what did not load.
     await Future.wait(<Future<void>>[rails, activity])
         .then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    if (mounted &&
+        openingLocale == _openingLocale &&
+        railsProvider.homeRailsRevision > railsRevision) {
+      setState(() {
+        _openingDecided = false;
+        _openingWaitOver = true;
+        _decideOpening();
+      });
+    }
   }
 
   void _loadStats({bool force = false}) {
@@ -628,6 +744,40 @@ class _HomeScreenState extends State<HomeScreen> {
     final openingStair = stair.take(2).toList(growable: false);
     final besideOpening =
         stair.skip(openingStair.length).toList(growable: false);
+    final railOpening = _openingForVisit;
+    final railCopy = railOpening == null
+        ? null
+        : HomeOpeningCopy.fromRecord(context, railOpening);
+    final selectedOpening = railOpening != null &&
+            railCopy?.title.trim().isNotEmpty == true &&
+            !_openingBlocksUnread(railOpening) &&
+            !_homeOpeningIsBlocked(railOpening)
+        ? railOpening
+        : null;
+    final selectedCopy = selectedOpening == null ? null : railCopy;
+    Widget Function(
+            bool Function() canSettleImageAspect, String firstSectionId)?
+        phoneOpeningBuilder;
+    if (selectedOpening != null) {
+      phoneOpeningBuilder =
+          (canSettleImageAspect, firstSectionId) => HomePhoneOpening(
+                record: selectedOpening,
+                guest: profile.isGuest,
+                firstSectionId: firstSectionId,
+                canSettleImageAspect: canSettleImageAspect,
+                onOpen: () => unawaited(_openHomeOpening(selectedOpening)),
+              );
+    }
+    final automaticLead =
+        desktop == null ? null : selectHomeDesktopLead(desktop.leadCandidates);
+    final openingPending = !_openingDecided && selectedOpening == null;
+    final openingLead = selectedOpening == null || selectedCopy == null
+        ? (openingPending ? null : automaticLead)
+        : HomeDesktopLead.fromOpening(
+            selectedOpening,
+            selectedCopy,
+            onOpen: () => unawaited(_openHomeOpening(selectedOpening)),
+          );
     final opening = desktop == null
         ? null
         : DesktopHomeOpening(
@@ -641,8 +791,8 @@ class _HomeScreenState extends State<HomeScreen> {
             unread: unread,
             actions: openingStair,
             guest: user == null,
-            lead: selectHomeDesktopLead(desktop.leadCandidates),
-            leadLoading: desktop.leadLoading,
+            lead: openingLead,
+            leadLoading: desktop.leadLoading || openingPending,
             leadFailed: desktop.leadFailed,
             retryLead: desktop.onRetryLead,
             onAccount: user == null ? null : () => _action('profile'),
@@ -976,6 +1126,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                   onRefresh: _refresh,
                                   header: header,
                                   opening: opening,
+                                  phoneOpeningBuilder: phoneOpeningBuilder,
+                                  openingPending: openingPending,
                                   sections: sections,
                                   shortcuts: shortcuts,
                                   sectionFocusController:
@@ -1152,6 +1304,53 @@ class _HomeScreenState extends State<HomeScreen> {
             builder: (_) => ExhibitionDetailScreen(exhibitionId: item.id),
           ),
         );
+        return;
+    }
+  }
+
+  Future<void> _openHomeOpening(HomeOpeningRecord record) async {
+    switch (record.entityType) {
+      case HomeOpeningEntityType.artwork:
+        await openArtwork(context, record.id, source: 'home_opening');
+        return;
+      case HomeOpeningEntityType.profile:
+        await UserProfileNavigation.open(
+          context,
+          userId: record.id,
+          username: record.username,
+        );
+        return;
+      case HomeOpeningEntityType.institution:
+        await InstitutionNavigation.open(
+          context,
+          institutionId: record.id,
+          data: <String, dynamic>{
+            'id': record.id,
+            'name': record.title,
+            'category': record.category,
+            'city': record.town,
+            'country': record.country,
+          },
+          title: record.title,
+        );
+        return;
+      case HomeOpeningEntityType.event:
+        _push(EventDetailScreen(eventId: record.id), title: record.title);
+        return;
+      case HomeOpeningEntityType.exhibition:
+        _push(
+          ExhibitionDetailScreen(exhibitionId: record.id),
+          title: record.title,
+        );
+        return;
+      case HomeOpeningEntityType.collection:
+        _push(
+          CollectionDetailScreen(collectionId: record.id),
+          title: record.title,
+        );
+        return;
+      case HomeOpeningEntityType.post:
+        await PostDetailScreen.openById(context, record.id);
         return;
     }
   }

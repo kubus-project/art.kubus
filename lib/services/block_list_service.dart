@@ -85,6 +85,12 @@ class BlockListService extends ChangeNotifier {
   Future<Set<String>> Function(String accountKey)? _readOverrideForTesting;
   int _identityGeneration = 0;
 
+  /// Whether this account's block set has answered for the current identity.
+  /// Readers that gate a public record can wait for this instead of briefly
+  /// showing content that the account already blocked. A device without a copy
+  /// of the list does not know it before the server has answered.
+  bool get isLoadedForCurrent => _hasKnownListFor(AccountIdentity.accountKey);
+
   void _handleIdentityChanged() {
     _identityGeneration += 1;
     // The previous account's blocks leave memory now, before anything awaits.

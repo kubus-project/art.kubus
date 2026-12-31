@@ -279,6 +279,8 @@ void main() {
             ChangeNotifierProvider<PromotionProvider>.value(value: rails)
           ]);
       FlutterError.onError = prior;
+      // A tablet's page waits a moment for what was chosen to open it.
+      await tester.pump(const Duration(milliseconds: 2100));
       expect(errors, isEmpty);
       final flow = tester.getRect(find.byType(HomeFlow));
       expect(flow.left, KubusGrid.outside(width));
