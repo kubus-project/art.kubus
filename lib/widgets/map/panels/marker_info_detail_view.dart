@@ -278,10 +278,7 @@ class MarkerInfoDetailPanel extends StatelessWidget {
       child: KubusOffsetBlock(
         child: Container(
           key: const ValueKey<String>('marker_info_detail_panel'),
-          decoration: BoxDecoration(
-            color: colors.ground,
-            border: KubusBorders.outline(colors.offset),
-          ),
+          color: colors.ground,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

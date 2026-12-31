@@ -72,6 +72,7 @@ Future<bool> ensureMarkerSignerReady(
                   )),
       ),
       tone: tone,
+      overMap: true,
     );
   }
 

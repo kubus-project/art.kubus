@@ -237,6 +237,12 @@ class YouPage extends StatelessWidget {
     final gap = KubusGrid.of(context).gap;
     final columnWidth = (width - 2 * gap) / 3;
     final unit = math.min(42.0, math.max(17.0, columnWidth * 0.15));
+    // One size for the three titles, in which their longest word is whole.
+    final titleStyle = kubusWholeWordsStyle(
+        context,
+        choices.map((choice) => choice.title).join(' '),
+        type.subheading,
+        columnWidth);
     final topStep = (columnWidth + gap) * 0.5773502691896257;
     final maxTop = 2 * topStep;
     final itemHeight = choices.fold<double>(0, (height, choice) {
@@ -265,7 +271,7 @@ class YouPage extends StatelessWidget {
                 selected: selectedId == choice.id,
                 onPressed: () => onSelectionChanged(choice.id),
                 horizontal: false,
-                titleStyle: type.subheading.copyWith(
+                titleStyle: titleStyle.copyWith(
                   color:
                       selectedId == choice.id ? colors.ink : colors.secondary,
                 ),

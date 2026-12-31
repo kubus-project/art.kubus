@@ -983,21 +983,41 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     final walletProvider = context.read<WalletProvider>();
     final messenger = ScaffoldMessenger.of(context);
     final step = _holdIdentity();
+    var opened = false;
+    Object? failure;
+    // A password that does not fit keeps the window open and is said there.
     final password = await showWalletBackupPasswordPrompt(
       context: context,
       title: l10n.walletBackupProtectionVerifyBackupAction,
       description: l10n.securityHubVerifyBackupDescription,
       actionLabel: l10n.walletBackupProtectionVerifyBackupAction,
+      incorrectPasswordMessage: l10n.walletBackupPasswordRefused,
+      verifyPassword: (password) async {
+        if (!step.held()) return true;
+        failure = null;
+        try {
+          opened = await walletProvider.verifyEncryptedWalletBackup(
+                recoveryPassword: password,
+                walletAddress: step.wallet,
+              ) !=
+              null;
+        } catch (error) {
+          // A refusal for a wallet that has left meanwhile closes the window.
+          if (step.held() &&
+              error is EncryptedWalletBackupException &&
+              error.problem == WalletBackupProblem.password) {
+            return false;
+          }
+          failure = error;
+        }
+        return true;
+      },
     );
-    if (password == null || !step.held()) return;
+    if (password == null || !mounted || !step.held()) return;
     setState(() => _busy = true);
     try {
-      final mnemonic = await walletProvider.verifyEncryptedWalletBackup(
-        recoveryPassword: password,
-        walletAddress: step.wallet,
-      );
-      if (mnemonic == null) return;
-      if (!mounted) return;
+      if (failure case final Object error) throw error;
+      if (!opened) return;
       await _refresh();
       await widget.onBackupStateChanged?.call();
       if (!mounted) return;
@@ -1182,15 +1202,18 @@ class _SecurityHubViewState extends State<SecurityHubView> {
         raw.contains('SecurityError')) {
       return localizedPasskeyUserMessage(error, l10n);
     }
-    const encryptedPrefix = 'EncryptedWalletBackupException(';
-    if (raw.startsWith(encryptedPrefix) && raw.endsWith(')')) {
-      return raw.substring(encryptedPrefix.length, raw.length - 1);
+    if (error is EncryptedWalletBackupException) {
+      return switch (error.problem) {
+        WalletBackupProblem.password => l10n.walletBackupPasswordRefused,
+        WalletBackupProblem.noBackup => l10n.walletRecoveryNoBackupTitle,
+        WalletBackupProblem.noPhrase => l10n.mnemonicRevealNotFound,
+        WalletBackupProblem.passkeys =>
+          l10n.passkeyProtectionWalletRecoveryUnavailable,
+        WalletBackupProblem.other => l10n.securityHubActionFailed,
+      };
     }
-    const statePrefix = 'Bad state: ';
-    if (raw.startsWith(statePrefix)) {
-      return raw.substring(statePrefix.length);
-    }
-    return raw.isEmpty ? l10n.securityHubActionFailed : raw;
+    // The words of an exception are for the log, never for the page.
+    return l10n.securityHubActionFailed;
   }
 
   String _walletLabel(String? walletAddress, AppLocalizations l10n) {

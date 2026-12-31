@@ -11,6 +11,7 @@ import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
 import '../services/collectibles_storage.dart';
 import '../utils/artwork_media_resolver.dart';
+import '../utils/wallet_utils.dart';
 import 'artwork_provider.dart';
 
 class CollectiblesProvider with ChangeNotifier {
@@ -95,7 +96,8 @@ class CollectiblesProvider with ChangeNotifier {
   String _collectibleIdForArtwork(String artworkId) =>
       'artwork_collectible_$artworkId';
 
-  String _canonicalWallet(String raw) => raw.trim().toLowerCase();
+  // An address tells capital letters from small ones, here and on the server.
+  String _canonicalWallet(String raw) => WalletUtils.canonical(raw);
 
   Future<void> initialize({bool loadMockIfEmpty = false}) async {
     final epoch = _accountEpoch;
@@ -714,11 +716,8 @@ class CollectiblesProvider with ChangeNotifier {
   }
 
   List<CollectibleSeries> _buildCanonicalSeries() {
-    final artworkProvider = _artworkProvider;
-    if (artworkProvider == null) return const <CollectibleSeries>[];
-
     final series = <CollectibleSeries>[];
-    for (final artwork in artworkProvider.artworks) {
+    for (final artwork in _artworkProvider?.artworks ?? const <Artwork>[]) {
       if (!artwork.isActive || !_hasBackendMintedProof(artwork)) continue;
       final walletAddress = (artwork.walletAddress ?? '').trim();
       final mintedAt = artwork.mediaVersionDate;
@@ -740,6 +739,7 @@ class CollectiblesProvider with ChangeNotifier {
             'mintAddress': artwork.nftMintAddress,
             'metadataUri': artwork.nftMetadataUri,
             'ownershipStatus': _ownershipStatusCreatorIndexedUnverified,
+            'supplyKnown': false,
             'collectionIds': _extractStringListFromMetadata(
               artwork,
               const ['collectionIds', 'collection_ids'],
@@ -761,6 +761,11 @@ class CollectiblesProvider with ChangeNotifier {
     for (final legacy in _legacySeries) {
       if (series.any((candidate) => candidate.id == legacy.id)) continue;
       series.add(legacy);
+    }
+    final known = {for (final item in series) item.id};
+    for (final record in _indexRecords) {
+      final indexed = _seriesFromIndexRecord(record);
+      if (indexed != null && known.add(indexed.id)) series.add(indexed);
     }
     return series;
   }
@@ -853,21 +858,79 @@ class CollectiblesProvider with ChangeNotifier {
     if (_walletCollectibleIndex.isEmpty) return collectibles;
 
     final overrides = <String, Map<String, dynamic>>{};
-    for (final records in _walletCollectibleIndex.values) {
-      for (final record in records) {
-        final collectibleId = _resolveCollectibleIdFromIndexRecord(record);
-        if (collectibleId == null || collectibleId.isEmpty) continue;
-        overrides[collectibleId] = record;
-      }
+    for (final record in _indexRecords) {
+      final collectibleId = _resolveCollectibleIdFromIndexRecord(record);
+      if (collectibleId == null || collectibleId.isEmpty) continue;
+      overrides[collectibleId] = record;
     }
 
     if (overrides.isEmpty) return collectibles;
 
-    return collectibles.map((collectible) {
-      final record = overrides[collectible.id];
-      if (record == null) return collectible;
-      return _overlayCollectibleWithIndex(collectible, record);
-    }).toList(growable: false);
+    final shown = <Collectible>[
+      for (final collectible in collectibles)
+        switch (overrides.remove(collectible.id)) {
+          final record? => _overlayCollectibleWithIndex(collectible, record),
+          null => collectible,
+        },
+    ];
+    if (overrides.isEmpty) return shown;
+    // The artworks read so far are only a part of all artworks: an edition the
+    // server knows is shown although its artwork is not among them.
+    for (final MapEntry(key: id, value: record) in overrides.entries) {
+      final series = _seriesFromIndexRecord(record);
+      if (series == null) continue;
+      shown.add(_overlayCollectibleWithIndex(
+        Collectible(
+          id: id,
+          seriesId: series.id,
+          tokenId: _textOf(record, 'tokenId', 'token_id') ?? '1',
+          ownerAddress: '',
+          status: CollectibleStatus.minted,
+          mintedAt: null,
+          properties: {'artwork_id': series.artworkId},
+        ),
+        record,
+      ));
+    }
+    return shown
+      ..sort(
+          (a, b) => compareCollectibleDatesNewestFirst(a.mintedAt, b.mintedAt));
+  }
+
+  Iterable<Map<String, dynamic>> get _indexRecords =>
+      _walletCollectibleIndex.values.expand((records) => records);
+
+  String? _textOf(Map<String, dynamic> record, String key, String other) {
+    final text = (record[key] ?? record[other])?.toString().trim() ?? '';
+    return text.isEmpty ? null : text;
+  }
+
+  CollectibleSeries? _seriesFromIndexRecord(Map<String, dynamic> record) {
+    final artworkId = _textOf(record, 'artworkId', 'artwork_id');
+    if (artworkId == null) return null;
+    final mintedAt = _parseDateTime(record['mintedAt'] ?? record['minted_at']);
+    return CollectibleSeries(
+      id: _textOf(record, 'seriesId', 'series_id') ??
+          _seriesIdForArtwork(artworkId),
+      name: _textOf(record, 'title', 'name') ?? '',
+      description: record['description']?.toString() ?? '',
+      artworkId: artworkId,
+      creatorAddress:
+          _textOf(record, 'creatorAddress', 'creator_address') ?? '',
+      totalSupply: 1,
+      mintedCount: 1,
+      rarity: null,
+      type: CollectibleType.nft,
+      mintPrice: _parseNullableDouble(record['price']) ?? 0,
+      imageUrl: ArtworkMediaResolver.resolveCover(metadata: record),
+      metadata: {
+        'mintAddress': _textOf(record, 'mintAddress', 'mint_address'),
+        'metadataUri': _textOf(record, 'metadataUri', 'metadata_uri'),
+        'ownershipStatus': _ownershipStatusCreatorIndexedUnverified,
+        'supplyKnown': false,
+      },
+      createdAt: mintedAt,
+    );
   }
 
   Collectible _overlayCollectibleWithIndex(

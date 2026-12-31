@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import '../../../widgets/common/kubus_copy.dart';
-import '../../../widgets/common/kubus_family_brand.dart';
 import '../../../widgets/inline_loading.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
@@ -26,10 +25,13 @@ import '../../../widgets/wallet_custody_status_panel.dart';
 import '../../../widgets/wallet_transaction_card.dart';
 import '../../../widgets/attestation_badge_panel.dart';
 import '../../../utils/kubus_color_roles.dart';
+import '../../../utils/solana_network_label.dart';
+import '../../../utils/token_amount_display.dart';
 import '../../../utils/wallet_presentation_state.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/wallet/kubus_token_identity.dart';
 import '../../../widgets/wallet/reads_wallet_editions.dart';
+import '../../../widgets/wallet/wallet_transaction_history_sheet.dart';
 import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
 import '../../desktop/desktop_settings_screen.dart';
@@ -38,10 +40,11 @@ import '../../desktop/web3/desktop_connect_wallet_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/utils/wallet_reconnect_action.dart';
 import '../../../widgets/common/kubus_cube.dart';
+import '../../../widgets/common/kubus_tap_area.dart';
 import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/common/kubus_ink_numeral.dart';
-import '../../../widgets/common/kubus_sheet.dart';
 import '../../../widgets/common/kubus_square_title.dart';
+import '../../../widgets/common/subject_options_sheet.dart';
 import '../../../widgets/common/kubus_whole_words.dart';
 import '../../../widgets/profile/profile_opening_geometry.dart';
 import '../../../widgets/home/home_parts.dart';
@@ -315,50 +318,52 @@ class _WalletHomeState extends State<WalletHome>
     String walletAddress,
   ) {
     final l10n = AppLocalizations.of(context)!;
-    return MenuAnchor(
-      builder: (context, controller, child) => HomeSquare(
-        KubusGlyph.more,
-        l10n.commonMore,
-        () => controller.isOpen ? controller.close() : controller.open(),
-      ),
-      menuChildren: <Widget>[
-        MenuItemButton(
-          onPressed: () => unawaited(_refresh(walletProvider)),
-          child: Text(l10n.commonRefresh),
-        ),
-        MenuItemButton(
-          onPressed: _showWalletSettings,
-          child: Text(l10n.settingsTitle),
-        ),
+    return HomeSquare(
+      KubusGlyph.more,
+      l10n.commonMore,
+      () => unawaited(_openMore(walletProvider, walletAddress)),
+    );
+  }
+
+  Future<void> _openMore(WalletProvider walletProvider, String walletAddress) {
+    final l10n = AppLocalizations.of(context)!;
+    SubjectOptionsAction option(String id, String label, VoidCallback act) =>
+        SubjectOptionsAction(
+          id: 'wallet-$id',
+          label: label,
+          onSelected: () {
+            if (mounted) act();
+          },
+        );
+    final hasWallet = walletAddress.isNotEmpty;
+    return showSubjectOptionsSheet(
+      context: context,
+      title: l10n.walletHomeTitle,
+      actions: <SubjectOptionsAction>[
+        if (hasWallet)
+          option(
+            'balances',
+            walletProvider.isBalanceVisible
+                ? l10n.walletHomeHideBalancesAction
+                : l10n.walletHomeShowBalancesAction,
+            walletProvider.toggleBalanceVisibility,
+          ),
+        option('refresh', l10n.commonRefresh,
+            () => unawaited(_refresh(walletProvider))),
+        if (hasWallet)
+          option('receive', l10n.walletHomeReceiveAction, _openReceiveScreen),
         // The page's own button connects the first one.
-        if (walletAddress.isNotEmpty)
-          MenuItemButton(
-            onPressed: () => openConnectWallet(context),
-            child: Text(l10n.walletHomeConnectAnotherAction),
-          ),
-        MenuItemButton(
-          onPressed: () => openConnectWallet(context, import: true),
-          child: Text(l10n.walletHomeImportWalletAction),
+        if (hasWallet)
+          option('connect', l10n.walletHomeConnectAnotherAction,
+              () => openConnectWallet(context)),
+        option('import', l10n.walletHomeImportWalletAction,
+            () => openConnectWallet(context, import: true)),
+        option(
+          'node',
+          l10n.availabilityNodeNavTitle,
+          () => Navigator.of(context).pushNamed('/wallet/availability-node'),
         ),
-        if (walletAddress.isNotEmpty)
-          MenuItemButton(
-            onPressed: _openReceiveScreen,
-            child: Text(l10n.walletHomeReceiveAction),
-          ),
-        MenuItemButton(
-          onPressed: () =>
-              Navigator.of(context).pushNamed('/wallet/availability-node'),
-          child: KubusFamilyBrandText(l10n.availabilityNodeNavTitle),
-        ),
-        if (walletAddress.isNotEmpty)
-          MenuItemButton(
-            onPressed: walletProvider.toggleBalanceVisibility,
-            child: Text(
-              walletProvider.isBalanceVisible
-                  ? l10n.walletHomeHideBalancesAction
-                  : l10n.walletHomeShowBalancesAction,
-            ),
-          ),
+        option('settings', l10n.settingsTitle, _showWalletSettings),
       ],
     );
   }
@@ -395,11 +400,6 @@ class _WalletHomeState extends State<WalletHome>
     );
   }
 
-  bool _isTestNetwork(String network) {
-    final name = network.toLowerCase();
-    return name.contains('devnet') || name.contains('testnet');
-  }
-
   Widget _buildPhoneWalletContent({
     required String? walletAddress,
     required WalletProvider walletProvider,
@@ -413,7 +413,7 @@ class _WalletHomeState extends State<WalletHome>
     final l10n = AppLocalizations.of(context)!;
     final address = walletAddress?.trim() ?? '';
     final network = walletProvider.currentSolanaNetwork.trim();
-    final isTestNetwork = _isTestNetwork(network);
+    final isTestNetwork = isSolanaTestNetwork(network);
     final items = _walletActionItems(
       l10n,
       walletProvider,
@@ -435,12 +435,12 @@ class _WalletHomeState extends State<WalletHome>
                   ? '••••'
                   : tokens.isEmpty
                       ? '–'
-                      : _getKub8Balance().toStringAsFixed(2);
+                      : _getKub8Balance();
               final solBalance = !balanceVisible
                   ? '••••'
                   : tokens.isEmpty
                       ? '–'
-                      : _getSolBalance().toStringAsFixed(3);
+                      : _getSolBalance();
               final editionAmount = balanceVisible ? editionCount : '••••';
 
               return Column(
@@ -611,17 +611,22 @@ class _WalletHomeState extends State<WalletHome>
                         width: steps.column,
                         slant: KubusSlant.falling,
                       ),
-                      const SizedBox(height: KubusSpace.s13),
+                      // The words open the same page as their cube.
                       ExcludeSemantics(
-                        child: SizedBox(
-                          width: steps.column + 2 * KubusCube.labelOverhang,
-                          child: Text(
-                            item.label,
-                            style: labelStyle,
-                            textAlign: TextAlign.center,
-                            textScaler: textScaler,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+                        child: KubusTapArea(
+                          onTap: item.onPressed,
+                          behavior: HitTestBehavior.opaque,
+                          child: Container(
+                            width: steps.column + 2 * KubusCube.labelOverhang,
+                            padding: const EdgeInsets.only(top: KubusSpace.s13),
+                            child: Text(
+                              item.label,
+                              style: labelStyle,
+                              textAlign: TextAlign.center,
+                              textScaler: textScaler,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ),
                       ),
@@ -710,9 +715,7 @@ class _WalletHomeState extends State<WalletHome>
         WalletStatusRow(
           label: l10n.walletNetworkLabel,
           // The same words the head of the page says.
-          value: _isTestNetwork(network)
-              ? l10n.walletHomeTestNetworkLabel
-              : network,
+          value: solanaNetworkLabel(l10n, network),
           ruled: true,
         ),
       WalletCustodyStatusPanel(
@@ -881,7 +884,7 @@ class _WalletHomeState extends State<WalletHome>
     final l10n = AppLocalizations.of(context)!;
     final address = walletAddress?.trim() ?? '';
     final network = walletProvider.currentSolanaNetwork.trim();
-    final isTestNetwork = _isTestNetwork(network);
+    final isTestNetwork = isSolanaTestNetwork(network);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -902,12 +905,12 @@ class _WalletHomeState extends State<WalletHome>
             ? '••••'
             : tokens.isEmpty
                 ? '–'
-                : _getKub8Balance().toStringAsFixed(2);
+                : _getKub8Balance();
         final solBalance = !walletProvider.isBalanceVisible
             ? '••••'
             : tokens.isEmpty
                 ? '–'
-                : _getSolBalance().toStringAsFixed(3);
+                : _getSolBalance();
         final editionAmount =
             walletProvider.isBalanceVisible ? editionCount : '••••';
         final items =
@@ -1264,7 +1267,7 @@ class _WalletHomeState extends State<WalletHome>
     final signingValue = authority.canTransact
         ? authority.signerSource == WalletSignerSource.external
             ? l10n.walletSecuritySignerExternalReadyValue
-            : l10n.walletSecuritySignerLocalReadyValue
+            : l10n.walletHomeSafetySignYes
         : authority.canRestoreFromEncryptedBackup
             ? l10n.walletSecuritySignerRestoreAvailableValue
             // The warning above already says what is needed.
@@ -1442,14 +1445,6 @@ class _WalletHomeState extends State<WalletHome>
     required KubusColorRoles roles,
   }) {
     final l10n = AppLocalizations.of(context)!;
-    final title = switch (transaction.type) {
-      TransactionType.send => l10n.walletHomeSendAction,
-      TransactionType.receive => l10n.walletHomeReceiveAction,
-      TransactionType.swap => l10n.walletHomeTxSwapLabel,
-      TransactionType.stake => l10n.walletHomeTxStakeLabel,
-      TransactionType.unstake => l10n.walletHomeTxUnstakeLabel,
-      TransactionType.governanceVote => l10n.walletHomeTxGovernanceVoteLabel,
-    };
     final status = switch (transaction.status) {
       TransactionStatus.failed => (
           l10n.walletTransactionStatusFailed,
@@ -1492,7 +1487,10 @@ class _WalletHomeState extends State<WalletHome>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Text(title, style: type.rowTitle),
+                      Text(
+                        walletTransactionTitle(l10n, transaction),
+                        style: type.rowTitle,
+                      ),
                       if (status != null)
                         Text(status.$1,
                             style: type.small.copyWith(color: status.$2)),
@@ -1520,21 +1518,30 @@ class _WalletHomeState extends State<WalletHome>
     );
   }
 
-  // Helper methods to get specific token balances
-  double _getKub8Balance() {
+  String _balanceText(Token? token, {int places = 4}) => token == null
+      ? '0'
+      : formatTokenAmount(
+          token.balance,
+          decimals: token.decimals,
+          places: places,
+        );
+
+  String _getKub8Balance() {
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     // KUB8 is identified by its canonical mint. A token that merely calls itself "KUB8" is a
     // different token and must never be counted here.
-    return walletProvider.getTokenByMint(ApiKeys.kub8MintAddress)?.balance ??
-        0.0;
+    return _balanceText(
+      walletProvider.getTokenByMint(ApiKeys.kub8MintAddress),
+      places: 2,
+    );
   }
 
-  double _getSolBalance() {
+  String _getSolBalance() {
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     final solTokens = walletProvider.tokens.where(
       (token) => KubusTokenIdentity.isCanonicalSol(token.contractAddress),
     );
-    return solTokens.isNotEmpty ? solTokens.first.balance : 0.0;
+    return _balanceText(solTokens.isEmpty ? null : solTokens.first);
   }
 
   String _shortenAddress(String address) {
@@ -1599,9 +1606,8 @@ class _WalletHomeState extends State<WalletHome>
     // not one of the two known ones shows its own.
     final known = KubusTokenIdentity.isCanonicalKub8(mint) ||
         KubusTokenIdentity.isCanonicalSol(mint);
-    final balance = walletProvider.isBalanceVisible
-        ? token.balance.toStringAsFixed(4)
-        : '••••';
+    final balance =
+        walletProvider.isBalanceVisible ? _balanceText(token) : '••••';
     final symbol = token.symbol.toUpperCase();
     final small = known ? symbol : '$symbol · ${_shortenAddress(mint)}';
     return Semantics(
@@ -1730,47 +1736,8 @@ class _WalletHomeState extends State<WalletHome>
     ).push(MaterialPageRoute(builder: (context) => const SettingsScreen()));
   }
 
-  void _showTransactionHistorySheet() {
-    final l10n = AppLocalizations.of(context)!;
-    final walletProvider = Provider.of<WalletProvider>(context, listen: false);
-    if (!walletProvider.holdingsAreCurrent) return;
-
-    showKubusSheet<void>(
-      context: context,
-      title: l10n.settingsTransactionHistoryDialogTitle,
-      builder: (_) => ListenableBuilder(
-        listenable: walletProvider,
-        builder: (context, _) {
-          final transactions = walletProvider.holdingsAreCurrent
-              ? walletProvider.getRecentTransactions(limit: 200)
-              : const <WalletTransaction>[];
-          final failed = walletProvider.holdingsReadFailed ||
-              walletProvider.lastError != null;
-          if (transactions.isEmpty) {
-            // A list that could not be read is not an empty one.
-            if (walletProvider.isLoading) {
-              return HomeMessage(l10n.commonLoading);
-            }
-            if (failed) {
-              return HomeMessage(
-                l10n.commonDidNotLoad,
-                retry: () => unawaited(_refresh(walletProvider)),
-              );
-            }
-            return HomeMessage(l10n.settingsNoTransactionsDescription);
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              for (final transaction in transactions)
-                WalletTransactionCard(
-                  transaction: transaction,
-                  margin: EdgeInsets.zero,
-                ),
-            ],
-          );
-        },
-      ),
-    );
-  }
+  void _showTransactionHistorySheet() => unawaited(showWalletTransactionHistory(
+        context,
+        refresh: () => _refresh(context.read<WalletProvider>()),
+      ));
 }

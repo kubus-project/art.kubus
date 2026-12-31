@@ -685,10 +685,8 @@ class _SignInScreenState extends State<SignInScreen>
       if (DateTime.now().isBefore(until)) {
         _setGoogleAuthDiagnostics('blocked', code: 'rate_limited_local');
         final remaining = until.difference(DateTime.now());
-        final mins = remaining.inMinutes;
-        final secs = remaining.inSeconds % 60;
-        final friendly = mins > 0 ? '${mins}m ${secs}s' : '${secs}s';
-        _setMethodProblem(l10n.authGoogleRateLimitedRetryIn(friendly));
+        _setMethodProblem(l10n.authGoogleRateLimitedRetryIn(
+            l10n.spatialDurationMinutes((remaining.inSeconds / 60).ceil())));
         unawaited(TelemetryService()
             .trackSignInFailure(method: 'google', errorClass: 'rate_limited'));
         return;
@@ -767,10 +765,8 @@ class _SignInScreenState extends State<SignInScreen>
       if (DateTime.now().isBefore(until)) {
         _setGoogleAuthDiagnostics('blocked', code: 'rate_limited_local');
         final remaining = until.difference(DateTime.now());
-        final mins = remaining.inMinutes;
-        final secs = remaining.inSeconds % 60;
-        final friendly = mins > 0 ? '${mins}m ${secs}s' : '${secs}s';
-        _setMethodProblem(l10n.authGoogleRateLimitedRetryIn(friendly));
+        _setMethodProblem(l10n.authGoogleRateLimitedRetryIn(
+            l10n.spatialDurationMinutes((remaining.inSeconds / 60).ceil())));
         unawaited(TelemetryService()
             .trackSignInFailure(method: 'google', errorClass: 'rate_limited'));
         return false;

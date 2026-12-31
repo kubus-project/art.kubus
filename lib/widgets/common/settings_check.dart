@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
-import '../../utils/kubus_family_tokens.dart';
-import '../../widgets/common/kubus_check_square.dart';
-import '../../widgets/common/kubus_family_brand.dart';
 
+import '../../utils/kubus_family_tokens.dart';
+import 'kubus_check_square.dart';
+import 'kubus_family_brand.dart';
+
+/// A named choice with its square, in Settings and in forms.
 /// One focus target for both the label and the square. No state is announced
 /// while the server's answer is unknown.
 class SettingsCheck extends StatelessWidget {

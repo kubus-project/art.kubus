@@ -613,7 +613,7 @@ extension _Management on _ArtworkDetailState {
               Text(
                 l10n.archiveObjectCreationPleaseWait,
                 style: KubusTypography.inter(
-                  fontSize: 14,
+                  fontSize: 15,
                   color: Theme.of(
                     context,
                   ).colorScheme.onSurface.withValues(alpha: 0.7),

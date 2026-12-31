@@ -137,10 +137,12 @@ class ArtworkProvenanceSection extends StatelessWidget {
         height: 21 / 15,
         letterSpacing: 0,
       );
-      final compactLinkStyle = type.link.copyWith(
-        fontSize: 15,
-        height: 21 / 15,
-        letterSpacing: 0,
+      // A source is named, not done: the words of the line, underlined.
+      final active = KubusFamilyColors.of(context).active;
+      final compactLinkStyle = compactStyle.copyWith(
+        color: active,
+        decoration: TextDecoration.underline,
+        decorationColor: active,
       );
       bool link(String? text) {
         final uri = Uri.tryParse(text ?? '');

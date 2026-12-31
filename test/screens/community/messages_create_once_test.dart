@@ -10,6 +10,8 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/screens/community/conversation_screen.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
+import 'package:art_kubus/widgets/common/kubus_dialog_plate.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -20,6 +22,7 @@ import 'package:provider/single_child_widget.dart';
 
 import '../../support/product_surface_harness.dart';
 import '../../support/product_v5_qa_fixtures.dart' as qa;
+import '../../support/qa_font_loader.dart';
 
 class _CreateOnceChat extends ChatProvider {
   // The list has been read: it is empty, not loading.
@@ -131,6 +134,7 @@ final Uint8List _latePicture = Uint8List.fromList(<int>[..._picture, 0]);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(QaFontLoader.ensureLoaded);
 
   setUp(() {
     BackendApiService()
@@ -192,6 +196,40 @@ void main() {
     );
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 200));
+  });
+
+  testWidgets('wide new message uses the shared form dialog action row',
+      (tester) async {
+    final chat = _CreateOnceChat();
+    addTearDown(chat.dispose);
+    final onError = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      child: const MessagesScreen(),
+      size: const Size(1440, 900),
+      signedInProfile: qa.qaOwner(),
+      extraProviders: <SingleChildWidget>[
+        ChangeNotifierProvider<ChatProvider>.value(value: chat),
+      ],
+      settle: const Duration(milliseconds: 300),
+    );
+    FlutterError.onError = onError;
+
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(MessagesScreen)))!;
+    await tester.tap(find.text(l10n.desktopCommunityNewMessageTitle).first);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(KubusAlertDialog), findsOneWidget);
+    expect(find.byType(KubusDialogPlate), findsNothing);
+    expect(
+        tester.getSize(find.byKey(const ValueKey('kubus_dialog_panel'))).width,
+        532);
+    expect(find.byKey(const Key('new_submit')), findsOneWidget);
+    final cancel = tester.getRect(find.text(l10n.commonCancel));
+    final submit = tester.getRect(find.text(l10n.messagesStartConversation));
+    expect(cancel.top, closeTo(submit.top, 1));
+    expect(cancel.left, lessThan(submit.left));
   });
 
   testWidgets(

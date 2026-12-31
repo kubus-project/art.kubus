@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/username_policy.dart';
 import 'package:art_kubus/utils/username_policy_messages.dart';
@@ -7,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../../utils/kubus_family_tokens.dart';
 import 'introduction_frame.dart';
 import 'introduction_field.dart';
+import '../../widgets/common/kubus_whole_words.dart';
 
 enum IntroductionProfileKind { person, artist, institution }
 
@@ -276,7 +279,12 @@ class _ProfilePageState extends State<ProfilePage> {
       );
 
   Widget _portrait() => SizedBox(
-        width: 116,
+        // Large letters widen it, so that no word breaks in two.
+        width: math.max(
+            116,
+            kubusWidestWord(context, widget.addPhotoLabel,
+                    KubusFamilyType.of(context).link) +
+                1),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           mainAxisSize: MainAxisSize.min,

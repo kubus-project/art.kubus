@@ -62,7 +62,7 @@ Future<Map<String, dynamic>> _finishSignIn(
   try {
     if (method == AuthSignInMethod.email && !registration) {
       data = await _browserSessionIssueAfterEmailLogin(service, data, attempt);
-    } else {
+    } else if (!_browserSessionServes(service, _browserSessionTokenOf(data))) {
       await _browserSessionEndForSignIn(service, data, attempt);
     }
     attempt.check();

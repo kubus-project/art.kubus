@@ -3,8 +3,10 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/services/search_service.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
+import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/common/kubus_glass_chip.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/common/kubus_focus_ring.dart';
 import 'package:art_kubus/widgets/map/kubus_map_glass_surface.dart';
 import 'package:art_kubus/widgets/search/kubus_general_search.dart';
 import 'package:art_kubus/widgets/search/kubus_search_bar.dart';
@@ -144,6 +146,37 @@ void main() {
       expect(input.decoration?.enabledBorder, InputBorder.none);
       expect(input.decoration?.focusedBorder, InputBorder.none);
       expect(input.decoration?.disabledBorder, InputBorder.none);
+    });
+
+    testWidgets('focused map field paints its own single edge', (tester) async {
+      await tester.pumpWidget(_wrap(
+        const SizedBox(
+          width: 360,
+          height: KubusHeaderMetrics.searchBarHeight,
+          child: KubusSearchBar(hintText: 'Search'),
+        ),
+      ));
+      final bar = find.byType(KubusSearchBar);
+      await tester
+          .tap(find.descendant(of: bar, matching: find.byType(TextField)));
+      await tester.pump();
+
+      expect(
+        find.descendant(of: bar, matching: find.byType(KubusFocusRing)),
+        findsNothing,
+      );
+      final box = tester.widget<AnimatedContainer>(
+        find.descendant(of: bar, matching: find.byType(AnimatedContainer)),
+      );
+      final edge =
+          (box.foregroundDecoration! as BoxDecoration).border! as Border;
+      expect(edge.top.width, greaterThan(1));
+      expect(
+        edge.top.color,
+        KubusSearchBarStyle.flat(
+          KubusColorRoles.of(tester.element(bar)),
+        ).focusedBorderColor,
+      );
     });
 
     testWidgets('text and hint share the icon center in a 48px field',

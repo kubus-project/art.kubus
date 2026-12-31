@@ -51,15 +51,24 @@ Future<T?> showKubusSheet<T>({
   RouteSettings? routeSettings,
   // False only for a sheet that belongs to signing in itself.
   bool closesWithAccount = true,
+  // For a sheet that only shows or offers choices: a tap beside it closes it on
+  // a wide window too, as it does on a phone.
+  bool tapBesideCloses = false,
 }) {
   if (MediaQuery.sizeOf(context).width >= KubusGrid.tabletFrom) {
     return showKubusDialog<T>(
       context: context,
       barrierDismissible: isDismissible,
+      tapBesideCloses: tapBesideCloses && isDismissible,
       useRootNavigator: useRootNavigator,
       routeSettings: routeSettings,
       builder: (dialogContext) => KubusAlertDialog(
         closesWithAccount: closesWithAccount,
+        // The cross ends where the content ends: its box is 12 wider.
+        titlePadding: showCloseButton
+            ? const EdgeInsets.fromLTRB(KubusSpace.s34, KubusSpace.s34,
+                KubusSpace.s34 - 12, KubusSpace.s13)
+            : null,
         title: Row(
           children: [
             Expanded(

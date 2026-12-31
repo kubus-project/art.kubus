@@ -432,9 +432,6 @@ class CommunityPostCard extends StatelessWidget {
                           Text(
                             _timeAgo(context, post.timestamp, l10n),
                             style: KubusTextStyles.navMetaLabel.copyWith(
-                              fontSize: isSmallScreen
-                                  ? KubusChromeMetrics.navBadgeLabel
-                                  : KubusChromeMetrics.navMetaLabel,
                               color: scheme.onSurface.withValues(alpha: 0.5),
                             ),
                             overflow: TextOverflow.ellipsis,

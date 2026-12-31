@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/record_page_memory.dart';
 import '../../models/artwork.dart';
 import '../../models/artwork_comment.dart';
 import '../../models/pending_action_intent.dart';
@@ -14,6 +14,7 @@ import '../../providers/profile_provider.dart';
 import '../../services/account_identity.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/contextual_auth_gate.dart';
+import '../../services/share/share_types.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_date_format.dart';
 import '../identity/kubus_identity_avatar.dart';
@@ -26,6 +27,8 @@ import '../common/kubus_account_watch.dart';
 import '../creator/flat/creator_fields.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_icon.dart';
+import '../common/kubus_pressable.dart';
+import '../common/kubus_sheet.dart';
 import '../common/kubus_square_button.dart';
 import '../common/kubus_tap_area.dart';
 
@@ -200,6 +203,7 @@ class ArtworkCommentsExpandableCard extends StatefulWidget {
   final BoxConstraints compactListConstraints;
   final ArtworkCommentsPanelController? controller;
   final VoidCallback? onClose;
+  final double sideGutter;
   final Map<String, dynamic>? signInArguments;
 
   const ArtworkCommentsExpandableCard({
@@ -214,6 +218,7 @@ class ArtworkCommentsExpandableCard extends StatefulWidget {
     ),
     this.controller,
     this.onClose,
+    this.sideGutter = KubusSpace.s21,
     this.signInArguments,
   });
 
@@ -227,6 +232,25 @@ class _ArtworkCommentsExpandableCardState
   late final TextEditingController _commentController;
   late final FocusNode _commentFocusNode;
   late final ScrollController _commentsScrollController;
+
+  /// The comment being written here. It outlives this card, whose window closes
+  /// on a tap beside it and whose panel moves on to the next work.
+  RecordPageMemory _memoryOf(String artworkId) =>
+      RecordPageMemory.of(ShareEntityType.artwork, 'comments/$artworkId');
+
+  void _rememberWords() => _memoryOf(widget.artwork.id).write(
+        text: _commentController.text,
+        replyToCommentId: _replyToCommentId,
+        replyToAuthorName: _replyToAuthorName,
+      );
+
+  void _takeRememberedWords() {
+    final draft = _memoryOf(widget.artwork.id).draft;
+    _commentController.text = draft?.text ?? '';
+    _replyToCommentId = draft?.replyToCommentId;
+    _replyToAuthorName = draft?.replyToAuthorName;
+  }
+
   String? _replyToCommentId;
   String? _replyToAuthorName;
   PendingActionProvider? _pendingActions;
@@ -244,6 +268,7 @@ class _ArtworkCommentsExpandableCardState
     _commentFocusNode = FocusNode();
     _commentsScrollController = ScrollController();
     widget.controller?._attach(_openAndScrollToTop);
+    _takeRememberedWords();
     _ensureCommentsLoaded(force: true);
   }
 
@@ -257,9 +282,7 @@ class _ArtworkCommentsExpandableCardState
     }
 
     if (oldWidget.artwork.id != widget.artwork.id) {
-      _replyToCommentId = null;
-      _replyToAuthorName = null;
-      _commentController.clear();
+      _takeRememberedWords();
       _restoredCommentIntent = null;
       _expanded = widget.initiallyExpanded;
       _ensureCommentsLoaded(force: true);
@@ -297,6 +320,7 @@ class _ArtworkCommentsExpandableCardState
     _commentController.text = intent.draftText ?? '';
     _replyToCommentId = intent.replyToCommentId;
     _replyToAuthorName = intent.replyToAuthorName;
+    _rememberWords();
     setState(() {});
   }
 
@@ -362,6 +386,11 @@ class _ArtworkCommentsExpandableCardState
     final l10n = AppLocalizations.of(context)!;
     final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
+    final onClose = widget.onClose;
+    // The 44 px target around a 20 px drawing leaves 12 px on each side.
+    final rightGutter = onClose == null || widget.sideGutter <= 12
+        ? widget.sideGutter
+        : widget.sideGutter - 12;
     final provider = context.watch<ArtworkProvider>();
     final comments = provider.getComments(widget.artwork.id);
     final isLoading = _commentsQueued ||
@@ -374,10 +403,10 @@ class _ArtworkCommentsExpandableCardState
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
+              widget.sideGutter,
               KubusSpace.s21,
-              KubusSpace.s21,
-              KubusSpace.s21,
+              rightGutter,
               KubusSpace.s13,
             ),
             child: Row(
@@ -390,25 +419,19 @@ class _ArtworkCommentsExpandableCardState
                     style: type.subheading,
                   ),
                 ),
-                IconButton(
-                  iconSize: 20,
-                  visualDensity: VisualDensity.compact,
-                  tooltip: _expanded ? l10n.commonCollapse : l10n.commonExpand,
-                  onPressed: () {
-                    setState(() {
-                      _expanded = !_expanded;
-                    });
-                  },
-                  icon: KubusIcon(KubusGlyph.chevron,
-                      quarterTurns: _expanded ? 2 : 0),
-                ),
-                if (widget.onClose != null)
+                if (onClose == null)
                   IconButton(
                     iconSize: 20,
                     visualDensity: VisualDensity.compact,
-                    tooltip: l10n.commonClose,
-                    onPressed: widget.onClose,
-                    icon: const KubusIcon(KubusGlyph.chevron, quarterTurns: 3),
+                    tooltip:
+                        _expanded ? l10n.commonCollapse : l10n.commonExpand,
+                    onPressed: () {
+                      setState(() {
+                        _expanded = !_expanded;
+                      });
+                    },
+                    icon: KubusIcon(KubusGlyph.chevron,
+                        quarterTurns: _expanded ? 2 : 0),
                   ),
                 IconButton(
                   iconSize: 20,
@@ -417,10 +440,22 @@ class _ArtworkCommentsExpandableCardState
                   onPressed: () => _ensureCommentsLoaded(force: true),
                   icon: const KubusIcon(KubusGlyph.refresh),
                 ),
+                if (onClose != null)
+                  KubusPressable(
+                    label: l10n.commonClose,
+                    tooltip: l10n.commonClose,
+                    onPressed: onClose,
+                    child: const SizedBox.square(
+                      dimension: 44,
+                      child: Center(
+                        child: KubusIcon(KubusGlyph.close, size: 20),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
-          if (_expanded) ...[
+          if (onClose != null || _expanded) ...[
             const SizedBox(height: KubusSpace.s8),
             if (widget.layoutMode == ArtworkCommentsLayoutMode.fill)
               Expanded(
@@ -432,10 +467,10 @@ class _ArtworkCommentsExpandableCardState
               )
             else
               Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  KubusSpace.s21,
+                padding: EdgeInsets.fromLTRB(
+                  widget.sideGutter,
                   KubusSpace.s13,
-                  KubusSpace.s21,
+                  widget.sideGutter,
                   KubusSpace.s21,
                 ),
                 child: Column(
@@ -457,10 +492,10 @@ class _ArtworkCommentsExpandableCardState
             if (widget.layoutMode == ArtworkCommentsLayoutMode.fill) ...[
               const SizedBox(height: KubusSpace.s8),
               Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  KubusSpace.s21,
+                padding: EdgeInsets.fromLTRB(
+                  widget.sideGutter,
                   KubusSpace.s8,
-                  KubusSpace.s21,
+                  widget.sideGutter,
                   KubusSpace.s21,
                 ),
                 child: _buildCommentComposer(provider),
@@ -482,7 +517,7 @@ class _ArtworkCommentsExpandableCardState
     }
     if (loadError != null) {
       return _buildCommentsError(
-        loadError,
+        AppLocalizations.of(context)!.communityCommentsLoadFailed,
         onRetry: () => _ensureCommentsLoaded(force: true),
       );
     }
@@ -842,31 +877,39 @@ class _ArtworkCommentsExpandableCardState
                       ),
                     ),
                     if (canModify)
-                      PopupMenuButton<String>(
+                      IconButton(
                         tooltip: l10n.commonMore,
                         icon: const KubusIcon(KubusGlyph.more),
-                        onSelected: (value) async {
-                          if (value == 'edit') {
-                            await promptEdit();
-                          } else if (value == 'delete') {
-                            await promptDelete();
-                          }
-                        },
-                        itemBuilder: (context) => [
-                          PopupMenuItem(
-                            value: 'edit',
-                            child: Text(l10n.commonEdit),
-                          ),
-                          PopupMenuItem(
-                            value: 'delete',
-                            child: Text(
-                              l10n.commonDelete,
-                              style: TextStyle(
-                                color: KubusColorRoles.of(context).destructive,
-                              ),
+                        style: IconButton.styleFrom(
+                          shape: const RoundedRectangleBorder(),
+                        ),
+                        onPressed: () async {
+                          final value = await showKubusSheet<String>(
+                            context: context,
+                            title: comment.userName,
+                            tapBesideCloses: true,
+                            builder: (sheetContext) => Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                KubusOptionRow(
+                                  label: l10n.commonEdit,
+                                  onTap: () =>
+                                      Navigator.of(sheetContext).pop('edit'),
+                                ),
+                                KubusOptionRow(
+                                  label: l10n.commonDelete,
+                                  destructive: true,
+                                  onTap: () =>
+                                      Navigator.of(sheetContext).pop('delete'),
+                                ),
+                              ],
                             ),
-                          ),
-                        ],
+                          );
+                          if (!context.mounted) return;
+                          if (value == 'edit') await promptEdit();
+                          if (value == 'delete') await promptDelete();
+                        },
                       ),
                   ],
                 ),
@@ -907,6 +950,7 @@ class _ArtworkCommentsExpandableCardState
                             TextSelection.fromPosition(
                           TextPosition(offset: _commentController.text.length),
                         );
+                        _rememberWords();
                         FocusScope.of(context).requestFocus(_commentFocusNode);
                       },
                       child: Text(l10n.commonReply, style: type.link),
@@ -949,6 +993,7 @@ class _ArtworkCommentsExpandableCardState
                       _replyToCommentId = null;
                     });
                     _commentController.clear();
+                    _rememberWords();
                   },
                   icon: const KubusIcon(KubusGlyph.close),
                 ),
@@ -961,6 +1006,7 @@ class _ArtworkCommentsExpandableCardState
               child: TextField(
                 controller: _commentController,
                 focusNode: _commentFocusNode,
+                onChanged: (_) => _rememberWords(),
                 minLines: 1,
                 maxLines: 4,
                 style: type.body,
@@ -1014,6 +1060,8 @@ class _ArtworkCommentsExpandableCardState
 
     final parentId = _replyToCommentId;
     final keptIntent = _restoredCommentIntent;
+    // Taken now: a late answer must not touch the words of another account.
+    final kept = _memoryOf(artworkId);
 
     try {
       await provider.addComment(
@@ -1029,6 +1077,11 @@ class _ArtworkCommentsExpandableCardState
         if (_restoredCommentIntent == restoredIntent) {
           _restoredCommentIntent = null;
         }
+      }
+      // Sent, so no longer kept, even if the card has closed meanwhile.
+      if (kept.draft?.text.trim() == content &&
+          kept.draft?.replyToCommentId == parentId) {
+        kept.clear();
       }
       if (!mounted || !accountStillHeld()) return;
       // Words written meanwhile, here or on the next work, are not the sent
@@ -1065,34 +1118,12 @@ class _ArtworkCommentsExpandableCardState
     } on BackendApiRequestException catch (e) {
       if (!mounted || !accountStillHeld()) return;
       final authRequired = e.statusCode == 401 || e.statusCode == 403;
-      String? backendMessage;
-      if (!authRequired) {
-        try {
-          final raw = (e.body ?? '').trim();
-          if (raw.isNotEmpty) {
-            final decoded = jsonDecode(raw);
-            if (decoded is Map<String, dynamic>) {
-              final msg = (decoded['error'] ?? decoded['message'] ?? '')
-                  .toString()
-                  .trim();
-              if (msg.isNotEmpty) {
-                backendMessage =
-                    msg.length > 140 ? '${msg.substring(0, 140)}\u2026' : msg;
-              }
-            }
-          }
-        } catch (_) {
-          // Ignore body parse failures and fall back to a generic message.
-        }
-      }
-
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
             authRequired
                 ? l10n.communityCommentAuthRequiredToast
-                : (backendMessage ??
-                    '${l10n.commonSomethingWentWrong} (${e.statusCode})'),
+                : l10n.postDetailAddCommentFailedToast,
             style: KubusTypography.inter(),
           ),
           action: authRequired

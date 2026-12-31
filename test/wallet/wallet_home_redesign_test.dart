@@ -14,7 +14,9 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/web3/wallet/wallet_home.dart';
 import 'package:art_kubus/widgets/common/kubus_cube.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/common/kubus_sheet.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
+import 'package:art_kubus/widgets/wallet_transaction_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -430,8 +432,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // A wallet with no token rows has not returned a balance value yet.
-    expect(find.text('0.00'), findsNothing);
-    expect(find.text('0.000'), findsNothing);
+    expect(find.text('0'), findsNothing);
     // KUB8, SOL and the editions.
     expect(find.text('–'), findsNWidgets(3));
   });
@@ -453,8 +454,7 @@ void main() {
 
     expect(find.byKey(const Key('wallet_home_action_stair')), findsOneWidget);
     // A balance nobody has read yet is not zero.
-    expect(find.text('0.00'), findsNothing);
-    expect(find.text('0.000'), findsNothing);
+    expect(find.text('0'), findsNothing);
     // KUB8, SOL and the editions.
     expect(find.text('–'), findsNWidgets(3));
   });
@@ -479,8 +479,7 @@ void main() {
     expect(find.byKey(const Key('wallet_home_action_stair')), findsOneWidget);
     expect(find.byKey(const Key('wallet_home_kub8_balance')), findsOneWidget);
     expect(find.text(l10n.walletHomeLoadingLabel), findsNothing);
-    expect(find.text('0.00'), findsNothing);
-    expect(find.text('0.000'), findsNothing);
+    expect(find.text('0'), findsNothing);
     // KUB8, SOL and the editions.
     expect(find.text('–'), findsNWidgets(3));
   });
@@ -713,13 +712,13 @@ void main() {
       await openMenu();
       final before = routes.pushes;
       tester
-          .widget<MenuItemButton>(find.widgetWithText(MenuItemButton, label))
-          .onPressed!();
+          .widget<KubusOptionRow>(find.widgetWithText(KubusOptionRow, label))
+          .onTap!();
+      await tester.pumpAndSettle();
       expect(routes.pushes, before + 1, reason: label);
       navigatorKey.currentState!.pop();
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip(l10n.commonMore));
-      await tester.pumpAndSettle();
+      expect(find.byType(KubusOptionRow), findsNothing);
     }
 
     await tapRouteOnce(find.byKey(const Key('cube:send')));
@@ -728,6 +727,8 @@ void main() {
       await tapRouteOnce(find.byKey(const Key('cube:swap')));
     }
     await tapRouteOnce(find.byKey(const Key('cube:editions')));
+    // The words under a cube open what the cube opens.
+    await tapRouteOnce(find.text(l10n.walletHomeEditionsAction));
 
     await tapRouteOnce(find.text(l10n.walletHomeSecureWalletAction));
     for (final id in <String>['backup', 'passkey']) {
@@ -742,7 +743,7 @@ void main() {
     await tester.pump();
 
     await openMenu();
-    await tester.tap(find.widgetWithText(MenuItemButton, l10n.commonRefresh));
+    await tester.tap(find.widgetWithText(KubusOptionRow, l10n.commonRefresh));
     await tester.pumpAndSettle();
     expect(wallet.refreshCount, refreshBaseline + 1);
     await tapMenuRoute(l10n.settingsTitle);
@@ -753,7 +754,7 @@ void main() {
 
     await openMenu();
     await tester.tap(
-      find.widgetWithText(MenuItemButton, l10n.walletHomeHideBalancesAction),
+      find.widgetWithText(KubusOptionRow, l10n.walletHomeHideBalancesAction),
     );
     await tester.pumpAndSettle();
     expect(wallet.balanceVisible, isFalse);
@@ -803,18 +804,19 @@ void main() {
     await tester.tap(find.byTooltip(l10n.commonMore));
     await tester.pumpAndSettle();
     expect(
-        find.widgetWithText(MenuItemButton, l10n.walletHomeImportWalletAction),
+        find.widgetWithText(KubusOptionRow, l10n.walletHomeImportWalletAction),
         findsOneWidget);
     for (final other in [
       l10n.walletHomeConnectAnotherAction,
       l10n.walletHomeHideBalancesAction,
       l10n.walletHomeReceiveAction,
     ]) {
-      expect(find.widgetWithText(MenuItemButton, other), findsNothing,
+      expect(find.widgetWithText(KubusOptionRow, other), findsNothing,
           reason: other);
     }
-    await tester.tap(find.byTooltip(l10n.commonMore));
+    await tester.tapAt(const Offset(195, 20));
     await tester.pumpAndSettle();
+    expect(find.byType(KubusOptionRow), findsNothing);
     final before = routes.replacements;
     await tester.tap(find.text(l10n.authConnectWalletButton));
     await tester.pumpAndSettle();
@@ -982,7 +984,7 @@ void main() {
         find.text('Token balances will appear if this wallet receives assets.',
             findRichText: true),
         findsNothing);
-    expect(find.text('0.000'), findsNothing);
+    expect(find.text('0'), findsNothing);
     expect(
       find.byKey(const ValueKey<String>('entry:old-receive')),
       findsOneWidget,
@@ -1015,6 +1017,58 @@ void main() {
     expect(inSheet(l10n.commonDidNotLoad), findsOneWidget);
     final before = wallet.refreshCount;
     await tester.tap(inSheet(l10n.commonRetry));
+    await tester.pump();
+    expect(wallet.refreshCount, before + 1);
+    // The editions are read again with it.
+    await tester.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('all activity keeps what was read and says that it is not all',
+      (tester) async {
+    final wallet = _WalletHomeProvider(
+      walletAuthority: _readyAuthority(),
+      loadError: 'private error text must never appear',
+      transactions: <WalletTransaction>[
+        WalletTransaction(
+          id: 'old-receive',
+          signature: 'fake-signature',
+          type: TransactionType.receive,
+          status: TransactionStatus.confirmed,
+          direction: WalletTransactionDirection.incoming,
+          token: 'KUB8',
+          amount: 2,
+          timestamp: DateTime(2026, 12, 20),
+        ),
+      ],
+    );
+    await _pumped(() => pumpProductSurface(
+          tester,
+          child: const WalletHome(),
+          size: const Size(390, 844),
+          extraProviders: <SingleChildWidget>[
+            ChangeNotifierProvider<WalletProvider>.value(value: wallet),
+          ],
+        ));
+    final l10n = AppLocalizations.of(tester.element(find.byType(WalletHome)))!;
+    final all = find.text(l10n.walletHomeAllActivity);
+    await tester.ensureVisible(all);
+    await tester.pumpAndSettle();
+    await tester.tap(all);
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    expect(
+      find.descendant(of: sheet, matching: find.byType(WalletTransactionCard)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+          of: sheet,
+          matching: find.text(l10n.commonDidNotLoad, findRichText: true)),
+      findsOneWidget,
+    );
+    final before = wallet.refreshCount;
+    await tester.tap(find.descendant(
+        of: sheet, matching: find.text(l10n.commonRetry, findRichText: true)));
     await tester.pump();
     expect(wallet.refreshCount, before + 1);
     // The editions are read again with it.

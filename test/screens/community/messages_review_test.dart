@@ -258,7 +258,7 @@ void main() {
       await _pump(tester, ThreadChat(),
           ConversationScreen(conversation: threadConversation(group: group)));
       final l10n = _l10n(tester, ConversationScreen);
-      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.tap(find.byTooltip(l10n.commonMore));
       await _settle(tester);
       expect(find.text(l10n.messagesLeaveGroup),
           group ? findsOneWidget : findsNothing);
@@ -420,7 +420,7 @@ void main() {
     await tester.tap(_key('inbox_row_c2'));
     await _settle(tester);
     await tester.tap(find.descendant(
-        of: _thread('c2'), matching: find.byType(PopupMenuButton<String>)));
+        of: _thread('c2'), matching: find.byTooltip(l10n.commonMore)));
     await _settle(tester);
     await tester.tap(find.text(l10n.messagesMenuAddMember));
     await _settle(tester);
@@ -520,7 +520,7 @@ void main() {
     await _pump(tester, chat,
         ConversationScreen(conversation: threadConversation(group: true)));
     final l10n = _l10n(tester, ConversationScreen);
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.tap(find.byTooltip(l10n.commonMore));
     await _settle(tester);
     await tester.tap(find.text(l10n.messagesLeaveGroup));
     await _settle(tester);
@@ -536,7 +536,7 @@ void main() {
     await _pump(tester, chat,
         ConversationScreen(conversation: threadConversation(group: true)));
     final l10n = _l10n(tester, ConversationScreen);
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.tap(find.byTooltip(l10n.commonMore));
     await _settle(tester);
     await tester.tap(find.text(l10n.messagesMenuAddMember));
     await _settle(tester);

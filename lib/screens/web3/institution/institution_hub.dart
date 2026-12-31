@@ -1319,7 +1319,8 @@ class _InstitutionHubState extends State<InstitutionHub> {
     if (start == null) return '';
     // A day of another month says which one.
     final day = (start.year == now.year && start.month == now.month
-            ? DateFormat('E d', locale)
+            // In Slovene a day alone carries its dot.
+            ? DateFormat(locale.startsWith('sl') ? 'E, d.' : 'E d', locale)
             : KubusDateFormat.eDMMM(locale))
         .format(start);
     return event.startSchedule!.hasTime

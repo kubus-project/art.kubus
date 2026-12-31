@@ -4,6 +4,7 @@ import '../../l10n/app_localizations.dart';
 import '../../utils/app_color_utils.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_screen_header.dart';
 import '../glass_components.dart';
 import 'detail_shell_sections.dart';
@@ -388,9 +389,7 @@ class DetailMetadataBlock extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: DetailTypography.caption(context).copyWith(
-                    fontSize: dense
-                        ? KubusHeaderMetrics.sectionSubtitle - 2
-                        : KubusHeaderMetrics.sectionSubtitle - 1,
+                    fontSize: KubusHeaderMetrics.sectionSubtitle,
                     color: scheme.onSurfaceVariant,
                     height: 1.28,
                   ),
@@ -435,64 +434,37 @@ class DetailContextCluster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final family = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
     final visible = items
         .where((item) => item.value.trim().isNotEmpty)
         .toList(growable: false);
     if (visible.isEmpty) return const SizedBox.shrink();
 
-    final padH = compact ? DetailSpacing.sm : DetailSpacing.md;
-    final padV = compact ? DetailSpacing.xs : DetailSpacing.sm;
-
-    return Wrap(
-      spacing: spacing,
-      runSpacing: runSpacing,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final item in visible)
-          Container(
-            padding: EdgeInsets.symmetric(horizontal: padH, vertical: padV),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest.withValues(
-                alpha: theme.brightness == Brightness.dark ? 0.28 : 0.46,
-              ),
-              borderRadius: BorderRadius.circular(DetailRadius.sm),
-              border: Border.all(
-                color: scheme.outlineVariant.withValues(alpha: 0.26),
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+        for (var index = 0; index < visible.length; index++) ...[
+          if (index > 0) const SizedBox(height: KubusSpace.s8),
+          Text.rich(
+            TextSpan(
               children: [
-                KubusStockIcon(
-                  item.icon,
-                  size: compact ? 14 : 15,
-                  color: item.color ?? scheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: DetailSpacing.xs),
-                Text(
-                  item.value,
-                  style: DetailTypography.button(context).copyWith(
-                    fontSize: compact
-                        ? KubusHeaderMetrics.sectionSubtitle - 2
-                        : KubusHeaderMetrics.sectionSubtitle - 1,
-                    color: item.color ?? scheme.onSurface,
+                TextSpan(
+                  text: visible[index].value,
+                  style: type.smallStrong.copyWith(
+                    color: visible[index].color ?? family.ink,
                   ),
                 ),
-                if ((item.label ?? '').trim().isNotEmpty) ...[
-                  const SizedBox(width: DetailSpacing.xs),
-                  Text(
-                    item.label!,
-                    style: DetailTypography.label(context).copyWith(
-                      fontSize: compact
-                          ? KubusHeaderMetrics.sectionSubtitle - 3
-                          : KubusHeaderMetrics.sectionSubtitle - 2,
-                    ),
+                if ((visible[index].label ?? '').trim().isNotEmpty)
+                  TextSpan(
+                    text: ' ${visible[index].label}',
+                    style: type.small.copyWith(color: family.secondary),
                   ),
-                ],
               ],
             ),
+            style: type.small,
           ),
+        ],
       ],
     );
   }
@@ -898,7 +870,7 @@ class _ActionFace extends StatelessWidget {
     final fg = isActive ? activeColor : scheme.onSurfaceVariant;
     final labelStyle = DetailTypography.button(context).copyWith(
       color: fg,
-      fontSize: KubusHeaderMetrics.sectionSubtitle - 2,
+      fontSize: KubusHeaderMetrics.sectionSubtitle,
     );
     final iconWidget = KubusStockIcon(icon, size: stacked ? 18 : 16, color: fg);
     final text = Text(
@@ -1025,7 +997,7 @@ class _QuietActionButton extends StatelessWidget {
                 action.label,
                 style: DetailTypography.button(context).copyWith(
                   color: fg,
-                  fontSize: KubusHeaderMetrics.sectionSubtitle - 2,
+                  fontSize: KubusHeaderMetrics.sectionSubtitle,
                 ),
               ),
             ],
@@ -1087,7 +1059,7 @@ class DetailIdentityBlock extends StatelessWidget {
                 Text(
                   kicker!,
                   style: DetailTypography.label(context).copyWith(
-                    fontSize: KubusHeaderMetrics.sectionSubtitle - 2,
+                    fontSize: KubusHeaderMetrics.sectionSubtitle,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.2,
                     color: roles.foregroundMuted,

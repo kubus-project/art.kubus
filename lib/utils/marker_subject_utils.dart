@@ -66,7 +66,7 @@ List<MarkerSubjectOption> buildSubjectOptions({
             type: type,
             id: ex.id,
             title: ex.title,
-            subtitle: subtitleParts.join(' • '),
+            subtitle: subtitleParts.join(' · '),
             metadata: {
               if ((ex.eventId ?? '').isNotEmpty) 'eventId': ex.eventId,
               if ((ex.locationName ?? '').isNotEmpty)

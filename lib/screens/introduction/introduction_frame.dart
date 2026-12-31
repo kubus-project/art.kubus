@@ -152,7 +152,8 @@ class IntroductionFrame extends StatelessWidget {
         page: page,
         corners: <Widget>[
           PositionedDirectional(
-            end: grid.gutter,
+            // The drawing stands on the page's edge, not its 48 px target.
+            end: grid.gutter - 12,
             top: MediaQuery.paddingOf(context).top + 22,
             child: const _IntroductionHeadActions(),
           ),

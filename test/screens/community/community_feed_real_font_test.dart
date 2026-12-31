@@ -825,7 +825,8 @@ void main() {
               expect(find.text('mura'), findsOneWidget);
             } else {
               expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
-              expect(find.text(l10n.communityGroupsEmptyTitle), findsNothing);
+              expect(find.text(l10n.communityGroupsEmptyDescription),
+                  findsNothing);
             }
           } else if (state.startsWith('comments')) {
             await tester.tap(_postGlyph(KubusGlyph.comment));

@@ -666,7 +666,7 @@ class BackendApiService
     final response = await _client
         .send(request)
         .then(http.Response.fromStream)
-        .timeout(const Duration(seconds: 8));
+        .timeout(recordReadWait);
     if (epoch != authSessionEpoch ||
         (includeAuth && credential != (_authToken ?? '').trim())) {
       throw StateError('Authentication session changed');
@@ -844,6 +844,11 @@ class BackendApiService
   /// still land late; the lease rolls its own keys back when it resumes.
   @visibleForTesting
   static Duration authSessionMutationMaxWait = const Duration(seconds: 2);
+
+  /// How long a page waits for an artwork, its own picture or a gallery. A slow
+  /// connection is not a failure, so it is as long as for every other read.
+  @visibleForTesting
+  static Duration recordReadWait = AppConfig.requestTimeout;
 
   Future<T> _withAuthSessionMutationLock<T>(
     Future<T> Function() operation,
@@ -7235,7 +7240,7 @@ class BackendApiService
       uri,
       includeAuth: true,
       isIdempotent: true,
-      timeout: const Duration(seconds: 5),
+      timeout: recordReadWait,
     );
     if (!_isSameSession(token)) {
       throw StateError('Authentication session changed');
@@ -7286,7 +7291,7 @@ class BackendApiService
       uri,
       includeAuth: includeAuth,
       isIdempotent: true,
-      timeout: const Duration(seconds: 5),
+      timeout: recordReadWait,
       boundedBody: _BoundedBodyRequest(
         maxBytes: 1024 * 1024,
         isCurrent: isCurrent,
@@ -7374,7 +7379,7 @@ class BackendApiService
       uri,
       includeAuth: true,
       isIdempotent: true,
-      timeout: const Duration(seconds: 5),
+      timeout: recordReadWait,
       boundedBody: _BoundedBodyRequest(
         maxBytes: _privateArtworkMediaMaxBytes,
         isCurrent: isCurrent,

@@ -205,11 +205,15 @@ void main() {
 
   test('a timed-out PIN write holds later reads behind its storage call', () {
     fakeAsync((async) {
+      // A fixed clock: the time a hash takes on a busy computer is no storage
+      // time.
+      var now = DateTime.utc(2026, 12, 29);
       final store = _HeldPinWriteStore();
       final writingService = PinAuthService(
         store: store,
         policy: _policy,
         operationTimeout: timeout,
+        clock: () => now,
       );
       Object? writeError;
       Object? readError;
@@ -228,6 +232,7 @@ void main() {
           store: store,
           policy: _policy,
           operationTimeout: timeout,
+          clock: () => now,
         )
             .getLockoutRemainingSeconds()
             .then<void>((_) {}, onError: (Object error) => readError = error));
@@ -235,6 +240,7 @@ void main() {
         expect(store.reads, baselineReads,
             reason: 'the queued lockout read has not reached storage');
 
+        now = now.add(timeout);
         async.elapse(timeout);
         async.flushMicrotasks();
         expect(writeError, isA<TimeoutException>());
@@ -327,6 +333,7 @@ void main() {
       'a wrong guess is counted before the hash compare, so a later hang '
       'cannot drop it', () {
     fakeAsync((async) {
+      final now = DateTime.utc(2026, 12, 29);
       final healthy = _MemoryStore();
       var seeded = false;
       unawaited(PinAuthService(store: healthy, policy: _policy)
@@ -341,6 +348,7 @@ void main() {
         store: store,
         policy: _policy,
         operationTimeout: timeout,
+        clock: () => now,
       );
       PinVerifyResult? result;
       Object? error;
@@ -371,6 +379,7 @@ void main() {
 
   test('a hung failed-count write times out and never reports a wrong PIN', () {
     fakeAsync((async) {
+      var now = DateTime.utc(2026, 12, 29);
       final healthy = _MemoryStore();
       var seeded = false;
       unawaited(PinAuthService(store: healthy, policy: _policy)
@@ -386,6 +395,7 @@ void main() {
         store: store,
         policy: _policy,
         operationTimeout: timeout,
+        clock: () => now,
       );
       Object? error;
       unawaited(service
@@ -393,6 +403,7 @@ void main() {
           .then<void>((_) {}, onError: (Object caught) => error = caught));
       async.flushMicrotasks();
       try {
+        now = now.add(timeout);
         async.elapse(timeout);
         async.flushMicrotasks();
         expect(error, isA<TimeoutException>());
@@ -462,10 +473,12 @@ void main() {
       expect(seeded, isTrue);
       final store = _DeleteHangStore(PinAuthService.failedAttemptsKey)
         ..values.addAll(healthy.values);
+      final now = DateTime.utc(2026, 12, 29);
       final service = PinAuthService(
         store: store,
         policy: _policy,
         operationTimeout: timeout,
+        clock: () => now,
       );
       store.values[PinAuthService.failedAttemptsKey] = '0';
       store.values[PinAuthService.lockoutStageKey] = '1';

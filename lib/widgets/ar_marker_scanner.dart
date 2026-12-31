@@ -114,10 +114,8 @@ class _ARMarkerScannerState extends State<ARMarkerScanner>
                 final confirmL10n = AppLocalizations.of(dialogContext)!;
                 return KubusAlertDialog(
                   size: KubusDialogSize.compact,
-                  title: Text(
-                    confirmL10n.exhibitionDetailPoapEligibilityVerified,
-                    style: Theme.of(dialogContext).textTheme.titleLarge,
-                  ),
+                  title:
+                      Text(confirmL10n.exhibitionDetailPoapEligibilityVerified),
                   content: Text(
                     confirmL10n.exhibitionDetailPoapEligibilityClaimReadyHint,
                   ),
@@ -208,11 +206,9 @@ class _ARMarkerScannerState extends State<ARMarkerScanner>
           final dialogL10n = AppLocalizations.of(dialogContext)!;
           return KubusAlertDialog(
             title: KubusFamilyBrandText(
-              (artworkData['title']?.toString().trim().isNotEmpty ?? false)
-                  ? artworkData['title'].toString()
-                  : dialogL10n.arMarkerScannerDefaultArtworkTitle,
-              style: Theme.of(dialogContext).textTheme.titleLarge,
-            ),
+                (artworkData['title']?.toString().trim().isNotEmpty ?? false)
+                    ? artworkData['title'].toString()
+                    : dialogL10n.arMarkerScannerDefaultArtworkTitle),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,

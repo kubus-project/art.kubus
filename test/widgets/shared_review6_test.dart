@@ -246,7 +246,7 @@ void main() {
               .toSet(),
           hasLength(1));
       // The owner manages the others, not themselves.
-      expect(find.byType(PopupMenuButton<String>), findsOneWidget);
+      expect(find.byIcon(Icons.more_vert), findsOneWidget);
       Navigator.of(page, rootNavigator: true).pop();
       await _settle(tester);
     });

@@ -23,7 +23,10 @@ import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
+import 'package:art_kubus/widgets/common/settings_check.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/services/notification_handler.dart';
@@ -725,6 +728,13 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.byType(UpdatePreferences), findsOneWidget);
+    // The first drawing of a wide page stands on its word's edge, 40 px down.
+    final drawn = tester.getTopLeft(find.byWidgetPredicate(
+        (w) => w is KubusIcon && w.glyph == KubusGlyph.settings));
+    expect(drawn.dx, closeTo(KubusGrid.forWidth(1440).titleX, .1));
+    expect(drawn.dy, closeTo(KubusFamilySquare.top + 12, .1));
+    expect(tester.getTopLeft(find.text('updates')).dx,
+        closeTo(KubusGrid.forWidth(1440).readingX, .1));
   });
   testWidgets('a choice about promotions stands only while there are any',
       (tester) async {
@@ -745,6 +755,41 @@ void main() {
     expect(choice, findsNothing);
     await show(true);
     expect(choice, AppConfig.web3Enabled ? findsOneWidget : findsNothing);
+  });
+
+  testWidgets('notification rows share Settings order and geometry',
+      (tester) async {
+    await tester.pumpWidget(surface(UpdatePreferences(
+        const NotificationPreferenceSettings(), (_) {},
+        heading: false)));
+    await tester.pumpAndSettle();
+    final l =
+        AppLocalizations.of(tester.element(find.byType(UpdatePreferences)))!;
+    final labels = <String>[
+      l.settingsInAppNotificationsMasterTitle,
+      l.settingsInAppNotificationsArtTitle,
+      l.settingsInAppNotificationsCommunityTitle,
+      if (AppConfig.allowsDestination(AppDestination.governance))
+        l.settingsInAppNotificationsDaoTitle,
+      l.settingsInAppNotificationsArtistHubTitle,
+      l.settingsInAppNotificationsInstitutionHubTitle,
+      l.settingsInAppNotificationsAccountTitle,
+    ];
+    final rows = find.byType(SettingsCheck);
+    expect(rows, findsNWidgets(labels.length));
+    for (var index = 0; index < labels.length; index++) {
+      final label = find.text(labels[index], findRichText: true);
+      expect(label, findsOneWidget);
+      final row = find.ancestor(of: label, matching: rows).first;
+      final rect = tester.getRect(row);
+      expect(rect.height, greaterThanOrEqualTo(48));
+      if (index > 0) {
+        expect(
+          rect.top,
+          closeTo(tester.getRect(rows.at(index - 1)).bottom + 8, 1),
+        );
+      }
+    }
   });
 
   testWidgets('preference retry asks the provider to replay its pending save',

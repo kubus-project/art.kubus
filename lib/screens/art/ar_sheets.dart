@@ -4,6 +4,7 @@ import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/common/artwork_cover_fallback.dart';
 import '../../widgets/common/kubus_cached_image.dart';
+import '../../widgets/common/kubus_check_square.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_pressable.dart';
 import '../../widgets/common/kubus_account_watch.dart';
@@ -15,12 +16,14 @@ Future<T?> showAccountKubusSheet<T>({
   required BuildContext context,
   required String title,
   Widget? titleContent,
+  bool tapBesideCloses = false,
   required WidgetBuilder builder,
 }) =>
     showKubusSheet<T>(
       context: context,
       title: title,
       titleContent: titleContent,
+      tapBesideCloses: tapBesideCloses,
       builder: (sheetContext) => KubusAccountBound(
         enabled: true,
         child: Builder(builder: builder),
@@ -177,19 +180,7 @@ class _FlashRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s8),
             child: Row(
               children: [
-                Container(
-                  width: 24,
-                  height: 24,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: enabled ? colors.ink : colors.ground,
-                    border: Border.all(color: colors.ink, width: 2),
-                  ),
-                  child: enabled
-                      ? KubusIcon(KubusGlyph.flash,
-                          size: 16, color: colors.ground)
-                      : null,
-                ),
+                KubusCheckSquare(value: enabled),
                 const SizedBox(width: KubusSpace.s13),
                 Expanded(
                   child: Text(

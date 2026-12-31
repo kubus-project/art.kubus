@@ -37,6 +37,7 @@ import '../../support/account_session_fixture.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/product_v5_qa_fixtures.dart';
 import 'identity_test_wallets.dart';
+import '../../support/qa_font_loader.dart';
 
 class _Rails extends PromotionProvider {
   @override
@@ -156,6 +157,8 @@ void main() {
   testWidgets(
       'ranked rails keep loading, retry, no results and promotion disclosure separate',
       (tester) async {
+    // Whole or parted, a word is judged in its real letters.
+    await tester.runAsync(QaFontLoader.ensureLoaded);
     final p = _Rails();
     final prior = FlutterError.onError;
     final errors = await pumpProductSurface(tester,
@@ -335,6 +338,20 @@ void main() {
                 .first);
         await tester.pumpAndSettle();
         expect(arrange.hitTestable(), findsOneWidget);
+        await tester.tap(arrange);
+        await tester.pumpAndSettle();
+        final back = find.byWidgetPredicate(
+            (w) => w is KubusIcon && w.glyph == KubusGlyph.back);
+        expect(tester.getTopLeft(back.last).dx, KubusSpace.s21,
+            reason: 'the arrow stands on the edge of the page');
+        expect(
+            tester
+                .getTopLeft(find
+                    .byWidgetPredicate(
+                        (w) => w is KubusIcon && w.glyph == KubusGlyph.drag)
+                    .first)
+                .dx,
+            KubusSpace.s21);
         expect(tester.takeException(), isNull);
       });
     }

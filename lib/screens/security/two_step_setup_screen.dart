@@ -372,12 +372,15 @@ class _TwoStepSetupScreenState extends State<TwoStepSetupScreen>
       ),
       if (_message != null) _error(),
       const SizedBox(height: KubusSpace.s21),
-      KubusButton(
-        form: true,
-        label: l.twoStepSetupTurnOn,
-        isFullWidth: true,
-        isLoading: _busy,
-        onPressed: _confirm,
+      ListenableBuilder(
+        listenable: _code,
+        builder: (context, _) => KubusButton(
+          form: true,
+          label: l.twoStepSetupTurnOn,
+          isFullWidth: true,
+          isLoading: _busy,
+          onPressed: _code.text.length == 6 ? _confirm : null,
+        ),
       ),
     ];
   }

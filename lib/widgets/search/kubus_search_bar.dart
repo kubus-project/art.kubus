@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
-import '../common/kubus_focus_ring.dart';
 import '../forms/kubus_form.dart'
     show KubusFlatFieldNode, kubusFlatFieldEdgeWidth;
 import '../common/kubus_icon.dart';
@@ -343,32 +342,28 @@ class _KubusSearchBarState extends State<KubusSearchBar> {
     // so a neighbouring header label is not merged into it.
     return MouseRegion(
       cursor: mouseCursor,
-      child: KubusFocusRing(
-        borderRadius: style.borderRadius,
-        enabled: widget.enabled,
-        child: AnimatedContainer(
-          duration: widget.animationDuration,
-          curve: widget.animationCurve,
-          decoration: BoxDecoration(
-            color: style.backgroundColor,
-            borderRadius: style.borderRadius,
+      child: AnimatedContainer(
+        duration: widget.animationDuration,
+        curve: widget.animationCurve,
+        decoration: BoxDecoration(
+          color: style.backgroundColor,
+          borderRadius: style.borderRadius,
+        ),
+        // The boundary is painted over the field rather than laid out around
+        // it, so a wider focus edge never moves the text or the icons.
+        foregroundDecoration: BoxDecoration(
+          borderRadius: style.borderRadius,
+          border: Border.all(
+            color: _isFocused ? style.focusedBorderColor : style.borderColor,
+            width: _isFocused ? style.focusedBorderWidth : style.borderWidth,
           ),
-          // The boundary is painted over the field rather than laid out around
-          // it, so a wider focus edge never moves the text or the icons.
-          foregroundDecoration: BoxDecoration(
-            borderRadius: style.borderRadius,
-            border: Border.all(
-              color: _isFocused ? style.focusedBorderColor : style.borderColor,
-              width: _isFocused ? style.focusedBorderWidth : style.borderWidth,
-            ),
-          ),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: KubusFlatFieldNode(
-              controller: _controller,
-              name: widget.semanticsLabel ?? widget.hintText,
-              child: textField,
-            ),
+        ),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: KubusFlatFieldNode(
+            controller: _controller,
+            name: widget.semanticsLabel ?? widget.hintText,
+            child: textField,
           ),
         ),
       ),

@@ -2701,17 +2701,11 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       context: context,
       builder: (dialogContext) => KubusAlertDialog(
         backgroundColor: Theme.of(dialogContext).colorScheme.surface,
-        title: Text(
-          l10n.permissionsPermissionRequiredTitle,
-          style: Theme.of(dialogContext).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-        ),
+        title: Text(l10n.permissionsPermissionRequiredTitle),
         content: Text(
           l10n.permissionsOpenSettingsDialogContent(
             _permissionLabel(l10n, permission),
           ),
-          style: Theme.of(dialogContext).textTheme.bodyMedium,
         ),
         actions: [
           TextButton(

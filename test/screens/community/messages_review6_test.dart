@@ -343,7 +343,7 @@ void main() {
       await _pump(tester, chat, _thread(group: true), locale: locale);
       await _settle(tester);
       final l10n = _l10n(tester, ConversationScreen);
-      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.tap(find.byTooltip(l10n.commonMore));
       await _settle(tester);
       expect(find.text(l10n.messagesMenuDeleteConversation), findsNothing);
       final item = find.text(l10n.messagesLeaveGroup);
@@ -378,7 +378,7 @@ void main() {
       await _pump(tester, chat, _thread(), locale: locale);
       await _settle(tester);
       final l10n = _l10n(tester, ConversationScreen);
-      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.tap(find.byTooltip(l10n.commonMore));
       await _settle(tester);
       expect(find.text(l10n.messagesLeaveGroup), findsNothing);
       await tester.tap(find.text(l10n.messagesMenuDeleteConversation));
@@ -427,7 +427,7 @@ void main() {
         profile: profile);
     await _settle(tester);
     final l10n = _l10n(tester, ConversationScreen);
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.tap(find.byTooltip(l10n.commonMore).first);
     await _settle(tester);
     await tester.tap(find.text(l10n.commonMembers));
     await _settle(tester);
@@ -437,6 +437,9 @@ void main() {
             of: find.byType(MembersDialog),
             matching: find.byIcon(Icons.more_vert)),
         findsOneWidget);
+    await tester.tap(find.byIcon(Icons.more_vert).last);
+    await _settle(tester);
+    expect(find.text(l10n.messagesMemberOptionsTitle), findsOneWidget);
     await _close(tester);
   });
 
@@ -449,15 +452,14 @@ void main() {
         tester, chat, ConversationScreen(conversation: chat.rows!.first));
     await _settle(tester);
     final l10n = _l10n(tester, ConversationScreen);
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.tap(find.byTooltip(l10n.commonMore).first);
     await _settle(tester);
     await tester.tap(find.text(l10n.commonMembers));
     await _settle(tester);
     await tester.tap(find.byIcon(Icons.more_vert).last);
     await _settle(tester);
-    await tester.tap(find.text(l10n.messagesManageMemberAction).last);
-    await _settle(tester);
-    // The menu everything else opens too.
+    expect(find.text(l10n.messagesMemberOptionsTitle), findsOneWidget);
+    expect(find.text(l10n.messagesManageMemberAction), findsNothing);
     bool red(String label) => tester
         .widget<KubusOptionRow>(find.widgetWithText(KubusOptionRow, label))
         .destructive;

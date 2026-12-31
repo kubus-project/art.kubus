@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:art_kubus/features/analytics/analytics_export.dart';
@@ -10,10 +11,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
 
 import '../../support/account_session_fixture.dart';
 import '../../support/qa_font_loader.dart';
 import '../../support/reach_harness.dart';
+
+class _RecordingShare extends SharePlatform {
+  final calls = <ShareParams>[];
+
+  @override
+  Future<ShareResult> share(ShareParams params) async {
+    calls.add(params);
+    return const ShareResult('file', ShareResultStatus.success);
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -257,7 +269,6 @@ void main() {
       title: l10n.hubCubeReach,
       metricLabel: l10n.reachViewsProgramme,
       timeframe: '7d',
-      periodLabel: l10n.reachPeriod7d,
       totalValue: '18',
       changeValue: '+12,5 %',
       l10n: l10n,
@@ -268,16 +279,24 @@ void main() {
     );
     expect(shareText, isNot(contains('7D')));
 
-    final csvText = AnalyticsExport.csvText(
-      labels: bars.labels,
-      values: const <double>[1, 2, 3, 4, 5, 6, 7],
-      previousValues: const <double>[7, 6, 5, 4, 3, 2, 1],
+    // The saved table names whole dates, not the short words of the drawing.
+    final original = SharePlatform.instance;
+    final share = _RecordingShare();
+    SharePlatform.instance = share;
+    addTearDown(() => SharePlatform.instance = original);
+    await tester.tap(find.byTooltip(l10n.reachShareNumbers));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.reachExportCsv));
+    await tester.pumpAndSettle();
+    final bytes =
+        await tester.runAsync(share.calls.single.files!.single.readAsBytes);
+    final lines = utf8.decode(bytes!).trim().split('\n');
+    expect(lines.first, contains('Datum,To obdobje,Prejšnje obdobje'));
+    expect(lines.skip(1), hasLength(7));
+    expect(
+      lines.skip(1),
+      everyElement(matches(RegExp(r'^\d{4}-\d{2}-\d{2},\d+,\d+$'))),
     );
-    for (final label in bars.labels) {
-      expect(csvText, contains('\n$label,'));
-    }
-    expect(csvText, isNot(contains('Mon')));
-    expect(csvText, isNot(contains('/')));
   });
 
   testWidgets('selected totals expose selection without writing it in labels',

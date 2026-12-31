@@ -25,7 +25,7 @@ import '../../../widgets/common/programme_cover_fallback.dart';
 import '../../../widgets/common/programme_load_failure.dart';
 import '../../../widgets/common/programme_relation_row.dart';
 import '../../../widgets/common/programme_source_credit.dart';
-import '../../../widgets/institution/venue_opening.dart';
+import '../../../widgets/detail/place_square.dart' show placeLinkStyle;
 import '../../../widgets/inline_loading.dart';
 import '../../../utils/kubus_date_format.dart';
 
@@ -443,8 +443,7 @@ ButtonStyle _textEdge(BuildContext context) => TextButton.styleFrom(
       padding: EdgeInsets.zero,
       minimumSize: const Size(48, 48),
       alignment: AlignmentDirectional.centerStart,
-      textStyle: venueCreditStyle(context)
-          .copyWith(decoration: TextDecoration.underline),
+      textStyle: placeLinkStyle(context),
       foregroundColor: KubusFamilyColors.of(context).active,
     );
 

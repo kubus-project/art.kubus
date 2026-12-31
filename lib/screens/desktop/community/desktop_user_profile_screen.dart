@@ -5,8 +5,8 @@ import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import '../../../widgets/navigation/kubus_place.dart';
 import 'package:flutter/services.dart';
+import '../../../widgets/navigation/kubus_place.dart';
 import '../../../core/public_entry_navigation.dart';
 import '../../../widgets/navigation/kubus_family_header.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -26,6 +26,7 @@ import '../../../services/share/share_service.dart';
 import '../../../services/public_entity_load_outcome.dart';
 import '../../../services/share/share_types.dart';
 import '../../../services/block_list_service.dart';
+import '../../../widgets/community/community_block_dialog.dart';
 import '../../../services/contextual_auth_gate.dart';
 import '../../../utils/artwork_navigation.dart';
 import '../../../utils/profile_showcase_normalizer.dart';
@@ -921,31 +922,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
   }
 
-  Future<void> _copyProfileLink(ShareTarget target) async {
-    final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-    final url = ShareService().buildShareUrl(
-      target,
-      locale: Localizations.localeOf(context).languageCode,
-    );
-    var copied = true;
-    try {
-      await Clipboard.setData(ClipboardData(text: url.toString()));
-    } catch (e) {
-      debugPrint('DesktopUserProfileScreen: failed to copy link: $e');
-      copied = false;
-    }
-    if (!mounted) return;
-    messenger.showKubusSnackBar(
-      SnackBar(
-        content: Text(copied
-            ? l10n.userProfileLinkCopiedToast
-            : l10n.commonActionFailedToast),
-        duration: const Duration(seconds: 2),
-      ),
-    );
-  }
-
   void _handleAnalytics() {
     final wallet = user?.id.toString().trim() ?? '';
     if (wallet.isEmpty) return;
@@ -1451,6 +1427,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           Navigator.of(sheetContext).pop();
           _confirmBlockUser();
         },
+        onUnblock: _isBlocked
+            ? () {
+                Navigator.of(sheetContext).pop();
+                unawaited(_unblock());
+              }
+            : null,
         onReport: () {
           Navigator.of(sheetContext).pop();
           _showReportDialog();
@@ -1459,10 +1441,21 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             ? null
             : () {
                 Navigator.of(sheetContext).pop();
-                unawaited(_copyProfileLink(shareTarget));
+                unawaited(
+                    ProfileScreenMethods.copyProfileLink(context, shareTarget));
               },
       ),
     );
+  }
+
+  bool get _isBlocked => BlockListService().currentlyBlocks(
+      wallet: user?.messageTargetId, accountId: user?.messageTargetId);
+
+  Future<void> _unblock() async {
+    final profile = user;
+    if (profile == null) return;
+    await unblockCommunityPerson(context,
+        name: profile.name, targetId: profile.messageTargetId ?? '');
   }
 
   void _confirmBlockUser() {

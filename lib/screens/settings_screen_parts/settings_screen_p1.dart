@@ -90,22 +90,11 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
               size: KubusDialogSize.compact,
               backgroundColor: Theme.of(dialogContext).colorScheme.surface,
               shape: const RoundedRectangleBorder(),
-              title: Text(
-                l10n.desktopSettingsDisconnectWalletDialogTitle,
-                style: KubusTextStyles.sheetTitle,
-              ),
+              title: Text(l10n.desktopSettingsDisconnectWalletDialogTitle),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    l10n.desktopSettingsDisconnectWalletDialogBody,
-                    style: KubusTextStyles.detailBody.copyWith(
-                      color: Theme.of(dialogContext)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.8),
-                    ),
-                  ),
+                  Text(l10n.desktopSettingsDisconnectWalletDialogBody),
                   if (isDisconnecting) ...[
                     const SizedBox(height: KubusSpacing.md),
                     Semantics(

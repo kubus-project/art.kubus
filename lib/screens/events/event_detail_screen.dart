@@ -26,8 +26,7 @@ import '../../providers/public_entity_takeover_provider.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../services/public_entity_load_outcome.dart';
 import '../../services/telemetry/telemetry_service.dart';
-import '../../services/backend_api_service.dart'
-    show BackendApiRequestException, BackendApiService;
+import '../../services/backend_api_service.dart' show BackendApiService;
 import '../../services/share/share_service.dart';
 import '../../services/event_calendar_export.dart';
 import '../../services/share/share_types.dart';
@@ -51,6 +50,7 @@ import '../../utils/creator_shell_navigation.dart';
 import '../../utils/map_navigation.dart';
 import '../../utils/institution_navigation.dart';
 import '../../utils/media_url_resolver.dart';
+import '../../widgets/detail/place_square.dart' show placeLinkStyle;
 import '../../widgets/common/kubus_cached_image.dart';
 import '../../widgets/common/programme_cover_fallback.dart';
 import '../../widgets/common/programme_place_row.dart';
@@ -383,12 +383,6 @@ class _EventDetailScreenState extends State<EventDetailScreen>
         SnackBar(content: Text(l10n.eventDetailPoapClaimSuccessToast)),
         tone: KubusSnackBarTone.success,
       );
-    } on BackendApiRequestException catch (e) {
-      if (left()) return;
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(e.userMessage)),
-        tone: KubusSnackBarTone.error,
-      );
     } catch (e) {
       debugPrint('EventDetailScreen: claim event POAP failed: $e');
       if (left()) return;
@@ -440,12 +434,6 @@ class _EventDetailScreenState extends State<EventDetailScreen>
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonSavedToast)),
         tone: KubusSnackBarTone.success,
-      );
-    } on BackendApiRequestException catch (e) {
-      if (left()) return;
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(e.userMessage)),
-        tone: KubusSnackBarTone.error,
       );
     } catch (e) {
       debugPrint('EventDetailScreen: link exhibitions failed: $e');
@@ -624,7 +612,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
                   onRouteOpened: closeWithAccount,
                   title: event.title,
                   actions: [
-                    if (withShare && exactEvent != null)
+                    if (withShare && exactEvent != null && !event.isDraft)
                       SubjectOptionsAction(
                         id: 'event-share',
                         label: l10n.commonShare,
@@ -724,6 +712,9 @@ class _EventDetailScreenState extends State<EventDetailScreen>
             backgroundColor: saved ? colors.active : null,
             foregroundColor:
                 saved ? AppColorUtils.onColor(colors.active) : null,
+            variant: registrationUri == null
+                ? KubusButtonVariant.primary
+                : KubusButtonVariant.secondary,
             isFullWidth: true,
             form: true,
             horizontalPadding: KubusSpace.s8,
@@ -752,8 +743,9 @@ class _EventDetailScreenState extends State<EventDetailScreen>
               child: saveAction,
             ),
             firstLabel: saved ? l10n.commonSavedToast : l10n.commonSave,
-            second: inviteAction,
-            secondLabel: inviteLabel,
+            // Nobody else can open a draft, so it cannot be sent.
+            second: event.isDraft ? null : inviteAction,
+            secondLabel: event.isDraft ? null : inviteLabel,
           );
           final details = _EventDetails(
             event: event,
@@ -764,7 +756,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
             actionPair: actionPair,
             additionalActions: additionalActions,
             // What is over has Share as its button.
-            share: isOver ? null : share,
+            share: isOver || event.isDraft ? null : share,
             more: moreMenu(withShare: false),
             phoneMore: moreMenu(withShare: true),
             coverUrl: coverUrl,
@@ -846,16 +838,21 @@ class _EventDetailScreenState extends State<EventDetailScreen>
                   ),
                 ),
               ),
-            // The panel applies its own gates; a visitor has no session.
+            // The panel applies its own gates; a visitor has no session. Under
+            // an action it is a section of its own, as on an exhibition; the
+            // action's own 48 px already hold some of that room.
             if (loadedEvent != null && isSignedIn)
-              CollaborationPanel(
-                entityType: 'events',
-                entityId: widget.eventId,
-                myRole: loadedEvent.myRole,
-                onOwnedRouteOpened: closeWithAccount,
+              GapAboveIfAny(
+                gap: canPromote || canEdit ? KubusSpace.s21 : 0,
+                child: CollaborationPanel(
+                  entityType: 'events',
+                  entityId: widget.eventId,
+                  myRole: loadedEvent.myRole,
+                  onOwnedRouteOpened: closeWithAccount,
+                ),
               ),
           ];
-          final body = Column(
+          final knownBody = Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               eventPoapCard,
@@ -879,6 +876,15 @@ class _EventDetailScreenState extends State<EventDetailScreen>
                   event: event, includeEventAttribution: coverUrl == null),
             ],
           );
+          final body = exactEvent == null
+              ? Center(
+                  child: InlineLoading.square(
+                    size: 34,
+                    tileSize: 6,
+                    semanticLabel: l10n.commonLoading,
+                  ),
+                )
+              : knownBody;
           return Stack(
             children: [
               RecordColumns(
@@ -899,7 +905,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
                   ],
                 ),
               ),
-              if (events.isDetailLoading)
+              if (events.isDetailLoading && exactEvent != null)
                 Positioned(
                   top: 0,
                   left: 0,
@@ -1105,6 +1111,10 @@ class _EventDetails extends StatelessWidget {
       facts: <Widget>[
         if (openingFacts.isNotEmpty) RecordFactTable(facts: openingFacts),
         if (whenNotes != null) whenNotes,
+        if (entryFactWidgets.isNotEmpty) ...[
+          const SizedBox(height: KubusSpace.s8),
+          ...entryFactWidgets,
+        ],
       ],
       phoneFacts: entryFactWidgets,
       phoneTextBesideSquare: hasPlace || phoneWhen.isNotEmpty
@@ -1219,12 +1229,7 @@ class _PublicEventPlaceRow extends StatelessWidget {
               alignment: AlignmentDirectional.topStart,
               padding: EdgeInsets.zero,
               minimumSize: const Size(44, 48),
-              textStyle: KubusFamilyType.of(context).small.copyWith(
-                    fontSize: 15,
-                    height: 21 / 15,
-                    letterSpacing: 0,
-                    decoration: TextDecoration.underline,
-                  ),
+              textStyle: placeLinkStyle(context),
               foregroundColor: KubusFamilyColors.of(context).active,
             ),
             child: Text(l10n.commonOpenOnMap),
@@ -1828,7 +1833,7 @@ class _LinkedExhibitionPoapSection extends StatelessWidget {
       cards.add(
         PoapDetailCard(
           title: exhibition.title,
-          description: descriptionParts.join(' • '),
+          description: descriptionParts.join(' · '),
           code: poap.poap.code,
           iconUrl: poap.poap.iconUrl,
           rarityLabel: localizedPoapRarityLabel(l10n, poap.poap.rarity),

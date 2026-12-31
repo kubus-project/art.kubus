@@ -10,6 +10,7 @@ import '../common/kubus_icon.dart';
 import '../profile_identity_summary.dart';
 import '../common/kubus_stock_icon.dart';
 import '../common/kubus_tap_area.dart';
+import '../common/kubus_sheet.dart';
 
 /// One comment in a discussion thread (PRODUCT v5).
 ///
@@ -131,7 +132,7 @@ class CommunityCommentRow extends StatelessWidget {
                 ),
               ),
             if (onEdit != null || onDelete != null)
-              PopupMenuButton<String>(
+              IconButton(
                 tooltip: l10n.commonMore,
                 icon: familyGlyphs
                     ? KubusIcon(
@@ -141,23 +142,37 @@ class CommunityCommentRow extends StatelessWidget {
                       )
                     : KubusStockIcon(Icons.more_horiz,
                         color: roles.foregroundMuted),
-                constraints: const BoxConstraints(minWidth: 140),
-                onSelected: (value) {
-                  if (value == 'edit') onEdit?.call();
-                  if (value == 'delete') onDelete?.call();
-                },
-                itemBuilder: (context) => [
-                  if (onEdit != null)
-                    PopupMenuItem(value: 'edit', child: Text(l10n.commonEdit)),
-                  if (onDelete != null)
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: Text(
-                        l10n.commonDelete,
-                        style: TextStyle(color: roles.destructive),
-                      ),
+                style: IconButton.styleFrom(
+                  shape: const RoundedRectangleBorder(),
+                ),
+                onPressed: () async {
+                  final action = await showKubusSheet<String>(
+                    context: context,
+                    title: comment.authorName,
+                    tapBesideCloses: true,
+                    builder: (sheetContext) => Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (onEdit != null)
+                          KubusOptionRow(
+                            label: l10n.commonEdit,
+                            onTap: () => Navigator.of(sheetContext).pop('edit'),
+                          ),
+                        if (onDelete != null)
+                          KubusOptionRow(
+                            label: l10n.commonDelete,
+                            destructive: true,
+                            onTap: () =>
+                                Navigator.of(sheetContext).pop('delete'),
+                          ),
+                      ],
                     ),
-                ],
+                  );
+                  if (!context.mounted) return;
+                  if (action == 'edit') onEdit?.call();
+                  if (action == 'delete') onDelete?.call();
+                },
               ),
           ],
         ),

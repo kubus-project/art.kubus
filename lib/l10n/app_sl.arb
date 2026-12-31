@@ -3,7 +3,6 @@
   "@@locale": "sl",
   "homeBoardPeople": "Ljudje",
   "homeBoardStudio": "Atelje",
-  "homeBoardDistance": "{meters} m",
   "homeBoardLately": "Zadnje dejavnosti",
   "homeBoardNumbers": "Tvoje številke",
   "homeBoardNear": "Blizu",
@@ -31,7 +30,7 @@
   "homeBoardClosing": "Kmalu konec",
   "homeBoardNow": "V teku",
   "homeBoardLastDay": "Zadnji dan",
-  "homeBoardAllWeek": "{count, plural, one{{count} dogodek ta teden} two{Oba dogodka ta teden} few{Vsi {count} dogodki ta teden} other{Vseh {count} dogodkov ta teden}}",
+  "homeBoardAllWeek": "{count, plural, one{{count} dogodek ta teden} two{{count} dogodka ta teden} few{Vsi {count} dogodki ta teden} other{Vseh {count} dogodkov ta teden}}",
   "homeBoardNoEvents": "Za ta izbor ni dogodkov.",
   "homeBoardLabs": "Testno omrežje",
   "homeBoardLabsShort": "Testno omrežje",
@@ -725,7 +724,7 @@
   "exhibitionCreatorPublishTitle": "Objavi",
   "exhibitionCreatorPublishVisible": "Vidno vsem",
   "exhibitionCreatorPublishDraft": "Shrani kot osnutek",
-  "exhibitionCreatorCollabHint": "Po ustvarjanju lahko povabiš sodelavce na zaslonu podrobnosti razstave.",
+  "exhibitionCreatorCollabHint": "Ko razstavo shraniš, lahko sodelavce povabiš na njeni strani.",
   "exhibitionDetailRefreshTooltip": "Osveži",
   "exhibitionDetailOverviewTitle": "Pregled",
   "exhibitionDetailArtworksTitle": "Umetnine",
@@ -787,7 +786,7 @@
   "exhibitionCreatorQuickActionOpen": "Odpri razstavo",
   "exhibitionCreatorCollaborationTitle": "Sodelovanje",
   "exhibitionCreatorCollaborationReadySubtitle": "Povabi sokuratorje, ne da zapustiš delovni prostor.",
-  "exhibitionCreatorCollaborationLockedSubtitle": "Za odklep sodelovanja najprej shrani.",
+  "exhibitionCreatorCollaborationLockedSubtitle": "Najprej shrani, potem lahko povabiš sodelavce.",
   "exhibitionCreatorCollaborationLockedMessage": "Po shranjevanju lahko tukaj povabiš sodelavce, da kuriranje ostane v kontekstu.",
   "lockAppLockedTitle": "Aplikacija je zaklenjena",
   "lockAppLockedDescription": "Za nadaljevanje potrdi, da si to ti.",
@@ -957,8 +956,8 @@
   "authWalletOptionOtherWallets": "Druge denarnice",
   "authOrLogInWithEmailOrUsername": "Ali pa se prijavi z e-pošto ali uporabniškim imenom",
   "authOrUseEmail": "Ali uporabi e-pošto",
-  "authNeedAccountRegister": "Nimaš računa? Registracija",
-  "authHaveAccountSignIn": "Že imaš račun? Prijava",
+  "authNeedAccountRegister": "Nimaš računa? Ustvari ga",
+  "authHaveAccountSignIn": "Že imaš račun? Prijavi se",
   "authSignInWithEmail": "Prijava z e-pošto",
   "authContinueWithEmail": "Nadaljuj z e-pošto",
   "authContinueWithPasskey": "Nadaljuj s ključem za dostop",
@@ -975,7 +974,7 @@
   "accountPasskeyNotConfiguredStatus": "Prijava s ključem za dostop še ni nastavljena",
   "passkeyProtectionEnableAction": "Omogoči zaščito s ključem za dostop",
   "passkeyProtectionWalletRecoveryReady": "Obnovitev denarnice s ključem za dostop je pripravljena",
-  "passkeyProtectionSignInOnlyMessage": "Prijava s ključem za dostop je pripravljena. Za obnovitev denarnice na tej napravi še vedno potrebujete obnovitveno geslo ali obnovitveno frazo.",
+  "passkeyProtectionSignInOnlyMessage": "Prijava s ključem za dostop je pripravljena. Za obnovitev denarnice na tej napravi še vedno potrebuješ obnovitveno geslo ali obnovitveno frazo.",
   "passkeyProtectionPrfUnsupportedMessage": "Ta naprava podpira prijavo s ključem za dostop, ne pa tudi obnovitve denarnice s ključem za dostop.",
   "passkeyProtectionWalletRecoveryUnavailable": "Obnovitev denarnice s ključem za dostop ni na voljo",
   "authShowOtherOptions": "Prikaži druge možnosti",
@@ -1269,7 +1268,7 @@
   "walletActionReadOnlyReconnectToast": "Pred nadaljevanjem se znova poveži s ponudnikom denarnice ali na tej napravi uvozi obnovitveno frazo.",
   "walletBackupStatusUnavailableHint": "Stanje varnostne kopije trenutno ni na voljo. Poskusi znova čez trenutek.",
   "settingsNetworkDevnetTitle": "Omrežje",
-  "settingsNetworkDevnetSubtitle": "Devnet. kubus web3 teče samo na testnem omrežju.",
+  "settingsNetworkDevnetSubtitle": "kubus web3 teče samo na testnem omrežju.",
   "settingsTransactionHistoryTileTitle": "Zgodovina transakcij",
   "settingsTransactionHistoryTileSubtitle": "Ogled vseh transakcij",
   "settingsBackupSettingsTileTitle": "Zaščita varnostnih kopij",
@@ -1356,7 +1355,7 @@
   "biometricIdentityPromptReason": "Za nadaljevanje potrdi svojo identiteto",
   "settingsExportRecoveryPhraseDialogTitle": "Izvozi obnovitveno frazo",
   "settingsExportRecoveryPhraseDialogBody": "Frazo si oglej samo na zasebnem mestu. Nikoli je ne shranjujemo. Kdor jo ima, lahko premakne tvoja sredstva.",
-  "settingsExportRecoveryPhraseDialogConfirm": "Potrdi, da si pripravljen/a, preden pokažemo besede.",
+  "settingsExportRecoveryPhraseDialogConfirm": "Besede pokažemo šele, ko potrdiš.",
   "settingsShowPhraseButton": "Prikaži frazo",
   "settingsImportWalletDialogTitle": "Uvozi obstoječo denarnico",
   "settingsImportWalletDialogBody": "Obnovitveno frazo vnesi le iz zaupanja vrednega vira. Med uvozom se izogibaj javnemu omrežju Wi-Fi, deljenju zaslona in pogledom drugih.",
@@ -1369,11 +1368,11 @@
   "settingsPinMismatchError": "PIN-a se ne ujemata",
   "settingsPinSetSuccessToast": "PIN je uspešno nastavljen",
   "settingsPinSetFailedToast": "PIN ni bilo mogoče nastaviti",
-  "settingsPinRecoveryPhraseRetainedToast": "Dokler čiščenje lokalne varnosti ni končano, ta naprava nima kode PIN za aplikacijo.",
+  "settingsPinRecoveryPhraseRetainedToast": "Dokler čiščenje lokalne varnosti ni končano, ta naprava nima PIN-a za aplikacijo.",
   "settingsPinInvalidFormatError": "PIN mora imeti od 4 do 12 številk",
   "settingsPinClearFailedToast": "PIN-a ni bilo mogoče odstraniti",
   "settingsExportDataDialogTitle": "Prenesi kopijo svojih podatkov",
-  "settingsExportDataDialogBody": "Ustvari eno datoteko s podatki, ki jih hrani ta račun: profil, objave, komentarji, zbirke, umetniška dela, shranjeni elementi, obvestila, sporočila, ki si jih poslal/a, zahtevki za podporo in zapisi o nalaganjih. Gesla, prijavni žetoni in interne opombe osebja niso vključeni. Za vse ostalo piši na support@kubus.site.",
+  "settingsExportDataDialogBody": "Ustvari eno datoteko s podatki, ki jih hrani ta račun: profil, objave, komentarji, zbirke, umetniška dela, shranjeni elementi, obvestila, poslana sporočila, zahtevki za podporo in zapisi o nalaganjih. Gesla, prijavni žetoni in interne opombe osebja niso vključeni. Za vse ostalo piši na support@kubus.site.",
   "settingsDataExportedToast": "Podatki izvoženi: {count} kategorij",
   "@settingsDataExportedToast": {
     "placeholders": {
@@ -1390,7 +1389,7 @@
   "settingsDeleteAccountFinalConfirmationBody": "Ko račun zapremo, ga ne moreš več odpreti.",
   "settingsDeleteAccountBackendFailedToast": "Zaprtja ni bilo mogoče potrditi. Pred ponovnim poskusom preveri stanje.",
   "settingsDeleteAccountBusy": "Brišemo tvoj račun. To lahko traja trenutek.",
-  "settingsDeleteAccountPendingToast": "Zaprtje računa je v obdelavi. Odjavljeni ste. Stanje je prikazano tukaj.",
+  "settingsDeleteAccountPendingToast": "Zaprtje računa je v obdelavi. Odjavili smo te. Stanje je prikazano tukaj.",
   "accountClosureRequestPendingNotice": "Prijava se je končala. Preveri, ali smo prejeli zahtevo za zaprtje računa.",
   "accountClosureRequestNotReceivedNotice": "Zahteve za zaprtje tega računa nismo prejeli. Lahko se spet prijaviš ali preveriš še enkrat.",
   "settingsDeleteAccountNotStartedToast": "Zaprtje računa se ni začelo. Nič ni bilo izbrisano. Lahko poskusiš znova.",
@@ -1405,20 +1404,9 @@
   "browserSessionRestoreUnavailable": "Seje brskalnika nismo mogli obnoviti. Za nadaljevanje se znova prijavi.",
   "browserSessionLogoutUnresolved": "Ne moremo potrditi, da se je tvoja prejšnja seja v brskalniku končala. Ko bo povezava spet na voljo, se znova odjavi.",
   "settingsTransactionHistoryDialogTitle": "Zgodovina transakcij",
-  "settingsRecentTransactionsTitle": "Nedavne transakcije",
-  "settingsNoTransactionsTitle": "Ni transakcij",
   "settingsNoTransactionsDescription": "Zgodovina transakcij se bo prikazala tukaj, ko začneš opravljati transakcije.",
   "settingsTxReceivedLabel": "Prejeto",
   "settingsTxSentLabel": "Poslano",
-  "settingsTxFromLabel": "Od",
-  "settingsTxToLabel": "Za",
-  "settingsTxFromToLabel": "{directionLabel}: {addressPrefix}...",
-  "@settingsTxFromToLabel": {
-    "placeholders": {
-      "directionLabel": {},
-      "addressPrefix": {}
-    }
-  },
   "settingsAppVersionDialogTitle": "Različica aplikacije",
   "settingsVersionValue": "Različica: {version}",
   "@settingsVersionValue": {
@@ -1434,8 +1422,8 @@
   },
   "settingsAllRightsReserved": "Vse pravice pridržane.",
   "settingsTermsDialogTitle": "Pogoji uporabe",
-  "settingsTermsDialogBody": "Z uporabo art.kubus se strinjaš s temi pogoji:\n\n1. art.kubus je odprta umetniška platforma in raziskovalno-razvojni prototip.\n2. Sam/-a si odgovoren/-na za zaščito denarnice, obnovitvene fraze in obnovitvenih gesel, če jih uporabiš.\n3. Dejanja z denarnico so lahko dokončna in nepovratna.\n4. Odkrivanje, sodelovanje v skupnosti in javni kulturni dostop uporabljaj odgovorno.\n5. Če imaš pravice do nečesa, kar je tu prikazano, ali si v tem prikazan/-a, lahko zahtevaš odstranitev: piši na support@kubus.site (za katero koli vsebino, račun ni potreben) ali uporabi gumb za prijavo pri objavi ali profilu. Brezplačno je in ne zahteva sodnega postopka. Vsako obvestilo prebere oseba, vsebino lahko med pregledom skrijemo, o odločitvi pa te obvestimo.\n6. Pogoje lahko sčasoma posodobimo.\n\nZa celotne pogoje obišči našo spletno stran.",
-  "settingsTermsDialogBodyStore": "Z uporabo art.kubus se strinjaš s temi pogoji:\n\n1. art.kubus je odprta umetniška platforma.\n2. Odkrivanje, sodelovanje v skupnosti in javni kulturni dostop uporabljaj odgovorno.\n3. Če imaš pravice do nečesa, kar je tu prikazano, ali si v tem prikazan/-a, lahko zahtevaš odstranitev: piši na support@kubus.site (za katero koli vsebino, račun ni potreben) ali uporabi gumb za prijavo pri objavi ali profilu. Brezplačno je in ne zahteva sodnega postopka. Vsako obvestilo prebere oseba, vsebino lahko med pregledom skrijemo, o odločitvi pa te obvestimo.\n4. Pogoje lahko sčasoma posodobimo.\n\nZa celotne pogoje obišči našo spletno stran.",
+  "settingsTermsDialogBody": "Z uporabo art.kubus se strinjaš s temi pogoji:\n\n1. art.kubus je odprta umetniška platforma in raziskovalno-razvojni prototip.\n2. Za zaščito denarnice, obnovitvene fraze in obnovitvenih gesel, če jih uporabiš, odgovarjaš ti.\n3. Dejanja z denarnico so lahko dokončna in nepovratna.\n4. Odkrivanje, sodelovanje v skupnosti in javni kulturni dostop uporabljaj odgovorno.\n5. Če imaš pravice do nečesa, kar je tu prikazano, ali če to prikazuje tebe, lahko zahtevaš odstranitev: piši na support@kubus.site (za katero koli vsebino, račun ni potreben) ali uporabi gumb za prijavo pri objavi ali profilu. Brezplačno je in ne zahteva sodnega postopka. Vsako obvestilo prebere oseba, vsebino lahko med pregledom skrijemo, o odločitvi pa te obvestimo.\n6. Pogoje lahko sčasoma posodobimo.\n\nZa celotne pogoje obišči našo spletno stran.",
+  "settingsTermsDialogBodyStore": "Z uporabo art.kubus se strinjaš s temi pogoji:\n\n1. art.kubus je odprta umetniška platforma.\n2. Odkrivanje, sodelovanje v skupnosti in javni kulturni dostop uporabljaj odgovorno.\n3. Če imaš pravice do nečesa, kar je tu prikazano, ali če to prikazuje tebe, lahko zahtevaš odstranitev: piši na support@kubus.site (za katero koli vsebino, račun ni potreben) ali uporabi gumb za prijavo pri objavi ali profilu. Brezplačno je in ne zahteva sodnega postopka. Vsako obvestilo prebere oseba, vsebino lahko med pregledom skrijemo, o odločitvi pa te obvestimo.\n4. Pogoje lahko sčasoma posodobimo.\n\nZa celotne pogoje obišči našo spletno stran.",
   "settingsPrivacyPolicyDialogTitle": "Pravilnik o zasebnosti",
   "settingsPrivacyPolicyDialogBody": "Tvoja zasebnost nam je pomembna:\n\n• Osebne podatke zbiramo le, ko so potrebni, s tvojim soglasjem ali na drugi pravni podlagi iz celotnega pravilnika\n• Zasebni ključi in obnovitvena fraza ostanejo pod tvojim nadzorom\n• S tvojim soglasjem zbiramo statistične podatke o uporabi, da izboljšamo aplikacijo. Ko je prijava aktivna, so povezani s tvojim računom\n• Ko gre kaj narobe, nam aplikacija pošlje tehnično poročilo o napaki, da jo lahko odpravimo\n• Tvojih podatkov ne prodajamo. Delimo jih le s ponudniki storitev, ki jih obdelujejo za nas, in z organi, kadar to zahteva zakon\n• Analitiko lahko izključiš v nastavitvah, pod Podatki in shramba\n• Obvestilo o odstranitvi vsebine vsebuje tvoje ime, kontakt in pojasnilo. Obvestilo preberejo moderatorji in podporno osebje. V našem imenu ga obdelujejo ponudniki e-pošte in gostovanja. Prizadeta oseba vidi našo odločitev in razloge, ne pa tvoje identitete ali vsebine tvojega obvestila, razen če je razkritje nujno za obravnavo nasprotnega obvestila ali če to zahteva zakon. Hranimo ga, dokler je potrebno za obravnavo, morebitno pritožbo in morebitni poznejši zahtevek glede iste vsebine; določenega roka hrambe še nismo določili\n\nZa celoten pravilnik obišči našo spletno stran.",
   "settingsPrivacyPolicyDialogBodyStore": "Tvoja zasebnost nam je pomembna:\n\n• Osebne podatke zbiramo le, ko so potrebni, s tvojim soglasjem ali na drugi pravni podlagi iz celotnega pravilnika\n• S tvojim soglasjem zbiramo statistične podatke o uporabi, da izboljšamo aplikacijo. Ko je prijava aktivna, so povezani s tvojim računom\n• Ko gre kaj narobe, nam aplikacija pošlje tehnično poročilo o napaki, da jo lahko odpravimo\n• Tvojih podatkov ne prodajamo. Delimo jih le s ponudniki storitev, ki jih obdelujejo za nas, in z organi, kadar to zahteva zakon\n• Analitiko lahko izključiš v nastavitvah, pod Podatki in shramba\n• Obvestilo o odstranitvi vsebine vsebuje tvoje ime, kontakt in pojasnilo. Obvestilo preberejo moderatorji in podporno osebje. V našem imenu ga obdelujejo ponudniki e-pošte in gostovanja. Prizadeta oseba vidi našo odločitev in razloge, ne pa tvoje identitete ali vsebine tvojega obvestila, razen če je razkritje nujno za obravnavo nasprotnega obvestila ali če to zahteva zakon. Hranimo ga, dokler je potrebno za obravnavo, morebitno pritožbo in morebitni poznejši zahtevek glede iste vsebine; določenega roka hrambe še nismo določili\n\nZa celoten pravilnik obišči našo spletno stran.",
@@ -1552,7 +1540,7 @@
   "web3DaoP3Feature3": "Zberi podporo skupnosti",
   "web3DaoP3Feature4": "Spremljaj stanje in razpravo",
   "web3DaoP4Title": "Želiš sodelovati?",
-  "web3DaoP4Description": "Preglej aktivne predloge, spremljaj razpravo in glasuj, ko boš pripravljen.",
+  "web3DaoP4Description": "Preglej aktivne predloge, spremljaj razpravo in glasuj, ko želiš.",
   "web3DaoP4Feature1": "Brskaj in glasuj o predlogih",
   "web3DaoP4Feature2": "Preglej zgodovino glasovanj",
   "web3DaoP4Feature3": "Oglej si aktivnost odločanja",
@@ -1644,7 +1632,7 @@
   "web3MarketplaceP3Feature3": "Nastavi ceno in razpoložljivost",
   "web3MarketplaceP3Feature4": "Spremljaj zanimanje in aktivnost",
   "web3MarketplaceP4Title": "Digitalne izdaje",
-  "web3MarketplaceP4Description": "Razišči zbirke, opravi nakup, ko si pripravljen, ali objavi delo, ki ga lahko drugi zbirajo.",
+  "web3MarketplaceP4Description": "Zbiranje je dodatna možnost. art.kubus lahko uporabljaš za odkrivanje, skupnost in dostop do kulture tudi brez zbiranja.",
   "web3MarketplaceP4Feature1": "Razišči izpostavljene zbirke",
   "web3MarketplaceP4Feature2": "Opravi prvi nakup",
   "web3MarketplaceP4Feature3": "Objavi predmet za prodajo",
@@ -1779,9 +1767,9 @@
       "subjectType": {}
     }
   },
-  "mapMarkerDialogMiscHint": "Označevalci »Razno« ne potrebujejo povezanega predmeta. Spodaj vnesi naslov in opis.",
-  "mapMarkerDialogLinkedArAssetTitle": "Povezano AR sredstvo",
-  "mapMarkerDialogNoArEnabledArtworksHint": "Ni AR-omogočenih umetnin. Najprej ustvari eno.",
+  "mapMarkerDialogMiscHint": "Tu ni treba ničesar povezati. Spodaj vpiši naslov in nekaj besed.",
+  "mapMarkerDialogLinkedArAssetTitle": "Povezan prizor AR",
+  "mapMarkerDialogNoArEnabledArtworksHint": "Nobena umetnina še nima prizora AR. Najprej ga dodaj.",
   "mapMarkerDialogMarkerTitleLabel": "Naslov označevalca *",
   "mapMarkerDialogDescriptionLabel": "Opis *",
   "mapMarkerDialogCategoryLabel": "Kategorija",
@@ -1793,7 +1781,7 @@
   "mapMarkerDialogUseMapCenterButton": "Uporabi središče zemljevida",
   "mapMarkerDialogCreateButton": "Ustvari označevalec",
   "mapMarkerDialogSelectSubjectToast": "Za nadaljevanje izberi predmet",
-  "mapMarkerDialogSelectArArtworkToast": "Izberi AR-omogočeno umetnino za povezavo",
+  "mapMarkerDialogSelectArArtworkToast": "Izberi umetnino s prizorom AR",
   "mapMarkerDialogEnterTitleError": "Vnesi naslov",
   "mapMarkerDialogTitleMinLengthError": "Naslov mora imeti vsaj {min} znake",
   "@mapMarkerDialogTitleMinLengthError": {
@@ -1810,7 +1798,7 @@
   },
   "mapMarkerDialogValidLatitudeError": "Vnesi veljavno zemljepisno širino",
   "mapMarkerDialogValidLongitudeError": "Vnesi veljavno zemljepisno dolžino",
-  "mapMarkerDialogStreetArtHint": "Označevalci ulične umetnosti ne potrebujejo povezanega predmeta. Ko najdeš javno umetnino, dodaj njen naslov in opis.",
+  "mapMarkerDialogStreetArtHint": "Ulične umetnosti ni treba povezati z zapisom. Spodaj vpiši naslov in nekaj besed o najdenem delu.",
   "mapMarkerDialogCoverImageTitle": "Naslovna slika *",
   "mapMarkerDialogUploadCover": "Naloži naslovnico",
   "mapMarkerDialogChangeCover": "Zamenjaj naslovnico",
@@ -1871,7 +1859,7 @@
   "mapMarkerSubjectTypeInstitution": "Institucija",
   "mapMarkerSubjectTypeEvent": "Dogodek",
   "mapMarkerSubjectTypeGroup": "Skupina",
-  "mapMarkerSubjectTypeMisc": "Razno",
+  "mapMarkerSubjectTypeMisc": "Drugo",
   "mapMarkerLayerArtwork": "Umetnina",
   "mapMarkerLayerStreetArt": "Ulična umetnost",
   "mapMarkerLayerInstitution": "Institucija",
@@ -2145,7 +2133,7 @@
   "mapMarkerTypeResidencies": "Rezidence",
   "mapMarkerTypeDrops": "Izidi",
   "mapMarkerTypeExperiences": "Izkušnje",
-  "mapMarkerTypeMisc": "Razno",
+  "mapMarkerTypeMisc": "Drugo",
   "mapMarkerTypeStreetArt": "Ulična umetnost",
   "mapSortNearest": "Najbližje",
   "mapSortNewest": "Najnovejše",
@@ -2246,6 +2234,8 @@
   "commonCurrentlyOff": "Trenutno IZKLOPLJENO",
   "commonOk": "V redu",
   "commonDidNotLoad": "To se ni naložilo.",
+  "updatesNotMarkedRead": "Novosti niso označene kot prebrane.",
+  "updatesChoiceNotSaved": "Tvoja izbira ni shranjena.",
   "commonOffline": "Trenutno ne dosežemo kubusa.",
   "homeNothingCounted": "Zaenkrat še ni kaj prešteti.",
   "homeGuestNotCounted": "Brez računa tu še ni česa šteti.",
@@ -2621,7 +2611,7 @@
     }
   },
   "collectionSettingsDeleteDialogTitle": "Izbriši zbirko",
-  "collectionSettingsDeleteDialogContent": "Ali si prepričan/a, da želiš izbrisati \"{name}\"? Tega dejanja ni mogoče razveljaviti.",
+  "collectionSettingsDeleteDialogContent": "Želiš izbrisati zbirko »{name}«? Tega dejanja ni mogoče razveljaviti.",
   "@collectionSettingsDeleteDialogContent": {
     "placeholders": {
       "name": {}
@@ -2629,6 +2619,7 @@
   },
   "collectionSettingsDeletedToast": "Zbirka izbrisana",
   "userProfileMoreOptionsBlockUser": "Blokiraj uporabnika",
+  "userProfileMoreOptionsUnblockUser": "Odblokiraj uporabnika",
   "userProfileMoreOptionsReportUser": "Prijavi uporabnika",
   "userProfileMoreOptionsCopyLink": "Kopiraj povezavo do profila",
   "userProfileLinkCopiedToast": "Povezava do profila kopirana",
@@ -2767,7 +2758,7 @@
   "connectWalletChooseTitle": "Poveži denarnico",
   "connectWalletChooseDescription": "Izberi, kako želiš nastaviti denarnico računa. Ustvari ali uvozi lokalno obnovitveno frazo ali poveži zunanjo denarnico za podpisovanje.",
   "connectWalletOptionWalletConnectTitle": "Poveži zunanjo denarnico",
-  "connectWalletOptionWalletConnectDescription": "Uporabi Phantom, Solflare, Backpack ali drugo združljivo Solana denarnico brez uvoza obnovitvene fraze.",
+  "connectWalletOptionWalletConnectDescription": "Uporabi Phantom, Solflare, Backpack ali drugo združljivo denarnico Solana brez uvoza obnovitvene fraze.",
   "connectWalletOptionSignInTitle": "Vpiši se",
   "connectWalletOptionSignInDescription": "Vpiši se z e-naslovom in geslom",
   "connectWalletOptionRegisterTitle": "Registriraj se",
@@ -2833,9 +2824,9 @@
   "connectWalletWeb3GuideFeatureDefiDescription": "Isto denarnico lahko uporabljaš v prihodnjih funkcijah art.kubus in združljivih orodjih",
   "connectWalletWeb3GuideGotItButton": "Razumem!",
   "connectWalletWalletConnectTitle": "Poveži zunanjo denarnico",
-  "connectWalletWalletConnectDescription": "Poveži Solana denarnico za podpisovanje. Na spletu art.kubus najprej samodejno prednostno ponudi združljive brskalniške denarnice, nato pa po potrebi preide na celoten seznam denarnic Reown.",
+  "connectWalletWalletConnectDescription": "Poveži denarnico Solana za podpisovanje. Na spletu art.kubus najprej samodejno prednostno ponudi združljive brskalniške denarnice, nato pa po potrebi preide na celoten seznam denarnic Reown.",
   "connectWalletWalletConnectSupportedTitle": "Podprte denarnice",
-  "connectWalletWalletConnectSupportedList": "Phantom, Solflare, Backpack in druge združljive Solana denarnice",
+  "connectWalletWalletConnectSupportedList": "Phantom, Solflare, Backpack in druge združljive denarnice Solana",
   "connectWalletWalletConnectHowToTitle": "Kako deluje",
   "connectWalletWalletConnectStep1": "Izberi denarnico",
   "connectWalletWalletConnectStep2": "Potrdi Solana povezavo",
@@ -2892,6 +2883,7 @@
   "walletHomeSafetyHeading": "Je varna?",
   "walletHomeSafetySignLabel": "Ta naprava lahko podpisuje",
   "walletHomeSafetySignNotYet": "Še ne",
+  "walletHomeSafetySignYes": "Da",
   "walletHomeSafetyBackupLabel": "Varnostna kopija",
   "walletHomeLatelyHeading": "Nazadnje",
   "walletHomeAllActivity": "Vsa dejavnost",
@@ -2904,7 +2896,7 @@
   "walletHomeSignedOutTitle": "Denarnica ni povezana",
   "walletHomeSignedOutDescription": "Prijavi se za uporabo profila. Denarnico poveži ali obnovi, ko želiš stanja, digitalne izdaje ali dejanja, zaščitena z denarnico.",
   "walletHomeAccountShellTitle": "Račun je aktiven, denarnica ni povezana",
-  "walletHomeAccountShellDescription": "Račun deluje tudi brez denarnice. Povežite jo le za dejanja lastništva in sodelovanja, ki zahtevajo denarnico.",
+  "walletHomeAccountShellDescription": "Račun deluje tudi brez denarnice. Poveži jo le za dejanja lastništva in sodelovanja, ki zahtevajo denarnico.",
   "walletHomeRestoreWalletAction": "Obnovi denarnico",
   "walletHomeCreateWalletAction": "Ustvari denarnico",
   "walletHomeImportWalletAction": "Uvozi denarnico",
@@ -3060,7 +3052,6 @@
   "receiveTokenNoTokensMessage": "Za prikaz žetonov poveži ali uvozi denarnico.",
   "sendTokenTitle": "Pošlji žeton",
   "sendTokenScanQrTooltip": "Skeniraj QR kodo",
-  "sendTokenQrScannerUnavailableTooltip": "QR skener ni na voljo",
   "sendTokenSelectTokenTitle": "Izberi žeton",
   "sendTokenRecipientAddressTitle": "Naslov prejemnika",
   "sendTokenRecipientAddressHint": "Vnesi naslov prejemnika",
@@ -3075,16 +3066,16 @@
   },
   "sendTokenTransactionSummaryTitle": "Povzetek transakcije",
   "sendTokenSummaryAmountLabel": "Znesek",
-  "sendTokenSummaryFeesLabel": "kubus provizije (~{percent}%)",
+  "sendTokenSummaryFeesLabel": "kubus provizija ({percent} %)",
   "@sendTokenSummaryFeesLabel": {
     "placeholders": {
       "percent": {}
     }
   },
-  "sendTokenSummaryEstimatedDebitLabel": "Ocenjen odtegljaj",
+  "sendTokenSummaryEstimatedDebitLabel": "Skupaj",
   "sendTokenSummaryUsdValueLabel": "Vrednost v USD",
   "sendTokenSummaryNetworkFeeLabel": "Omrežna provizija",
-  "sendTokenNetworkFeeNote": "Omrežne provizije se plačujejo v SOL. Imej nekaj SOL za provizije.",
+  "sendTokenNetworkFeeNote": "Omrežne provizije se plačujejo v SOL. Imej zanje nekaj SOL.",
   "sendTokenNoTokensMessage": "Poveži ali ustvari denarnico, da izbereš žetone za pošiljanje.",
   "walletTokenMissing": "Tega žetona ni v tvoji denarnici. Izberi drugega.",
   "walletFeeIncomplete": "Transakcija je oddana, vendar plačilo dela provizije ni uspelo. Ne pošiljaj je znova.",
@@ -3100,15 +3091,12 @@
     }
   },
   "sendTokenAddressRequiredError": "Naslov je obvezen",
-  "sendTokenAddressInvalidError": "Vnesi veljaven Solana naslov",
+  "sendTokenAddressInvalidError": "Vnesi veljaven naslov Solana",
   "sendTokenAmountRequiredError": "Znesek je obvezen",
   "sendTokenAmountGreaterThanZeroError": "Znesek mora biti večji od 0",
   "sendTokenInsufficientBalanceError": "Premalo sredstev",
   "sendTokenNoBalanceToast": "Za ta žeton ni na voljo stanja",
   "sendTokenMaxAmountComputeFailedToast": "Največjega zneska ni mogoče izračunati. Pusti nekaj sredstev za provizije.",
-  "sendTokenQrScannerUnsupportedWeb": "Skeniranje QR kod ni na voljo v spletnih brskalnikih. Za to funkcijo uporabi mobilno ali namizno aplikacijo.",
-  "sendTokenQrScannerUnsupportedDesktop": "Skeniranje QR kod ni na voljo na namiznih platformah. Za to funkcijo uporabi mobilno aplikacijo.",
-  "sendTokenQrScannerUnsupportedPlatform": "Skeniranje QR kod na tej platformi ni podprto.",
   "sendTokenQrUnreadableToast": "Ni mogoče prebrati vsebine QR kode.",
   "sendTokenQrInvalidAddressToast": "QR koda ne vsebuje veljavnega naslova.",
   "sendTokenQrScannedAddressLabel": "Naslov skeniran",
@@ -3125,17 +3113,18 @@
     }
   },
   "sendTokenQrScanErrorToast": "Napaka pri skeniranju QR kode. Poskusi znova.",
-  "sendTokenSendSuccessToast": "Uspešno poslano {amount} {token}",
+  "sendTokenSendSuccessToast": "Poslano: {amount} {token} na {address}.",
   "@sendTokenSendSuccessToast": {
     "placeholders": {
       "amount": {},
-      "token": {}
+      "token": {},
+      "address": {}
     }
   },
   "sendTokenSendFailedToast": "Pošiljanje žetonov ni uspelo. Poskusi znova.",
   "sendTokenInsufficientAfterFeesToast": "Premalo sredstev po protokolnih provizijah. Zmanjšaj znesek ali dopolni denarnico.",
   "sendTokenNoKeypairToast": "Ni na voljo ključnega para denarnice. Ponovno poveži ali znova uvozi denarnico.",
-  "sendTokenInvalidAddressBeforeSendToast": "Pred pošiljanjem vnesi veljaven Solana naslov.",
+  "sendTokenInvalidAddressBeforeSendToast": "Pred pošiljanjem vnesi veljaven naslov Solana.",
   "sendTokenConnectWalletBeforeSendToast": "Pred pošiljanjem žetonov poveži denarnico.",
   "qrScannerTitle": "Skeniraj QR kodo",
   "qrScannerWebUnavailableTitle": "QR skener ni na voljo",
@@ -3150,12 +3139,12 @@
   "qrScannerCameraErrorDescription": "Kamere ni mogoče zagnati. Preveri dovoljenja in poskusi znova.",
   "qrScannerStatusAddressCapturedTitle": "Naslov zajet",
   "qrScannerStatusUnsupportedQrTitle": "Nepodprta QR koda",
-  "qrScannerStatusUnsupportedQrDescription": "Ta QR koda ne vsebuje veljavnega Solana naslova.",
+  "qrScannerStatusUnsupportedQrDescription": "Ta QR koda ne vsebuje veljavnega naslova Solana.",
   "qrScannerStatusReadyTitle": "Pripravljeno na skeniranje",
-  "qrScannerStatusReadyDescription": "Poravnaj QR kodo znotraj okvirja, da zajameš Solana naslov.",
+  "qrScannerStatusReadyDescription": "Poravnaj QR kodo znotraj okvirja, da zajameš naslov Solana.",
   "qrScannerMetaAmountLabel": "Znesek",
   "qrScannerMetaMintLabel": "Izdaja",
-  "qrScannerInvalidQrToast": "Prosim, skeniraj QR kodo Solana denarnice.",
+  "qrScannerInvalidQrToast": "Prosim, skeniraj QR kodo denarnice Solana.",
   "qrScannerTorchNotSupportedToast": "Vklop bliskavice na tej napravi ni podprt.",
   "qrScannerSwitchCameraFailedToast": "Kamere ni mogoče zamenjati.",
   "qrScannerTorchOnTooltip": "Vklopi bliskavico",
@@ -3390,7 +3379,7 @@
   "eventCreatorQuickActionUpdateEvent": "Posodobi dogodek",
   "eventCreatorQuickActionOpenEvent": "Odpri dogodek",
   "eventCreatorCollaborationReadySubtitle": "Povabi sodelavce brez izhoda iz urejevalnika.",
-  "eventCreatorCollaborationLockedSubtitle": "Za odklep sodelovanja najprej shrani.",
+  "eventCreatorCollaborationLockedSubtitle": "Najprej shrani, potem lahko povabiš sodelavce.",
   "eventCreatorCollaborationLockedMessage": "Ko je dogodek shranjen, lahko tukaj povabiš sodelavce, da načrtovanje ostane v kontekstu.",
   "eventCreatorStepLabel": "Korak {step} od 4",
   "@eventCreatorStepLabel": {
@@ -3423,7 +3412,7 @@
   "arMarkerScannerPointCameraLabel": "Usmeri kamero v QR kodo za odkrivanje AR umetnin",
   "arMarkerScannerLaunchingViewerLabel": "Zaganjam AR pregledovalnik…",
   "artistGalleryTitle": "Tvoja galerija",
-  "artistGalleryArtworkCount": "{count, plural, =1{1 umetnina} =2{2 umetnini} few{{count} umetnine} other{{count} umetnin}}",
+  "artistGalleryArtworkCount": "{count, plural, one{{count} umetnina} two{{count} umetnini} few{{count} umetnine} other{{count} umetnin}}",
   "@artistGalleryArtworkCount": {
     "placeholders": {
       "count": {}
@@ -3637,7 +3626,7 @@
   "eventManagerEmptyDescription": "Nimaš še nobenega dogodka.",
   "eventManagerFilterAll": "Vsi",
   "eventManagerFilterUpcoming": "Prihodnji",
-  "eventManagerFilterActive": "Zdaj",
+  "eventManagerFilterActive": "V teku",
   "eventManagerFilterCompleted": "Končani",
   "eventManagerOptionsSubtitle": "Izberi dejanje za ta dogodek",
   "eventManagerStartsSoonAlert": "„{title}“ se začne čez {time}",
@@ -3773,7 +3762,7 @@
   },
   "marketplacePriceRequiredError": "Vnesi ceno.",
   "marketplacePriceInvalidError": "Vnesi ceno, večjo od 0.",
-  "marketplacePropertyMintTimestampLabel": "Izdano ob",
+  "marketplacePropertyMintAddressLabel": "Naslov na Solani",
   "marketplacePropertyMintedByLabel": "Kdo je izdal",
   "collectibleRarityCommon": "Običajno",
   "collectibleRarityUncommon": "Neobičajno",
@@ -3804,14 +3793,10 @@
   "daoProposalSubmittedToast": "Predlog je oddan v DAO",
   "daoProposalSubmitFailedToast": "Predloga trenutno ni mogoče oddati.",
   "daoVoteWalletRequiredToast": "Pred glasovanjem poveži denarnico.",
-  "daoVoteSubmittedYesToast": "Glas ZA oddan",
-  "daoVoteSubmittedNoToast": "Glas PROTI oddan",
   "daoVoteSubmitFailedToast": "Glasu trenutno ni mogoče oddati.",
   "daoVoteYesButton": "Glasuj za",
   "daoVoteNoButton": "Glasuj proti",
   "daoVotingHistoryUnknownProposal": "Neznan predlog",
-  "daoVotingResultPassing": "Sprejet",
-  "daoVotingResultNotPassing": "Ni sprejet",
   "daoVotingHistoryYourPowerLabel": "Tvoja moč: {power}",
   "@daoVotingHistoryYourPowerLabel": {
     "placeholders": {
@@ -3951,7 +3936,7 @@
   "postDetailUpdateCommentLikeFailedToast": "Všečka ni bilo mogoče posodobiti.",
   "postDetailLoadLikesFailedMessage": "Všečkov ni bilo mogoče naložiti.",
   "postDetailNoLikesTitle": "Še ni všečkov",
-  "postDetailNoLikesDescription": "Bodi prvi, ki všečka to",
+  "postDetailNoLikesDescription": "Tvoj všeček je lahko prvi.",
   "postDetailSharePostTitle": "Deli objavo",
   "postDetailSearchProfilesHint": "Išči profile…",
   "postDetailCopyLink": "Kopiraj povezavo",
@@ -3975,7 +3960,7 @@
   "postDetailRepostThoughtsHint": "Dodaj svoje misli (neobvezno)",
   "postDetailRepostingLabel": "Ponovno objavljaš:",
   "postDetailNoCommentsTitle": "Še ni komentarjev",
-  "postDetailNoCommentsDescription": "Bodi prvi, ki začne pogovor",
+  "postDetailNoCommentsDescription": "Začni pogovor.",
   "postDetailReplyingToLabel": "Odgovarjaš uporabniku {author}",
   "@postDetailReplyingToLabel": {
     "placeholders": {
@@ -4082,7 +4067,7 @@
   "communitySearchSheetHintDefault": "Išči…",
   "communitySearchUsersTitle": "Išči uporabnike",
   "communitySearchAddNewTag": "Dodaj kot novo oznako",
-  "communitySearchTagUses": "{count, plural, =1{1 uporaba} other{{count} uporab}}",
+  "communitySearchTagUses": "{count, plural, one{{count} uporaba} two{{count} uporabi} few{{count} uporabe} other{{count} uporab}}",
   "@communitySearchTagUses": {
     "placeholders": {
       "count": {}
@@ -4153,7 +4138,7 @@
   "communityComposerKindLabel": "Vrsta",
   "communityComposerCategoryQuestionDescription": "Vprašaj skupnost",
   "communityGroupFeedEmptyTitle": "Še ni objav v tej skupini",
-  "communityGroupFeedEmptyDescription": "Bodi prvi, ki začne pogovor.",
+  "communityGroupFeedEmptyDescription": "Začni pogovor.",
   "communityGroupFeedShareText": "Oglej si objavo uporabnika {authorName} v skupini {groupName} na art.kubus.",
   "@communityGroupFeedShareText": {
     "placeholders": {
@@ -4288,7 +4273,7 @@
   "@communityComposerMediaRetry": {
     "description": "0.8.2 community media"
   },
-  "communityComposerMediaUploadFailed": "{count} datotek ni bilo mogoče naložiti. Osnutek je ohranjen, lahko poskusiš znova.",
+  "communityComposerMediaUploadFailed": "{count, plural, one{{count} datoteke} other{{count} datotek}} ni bilo mogoče naložiti. Osnutek je ohranjen, lahko poskusiš znova.",
   "@communityComposerMediaUploadFailed": {
     "placeholders": {
       "count": {
@@ -4312,7 +4297,7 @@
   "@communityComposerMediaStatusDone": {
     "description": "0.8.2 community media"
   },
-  "communityComposerCharactersRemaining": "Še {count} znakov",
+  "communityComposerCharactersRemaining": "Še {count, plural, one{{count} znak} two{{count} znaka} few{{count} znaki} other{{count} znakov}}",
   "@communityComposerCharactersRemaining": {
     "placeholders": {
       "count": {
@@ -4439,7 +4424,7 @@
   "communityRepostedByTitle": "Ponovno objavili",
   "communityRepostsLoadFailedMessage": "Ponovnih objav ni bilo mogoče naložiti.",
   "communityNoRepostsTitle": "Še ni ponovnih objav",
-  "communityNoRepostsDescription": "Bodi prvi, ki ponovno objavi to",
+  "communityNoRepostsDescription": "Tvoja ponovna objava je lahko prva.",
   "communityUnrepostAction": "Prekliči ponovno objavo",
   "communityUnrepostTitle": "Odstranim ponovno objavo?",
   "communityUnrepostConfirmBody": "Ali želiš odstraniti svojo ponovno objavo te objave?",
@@ -4571,7 +4556,7 @@
   "homeFollowEventsTitle": "Njihovi dogodki",
   "homeRailMoreEventsTitle": "Več dogodkov",
   "homeRailExhibitionsTitle": "Razstave",
-  "desktopHomePostsCount": "{count, plural, one{1 objava} two{2 objavi} few{{count} objave} other{{count} objav}}",
+  "desktopHomePostsCount": "{count, plural, one{{count} objava} two{{count} objavi} few{{count} objave} other{{count} objav}}",
   "@desktopHomePostsCount": {
     "placeholders": {
       "count": {}
@@ -4620,12 +4605,12 @@
   "desktopArtistStudioQuickActionCollaborationInvitesTitle": "Vabila k sodelovanju",
   "desktopArtistStudioQuickActionExhibitionsTitle": "Moje razstave",
   "desktopArtistStudioQuickActionExhibitionsSubtitle": "Poglej razstave, pri katerih sodeluješ",
-  "mnemonicRevealPageTitle": "Obnovitvena fraza",
+  "mnemonicRevealPageTitle": "Fraza",
   "mnemonicRevealTitle": "Prikaži obnovitveno frazo",
   "mnemonicRevealPrivacyWarning": "To obnovitveno frazo ohrani zasebno",
   "mnemonicRevealBiometricUnavailable": "Biometrično odklepanje ni na voljo. Vnesi PIN, da prikažeš obnovitveno frazo.",
   "mnemonicRevealPinError": "PIN mora imeti vsaj 4 številke",
-  "mnemonicRevealPinLockedError": "PIN je zaklenjen za {seconds} sekund",
+  "mnemonicRevealPinLockedError": "PIN je zaklenjen za {seconds} s",
   "securityPinAttemptsRemaining": "Preostali poskusi: {remaining} / {max}",
   "@securityPinAttemptsRemaining": {
     "placeholders": {
@@ -4636,6 +4621,7 @@
   "mnemonicRevealIncorrectPinError": "Napačen PIN",
   "mnemonicRevealCopiedToast": "Obnovitvena fraza je kopirana v odložišče",
   "mnemonicRevealShowButton": "Prikaži",
+  "mnemonicRevealHideButton": "Skrij",
   "mnemonicRevealNotFound": "Na tej napravi nismo našli obnovitvene fraze.",
   "mnemonicRevealForWallet": "Ta fraza odpre denarnico {address}.",
   "@mnemonicRevealForWallet": {
@@ -4654,7 +4640,7 @@
     }
   },
   "mnemonicRevealEnterPinDialogTitle": "Vnesi PIN",
-  "walletBackupConfirmAction": "Frazo sem varno shranil/a",
+  "walletBackupConfirmAction": "Fraza je varno shranjena",
   "walletBackupMarkedCompleteToast": "Varnostna kopija obnovitvene fraze je označena kot zaključena.",
   "walletBackupNotSavedToast": "Varnostna kopija obnovitvene fraze ni shranjena. Poskusi znova.",
   "walletBackupProtectionNoWalletHeadline": "Na tej napravi še ni povezane denarnice.",
@@ -4717,7 +4703,7 @@
   "walletSecuritySignerLocalReadyValue": "Dostop do denarnice na tej napravi je pripravljen",
   "walletSecuritySignerExternalReadyValue": "Zunanja denarnica je pripravljena",
   "walletSecuritySignerRestoreAvailableValue": "Obnova je na voljo iz šifrirane kopije",
-  "walletSecuritySignerMissingValue": "Dostop do denarnice manjka",
+  "walletSecuritySignerMissingValue": "Ni na tej napravi",
   "walletSecurityExternalWalletConnectedValue": "Povezano: {walletName}",
   "@walletSecurityExternalWalletConnectedValue": {
     "placeholders": {
@@ -4938,7 +4924,7 @@
   "securityHubPinDescription": "Varuje občutljiva dejanja z računom in denarnico na tej napravi.",
   "securityHubPinStoreDescription": "Varuje občutljiva dejanja z računom na tej napravi.",
   "securityHubCreateBackupDescription": "Izberi obnovitveno geslo. Z njim se kopija denarnice odklene na novi napravi.",
-  "securityHubVerifyBackupDescription": "Vnesi obnovitveno geslo, da preveriš, ali se ta kopija lahko odklene lokalno.",
+  "securityHubVerifyBackupDescription": "Vnesi obnovitveno geslo. Naprava preveri, ali lahko z njim odpre kopijo.",
   "securityHubBiometricUnlockPromptDescription": "Omogoči biometrično odklepanje na tej napravi ali ga zaenkrat preskoči.",
   "securityHubEncryptedBackupDescription": "Ustvari šifrirano kopijo, zaščiteno z geslom, za obnovo.",
   "securityHubRecoveryPhraseOfflineDescription": "Preden se zaneseš na to denarnico, obnovitveno frazo shrani brez povezave.",
@@ -5030,7 +5016,8 @@
   "walletRecoveryFallbackTitle": "Obnovi dostop do denarnice",
   "walletRecoveryPasskeyFailedTitle": "Obnova s ključem za dostop ni uspela",
   "walletRecoveryPasskeyUnavailableTitle": "Obnova s ključem za dostop ni na voljo",
-  "walletRecoveryPasswordFailedTitle": "Obnovitveno geslo ni uspelo",
+  "walletRecoveryPasswordFailedTitle": "Kopija se ni odprla",
+  "walletBackupPasswordRefused": "Kopija se ni odprla. Preveri geslo in poskusi znova.",
   "walletRecoveryNoBackupTitle": "Šifrirana kopija ni najdena",
   "walletRecoveryBackupLookupFailed": "Šifrirane kopije ni bilo mogoče preveriti. Še vedno lahko uvoziš obnovitveno frazo ali nadaljuješ brez denarnice.",
   "walletRecoveryFallbackDescription": "Izberi drug način za obnovo podpisovanja denarnice na tej napravi.",
@@ -5109,7 +5096,7 @@
   "walletSwapTemporarilyDisabledDescription": "Zamenjava žetonov je v tej različici aplikacije izključena. Še vedno lahko uporabljaš Pošlji in Prejmi, polni potek zamenjave pa lahko kasneje znova omogočimo.",
   "walletSwapSwitchTokensTooltip": "Zamenjaj žetona",
   "walletSwapNoTokensTitle": "Trenutno še ni žetonov za zamenjavo",
-  "walletSwapNoTokensDescription": "Dodaj sredstva ali prejmi žetone, da omogočiš zamenjave. Ko boš imel podprta sredstva, se bodo tukaj prikazala samodejno.",
+  "walletSwapNoTokensDescription": "Dodaj sredstva ali prejmi žetone, da omogočiš zamenjave. Podprta sredstva se bodo tukaj prikazala samodejno.",
   "walletSwapYouPayLabel": "Plačaš",
   "walletSwapYouReceiveLabel": "Prejmeš",
   "walletSwapMaxAction": "MAKS",
@@ -5167,7 +5154,7 @@
       "message": {}
     }
   },
-  "walletSwapTokenOptionSubtitle": "{symbol} • Stanje {balance}",
+  "walletSwapTokenOptionSubtitle": "{symbol} · Stanje {balance}",
   "@walletSwapTokenOptionSubtitle": {
     "placeholders": {
       "symbol": {},
@@ -5244,13 +5231,15 @@
   "manageMarkersPickGroupSentence": "Izberi skupino.",
   "manageMarkersPickMiscSentence": "Izberi drugo lokacijo.",
   "manageMarkersSearchSubjectsHint": "Išči subjekte",
-  "manageMarkersPickArAssetTitle": "Izberi AR sredstvo",
-  "manageMarkersSearchArAssetsHint": "Išči AR sredstva",
+  "manageMarkersPickArAssetTitle": "Izberi umetnino s prizorom AR",
+  "manageMarkersSearchArAssetsHint": "Poišči umetnino",
   "manageMarkersClearSelectionTooltip": "Počisti izbor",
-  "manageMarkersPickArAssetPlaceholder": "Izberi AR sredstvo",
+  "manageMarkersPickArAssetPlaceholder": "Izberi umetnino",
   "@mnemonicRevealPinLockedError": {
     "placeholders": {
-      "seconds": {}
+      "seconds": {
+        "type": "int"
+      }
     }
   },
   "artworkCommentAddButton": "Dodaj komentar",
@@ -5314,7 +5303,7 @@
   "commonChange": "Spremeni",
   "commonOpen": "Odpri",
   "commonLoading": "Nalagam",
-  "artworkPrivatePreviewDenied": "Prijavite se z računom, ki si lahko ogleda ta osnutek.",
+  "artworkPrivatePreviewDenied": "Prijavi se z računom, ki si lahko ogleda ta osnutek.",
   "artworkPrivatePreviewUnavailable": "Ta predogled ni na voljo.",
   "artworkPrivatePreviewRetry": "Ta predogled je začasno nedosegljiv. Poskusi pozneje.",
   "desktopShellNavHome": "Domov",
@@ -5375,7 +5364,6 @@
   "notificationMessagesChannelName": "Sporočila",
   "messagesNotificationConversationUnavailable": "Ta pogovor ni več na voljo.",
   "desktopNavWalletEntry": "Denarnica",
-  "daoHubAppBarTitle": "Skupnostno upravljanje",
   "labsDaoSemanticLabel": "Skupnostno upravljanje",
   "labsMarketplaceSemanticLabel": "Digitalne izdaje",
   "daoHubInfoDialogTitle": "Kako deluje skupnostno upravljanje",
@@ -5579,7 +5567,7 @@
   "userProfileAchievementCategoryStreetArt": "Ulična umetnost",
   "daoHubStatYourVotingPowerLabel": "Tvoja glasovalna moč",
   "commonSubmit": "Pošlji",
-  "commonTimeAgoMonths": "{count, plural, =1{pred 1 mes.} other{pred {count} mes.}}",
+  "commonTimeAgoMonths": "{count, plural, one{pred {count} mes.} other{pred {count} mes.}}",
   "@commonTimeAgoMonths": {
     "placeholders": {
       "count": {}
@@ -5607,13 +5595,7 @@
   "communityRepostWithCommentHint": "Dodaj svoje misli (neobvezno)",
   "desktopCommunityActiveCommunitiesTitle": "Aktivne skupnosti",
   "desktopCommunityNoCommunitiesFoundLabel": "Ni najdenih skupnosti",
-  "desktopCommunityViewAllCommunitiesButtonLabel": "Prikaži vse {count, plural, =1{1 skupnost} other{{count} skupnosti}}",
-  "@desktopCommunityViewAllCommunitiesButtonLabel": {
-    "placeholders": {
-      "count": {}
-    }
-  },
-  "desktopCommunityGroupMembersLabel": "{count, plural, one{1 član} two{2 člana} few{{count} člani} other{{count} članov}}",
+  "desktopCommunityGroupMembersLabel": "{count, plural, one{{count} član} two{{count} člana} few{{count} člani} other{{count} članov}}",
   "@desktopCommunityGroupMembersLabel": {
     "placeholders": {
       "count": {}
@@ -5670,7 +5652,7 @@
     }
   },
   "desktopCommunityTagFeedSortedByPopularityDescription": "Razvrščeno po priljubljenosti (všečki, delitve, komentarji in ogledi).",
-  "desktopCommunityTagFeedTaggedPostsAcrossCommunityLabel": "{count, plural, one{1 objava z oznako v skupnosti} two{2 objavi z oznako v skupnosti} few{{count} objave z oznako v skupnosti} other{{count} objav z oznako v skupnosti}}",
+  "desktopCommunityTagFeedTaggedPostsAcrossCommunityLabel": "{count, plural, one{{count} objava z oznako v skupnosti} two{{count} objavi z oznako v skupnosti} few{{count} objave z oznako v skupnosti} other{{count} objav z oznako v skupnosti}}",
   "@desktopCommunityTagFeedTaggedPostsAcrossCommunityLabel": {
     "placeholders": {
       "count": {}
@@ -5697,7 +5679,7 @@
   "profileContactSupportLiveChatAvailability": "Na voljo Pon-Pet 9:00-17:00",
   "profileContactSupportWebsiteLabel": "Spletna stran",
   "profileReportBugTitle": "Prijavi napako",
-  "profileReportBugSubtitle": "Opiši težavo, na katero si naletel:",
+  "profileReportBugSubtitle": "Opiši težavo:",
   "profileReportBugHint": "Vnesi opis napake...",
   "profileReportBugEmailSubject": "Prijava napake",
   "profileAboutTitle": "O art.kubus",
@@ -5768,7 +5750,7 @@
   "desktopProfilePermanentCollectionSubtitle": "Izpostavljena dela v tvoji zbirki",
   "desktopProfilePermanentCollectionEmptyDescription": "Kuriraj zbirke za poudarek institucionalnih del.",
   "desktopProfileRecentlyViewedTitle": "Nedavno ogledano",
-  "desktopProfileRecentlyViewedSubtitle": "Umetnine, ki si jih odkril(-a)",
+  "desktopProfileRecentlyViewedSubtitle": "Umetnine, ki jih že poznaš",
   "desktopProfileNoViewedArtworksTitle": "Še ni ogledanih umetnin",
   "desktopProfileNoViewedArtworksDescription": "Umetnine, ki jih odpreš, so zbrane tukaj.",
   "desktopProfilePerformanceSubtitle": "Tvoja aktivnost in metrika vključenosti",
@@ -5776,7 +5758,7 @@
   "desktopProfilePerformanceNftsOwnedTitle": "Digitalne izdaje v lasti",
   "desktopProfileAchievementsSubtitle": "Tvoj napredek in mejniki",
   "desktopProfileYourPostsTitle": "Tvoje objave",
-  "desktopProfileYourPostsSubtitle": "Vsebina, ki si jo delil s skupnostjo",
+  "desktopProfileYourPostsSubtitle": "Tvoje objave v skupnosti",
   "commonUnknownArtist": "Neznan umetnik",
   "profileInvitesTooltip": "Vabila",
   "profileMenuViewHistoryTitle": "Zgodovina ogledov",
@@ -5786,12 +5768,6 @@
   "profilePerformanceArtworksViewedTitle": "Ogledane umetnine",
   "profilePerformanceDiscoveriesTitle": "Odkritja",
   "daoDelegationSelectDelegateTitle": "Izberi delegata",
-  "daoDelegationParticipationRateLabel": "{percent}% udeležbe",
-  "@daoDelegationParticipationRateLabel": {
-    "placeholders": {
-      "percent": {}
-    }
-  },
   "commonSearchHint": "Išči…",
   "commonDialogSemanticLabel": "Dialog",
   "commonFailedToLoadLabel": "Nalaganje ni uspelo",
@@ -6009,7 +5985,7 @@
   "promotionBuilderPaymentConfirming": "Plačilo je poslano. Čakamo na potrditev omrežja.",
   "promotionBuilderVerifyPayment": "Preveri plačilo",
   "promotionBuilderWalletSessionMismatch": "Povezana denarnica se je spremenila. Znova jo poveži in poskusi znova.",
-  "promotionBuilderConnectWalletForKub8": "Za plačilo s KUB8 povežite denarnico, ki lahko podpisuje.",
+  "promotionBuilderConnectWalletForKub8": "Za plačilo s KUB8 poveži denarnico, ki lahko podpisuje.",
   "promotionBuilderKub8Unavailable": "Plačila s KUB8 trenutno niso na voljo.",
   "promotionBuilderKub8Required": "Potrebno",
   "promotionBuilderKub8Available": "Na voljo",
@@ -6092,7 +6068,7 @@
   "exhibitionDetailPoapClaimAction": "Prevzemi značko",
   "exhibitionDetailPoapClaimingAction": "Prevzemanje…",
   "exhibitionDetailPoapClaimSuccessToast": "Značka prevzeta.",
-  "exhibitionDetailPoapClaimFailedToast": "Značke trenutno ni mogoče prevzeti.",
+  "exhibitionDetailPoapClaimFailedToast": "Značke ni bilo mogoče prevzeti. Poskusi znova.",
   "scanProofDetectedToast": "Zaznan je sken.",
   "scanProofVerifiedToast": "Dokaz je preverjen.",
   "scanProofClaimingToast": "Prevzemam dokaz obiska.",
@@ -6147,7 +6123,7 @@
       "timestamp": {}
     }
   },
-  "savedItemsSummaryCount": "{count, plural, one{1 shranjen element} two{{count} shranjena elementa} few{{count} shranjeni elementi} other{{count} shranjenih elementov}}",
+  "savedItemsSummaryCount": "{count, plural, one{{count} shranjen element} two{{count} shranjena elementa} few{{count} shranjeni elementi} other{{count} shranjenih elementov}}",
   "@savedItemsSummaryCount": {
     "placeholders": {
       "count": {}
@@ -6191,20 +6167,12 @@
   "savedItemsEmptyInstitutionsTitle": "Ni še shranjenih institucij",
   "savedItemsEmptyInstitutionsDescription": "Shrani institucije, da jih pozneje najdeš na enem mestu.",
   "commonEvent": "Dogodek",
-  "sendTokenSendSuccessWithSignatureToast": "{amount} {token} oddano. Tx: {signature}",
-  "@sendTokenSendSuccessWithSignatureToast": {
-    "placeholders": {
-      "amount": {},
-      "token": {},
-      "signature": {}
-    }
-  },
   "settingsBackupStatusChecking": "Preverjamo stanje denarnice…",
   "settingsBackupStatusWalletless": "Z računom ni povezana nobena denarnica",
   "walletBackupProtectionCheckingHeadline": "Preverjamo stanje denarnice…",
   "walletBackupProtectionCheckingBody": "Ta naprava preverja, ali je s tvojim računom povezana denarnica. Možnosti za varnostno kopijo se prikažejo po preverjanju.",
   "walletBackupProtectionWalletlessHeadline": "S tem računom ni povezana denarnica.",
-  "walletBackupProtectionWalletlessBody": "Denarnica je izbirna. Ko potrebujete lastništvo ali sodelovanje prek denarnice, jo povežite na zaslonu Denarnica.",
+  "walletBackupProtectionWalletlessBody": "Denarnica je izbirna. Ko potrebuješ lastništvo ali sodelovanje prek denarnice, jo poveži na zaslonu Denarnica.",
   "walletSwapSubmittedToastWithSignature": "Zamenjava oddana: {fromToken} → {toToken}. Tx: {signature}",
   "@walletSwapSubmittedToastWithSignature": {
     "placeholders": {
@@ -6213,7 +6181,7 @@
       "signature": {}
     }
   },
-  "walletTransactionConfirmationsLabel": "{count} potrditev",
+  "walletTransactionConfirmationsLabel": "{count, plural, one{{count} potrditev} two{{count} potrditvi} few{{count} potrditve} other{{count} potrditev}}",
   "@walletTransactionConfirmationsLabel": {
     "placeholders": {
       "count": {
@@ -6221,18 +6189,23 @@
       }
     }
   },
-  "walletTransactionExplorerAction": "Odpri raziskovalec",
+  "walletTransactionExplorerAction": "Odpri raziskovalca blokov",
   "walletTransactionSignatureLabel": "ID transakcije",
   "walletTransactionFromLabel": "Od",
   "walletTransactionToLabel": "Za",
   "walletTransactionCounterpartyLabel": "Nasprotna stran",
   "walletTransactionSlotLabel": "Slot",
   "walletTransactionFinalityLabel": "Finalnost",
+  "walletTransactionFeeModeLabel": "Obračun provizije",
+  "walletTransactionFeeStatusLabel": "Stanje obračuna",
+  "walletTransactionFeeDetailLabel": "Podrobnosti obračuna",
+  "walletTransactionFeeSignatureLabel": "ID transakcije provizije",
+  "kubusNodePeerIdLabel": "ID v omrežju",
   "walletTransactionNetworkFeeLabel": "Omrežnina",
   "walletTransactionAssetChangesLabel": "Spremembe sredstev",
   "walletTransactionRelatedActionsLabel": "Povezana dejanja",
   "walletTransactionCopiedToast": "ID transakcije je kopiran.",
-  "walletTransactionExplorerUnavailableToast": "Raziskovalca ni mogoče odpreti.",
+  "walletTransactionExplorerUnavailableToast": "Raziskovalca blokov ni mogoče odpreti.",
   "walletTransactionFeeTransferTitle": "Prenos provizije",
   "walletTransactionMovedTitle": "Premaknjeno",
   "walletTransactionSwapSubtitle": "{fromToken} v {toToken}",
@@ -6318,7 +6291,7 @@
   "kubusNodeEntryFeatureArchive": "Ohranjaj javni arhiv dostopen",
   "kubusNodeEntryFeatureSpatial": "Prostorske zajeme obdelaj lokalno",
   "kubusNodeEntryFeatureNetwork": "Po potrebi uporabi zmogljivost GPU v omrežju",
-  "kubusNodeEntryFeatureContribution": "Ko se Node poveže, prikaže čakajoče prispevke KUB8.",
+  "kubusNodeEntryFeatureContribution": "Povezano vozlišče prikaže čakajoče prispevke KUB8.",
   "kubusNodeEntryConnectCta": "Poveži ali nastavi kubus Node",
   "kubusNodeEntryOpenCta": "Odpri kubus Node",
   "kubusNodeEntryAttention": "Vozlišče potrebuje pozornost",
@@ -6435,7 +6408,7 @@
   "availabilityNodeExpiresLabel": "poteče",
   "availabilityNodeLastUsedLabel": "nazadnje uporabljen",
   "availabilityNodeCreatedTitle": "Operatorski žeton je ustvarjen",
-  "availabilityNodeCreatedBody": "Žeton kopiraj zdaj. Pozneje ga ne boš mogel videti.",
+  "availabilityNodeCreatedBody": "Žeton kopiraj zdaj. Pozneje ne bo več viden.",
   "availabilityNodeEnvSnippetLabel": "Delček .env",
   "availabilityNodeCopyTokenButton": "Kopiraj žeton",
   "availabilityNodeCopySnippetButton": "Kopiraj delček .env",
@@ -6471,7 +6444,7 @@
   "receiveTokenSidebarActivitySubtitle": "Nedavne nasprotne strani lahko tukaj preveriš ali znova uporabiš.",
   "receiveTokenSidebarNoActivityTitle": "Še ni prilivov",
   "receiveTokenSidebarNoActivityDescription": "Prihajajoči prenosi se bodo prikazali tukaj, ko ta denarnica prejme sredstva.",
-  "receiveTokenSidebarTransferSubtitle": "{token} • {amount} • {date}",
+  "receiveTokenSidebarTransferSubtitle": "{token} · {amount} · {date}",
   "@receiveTokenSidebarTransferSubtitle": {
     "placeholders": {
       "token": {},
@@ -6481,10 +6454,10 @@
   },
   "sendTokenAmountPlaceholder": "0.0",
   "sendTokenSidebarRecipientsTitle": "Nedavni prejemniki",
-  "sendTokenSidebarRecipientsSubtitle": "Ponovno uporabi nedavne cilje, ne da bi zapustil ta tok.",
+  "sendTokenSidebarRecipientsSubtitle": "Ponovno uporabi nedavne cilje, ne da zapustiš ta tok.",
   "sendTokenSidebarNoRecipientsTitle": "Še ni nedavnih prejemnikov",
   "sendTokenSidebarNoRecipientsDescription": "Nedavni cilji za pošiljanje se bodo prikazali tukaj po prvem prenosu.",
-  "sendTokenSidebarRecipientSubtitle": "{token} • {amount} • {date}",
+  "sendTokenSidebarRecipientSubtitle": "{token} · {amount} · {date}",
   "@sendTokenSidebarRecipientSubtitle": {
     "placeholders": {
       "token": {},
@@ -6499,7 +6472,7 @@
   "walletSwapQuoteSidebarSubtitle": "Pot, zdrs in izhodni znesek se posodabljajo ob vsaki spremembi.",
   "walletSwapRecentPairsTitle": "Nedavni pari",
   "walletSwapRecentPairsSubtitle": "Vrni se na nedavne poti brez ponovne sestave obrazca.",
-  "walletSwapRecentPairSubtitle": "{amount} • {date}",
+  "walletSwapRecentPairSubtitle": "{amount} · {date}",
   "@walletSwapRecentPairSubtitle": {
     "placeholders": {
       "amount": {},
@@ -6515,7 +6488,6 @@
   "exhibitionDetailProgramOpenEvent": "Odpri dogodek",
   "exhibitionDetailProgramLinkEvent": "Poveži dogodek",
   "exhibitionDetailProgramCreateEvent": "Ustvari dogodek",
-  "exhibitionDetailProgramManage": "Uredi program",
   "exhibitionDetailProgramRemoveEvent": "Odstrani iz programa",
   "exhibitionDetailPoapNoneConfiguredOwnerHint": "Zapis prisotnosti še ni nastavljen. Vklopi ga v urejevalniku razstave.",
   "eventRelationTypeOpening": "Otvoritev",
@@ -6623,7 +6595,7 @@
   "walletSetupSubtitle": "Ustvari denarnico. Nadzor ostane v tvojih rokah.",
   "walletSetupAccountNote": "Še naprej se prijavljaš s svojim računom — denarnica postane tvoja javna identiteta.",
   "walletSetupCreateTitle": "Ustvari novo art.kubus denarnico",
-  "walletSetupCreateBody": "Ustvari novo denarnico in jo poveži z računom, ki si ga pravkar ustvaril.",
+  "walletSetupCreateBody": "Ustvari novo denarnico in jo poveži s svojim novim računom.",
   "walletSetupCreateAction": "Ustvari denarnico",
   "walletSetupAlreadyHaveWallet": "Denarnico že imam",
   "walletSetupSignedInAs": "Račun: {name}",
@@ -6849,7 +6821,7 @@
   "spatialProcessLocalTitle": "To vozlišče kubus Node",
   "spatialProcessLocalPrivacy": "Izvorni zajem ostane na strojni opremi, ki jo nadzoruješ.",
   "spatialProcessNetworkTitle": "Omrežje kubus",
-  "spatialProcessNetworkAvailable": "Na voljo je {count} združljivih vozlišč",
+  "spatialProcessNetworkAvailable": "Na voljo {count, plural, one{je {count} združljivo vozlišče} two{sta {count} združljivi vozlišči} few{so {count} združljiva vozlišča} other{je {count} združljivih vozlišč}}",
   "@spatialProcessNetworkAvailable": {
     "placeholders": {
       "count": {
@@ -6865,7 +6837,7 @@
   "spatialProcessAutoSelect": "Samodejno izberi najboljše vozlišče",
   "spatialProcessAdvanced": "Izberi vozlišče",
   "spatialProcessReady": "Pripravljeno",
-  "spatialProcessJobsAhead": "Pred tabo je {count} nalog",
+  "spatialProcessJobsAhead": "Pred tabo {count, plural, one{je {count} naloga} two{sta {count} nalogi} few{so {count} naloge} other{je {count} nalog}}",
   "@spatialProcessJobsAhead": {
     "placeholders": {
       "count": {
@@ -6969,11 +6941,11 @@
   "spatialCaptureFinish": "Zaključi zajem",
   "spatialCaptureGuideStart": "Počasi se premikaj okoli umetniškega dela.",
   "spatialCaptureGuideOverlap": "Umetniško delo naj ostane v kadru, posnetki pa naj se prekrivajo.",
-  "spatialCaptureGuideDetails": "Zajemi še stranice in podrobnosti, ki jih nisi pokril.",
+  "spatialCaptureGuideDetails": "Zajemi še stranice in podrobnosti, ki manjkajo.",
   "spatialCaptureGuideReady": "Pokritost je zadostna. Zajem lahko zaključiš ali dodaš še nekaj kotov.",
   "spatialCaptureDepthAvailable": "globina je na voljo",
   "spatialCaptureRgbPose": "RGB in položaj kamere",
-  "spatialCaptureTrackedViews": "{count} sledenih pogledov · {detail}",
+  "spatialCaptureTrackedViews": "{count, plural, one{{count} sleden pogled} two{{count} sledena pogleda} few{{count} sledeni pogledi} other{{count} sledenih pogledov}} · {detail}",
   "@spatialCaptureTrackedViews": {
     "placeholders": {
       "count": {
@@ -7013,13 +6985,13 @@
   "spatialCaptureContributorOnly": "Prostorski zajem je na voljo potrjenim sodelujočim, umetnikom in institucijam.",
   "spatialCaptureChooseArtwork": "Pred začetkom prostorskega zajema izberi umetnino.",
   "spatialCaptureNotReadyToast": "Pred zaključkom zajemi še nekaj kotov.",
-  "spatialCaptureNodeRequired": "Izvorni zajem ostane na tej napravi. Povežite kubus Node s prostorsko zmogljivostjo za prenos in lokalno obdelavo.",
+  "spatialCaptureNodeRequired": "Izvorni zajem ostane na tej napravi. Poveži kubus Node s prostorsko zmogljivostjo za prenos in lokalno obdelavo.",
   "spatialCaptureNodeOutdated": "Ta kubus Node ne more prejeti pretočnega zajema. Posodobi vozlišče in poskusi znova.",
   "spatialCaptureTransferFailed": "Zajema nismo mogli prenesti. Še vedno je na tej napravi, zato lahko poskusiš znova.",
   "spatialCaptureRetryTransfer": "Ponovi prenos",
   "spatialTransferPreparing": "Pripravljam zajem …",
   "spatialTransferCommitting": "Zaključujemo na tvojem vozlišču…",
-  "spatialTransferUploading": "Nalagam {done} od {total} datotek",
+  "spatialTransferUploading": "Nalagam {done} od {total} {total, plural, one{datoteke} other{datotek}}",
   "@spatialTransferUploading": {
     "placeholders": {
       "done": {
@@ -7034,7 +7006,7 @@
   "spatialArchiveEmptyBody": "Objavljeni in lokalno obdelani prostorski zapisi se bodo sčasoma pojavili tukaj.",
   "spatialArchiveRecord": "Prostorski zapis",
   "spatialRecoveryTitle": "Nedokončan zajem",
-  "spatialRecoveryBody": "{count} sledenih pogledov iz prekinjenega zajema je še vedno na tej napravi.",
+  "spatialRecoveryBody": "{count, plural, one{{count} sleden pogled iz prekinjenega zajema je} two{{count} sledena pogleda iz prekinjenega zajema sta} few{{count} sledeni pogledi iz prekinjenega zajema so} other{{count} sledenih pogledov iz prekinjenega zajema je}} še vedno na tej napravi.",
   "@spatialRecoveryBody": {
     "placeholders": {
       "count": {
@@ -7080,7 +7052,7 @@
   "spatialLibraryFilterReady": "Pripravljeno",
   "spatialLibraryFilterPublished": "Objavljeno",
   "spatialLibraryStatusCaptured": "Zajeto",
-  "spatialLibraryStatusWaiting": "Čaka na Node",
+  "spatialLibraryStatusWaiting": "Čaka na vozlišče",
   "spatialLibraryStatusUploading": "Nalaganje",
   "spatialLibraryStatusQueued": "V čakalni vrsti",
   "spatialLibraryStatusProcessing": "Obdelava",
@@ -7215,11 +7187,11 @@
   "spatialProcessOwnNodeRemote": "Povezano na daljavo",
   "spatialProcessOwnNodeLocal": "V tvojem omrežju",
   "spatialProcessOwnNodeUnpaired": "Ni povezano. Dotakni se za povezavo.",
-  "spatialProcessConnectOwnNode": "Poveži moj Node",
+  "spatialProcessConnectOwnNode": "Poveži svoje vozlišče",
   "spatialProcessNetworkSubtitle": "Zahtevaj obdelavo pri razpoložljivem ponudniku GPU.",
   "spatialProcessRequestNetwork": "Zahtevaj obdelavo v omrežju",
   "spatialProcessNoProviderNow": "Trenutno ni na voljo nobenega ponudnika. Zahteva ostane odprta, dokler se kateri ne pojavi.",
-  "spatialProviderQueueAhead": "{count, plural, =0{Ni opravil pred tabo} =1{1 opravilo pred tabo} other{Opravila pred tabo: {count}}}",
+  "spatialProviderQueueAhead": "{count, plural, =0{Ni opravil pred tabo} one{{count} opravilo pred tabo} other{Opravila pred tabo: {count}}}",
   "@spatialProviderQueueAhead": {
     "placeholders": {
       "count": {
@@ -7338,7 +7310,6 @@
       "hash": {}
     }
   },
-  "walletGalleryTransactionUnavailable": "Transakcija ni na voljo",
   "walletGalleryStatusMinted": "Izdana",
   "walletGalleryStatusListed": "V prodaji",
   "walletGalleryStatusSold": "Prodana",
@@ -7422,7 +7393,7 @@
       }
     }
   },
-  "spatialTransferFiles": "{done} / {total} datotek",
+  "spatialTransferFiles": "{done} / {total} {total, plural, one{datoteka} two{datoteki} few{datoteke} other{datotek}}",
   "@spatialTransferFiles": {
     "description": "Prenesene datoteke glede na skupno.",
     "placeholders": {
@@ -7470,7 +7441,7 @@
   "spatialFailureNodeCaptureIncomplete": "Nalaganje se ni dokončalo",
   "spatialFailureNodeValidation": "Tvoje vozlišče tega zajema ni moglo sprejeti",
   "spatialUploadIncompleteTitle": "Nalaganje zajema ni dokončano",
-  "spatialUploadIncompleteBody": "Za ta zajem tvoje vozlišče potrebuje še {count, plural, one{1 datoteko} two{{count} datoteki} few{{count} datoteke} other{{count} datotek}}.",
+  "spatialUploadIncompleteBody": "Za ta zajem tvoje vozlišče potrebuje še {count, plural, one{{count} datoteko} two{{count} datoteki} few{{count} datoteke} other{{count} datotek}}.",
   "@spatialUploadIncompleteBody": {
     "placeholders": {
       "count": {
@@ -7478,7 +7449,7 @@
       }
     }
   },
-  "spatialUploadAvailableFiles": "Na voljo {available} / {expected} datotek",
+  "spatialUploadAvailableFiles": "Na voljo {available} / {expected} {expected, plural, one{datoteka} two{datoteki} few{datoteke} other{datotek}}",
   "@spatialUploadAvailableFiles": {
     "placeholders": {
       "available": {
@@ -7720,12 +7691,12 @@
       }
     }
   },
-  "daoNotEligibleBody": "Glasovi so uteženi s KUB8 v vaši denarnici v trenutku glasovanja. Denarnica brez KUB8 ne more glasovati.",
+  "daoNotEligibleBody": "Glasovi so uteženi s KUB8 v tvoji denarnici v trenutku glasovanja. Denarnica brez KUB8 ne more glasovati.",
   "daoTreasuryOnChainLabel": "Stanje zakladnice na verigi",
   "daoTreasuryLedgerLabel": "Zabeleženi premiki zakladnice",
   "artworkEditArtistLabel": "Umetnik / avtor",
   "artworkEditArtistHelper": "Navedi osebo, skupino ali kolektiv, ki je ustvaril delo. V to polje sodi avtor dela. Fotograf in oseba, ki je delo naložila, imata drugi vlogi. Pusti prazno, če avtor ni znan.",
-  "artworkEditArtistLockedHelper": "Zaklenjeno, dokler je vklopljeno »Sem ustvarjalec«. Izklopi ga, če želiš vpisati ime.",
+  "artworkEditArtistLockedHelper": "Zaklenjeno, dokler je vklopljeno »To je moje delo«. Izklopi, če želiš vpisati ime.",
   "artworkEditScaleInvalid": "Vpiši merilo kot število, na primer 1 ali 0,5.",
   "artworkEditNoChanges": "Nič ni spremenjeno.",
   "artworkEditSaveFailed": "Spremembe niso shranjene. Besedilo in datoteke so še tukaj. Poskusi znova.",
@@ -7736,6 +7707,14 @@
   "@communityComposerRateLimitedSeconds": {
     "placeholders": {
       "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "communityComposerRateLimitedMinutes": "Objavljanje je začasno omejeno. Poskusi znova čez približno {minutes} min. Osnutek je ohranjen.",
+  "@communityComposerRateLimitedMinutes": {
+    "placeholders": {
+      "minutes": {
         "type": "int"
       }
     }
@@ -8041,7 +8020,7 @@
       }
     }
   },
-  "institutionClaimSheetIntro": "Povejte nam, kako ste povezani s to institucijo. Skrbnik pregleda vsak zahtevek, preden se profil kakor koli spremeni.",
+  "institutionClaimSheetIntro": "Povej nam, kakšna je tvoja povezava s to institucijo. Skrbnik pregleda vsak zahtevek, preden se profil kakor koli spremeni.",
   "institutionClaimTitleLabel": "Tvoja vloga v instituciji (neobvezno)",
   "institutionClaimMessageLabel": "Sporočilo pregledovalcu *",
   "institutionClaimMessageMinError": "Napiši vsaj {min} znakov.",
@@ -8098,12 +8077,12 @@
   "reportCategorySafety": "Ogrožanje varnosti",
   "reportCategoryOther": "Drugo",
   "reportContentDetailsLabel": "Podrobnosti",
-  "reportContentDetailsRequired": "Pojasnite, kaj je narobe in kje. Za to vrsto prijave je to obvezno.",
+  "reportContentDetailsRequired": "Pojasni, kaj je narobe in kje. Za to vrsto prijave je to obvezno.",
   "reportContentGoodFaith": "V dobri veri izjavljam, da so podatki v tej prijavi točni in popolni.",
   "reportContentContactLabel": "E-pošta za stik (neobvezno)",
   "reportContentContactInvalid": "Vnesi veljaven e-poštni naslov.",
-  "reportContentRightsNote": "To prijavo prebere oseba iz naše ekipe. Če se zdi utemeljena, lahko vsebino med pregledom skrijemo, o odločitvi pa vas obvestimo. Obravnava je brezplačna in ne zahteva sodnega postopka. Pišete nam lahko tudi na support@kubus.site.",
-  "reportContentAccountNote": "Vaša prijava je povezana z vašim računom, da vam lahko sporočimo, kaj je bilo odločeno.",
+  "reportContentRightsNote": "To prijavo prebere oseba iz naše ekipe. Če se zdi utemeljena, lahko vsebino med pregledom skrijemo, o odločitvi pa te obvestimo. Obravnava je brezplačna in ne zahteva sodnega postopka. Pišeš nam lahko tudi na support@kubus.site.",
+  "reportContentAccountNote": "Tvoja prijava je povezana s tvojim računom, da ti lahko sporočimo, kaj je bilo odločeno.",
   "reportContentSubmit": "Pošlji prijavo",
   "reportContentNotSent": "Prijava ni bila poslana. Poskusi znova.",
   "moderationScreenTitle": "Prijave in odločitve",
@@ -8151,7 +8130,7 @@
   "verificationStatusRevoked": "Umaknjeno",
   "verificationArtistDetailNotApplied": "Pošlji portfolio, medij in kratko izjavo. Denarnica ni potrebna.",
   "verificationArtistDetailPending": "Tvoja prijava čaka na pregled. Obvestili te bomo, ko bo odločeno.",
-  "verificationArtistDetailApproved": "Si preverjen umetnik. Atelje je pripravljen.",
+  "verificationArtistDetailApproved": "Tvoj umetniški profil je preverjen. Atelje je pripravljen.",
   "verificationArtistDetailRejected": "Ta prijava ni bila odobrena. Lahko pošlješ novo.",
   "verificationArtistDetailRevoked": "Preverjanje umetnika je bilo umaknjeno. Lahko se znova prijaviš.",
   "verificationArtistCtaApply": "Prijavi se kot umetnik",
@@ -8210,10 +8189,10 @@
   "verificationOnboardingArtistBody": "Prijavi se kot umetnik, da te uredniki preverijo. To lahko storiš tudi pozneje v studiu.",
   "verificationOnboardingInstitutionBody": "Prevzemi profil svoje institucije ali zahtevaj novo prisotnost. To lahko storiš tudi pozneje v središču.",
   "verificationOnboardingPending": "Tvoja zahteva je pri urednikih. Lahko nadaljuješ.",
-  "verificationOnboardingApproved": "Preverjen si. Lahko nadaljuješ.",
+  "verificationOnboardingApproved": "Tvoj profil je preverjen. Lahko nadaljuješ.",
   "verificationInstitutionAlreadyManaged": "Že upravljan profil",
   "artworkAuthorOpenProfile": "Odpri profil: {name}",
-  "artworkAuthoredBySelfLabel": "Sem ustvarjalec",
+  "artworkAuthoredBySelfLabel": "To je moje delo",
   "artworkAuthoredBySelfHelper": "Ime umetnika se nastavi na ime tvojega profila, delo pa se pripiše tvojemu profilu.",
   "artworkAuthoredBySelfUnavailable": "Prijavi se in dodaj prikazno ime v svoj profil, da lahko delo pripišeš sebi.",
   "artworkAuthoredBySelfFieldHelper": "Nastavljeno iz imena tvojega profila.",
@@ -8266,7 +8245,7 @@
   "gallerySizeLead": "Veliko",
   "galleryMakeLead": "Nastavi kot vodilno delo",
   "galleryClearLead": "Odstrani oznako vodilnega dela",
-  "galleryPublishNotAllowed": "Galerijo lahko urejate, vendar je ne morete objaviti.",
+  "galleryPublishNotAllowed": "Galerijo lahko urejaš, objaviti pa je ne moreš.",
   "galleryRefreshFailed": "Sprememba je shranjena, galerije pa ni bilo mogoče osvežiti.",
   "galleryMovedTo": "Premaknjeno na mesto {position} od {total}",
   "@galleryMovedTo": {
@@ -8315,7 +8294,7 @@
   "spatialReviewWithdrawn": "Umaknjeno",
   "spatialReviewNewCandidate": "Začni nov osnutek",
   "spatialReviewPlacement": "Matrika postavitve (neobvezno)",
-  "spatialReviewPlacementHelp": "Prilepi 16 vrednosti iz zajema Node, po stolpcih.",
+  "spatialReviewPlacementHelp": "Prilepi 16 vrednosti iz zajema na vozlišču, po stolpcih.",
   "spatialReviewPlacementInvalid": "Vnesi veljavno matriko postavitve.",
   "spatialSourceTitle": "Ustvari iz fotografij ali videa",
   "spatialSourceFormats": "Naloži fotografije JPEG ali PNG, posnetke MP4 ali MOV ali kombinacijo obojega. Skupna omejitev je 2 GiB.",
@@ -8418,6 +8397,7 @@
   "spatialReviewGrantRequired": "Pred oddajo mora biti vpisano veljavno dovoljenje.",
   "spatialReviewMarker": "Označevalec dela",
   "spatialReviewDate": "Datum zajema",
+  "spatialReviewTime": "Čas zajema",
   "spatialReviewAttribution": "Javna navedba avtorstva zajema (neobvezno)",
   "spatialReviewEvidence": "Zasebni povzetek dovoljenj",
   "spatialReviewDocument": "Zasebni sklic na zapis o dovoljenju",
@@ -8699,6 +8679,7 @@
   "mapSearchFieldHint": "Išči umetnine in umetnike",
   "mapSearchFieldLabel": "Išči umetnine, umetnike, kraje in dogodke",
   "mapComingBack": "Zemljevid se vrača.",
+  "mapStillLoading": "Zemljevid se še nalaga.",
   "mapCredits": "Viri zemljevida",
   "mapViewPlace": "Poglej kraj",
   "mapCardOthersNearby": "Še {count} v bližini",
@@ -8805,7 +8786,7 @@
   "workCancelReply": "Prekliči odgovor",
   "workAddComment": "Dodaj komentar",
   "workWriteComment": "Napiši komentar",
-  "workShowAllComments": "{count, plural, one{Pokaži vseh {count} komentar} two{Pokaži {count} komentarja} few{Pokaži vse {count} komentarje} other{Pokaži vseh {count} komentarjev}}",
+  "workShowAllComments": "{count, plural, one{Pokaži {count} komentar} two{Pokaži {count} komentarja} few{Pokaži vse {count} komentarje} other{Pokaži vseh {count} komentarjev}}",
   "workCoordinates": "Koordinate",
   "workPostComment": "Objavi komentar",
   "workPosted": "Komentar je objavljen.",
@@ -8835,7 +8816,7 @@
   "workCollaborators": "Sodelavci",
   "workCollaborator": "Sodelujoča oseba",
   "workRemoveUnnamed": "Ta oseba ne bo več imela dostopa.",
-  "workEditionTest": "Ta izdaja uporablja preizkusno omrežje devnet.",
+  "workEditionTest": "Ta izdaja je preizkus. Ostane na tej napravi in nihče drug je ne vidi.",
   "workEditionNumber": "Preveri število v tem polju.",
   "workEditionFailed": "Digitalne izdaje ni bilo mogoče ustvariti.",
   "workVisitHint": "Ko potrdiš obisk, shranimo zapis o njem.",
@@ -8871,6 +8852,25 @@
   "settingsPagePrivateHelp": "Če to izklopiš, bo tvoj profil javen.",
   "settingsPageLastHelp": "Če skriješ, kdaj si na spletu, se izklopi tudi ta možnost.",
   "settingsPageAllowHelp": "Nastavitve obvestil ostanejo enake.",
+  "settingsBlockedPeopleTitle": "Blokirane osebe",
+  "settingsBlockedPeopleNone": "Nobena oseba ni blokirana.",
+  "settingsBlockedPeopleSince": "Blokirano {date}",
+  "@settingsBlockedPeopleSince": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsBlockedPeopleUnblock": "Odblokiraj",
+  "settingsBlockedPeopleUnblocked": "{name}: blokada je odpravljena.",
+  "@settingsBlockedPeopleUnblocked": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "settingsPageConfirmIntro": "Vsako dejanje najprej potrdiš.",
   "settingsPageReview": "Zahtevaj trajno zaprtje računa.",
   "settingsPageCacheQ": "Želiš počistiti predpomnilnik?",
@@ -8890,9 +8890,9 @@
   "twoStepChallengeUseRecoveryCode": "Uporabi obnovitveno kodo",
   "twoStepChallengeUseApp": "Uporabi kodo iz aplikacije",
   "twoStepAuthenticatorUnavailable": "Kode iz aplikacije trenutno ne delujejo. Uporabi obnovitveno kodo.",
-  "twoStepCodeInvalid": "Koda se ne ujema. {count, plural, one{Ostane še 1 poskus} two{Ostaneta še 2 poskusa} few{Ostanejo še {count} poskusi} other{Ostane še {count} poskusov}}.",
-  "twoStepLockedMinutes": "Preveč poskusov. Poskusi znova čez {minutes, plural, one{1 minuto} two{2 minuti} few{{minutes} minute} other{{minutes} minut}}.",
-  "twoStepLockedHours": "Preveč poskusov. Poskusi znova čez {hours, plural, one{1 uro} two{2 uri} few{{hours} ure} other{{hours} ur}}.",
+  "twoStepCodeInvalid": "Koda se ne ujema. {count, plural, one{Ostane še {count} poskus} two{Ostaneta še {count} poskusa} few{Ostanejo še {count} poskusi} other{Ostane še {count} poskusov}}.",
+  "twoStepLockedMinutes": "Preveč poskusov. Poskusi znova čez {minutes, plural, one{{minutes} minuto} two{{minutes} minuti} few{{minutes} minute} other{{minutes} minut}}.",
+  "twoStepLockedHours": "Preveč poskusov. Poskusi znova čez {hours, plural, one{{hours} uro} two{{hours} uri} few{{hours} ure} other{{hours} ur}}.",
   "twoStepLockedUseRecoveryCode": "Na tej napravi lahko še vedno uporabiš obnovitveno kodo.",
   "twoStepPendingExpired": "Predolgo je trajalo. Prijavi se znova.",
   "twoStepUnavailable": "Prijava v dveh korakih trenutno ni na voljo. Poskusi znova pozneje.",
@@ -8907,7 +8907,7 @@
   "securityHubTwoStepNeedsPassword": "Najprej dodaj geslo.",
   "securityHubTwoStepPasswordTooNew": "Tvoje geslo je novo. To lahko vklopiš po {date}.",
   "securityHubTwoStepPasswordCooldown": "Po nedavni ponastavitvi gesla te spremembe ne moreš izvesti do {date}.",
-  "securityHubTwoStepRecoveryResetDelay": "Če ne moreš uporabiti aplikacije za kode ali obnovitvenih kod, obnovitev po e-pošti traja najmanj {hours, plural, one{1 uro} two{2 uri} few{{hours} ure} other{{hours} ur}}.",
+  "securityHubTwoStepRecoveryResetDelay": "Če ne moreš uporabiti aplikacije za kode ali obnovitvenih kod, obnovitev po e-pošti traja najmanj {hours, plural, one{{hours} uro} two{{hours} uri} few{{hours} ure} other{{hours} ur}}.",
   "securityHubTwoStepSetUpAction": "Nastavi",
   "securityHubTwoStepRecoveryCodesAction": "Obnovitvene kode",
   "securityHubTwoStepTurnOffAction": "Izklopi",
@@ -8943,7 +8943,7 @@
     }
   },
   "twoStepRecoveryBusy": "To ni uspelo. Poskusi znova čez trenutek.",
-  "twoStepRecoveryBody": "Prijavo v dveh korakih lahko izklopimo namesto tebe. Zaradi varnosti to traja {hours, plural, one{1 uro} two{2 uri} few{{hours} ure} other{{hours} ur}}, e-pošto pa ti pošljemo zdaj. Če telefon najdeš, se prijavi s kodo in zahteva se prekliče.",
+  "twoStepRecoveryBody": "Prijavo v dveh korakih lahko izklopimo namesto tebe. Zaradi varnosti to traja {hours, plural, one{{hours} uro} two{{hours} uri} few{{hours} ure} other{{hours} ur}}, e-pošto pa ti pošljemo zdaj. Če telefon najdeš, se prijavi s kodo in zahteva se prekliče.",
   "twoStepRecoveryStartAction": "Začni ponastavitev",
   "twoStepRecoveryPending": "Ponastavitev lahko dokončaš od {from} do {until}.",
   "twoStepRecoveryCompleteAction": "Dokončaj in se prijavi",
@@ -9080,7 +9080,7 @@
   "artworkCreatorInviteHelp": "Lahko urejajo s tabo.",
   "artworkCreatorInvitesPending": "{count, plural, =0{Ni čakajočih} one{{count} čakajoče vabilo} two{{count} čakajoči vabili} few{{count} čakajoča vabila} other{{count} čakajočih vabil}}",
   "artworkCreatorAfterPublishing": "Po objavi: oznaka za AR in prostorski arhiv.",
-  "artworkCreatorAfterPublishingWeb3": "Po objavi: oznaka za AR, prostorski arhiv in digitalna izdaja (testno omrežje).",
+  "artworkCreatorAfterPublishingWeb3": "Po objavi: oznaka za AR, prostorski arhiv in digitalna izdaja (poskusna).",
   "artworkCreatorAfterTitle": "Po objavi",
   "artworkCreatorAfterLead": "Najprej objavi delo, nato dodaj, kar ga dopolnjuje.",
   "artworkCreatorAfterAr": "Oznaka za AR",
@@ -9088,7 +9088,7 @@
   "artworkCreatorAfterSpatial": "Prostorski arhiv",
   "artworkCreatorAfterSpatialHelp": "Plasti, narejene na kraju",
   "artworkCreatorAfterEdition": "Digitalna izdaja",
-  "artworkCreatorAfterEditionHelp": "Samo na testnem omrežju · potrebuje denarnico",
+  "artworkCreatorAfterEditionHelp": "Poskusna, shranjena v tej napravi · potrebuje denarnico",
   "artworkCreatorAddLocation": "Dodaj kraj zdaj",
   "artworkCreatorAddLocationHelp": "Kraj lahko dodaš tudi pozneje in delo pripneš na zemljevid.",
   "artworkCreatorMapHint": "Dotakni se zemljevida in postavi točko.",
@@ -9826,7 +9826,7 @@
   "reachChange": "Sprememba",
   "reachAverage": "Povprečje",
   "reachBusiest": "Največ",
-  "reachActive": "Obdobja z ogledi",
+  "reachActive": "Aktivna obdobja",
   "reachWhere": "Kje so ogledi",
   "reachShareNumbers": "Deli številke",
   "reachExportCsv": "Izvozi CSV",
@@ -9977,8 +9977,8 @@
   "introWalletBackupNotDone": "Ni zaključeno",
   "eventDetailEntryPrice": "Vstopnina {price}",
   "@eventDetailEntryPrice": {"placeholders": {"price": {"type": "String"}}},
-  "eventDetailCapacity": "Največ {count, plural, one{# oseba} two{# osebi} few{# osebe} other{# oseb}}",
-  "@eventDetailCapacity": {"placeholders": {"count": {"type": "num"}}},
+  "eventDetailCapacity": "Največ {count, plural, one{{count} oseba} two{{count} osebi} few{{count} osebe} other{{count} oseb}}",
+  "@eventDetailCapacity": {"placeholders": {"count": {"type": "int"}}},
   "eventDetailRegister": "Prijavi se",
   "@eventDetailRegister": {"description": "Gumb za prijavo na dogodek."},
   "eventDetailRegisterOpens": "Odpre {host}",
@@ -10258,25 +10258,25 @@
       "quiet": { "type": "int" }
     }
   },
-  "analyticsFindingPeakDay": "Najbolj živahen dan: {value}",
+  "analyticsFindingPeakDay": "Največ v enem dnevu: {value}",
   "@analyticsFindingPeakDay": {
     "placeholders": {
       "value": { "type": "String" }
     }
   },
-  "analyticsFindingPeakHour": "Najbolj živahna ura: {value}",
+  "analyticsFindingPeakHour": "Največ v eni uri: {value}",
   "@analyticsFindingPeakHour": {
     "placeholders": {
       "value": { "type": "String" }
     }
   },
-  "analyticsFindingPeakWeek": "Najbolj živahen teden: {value}",
+  "analyticsFindingPeakWeek": "Največ v enem tednu: {value}",
   "@analyticsFindingPeakWeek": {
     "placeholders": {
       "value": { "type": "String" }
     }
   },
-  "analyticsFindingPeakBody": "Datum: {date}",
+  "analyticsFindingPeakBody": "Kdaj: {date}",
   "@analyticsFindingPeakBody": {
     "placeholders": {
       "date": { "type": "String" }
@@ -10296,8 +10296,8 @@
   "securityLeadSavePhrase": "Shrani obnovitveno frazo",
   "securityLeadNoBackup": "Tvoja denarnica še nima šifrirane kopije.",
   "securityLeadMakeBackup": "Naredi kopijo",
-  "securityLeadNoPin": "Ta naprava še nima PIN kode.",
-  "securityLeadSetPin": "Nastavi PIN kodo",
+  "securityLeadNoPin": "Ta naprava še nima PIN-a.",
+  "securityLeadSetPin": "Nastavi PIN",
   "securityLeadNothingMissing": "Nič ne manjka.",
   "securityStateNotRead": "Tega ni bilo mogoče prebrati.",
   "securityStateNoPasskey": "Še ni nobenega.",

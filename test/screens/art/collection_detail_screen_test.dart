@@ -228,6 +228,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Maja Novak'), findsNWidgets(2));
     expect(find.text('@maja_novak'), findsNothing);
+    // The maker's name leads to a person: it is no bold action.
+    final head = tester
+        .widget<Text>(find.descendant(
+            of: find.widgetWithText(HomeLink, 'Maja Novak'),
+            matching: find.text('Maja Novak')))
+        .style!;
+    expect(head.fontWeight, FontWeight.w400);
+    expect(head.decoration, TextDecoration.underline);
   });
 
   testWidgets('desktop collection opening and wall follow the drawing',
@@ -765,9 +773,12 @@ void main() {
     // The opening draws its own picture, like the other records (V2, 6d).
     expect(find.byType(ArtworkWallDrawing), findsOneWidget);
     expect(find.text('Maja Novak'), findsOneWidget);
-    final inert = tester.widget<KubusPressable>(find.ancestor(
-        of: find.text('No address'), matching: find.byType(KubusPressable)));
-    expect(inert.onPressed, isNull);
+    // A work without an address says its name and is no button.
+    expect(
+      find.ancestor(
+          of: find.text('No address'), matching: find.byType(KubusPressable)),
+      findsNothing,
+    );
   });
 
   testWidgets('nothing is named before the server has answered',

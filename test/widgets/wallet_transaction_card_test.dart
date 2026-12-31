@@ -107,8 +107,7 @@ void main() {
 
       await tester.pumpWidget(_wrap(WalletTransactionCard(transaction: tx)));
 
-      expect(find.text('-1.2500 SOL'), findsOneWidget);
-      expect(find.text('+12.5000 USDC'), findsOneWidget);
+      expect(find.text('1.25 SOL → 12.5 USDC'), findsOneWidget);
     },
   );
 
@@ -181,15 +180,10 @@ void main() {
     expect(title.maxLines, isNull);
     expect(title.softWrap, isNot(false));
 
-    // Status and confirmation are plain words, never chips.
-    final confirmationsFinder = find.text('32 confirmations');
-    final confirmations = tester.widget<Text>(confirmationsFinder);
-    expect(confirmations.maxLines, isNull);
-    expect(confirmations.softWrap, isNot(false));
-    expect(
-      confirmations.style?.fontSize,
-      KubusFamilyType.of(tester.element(confirmationsFinder)).small.fontSize,
-    );
+    // What is over needs no word about its state, and no number of
+    // confirmations either; the details have the first.
+    expect(find.text('Finalised').hitTestable(), findsNothing);
+    expect(find.text('32 confirmations'), findsNothing);
     expect(find.byType(Chip), findsNothing);
 
     // Amount stays complete when it moves below the title on a phone.
@@ -213,19 +207,74 @@ void main() {
     );
   });
 
-  testWidgets('stake transaction uses the teal wallet role', (tester) async {
-    final tx = _buildTransaction(
-      signature: 'sig-stake-role',
-      type: TransactionType.stake,
-      status: TransactionStatus.confirmed,
-      direction: WalletTransactionDirection.self,
-    );
+  testWidgets('what happened stays in ink, whatever its kind', (tester) async {
+    for (final (type, glyph, title) in <(TransactionType, KubusGlyph, String)>[
+      (TransactionType.send, KubusGlyph.send, 'Sent'),
+      (TransactionType.receive, KubusGlyph.download, 'Received'),
+      (TransactionType.stake, KubusGlyph.lock, 'Staked'),
+    ]) {
+      final tx = _buildTransaction(
+        signature: 'sig-${type.name}',
+        type: type,
+        status: TransactionStatus.confirmed,
+        direction: WalletTransactionDirection.outgoing,
+      );
 
-    await tester.pumpWidget(_wrap(WalletTransactionCard(transaction: tx)));
+      await tester.pumpWidget(_wrap(WalletTransactionCard(transaction: tx)));
 
-    final stakeIcon = tester.widget<KubusIcon>(find.byType(KubusIcon).first);
-    expect(stakeIcon.glyph, KubusGlyph.lock);
-    expect(stakeIcon.color, KubusColorRoles.light.statTeal);
+      final icon = tester.widget<KubusIcon>(find.byType(KubusIcon).first);
+      expect(icon.glyph, glyph);
+      expect(icon.color, isNull);
+      expect(find.text(title), findsOneWidget);
+      final amount = tester
+          .widget<Text>(find.byKey(const Key('wallet_transaction_amount')));
+      expect(
+        amount.style?.color,
+        KubusFamilyType.of(tester.element(find.text(title))).body.color,
+      );
+    }
+  });
+
+  testWidgets('amounts end on one line at the right, short or long', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_wrap(Column(
+      children: <Widget>[
+        for (final amount in <double>[1, 128.5, 1234567.123456])
+          WalletTransactionCard(
+            transaction: _buildTransaction(
+              signature: 'sig-$amount',
+              type: TransactionType.receive,
+              status: TransactionStatus.finalized,
+              direction: WalletTransactionDirection.incoming,
+              token: 'K',
+              amount: amount,
+            ),
+          ),
+      ],
+    )));
+
+    expect(tester.takeException(), isNull);
+    final amounts = find.byKey(const Key('wallet_transaction_amount'));
+    expect(amounts, findsNWidgets(3));
+    final edges = <double>{
+      for (var i = 0; i < 3; i++) tester.getTopRight(amounts.at(i)).dx,
+    };
+    expect(edges, hasLength(1));
+    // Beside the name while there is room, below it when there is not. The
+    // name keeps the left edge either way.
+    final titles = find.byKey(const Key('wallet_transaction_title'));
+    expect(<double>{
+      for (var i = 0; i < 3; i++) tester.getTopLeft(titles.at(i)).dx,
+    }, hasLength(1));
+    expect(tester.getCenter(amounts.at(1)).dy,
+        closeTo(tester.getCenter(titles.at(1)).dy, 1));
+    expect(find.text('+1234567.123456 K'), findsOneWidget);
+    expect(tester.getTopLeft(amounts.at(2)).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(titles.at(2)).dy));
   });
 
   testWidgets('expanded signature row shows the full wrapping value', (

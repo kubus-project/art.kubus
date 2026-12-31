@@ -148,6 +148,11 @@ class KubusGrid {
   static const double tabletFrom = 761;
   static const double desktopFrom = 1024;
 
+  /// How far a tool's 24 px drawing starts inside its 48 px target. What
+  /// stands on an edge does so with its drawing, so the target begins this much
+  /// before it (N319).
+  static const double toolInset = 12;
+
   /// The columns grow no further; on a wider window the page is centred.
   static const double widest = 1440;
 

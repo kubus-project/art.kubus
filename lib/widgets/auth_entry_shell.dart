@@ -77,7 +77,8 @@ class _AuthTextLink extends StatelessWidget {
             padding: EdgeInsets.zero,
             minimumSize: const Size(48, 48),
             alignment: AlignmentDirectional.centerStart,
-          ),
+          ).merge(authTextActionStyle(context,
+              text: KubusFamilyType.of(context).link)),
           onPressed: onPressed,
           child: Text(label),
         ),
@@ -317,7 +318,6 @@ class _AuthEntryShellState extends State<AuthEntryShell> {
               authTextActionStyle(context, text: type.link).foregroundColor,
           textStyle: authTextActionStyle(context, text: type.link).textStyle,
         );
-    // Nothing under 15 px: a floating label is drawn at three quarters.
     final flat = theme.copyWith(
       textTheme: theme.textTheme.copyWith(
         bodyLarge: theme.textTheme.bodyLarge?.copyWith(fontSize: 17),

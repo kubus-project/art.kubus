@@ -1,3 +1,4 @@
+import 'package:art_kubus/services/map_style_service.dart';
 import 'package:art_kubus/widgets/art_map_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -154,9 +155,35 @@ void main() {
           isWeb: true,
           webGLRecovering: false,
           hasController: true,
+          waits: ArtMapView.webStyleWaits,
         ),
         MapStyleTimeoutOutcome.failAndFallback,
       );
+    });
+
+    test('a slow connection on the web is waited for, not called a failure',
+        () {
+      MapStyleTimeoutOutcome after(int waits, {bool isWeb = true}) =>
+          ArtMapView.styleTimeoutOutcomeForTest(
+            styleLoaded: false,
+            didFallback: false,
+            isWeb: isWeb,
+            webGLRecovering: false,
+            hasController: true,
+            waits: waits,
+          );
+      for (var waits = 0; waits < ArtMapView.webStyleWaits; waits++) {
+        expect(after(waits), MapStyleTimeoutOutcome.keepWaiting);
+      }
+      // Forty seconds in all; then it is said.
+      expect(
+        MapStyleService.styleLoadTimeout * (ArtMapView.webStyleWaits + 1),
+        const Duration(seconds: 40),
+      );
+      expect(after(ArtMapView.webStyleWaits),
+          MapStyleTimeoutOutcome.failAndFallback);
+      // A native map reads its style from the device: no reason to wait.
+      expect(after(0, isWeb: false), MapStyleTimeoutOutcome.failAndFallback);
     });
 
     test('ignores timeouts once the style loaded or a fallback ran', () {

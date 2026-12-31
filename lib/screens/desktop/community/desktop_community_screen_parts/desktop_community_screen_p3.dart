@@ -536,18 +536,12 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       context: context,
       builder: (dialogContext) => KubusAlertDialog(
         size: KubusDialogSize.compact,
-        title: Text(
-          l10n.communityUnrepostTitle,
-          style: KubusTextStyles.sectionTitle,
-        ),
-        content: Text(
-          l10n.communityUnrepostConfirmBody,
-          style: KubusTextStyles.sectionSubtitle,
-        ),
+        title: Text(l10n.communityUnrepostTitle),
+        content: Text(l10n.communityUnrepostConfirmBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(l10n.commonCancel, style: KubusTextStyles.navLabel),
+            child: Text(l10n.commonCancel),
           ),
           FilledButton(
             style: kubusDestructiveStyle(dialogContext),

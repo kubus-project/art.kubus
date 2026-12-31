@@ -207,7 +207,7 @@ class KubusButton extends StatelessWidget {
       style: KubusTypography.textTheme.labelLarge?.copyWith(
         fontSize: form ? 17 : null,
         color: effectiveForeground,
-        fontWeight: FontWeight.bold,
+        fontWeight: FontWeight.w800,
       ),
     );
 
@@ -380,7 +380,7 @@ class KubusOutlineButton extends StatelessWidget {
                   label,
                   style: KubusTypography.textTheme.labelLarge?.copyWith(
                     color: contentColor,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ],

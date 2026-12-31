@@ -25,7 +25,6 @@ class DurationSlider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final colors = KubusFamilyColors.of(context);
     final muted = promotionText(context, 15, FontWeight.w500, muted: true);
 
     String pick(int days) => switch (days) {
@@ -69,25 +68,12 @@ class DurationSlider extends StatelessWidget {
           ],
         ),
         const SizedBox(height: KubusSpace.s13),
-        SliderTheme(
-          data: SliderTheme.of(context).copyWith(
-            trackHeight: 4,
-            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 10),
-            overlayShape: const RoundSliderOverlayShape(overlayRadius: 22),
-            activeTrackColor: colors.ink,
-            inactiveTrackColor: colors.offset,
-            thumbColor: colors.ink,
-            overlayColor: colors.offset,
-            activeTickMarkColor: colors.ink,
-            inactiveTickMarkColor: colors.offset,
-          ),
-          child: Slider(
-            value: value.toDouble(),
-            min: min.toDouble(),
-            max: max.toDouble(),
-            divisions: max > min ? (max - min) : null,
-            onChanged: (v) => onChanged(v.round()),
-          ),
+        Slider(
+          value: value.toDouble(),
+          min: min.toDouble(),
+          max: max.toDouble(),
+          divisions: max > min ? (max - min) : null,
+          onChanged: (v) => onChanged(v.round()),
         ),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,

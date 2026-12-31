@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/programme_schedule.dart';
 import '../common/kubus_ink_numeral.dart';
@@ -148,31 +149,63 @@ class RecordDateSquare extends StatelessWidget {
     double width,
   ) {
     final type = KubusFamilyType.of(context);
-    final number = type.objectTitle.copyWith(
-      fontSize: 89 * scale,
-      height: 1,
-      fontWeight: FontWeight.w200,
-      letterSpacing: -.03 * 89 * scale,
-    );
+    TextStyle figure(double size) => type.objectTitle.copyWith(
+          fontSize: size,
+          height: 1,
+          fontWeight: FontWeight.w200,
+          letterSpacing: -.03 * size,
+        );
     // The small square of a phone says its months small, as drawn.
     final month = scale < .8
         ? type.small.copyWith(color: KubusFamilyColors.of(context).ink)
         : type.lede;
+    final days = [start, end];
+    List<String> monthsAs(DateFormat format) =>
+        [for (final day in days) format.format(day.displayValue)];
+    final locale = Localizations.localeOf(context).toString();
+    var months = [for (final day in days) day.monthLabel];
+    var number = figure(89 * scale);
+    final figures = [
+      for (final day in days) _widthOf(context, day.numericDayLabel, number)
+    ];
+    double needed(List<String> months, double share) => [
+          for (var i = 0; i < days.length; i++)
+            math.max(figures[i] * share, _widthOf(context, months[i], month))
+        ].fold((21 + 2 * 8) * scale, (sum, part) => sum + part);
+    // Shrunk together with its days, the month would fall under the smallest
+    // letters of the app: the days give way first, then the month is short.
+    final whole = needed(months, 1);
+    if (whole > width &&
+        month.fontSize! * width / whole < KubusTypography.smallest) {
+      search:
+      for (final (words, least) in [
+        (months, .88),
+        (monthsAs(DateFormat.MMM(locale)), .76),
+      ]) {
+        for (var share = 1.0; share >= least; share -= .02) {
+          if (needed(words, share) > width) continue;
+          months = words;
+          number = figure(89 * scale * share);
+          break search;
+        }
+      }
+    }
     // A month wider than its day pushes the second day away; the rule stands
     // in the middle of the room between the two days all the same.
     final overhang = math.max(
       0.0,
-      _widthOf(context, start.monthLabel, month) -
+      _widthOf(context, months.first, month) -
           _widthOf(context, start.numericDayLabel, number),
     );
     final size = MediaQuery.textScalerOf(context).scale(number.fontSize!);
-    final inkLead = [start, end].fold<double>(
+    final inkLead = days.fold<double>(
         0,
         (sum, day) =>
             sum +
             KubusInkNumeral.lead(day.numericDayLabel, size,
                 spacing: number.letterSpacing!));
-    Widget endpoint(ProgrammeScheduleEndpoint value, String key) =>
+    Widget endpoint(
+            ProgrammeScheduleEndpoint value, String monthName, String key) =>
         KeyedSubtree(
           key: ValueKey<String>(key),
           child: Column(
@@ -184,7 +217,7 @@ class RecordDateSquare extends StatelessWidget {
                 key: ValueKey<String>('$key-day-number'),
                 style: number,
               ),
-              _line(value.monthLabel, month),
+              _line(monthName, month),
               if (value.yearFar)
                 _line('${value.displayValue.year}', type.small),
             ],
@@ -197,14 +230,14 @@ class RecordDateSquare extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          endpoint(start, 'programme-schedule-start'),
+          endpoint(start, months.first, 'programme-schedule-start'),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: 8 * scale),
             // A thin rule at the middle of the digits.
             child: SizedBox(
               key: const ValueKey<String>('programme-schedule-between'),
               width: 21 * scale,
-              height: MediaQuery.textScalerOf(context).scale(89 * scale),
+              height: size,
               child: Transform.translate(
                 // The figures' ink moved left by their own margin; the rule
                 // keeps the middle between them.
@@ -222,7 +255,7 @@ class RecordDateSquare extends StatelessWidget {
               ),
             ),
           ),
-          endpoint(end, 'programme-schedule-end'),
+          endpoint(end, months.last, 'programme-schedule-end'),
         ],
       ),
     );

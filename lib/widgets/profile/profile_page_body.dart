@@ -1279,10 +1279,14 @@ class ProfileMoreActionsSheet extends StatelessWidget {
     super.key,
     required this.onBlock,
     required this.onReport,
+    this.onUnblock,
     this.onCopyLink,
   });
 
   final VoidCallback onBlock;
+
+  /// Given for a person who is blocked already: it stands in Block's place.
+  final VoidCallback? onUnblock;
   final VoidCallback onReport;
   final VoidCallback? onCopyLink;
 
@@ -1298,10 +1302,14 @@ class ProfileMoreActionsSheet extends StatelessWidget {
               label: l10n.userProfileMoreOptionsCopyLink, onTap: onCopyLink),
         KubusOptionRow(
             label: l10n.userProfileMoreOptionsReportUser, onTap: onReport),
-        KubusOptionRow(
-            label: l10n.userProfileMoreOptionsBlockUser,
-            destructive: true,
-            onTap: onBlock),
+        if (onUnblock != null)
+          KubusOptionRow(
+              label: l10n.userProfileMoreOptionsUnblockUser, onTap: onUnblock)
+        else
+          KubusOptionRow(
+              label: l10n.userProfileMoreOptionsBlockUser,
+              destructive: true,
+              onTap: onBlock),
       ],
     );
   }

@@ -202,6 +202,12 @@ Widget _buildSubjectOptionsDialog(
     size: KubusDialogSize.standard,
     scrollable: true,
     semanticLabel: title,
+    titlePadding: const EdgeInsets.fromLTRB(
+      KubusSpace.s34,
+      KubusSpace.s34,
+      KubusSpace.s34 - 12,
+      KubusSpace.s13,
+    ),
     title: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

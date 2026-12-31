@@ -308,7 +308,7 @@ class _FlatContributionLink extends StatelessWidget {
                   desktop && !loading ? '+\u00a0$label' : label,
                   style: KubusTypography.content(
                     fontSize: desktop ? 17 : 15,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w800,
                     height: 1.25,
                     color: roles.active,
                   ).copyWith(

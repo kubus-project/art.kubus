@@ -2,6 +2,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_whole_words.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/common/kubus_dropdown.dart';
@@ -50,6 +51,104 @@ void main() {
       kubusWidestWord(context, title, heading.style!),
       lessThanOrEqualTo(width),
     );
+  });
+
+  testWidgets('a title on two lines keeps the height of its row',
+      (tester) async {
+    tester.view.physicalSize = const Size(700, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      theme: ThemeData(extensions: const [KubusColorRoles.light]),
+      home: Scaffold(
+        body: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 437,
+            child: Column(children: [
+              HomeRow(HomeEntry('RoboShow', () {},
+                  glyph: KubusGlyph.event, detail: 'Ars Electronica Center')),
+              HomeRow(HomeEntry('Alicia Viebrock: Magnets in the sun', () {},
+                  glyph: KubusGlyph.exhibition,
+                  detail: 'Galerie Lisa Kandlhofer')),
+            ]),
+          ),
+        ),
+      ),
+    ));
+    final title = tester.getSize(
+        find.text('Alicia Viebrock: Magnets in the sun', findRichText: true));
+    expect(title.height, 42, reason: 'the second title stands on two lines');
+    expect(tester.getSize(find.byType(HomeRow).at(1)).height,
+        tester.getSize(find.byType(HomeRow).at(0)).height);
+  });
+
+  for (final width in const [318.0, 348.0]) {
+    testWidgets('a long word on Home is parted, never made smaller, at $width',
+        (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const titles = [
+        'RoboShow',
+        'Highlightführung',
+        'Jules Carlito Beurrier-Loncan: Lannwit',
+      ];
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: ThemeData(extensions: const [KubusColorRoles.light]),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: width,
+              child: HomeGallery('More events', [
+                for (final title in titles) HomeEntry(title, () {}),
+              ]),
+            ),
+          ),
+        ),
+      ));
+      final names = tester
+          .widgetList<KubusFamilyBrandText>(find.byType(KubusFamilyBrandText))
+          .where((text) => titles.contains(text.semanticsLabel))
+          .toList();
+      expect(names, hasLength(3));
+      for (final name in names) {
+        expect(name.style!.fontSize, 15);
+        for (final line in name.data.split(RegExp(r'[\s\u200b]+|(?<=-)'))) {
+          expect(
+              kubusWidestWord(
+                  tester.element(find.byWidget(name)), line, name.style!),
+              lessThanOrEqualTo((width - 26) / 3));
+        }
+      }
+      expect(names[1].data, 'Highlightfüh-\u200brung');
+      expect(names[2].data, titles[2], reason: 'its own hyphen is enough');
+    });
+  }
+
+  testWidgets('a word is parted only where a syllable begins', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+    final context = tester.element(find.byType(SizedBox));
+    const style = TextStyle(fontSize: 15, fontFamily: 'Sofia Sans');
+    String at(String text, double width) =>
+        kubusHyphenated(context, text, style, width);
+    expect(at('Umetnost', 200), 'Umetnost');
+    for (final (word, halves) in [
+      ('Kunsthistorisches', ['Kunsthistori-', 'sches']),
+      ('Razstavišče', ['Razsta-', 'višče']),
+    ]) {
+      final width = kubusWidestWord(context, halves.first, style) + .5;
+      expect(at(word, width), halves.join('\u200b'));
+    }
+    // Nothing to say where a syllable would begin: the word is left alone.
+    expect(at('1234567890', 30), '1234567890');
   });
 
   testWidgets('gallery count keeps its natural one-line width', (tester) async {
@@ -327,45 +426,6 @@ void main() {
       });
     }
   }
-
-  testWidgets('a long word in a narrow gallery column is not broken',
-      (tester) async {
-    tester.view.physicalSize = const Size(390, 500);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(MaterialApp(
-      locale: const Locale('en'),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      theme: ThemeData(extensions: const [KubusColorRoles.light]),
-      home: Scaffold(
-        body: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 21),
-          child: HomeGallery('Events', [
-            for (final title in const [
-              'RoboShow',
-              'Highlightführung',
-              'Landesgemäldesammlungsführungen',
-            ])
-              HomeEntry(title, () {}, id: title),
-          ]),
-        ),
-      ),
-    ));
-    final context = tester.element(find.byType(HomeGallery));
-    KubusFamilyBrandText title(String text) =>
-        tester.widget<KubusFamilyBrandText>(find.byWidgetPredicate(
-            (widget) => widget is KubusFamilyBrandText && widget.data == text));
-    final column = (390 - 42 - 2 * 13) / 3;
-    expect(title('RoboShow').style!.fontSize, 15);
-    expect(
-        kubusWidestWord(
-            context, 'Highlightführung', title('Highlightführung').style!),
-        lessThanOrEqualTo(column));
-    expect(title('Highlightführung').style!.fontSize, greaterThanOrEqualTo(13));
-    // Never small print: a word twice as long as the column goes on two lines.
-    expect(title('Landesgemäldesammlungsführungen').style!.fontSize, 15);
-  });
 }
 
 bool _textHasOneLine(WidgetTester tester, Finder finder) {

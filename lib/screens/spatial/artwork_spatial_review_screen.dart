@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../widgets/common/kubus_date_picker.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/kubus_node_models.dart';
 import '../../models/spatial_upload_draft.dart';
@@ -1046,8 +1047,9 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                                   ? null
                                   : () async {
                                       final now = DateTime.now();
-                                      final date = await showDatePicker(
+                                      final date = await showKubusDatePicker(
                                           context: context,
+                                          title: l10n.spatialReviewDate,
                                           initialDate: _captureDate ?? now,
                                           firstDate: DateTime(1900),
                                           lastDate: now);
@@ -1056,8 +1058,9 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                                           date == null) {
                                         return;
                                       }
-                                      final time = await showTimePicker(
+                                      final time = await showKubusTimePicker(
                                         context: context,
+                                        title: l10n.spatialReviewTime,
                                         initialTime: TimeOfDay.fromDateTime(
                                             _captureDate ?? now),
                                       );

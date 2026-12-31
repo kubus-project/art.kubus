@@ -741,23 +741,13 @@ class ProfileCoverPlacementScreenState
     final largeText = MediaQuery.textScalerOf(context).scale(17) >= 22;
     final zoom = _placement?.zoom ?? 1;
     final zoomValue = Text('${(zoom * 100).round()}%', style: type.rowTitle);
-    final slider = SliderTheme(
-      data: SliderTheme.of(context).copyWith(
-        activeTrackColor: colors.active,
-        inactiveTrackColor: colors.ground,
-        thumbColor: colors.active,
-        overlayColor: colors.active.withValues(alpha: 0.16),
-        trackHeight: 2,
-        trackShape: _ProfileCoverSliderTrackShape(colors.ink),
-      ),
-      child: Slider(
-        key: const Key('profile_cover_zoom'),
-        value: zoom.clamp(1.0, 3.0).toDouble(),
-        min: ProfileCoverPlacement.minimumZoom,
-        max: ProfileCoverPlacement.maximumZoom,
-        label: '${(zoom * 100).round()}%',
-        onChanged: _canMove ? _setZoom : null,
-      ),
+    final slider = Slider(
+      key: const Key('profile_cover_zoom'),
+      value: zoom.clamp(1.0, 3.0).toDouble(),
+      min: ProfileCoverPlacement.minimumZoom,
+      max: ProfileCoverPlacement.maximumZoom,
+      label: '${(zoom * 100).round()}%',
+      onChanged: _canMove ? _setZoom : null,
     );
     void toggleSafeArea() => setState(() => _showSafeArea = !_showSafeArea);
     return Column(
@@ -1121,53 +1111,4 @@ class _PlateKeylinePainter extends CustomPainter {
   @override
   bool shouldRepaint(_PlateKeylinePainter oldDelegate) =>
       oldDelegate.color != color;
-}
-
-class _ProfileCoverSliderTrackShape extends RoundedRectSliderTrackShape {
-  const _ProfileCoverSliderTrackShape(this.outlineColor);
-
-  final Color outlineColor;
-
-  @override
-  void paint(
-    PaintingContext context,
-    Offset offset, {
-    required RenderBox parentBox,
-    required SliderThemeData sliderTheme,
-    required Animation<double> enableAnimation,
-    required TextDirection textDirection,
-    required Offset thumbCenter,
-    Offset? secondaryOffset,
-    bool isDiscrete = false,
-    bool isEnabled = false,
-    double additionalActiveTrackHeight = 2,
-  }) {
-    super.paint(
-      context,
-      offset,
-      parentBox: parentBox,
-      sliderTheme: sliderTheme,
-      enableAnimation: enableAnimation,
-      thumbCenter: thumbCenter,
-      secondaryOffset: secondaryOffset,
-      isEnabled: isEnabled,
-      isDiscrete: isDiscrete,
-      textDirection: textDirection,
-      additionalActiveTrackHeight: additionalActiveTrackHeight,
-    );
-    final track = getPreferredRect(
-      parentBox: parentBox,
-      offset: offset,
-      sliderTheme: sliderTheme,
-      isEnabled: isEnabled,
-      isDiscrete: isDiscrete,
-    );
-    context.canvas.drawRRect(
-      RRect.fromRectAndRadius(track, Radius.circular(track.height / 2)),
-      Paint()
-        ..color = outlineColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1,
-    );
-  }
 }

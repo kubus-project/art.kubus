@@ -29,11 +29,14 @@ import 'package:art_kubus/services/browser_session/browser_session_controller.da
 import 'package:art_kubus/services/browser_session/browser_session_lock_contract.dart';
 import 'package:art_kubus/services/onboarding_state_service.dart';
 import 'package:art_kubus/services/post_auth_coordinator.dart';
+import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/auth/account_terms_line.dart';
 import 'package:art_kubus/widgets/auth/post_auth_loading_screen.dart';
 import 'package:art_kubus/widgets/auth_entry_shell.dart';
 import 'package:art_kubus/widgets/auth_methods_panel.dart';
 import 'package:art_kubus/widgets/auth_methods_panel_sections.dart';
+import 'package:art_kubus/widgets/google_sign_in_web_button.dart';
 import 'package:art_kubus/widgets/kubus_auth_method_button.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
@@ -1902,6 +1905,65 @@ void main() {
         reason: label);
   }
 
+  // N312, N347: the link stands under the ways in, the terms close the page,
+  // in the same order as after the e-mail and the wallet.
+  testWidgets(
+      'the Google gate: other options at the left edge, the terms after them',
+      (tester) async {
+    final wallet = WalletProvider(deferInit: true);
+    addTearDown(wallet.dispose);
+    await tester.pumpWidget(_app(
+      Scaffold(
+        body: SizedBox(
+          width: 400,
+          child: AuthMethodsPanelRegistrationMethods(
+            embedded: false,
+            colorScheme: ThemeData.light().colorScheme,
+            roles: KubusColorRoles.light,
+            showCompactEmailForm: false,
+            showInlineWalletFlow: false,
+            compactLayout: false,
+            enableWallet: true,
+            enableEmail: true,
+            enableGoogle: true,
+            showAlternativeMethods: false,
+            isGoogleSubmitting: false,
+            showPreferredGoogleContinuation: true,
+            emailFormShell: const SizedBox.shrink(),
+            inlineWalletSurface: const SizedBox.shrink(),
+            onShowCompactEmailForm: () {},
+            onToggleAlternativeMethods: (_) {},
+            onShowConnectWalletModal: () {},
+            onGooglePressed: () {},
+            onRevealAllRegistrationMethods: () {},
+            onWebGoogleAuthResult: (_) async {},
+            onWebGoogleAuthError: (_) {},
+          ),
+        ),
+      ),
+      wallet: wallet,
+    ));
+    await tester.pumpAndSettle();
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(AuthMethodsPanelRegistrationMethods)),
+    )!;
+    final link = find.widgetWithText(TextButton, l10n.authShowOtherOptions);
+    final terms = find.byType(AccountTermsLine);
+    expect(
+      tester.getTopLeft(link).dx,
+      closeTo(tester.getTopLeft(terms).dx, 0.1),
+    );
+    expect(
+      tester.getTopLeft(link).dy,
+      greaterThan(tester.getBottomLeft(find.byType(GoogleSignInWebButton)).dy),
+    );
+    expect(
+      tester.getTopLeft(terms).dy,
+      greaterThanOrEqualTo(tester.getBottomRight(link).dy),
+    );
+  });
+
   testWidgets(
       'the text actions of sign-in are blue, underlined, quiet when off',
       (tester) async {
@@ -2175,6 +2237,20 @@ void main() {
                   find.widgetWithText(TextButton, l.authShowOtherOptions))
               .onPressed,
           isNull);
+      final otherOptions =
+          find.widgetWithText(TextButton, l.authShowOtherOptions);
+      expectAction(tester, l.authShowOtherOptions, off: true);
+      expect(
+        tester.getTopLeft(otherOptions).dx,
+        closeTo(tester.getTopLeft(find.byType(KubusAuthMethodButton).first).dx,
+            0.1),
+      );
+      expect(
+        tester.getTopLeft(otherOptions).dy,
+        greaterThanOrEqualTo(
+          tester.getBottomRight(find.byType(KubusAuthMethodButton).last).dy,
+        ),
+      );
       wallet.held.complete();
       await _settle(tester);
       expect(said, [true, false]);

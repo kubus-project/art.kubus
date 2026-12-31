@@ -559,6 +559,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
                             : l.mapMarkerDialogMiscHint,
                         style: KubusFamilyType.of(context).body),
                   if (_showOptionalArAsset(_selectedSubjectType)) ...[
+                    const SizedBox(height: KubusSpace.s13),
                     if (arFailed) ...[
                       HomeMessage(l.commonDidNotLoad,
                           retry: () => _scheduleRefresh(force: true)),

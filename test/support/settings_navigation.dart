@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:art_kubus/screens/settings/settings_check.dart';
-export 'package:art_kubus/screens/settings/settings_check.dart';
+import 'package:art_kubus/widgets/common/settings_check.dart';
+export 'package:art_kubus/widgets/common/settings_check.dart';
 
 Finder settingsCheck(String title) =>
     find.byWidgetPredicate((w) => w is SettingsCheck && w.title == title);

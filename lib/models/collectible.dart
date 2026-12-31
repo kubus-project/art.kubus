@@ -69,7 +69,10 @@ class CollectibleSeries {
     this.royaltyPercentage,
   });
 
-  bool get isSoldOut => mintedCount >= totalSupply;
+  /// False for a series known only from one token, an artwork's own or one in
+  /// a wallet: nobody said how many there are.
+  bool get supplyKnown => metadata['supplyKnown'] != false;
+  bool get isSoldOut => supplyKnown && mintedCount >= totalSupply;
   bool get isLimitedEdition => totalSupply <= 100;
   double get mintProgress => mintedCount / totalSupply;
 
@@ -424,9 +427,11 @@ class MarketplaceArtworkEntry {
   String get artistName => artwork.artist;
   bool get hasSeries => series != null;
   bool get isSoldOut => series?.isSoldOut ?? false;
-  int? get mintedCount => series?.mintedCount;
-  int? get totalSupply => series?.totalSupply;
-  double? get mintProgress => series?.mintProgress;
+  CollectibleSeries? get _counted =>
+      series?.supplyKnown ?? false ? series : null;
+  int? get mintedCount => _counted?.mintedCount;
+  int? get totalSupply => _counted?.totalSupply;
+  double? get mintProgress => _counted?.mintProgress;
   CollectibleRarity? get rarity => series?.rarity;
   DateTime? get sortTimestamp {
     DateTime? latest = artwork.mediaVersionDate;

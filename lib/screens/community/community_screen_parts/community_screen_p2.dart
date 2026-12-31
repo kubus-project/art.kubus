@@ -573,16 +573,14 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
   Future<void> _handleAddPressed() async {
     final tabIndex = _tabController.index;
     final l10n = AppLocalizations.of(context)!;
-    final List<({KubusGlyph glyph, String label, VoidCallback onTap})> options;
+    final List<({String label, VoidCallback onTap})> options;
     if (tabIndex == _tabGroups) {
       options = [
         (
-          glyph: KubusGlyph.community,
           label: l10n.communityFabCreateGroup,
           onTap: () => unawaited(_handleCreateGroupPressed()),
         ),
         (
-          glyph: KubusGlyph.send,
           label: l10n.communityFabGroupPost,
           onTap: () => unawaited(_handleGroupFabPressed()),
         ),
@@ -590,12 +588,10 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
     } else if (tabIndex == _tabArt) {
       options = [
         (
-          glyph: KubusGlyph.drop,
           label: l10n.communityFabArtDrop,
           onTap: () => unawaited(_handleArtFabPressed()),
         ),
         (
-          glyph: KubusGlyph.edit,
           label: l10n.communityFabPostReview,
           onTap: () => unawaited(_handleReviewFabPressed()),
         ),
@@ -603,52 +599,23 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
     } else {
       return _handleFeedFabPressed();
     }
-    final roles = KubusColorRoles.of(context);
     final fence = CommunitySessionFence(context.read<CommunityHubProvider>());
-    final chosen = await showAccountModalBottomSheet<
-        ({KubusGlyph glyph, String label, VoidCallback onTap})>(
+    final chosen =
+        await showAccountKubusSheet<({String label, VoidCallback onTap})>(
       context: context,
-      backgroundColor: roles.ground,
-      shape: const RoundedRectangleBorder(),
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final option in options)
-              KubusFlatTap(
-                key: ValueKey<String>('feed_add_${option.label}'),
-                semanticLabel: option.label,
-                onTap: () => Navigator.of(sheetContext).pop(option),
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 55),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: KubusSpacing.md,
-                    vertical: KubusSpacing.sm,
-                  ),
-                  child: Row(
-                    children: [
-                      KubusIcon(
-                        option.glyph,
-                        color: roles.foreground,
-                        size: 24,
-                      ),
-                      const SizedBox(width: KubusSpacing.md),
-                      Expanded(
-                        child: Text(
-                          option.label,
-                          style: KubusTypography.content(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: roles.foreground,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        ),
+      title: l10n.commonCreate,
+      tapBesideCloses: true,
+      builder: (sheetContext) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final option in options)
+            KubusOptionRow(
+              key: ValueKey<String>('feed_add_${option.label}'),
+              label: option.label,
+              onTap: () => Navigator.of(sheetContext).pop(option),
+            ),
+        ],
       ),
     );
     if (chosen != null && mounted && fence.isCurrent) chosen.onTap();

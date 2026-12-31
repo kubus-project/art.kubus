@@ -50,6 +50,13 @@ const Set<String> _foundSeries = {
   final awarded = raw is num ? raw.toDouble() : double.tryParse('${raw ?? ''}');
   final poap = result.poap;
   final status = (poap?['status'] ?? '').toString().trim();
+  // Only what somebody can act on or already has; a record that is over or
+  // has not begun is no reward.
+  final recorded = switch (status) {
+    'claimable' => l10n.exhibitionDetailPoapNotClaimedStatus,
+    'claimed' => l10n.exhibitionDetailPoapClaimedStatus,
+    _ => null,
+  };
   final claim = Uri.tryParse(
       (poap?['claimUrl'] ?? poap?['claim_url'] ?? '').toString().trim());
   return (
@@ -57,8 +64,7 @@ const Set<String> _foundSeries = {
       if (awarded != null && awarded > 0)
         l10n.exhibitionDetailAttendanceRewardPending(
             awarded.toStringAsFixed(awarded % 1 == 0 ? 0 : 1)),
-      if (status.isNotEmpty && status != 'none' && status != 'not_configured')
-        '${l10n.exhibitionDetailPoapTitle}: $status',
+      if (recorded != null) '${l10n.exhibitionDetailPoapTitle}: $recorded',
     ],
     claim: claim != null &&
             claim.host.isNotEmpty &&

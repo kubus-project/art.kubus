@@ -761,11 +761,26 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
                       end: _feedHorizontalInset,
                     ),
                     child: hasQuery
-                        ? EmptyStateCard(
-                            flat: true,
-                            icon: emptyIcon,
-                            title: l10n.commonNoResultsFound,
-                            description: l10n.communitySearchEmptyNoResults,
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.communitySearchEmptyNoResults,
+                                style: KubusTypography.content(
+                                  fontSize: 21,
+                                  height: 1.25,
+                                  color: KubusColorRoles.of(context).foreground,
+                                ),
+                              ),
+                              const SizedBox(height: KubusSpace.s8),
+                              KubusFlatLink(
+                                key:
+                                    const ValueKey<String>('empty_feed_action'),
+                                label: l10n.commonClear,
+                                onPressed: () => _communitySearchController
+                                    .clearQueryWithContext(context),
+                              ),
+                            ],
                           )
                         : Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1028,15 +1043,36 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
                 !hub.groupsLoading)
               Padding(
                 padding: const EdgeInsets.only(top: KubusSpacing.xl),
-                child: EmptyStateCard(
-                  flat: true,
-                  icon: Icons.groups_outlined,
-                  title: l10n.communityGroupsEmptyTitle,
-                  description: hub.currentGroupSearchQuery.isEmpty
-                      ? l10n.communityGroupsEmptyDescription
-                      : l10n.communityGroupsEmptySearchDescription(
-                          hub.currentGroupSearchQuery,
-                        ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      hub.currentGroupSearchQuery.isEmpty
+                          ? l10n.communityGroupsEmptyDescription
+                          : l10n.communityGroupsEmptySearchDescription(
+                              hub.currentGroupSearchQuery,
+                            ),
+                      style: KubusTypography.content(
+                        fontSize: 21,
+                        height: 1.25,
+                        color: KubusColorRoles.of(context).foreground,
+                      ),
+                    ),
+                    const SizedBox(height: KubusSpace.s8),
+                    KubusFlatLink(
+                      key: const ValueKey<String>(
+                          'community_groups_empty_action'),
+                      label: hub.currentGroupSearchQuery.isEmpty
+                          ? l10n.communityFabCreateGroup
+                          : l10n.commonClear,
+                      onPressed: hub.currentGroupSearchQuery.isEmpty
+                          ? () => unawaited(_handleCreateGroupPressed())
+                          : () {
+                              _groupSearchController.clear();
+                              _onGroupSearchChanged('');
+                            },
+                    ),
+                  ],
                 ),
               ),
             if (hasGroups)

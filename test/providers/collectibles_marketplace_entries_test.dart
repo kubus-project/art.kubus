@@ -162,6 +162,10 @@ void main() {
     expect(entries.single.artwork.id, 'art-3');
     expect(entries.single.hasMintedProof, isTrue);
     expect(entries.single.coverUrl, contains('/uploads/art-3.png'));
+    // The work's own address says that it was minted, not how many exist.
+    expect(entries.single.mintedCount, isNull);
+    expect(entries.single.totalSupply, isNull);
+    expect(entries.single.isSoldOut, isFalse);
   });
 
   test('unknown artwork date and likes stay unknown in generated collectibles',

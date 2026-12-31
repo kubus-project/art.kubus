@@ -116,7 +116,7 @@ class _CommunityGroupPickerContentState
                                     KubusFamilyBrandText(
                                       group.name,
                                       style: type.rowTitle,
-                                      maxLines: 1,
+                                      maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                     if (subtitle.isNotEmpty) ...[

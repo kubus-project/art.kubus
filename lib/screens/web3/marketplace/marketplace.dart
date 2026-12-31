@@ -17,6 +17,7 @@ import '../../../providers/web3provider.dart';
 import '../../../services/share/share_service.dart';
 import '../../../services/share/share_types.dart';
 import '../../../utils/kubus_family_tokens.dart';
+import '../../../utils/solana_network_label.dart';
 import '../../../utils/wallet_action_guard.dart';
 import '../../../utils/wallet_utils.dart';
 import '../../../widgets/common/kubus_empty_state.dart';
@@ -150,10 +151,8 @@ class _MarketplaceState extends State<Marketplace>
     context.watch<ProfileProvider>();
     final collectibles = context.watch<CollectiblesProvider>();
     final capabilities = _capabilities();
-    final network = wallet.currentSolanaNetwork.trim().toLowerCase();
     // Said to everyone, with a wallet or without (R80.2).
-    final isTestNetwork =
-        network.contains('devnet') || network.contains('testnet');
+    final isTestNetwork = isSolanaTestNetwork(wallet.currentSolanaNetwork);
     final browsing = _section != _mine;
     // Nothing to search, to filter or to sort.
     final canFilter = browsing && _browsed(collectibles).isNotEmpty;

@@ -127,7 +127,7 @@ class _CommunityPostCaptionState extends State<CommunityPostCaption> {
                       decoration: TextDecoration.underline,
                       decorationColor: linkColor,
                       fontSize: widget.flat ? 15 : null,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),

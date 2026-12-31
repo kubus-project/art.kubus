@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:art_kubus/widgets/common/kubus_date_picker.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/account_verification_provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -321,9 +322,9 @@ void main() {
       if (changeEnd || invalidEnd) {
         times.last.onPick();
         await tester.pumpAndSettle();
-        final picker = find.byType(TimePickerDialog);
+        final picker = find.byType(KubusTimeWindow);
         expect(
-            tester.widget<TimePickerDialog>(picker).initialTime,
+            tester.widget<KubusTimeWindow>(picker).initial,
             invalidEnd
                 ? const TimeOfDay(hour: 1, minute: 15)
                 : const TimeOfDay(hour: 13, minute: 0));

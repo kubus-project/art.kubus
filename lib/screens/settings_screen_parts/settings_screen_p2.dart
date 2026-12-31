@@ -391,10 +391,7 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(
-                l10n.settingsExportRecoveryPhraseDialogTitle,
-                style: KubusTypography.inter(fontWeight: FontWeight.bold),
-              ),
+              child: Text(l10n.settingsExportRecoveryPhraseDialogTitle),
             ),
           ],
         ),
@@ -402,23 +399,9 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              l10n.settingsExportRecoveryPhraseDialogBody,
-              style: KubusTypography.inter(
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: 0.8),
-              ),
-            ),
+            Text(l10n.settingsExportRecoveryPhraseDialogBody),
             const SizedBox(height: 12),
-            Text(
-              l10n.settingsSecurityWarningBullets,
-              style: KubusTypography.inter(
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: 0.8),
-              ),
-            ),
+            Text(l10n.settingsSecurityWarningBullets),
             const SizedBox(height: 12),
             Row(
               children: [
@@ -428,14 +411,7 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    l10n.settingsExportRecoveryPhraseDialogConfirm,
-                    style: KubusTypography.inter(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onSurface.withValues(alpha: 0.7),
-                    ),
-                  ),
+                  child: Text(l10n.settingsExportRecoveryPhraseDialogConfirm),
                 ),
               ],
             ),
@@ -473,10 +449,7 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(
-                l10n.settingsImportWalletDialogTitle,
-                style: KubusTypography.inter(fontWeight: FontWeight.bold),
-              ),
+              child: Text(l10n.settingsImportWalletDialogTitle),
             ),
           ],
         ),
@@ -484,14 +457,7 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              l10n.settingsImportWalletDialogBody,
-              style: KubusTypography.inter(
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: 0.8),
-              ),
-            ),
+            Text(l10n.settingsImportWalletDialogBody),
             const SizedBox(height: 12),
             Row(
               children: [
@@ -501,14 +467,7 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    l10n.settingsImportWalletDialogConfirm,
-                    style: KubusTypography.inter(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onSurface.withValues(alpha: 0.7),
-                    ),
-                  ),
+                  child: Text(l10n.settingsImportWalletDialogConfirm),
                 ),
               ],
             ),
@@ -547,13 +506,7 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
         builder: (context, setDialogState) => KubusAlertDialog(
           shape: const RoundedRectangleBorder(),
           backgroundColor: Theme.of(context).colorScheme.surface,
-          title: Text(
-            l10n.settingsSetPinDialogTitle,
-            style: KubusTypography.inter(
-              color: Theme.of(context).colorScheme.onSurface,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
+          title: Text(l10n.settingsSetPinDialogTitle),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -581,57 +534,60 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
               onPressed: () => Navigator.pop(context),
               child: Text(l10n.commonCancel),
             ),
-            TextButton(
-              onPressed: () async {
-                final navigator = Navigator.of(context);
-                final messenger = ScaffoldMessenger.of(context);
-                void say(String message) {
-                  if (kubusRouteIsOpen(context)) {
-                    setDialogState(() => failure = message);
-                    _bringIntoView(failureKey);
+            if (_hasPin)
+              TextButton(
+                onPressed: () async {
+                  final navigator = Navigator.of(context);
+                  final messenger = ScaffoldMessenger.of(context);
+                  void say(String message) {
+                    if (kubusRouteIsOpen(context)) {
+                      setDialogState(() => failure = message);
+                      _bringIntoView(failureKey);
+                      return;
+                    }
+                    messenger.showKubusSnackBar(
+                      SnackBar(content: Text(message)),
+                    );
+                  }
+
+                  setDialogState(() => failure = null);
+                  // Clearing PIN requires verification. If the user forgot it,
+                  // they must logout and re-login.
+                  final result = await PinManagement(
+                    wallet: walletProvider,
+                    gate: gate,
+                  ).removePin();
+                  if (!mounted || !_stillCurrent(generation)) return;
+                  if (result.outcome ==
+                      PinManagementOutcome.authenticationFailed) {
                     return;
                   }
-                  messenger.showKubusSnackBar(SnackBar(content: Text(message)));
-                }
-
-                setDialogState(() => failure = null);
-                // Clearing PIN requires verification. If the user forgot it, they
-                // must logout and re-login.
-                final result = await PinManagement(
-                  wallet: walletProvider,
-                  gate: gate,
-                ).removePin();
-                if (!mounted || !_stillCurrent(generation)) return;
-                if (result.outcome ==
-                    PinManagementOutcome.authenticationFailed) {
-                  return;
-                }
-                if (!result.isSuccess) {
-                  say(l10n.settingsPinClearFailedToast);
-                  return;
-                }
-                _applyState(() {
-                  _requirePin = false;
-                  _biometricAuth = false;
-                  _useBiometricsOnUnlock = true;
-                  _hasPin = false;
-                });
-                if (!context.mounted ||
-                    ModalRoute.of(context)?.isCurrent != true) {
-                  return;
-                }
-                navigator.pop();
-                messenger.showKubusSnackBar(
-                  SnackBar(content: Text(l10n.settingsPinClearedToast)),
-                );
-              },
-              child: Text(
-                l10n.settingsClearPinButton,
-                style: KubusTypography.inter(
-                  color: KubusColorRoles.of(context).destructive,
+                  if (!result.isSuccess) {
+                    say(l10n.settingsPinClearFailedToast);
+                    return;
+                  }
+                  _applyState(() {
+                    _requirePin = false;
+                    _biometricAuth = false;
+                    _useBiometricsOnUnlock = true;
+                    _hasPin = false;
+                  });
+                  if (!context.mounted ||
+                      ModalRoute.of(context)?.isCurrent != true) {
+                    return;
+                  }
+                  navigator.pop();
+                  messenger.showKubusSnackBar(
+                    SnackBar(content: Text(l10n.settingsPinClearedToast)),
+                  );
+                },
+                child: Text(
+                  l10n.settingsClearPinButton,
+                  style: KubusTypography.inter(
+                    color: KubusColorRoles.of(context).destructive,
+                  ),
                 ),
               ),
-            ),
             ElevatedButton(
               onPressed: () async {
                 final navigator = Navigator.of(context);

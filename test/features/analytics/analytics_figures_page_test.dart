@@ -169,7 +169,7 @@ void main() {
     final file = share.calls.last.files!.single;
     expect(share.calls.last.fileNameOverrides!.single, endsWith('.csv'));
     final table = await tester.runAsync(file.readAsString);
-    expect(table, contains('bucket,value,previous'));
+    expect(table, contains('Date,This period,The period before'));
     expect(find.text(l10n.analyticsScopePrivateLabel), findsOneWidget);
   });
 

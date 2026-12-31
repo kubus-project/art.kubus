@@ -5,15 +5,28 @@ import 'dart:js_interop_unsafe';
 import 'package:web/web.dart' as web;
 
 const String _runtimePromiseName = 'kubusMapLibreRuntimeReady';
+const String _runtimeLoadName = 'kubusMapLibreRuntimeLoad';
 const String _runtimeScriptId = 'kubus-maplibre-runtime-loader';
 
 Future<void>? _runtimeFuture;
+bool _runtimeFailed = false;
 
-Future<void> ensureWebMapLibreRuntimeReadyImpl() {
-  return _runtimeFuture ??= _ensureRuntime();
-}
+/// One read for every map. After a failure the next call asks again.
+Future<void> ensureWebMapLibreRuntimeReadyImpl() =>
+    _runtimeFuture ??= _ensureRuntime().onError<Object>((error, stackTrace) {
+      _runtimeFuture = null;
+      _runtimeFailed = true;
+      return Future<void>.error(error, stackTrace);
+    });
 
 Future<void> _ensureRuntime() async {
+  if (_runtimeFailed) {
+    _runtimeFailed = false;
+    final windowObject = JSObject.fromInteropObject(web.window);
+    if (windowObject.has(_runtimeLoadName)) {
+      windowObject.callMethod<JSAny?>(_runtimeLoadName.toJS);
+    }
+  }
   var promise = _runtimePromise();
   if (promise == null) {
     await _loadRuntimeScript();
@@ -55,6 +68,7 @@ Future<void> _loadRuntimeScript() async {
   }).toJS;
   onError = ((web.Event _) {
     cleanUp();
+    script.remove();
     if (!completer.isCompleted) {
       completer.completeError(
         StateError('Unable to load /kubus_maplibre_runtime.js.'),

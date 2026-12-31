@@ -9,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 
+import '../../support/qa_font_loader.dart';
+
 ProgrammeScheduleProjection _eventSchedule({
   required String locale,
   required DateTime start,
@@ -80,6 +82,7 @@ Widget _app(Locale locale, Widget child) => MaterialApp(
 
 void main() {
   setUpAll(() async {
+    await QaFontLoader.ensureLoaded();
     await initializeDateFormatting('en');
     await initializeDateFormatting('sl');
   });
@@ -162,6 +165,51 @@ void main() {
               find.byKey(const ValueKey('record-date-square')), findsOneWidget);
         },
       );
+    }
+  }
+
+  // The squares of phones and tablets, from 768 to 900 and from 320 to 430.
+  for (final side in [129.0, 134.0, 143.0, 152.0, 160.0, 188.0]) {
+    for (final locale in ['en', 'sl']) {
+      for (final (start, end) in [
+        (DateTime(2026, 12, 26), DateTime(2027, 1, 28)),
+        (DateTime(2027, 9, 20), DateTime(2027, 11, 30)),
+        (DateTime(2027, 5, 1), DateTime(2027, 5, 2)),
+      ]) {
+        testWidgets(
+            'the months of $start to $end are never under 15 px, '
+            '$side $locale', (tester) async {
+          await tester.pumpWidget(_app(
+            Locale(locale),
+            SizedBox.square(
+              dimension: side,
+              child: RecordDateSquare(
+                projection:
+                    _exhibitionSchedule(locale: locale, start: start, end: end),
+                exhibition: true,
+              ),
+            ),
+          ));
+          for (final day in [start, end]) {
+            final long = DateFormat.MMMM(locale).format(day);
+            final short = DateFormat.MMM(locale).format(day);
+            final month = find.byWidgetPredicate((widget) =>
+                widget is Text &&
+                (widget.data == long || widget.data == short));
+            expect(month, findsWidgets);
+            for (final element in month.evaluate()) {
+              final box = element.renderObject! as RenderBox;
+              final drawn = MatrixUtils.transformRect(
+                  box.getTransformTo(null), Offset.zero & box.size);
+              final size = (element.widget as Text).style!.fontSize! *
+                  drawn.width /
+                  box.size.width;
+              expect(size, greaterThanOrEqualTo(14.99));
+            }
+          }
+          expect(tester.takeException(), isNull);
+        });
+      }
     }
   }
 

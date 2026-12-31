@@ -62,7 +62,7 @@ class KubusAuthMethodButton extends StatelessWidget {
     final labelStyle = KubusTypography.textTheme.labelLarge?.copyWith(
       fontSize: 17,
       color: style.foregroundColor,
-      fontWeight: FontWeight.bold,
+      fontWeight: FontWeight.w800,
     );
     final Widget? mark = isLoading
         ? InlineLoading(tileSize: 4, color: style.foregroundColor)
@@ -258,7 +258,7 @@ class KubusAuthMethodButtonSkeleton extends StatelessWidget {
                 style: KubusTypography.textTheme.labelLarge?.copyWith(
                   fontSize: 17,
                   color: KubusButton.disabledLabel(context),
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
       ),
@@ -396,7 +396,7 @@ class _KubusAuthLoadingOverlay extends StatelessWidget {
                   style: KubusTypography.textTheme.labelLarge?.copyWith(
                     fontSize: 17,
                     color: style.foregroundColor,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),

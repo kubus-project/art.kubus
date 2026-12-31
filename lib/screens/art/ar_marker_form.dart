@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -145,9 +146,11 @@ class _ArArtworkLocationMarkerFormState
   String _formatFileSize(int bytes, AppLocalizations l10n) {
     final kb = bytes / 1024;
     if (kb < 1024) {
-      return l10n.commonFileSizeKb(kb.toStringAsFixed(1));
+      return l10n
+          .commonFileSizeKb(NumberFormat('0.0', l10n.localeName).format(kb));
     }
-    return l10n.commonFileSizeMb((kb / 1024).toStringAsFixed(2));
+    return l10n.commonFileSizeMb(
+        NumberFormat('0.00', l10n.localeName).format(kb / 1024));
   }
 
   Future<void> _pickModelFile(AppLocalizations l10n) async {

@@ -1,7 +1,9 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
+import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -38,7 +40,8 @@ void main() {
       await tester.tap(find.byKey(const Key('inbox_new')));
       await tester.pumpAndSettle();
 
-      expect(find.text(l10n.messagesToLabel), findsOneWidget);
+      expect(find.widgetWithText(CreatorLabel, l10n.messagesToLabel),
+          findsOneWidget);
       expect(find.text(l10n.messagesToHint), findsOneWidget);
       expect(find.textContaining(RegExp('[Ww]allet')), findsNothing);
       expect(find.text(l10n.messagesCreateConversationTitleOptionalLabel),
@@ -57,11 +60,12 @@ void main() {
             contains(anyOf(l10n.messagesNewTitle, l10n.messagesNewTitleShort)));
       }
 
+      // One button on every width (N328).
       Finder button(String label) => find.ancestor(
-          of: find.text(label), matching: find.byType(TextButton));
+          of: find.text(label), matching: find.byType(FilledButton));
       expect(
           tester
-              .widget<TextButton>(button(l10n.messagesStartConversation))
+              .widget<ButtonStyleButton>(button(l10n.messagesStartConversation))
               .onPressed,
           isNull);
       expect(find.bySemanticsLabel(RegExp(l10n.messagesStartConversation)),
@@ -73,7 +77,7 @@ void main() {
       await tester.pump();
       expect(
           tester
-              .widget<TextButton>(button(l10n.messagesStartConversation))
+              .widget<ButtonStyleButton>(button(l10n.messagesStartConversation))
               .onPressed,
           isNotNull);
 
@@ -90,4 +94,34 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
     });
   }
+
+  testWidgets('the new group toggle uses the shared check square',
+      (tester) async {
+    final chat = InboxChat(rows: inboxRows());
+    addTearDown(chat.dispose);
+    final previous = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      child: const MessagesScreen(),
+      size: const Size(390, 900),
+      signedInProfile: qa.qaOwner(),
+      extraProviders: <SingleChildWidget>[
+        ChangeNotifierProvider<ChatProvider>.value(value: chat),
+      ],
+      settle: const Duration(milliseconds: 300),
+    );
+    FlutterError.onError = previous;
+    await tester.tap(find.byKey(const Key('inbox_new')));
+    await tester.pumpAndSettle();
+
+    final square = find.byType(KubusCheckSquare);
+    expect(square, findsOneWidget);
+    expect(tester.widget<KubusCheckSquare>(square).value, isFalse);
+    await tester.tap(find.byKey(const Key('new_group_box')));
+    await tester.pump();
+    expect(tester.widget<KubusCheckSquare>(square).value, isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 2));
+  });
 }

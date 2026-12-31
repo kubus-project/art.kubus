@@ -434,7 +434,7 @@ extension _SettingsCatalog on _SettingsScreenState {
                   ])),
           _Entry('transactions', l.settingsTransactionHistoryTileTitle,
               KubusGlyph.list,
-              action: _showTransactionHistoryDialog),
+              action: () => unawaited(showWalletTransactionHistory(context))),
           if (!widget.desktop || wallet.hasWalletIdentity)
             _Entry(
                 'backup', l.settingsBackupSettingsTileTitle, KubusGlyph.shield,

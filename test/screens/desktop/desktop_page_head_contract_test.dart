@@ -919,8 +919,7 @@ List<_Case> _bare() => [
       const _Case('settings-bare', 'Settings',
           DesktopSettingsScreen(embeddedInShell: true)),
       const _Case('security', 'Security', WalletBackupProtectionScreen()),
-      _Case('recovery', 'Recovery phrase',
-          MnemonicRevealScreen(onShellExit: (_) {})),
+      _Case('recovery', 'Phrase', MnemonicRevealScreen(onShellExit: (_) {})),
       const _Case('support', 'Support',
           DesktopSubScreen(title: 'Support', child: SupportCenterScreen())),
       const _Case(
@@ -1003,7 +1002,7 @@ Finder _stateSays(_Case sample, _Read read) => switch ((sample.name, read)) {
       ('person-gone', _Read.loading) => find.byType(KubusPageLoading),
       ('post-bare', _Read.loading) => find.byType(InlineLoading),
       ('post-bare', _) => saidOnPage('This did not load.'),
-      ('recovery', _) => saidOnPage('Recovery phrase'),
+      ('recovery', _) => saidOnPage('Phrase'),
       // Its address answers 404 in both states.
       ('scan-gone', _Read.ready || _Read.failed) => find.descendant(
           of: find.byType(PreparedScanScreen),
@@ -2221,6 +2220,36 @@ void main() {
     await _settle(tester);
     return lookupAppLocalizations(const Locale('en'));
   }
+
+  testWidgets('what a page over the shell says as it closes stays to be read',
+      (tester) async {
+    await openCommunity(tester, pushed: true);
+    try {
+      final navigator =
+          Navigator.of(tester.element(find.byType(DesktopCommunityScreen)));
+      navigator.push(MaterialPageRoute<void>(
+        builder: (_) =>
+            const Scaffold(body: SizedBox(key: ValueKey<String>('over'))),
+      ));
+      await _settle(tester);
+      ScaffoldMessenger.of(
+        tester.element(find.byKey(const ValueKey<String>('over'))),
+      ).showKubusSnackBar(const SnackBar(content: Text('Sent.')));
+      navigator.pop();
+      await _settle(tester);
+      expect(find.byKey(const ValueKey<String>('over')), findsNothing);
+      expect(find.text('Sent.').hitTestable(), findsOneWidget);
+      // The page itself still says its own things in the same place.
+      final page = tester.element(find.byType(DesktopCommunityScreen));
+      ScaffoldMessenger.of(page)
+          .showKubusSnackBar(const SnackBar(content: Text('Saved.')));
+      await _settle(tester);
+      expect(find.text('Sent.'), findsNothing);
+      expect(find.text('Saved.'), findsOneWidget);
+    } finally {
+      await _dispose(tester);
+    }
+  });
 
   testWidgets('a real shell notice follows the full-window reading edge',
       (tester) async {

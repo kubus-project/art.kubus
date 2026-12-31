@@ -172,15 +172,12 @@ class AuthMethodsPanelRegistrationMethods extends StatelessWidget {
           onAuthResult: onWebGoogleAuthResult,
           onAuthError: onWebGoogleAuthError,
         ),
-        const AccountTermsLine(),
-        SizedBox(height: methodGap),
-        Align(
-          alignment: Alignment.center,
-          child: TextButton(
-            onPressed: held ? null : onRevealAllRegistrationMethods,
-            child: Text(l10n.authShowOtherOptions),
-          ),
+        const SizedBox(height: methodGap),
+        AuthOtherWays(
+          onPressed: held ? null : onRevealAllRegistrationMethods,
         ),
+        // The terms close every way in, as after the e-mail and the wallet.
+        const AccountTermsLine(),
       ],
     );
 

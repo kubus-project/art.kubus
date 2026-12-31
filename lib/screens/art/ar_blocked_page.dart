@@ -158,7 +158,7 @@ class ArBlockedPage extends StatelessWidget {
                       padding: EdgeInsets.zero,
                       shape: const RoundedRectangleBorder(),
                       textStyle: type.body.copyWith(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w800,
                         decoration: TextDecoration.underline,
                       ),
                     ),

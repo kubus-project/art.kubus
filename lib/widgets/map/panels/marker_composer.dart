@@ -7,9 +7,10 @@ import '../../../l10n/app_localizations.dart';
 import '../../../models/art_marker.dart';
 import '../../../models/map_marker_subject.dart';
 import '../../../utils/kubus_family_tokens.dart';
-import '../../common/kubus_account_watch.dart';
+import '../../common/kubus_check_square.dart';
 import '../../common/kubus_icon.dart';
 import '../../common/kubus_pressable.dart';
+import '../../common/kubus_sheet.dart';
 import '../../common/kubus_square_title.dart';
 import '../../creator/creator_kit.dart';
 import '../../creator/flat/creator_fields.dart';
@@ -28,13 +29,18 @@ class MarkerLinkOptions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    return Wrap(spacing: 8, runSpacing: 8, children: [
+    final choices = [
       for (final type in types)
         if (type != MarkerSubjectType.streetArt &&
             type != MarkerSubjectType.misc)
           _choice(context, true, markerSubjectLabel(l, type), false,
               () => select(type))
-    ]);
+    ];
+    if (choices.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: KubusSpace.s13),
+      child: Wrap(spacing: 8, runSpacing: 8, children: choices),
+    );
   }
 }
 
@@ -442,7 +448,7 @@ class MarkerFlag extends StatelessWidget {
   final MarkerFlagData data;
   @override
   Widget build(BuildContext context) {
-    final t = KubusFamilyType.of(context), c = KubusFamilyColors.of(context);
+    final t = KubusFamilyType.of(context);
     return KubusPressable(
         label: [data.label, if (data.hint != null) data.hint!].join(', '),
         selected: data.value,
@@ -457,16 +463,7 @@ class MarkerFlag extends StatelessWidget {
                     Text(data.label, style: data.value ? t.control : t.body),
                     if (data.hint != null) Text(data.hint!, style: t.small)
                   ])),
-              Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                      color: data.value ? c.ink : c.ground,
-                      border: Border.all(
-                          width: 2, color: data.value ? c.ink : c.secondary)),
-                  child: data.value
-                      ? KubusIcon(KubusGlyph.check, color: c.ground, size: 18)
-                      : null)
+              KubusCheckSquare(value: data.value),
             ])));
   }
 }

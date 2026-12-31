@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../glass_components.dart';
 import '../../kubus_snackbar.dart';
+import '../../navigation/kubus_inner_steps.dart';
 
 /// Asks before typed input or a chosen file is lost (R56.4).
 ///
@@ -264,7 +265,9 @@ class _CreatorUnsavedGuardState extends State<CreatorUnsavedGuard> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final onLeft = widget.onLeft;
-      final left = !keepsRoute && await Navigator.of(context).maybePop();
+      final navigator = Navigator.of(context);
+      final left =
+          !keepsRoute && await KubusInnerSteps.leaving(navigator.maybePop);
       if (left) {
         onLeft?.call();
         after?.call();

@@ -161,9 +161,7 @@ void main() {
         ),
       );
       await _frames(tester, 5);
-      await tester.tap(find.byType(PopupMenuButton<String>));
-      await _frames(tester, 5);
-      await tester.tap(find.text(l10n.messagesManageMemberAction));
+      await tester.tap(find.byTooltip(l10n.commonMore));
       await _frames(tester, 5);
       final transfer = find.text(l10n.messagesTransferOwnershipAction).last;
       await tester.ensureVisible(transfer);
@@ -299,7 +297,7 @@ void main() {
         final l10n = await post(tester);
         final menu = find.descendant(
           of: find.byType(CommunityCommentRow),
-          matching: find.byType(PopupMenuButton<String>),
+          matching: find.byTooltip(l10n.commonMore),
         );
         await tester.ensureVisible(menu);
         await tester.tap(menu);

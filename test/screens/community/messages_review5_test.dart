@@ -10,7 +10,9 @@ import 'package:art_kubus/screens/community/conversation_screen.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_focus_ring.dart';
+import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/messaging/inbox_widgets.dart';
 import 'package:art_kubus/widgets/messaging/thread_widgets.dart';
 import 'package:flutter/material.dart';
@@ -199,7 +201,7 @@ void main() {
             createdBy: byWallet ? _mine : null,
           )));
       final l10n = _l10n(tester, ConversationScreen);
-      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.tap(find.byTooltip(l10n.commonMore));
       await _settle(tester);
       await tester.tap(find.text(l10n.commonMembers));
       await _settle(tester);
@@ -250,6 +252,14 @@ void main() {
       await _pump(tester, _Reading(), _thread());
       final l10n = _l10n(tester, ConversationScreen);
       expect(find.byType(InboxLoading), findsOneWidget);
+      final loading = tester.widget<InlineLoading>(find.descendant(
+        of: find.byType(InboxLoading),
+        matching: find.byType(InlineLoading),
+      ));
+      expect(
+          loading.color,
+          KubusFamilyColors.of(tester.element(find.byType(InboxLoading)))
+              .active);
       expect(find.text(l10n.messagesWriteFirst), findsNothing);
       answer.complete();
       await _settle(tester);
@@ -339,16 +349,13 @@ void main() {
     await tester.enterText(_key('new_members'), 'ana');
     await _settle(tester);
     final l10n = _l10n(tester, MessagesScreen);
-    // The dialog stands under the app's theme, not the page's: what the theme
-    // hands down is laid under the label's own style.
-    final label = tester.widget<Text>(find.descendant(
+    final label = find.descendant(
         of: _key('new_submit'),
-        matching: find.text(l10n.messagesStartConversation)));
-    expect(
-        const TextStyle(decoration: TextDecoration.underline)
-            .merge(label.style)
-            .decoration,
-        TextDecoration.none);
+        matching: find.text(l10n.messagesStartConversation));
+    // The app underlines what a text button says; this one is filled.
+    expect(find.ancestor(of: label, matching: find.byType(FilledButton)),
+        findsOneWidget);
+    expect(_decoration(tester, label), isNot(TextDecoration.underline));
     await _close(tester);
   });
 

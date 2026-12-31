@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:art_kubus/widgets/common/kubus_stock_icon.dart';
+import 'package:art_kubus/widgets/detail/detail_shell_primitives.dart';
 import 'package:art_kubus/widgets/detail/poap_detail_card.dart';
 
 void main() {
@@ -49,5 +51,47 @@ void main() {
     expect(find.textContaining('Claimed'), findsOneWidget);
     expect(find.textContaining('Already recorded'), findsNothing);
     expect(find.textContaining('Rare'), findsOneWidget);
+  });
+
+  testWidgets('badge facts are plain lines eight pixels apart', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 240,
+            child: DetailContextCluster(
+              items: [
+                DetailContextItem(
+                  icon: Icons.star,
+                  value: 'Rare',
+                  label: 'badge',
+                ),
+                DetailContextItem(
+                  icon: Icons.check,
+                  value: '3',
+                  label: 'visits',
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final cluster = find.byType(DetailContextCluster);
+    final first = find.text('Rare badge');
+    final second = find.text('3 visits');
+    expect(
+      find.descendant(of: cluster, matching: find.byType(Container)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: cluster, matching: find.byType(KubusStockIcon)),
+      findsNothing,
+    );
+    expect(
+      tester.getTopLeft(second).dy - tester.getBottomLeft(first).dy,
+      8,
+    );
   });
 }

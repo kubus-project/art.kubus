@@ -120,6 +120,13 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
   bool _topArtistsFetchFailed = false;
   int _initialPanelReadsPending = 3;
   bool _initialPanelReadsComplete = false;
+
+  /// The first reads that can bring the opening its work are over.
+  bool _leadReadsOver = false;
+
+  /// How long the feed waits for the device to say where it is.
+  static const Duration _placeLimit = Duration(seconds: 5);
+  Timer? _placeWait;
   bool _artFeedLoadQueued = false;
   bool _platformStatsPrefetchQueued = false;
   @override
@@ -215,7 +222,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
 
       if (communityProvider.artFeedPosts.isEmpty &&
           !communityProvider.artFeedLoading) {
-        final center = await _resolveArtFeedLocation();
+        final center = await _artFeedPlace();
         if (!mounted) return;
         await communityProvider.loadArtFeed(
           latitude: center.lat ?? 46.05,
@@ -227,8 +234,15 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
         );
       }
     } finally {
+      if (mounted) setState(() => _leadReadsOver = true);
       _finishInitialPanelRead();
     }
+  }
+
+  @override
+  void dispose() {
+    _placeWait?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadTopArtists() async {
@@ -291,6 +305,24 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
     ));
   }
 
+  /// The place the first feed is read for. A device that never answers must
+  /// not keep Home loading, so the wait has an end.
+  Future<CommunityLocation> _artFeedPlace() {
+    final place = Completer<CommunityLocation>();
+    void answer(CommunityLocation found) {
+      _placeWait?.cancel();
+      if (!place.isCompleted) place.complete(found);
+    }
+
+    _placeWait?.cancel();
+    _placeWait = Timer(
+      _placeLimit,
+      () => answer(CommunityLocation(lat: 46.05, lng: 14.50)),
+    );
+    unawaited(_resolveArtFeedLocation().then(answer));
+    return place.future;
+  }
+
   Future<CommunityLocation> _resolveArtFeedLocation() async {
     if (_isResolvingLocation) return CommunityLocation(lat: 46.05, lng: 14.50);
     _isResolvingLocation = true;
@@ -350,7 +382,8 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
         onRail: _openHomeRailItem,
         onSearch: _onSearch,
         leadCandidates: leadCandidates,
-        leadLoading: artworkProvider.isLoading('load_artworks') ||
+        leadLoading: !_leadReadsOver ||
+            artworkProvider.isLoading('load_artworks') ||
             communityProvider.artFeedLoading,
         leadFailed: artworkProvider.artworksReadFailed ||
             communityProvider.artFeedError != null,

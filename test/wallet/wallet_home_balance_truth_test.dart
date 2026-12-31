@@ -69,14 +69,19 @@ void main() {
     FlutterError.onError = priorOnError;
     expect(renderErrors, isEmpty);
 
-    expect(find.text('1234.50'), findsOneWidget,
+    Finder large(String text) => find.descendant(
+        of: find.byKey(const Key('wallet_home_kub8_balance')),
+        matching: find.text(text));
+    expect(large('1234.5'), findsOneWidget,
         reason: 'KUB8 balance from the canonical mint');
-    expect(find.text('999999.00'), findsNothing,
+    expect(large('999999'), findsNothing,
         reason: 'impostor never counted as KUB8');
-    expect(find.bySemanticsLabel('KUB8 balance: 1234.50 KUB8'), findsOneWidget,
+    // The same amount is written the same way in the list of tokens.
+    expect(find.text('1234.5'), findsNWidgets(2));
+    expect(find.bySemanticsLabel('KUB8 balance: 1234.5 KUB8'), findsOneWidget,
         reason: 'economic numbers carry an accessible unit label');
     expect(find.text('Free KUB8 airdrop'), findsOneWidget);
-    expect(find.text('0.750'), findsOneWidget);
+    expect(find.text('0.75'), findsNWidgets(2));
     // No fiat total without a real price source; no glass hero.
     expect(find.textContaining(r'$'), findsNothing);
     expect(find.byType(LiquidGlassCard), findsNothing);

@@ -94,6 +94,47 @@ void main() {
     chat.dispose();
   });
 
+  testWidgets('a low window still shows why a group was refused',
+      (tester) async {
+    final chat = _RefusingChat();
+    final prior = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      child: const MessagesScreen(),
+      size: const Size(1000, 480),
+      signedInProfile: qa.qaOwner(),
+      extraProviders: <SingleChildWidget>[
+        ChangeNotifierProvider<ChatProvider>.value(value: chat),
+      ],
+      settle: const Duration(milliseconds: 500),
+    );
+    FlutterError.onError = prior;
+    await _frames(tester);
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(MessagesScreen)))!;
+    await tester.tap(find.byKey(const Key('inbox_new')));
+    await _frames(tester, 5);
+    await tester.tap(find.byKey(const Key('new_group_box')));
+    await tester.pump();
+    await tester.enterText(find.byKey(const Key('new_members')), 'ana');
+    await tester.pump();
+    final submit = find.byKey(const Key('new_submit'));
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await _frames(tester, 5);
+    // The fields fill the dialog, and the reason is brought into view.
+    final reason = find.text(l10n.messagingRecipientUnavailableToast);
+    expect(reason, findsOneWidget);
+    expect(reason.hitTestable(), findsOneWidget);
+    expect(tester.getRect(reason).bottom,
+        lessThanOrEqualTo(tester.getRect(submit).top));
+    expect(find.byType(SnackBar), findsNothing);
+    SocketService().disconnect();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 30));
+    chat.dispose();
+  });
+
   testWidgets('a refused ownership transfer is said in the members dialog',
       (tester) async {
     final chat = _RefusingChat();
@@ -121,9 +162,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final l10n = AppLocalizations.of(page)!;
-    await tester.tap(find.byType(PopupMenuButton<String>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.messagesManageMemberAction));
+    await tester.tap(find.byTooltip(l10n.commonMore));
     await tester.pumpAndSettle();
     final transfer = find.text(l10n.messagesTransferOwnershipAction).last;
     await tester.tap(transfer);

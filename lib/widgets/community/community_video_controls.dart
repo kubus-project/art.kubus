@@ -684,7 +684,7 @@ class CommunityVideoTimeLabel extends StatelessWidget {
                 maxLines: 1,
                 softWrap: false,
                 style: KubusTypography.machine(
-                  fontSize: 12,
+                  fontSize: 15,
                   color: roles.foreground,
                 ).copyWith(
                   fontFeatures: const <FontFeature>[

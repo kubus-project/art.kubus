@@ -8,6 +8,7 @@ import '../common/kubus_family_brand.dart';
 import '../common/kubus_flat_tap.dart';
 import '../common/kubus_icon.dart';
 import 'governance_parts.dart';
+import '../../utils/token_amount_display.dart';
 
 /// One delegate as a ruled row: portrait, name, how many trust them and their
 /// voting power. The server does not measure how often they take part.
@@ -20,7 +21,7 @@ class GovernanceDelegateRow extends StatelessWidget {
 
   static String details(AppLocalizations l10n, Delegate delegate) => [
         l10n.governanceTrustCount(delegate.delegatorCount),
-        '${delegate.formattedPower} KUB8',
+        '${formatTokenAmount(delegate.votingPower.toDouble())} KUB8',
         l10n.daoDelegateActiveLabel,
       ].join(' · ');
 

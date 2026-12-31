@@ -274,12 +274,7 @@ class CollaboratorsRow extends StatelessWidget {
           const Spacer(),
           TextButton(
             onPressed: onViewAll,
-            child: Text(
-              l10n.commonViewAll,
-              style: KubusTextStyles.navMetaLabel.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            child: Text(l10n.commonViewAll),
           ),
         ],
       ],

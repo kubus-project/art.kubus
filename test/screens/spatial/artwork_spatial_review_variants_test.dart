@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:art_kubus/widgets/common/kubus_date_picker.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/spatial_upload_draft.dart';
 import 'package:art_kubus/providers/kubus_node_provider.dart';
@@ -744,12 +745,10 @@ void main() {
     // R62.4 presents date and time as one field-shaped family button.
     await tapFinder(tester, find.byKey(const ValueKey('spatial-review-date')));
     await tapText(tester, 'OK');
-    await tapFinder(tester, find.byIcon(Icons.keyboard_outlined));
-    final timeFields = find.descendant(
-        of: find.byType(TimePickerDialog), matching: find.byType(TextField));
-    await tester.enterText(timeFields.at(0), '1');
-    await tester.enterText(timeFields.at(1), '30');
-    await tapText(tester, 'PM');
+    Finder numberIn(String box) => find.descendant(
+        of: find.byKey(Key(box)), matching: find.byType(EditableText));
+    await tester.enterText(numberIn('time_hour'), '13');
+    await tester.enterText(numberIn('time_minute'), '30');
     await tapText(tester, 'OK');
 
     expect(find.textContaining('1:30 PM'), findsOneWidget);
@@ -782,7 +781,7 @@ void main() {
 
     await tapFinder(tester, find.byKey(const ValueKey('spatial-review-date')));
     final todayCell = find.descendant(
-        of: find.byType(DatePickerDialog), matching: find.text('${today.day}'));
+        of: find.byType(KubusDateWindow), matching: find.text('${today.day}'));
     await tapFinder(tester, todayCell.last);
     await tapText(tester, 'OK');
     await tapText(tester, 'Cancel');
@@ -1568,7 +1567,7 @@ void main() {
     final today = DateTime.now();
     await tapFinder(tester, find.byKey(const ValueKey('spatial-review-date')));
     final todayCell = find.descendant(
-        of: find.byType(DatePickerDialog), matching: find.text('${today.day}'));
+        of: find.byType(KubusDateWindow), matching: find.text('${today.day}'));
     await tapFinder(tester, todayCell.last);
     await tapText(tester, 'OK');
     await tapText(tester, 'OK');

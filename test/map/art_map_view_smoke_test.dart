@@ -113,4 +113,62 @@ void main() {
     expect(find.text('Retry'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  for (final (locale, words, retryWords) in const [
+    ('en', 'This did not load.', 'Retry'),
+    ('sl', 'To se ni naložilo.', 'Poskusi znova'),
+  ]) {
+    for (final (size, scale) in const [
+      (Size(390, 844), 1.0),
+      (Size(360, 669), 1.0),
+      (Size(360, 669), 2.0),
+      (Size(834, 1112), 1.0),
+      (Size(1440, 900), 1.0),
+    ]) {
+      testWidgets(
+          'a failed map keeps Retry beside the tools ($locale, '
+          '${size.width.toInt()}, ${scale}x)', (tester) async {
+        tester.view
+          ..physicalSize = size
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: Locale(locale),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: ArtMapView(
+                initialCenter: const ll.LatLng(46.056946, 14.505751),
+                initialZoom: 12,
+                minZoom: 3,
+                maxZoom: 24,
+                isDarkMode: false,
+                styleAsset: 'assets/map_styles/kubus_light.json',
+                onMapCreated: (_) {},
+                styleResolverForTest: () async => throw StateError('gone'),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        // The tools stand 21 px from the right edge and are 48 px wide.
+        final free = size.width < 761 ? size.width - 21 - 48 : size.width - 21;
+        expect(tester.getRect(find.text(words)).right, lessThan(free));
+        final retry =
+            tester.getRect(find.widgetWithText(TextButton, retryWords));
+        expect(retry.right, lessThan(free));
+        expect(retry.left, greaterThanOrEqualTo(21));
+        expect(retry.height, greaterThanOrEqualTo(44));
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
 }

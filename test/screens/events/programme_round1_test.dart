@@ -676,7 +676,7 @@ void main() {
     final record = _exhibition();
     await _pumpExhibition(tester, record,
         exhibitions: _Exhibitions(record, failProgram: true, failPoap: true));
-    expect(find.text('The program could not be loaded.'), findsOneWidget);
+    expect(find.text('The programme could not be loaded.'), findsOneWidget);
     expect(find.textContaining('badge'), findsNothing);
   });
 
@@ -1284,6 +1284,11 @@ void main() {
           final colors =
               KubusFamilyColors.of(tester.element(find.text('Reader')));
           expect(name.style!.color, id.isEmpty ? colors.ink : colors.active);
+          expect(
+              name.style!.decoration,
+              id.isEmpty
+                  ? isNot(TextDecoration.underline)
+                  : TextDecoration.underline);
           expect(_key('programme-host-link'),
               id.isEmpty ? findsNothing : findsOneWidget);
           await tester.pumpWidget(const SizedBox());

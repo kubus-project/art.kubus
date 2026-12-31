@@ -1,10 +1,13 @@
 import 'dart:math' as math;
 
+import 'package:flutter/painting.dart';
+
 import '../../../models/art_marker.dart';
 import '../../../models/artwork.dart';
 import '../../../models/event.dart';
 import '../../../models/exhibition.dart';
 import '../../../utils/design_tokens.dart';
+import '../../../widgets/artwork_creator_byline.dart';
 import '../../../widgets/common/marker_attribution_section.dart';
 import 'map_marker_overlay_presentation.dart';
 
@@ -110,6 +113,10 @@ class MarkerOverlayCardContentSpec {
     this.attributionLines = 0,
     this.titleLines = MarkerOverlayCardMetrics.headerTitleLines,
     this.kindLines = 1,
+    this.linkedTitleLines = 1,
+    this.linkedSubtitleLines = 1,
+    this.bylineLines = 1,
+    this.placeLines = 1,
   });
 
   final String description;
@@ -130,6 +137,12 @@ class MarkerOverlayCardContentSpec {
   /// Kind and distance: two lines when the pair may not fit on one.
   final int kindLines;
 
+  /// Lines beside the cover, measured in the letters they are drawn in.
+  final int linkedTitleLines;
+  final int linkedSubtitleLines;
+  final int bylineLines;
+  final int placeLines;
+
   final bool hasKicker;
   final bool hasLinkedTitle;
   final bool hasLinkedSubtitle;
@@ -140,7 +153,7 @@ class MarkerOverlayCardContentSpec {
   double get boardActionGap => MarkerOverlayCardMetrics.boardActionGap(
       isInstitution: isInstitution, hasActions: secondaryActionRows > 0);
 
-  /// A one-line "where" row under the byline.
+  /// A "where" row under the byline.
   final bool hasPlace;
   final int secondaryActionRows;
   final bool hasPager;
@@ -311,15 +324,91 @@ class MarkerOverlayCardMetrics {
     return approx.clamp(1, MarkerAttributionSection.rowMaxLines).toInt();
   }
 
-  /// Title lines the header renders for [title].
-  static int titleLinesFor(String title, {required bool isCompactWidth}) {
+  /// Title lines the header renders for [title]. On the board the name is
+  /// measured in its own letters and column, so that it is never cut while a
+  /// line is free; the vertical flow of a very narrow card only needs a guess.
+  static int titleLinesFor(
+    String title, {
+    required bool isCompactWidth,
+    double? cardWidth,
+    double textScale = 1,
+  }) {
     final trimmed = title.trim();
     if (trimmed.isEmpty) return 1;
-    // Sofia Sans 800 at 21 px in the board's title column.
-    final charsPerLine = isCompactWidth ? 16.0 : 17.0;
-    final approx = (trimmed.length / charsPerLine).ceil();
-    return approx.clamp(1, headerTitleLines).toInt();
+    if (isCompactWidth) {
+      return (trimmed.length / 16).ceil().clamp(1, headerTitleLines).toInt();
+    }
+    return _linesBesideCover(trimmed, titleStyle, headerTitleLines,
+        cardWidth: cardWidth, textScale: textScale);
   }
+
+  static int _linesBesideCover(
+    String text,
+    TextStyle style,
+    int most, {
+    double? cardWidth,
+    double textScale = 1,
+  }) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      // The board holds to a scale of 1.05; beyond it the card flows.
+      textScaler: TextScaler.linear(textScale.clamp(1.0, 1.05).toDouble()),
+      maxLines: most,
+    )..layout(
+        maxWidth: math.max(
+            0, (cardWidth ?? boardWidth) - titleStart - touchTargetHeight));
+    final lines = painter.computeLineMetrics().length;
+    painter.dispose();
+    return lines.clamp(1, most).toInt();
+  }
+
+  /// The parts of a line under the name that begin a line of their own: the
+  /// place and the dates of an event or an exhibition.
+  static List<String> headerParts(String? text) => [
+        for (final part in (text ?? '').split('\n'))
+          if (part.trim().isNotEmpty) part.trim(),
+      ];
+
+  /// Lines one part under the name gets beside the cover, [headerPartLines] at
+  /// most. A narrow card flows and needs no measure.
+  static int partLinesFor(
+    String? text, {
+    required bool isCompactWidth,
+    bool strong = false,
+    double? cardWidth,
+    double textScale = 1,
+  }) {
+    if (isCompactWidth) return 1;
+    var lines = 0;
+    for (final part in headerParts(text)) {
+      lines += _linesBesideCover(
+          part, strong ? linkedTitleStyle : partStyle, headerPartLines,
+          cardWidth: cardWidth, textScale: textScale);
+    }
+    return math.max(1, lines);
+  }
+
+  static const int headerPartLines = 3;
+
+  /// The letters of the maker, the place and the dates on the card.
+  static TextStyle get partStyle => KubusTypography.content(
+        fontSize: 17,
+        height: kindHeight / 17,
+        fontWeight: FontWeight.w400,
+        letterSpacing: 0,
+      );
+
+  static TextStyle get linkedTitleStyle =>
+      partStyle.copyWith(fontWeight: FontWeight.w800);
+
+  /// The letters of the name on the card.
+  static TextStyle get titleStyle => KubusTypography.content(
+        fontSize: 21,
+        height: titleHeight / 21,
+        fontWeight: FontWeight.w800,
+        letterSpacing: 0,
+      ).copyWith(leadingDistribution: TextLeadingDistribution.even);
 
   // --- Footer ---
   static const double actionRowHeight = touchTargetHeight;
@@ -525,10 +614,14 @@ class MarkerOverlayCardMetrics {
           spec.kindLines * kindHeight +
           kindGap +
           spec.titleLines * titleHeight +
-          (spec.hasByline ? kindHeight : 0) +
-          (spec.hasLinkedTitle ? headerLinkedTitleHeight + headerExtraGap : 0) +
-          (spec.hasLinkedSubtitle ? kindHeight : 0) +
-          (spec.hasPlace ? headerPlaceHeight + headerExtraGap : 0);
+          (spec.hasByline ? spec.bylineLines * kindHeight : 0) +
+          (spec.hasLinkedTitle
+              ? spec.linkedTitleLines * headerLinkedTitleHeight + headerExtraGap
+              : 0) +
+          (spec.hasLinkedSubtitle ? spec.linkedSubtitleLines * kindHeight : 0) +
+          (spec.hasPlace
+              ? spec.placeLines * headerPlaceHeight + headerExtraGap
+              : 0);
       final previewTop = math.max(coverHeight - coverLift, header) + boardInset;
       var lines = math.min(desiredLines, 2);
       final body = badgeClusterHeight(
@@ -695,12 +788,16 @@ class MarkerOverlayCardMetrics {
     bool hasSecondaryActions = false,
     int stackCount = 1,
     bool isCompactWidth = false,
+    double? cardWidth,
+    double textScale = 1,
+    String locale = 'en',
     String? venueFactText,
     MapMarkerOverlayPresentation? presentation,
   }) {
     final resolved = presentation ??
         resolveMarkerOverlayPresentation(
           marker: marker,
+          locale: locale,
           artwork: artwork,
           event: event,
           exhibition: exhibition,
@@ -721,6 +818,12 @@ class MarkerOverlayCardMetrics {
     final displayTitle = resolved.title.trim();
     final attributionValues =
         MarkerAttributionSection.rowValuesForMarkerAndArtwork(marker, artwork);
+    final place = placeLine(resolved.placeText, venueFactText);
+    int partLines(String? text, {bool strong = false}) => partLinesFor(text,
+        isCompactWidth: isCompactWidth,
+        strong: strong,
+        cardWidth: cardWidth,
+        textScale: textScale);
 
     return MarkerOverlayCardContentSpec(
       description: description,
@@ -738,7 +841,12 @@ class MarkerOverlayCardMetrics {
             total +
             attributionLinesForValue(value, isCompactWidth: isCompactWidth),
       ),
-      titleLines: titleLinesFor(displayTitle, isCompactWidth: isCompactWidth),
+      titleLines: titleLinesFor(
+        displayTitle,
+        isCompactWidth: isCompactWidth,
+        cardWidth: cardWidth,
+        textScale: textScale,
+      ),
       hasKicker: resolved.linkedSubject.kind !=
               MapMarkerOverlayLinkedSubjectKind.none ||
           canPresentExhibition,
@@ -748,7 +856,12 @@ class MarkerOverlayCardMetrics {
       hasByline: artwork != null ||
           !const ['', 'unknown']
               .contains((marker.artistName ?? '').trim().toLowerCase()),
-      hasPlace: (placeLine(resolved.placeText, venueFactText) ?? '').isNotEmpty,
+      hasPlace: (place ?? '').isNotEmpty,
+      linkedTitleLines: partLines(linkedTitle, strong: true),
+      linkedSubtitleLines: partLines(resolved.linkedSubject.subtitle),
+      bylineLines: partLines(
+          artwork == null ? marker.artistName : artworkCreatorNames(artwork)),
+      placeLines: partLines(place),
       kindLines: (distanceText?.trim().isNotEmpty ?? false) ? 2 : 1,
       // `_buildFooter` always collapses the secondary actions onto one row:
       // one or two keep their labels, three or more become icon-only.

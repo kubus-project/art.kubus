@@ -6,6 +6,16 @@ import 'package:share_plus/share_plus.dart';
 import '../../l10n/app_localizations.dart';
 import '../../widgets/kubus_snackbar.dart';
 
+/// How long a period is, in words: "30 days", "1 leto".
+String analyticsPeriodWords(AppLocalizations l10n, String timeframe) =>
+    switch (timeframe) {
+      '24h' => l10n.reachPeriod24h,
+      '7d' => l10n.reachPeriod7d,
+      '90d' => l10n.reachPeriod90d,
+      '1y' => l10n.reachPeriod1y,
+      _ => l10n.reachPeriod30d,
+    };
+
 class AnalyticsExport {
   const AnalyticsExport._();
 
@@ -13,7 +23,6 @@ class AnalyticsExport {
     required String title,
     required String metricLabel,
     required String timeframe,
-    String? periodLabel,
     required String totalValue,
     required String changeValue,
     required AppLocalizations l10n,
@@ -22,9 +31,7 @@ class AnalyticsExport {
       ..writeln(title)
       ..writeln(l10n.analyticsShareMetricValue(metricLabel))
       ..writeln(
-        l10n.analyticsSharePeriodValue(
-          periodLabel ?? timeframe.toUpperCase(),
-        ),
+        l10n.analyticsSharePeriodValue(analyticsPeriodWords(l10n, timeframe)),
       )
       ..writeln(l10n.analyticsShareTotalValue(totalValue))
       ..writeln(l10n.analyticsShareChangeValue(changeValue));
@@ -35,8 +42,15 @@ class AnalyticsExport {
     required List<String> labels,
     required List<double> values,
     required List<double> previousValues,
+    required AppLocalizations l10n,
   }) {
-    final buffer = StringBuffer()..writeln('bucket,value,previous');
+    // The columns carry the words of the page the figures come from.
+    final buffer = StringBuffer()
+      ..writeln([
+        l10n.eventCreatorReviewDateLabel,
+        l10n.analyticsThisPeriodLabel,
+        l10n.analyticsPeriodBeforeLabel,
+      ].map(_cell).join(','));
     for (var index = 0; index < values.length; index += 1) {
       final current = values[index].toStringAsFixed(0);
       final previous = index < previousValues.length
@@ -68,7 +82,6 @@ class AnalyticsExport {
     required String title,
     required String metricLabel,
     required String timeframe,
-    String? periodLabel,
     required String totalValue,
     required String changeValue,
   }) async {
@@ -79,7 +92,6 @@ class AnalyticsExport {
       title: title,
       metricLabel: metricLabel,
       timeframe: timeframe,
-      periodLabel: periodLabel,
       totalValue: totalValue,
       changeValue: changeValue,
       l10n: l10n,
@@ -134,6 +146,7 @@ class AnalyticsExport {
                 labels: labels,
                 values: values,
                 previousValues: previousValues,
+                l10n: l10n,
               )}'),
               mimeType: 'text/csv',
               name: fileName,

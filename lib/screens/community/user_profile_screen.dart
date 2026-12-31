@@ -16,6 +16,7 @@ import '../../models/profile_package.dart';
 import '../../models/user.dart';
 import '../../services/pending_action_executor.dart';
 import '../../services/user_service.dart';
+import '../../services/block_list_service.dart';
 import '../../services/account_cache_store.dart';
 import '../../services/public_entity_load_outcome.dart';
 import '../../services/contextual_auth_gate.dart';
@@ -750,6 +751,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   Future<void> _showMoreOptions() async {
     if (_viewerIsSubject) return;
+    final shareTarget = _shareTarget;
     await showKubusSheet<void>(
       context: context,
       title: AppLocalizations.of(context)!.profileMoreOptionsTitle,
@@ -758,10 +760,23 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           Navigator.of(sheetContext).pop();
           _showBlockConfirmation();
         },
+        onUnblock: _isBlocked
+            ? () {
+                Navigator.of(sheetContext).pop();
+                unawaited(_unblock());
+              }
+            : null,
         onReport: () {
           Navigator.of(sheetContext).pop();
           _showReportDialog();
         },
+        onCopyLink: shareTarget == null
+            ? null
+            : () {
+                Navigator.of(sheetContext).pop();
+                unawaited(
+                    ProfileScreenMethods.copyProfileLink(context, shareTarget));
+              },
       ),
     );
   }
@@ -1233,6 +1248,16 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         );
       },
     );
+  }
+
+  bool get _isBlocked => BlockListService().currentlyBlocks(
+      wallet: user?.messageTargetId, accountId: user?.messageTargetId);
+
+  Future<void> _unblock() async {
+    final profile = user;
+    if (profile == null) return;
+    await unblockCommunityPerson(context,
+        name: profile.name, targetId: profile.messageTargetId ?? '');
   }
 
   void _showBlockConfirmation() {

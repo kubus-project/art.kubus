@@ -175,7 +175,6 @@ import '../../widgets/map/overlays/kubus_marker_overlay_card_wrapper.dart'
 import '../../widgets/detail/artwork_engagement_sections.dart';
 import '../../widgets/detail/detail_shell_primitives.dart';
 import '../../widgets/detail/poap_detail_card.dart';
-import '../../widgets/common/kubus_pressable.dart';
 import '../../widgets/search/kubus_search_config.dart';
 import '../../widgets/search/kubus_search_controller.dart';
 import '../../widgets/search/kubus_search_result.dart';
@@ -2586,7 +2585,10 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       MapTargetResult.transientFailure => l10n.entityUnavailableBody,
       _ => l10n.mapTargetNotFoundToast,
     };
-    messenger.showKubusSnackBar(SnackBar(content: Text(message)));
+    messenger.showKubusSnackBar(
+      SnackBar(content: Text(message)),
+      overMap: true,
+    );
   }
 
   void _signalMarkerTakeoverOutcome(
@@ -4668,6 +4670,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                         content: Text(l10n.desktopMapNoArAssetToast),
                       ),
                       tone: KubusSnackBarTone.warning,
+                      overMap: true,
                     );
                     return;
                   }
@@ -4746,22 +4749,23 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                 _mapCommentsPanelController.openAndScrollToTop();
               },
             ),
-            MarkerInfoDetailAction(
-              icon: Icons.share,
-              glyph: KubusGlyph.share,
-              label: '',
-              tooltip: l10n.commonShare,
-              onTap: () {
-                ShareService().showShareSheet(
-                  context,
-                  target: ShareTarget.artwork(
-                    artworkId: artwork.id,
-                    title: artwork.title,
-                  ),
-                  sourceScreen: 'desktop_map',
-                );
-              },
-            ),
+            if (artwork.isPublic && artwork.isActive)
+              MarkerInfoDetailAction(
+                icon: Icons.share,
+                glyph: KubusGlyph.share,
+                label: '',
+                tooltip: l10n.commonShare,
+                onTap: () {
+                  ShareService().showShareSheet(
+                    context,
+                    target: ShareTarget.artwork(
+                      artworkId: artwork.id,
+                      title: artwork.title,
+                    ),
+                    sourceScreen: 'desktop_map',
+                  );
+                },
+              ),
           ],
           description: artwork.description,
           children: [
@@ -4781,6 +4785,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
               isSignedIn: isSignedIn,
               controller: _mapCommentsPanelController,
               layoutMode: ArtworkCommentsLayoutMode.compact,
+              sideGutter: 0,
               compactListConstraints: const BoxConstraints(
                 minHeight: 120,
                 maxHeight: 280,
@@ -5019,21 +5024,22 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
             );
           },
           actions: [
-            MarkerInfoDetailAction(
-              icon: Icons.share_outlined,
-              glyph: KubusGlyph.share,
-              label: l10n.commonShare,
-              onTap: () {
-                ShareService().showShareSheet(
-                  context,
-                  target: ShareTarget.exhibition(
-                    exhibitionId: exhibition.id,
-                    title: exhibition.title,
-                  ),
-                  sourceScreen: 'desktop_map',
-                );
-              },
-            ),
+            if (!exhibition.isDraft)
+              MarkerInfoDetailAction(
+                icon: Icons.share_outlined,
+                glyph: KubusGlyph.share,
+                label: l10n.commonShare,
+                onTap: () {
+                  ShareService().showShareSheet(
+                    context,
+                    target: ShareTarget.exhibition(
+                      exhibitionId: exhibition.id,
+                      title: exhibition.title,
+                    ),
+                    sourceScreen: 'desktop_map',
+                  );
+                },
+              ),
             if (exhibition.lat != null &&
                 exhibition.lng != null &&
                 MapDestination.isValidCoordinate(
@@ -5170,21 +5176,22 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
             );
           },
           actions: [
-            MarkerInfoDetailAction(
-              icon: Icons.share_outlined,
-              glyph: KubusGlyph.share,
-              label: l10n.commonShare,
-              onTap: () {
-                ShareService().showShareSheet(
-                  context,
-                  target: ShareTarget.event(
-                    eventId: event.id,
-                    title: event.title,
-                  ),
-                  sourceScreen: 'desktop_map',
-                );
-              },
-            ),
+            if (!event.isDraft)
+              MarkerInfoDetailAction(
+                icon: Icons.share_outlined,
+                glyph: KubusGlyph.share,
+                label: l10n.commonShare,
+                onTap: () {
+                  ShareService().showShareSheet(
+                    context,
+                    target: ShareTarget.event(
+                      eventId: event.id,
+                      title: event.title,
+                    ),
+                    sourceScreen: 'desktop_map',
+                  );
+                },
+              ),
             if (event.lat != null &&
                 event.lng != null &&
                 MapDestination.isValidCoordinate(
@@ -5251,6 +5258,31 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   Widget _buildFiltersPanel() {
     final l = AppLocalizations.of(context)!;
     final t = KubusFamilyType.of(context);
+    final sortBy = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l.desktopMapSortByTitle, style: t.rowTitle),
+        const SizedBox(height: KubusSpace.s13),
+        Wrap(
+          spacing: KubusSpace.s8,
+          runSpacing: KubusSpace.s8,
+          children: [
+            for (final option in {
+              'distance': l.desktopMapSortDistance,
+              'popularity': l.desktopMapSortPopularity,
+              'newest': l.desktopMapSortNewest,
+              'rating': l.desktopMapSortRating,
+            }.entries)
+              KubusMapFilterChoice(
+                label: option.value,
+                selected: _selectedSort == option.key,
+                onPressed: () => setState(() => _selectedSort = option.key),
+              ),
+          ],
+        ),
+      ],
+    );
     return KubusOffsetBlock(
         child: SingleChildScrollView(
             primary: false,
@@ -5268,28 +5300,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                               ? () => unawaited(
                                   _loadMarkersForCurrentView(force: true))
                               : null,
+                          aboveShow: sortBy,
                           onShow: _closeDesktopFiltersPanel,
                           onClose: _closeDesktopFiltersPanel)),
-                  Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 21),
-                      child: Text(l.desktopMapSortByTitle, style: t.rowTitle)),
-                  for (final option in {
-                    'distance': l.desktopMapSortDistance,
-                    'popularity': l.desktopMapSortPopularity,
-                    'newest': l.desktopMapSortNewest,
-                    'rating': l.desktopMapSortRating
-                  }.entries)
-                    KubusPressable(
-                        label: option.value,
-                        selected: _selectedSort == option.key,
-                        onPressed: () =>
-                            setState(() => _selectedSort = option.key),
-                        child: Padding(
-                            padding: const EdgeInsets.fromLTRB(21, 13, 21, 13),
-                            child: Text(option.value,
-                                style: _selectedSort == option.key
-                                    ? t.link
-                                    : t.body)))
                 ])));
   }
 
@@ -5513,6 +5526,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         ),
         tone:
             linkFailed ? KubusSnackBarTone.warning : KubusSnackBarTone.success,
+        overMap: true,
       );
       await _loadMarkersForCurrentView(force: true);
     }
@@ -7151,6 +7165,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
               maxCardHeight: maxHeight,
               cardWidth: cardWidth,
               textScale: mediaQuery.textScaler.scale(100) / 100,
+              locale: AppLocalizations.of(context)!.localeName,
               distanceText: KubusMarkerOverlayHelpers.resolveDistanceText(
                 l10n: AppLocalizations.of(context)!,
                 userLocation: _userLocation,
@@ -7413,6 +7428,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     ScaffoldMessenger.of(context).showKubusSnackBar(
       SnackBar(content: Text(message)),
       tone: KubusSnackBarTone.error,
+      overMap: true,
     );
   }
 
@@ -7592,6 +7608,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.mapExhibitionsUnavailableToast)),
         tone: KubusSnackBarTone.warning,
+        overMap: true,
       );
       setState(() {});
       return;
@@ -7628,6 +7645,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.mapExhibitionsUnavailableToast)),
           tone: KubusSnackBarTone.warning,
+          overMap: true,
         );
         setState(() {});
       }
@@ -7678,6 +7696,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.exhibitionDetailPoapClaimFailedToast)),
           tone: KubusSnackBarTone.warning,
+          overMap: true,
         );
         return;
       }
@@ -7686,12 +7705,14 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.exhibitionDetailPoapClaimSuccessToast)),
         tone: KubusSnackBarTone.success,
+        overMap: true,
       );
     } catch (_) {
       if (!mounted) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.exhibitionDetailPoapClaimFailedToast)),
         tone: KubusSnackBarTone.error,
+        overMap: true,
       );
     } finally {
       if (mounted) {
@@ -7892,22 +7913,23 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
               ).showNavigationOptions(context),
             ),
           ),
-        MarkerInfoDetailAction(
-          icon: Icons.share_outlined,
-          label: l10n.commonShare,
-          tooltip: l10n.commonShare,
-          semanticsLabel: l10n.commonShare,
-          onTap: () {
-            ShareService().showShareSheet(
-              context,
-              target: ShareTarget.marker(
-                markerId: marker.id,
-                title: marker.name,
-              ),
-              sourceScreen: 'desktop_map_marker_info',
-            );
-          },
-        ),
+        if (markerCanBeShared(marker))
+          MarkerInfoDetailAction(
+            icon: Icons.share_outlined,
+            label: l10n.commonShare,
+            tooltip: l10n.commonShare,
+            semanticsLabel: l10n.commonShare,
+            onTap: () {
+              ShareService().showShareSheet(
+                context,
+                target: ShareTarget.marker(
+                  markerId: marker.id,
+                  title: marker.name,
+                ),
+                sourceScreen: 'desktop_map_marker_info',
+              );
+            },
+          ),
       ],
     );
   }
@@ -8090,11 +8112,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       final error = outcome.error;
       if (mounted) {
         ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(
-              content: Text(error is StateError
-                  ? error.message
-                  : l10n.mapMarkerCreateFailedToast)),
+          SnackBar(content: Text(l10n.mapMarkerCreateFailedToast)),
           tone: KubusSnackBarTone.error,
+          overMap: true,
         );
       }
       AppConfig.debugPrint(

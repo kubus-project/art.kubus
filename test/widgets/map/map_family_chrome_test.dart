@@ -1,4 +1,5 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/map/map_family_chrome.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/search/kubus_search_config.dart';
@@ -82,10 +83,23 @@ void main() {
         expect(decoration.filled, isFalse);
       }
 
+      // One edge around the whole row while it is written in.
+      Iterable<BoxBorder> edges() => tester
+          .widgetList<Container>(find.ancestor(
+              of: find.byType(TextField), matching: find.byType(Container)))
+          .map((box) => box.foregroundDecoration)
+          .whereType<BoxDecoration>()
+          .map((box) => box.border)
+          .nonNulls;
+
       checkField();
+      expect(edges(), isEmpty);
       await tester.tap(find.byType(TextField));
       await tester.pump();
       expect(focus.hasFocus, isTrue);
+      expect(edges().single.top.width, 2);
+      expect(edges().single.top.color,
+          KubusFamilyColors.of(tester.element(find.byType(TextField))).active);
       checkField();
       final editable =
           tester.state<EditableTextState>(find.byType(EditableText));

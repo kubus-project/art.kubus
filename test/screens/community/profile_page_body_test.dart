@@ -10,6 +10,7 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/community/profile_section_order.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/block_list_service.dart';
 import 'package:art_kubus/services/profile_package_service.dart';
 import 'package:art_kubus/services/presence_api.dart';
 import 'package:art_kubus/services/public_fallback_service.dart';
@@ -252,6 +253,68 @@ void main() {
     expect(find.text('Block user'), findsNothing);
     expect(find.text('Report user'), findsNothing);
   });
+
+  for (final (surface, size) in [
+    (ProfileSurface.mobilePublic, const Size(390, 844)),
+    (ProfileSurface.desktopPublic, const Size(1440, 900)),
+  ]) {
+    testWidgets('a blocked person is offered Unblock in ${surface.name}',
+        (tester) async {
+      final blocks = BlockListService()
+        ..setReadAccountSetOverrideForTesting(null);
+      final user = ProfileFixtures.user(isArtist: true);
+      await blocks.blockWallet(user.messageTargetId!);
+      addTearDown(() => blocks.setReadAccountSetOverrideForTesting(null));
+      await pumpProfileSurface(tester,
+          surface: surface,
+          user: user,
+          size: size,
+          phoneMenu: surface == ProfileSurface.mobilePublic);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(Scaffold).first))!;
+      Future<void> openMenu() async {
+        await tester.tap(find.byTooltip(l10n.userProfileMoreTooltip).first);
+        await tester.pumpAndSettle();
+      }
+
+      await openMenu();
+      expect(find.text(l10n.userProfileMoreOptionsBlockUser), findsNothing);
+      await tester.tap(find.text(l10n.userProfileMoreOptionsUnblockUser));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.settingsBlockedPeopleUnblocked(user.name)),
+          findsOneWidget);
+      expect(blocks.currentlyBlocks(wallet: user.messageTargetId), isFalse);
+
+      await openMenu();
+      expect(find.text(l10n.userProfileMoreOptionsBlockUser), findsOneWidget);
+      expect(find.text(l10n.userProfileMoreOptionsUnblockUser), findsNothing);
+    });
+  }
+
+  for (final (surface, size) in [
+    (ProfileSurface.mobilePublic, const Size(390, 844)),
+    (ProfileSurface.mobilePublic, const Size(800, 1024)),
+    (ProfileSurface.desktopPublic, const Size(1440, 900)),
+  ]) {
+    testWidgets(
+        'a public profile can copy its link in ${surface.name} at ${size.width}',
+        (tester) async {
+      await pumpProfileSurface(
+        tester,
+        surface: surface,
+        // A person with a public address.
+        user: ProfileFixtures.user(isArtist: true)
+            .copyWith(walletAddress: ProfileFixtures.wallet),
+        size: size,
+        phoneMenu: surface == ProfileSurface.mobilePublic,
+      );
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(Scaffold).first))!;
+      await tester.tap(find.byTooltip(l10n.userProfileMoreTooltip).first);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.userProfileMoreOptionsCopyLink), findsOneWidget);
+    });
+  }
 
   testWidgets('a failed critical read has Retry and no empty invitation',
       (tester) async {

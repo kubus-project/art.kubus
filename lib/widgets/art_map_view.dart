@@ -23,6 +23,7 @@ import '../services/large_canvas_hold.dart';
 import 'common/kubus_offset_block.dart';
 import 'common/kubus_pointer_shield.dart';
 import 'common/kubus_problem_line.dart';
+import 'map/map_still_loading.dart';
 
 /// What [ArtMapView]'s style-load watchdog should do when it fires.
 enum MapStyleTimeoutOutcome {
@@ -38,6 +39,9 @@ enum MapStyleTimeoutOutcome {
   /// The map exists but never reported a loaded style — show the error card and
   /// try the bundled fallback style.
   failAndFallback,
+
+  /// The web map is still fetching its tiles: a slow connection, not a failure.
+  keepWaiting,
 }
 
 /// Shared MapLibre layer used by both mobile and desktop map screens.
@@ -155,6 +159,10 @@ class ArtMapView extends StatefulWidget {
     return styleLoaded && !styleFailed && !pendingStyleApply;
   }
 
+  /// How many more timeouts the web map may take before it counts as failed.
+  @visibleForTesting
+  static const int webStyleWaits = 4;
+
   /// Decides what the style-load watchdog does when it fires.
   ///
   /// Kept pure so the "platform view never initialized" path is testable: when
@@ -169,12 +177,18 @@ class ArtMapView extends StatefulWidget {
     required bool isWeb,
     required bool webGLRecovering,
     required bool hasController,
+    int waits = 0,
   }) {
     if (styleLoaded) return MapStyleTimeoutOutcome.ignore;
     if (didFallback) return MapStyleTimeoutOutcome.ignore;
     // WebGL loss is transient; the recovery path re-arms the watchdog.
     if (isWeb && webGLRecovering) return MapStyleTimeoutOutcome.ignore;
     if (!hasController) return MapStyleTimeoutOutcome.failWithoutFallback;
+    // On the web a style counts as loaded only once every tile in view is
+    // there, so a slow connection alone takes longer than one timeout.
+    if (isWeb && waits < webStyleWaits) {
+      return MapStyleTimeoutOutcome.keepWaiting;
+    }
     return MapStyleTimeoutOutcome.failAndFallback;
   }
 
@@ -314,10 +328,12 @@ class _ArtMapViewState extends State<ArtMapView> {
   bool _styleLoaded = false;
   bool _didFallback = false;
   bool _styleFailed = false;
+  int _styleWaits = 0;
   Stopwatch? _styleStopwatch;
   bool _webGLHealthy = true;
   bool _webGLRecovering = false;
-  late final Future<void> _webRuntimeReady;
+  late Future<void> _webRuntimeReady;
+  bool _webRuntimeFailed = false;
 
   @override
   void initState() {
@@ -325,9 +341,11 @@ class _ArtMapViewState extends State<ArtMapView> {
     final bindingName = WidgetsBinding.instance.runtimeType.toString();
     final isWidgetTest = bindingName.contains('TestWidgetsFlutterBinding') ||
         bindingName.contains('AutomatedTestWidgetsFlutterBinding');
-    _webRuntimeReady = kIsWeb && !isWidgetTest
-        ? ensureWebMapLibreRuntimeReady()
-        : Future<void>.value();
+    if (kIsWeb && !isWidgetTest) {
+      _awaitWebRuntime();
+    } else {
+      _webRuntimeReady = Future<void>.value();
+    }
 
     assert(() {
       _debugLiveInstances += 1;
@@ -342,6 +360,19 @@ class _ArtMapViewState extends State<ArtMapView> {
       _webGLRecovering = !_webGLHealthy;
       webGLContextHealthy.addListener(_handleWebGLHealthChanged);
     }
+  }
+
+  /// The web map's own script. Without it there is no map to report anything,
+  /// so a request that got lost is said here, and Retry asks for it again.
+  void _awaitWebRuntime() {
+    final ready = ensureWebMapLibreRuntimeReady();
+    _webRuntimeReady = ready;
+    ready.then<void>((_) {}, onError: (Object error) {
+      if (!mounted || _disposed || !identical(_webRuntimeReady, ready)) return;
+      AppConfig.debugPrint('ArtMapView: map runtime failed: $error');
+      _webRuntimeFailed = true;
+      _markStyleFailure('The map runtime did not load.', force: true);
+    });
   }
 
   @override
@@ -620,6 +651,7 @@ class _ArtMapViewState extends State<ArtMapView> {
     _styleLoaded = false;
     _didFallback = false;
     _styleFailed = false;
+    _styleWaits = 0;
     _styleRequestId++;
     _styleStopwatch = Stopwatch()..start();
   }
@@ -730,10 +762,15 @@ class _ArtMapViewState extends State<ArtMapView> {
         isWeb: kIsWeb,
         webGLRecovering: _webGLRecovering,
         hasController: _controller != null,
+        waits: _styleWaits,
       );
 
       switch (outcome) {
         case MapStyleTimeoutOutcome.ignore:
+          return;
+        case MapStyleTimeoutOutcome.keepWaiting:
+          _styleWaits++;
+          _startStyleHealthCheck();
           return;
         case MapStyleTimeoutOutcome.failWithoutFallback:
           AppConfig.debugPrint(
@@ -742,6 +779,14 @@ class _ArtMapViewState extends State<ArtMapView> {
           return;
         case MapStyleTimeoutOutcome.failAndFallback:
           _markStyleFailure('Map style failed to load.');
+          // On the web the bundled style is the one already in use: applying
+          // it again would only throw away the tiles that did arrive.
+          if (kIsWeb &&
+              widget.styleAsset ==
+                  MapStyleService.fallbackStyleRef(
+                      isDarkMode: widget.isDarkMode)) {
+            return;
+          }
           AppConfig.debugPrint(
               'ArtMapView: style load timeout; switching to fallback');
           unawaited(_attemptFallbackStyle());
@@ -811,7 +856,9 @@ class _ArtMapViewState extends State<ArtMapView> {
         if (ArtMapView.shouldShowStyleErrorOverlayForTest(
           styleFailed: _styleFailed,
         ))
-          _styleFailureOverlay(context),
+          _styleFailureOverlay(context)
+        else if (!isWidgetTest && !_styleLoaded && !_webGLRecovering)
+          const Positioned.fill(child: MapStillLoading()),
       ],
     );
   }
@@ -819,40 +866,42 @@ class _ArtMapViewState extends State<ArtMapView> {
   Widget _styleFailureOverlay(BuildContext context) => Positioned.fill(
         child: ColoredBox(
           color: KubusFamilyColors.of(context).ground,
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(KubusSpace.s21),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 360),
-                child: KubusProblemLine(
-                  AppLocalizations.of(context)!.commonDidNotLoad,
-                  retryLabel: AppLocalizations.of(context)!.commonRetry,
-                  onRetry: () {
-                    if (!mounted) return;
-                    final needsRecreate = ArtMapView.retryRequiresMapRecreation(
-                      hasController: _controller != null,
-                    );
-                    setState(() {
-                      _styleFailed = false;
-                      if (needsRecreate) {
-                        _mapViewEpoch += 1;
-                      }
-                    });
-                    _resetStyleLoadState();
-                    _refreshStyleFuture();
-                    _startStyleHealthCheck();
-                    // A fresh platform view reports its own style through
-                    // onMapCreated. With a controller, apply the read there.
-                    if (!needsRecreate) {
-                      unawaited(_applyStyleToController());
-                    }
-                  },
-                ),
-              ),
+          child: MapWaitingPlace(
+            child: KubusProblemLine(
+              AppLocalizations.of(context)!.commonDidNotLoad,
+              retryLabel: AppLocalizations.of(context)!.commonRetry,
+              onRetry: _retryStyle,
             ),
           ),
         ),
       );
+
+  void _retryStyle() {
+    if (!mounted) return;
+    final needsRecreate = ArtMapView.retryRequiresMapRecreation(
+      hasController: _controller != null,
+    );
+    final runtimeFailed = _webRuntimeFailed;
+    setState(() {
+      _styleFailed = false;
+      if (runtimeFailed) {
+        _webRuntimeFailed = false;
+        _awaitWebRuntime();
+      }
+      if (needsRecreate) {
+        _mapViewEpoch += 1;
+      }
+    });
+    _resetStyleLoadState();
+    _refreshStyleFuture();
+    // Without the script there is no map yet; building one arms the watchdog.
+    if (!runtimeFailed) _startStyleHealthCheck();
+    // A fresh platform view reports its own style through onMapCreated. With a
+    // controller, apply the read there.
+    if (!needsRecreate) {
+      unawaited(_applyStyleToController());
+    }
+  }
 
   Widget _buildMapLibre(BuildContext context) {
     final resolved = _resolvedStyleString;

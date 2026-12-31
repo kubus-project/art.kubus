@@ -279,10 +279,7 @@ class _MnemonicBackupPromptState extends State<_MnemonicBackupPrompt> {
       ],
     );
 
-    final back = KubusFlatLink(
-      label: l10n.commonBack,
-      onPressed: () => Navigator.of(context).pop(false),
-    );
+    void back() => Navigator.of(context).pop(false);
     final confirm = FilledButton(
       style: FilledButton.styleFrom(
         backgroundColor: colors.ink,
@@ -307,7 +304,10 @@ class _MnemonicBackupPromptState extends State<_MnemonicBackupPrompt> {
         child: KubusAlertDialog(
           title: Text(l10n.connectWalletMnemonicDialogTitle),
           content: content,
-          actions: [back, confirm],
+          actions: [
+            TextButton(onPressed: back, child: Text(l10n.commonBack)),
+            confirm,
+          ],
         ),
       );
     }
@@ -342,7 +342,7 @@ class _MnemonicBackupPromptState extends State<_MnemonicBackupPrompt> {
               ),
               const SizedBox(height: KubusSpace.s21),
               confirm,
-              back,
+              KubusFlatLink(label: l10n.commonBack, onPressed: back),
             ],
           ),
         ),

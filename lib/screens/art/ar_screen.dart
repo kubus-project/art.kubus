@@ -1631,7 +1631,7 @@ class _ARScreenState extends State<ARScreen>
     );
     return capturedAt == null
         ? l10n.spatialArchiveRecord
-        : '${capturedAt.month}/${capturedAt.year}';
+        : KubusDateFormat.dMMMy(l10n.localeName).format(capturedAt.toLocal());
   }
 
   /// Commits the previewed placement into the scene.

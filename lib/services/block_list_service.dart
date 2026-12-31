@@ -8,6 +8,34 @@ import '../utils/wallet_utils.dart';
 import 'account_identity.dart';
 import 'backend_api_service.dart';
 
+/// One account on the list: everything it is addressed by, and the name the
+/// server gives it. An account the server does not know has no name.
+class BlockedPerson {
+  const BlockedPerson({required this.identities, this.name, this.blockedAt});
+
+  factory BlockedPerson.fromServer(Map<dynamic, dynamic> entry) {
+    final name = [entry['displayName'], entry['username']]
+        .map((value) => (value ?? '').toString().trim())
+        .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+    return BlockedPerson(
+      identities: <Object?>[entry['userId'], entry['walletAddress']]
+          .map((id) => WalletUtils.canonical(id?.toString()))
+          .where((id) => id.isNotEmpty)
+          .toSet(),
+      name: name.isEmpty ? null : name,
+      blockedAt: DateTime.tryParse((entry['blockedAt'] ?? '').toString()),
+    );
+  }
+
+  final Set<String> identities;
+  final String? name;
+  final DateTime? blockedAt;
+
+  /// Only its id still names an account that is no longer active.
+  String get reference => identities.firstWhere(WalletUtils.isAccountUuid,
+      orElse: () => identities.first);
+}
+
 /// Block list for wallets/users, kept per account.
 ///
 /// Blocking is a safety control, so a returning account keeps its blocks: each
@@ -47,7 +75,7 @@ class BlockListService extends ChangeNotifier {
   Future<List<String>>? _handingOver;
 
   /// Wallet and account id of each blocked account, as the server names them.
-  List<Set<String>> _accounts = <Set<String>>[];
+  List<BlockedPerson> _accounts = <BlockedPerson>[];
   int _changes = 0;
 
   /// The read in progress for [_pendingFor]. Concurrent first reads share it,
@@ -68,7 +96,7 @@ class BlockListService extends ChangeNotifier {
     _serverListFor = null;
     _serverReadFor = null;
     _serverRead = null;
-    _accounts = <Set<String>>[];
+    _accounts = <BlockedPerson>[];
     // Load the new account's set straight away. A failed read is retried by
     // the next caller, so the error is not raised here.
     unawaited(_current().then<void>((_) {}, onError: (_) {}));
@@ -175,7 +203,7 @@ class BlockListService extends ChangeNotifier {
     bool isCurrent() =>
         generation == _identityGeneration && AccountIdentity.accountKey == key;
     try {
-      final accounts = <Set<String>>[];
+      final accounts = <BlockedPerson>[];
       late List<String> onlyHere;
       int changes;
       do {
@@ -195,10 +223,14 @@ class BlockListService extends ChangeNotifier {
           final page =
               await _api.getAccountBlocks(limit: _pageSize, offset: offset);
           if (!isCurrent()) return false;
-          accounts.addAll((page['data'] as List).map(_identitiesOf));
+          accounts.addAll((page['data'] as List)
+              .whereType<Map<dynamic, dynamic>>()
+              .map(BlockedPerson.fromServer)
+              .where((person) => person.identities.isNotEmpty));
           hasMore = page['hasMore'] == true;
         }
-        final serverIdentities = accounts.expand((ids) => ids).toSet();
+        final serverIdentities =
+            accounts.expand((person) => person.identities).toSet();
         final stillUnknown = onlyHere
             .where((identity) => !serverIdentities.contains(identity))
             .toList(growable: false);
@@ -211,7 +243,10 @@ class BlockListService extends ChangeNotifier {
       if (!isCurrent()) return false;
       final before = _blocked;
       _accounts = accounts;
-      _blocked = <String>{...onlyHere, ...accounts.expand((ids) => ids)};
+      _blocked = <String>{
+        ...onlyHere,
+        ...accounts.expand((person) => person.identities)
+      };
       if (!setEquals(before, _blocked)) notifyListeners();
       if (!isCurrent()) return false;
       // The server list is known even if storing this device's copy fails.
@@ -277,13 +312,6 @@ class BlockListService extends ChangeNotifier {
     await prefs.setStringList(marker, identities);
   }
 
-  static Set<String> _identitiesOf(dynamic entry) => <Object?>[
-        if (entry is Map) ...[entry['userId'], entry['walletAddress']],
-      ]
-          .map((id) => WalletUtils.canonical(id?.toString()))
-          .where((id) => id.isNotEmpty)
-          .toSet();
-
   Future<Set<String>> _startLoad(String key) {
     final load = _readAccountSet(key);
     _pendingFor = key;
@@ -327,7 +355,7 @@ class BlockListService extends ChangeNotifier {
     _serverListFor = null;
     _serverReadFor = null;
     _serverRead = null;
-    _accounts = <Set<String>>[];
+    _accounts = <BlockedPerson>[];
   }
 
   /// Whether [blocked] covers a post author, by wallet or by account id. A
@@ -358,6 +386,23 @@ class BlockListService extends ChangeNotifier {
     return Set<String>.of(current.blocked);
   }
 
+  /// The account's own list for the page that lifts a block, newest first. A
+  /// list the server did not give is an error, never an empty list.
+  Future<List<BlockedPerson>> readBlockedPeople() async {
+    final current = await _current();
+    if (!await _ensureServerList(current.key) ||
+        AccountIdentity.accountKey != current.key) {
+      throw StateError('The block list did not load.');
+    }
+    final named = _accounts.expand((person) => person.identities).toSet();
+    return <BlockedPerson>[
+      ..._accounts,
+      for (final identity in _blocked)
+        if (!named.contains(identity))
+          BlockedPerson(identities: <String>{identity}),
+    ];
+  }
+
   /// Legacy convenience read for callers that intentionally tolerate failure.
   Future<Set<String>> loadBlockedWallets() async {
     try {
@@ -382,11 +427,13 @@ class BlockListService extends ChangeNotifier {
 
   Future<void> blockWallet(String wallet) => _mutate(wallet, add: true);
 
-  Future<void> unblockWallet(String wallet) => _mutate(wallet, add: false);
+  /// False when the account changed before the answer: nothing was lifted from
+  /// the list that is shown now.
+  Future<bool> unblockWallet(String wallet) => _mutate(wallet, add: false);
 
-  Future<void> _mutate(String wallet, {required bool add}) async {
+  Future<bool> _mutate(String wallet, {required bool add}) async {
     final normalized = WalletUtils.canonical(wallet);
-    if (normalized.isEmpty) return;
+    if (normalized.isEmpty) return false;
     final owner = AccountIdentity.accountKey;
     final generation = _identityGeneration;
     bool isCurrent() =>
@@ -394,47 +441,65 @@ class BlockListService extends ChangeNotifier {
         AccountIdentity.accountKey == owner;
     final current = await _current(wholeList: false);
     // A cold read may have restarted under a different account.
-    if (!isCurrent() || current.key != owner) return;
+    if (!isCurrent() || current.key != owner) return false;
     final handingOver = _handingOver;
     if (!add && handingOver != null) {
       // Its list may still hold this block and would bring it back.
       await handingOver.then<void>((_) {}, onError: (_) {});
-      if (!isCurrent() || _loadedFor != owner) return;
+      if (!isCurrent() || _loadedFor != owner) return false;
     }
-    var ids = _accounts.firstWhere(
-      (ids) => ids.contains(normalized),
-      orElse: () => <String>{normalized},
+    var person = _accounts.firstWhere(
+      (person) => person.identities.contains(normalized),
+      orElse: () => BlockedPerson(identities: <String>{normalized}),
     );
+    var ids = person.identities;
     if (owner.isNotEmpty) {
       // The server applies the block, so nothing is reported before its answer.
       if (add) {
         final answer = await _api.createAccountBlock(normalized);
-        ids = <String>{normalized, ..._identitiesOf(answer['data'])};
+        final entry = answer['data'];
+        if (entry is Map) person = BlockedPerson.fromServer(entry);
+        ids = <String>{normalized, ...person.identities};
       } else {
-        // Only its id still names an account that is no longer active.
-        await _api.deleteAccountBlock(
-          ids.firstWhere(WalletUtils.isAccountUuid, orElse: () => normalized),
-        );
+        // A block the server never took over is held by this device alone.
+        final onlyHere = _serverListFor == owner && !_accounts.contains(person);
+        try {
+          // Only its id still names an account that is no longer active.
+          await _api.deleteAccountBlock(ids
+              .firstWhere(WalletUtils.isAccountUuid, orElse: () => normalized));
+        } on BackendApiRequestException catch (error) {
+          if (!onlyHere || error.statusCode != 404) rethrow;
+        }
       }
-      if (!isCurrent() || _loadedFor != owner) return;
+      if (!isCurrent() || _loadedFor != owner) return false;
       // A list read meanwhile may name the account's other identity too.
       ids = <String>{
         ...ids,
         for (final known in _accounts)
-          if (known.any(ids.contains)) ...known,
+          if (known.identities.any(ids.contains)) ...known.identities,
       };
       _changes += 1;
-      _accounts.removeWhere((known) => known.any(ids.contains));
-      if (add) _accounts.add(ids);
+      _accounts.removeWhere((known) => known.identities.any(ids.contains));
+      if (add) {
+        _accounts.insert(
+          0,
+          BlockedPerson(
+            identities: ids,
+            name: person.name,
+            blockedAt: person.blockedAt,
+          ),
+        );
+      }
       await _retireHandedOver(owner, ids, generation);
-      if (!isCurrent() || _loadedFor != owner) return;
+      if (!isCurrent() || _loadedFor != owner) return false;
     }
-    if (!isCurrent() || _loadedFor != owner) return;
+    if (!isCurrent() || _loadedFor != owner) return false;
     final before = _blocked.length;
     add ? _blocked.addAll(ids) : _blocked.removeAll(ids);
     if (_blocked.length != before) notifyListeners();
     // Stored before the whole list was read, one block would pass for all.
     if (_deviceCopyFor == owner) await _store(owner, generation);
+    return true;
   }
 
   Future<void> _store(String key, int generation) async {

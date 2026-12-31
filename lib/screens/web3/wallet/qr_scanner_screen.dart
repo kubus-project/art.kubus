@@ -442,9 +442,9 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
               confirmL10n.exhibitionDetailPoapEligibilityClaimReadyHint,
             ),
             actions: [
-              KubusFlatLink(
-                label: confirmL10n.commonCancel,
+              TextButton(
                 onPressed: () => Navigator.pop(dialogContext, false),
+                child: Text(confirmL10n.commonCancel),
               ),
               KubusButton(
                 form: true,

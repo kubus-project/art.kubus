@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:provider/provider.dart';
 import '../../providers/chat_provider.dart';
 import '../../providers/community_hub_provider.dart';
+import '../../widgets/app_mode_unavailable_state.dart';
 import '../../widgets/community/community_compose_intent_resumer.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/cache_provider.dart';
@@ -23,7 +24,7 @@ import 'conversation_screen.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/user_activity_status_line.dart';
-import '../../widgets/common/kubus_dialog_plate.dart';
+import '../../widgets/common/kubus_check_square.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_square_title.dart';
 import '../../widgets/states/kubus_product_states.dart';
@@ -48,6 +49,7 @@ import '../../widgets/kubus_snackbar.dart';
 import '../../utils/media_url_resolver.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
+import '../../widgets/common/kubus_square_button.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
 import '../../widgets/common/kubus_family_brand.dart';
@@ -1070,11 +1072,19 @@ class _MessagesScreenState extends State<MessagesScreen> {
                     style: KubusFamilyType.of(context).body,
                   ),
                   const SizedBox(height: KubusSpace.s21),
-                  KubusStateAction(
-                    label: l10n.commonOpenMap,
-                    onPressed: () => unawaited(
-                      openKubusPlace(context, KubusPlace.map),
-                    ),
+                  Wrap(
+                    spacing: KubusSpace.s13,
+                    runSpacing: KubusSpace.s8,
+                    children: [
+                      const KubusTryAgain(),
+                      KubusStateAction(
+                        label: l10n.commonOpenMap,
+                        primary: false,
+                        onPressed: () => unawaited(
+                          openKubusPlace(context, KubusPlace.map),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -1316,7 +1326,12 @@ class _MessagesScreenState extends State<MessagesScreen> {
     if (_sessionPending) return const InboxLoading();
     if (!guest) {
       if (cp.isLoadingConversations) return const InboxLoading();
-      if (cp.conversationsFailure != null) return _notice(cp, overRows: false);
+      if (cp.conversationsFailure != null) {
+        return ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 554),
+          child: _notice(cp, overRows: false),
+        );
+      }
     }
     return InboxEmpty(
       guest: guest,
@@ -1419,10 +1434,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                     padding: EdgeInsets.only(top: top, right: grid.gutter),
                     child: Align(
                       alignment: Alignment.topLeft,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 554),
-                        child: _emptyState(cp, guest: guest),
-                      ),
+                      child: _emptyState(cp, guest: guest),
                     ),
                   ),
           ),
@@ -2014,6 +2026,7 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
 
   /// Why the last try failed. A notice would lie behind the dialog.
   String? _failure;
+  final GlobalKey _failureKey = GlobalKey();
 
   Future<void> _create() async {
     if (_isCreating || !_hasMember) return;
@@ -2037,6 +2050,13 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
     void say(String text) {
       if (open()) {
         setState(() => _failure = text);
+        // On a low window the fields fill the dialog: bring the reason up.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final line = _failureKey.currentContext;
+          if (line == null || !line.mounted) return;
+          unawaited(Scrollable.ensureVisible(line,
+              alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd));
+        });
       } else {
         messenger.showKubusSnackBar(SnackBar(content: Text(text)));
       }
@@ -2235,7 +2255,7 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
     );
   }
 
-  List<Widget> _fields() {
+  List<Widget> _fields({required bool showSubmit}) {
     final l10n = AppLocalizations.of(context)!;
     final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
@@ -2249,7 +2269,7 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(label, style: type.control),
+                CreatorLabel(label),
                 const SizedBox(height: KubusSpace.s8),
                 child,
               ],
@@ -2365,19 +2385,10 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
                             style: type.control),
                       ),
                       Semantics(
+                        key: const Key('new_group_box'),
                         checked: _isGroup,
-                        child: Container(
-                          key: const Key('new_group_box'),
-                          width: 24,
-                          height: 24,
-                          decoration: BoxDecoration(
-                            color: _isGroup ? colors.ink : null,
-                            border: Border.all(color: colors.ink, width: 2),
-                          ),
-                          child: _isGroup
-                              ? KubusIcon(KubusGlyph.check,
-                                  size: 18, color: colors.ground)
-                              : null,
+                        child: KubusCheckSquare(
+                          value: _isGroup,
                         ),
                       ),
                     ],
@@ -2388,36 +2399,27 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
           ],
         ),
       ),
-      const SizedBox(height: KubusSpace.s34),
+      if (showSubmit) const SizedBox(height: KubusSpace.s34),
       if (_failure case final failure?) ...[
-        CreatorProblem(failure),
-        const SizedBox(height: KubusSpace.s13),
+        if (!showSubmit) const SizedBox(height: KubusSpace.s21),
+        CreatorProblem(failure, key: _failureKey),
+        if (showSubmit) const SizedBox(height: KubusSpace.s13),
       ],
-      Semantics(
-        key: const Key('new_submit'),
-        container: true,
-        hint: _hasMember ? null : l10n.messagesNeedsMember,
-        child: SizedBox(
-          width: double.infinity,
-          child: TextButton(
-            onPressed: canSubmit ? () => unawaited(_create()) : null,
-            style: TextButton.styleFrom(
-              backgroundColor: colors.ink,
-              disabledBackgroundColor: colors.panel,
-              foregroundColor: colors.ground,
-              disabledForegroundColor: colors.secondary,
-              minimumSize: const Size(44, 55),
-              shape: const RoundedRectangleBorder(),
+      if (showSubmit)
+        Semantics(
+          key: const Key('new_submit'),
+          container: true,
+          hint: _hasMember ? null : l10n.messagesNeedsMember,
+          child: SizedBox(
+            width: double.infinity,
+            // The same button as in the window of a wide screen.
+            child: KubusSquareButton(
+              label: submitLabel,
+              minHeight: 55,
+              onPressed: canSubmit ? () => unawaited(_create()) : null,
             ),
-            child: Text(submitLabel,
-                textAlign: TextAlign.center,
-                style: type.control.copyWith(
-                    color: canSubmit ? colors.ground : colors.secondary,
-                    // A filled button, not a text action (R64).
-                    decoration: TextDecoration.none)),
           ),
         ),
-      ),
     ];
   }
 
@@ -2426,13 +2428,12 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final colors = KubusFamilyColors.of(context);
-    final type = KubusFamilyType.of(context);
-    final fields = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: _fields(),
-    );
     final width = MediaQuery.sizeOf(context).width;
     if (width < 600) {
+      final fields = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: _fields(showSubmit: true),
+      );
       // "New message" where its squares stay 8 px or more, else "New".
       final ramp = KubusSquareTitle.rampOf(
         context,
@@ -2453,37 +2454,32 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
         ),
       );
     }
-    return KubusDialogPlate(
-      insetPadding: const EdgeInsets.all(KubusSpace.s34),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 554),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(KubusSpace.s34),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(l10n.messagesNewTitle, style: type.heading),
-              ),
-              const SizedBox(height: KubusSpace.s21),
-              fields,
-              const SizedBox(height: KubusSpace.s8),
-              Align(
-                child: TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(44, 44),
-                    shape: const RoundedRectangleBorder(),
-                  ),
-                  child: Text(l10n.commonCancel, style: type.control),
-                ),
-              ),
-            ],
+    final fields = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: _fields(showSubmit: false),
+    );
+    final canSubmit = !_isCreating && _hasMember;
+    final submitLabel =
+        _isGroup ? l10n.messagesCreateGroup : l10n.messagesStartConversation;
+    return KubusAlertDialog(
+      title: Text(l10n.messagesNewTitle),
+      content: fields,
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.commonCancel),
+        ),
+        Semantics(
+          key: const Key('new_submit'),
+          container: true,
+          hint: _hasMember ? null : l10n.messagesNeedsMember,
+          child: FilledButton(
+            onPressed: canSubmit ? () => unawaited(_create()) : null,
+            style: FilledButton.styleFrom(minimumSize: const Size(44, 55)),
+            child: Text(submitLabel),
           ),
         ),
-      ),
+      ],
     );
   }
 }

@@ -1,9 +1,13 @@
 // The Help page as composed for 0.8.10 (R57): the cube stair, the second level
 // on a phone, and a draft that stays with the account that wrote it.
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/core/mobile_shell_registry.dart';
+import 'package:art_kubus/core/place_navigation.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/main_tab_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/support_center_provider.dart';
 import 'package:art_kubus/screens/support_center_screen.dart';
@@ -66,6 +70,7 @@ Future<void> _pump(
     providers: [
       ChangeNotifierProvider<SupportCenterProvider>.value(
           value: support ?? SupportCenterProvider(supportEnabled: true)),
+      ChangeNotifierProvider(create: (_) => MainTabProvider()),
       ...islandProviders(profile: profile),
     ],
     child: MaterialApp(
@@ -112,6 +117,20 @@ void main() {
     expect(_cube(SupportSection.faq), findsOneWidget);
     await _press(tester, find.byTooltip('Back'));
     expect(find.byType(SupportCenterScreen), findsNothing);
+  });
+
+  testWidgets('a tab chosen in a part or a conversation leaves Help at once',
+      (tester) async {
+    await _pump(tester);
+    final phone = tester.element(find.text('open help', skipOffstage: false));
+    MobileShellRegistry.instance.register(phone);
+    addTearDown(() => MobileShellRegistry.instance.unregister(phone));
+    await _press(tester, _cube(SupportSection.contact));
+    final help = tester.element(find.byType(SupportCenterScreen));
+    unawaited(openShellTab(help, 4));
+    await _settle(tester);
+    expect(find.byType(SupportCenterScreen), findsNothing);
+    expect(phone.read<MainTabProvider>().index, 4);
   });
 
   testWidgets('on a desktop the word and stair stay and the column changes',

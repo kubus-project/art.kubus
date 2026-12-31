@@ -10,11 +10,9 @@ import '../../providers/pending_action_provider.dart';
 import '../../providers/saved_items_provider.dart';
 import '../../services/pending_action_executor.dart';
 import '../../utils/activation_copy.dart';
-import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
-import '../auth_entry_controls.dart';
+import '../glass_components.dart';
 import '../kubus_snackbar.dart';
-import '../../widgets/common/kubus_account_watch.dart';
 
 /// Watches for a restored [PendingActionIntent] and offers it back to the
 /// visitor as an explicit confirmation.
@@ -183,7 +181,7 @@ enum _ConfirmationDecision {
   confirmed,
   declined,
 
-  /// The sheet's route was removed (a route replacement) rather than closed by
+  /// The question's route was removed (a route replacement) rather than closed by
   /// the visitor, so no decision was made.
   interrupted,
 }
@@ -192,21 +190,20 @@ Future<_ConfirmationDecision> _showConfirmation(
   BuildContext context, {
   required PendingActionIntent intent,
 }) async {
-  // `PopScope` hears every pop (buttons, the barrier, back, drag, and any
+  // `PopScope` hears every pop (buttons, the barrier, back, and any
   // programmatic `Navigator.pop`) and none of the route removals that replace
   // the screen underneath, which is what tells the two kinds of `null` result
   // apart. Post-authentication navigation replaces routes; it never pops them.
   var closedByVisitor = false;
-  final result = await showAccountModalBottomSheet<bool>(
+  final result = await showKubusDialog<bool>(
     context: context,
-    backgroundColor: Colors.transparent,
-    isScrollControlled: true,
-    useSafeArea: false,
-    builder: (sheetContext) => PopScope(
+    useRootNavigator: false,
+    tapBesideCloses: true,
+    builder: (_) => PopScope(
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) closedByVisitor = true;
       },
-      child: _PendingActionConfirmationSheet(intent: intent),
+      child: _PendingActionQuestion(intent: intent),
     ),
   );
   if (result == true) return _ConfirmationDecision.confirmed;
@@ -216,8 +213,8 @@ Future<_ConfirmationDecision> _showConfirmation(
 
 /// Asks the visitor to confirm the action they attempted before signing up.
 ///
-/// Returns true only on an explicit confirmation; dismissing by tap-outside or
-/// back both read as "not now".
+/// Returns true only on an explicit confirmation; a tap beside it or back reads
+/// as "not now".
 Future<bool> showPendingActionConfirmationSheet(
   BuildContext context, {
   required PendingActionIntent intent,
@@ -226,143 +223,39 @@ Future<bool> showPendingActionConfirmationSheet(
   return decision == _ConfirmationDecision.confirmed;
 }
 
-class _PendingActionConfirmationSheet extends StatelessWidget {
-  const _PendingActionConfirmationSheet({required this.intent});
+class _PendingActionQuestion extends StatelessWidget {
+  const _PendingActionQuestion({required this.intent});
 
   final PendingActionIntent intent;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final media = MediaQuery.of(context);
-    final isWide = media.size.width >= 720;
+    final type = KubusFamilyType.of(context);
     final label = (intent.targetLabel ?? '').trim();
-
-    final content = Padding(
-      padding: const EdgeInsets.fromLTRB(
-        KubusSpacing.lg,
-        KubusSpacing.md,
-        KubusSpacing.lg,
-        KubusSpacing.lg,
-      ),
-      child: Column(
+    return KubusAlertDialog(
+      title: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Center(
-            child: Container(
-              width: 36,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: KubusSpacing.md),
-              decoration: BoxDecoration(
-                color: scheme.onSurfaceVariant.withValues(alpha: 0.4),
-                borderRadius: BorderRadius.circular(KubusRadius.xs),
-              ),
-            ),
-          ),
-          Text(
-            l10n.activationConfirmHeading,
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: KubusSpacing.xs),
-          Semantics(
-            header: true,
-            child: Text(
-              ActivationCopy.confirmationQuestion(l10n, intent),
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: scheme.onSurface,
-              ),
-            ),
-          ),
-          if (label.isNotEmpty) ...[
-            const SizedBox(height: KubusSpacing.xs),
-            Text(
-              label,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-          const SizedBox(height: KubusSpacing.lg),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-            ),
-            child: Text(ActivationCopy.confirmationCta(l10n, intent)),
-          ),
-          const SizedBox(height: KubusSpacing.sm),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            style: authTextActionStyle(
-              context,
-              text: KubusFamilyType.of(context).link,
-            ).copyWith(
-              minimumSize: const WidgetStatePropertyAll(Size.fromHeight(48)),
-            ),
-            child: Text(l10n.activationGateNotNow),
-          ),
+          Text(l10n.activationConfirmHeading, style: type.small),
+          const SizedBox(height: KubusSpace.s8),
+          Text(ActivationCopy.confirmationQuestion(l10n, intent)),
         ],
       ),
-    );
-
-    Widget panel({
-      required BorderRadius radius,
-      required double maxHeight,
-    }) {
-      // Opaque, as on the activation gate: the sheet sits over the screen the
-      // visitor was on, and translucent glass let its content through the copy.
-      return Material(
-        color: scheme.surfaceContainerHighest,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: radius,
-          side: BorderSide(
-            color: theme.brightness == Brightness.dark
-                ? KubusColors.glassBorderDark
-                : KubusColors.glassBorderLight,
-            width: KubusSizes.hairline,
-          ),
+      content: label.isEmpty
+          ? null
+          : Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(l10n.activationGateNotNow),
         ),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: maxHeight),
-          child: SingleChildScrollView(child: content),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(ActivationCopy.confirmationCta(l10n, intent)),
         ),
-      );
-    }
-
-    if (isWide) {
-      // Centred dialog on desktop, matching the activation surface: a
-      // bottom-anchored panel sat flush against a short window's edge.
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(KubusSpacing.lg),
-          child: ConstrainedBox(
-            constraints:
-                const BoxConstraints(maxWidth: KubusSizes.dialogWidthMd),
-            child: panel(
-              radius: BorderRadius.circular(KubusRadius.xl),
-              maxHeight: media.size.height - KubusSpacing.xxl,
-            ),
-          ),
-        ),
-      );
-    }
-    return SafeArea(
-      top: false,
-      child: panel(
-        radius: const BorderRadius.vertical(
-          top: Radius.circular(KubusRadius.xl),
-        ),
-        maxHeight: media.size.height * 0.8,
-      ),
+      ],
     );
   }
 }

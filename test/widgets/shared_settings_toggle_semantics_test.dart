@@ -1,5 +1,5 @@
 import 'package:art_kubus/widgets/detail/shared_settings_widgets.dart';
-import 'package:art_kubus/screens/settings/settings_check.dart';
+import 'package:art_kubus/widgets/common/settings_check.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -322,8 +322,8 @@ void main() {
         final l10n =
             AppLocalizations.of(tester.element(find.byType(MessagesScreen)))!;
         for (final target in <Finder>[
-          find.byType(PopupMenuButton<String>),
-          find.text(l10n.messagesDeleteConversationTitle),
+          find.byTooltip(l10n.commonMore),
+          find.text(l10n.messagesMenuDeleteConversation),
           find.text(l10n.commonDelete),
         ]) {
           await tester.pump();
@@ -354,7 +354,6 @@ void main() {
         ).ignore();
         for (final target in <Finder>[
           find.byIcon(Icons.more_vert).last,
-          find.text(l10n.messagesManageMemberAction),
           find.text(l10n.messagesTransferOwnershipAction),
           find.text(l10n.messagesTransferOwnershipAction),
         ]) {
@@ -374,7 +373,7 @@ void main() {
           state == 'thread-leave') {
         final l10n = AppLocalizations.of(
             tester.element(find.byType(ConversationScreen)))!;
-        await tester.tap(find.byType(PopupMenuButton<String>));
+        await tester.tap(find.byTooltip(l10n.commonMore));
         await tester.pump();
         await tester.pump(const Duration(seconds: 1));
         if (state == 'thread-delete' || state == 'thread-leave') {
@@ -385,7 +384,6 @@ void main() {
       }
       if (state == 'thread-member-remove') {
         final context = tester.element(find.byType(ConversationScreen));
-        final l10n = AppLocalizations.of(context)!;
         showKubusDialog<void>(
           context: context,
           builder: (_) => const MembersDialog(
@@ -399,14 +397,9 @@ void main() {
             ],
           ),
         ).ignore();
-        for (final target in <Finder>[
-          find.byIcon(Icons.more_vert).last,
-          find.text(l10n.messagesManageMemberAction),
-        ]) {
-          await tester.pump();
-          await tester.pump(const Duration(seconds: 1));
-          await tester.tap(target.last);
-        }
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.tap(find.byIcon(Icons.more_vert).last);
       }
       if (state == 'thread-members') {
         showKubusDialog<void>(

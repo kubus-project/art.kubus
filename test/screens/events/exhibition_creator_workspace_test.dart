@@ -342,6 +342,48 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('missing linked works and readiness use family words and rows',
+      (tester) async {
+    await _pump(
+      tester,
+      _Shows(),
+      initial: const Exhibition(
+        id: 'old-show',
+        title: 'Existing exhibition',
+        myRole: 'owner',
+        artworkIds: ['missing-work'],
+      ),
+    );
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+    final firstL10n = AppLocalizations.of(
+      tester.element(find.byType(ExhibitionCreatorScreen)),
+    )!;
+    expect(find.text(firstL10n.commonUntitled), findsOneWidget);
+    expect(find.text('missing-work'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pump(tester, _Shows(), forceDraft: true);
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ExhibitionCreatorScreen)),
+    )!;
+    await tester.enterText(_title, 'Readiness check');
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+
+    final readiness = find.text(l10n.exhibitionCreatorReadinessTitle);
+    expect(readiness, findsOneWidget);
+    await _tap(tester, readiness);
+    expect(
+      find.text(
+        '${l10n.exhibitionCreatorSummaryVisibilityLabel}: ${l10n.commonPrivate}',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(ExpansionTile), findsNothing);
+  });
+
   testWidgets(
       'four steps validate, retain edits and retry without a duplicate exhibition',
       (tester) async {
@@ -696,6 +738,31 @@ void main() {
     expect(shows.payload!.containsKey('endsAt'), isFalse);
     expect(shows.payload!.containsKey('status'), isFalse);
   });
+  for (final (locale, thisYear, nextYear) in [
+    ('en', RegExp(r'^[A-Z][a-z]{2} 5 March$'), 'March 9'),
+    ('sl', RegExp(r'^[a-z\u010d]{3}\., 5\. marec$'), 'marec 9'),
+  ]) {
+    testWidgets('a day of another year says its year, $locale', (tester) async {
+      final year = DateTime.now().year;
+      await _pump(tester, _Shows(),
+          locale: locale,
+          initial: Exhibition(
+              id: 'old-show',
+              title: 'Saved show',
+              myRole: 'editor',
+              status: 'published',
+              startsAt: DateTime(year, 3, 5),
+              endsAt: DateTime(9026, 3, 5)));
+      await _tap(tester, _next);
+      String day(String key) => tester
+          .widgetList<Text>(find.descendant(
+              of: find.byKey(ValueKey(key)), matching: find.byType(Text)))
+          .last
+          .data!;
+      expect(day('show-opens'), matches(thisYear));
+      expect(day('show-closes'), endsWith('${nextYear}026'));
+    });
+  }
   for (final (width, dark, locale) in [
     (390.0, false, 'en'),
     (390.0, true, 'sl'),

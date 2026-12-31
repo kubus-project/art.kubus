@@ -7,8 +7,11 @@ import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/public_venue_projection.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
+import 'package:art_kubus/utils/kubus_date_format.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/map/map_family_chrome.dart';
+import 'package:art_kubus/widgets/map/map_record_drawing.dart';
+import 'package:art_kubus/widgets/map/map_result_rows.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel_header.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel_states.dart';
@@ -259,6 +262,166 @@ void main() {
       expect(mapDelegate.lastAnimatedTarget, const LatLng(46.05, 14.5));
     },
   );
+
+  testWidgets('nearby grid uses 21px sides and 13px picture gaps',
+      (tester) async {
+    final controller = NearbyArtController(map: _FakeNearbyMapDelegate());
+    await tester.pumpWidget(_buildApp(SizedBox(
+      width: 420,
+      height: 640,
+      child: KubusNearbyArtPanel(
+        controller: controller,
+        layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
+        artworks: <Artwork>[
+          _artwork(),
+          _artwork(id: 'art-2', title: 'Nearby Artwork 2'),
+        ],
+        markers: const <ArtMarker>[],
+        basePosition: const LatLng(46.0569, 14.5058),
+        viewportScope: true,
+        radiusKm: 2,
+      ),
+    )));
+    await tester.pumpAndSettle();
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(KubusNearbyArtPanel)))!;
+    await tester.tap(find.byTooltip(l10n.mapShowGridViewTooltip));
+    await tester.pumpAndSettle();
+
+    final first = find.byKey(const ValueKey<String>('nearby-art-art-1'));
+    final second = find.byKey(const ValueKey<String>('nearby-art-art-2'));
+    expect(tester.getRect(first).left, closeTo(21, 0.5));
+    expect(
+      tester.getRect(second).left - tester.getRect(first).right,
+      closeTo(13, 0.5),
+    );
+  });
+
+  for (final scale in const [1.0, 1.5, 2.0]) {
+    testWidgets('a long name in the grid takes two lines at $scale',
+        (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      final controller = NearbyArtController(map: _FakeNearbyMapDelegate());
+      const name = 'Monument to the poet of the old town';
+      await tester.pumpWidget(_buildApp(SizedBox(
+        width: 360,
+        height: 900,
+        child: KubusNearbyArtPanel(
+          controller: controller,
+          layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
+          artworks: <Artwork>[
+            _artwork(title: name),
+            _artwork(id: 'art-2', title: 'Nearby Artwork 2'),
+          ],
+          markers: const <ArtMarker>[],
+          basePosition: const LatLng(46.0569, 14.5058),
+          viewportScope: true,
+          radiusKm: 2,
+        ),
+      )));
+      await tester.pumpAndSettle();
+      final l10n = AppLocalizations.of(
+          tester.element(find.byType(KubusNearbyArtPanel)))!;
+      await tester.tap(find.byTooltip(l10n.mapShowGridViewTooltip));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(find.text(name)).maxLines, 2);
+      expect(tester.getSize(find.text(name)).height,
+          greaterThan(1.5 * 15 * scale));
+      // The five lines have their room: nothing runs out of the cell.
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('programme rows use the map result drawing and details',
+      (tester) async {
+    final controller = NearbyArtController(map: _FakeNearbyMapDelegate());
+    const markerId = 'a8de5833-288e-4d5a-8d0a-328b54aa218d';
+    const institutionId = '6ef10b33-6d94-4547-b047-044c5ef1e56e';
+    final venue = PublicVenueProjection.fromJson({
+      'markerId': markerId,
+      'institutionId': institutionId,
+      'name': 'Venue',
+      'lat': 46.05,
+      'lng': 14.5,
+      'items': [
+        {
+          'id': 'b6efce55-ed20-494a-a40f-67cbe051c8c8',
+          'type': 'event',
+          'title': 'Event row',
+          'startsAt': '2026-12-13T14:00:00Z',
+          'sourceAttribution': {
+            'label': 'Event source',
+            'sourceUrl': 'https://example.org/programme',
+          },
+        },
+      ],
+    }, expectedInstitutionId: institutionId)!;
+    await tester.pumpWidget(_buildApp(SizedBox(
+      width: 420,
+      height: 640,
+      child: KubusNearbyArtPanel(
+        controller: controller,
+        layout: KubusNearbyArtPanelLayout.mobileBottomSheet,
+        artworks: const <Artwork>[],
+        markers: <ArtMarker>[_venueMarker(markerId)],
+        programmeVenues: <PublicVenueProjection>[venue],
+        basePosition: const LatLng(46.05, 14.5),
+        viewportScope: true,
+        radiusKm: 2,
+      ),
+    )));
+    await tester.pumpAndSettle();
+    final nearbyScroll = find.descendant(
+      of: find.byKey(const ValueKey('map.nearby.scroll')),
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(
+      find.text('Event row'),
+      180,
+      scrollable: nearbyScroll,
+    );
+    await tester.pumpAndSettle();
+
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(KubusNearbyArtPanel)))!;
+    final row = find.ancestor(
+      of: find.text('Event row'),
+      matching: find.byType(MapResultRow),
+    );
+    expect(row, findsOneWidget);
+    expect(tester.widget<MapResultRow>(row).color, isNotNull);
+    expect(
+        find.text('${l10n.mapMarkerLayerEvent} \u00b7 Venue'), findsOneWidget);
+    expect(find.text(l10n.mapDistanceHere), findsOneWidget);
+    expect(
+      find.text(KubusDateFormat.range(
+        DateTime.utc(2026, 12, 13, 14),
+        null,
+        locale: l10n.localeName,
+      )!),
+      findsOneWidget,
+    );
+    final credit = find.text(l10n.eventDetailOfficialSource('Event source'));
+    expect(credit, findsOneWidget);
+    expect(find.descendant(of: row, matching: credit), findsNothing);
+    expect(tester.getTopLeft(credit).dx,
+        tester.getTopLeft(find.text('Event row')).dx);
+    final semantics = tester.ensureSemantics();
+    expect(find.bySemanticsLabel(RegExp(r'^Event row, .*Venue, .*2026')),
+        findsOneWidget);
+    expect(
+        find.bySemanticsLabel(RegExp(RegExp.escape(
+            l10n.institutionDetailDataSourceLinkSemantics(
+                l10n.eventDetailOfficialSource('Event source'))))),
+        findsOneWidget);
+    semantics.dispose();
+    final drawing = find.descendant(
+      of: row,
+      matching: find.byType(MapRecordDrawing),
+    );
+    expect(tester.getSize(drawing), const Size(77, 77));
+  });
 
   testWidgets('active content filters also remove nearby programme rows',
       (tester) async {

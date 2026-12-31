@@ -194,7 +194,13 @@ void main() {
         find.text(
             'Charlie from UK\u00a0\u00b7 CC BY 2.0\u00a0\u00b7 Wikimedia Commons'),
         findsOneWidget);
-    expect(find.text('wikidata.org'), findsOneWidget);
+    // A source is named, not done: the line's own weight, underlined.
+    final source = tester.widget<Text>(find.text('wikidata.org')).style!;
+    final words =
+        tester.widget<Text>(find.textContaining('Charlie from UK')).style!;
+    expect(source.fontWeight, words.fontWeight);
+    expect(source.fontSize, words.fontSize);
+    expect(source.decoration, TextDecoration.underline);
     expect(find.textContaining('https://'), findsNothing);
     expect(find.text('These credits apply to the photograph.'), findsNothing);
   });

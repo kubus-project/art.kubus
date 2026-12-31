@@ -15,8 +15,9 @@ const source = fs.readFileSync(
   'utf8',
 );
 
-function run({ atmosphereLoads }) {
+function run({ atmosphereLoads, lostRequests = 0 }) {
   const elements = new Map();
+  const asked = [];
   const maplibregl = { setWorkerUrl() {}, installed: false };
   const document = {
     getElementById: (id) => elements.get(id) ?? null,
@@ -26,6 +27,9 @@ function run({ atmosphereLoads }) {
         dataset: {},
         addEventListener: (type, fn) => listeners.set(type, fn),
         fire: (type) => listeners.get(type)?.(),
+        remove() {
+          if (elements.get(this.id) === this) elements.delete(this.id);
+        },
       };
     },
     head: {
@@ -33,7 +37,14 @@ function run({ atmosphereLoads }) {
         if (el.id) elements.set(el.id, el);
         // Scripts "load" at once; the first one exposes maplibregl.
         if (el.src) {
-          if (el.src.includes('maplibre-gl-csp.js')) context.maplibregl = maplibregl;
+          asked.push(el.src);
+          if (el.src.includes('maplibre-gl-csp.js')) {
+            if (lostRequests-- > 0) {
+              queueMicrotask(() => el.fire('error'));
+              return;
+            }
+            context.maplibregl = maplibregl;
+          }
           queueMicrotask(() => el.fire('load'));
         }
       },
@@ -55,11 +66,20 @@ function run({ atmosphereLoads }) {
     },
   });
   script.runInContext(context);
-  return { context, maplibregl };
+  return { context, maplibregl, asked };
 }
 
 test('the runtime is ready when the atmosphere module fails to load', async () => {
   const { context } = run({ atmosphereLoads: false });
   await assert.doesNotReject(context.kubusMapLibreRuntimeReady);
   assert.match(String(context.kubusGlobeAtmosphereError), /Failed to fetch/);
+});
+
+test('a lost request for MapLibre can be asked for again', async () => {
+  const { context, asked } = run({ atmosphereLoads: true, lostRequests: 1 });
+  await assert.rejects(context.kubusMapLibreRuntimeReady);
+  await assert.doesNotReject(context.kubusMapLibreRuntimeLoad());
+  await assert.doesNotReject(context.kubusMapLibreRuntimeReady);
+  assert.ok(context.maplibregl);
+  assert.equal(asked.filter((src) => src.includes('maplibre-gl-csp.js')).length, 2);
 });

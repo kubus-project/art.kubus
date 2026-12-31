@@ -717,14 +717,22 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                           () => CommunitySubjectNavigation.open(context,
                               subject: ref, titleOverride: ref.title!),
                           leading: SizedBox(
-                              width: 48,
+                              width: MediaQuery.textScalerOf(context)
+                                  .scale(KubusSpace.s55),
                               child: Column(children: [
                                 Text(
                                     DateFormat.E(Localizations.localeOf(context)
                                             .languageCode)
                                         .format(ref.startsAt!),
                                     style: type.small),
-                                Text('${ref.startsAt!.day}',
+                                Text(
+                                    KubusDateFormat.dayNumber(
+                                        ref.startsAt!,
+                                        Localizations.localeOf(context)
+                                            .languageCode),
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    overflow: TextOverflow.visible,
                                     style: type.numeral),
                               ])))),
                   _eventSave(ref.id, ref.title!),

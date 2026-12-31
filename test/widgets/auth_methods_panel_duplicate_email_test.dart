@@ -77,6 +77,13 @@ Widget _buildTestApp(
   );
 }
 
+Finder _requiredUsernameField(WidgetTester tester) {
+  final l10n = AppLocalizations.of(
+    tester.element(find.byType(AuthMethodsPanel)),
+  )!;
+  return find.widgetWithText(TextField, l10n.profileEditUsernameLabel);
+}
+
 void _installBackendMock(
   Future<http.Response> Function(http.Request request) handler,
 ) {
@@ -385,7 +392,18 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
     }
 
-    expect(find.widgetWithText(TextField, 'Enter username'), findsOneWidget);
+    final username = _requiredUsernameField(tester);
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(AuthMethodsPanel)))!;
+    expect(username, findsOneWidget);
+    expect(
+      tester.widget<TextField>(username).decoration?.labelText,
+      l10n.profileEditUsernameLabel,
+    );
+    expect(
+      tester.widget<TextField>(username).decoration?.hintText,
+      l10n.profileEditUsernameHint,
+    );
   });
 
   testWidgets(
@@ -471,7 +489,7 @@ void main() {
       'Pass1234A',
     );
     await tester.enterText(
-      find.widgetWithText(TextField, 'Enter username'),
+      _requiredUsernameField(tester),
       'ab',
     );
 
@@ -517,7 +535,7 @@ void main() {
       'Pass1234A',
     );
     await tester.enterText(
-      find.widgetWithText(TextField, 'Enter username'),
+      _requiredUsernameField(tester),
       List<String>.filled(51, 'a').join(),
     );
 
@@ -582,7 +600,7 @@ void main() {
       'Pass1234A',
     );
     await tester.enterText(
-      find.widgetWithText(TextField, 'Enter username'),
+      _requiredUsernameField(tester),
       'taken_name',
     );
 
@@ -775,7 +793,7 @@ void main() {
       'Pass1234A',
     );
     await tester.enterText(
-      find.widgetWithText(TextField, 'Enter username'),
+      _requiredUsernameField(tester),
       'taken_name',
     );
 

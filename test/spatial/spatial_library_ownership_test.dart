@@ -347,7 +347,10 @@ void main() {
     expect(node.searches, 0);
 
     signInSpatialAccount('account-a', 'wallet-a');
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+    // A busy machine takes longer than the search's own pause.
+    for (var i = 0; i < 100 && node.searches == 0; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
     expect(node.searches, greaterThan(0));
   });
 

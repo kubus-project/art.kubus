@@ -160,6 +160,9 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
         },
       );
 
+  /// The reads are over and brought no work: the page keeps no room for one.
+  bool get _withoutLead => widget.lead == null && !widget.leadLoading;
+
   Widget _leadPicture(BuildContext context, double width, double height) {
     final lead = widget.lead;
     final fallback = lead == null
@@ -423,16 +426,17 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
           children: [
             Stack(
               children: [
-                Positioned(
-                  left: homeNoSpacing,
-                  top: homeNoSpacing,
-                  bottom: at.pictureFoot,
-                  width: photoWidth,
-                  child: LayoutBuilder(
-                    builder: (context, box) =>
-                        _leadPicture(context, photoWidth, box.maxHeight),
+                if (!_withoutLead)
+                  Positioned(
+                    left: homeNoSpacing,
+                    top: homeNoSpacing,
+                    bottom: at.pictureFoot,
+                    width: photoWidth,
+                    child: LayoutBuilder(
+                      builder: (context, box) =>
+                          _leadPicture(context, photoWidth, box.maxHeight),
+                    ),
                   ),
-                ),
                 // The shell's rail has the family square; without a shell
                 // the picture carries it.
                 if (KubusIslandScope.maybeOf(context) == null)
@@ -444,7 +448,9 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
                     ),
                   ),
                 ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: at.openingHeight),
+                  constraints: BoxConstraints(
+                    minHeight: _withoutLead ? 0 : at.openingHeight,
+                  ),
                   child: Padding(
                     padding: EdgeInsets.only(
                       left: rightLeft,
@@ -517,22 +523,32 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
     final start = math.max(HomeOpeningGeometry.margin, _menuRoom(context));
     final room =
         math.max(0.0, width - start - HomeOpeningGeometry.margin).toDouble();
+    final ownSquare = KubusIslandScope.maybeOf(context) == null;
+    final squareTop = KubusStatusGround.clear(
+      context,
+      HomeOpeningGeometry.margin,
+    );
+    // Without a work only the square's own row stays, or the page's margin.
+    final openingHeight = !_withoutLead
+        ? photoHeight
+        : ownSquare
+            ? squareTop + 48
+            : squareTop - KubusSpace.s21;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(
-          height: photoHeight,
+          height: openingHeight,
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              Positioned.fill(child: _leadPicture(context, width, photoHeight)),
-              if (KubusIslandScope.maybeOf(context) == null)
+              if (!_withoutLead)
+                Positioned.fill(
+                    child: _leadPicture(context, width, photoHeight)),
+              if (ownSquare)
                 Positioned(
                   left: HomeOpeningGeometry.margin,
-                  top: KubusStatusGround.clear(
-                    context,
-                    HomeOpeningGeometry.margin,
-                  ),
+                  top: squareTop,
                   child: const KubusFamilySquare(squareSize: Size.square(48)),
                 ),
             ],

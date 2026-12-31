@@ -144,6 +144,10 @@ class KubusCube extends StatelessWidget {
   /// How far a label may reach past the cube on each side.
   static const double labelOverhang = 8;
   static const double iconSize = 24;
+
+  /// The icon keeps clear of the edges of its face, which is half as wide as
+  /// the cube: on a narrow one it is smaller.
+  static double iconSizeFor(double width) => math.min(iconSize, width * .4);
   static const double newMarkSize = 13;
 
   /// The edge of a cube that is [width] wide.
@@ -308,7 +312,7 @@ class KubusCube extends StatelessWidget {
         ? item.photo
         : Center(
             child: CustomPaint(
-              size: const Size.square(iconSize),
+              size: Size.square(iconSizeFor(width)),
               painter: KubusGlyphPainter(
                 glyph: glyph,
                 color: item.isOpen || item.current == false

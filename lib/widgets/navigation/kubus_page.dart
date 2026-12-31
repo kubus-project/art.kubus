@@ -466,7 +466,7 @@ class KubusPage extends StatefulWidget {
     final split = hasHeadContent &&
         (grid.isDesktop || (splitFrom != null && grid.width >= splitFrom!));
     // Keep HEAD's desktop overlap; below it the split uses the creator grid.
-    final hang = grid.isDesktop ? KubusSpace.s13 - 1 : 0.0;
+    final hang = grid.isDesktop ? KubusGrid.toolInset : 0.0;
     final heading = !showTitle
         ? const SizedBox.shrink()
         : KubusSquareTitle(

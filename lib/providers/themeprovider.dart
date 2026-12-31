@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:ui' show PlatformDispatcher;
 
+import '../utils/kubus_slider_track.dart';
 import '../services/web_page_theme.dart';
 import '../utils/app_animations.dart';
 import '../utils/app_color_utils.dart';
@@ -275,6 +276,18 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
     );
     Color menuInk(Set<WidgetState> states) =>
         states.contains(WidgetState.disabled) ? family.secondary : family.ink;
+    // A filled button that cannot be pressed yet stands on the offset (R63.1),
+    // whatever its colour is otherwise.
+    WidgetStateProperty<Color?> fill(Color? on) =>
+        WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.disabled) ? family.offset : on);
+    WidgetStateProperty<Color?> onFill(Color? on) =>
+        WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.disabled)
+                ? (scheme.brightness == Brightness.dark
+                    ? family.ink
+                    : family.secondary)
+                : on);
     return ThemeData(
       useMaterial3: true,
       brightness: scheme.brightness,
@@ -389,10 +402,28 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
         shape: _square,
       ),
       checkboxTheme: const CheckboxThemeData(shape: _square),
+      // The line and knob of the approved cover drawing. The value stands in
+      // words beside every slider, so no bubble says it again.
+      sliderTheme: SliderThemeData(
+        trackHeight: 2,
+        trackShape: KubusSliderTrackShape(family.ink),
+        activeTrackColor: family.active,
+        inactiveTrackColor: family.ground,
+        disabledActiveTrackColor: family.offset,
+        disabledInactiveTrackColor: family.ground,
+        activeTickMarkColor: Colors.transparent,
+        inactiveTickMarkColor: Colors.transparent,
+        thumbColor: family.active,
+        disabledThumbColor: family.offset,
+        overlayColor: family.active.withValues(alpha: 0.16),
+        showValueIndicator: ShowValueIndicator.never,
+      ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ButtonStyle(
           // Inner ring in the on-active colour: it reads on the active fill.
           side: _keyboardFocusSide(roles.onActive),
+          foregroundColor: onFill(roles.onActive),
+          backgroundColor: fill(roles.active),
         ).merge(
           ElevatedButton.styleFrom(
             backgroundColor: roles.active,
@@ -419,6 +450,14 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
         ),
         labelStyle: TextStyle(color: roles.foregroundMuted),
         hintStyle: TextStyle(color: roles.foregroundSubtle),
+        // Nothing is written smaller than 15 px, and a sentence that says what
+        // is wrong is never cut. A label that has moved up is drawn at three
+        // quarters of its size: 20 reads as 15.
+        floatingLabelStyle: const TextStyle(fontSize: 20),
+        helperStyle: const TextStyle(fontSize: 15),
+        errorStyle: const TextStyle(fontSize: 15),
+        helperMaxLines: 3,
+        errorMaxLines: 3,
       ),
       // A text that does something is blue and underlined; without the line a
       // short bold word reads as a heading.
@@ -433,6 +472,7 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
           ),
           textStyle: WidgetStateProperty.resolveWith<TextStyle?>(
             (states) => textTheme.labelLarge?.copyWith(
+              fontWeight: FontWeight.w800,
               decoration: states.contains(WidgetState.disabled)
                   ? TextDecoration.none
                   : TextDecoration.underline,
@@ -444,8 +484,12 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
           side: _keyboardFocusSide(roles.focus),
         ),
       ),
-      filledButtonTheme: const FilledButtonThemeData(
-        style: ButtonStyle(shape: _controlShape),
+      filledButtonTheme: FilledButtonThemeData(
+        style: ButtonStyle(
+          shape: _controlShape,
+          foregroundColor: onFill(null),
+          backgroundColor: fill(null),
+        ),
       ),
       iconButtonTheme: IconButtonThemeData(
         style: ButtonStyle(

@@ -344,8 +344,33 @@ class _NativeSpatialViewerState extends State<_NativeSpatialViewer> {
                         onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) => Scaffold(
-                              appBar:
-                                  AppBar(title: Text(l10n.spatialUploadWord)),
+                              appBar: AppBar(
+                                automaticallyImplyLeading: false,
+                                backgroundColor:
+                                    KubusFamilyColors.of(context).ground,
+                                foregroundColor:
+                                    KubusFamilyColors.of(context).ink,
+                                surfaceTintColor: Colors.transparent,
+                                leading: IconButton(
+                                  tooltip: l10n.commonBack,
+                                  onPressed: () => unawaited(
+                                    Navigator.of(context).maybePop(),
+                                  ),
+                                  style: IconButton.styleFrom(
+                                    minimumSize: const Size.square(48),
+                                    backgroundColor:
+                                        KubusFamilyColors.of(context).ground,
+                                    foregroundColor:
+                                        KubusFamilyColors.of(context).ink,
+                                    shape: const RoundedRectangleBorder(),
+                                  ),
+                                  icon: KubusIcon(
+                                    KubusGlyph.back,
+                                    color: KubusFamilyColors.of(context).ink,
+                                  ),
+                                ),
+                                title: Text(l10n.spatialUploadWord),
+                              ),
                               body: _NativeSpatialViewer(
                                 content: widget.content,
                                 nodeService: widget.nodeService,

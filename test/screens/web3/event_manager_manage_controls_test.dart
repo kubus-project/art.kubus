@@ -6,6 +6,7 @@ import 'package:art_kubus/screens/web3/institution/event_manager.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/widgets/common/kubus_sheet.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -86,7 +87,7 @@ Future<void> _openOptions(WidgetTester tester, String eventId) async {
   await tester.tap(find.byKey(Key('event-manager-more-$eventId')));
   await tester.pump();
   await tester.pump(const Duration(seconds: 1));
-  expect(find.byType(LiquidGlassPanel), findsNothing);
+  expect(find.byKey(const ValueKey<String>('kubus_sheet')), findsOneWidget);
 }
 
 void main() {
@@ -183,6 +184,48 @@ void main() {
     expect(find.text('Delete'), findsNothing);
   });
 
+  testWidgets('event actions open as family option rows', (tester) async {
+    await _pump(
+      tester,
+      signedInProfile: _profile(),
+      events: [_event('e-own', 'Own opening', hostId: _ownAccount)],
+    );
+
+    await _openOptions(tester, 'e-own');
+
+    final rows = tester.widgetList<KubusOptionRow>(
+      find.byType(KubusOptionRow),
+    );
+    expect(
+      rows.map((row) => row.label),
+      [
+        'Edit',
+        'View details',
+        'Share',
+        'Create exhibition for this event',
+        'Delete',
+      ],
+    );
+    expect(rows.last.destructive, isTrue);
+  });
+
+  testWidgets('deleting an event asks in the family alert dialog',
+      (tester) async {
+    await _pump(
+      tester,
+      signedInProfile: _profile(),
+      events: [_event('e-own', 'Own opening', hostId: _ownAccount)],
+    );
+
+    await _openOptions(tester, 'e-own');
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(KubusAlertDialog), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Cancel'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Delete'), findsOneWidget);
+  });
+
   testWidgets('delete is offered only for the event the account hosts',
       (tester) async {
     await _pump(
@@ -205,8 +248,8 @@ void main() {
     expect(find.text('Delete'), findsOneWidget);
     await tester.tap(find.text('Delete'));
     await tester.pump();
-    expect(find.text('Delete Event'), findsOneWidget);
-    expect(find.byType(LiquidGlassPanel), findsNothing);
+    expect(find.text('Delete event'), findsOneWidget);
+    expect(find.byType(KubusAlertDialog), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pump();
   });

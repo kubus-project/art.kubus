@@ -606,6 +606,7 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
               label: config == null
                   ? l10n.arMarkerManagerGenerateButton
                   : l10n.arMarkerManagerRegenerateButton,
+              filled: false,
               icon: KubusGlyph.ar,
               busy: arState.isLoading,
               onPressed: arState.isLoading ? null : _generateMarker,
@@ -656,6 +657,7 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
               ),
               CreatorButton(
                 label: l10n.arMarkerManagerUploadButton,
+                filled: false,
                 icon: KubusGlyph.upload,
                 busy: arState.isLoading,
                 onPressed: arState.isLoading ? null : _uploadMarker,

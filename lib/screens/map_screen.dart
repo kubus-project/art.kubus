@@ -179,6 +179,7 @@ import 'map_core/map_data_coordinator.dart';
 import 'map_core/map_ui_state_coordinator.dart';
 import 'map_core/map_marker_render_coordinator.dart';
 import '../widgets/map/kubus_activation_prompt_card.dart';
+import '../utils/kubus_distance_format.dart';
 
 enum _MarkerSocketScope { inScope, outOfScope, unknown }
 
@@ -3189,7 +3190,10 @@ class _MapScreenState extends State<MapScreen>
       MapTargetResult.transientFailure => l10n.entityUnavailableBody,
       _ => l10n.mapTargetNotFoundToast,
     };
-    messenger.showKubusSnackBar(SnackBar(content: Text(message)));
+    messenger.showKubusSnackBar(
+      SnackBar(content: Text(message)),
+      overMap: true,
+    );
   }
 
   void _handleMapTargetTerminal(
@@ -3881,8 +3885,10 @@ class _MapScreenState extends State<MapScreen>
             builder: (context, setStateDialog) {
               return Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(l10n.commonDistanceKm(tempRadius.toStringAsFixed(1))),
+                  Text(l10n
+                      .commonDistanceKm(formatRadiusNumber(l10n, tempRadius))),
                   Slider(
                     min: 1,
                     max: 200,
@@ -4461,6 +4467,7 @@ class _MapScreenState extends State<MapScreen>
         ),
         tone:
             linkFailed ? KubusSnackBarTone.warning : KubusSnackBarTone.success,
+        overMap: true,
       );
       await _loadArtMarkers(force: true);
     } finally {
@@ -4506,11 +4513,9 @@ class _MapScreenState extends State<MapScreen>
       final error = outcome.error;
       if (notices.mounted) {
         notices.showKubusSnackBar(
-          SnackBar(
-              content: Text(error is StateError
-                  ? error.message
-                  : l10n.mapMarkerCreateFailedToast)),
+          SnackBar(content: Text(l10n.mapMarkerCreateFailedToast)),
           tone: KubusSnackBarTone.error,
+          overMap: true,
         );
       }
       AppConfig.debugPrint(
@@ -5030,6 +5035,7 @@ class _MapScreenState extends State<MapScreen>
         messenger?.showKubusSnackBar(
           SnackBar(content: Text(l10n.mapLocationUnavailableToast)),
           tone: KubusSnackBarTone.warning,
+          overMap: true,
         );
       }
       if (kDebugMode) {
@@ -6387,6 +6393,7 @@ class _MapScreenState extends State<MapScreen>
           maxCardHeight: maxCardHeight,
           cardWidth: cardWidth,
           textScale: mediaQuery.textScaler.scale(100) / 100,
+          locale: AppLocalizations.of(context)!.localeName,
           distanceText: KubusMarkerOverlayHelpers.resolveDistanceText(
             l10n: AppLocalizations.of(context)!,
             userLocation: _currentPosition,
@@ -6738,6 +6745,7 @@ class _MapScreenState extends State<MapScreen>
     ScaffoldMessenger.of(context).showKubusSnackBar(
       SnackBar(content: Text(message)),
       tone: KubusSnackBarTone.error,
+      overMap: true,
     );
   }
 
@@ -7017,6 +7025,7 @@ class _MapScreenState extends State<MapScreen>
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.mapExhibitionsUnavailableToast)),
         tone: KubusSnackBarTone.warning,
+        overMap: true,
       );
       setState(() {});
       return;
@@ -7053,6 +7062,7 @@ class _MapScreenState extends State<MapScreen>
         messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.mapExhibitionsUnavailableToast)),
           tone: KubusSnackBarTone.warning,
+          overMap: true,
         );
         setState(() {});
       }

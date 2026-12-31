@@ -912,6 +912,7 @@ class KubusMarkerOverlayHelpers {
     required double maxCardHeight,
     required double cardWidth,
     double textScale = 1.0,
+    String locale = 'en',
     String? distanceText,
     String? venueFactText,
     bool canPresentExhibition = false,
@@ -929,6 +930,9 @@ class KubusMarkerOverlayHelpers {
       hasSecondaryActions: hasSecondaryActions,
       stackCount: stackCount,
       isCompactWidth: isCompactWidth,
+      cardWidth: cardWidth,
+      textScale: textScale,
+      locale: locale,
       venueFactText: venueFactText,
     );
     final composition = MarkerOverlayCardMetrics.resolveComposition(

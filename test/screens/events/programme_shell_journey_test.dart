@@ -79,7 +79,15 @@ class _Events extends EventsProvider {
 
   @override
   Future<KubusEvent?> fetchEvent(String id, {bool force = false}) async =>
-      id == _first.id ? _first : _second;
+      (id == _first.id ? _first : _second).copyWith(status: status);
+
+  /// What the server says about every event here.
+  String? status;
+
+  @override
+  KubusEvent? eventById(String id) => status == null
+      ? super.eventById(id)
+      : (id == _first.id ? _first : _second).copyWith(status: status);
 
   @override
   Future<EventPoapStatus?> fetchEventPoap(
@@ -102,6 +110,20 @@ class _Events extends EventsProvider {
       exhibitionsForEvent(eventId);
 }
 
+/// An own draft: only "mine" holds it, and its exact read has not come back.
+class _OwnDraft extends _Exhibitions {
+  @override
+  List<Exhibition> get exhibitions => const [];
+
+  @override
+  List<Exhibition> get myExhibitions =>
+      [_exhibition.copyWith(status: 'draft', myRole: 'owner')];
+
+  @override
+  Future<Exhibition?> fetchExhibition(String id, {bool force = false}) =>
+      Completer<Exhibition?>().future;
+}
+
 class _Exhibitions extends ExhibitionsProvider {
   final Map<String, ExhibitionPoapStatus> _badgeStatuses = {};
   final Map<String, Map<String, dynamic>> _poapResponses = {};
@@ -120,14 +142,16 @@ class _Exhibitions extends ExhibitionsProvider {
       _badgeStatuses[exhibitionId];
 
   @override
-  List<Exhibition> get exhibitions => const [_exhibition];
+  List<Exhibition> get exhibitions => [_exhibition.copyWith(status: status)];
 
   @override
   List<KubusEvent> programEventsFor(String exhibitionId) => const [_second];
 
   @override
   Future<Exhibition?> fetchExhibition(String id, {bool force = false}) async =>
-      _exhibition;
+      _exhibition.copyWith(status: status);
+
+  String? status;
 
   @override
   Future<void> recordExhibitionView(String id, {String? source}) async {}
@@ -303,6 +327,60 @@ void main() {
     Navigator.of(tester.element(find.byType(ShareSheet))).pop();
     await settle(tester);
     expectHosted(tester, ExhibitionDetailScreen, _exhibition.title, 2);
+    await finish(tester);
+  });
+
+  // Nobody but its makers can open a draft: a link to it answers "not found".
+  for (final status in const ['draft', 'published']) {
+    testWidgets('a $status event and exhibition offer Invite and Share or not',
+        (tester) async {
+      events.status = status;
+      exhibitions.status = status;
+      final offered = status == 'draft' ? findsNothing : findsOneWidget;
+      await openFirst(tester);
+      expect(find.byKey(const ValueKey<String>('event-save-action')),
+          findsOneWidget);
+      expect(
+          find.byKey(const ValueKey<String>('event-invite-action')), offered);
+      expect(find.byKey(const ValueKey<String>('event-share')), offered);
+
+      await press(tester, find.text(_exhibition.title));
+      expect(find.byKey(const ValueKey<String>('exhibition-save-action')),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('exhibition-invite-action')),
+          offered);
+      expect(find.byKey(const ValueKey<String>('exhibition-share')), offered);
+      await press(
+          tester, find.byKey(const ValueKey<String>('exhibition-more')));
+      expect(find.text('Share'), findsNothing);
+      expect(find.text('Refresh'), findsWidgets);
+      await finish(tester);
+    });
+  }
+
+  testWidgets('an own draft exhibition is not offered while it is still read',
+      (tester) async {
+    exhibitions = _OwnDraft();
+    final reportError = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      size: const Size(1440, 1000),
+      signedInProfile: _signedInProfile(),
+      extraProviders: [
+        ChangeNotifierProvider<EventsProvider>.value(value: events),
+        ChangeNotifierProvider<ExhibitionsProvider>.value(value: exhibitions),
+      ],
+      child: ExhibitionDetailScreen(exhibitionId: _exhibition.id),
+    );
+    FlutterError.onError = reportError;
+    // The owner's list names it already; only its exact read is on its way.
+    expect(find.text(_exhibition.title), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('exhibition-save-action')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('exhibition-invite-action')),
+        findsNothing);
+    expect(
+        find.byKey(const ValueKey<String>('exhibition-share')), findsNothing);
     await finish(tester);
   });
 

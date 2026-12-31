@@ -871,7 +871,7 @@ class _CountTag extends StatelessWidget {
                 color: scheme.onSurface,
               )
             : KubusTypography.inter(
-                fontSize: 12,
+                fontSize: 15,
                 fontWeight: FontWeight.w700,
                 color: scheme.onSurface,
               ),

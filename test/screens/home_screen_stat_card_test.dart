@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import '../support/qa_font_loader.dart';
 
 Widget surface(Widget child, {double scale = 1, String locale = 'en'}) =>
     MaterialApp(
@@ -658,17 +659,17 @@ void main() {
   test('all this week copy names the counted event in both locales', () {
     final english = AppLocalizationsEn();
     final slovene = AppLocalizationsSl();
-    expect(english.homeBoardAllWeek(1), 'All 1 event this week');
+    expect(english.homeBoardAllWeek(1), '1 event this week');
     expect(english.homeBoardAllWeek(7), 'All 7 events this week');
     expect(
       [
-        for (final count in [1, 2, 3, 5]) slovene.homeBoardAllWeek(count)
+        for (final count in [101, 102, 7, 103]) slovene.homeBoardAllWeek(count)
       ],
       [
-        '1 dogodek ta teden',
-        'Oba dogodka ta teden',
-        'Vsi 3 dogodki ta teden',
-        'Vseh 5 dogodkov ta teden',
+        '101 dogodek ta teden',
+        '102 dogodka ta teden',
+        'Vseh 7 dogodkov ta teden',
+        'Vsi 103 dogodki ta teden',
       ],
     );
   });
@@ -751,6 +752,8 @@ void main() {
     for (final scale in [1.0, 2.0]) {
       testWidgets('Home reflows at $width / $scale and all actions respond',
           (tester) async {
+        // Whole or parted, a word is judged in its real letters.
+        await tester.runAsync(QaFontLoader.ensureLoaded);
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = Size(width, 2000);
         addTearDown(tester.view.reset);
@@ -828,6 +831,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Arrange home'));
     await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.widgetWithText(HomeHeading, 'recent')).dy -
+          tester.getBottomLeft(find.byKey(const ValueKey('two')).last).dy,
+      closeTo(34, 1),
+    );
     final drag = find
         .byWidgetPredicate((w) => w is KubusIcon && w.glyph == KubusGlyph.drag);
     await tester.timedDrag(
@@ -848,5 +856,41 @@ void main() {
         (await SharedPreferences.getInstance())
             .getStringList('home.example.actions'),
         ['community', 'map']);
+  });
+
+  testWidgets('arrange home keeps the shortcut list name without repeating it',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: HomeFlow(
+          header: const SizedBox(),
+          sections: const [
+            (id: 'start', label: 'Start here', child: Text('section'))
+          ],
+          shortcuts: const [(id: 'map', label: 'Map', child: Text('map'))],
+          owner: 'example',
+          slot: 'quick',
+          shortcutsTitle: 'Start here',
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Arrange home'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Start here'), findsOneWidget);
+    final listName = find.ancestor(
+      of: find.text('Map'),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.container &&
+            widget.properties.label == 'Start here',
+      ),
+    );
+    expect(listName, findsOneWidget);
   });
 }

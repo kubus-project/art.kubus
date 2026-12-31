@@ -9,6 +9,7 @@ import '../../providers/profile_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../providers/web3provider.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/token_amount_display.dart';
 import '../../utils/wallet_action_guard.dart';
 import '../../utils/wallet_presentation_state.dart';
 import '../common/kubus_family_brand.dart';
@@ -103,7 +104,8 @@ class GovernanceLead extends StatelessWidget {
     // Voting power is the KUB8 the server reads from the wallet when the vote
     // is cast, in whole tokens; a balance that has not been read is not zero.
     final balance = context.watch<Web3Provider>().kub8Balance;
-    final amount = balance?.toStringAsFixed(2) ?? '–';
+    final amount =
+        balance == null ? '–' : formatTokenAmount(balance, places: 2);
     final open = dao.getActiveProposals().length;
     final delegates = dao.delegates.length;
     String figure(int count, DaoList list) =>

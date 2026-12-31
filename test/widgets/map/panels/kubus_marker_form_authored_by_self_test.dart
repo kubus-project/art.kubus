@@ -195,8 +195,11 @@ Future<void> _submit(WidgetTester tester) async {
 
 Finder get _toggle => find.text(_l10n.artworkAuthoredBySelfLabel);
 
-bool _checked(WidgetTester tester) =>
-    tester.widget<KubusCheckSquare>(find.byType(KubusCheckSquare)).value;
+bool _checked(WidgetTester tester) => tester
+    .widget<KubusCheckSquare>(find.descendant(
+        of: find.ancestor(of: _toggle, matching: find.byType(Row)).first,
+        matching: find.byType(KubusCheckSquare)))
+    .value;
 
 bool _artistReadOnly(WidgetTester tester) => tester
     .widget<TextField>(

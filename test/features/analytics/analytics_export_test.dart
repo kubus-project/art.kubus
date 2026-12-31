@@ -1,5 +1,6 @@
 import 'package:art_kubus/features/analytics/analytics_export.dart';
 import 'package:art_kubus/l10n/app_localizations_en.dart';
+import 'package:art_kubus/l10n/app_localizations_sl.dart';
 import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -53,7 +54,7 @@ void main() {
     final bytes = await tester.runAsync(file.readAsBytes);
     expect(
         utf8.decode(bytes!),
-        endsWith('bucket,value,previous\n1 Dec,4,2\n'
+        endsWith('Date,This period,The period before\n1 Dec,4,2\n'
             '"2 Dec, noon",0,1\n'));
     expect(sent.sharePositionOrigin, isNotNull);
   });
@@ -63,7 +64,7 @@ void main() {
     final expected = StringBuffer()
       ..writeln('Reach')
       ..writeln(l10n.analyticsShareMetricValue('Views'))
-      ..writeln(l10n.analyticsSharePeriodValue('30D'))
+      ..writeln(l10n.analyticsSharePeriodValue('30 days'))
       ..writeln(l10n.analyticsShareTotalValue('18'))
       ..writeln(l10n.analyticsShareChangeValue('+12.5%'));
 
@@ -80,14 +81,26 @@ void main() {
     );
   });
 
-  test('CSV text keeps bucket, value, previous order and missing zeros', () {
+  test('the period stands in words in both languages', () {
+    expect(
+      [
+        for (final timeframe in const ['24h', '7d', '30d', '90d', '1y'])
+          analyticsPeriodWords(AppLocalizationsSl(), timeframe),
+      ],
+      ['24 ur', '7 dni', '30 dni', '90 dni', '1 leto'],
+    );
+  });
+
+  test('CSV text keeps date, value, previous order and missing zeros', () {
     expect(
       AnalyticsExport.csvText(
         labels: const <String>['2026-12-01', '2026-12-02'],
         values: const <double>[4, 0],
         previousValues: const <double>[2],
+        l10n: AppLocalizationsSl(),
       ),
-      'bucket,value,previous\n2026-12-01,4,2\n2026-12-02,0,0\n',
+      'Datum,To obdobje,Prejšnje obdobje\n'
+      '2026-12-01,4,2\n2026-12-02,0,0\n',
     );
   });
 }

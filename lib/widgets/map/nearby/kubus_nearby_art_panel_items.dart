@@ -295,7 +295,7 @@ Widget _nearbyGridRow(
         const SizedBox(height: 2),
         Text(
           artwork.title,
-          maxLines: 1,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 fontSize: KubusHeaderMetrics.sectionSubtitle,

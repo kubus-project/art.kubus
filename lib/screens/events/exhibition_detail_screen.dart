@@ -38,6 +38,7 @@ import '../../services/contextual_auth_gate.dart';
 import '../../services/public_entity_load_outcome.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/artwork_media_resolver.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_entity_semantics.dart';
 import '../../utils/map_coordinate_rules.dart';
@@ -54,6 +55,7 @@ import '../../widgets/common/programme_load_failure.dart';
 import '../../widgets/common/programme_place_row.dart' show GapAboveIfAny;
 import '../../widgets/common/programme_host_line.dart';
 import '../../widgets/common/programme_source_credit.dart';
+import '../../widgets/detail/place_square.dart' show placeLinkStyle;
 import '../../widgets/kubus_button.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_opened_page.dart';
@@ -468,7 +470,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     final canPublish = canManage && ex.canPublish;
     final canPromote = canManage && _canPromoteExhibition(ex);
     return [
-      if (!placeholder)
+      if (!placeholder && !ex.isDraft)
         SubjectOptionsAction(
           id: 'share',
           icon: Icons.share_outlined,
@@ -837,12 +839,6 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         SnackBar(content: Text(l10n.commonSavedToast)),
         tone: KubusSnackBarTone.success,
       );
-    } on BackendApiRequestException catch (e) {
-      if (left()) return;
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(e.userMessage)),
-        tone: KubusSnackBarTone.error,
-      );
     } catch (e) {
       debugPrint('ExhibitionDetailScreen: link events failed: $e');
       if (left()) return;
@@ -1119,9 +1115,6 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         ),
       );
     }
-    final ex = exactExhibition ??
-        Exhibition(id: widget.exhibitionId, title: l10n.commonExhibition);
-
     final poap = provider.poapStatusFor(widget.exhibitionId);
 
     // Only a record the provider holds for this account supplies permissions.
@@ -1130,9 +1123,15 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         provider.myExhibitions
             .where((candidate) => candidate.id == widget.exhibitionId)
             .firstOrNull;
+    // The owner's own list already names it while the exact read is on its way.
+    final ex = exactExhibition ??
+        ownRecord ??
+        Exhibition(id: widget.exhibitionId, title: l10n.commonExhibition);
     final canManage = ownRecord != null && ownRecord.canManage;
+    // Nobody else can open a draft, so it cannot be sent.
+    final canBeSent = !(ownRecord ?? ex).isDraft;
     final actions = _exhibitionActions(
-      loadedExhibition ?? ownRecord ?? ex,
+      ownRecord ?? ex,
       allowManagerActions: ownRecord != null,
       placeholder: exactExhibition == null && ownRecord == null,
       gallery: GalleryHostScope.maybeOf(context),
@@ -1192,8 +1191,8 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
             key: const ValueKey<String>('programme-actions'),
             first: Semantics(toggled: saved, child: saveAction),
             firstLabel: saved ? l10n.commonSavedToast : l10n.commonSave,
-            second: inviteAction,
-            secondLabel: inviteLabel,
+            second: canBeSent ? inviteAction : null,
+            secondLabel: canBeSent ? inviteLabel : null,
           );
           // On the phone only Back and More stand on the picture, so Share is
           // the first entry of More.
@@ -1212,7 +1211,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
                 ),
               );
           final details = _ExhibitionDetails(
-            loaded: exactExhibition != null,
+            loaded: exactExhibition != null || ownRecord != null,
             exhibition: ex,
             venueProjection: _venueProjectionForExhibition(ex),
             openMap: hasValidCoordinates
@@ -1235,7 +1234,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
                 (widget.attendanceMarkerId ?? '').trim().isNotEmpty,
             actionPair: actionPair,
             // What is over has Share as its button.
-            share: isOver ? null : share,
+            share: isOver || !canBeSent ? null : share,
             more: moreButton(withShare: false),
             phoneMore: moreButton(withShare: true),
             attendance: _buildAttendanceConfirmSection(),
@@ -1297,7 +1296,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
                 )
               : null;
 
-          final body = Column(
+          final knownBody = Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final panel in galleryPanels) ...[
@@ -1369,6 +1368,17 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
               ),
             ],
           );
+          // An own draft is known before its exact read.
+          final nothingKnown = exactExhibition == null && ownRecord == null;
+          final body = nothingKnown
+              ? Center(
+                  child: InlineLoading.square(
+                    size: 34,
+                    tileSize: 6,
+                    semanticLabel: l10n.commonLoading,
+                  ),
+                )
+              : knownBody;
           return Stack(
             children: [
               RecordColumns(
@@ -1396,7 +1406,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
                   SliverToBoxAdapter(child: body),
                 ],
               )),
-              if (provider.isDetailLoading)
+              if (provider.isDetailLoading && !nothingKnown)
                 Positioned(
                   top: 0,
                   left: 0,
@@ -1634,12 +1644,7 @@ class _ExhibitionDetails extends StatelessWidget {
                     : AlignmentDirectional.topStart,
                 padding: EdgeInsets.zero,
                 minimumSize: const Size(44, 48),
-                textStyle: type.small.copyWith(
-                  fontSize: 15,
-                  height: 21 / 15,
-                  letterSpacing: 0,
-                  decoration: TextDecoration.underline,
-                ),
+                textStyle: placeLinkStyle(context),
                 foregroundColor: colors.active,
               ),
               child: Text(l10n.commonOpenOnMap),
@@ -2072,13 +2077,6 @@ class _ProgramSection extends StatelessWidget {
               ),
             ],
           ),
-          if (events.isNotEmpty) ...[
-            const SizedBox(height: KubusSpace.s8),
-            Text(
-              l10n.exhibitionDetailProgramManage,
-              style: type.small.copyWith(fontSize: 15, height: 21 / 15),
-            ),
-          ],
         ],
       ],
     );
@@ -2170,7 +2168,8 @@ class _ProgramEventCard extends StatelessWidget {
                                 style: detailStyle,
                               ),
                               Text(
-                                DateFormat.d(l10n.localeName).format(date),
+                                KubusDateFormat.dayNumber(
+                                    date, l10n.localeName),
                                 style: type.numeral.copyWith(
                                   fontSize: 34,
                                   fontWeight: FontWeight.w300,

@@ -568,7 +568,7 @@ class _SubjectRow extends StatelessWidget {
                   KubusFamilyBrandText(
                     preview.title,
                     style: type.rowTitle,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                   if (subtitle.isNotEmpty) ...[

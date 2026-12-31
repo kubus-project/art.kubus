@@ -24,6 +24,7 @@ import '../../../services/telemetry/telemetry_service.dart';
 import '../../../services/wallet_session_sync_dependencies.dart';
 import '../../../services/wallet_session_sync_service.dart';
 import '../../../models/user.dart';
+import '../../../widgets/auth_entry_shell.dart' show AuthOtherWays;
 import '../../../widgets/auth_wallet_entry_menu.dart';
 import '../../../widgets/kubus_button.dart';
 import '../../../widgets/kubus_auth_method_button.dart';
@@ -949,7 +950,7 @@ class _ConnectWalletState extends State<ConnectWallet>
           // A host page serves this step with its own Back. Without one, the
           // first step leads to the other ways to sign in and a later one back
           // to the choices; during a signature this calls the request off.
-          if (widget.back == null)
+          if (widget.back == null && (_hasStepAbove || awaitingSignature))
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: TextButton(
@@ -962,11 +963,9 @@ class _ConnectWalletState extends State<ConnectWallet>
                   minimumSize: const Size(48, 48),
                   alignment: AlignmentDirectional.centerStart,
                 ),
-                child: Text(awaitingSignature
-                    ? l10n.commonCancel
-                    : _hasStepAbove
-                        ? l10n.commonBack
-                        : l10n.authShowOtherOptions),
+                child: Text(
+                  awaitingSignature ? l10n.commonCancel : l10n.commonBack,
+                ),
               ),
             ),
           Text(
@@ -994,6 +993,13 @@ class _ConnectWalletState extends State<ConnectWallet>
                   : _buildAuthInlineStepContent(),
             ),
           ),
+          if (widget.back == null &&
+              !_hasStepAbove &&
+              !awaitingSignature &&
+              !canTransact)
+            AuthOtherWays(
+              onPressed: _signingIn ? null : _handlePrimaryBackOrClose,
+            ),
         ],
       ),
     );
@@ -1516,6 +1522,14 @@ class _ConnectWalletState extends State<ConnectWallet>
                       AuthWalletEntryOption.walletConnect.description(l10n),
                   onTap: _openExternalWalletStep,
                 ),
+                if (!widget.embedded)
+                  Padding(
+                    padding: const EdgeInsets.only(top: KubusSpace.s8),
+                    child: Text(
+                      l10n.walletSecurityBackendBackupClarifier,
+                      style: type.small,
+                    ),
+                  ),
                 KubusFlatLink(
                   onPressed: _showWeb3Guide,
                   label: l10n.connectWalletHybridHelpLink,

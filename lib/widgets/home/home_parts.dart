@@ -67,6 +67,7 @@ class HomeLink extends StatelessWidget {
       this.ink = false,
       this.icon,
       this.start = false,
+      this.reference = false,
       this.destructive = false,
       this.fullWidth = false,
       this.minimumHeight = 44,
@@ -85,6 +86,10 @@ class HomeLink extends StatelessWidget {
   /// A link that closes a panel stands on the panel's left edge: with [start]
   /// its words begin where the 44 px target begins.
   final bool start;
+
+  /// A link that names somebody or a source instead of doing something: it is
+  /// set in the page's text, not in bold.
+  final bool reference;
 
   /// The spoken name, where [label] alone does not say what it acts on.
   final String? semanticLabel;
@@ -113,10 +118,15 @@ class HomeLink extends StatelessWidget {
                 label,
                 ink
                     ? type.control.copyWith(color: colors.ground)
-                    : type.link.copyWith(
-                        color: removes,
-                        decoration: TextDecoration.underline,
-                        decorationColor: removes ?? colors.active))));
+                    : (reference
+                            ? type.body.copyWith(
+                                color: colors.active,
+                                fontWeight: FontWeight.w400)
+                            : type.link)
+                        .copyWith(
+                            color: removes,
+                            decoration: TextDecoration.underline,
+                            decorationColor: removes ?? colors.active))));
     if (icon != null) {
       child = Row(mainAxisSize: MainAxisSize.min, children: [
         KubusIcon(icon!, size: 20, color: colors.active),
@@ -572,6 +582,30 @@ class HomeEntry {
       ].join(', ');
 }
 
+/// An entry that only says something is read out as words. It is no button,
+/// not even one that is switched off.
+Widget _homeEntryTarget(
+  HomeEntry entry, {
+  required Key key,
+  required Widget child,
+  double focusGap = KubusPressable.defaultFocusGap,
+}) =>
+    entry.inert
+        ? Semantics(
+            key: key,
+            container: true,
+            label: entry.label,
+            excludeSemantics: true,
+            child: child,
+          )
+        : KubusPressable(
+            key: key,
+            label: entry.label,
+            onPressed: entry.press,
+            focusGap: focusGap,
+            child: child,
+          );
+
 class HomeRow extends StatelessWidget {
   const HomeRow(
     this.entry, {
@@ -609,6 +643,18 @@ class HomeRow extends StatelessWidget {
   /// Keeps the room of a leading drawing when there is none. Without it the
   /// words start on the line of the heading above.
   final bool inset;
+
+  Widget _row({
+    required Widget child,
+    double focusGap = KubusPressable.defaultFocusGap,
+  }) =>
+      _homeEntryTarget(
+        entry,
+        key: ValueKey<String>('entry:${entry.id ?? entry.title}'),
+        focusGap: focusGap,
+        child: child,
+      );
+
   @override
   Widget build(BuildContext context) =>
       LayoutBuilder(builder: (context, rowBox) {
@@ -617,10 +663,7 @@ class HomeRow extends StatelessWidget {
         final schedule = programme;
         if (schedule != null) {
           final hasDate = schedule.day.isNotEmpty;
-          return KubusPressable(
-            key: ValueKey<String>('entry:${entry.id ?? entry.title}'),
-            label: entry.label,
-            onPressed: entry.inert ? null : entry.press,
+          return _row(
             child: ConstrainedBox(
               constraints: BoxConstraints(minHeight: height),
               child: Row(
@@ -701,17 +744,34 @@ class HomeRow extends StatelessWidget {
             ),
           );
         }
-        final label = KubusFamilyBrandText(entry.title,
-            style: type.body.copyWith(height: 21 / 17));
+        final titleStyle = type.body.copyWith(height: 21 / 17);
+        // A title on two lines keeps the row's height, so that lists beside
+        // each other stay in step: the air over and under it gives way first.
+        final air = compact
+            ? KubusSpace.s8
+            : ((height - 2 * KubusSpace.s21) / 2).clamp(0.0, KubusSpace.s8);
+        final label = KubusFamilyBrandText(entry.title, style: titleStyle);
         // Beside the title the note ends on the row's right edge, also wrapped.
         final note = KubusFamilyBrandText(entry.detail ?? '',
             style: type.small,
             textAlign: compact ? TextAlign.start : TextAlign.end);
         final flush = !inset && entry.photo == null && entry.glyph == null;
-        return KubusPressable(
-            key: ValueKey<String>('entry:${entry.id ?? entry.title}'),
-            label: entry.label,
-            onPressed: entry.inert ? null : entry.press,
+        // A short title leaves the note its room, so the note breaks only when
+        // the two do not fit beside each other.
+        final besideTitle = rowBox.maxWidth -
+            (flush ? 0 : KubusSpace.s13) -
+            (entry.photo != null
+                ? 55
+                : entry.glyph != null
+                    ? 24
+                    : 0) -
+            _homeTextWidth(context, entry.title, titleStyle, rowBox.maxWidth) -
+            KubusSpace.s21 -
+            (arrow ? KubusSpace.s13 + 16 : 0) -
+            (trailingControl != null
+                ? KubusSpace.s13 + rowBox.maxWidth * .4
+                : 0);
+        return _row(
             // The frame reaches out past words that stand on the edge.
             focusGap: flush ? KubusSpace.s13 : KubusPressable.defaultFocusGap,
             child: ConstrainedBox(
@@ -724,8 +784,7 @@ class HomeRow extends StatelessWidget {
                   if (!flush) const SizedBox(width: KubusSpace.s13),
                   Expanded(
                       child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              vertical: KubusSpace.s8),
+                          padding: EdgeInsets.symmetric(vertical: air),
                           child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -735,8 +794,9 @@ class HomeRow extends StatelessWidget {
                   if (!compact && entry.detail != null) ...[
                     const SizedBox(width: KubusSpace.s13),
                     ConstrainedBox(
-                        constraints:
-                            BoxConstraints(maxWidth: rowBox.maxWidth * .38),
+                        constraints: BoxConstraints(
+                            maxWidth:
+                                math.max(rowBox.maxWidth * .38, besideTitle)),
                         child: note)
                   ],
                   if (arrow) ...[
@@ -862,16 +922,14 @@ class _HomeGalleryState extends State<HomeGallery> {
                                 )
                               : item.photo ?? const HomePhoto(null)),
                       const SizedBox(height: KubusSpace.s8),
-                      // One long word in a narrow column is set a little
-                      // smaller rather than broken before its last letter.
-                      LayoutBuilder(builder: (context, box) {
-                        final whole = kubusWholeWordsStyle(context, item.title,
-                            type.smallStrong, box.maxWidth);
-                        return KubusFamilyBrandText(item.title,
-                            style: whole.fontSize! >= 12
-                                ? whole
-                                : type.smallStrong);
-                      }),
+                      // Every title of the row keeps its size: a long word
+                      // in a narrow column is parted with a hyphen.
+                      LayoutBuilder(
+                          builder: (context, box) => KubusFamilyBrandText(
+                              kubusHyphenated(context, item.title,
+                                  type.smallStrong, box.maxWidth),
+                              semanticsLabel: item.title,
+                              style: type.smallStrong)),
                       if (item.detail case final detail?)
                         // A handle is one word: it is cut, never broken.
                         KubusFamilyBrandText(detail,
@@ -1118,10 +1176,8 @@ class HomeNear extends StatelessWidget {
       return wide != falls ? count - 1 - column : column;
     }
 
-    Widget entry(int i, HomeEntry item) => KubusPressable(
+    Widget entry(int i, HomeEntry item) => _homeEntryTarget(item,
         key: ValueKey<String>('near:${item.id ?? item.title}'),
-        label: item.label,
-        onPressed: item.inert ? null : item.press,
         child: Padding(
             key: ValueKey<String>('near-stair:${item.id ?? item.title}'),
             padding:

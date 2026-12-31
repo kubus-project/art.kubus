@@ -879,8 +879,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                 textField: CommunityComposerTextField(
                   label:
                       AppLocalizations.of(context)!.communityComposerTextLabel,
-                  hint: AppLocalizations.of(context)!
-                      .desktopCommunityComposerWhatsHappeningHint,
+                  hint: AppLocalizations.of(context)!.communityComposerTextHint,
                   controller: _composeController,
                   maxLines: 5,
                   onChanged: (_) => _applyState(() {}),

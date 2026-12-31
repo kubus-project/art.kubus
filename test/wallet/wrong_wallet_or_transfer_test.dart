@@ -18,11 +18,14 @@ import 'package:art_kubus/screens/web3/wallet/wallet_home.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/utils/wallet_transfer.dart';
+import 'package:art_kubus/widgets/common/kubus_sheet.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
+import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import 'package:art_kubus/widgets/wallet_transaction_card.dart';
 import 'package:art_kubus/widgets/wallet/kubus_token_choice_row.dart';
+import 'package:art_kubus/widgets/wallet/wallet_transaction_history_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -79,6 +82,14 @@ class _Gate extends SecurityGateProvider {
     checks++;
     return allow;
   }
+}
+
+class _NoScanner extends ChangeNotifier implements PlatformProvider {
+  @override
+  bool get supportsQRScanning => false;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _Wallet extends WalletProvider {
@@ -144,6 +155,8 @@ class _Wallet extends WalletProvider {
   @override
   List<Token> tokens = [_holding('MintA', 1), _holding('MintB', 5)];
 
+  List<WalletTransaction> payments = <WalletTransaction>[];
+
   void removeLast() {
     tokens.removeLast();
     notifyListeners();
@@ -190,7 +203,10 @@ class _Wallet extends WalletProvider {
   List<WalletTransaction> getTransactionsByType(TransactionType type) =>
       type == TransactionType.receive
           ? retainedIncoming
-          : super.getTransactionsByType(type);
+          : <WalletTransaction>[
+              ...super.getTransactionsByType(type),
+              ...payments.where((payment) => payment.type == type),
+            ];
 
   Completer<int>? feeAnswer;
   @override
@@ -301,7 +317,7 @@ class _OwnershipWalletService extends SolanaWalletService {
 
 Future<AppLocalizations> _open(
     WidgetTester tester, Widget page, WalletProvider wallet,
-    {_Gate? gate}) async {
+    {_Gate? gate, PlatformProvider? platform}) async {
   final prior = FlutterError.onError;
   final nav = GlobalKey<NavigatorState>();
   final errors = await pumpProductSurface(
@@ -314,7 +330,8 @@ Future<AppLocalizations> _open(
       ChangeNotifierProvider<WalletProvider>.value(value: wallet),
       ChangeNotifierProvider<SecurityGateProvider>.value(
           value: gate ?? _Gate()),
-      ChangeNotifierProvider<PlatformProvider>.value(value: PlatformProvider()),
+      ChangeNotifierProvider<PlatformProvider>.value(
+          value: platform ?? PlatformProvider()),
     ],
   );
   FlutterError.onError = prior;
@@ -325,6 +342,63 @@ Future<AppLocalizations> _open(
   await tester.pump(const Duration(seconds: 1));
   await tester.pump();
   return AppLocalizations.of(tester.element(find.byWidget(page)))!;
+}
+
+/// Account A's list was read, then account B signed in with its own wallet.
+/// B's own list is held back until the service releases it.
+Future<(_OwnershipWalletService, WalletProvider)> _walletOfBWithListOfA(
+    String senderA, String senderB) async {
+  final service = _OwnershipWalletService(_address, _recipient)
+    ..history[_address] = <WalletTransaction>[
+      WalletTransaction(
+        id: 'account-a-incoming',
+        signature: 'account-a-incoming-signature',
+        type: TransactionType.receive,
+        status: TransactionStatus.confirmed,
+        token: 'SOL',
+        amount: 1,
+        fromAddress: senderA,
+        timestamp: DateTime.utc(2026, 12, 28),
+      ),
+    ]
+    ..history[_recipient] = <WalletTransaction>[
+      WalletTransaction(
+        id: 'account-b-incoming',
+        signature: 'account-b-incoming-signature',
+        type: TransactionType.receive,
+        status: TransactionStatus.confirmed,
+        token: 'SOL',
+        amount: 2,
+        fromAddress: senderB,
+        timestamp: DateTime.utc(2026, 12, 29),
+      ),
+    ];
+  final wallet = WalletProvider(solanaWalletService: service, deferInit: true);
+  wallet.setCurrentWalletAddressForTesting(_address);
+  await wallet.ensureWalletData();
+  expect(wallet.getTransactionsByType(TransactionType.receive), hasLength(1));
+
+  BackendApiService().setHttpClient(
+    MockClient((_) async => http.Response('{}', 404)),
+  );
+  AccountSessionFixture.start(accountId: 'account-b', wallet: _recipient);
+  addTearDown(AccountSessionFixture.end);
+  addTearDown(wallet.dispose);
+  addTearDown(() => BackendApiService().setAuthTokenForTesting(null));
+  await wallet.applyAuthenticatedWalletResolution(
+    walletKnown: true,
+    walletAddress: _recipient,
+    accountKey: 'account-b',
+    loadWalletData: false,
+  );
+  expect(wallet.currentWalletAddress, _recipient);
+  expect(wallet.wallet?.address, _address);
+  expect(wallet.holdingsAreCurrent, isFalse);
+
+  service
+    ..historyStarted = Completer<void>()
+    ..releaseHistory = Completer<void>();
+  return (service, wallet);
 }
 
 void main() {
@@ -369,7 +443,7 @@ void main() {
     expect(find.bySemanticsLabel(l.walletAddressSemantic(_address)),
         findsOneWidget);
     expect(find.text('111111...1111'), findsOneWidget);
-    expect(find.text('42.000'), findsNothing);
+    expect(find.text('42'), findsNothing);
     expect(find.text(l.walletTransactionStatusFailed), findsNothing);
     await tester.tap(find.byTooltip(l.walletCopyAddressTooltip));
     await tester.pump();
@@ -436,9 +510,15 @@ void main() {
     ));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
-    expect(find.textContaining('2.00000001 ABC'), findsWidgets);
-    expect(find.textContaining(_recipient), findsWidgets);
-    expect(find.textContaining('MintB'), findsWidgets);
+    expect(
+      find.textContaining(l.sendTokenSendSuccessToast(
+        '2.00000001',
+        'ABC (MintB)',
+        '${_recipient.substring(0, 6)}...'
+            '${_recipient.substring(_recipient.length - 6)}',
+      )),
+      findsOneWidget,
+    );
     expect(find.textContaining(l.walletFeeIncomplete), findsWidgets);
     expect(find.textContaining('fake fee failure'), findsNothing);
     expect(wallet.sent, hasLength(1));
@@ -624,6 +704,47 @@ void main() {
   }
 
   // Receive resolved the first symbol again when constructing a request.
+  testWidgets('an earlier recipient changes the address and nothing else',
+      (tester) async {
+    final wallet = _Wallet()
+      ..payments = [
+        _tx(TransactionStatus.finalized).copyWith(
+          toAddress: _recipient,
+          direction: WalletTransactionDirection.outgoing,
+          token: 'SOL',
+          tokenMint: 'native',
+          metadata: const <String, dynamic>{},
+        ),
+      ];
+    final l = await _open(tester, const SendTokenScreen(), wallet);
+    expect(find.text(l.sendTokenScanQrTooltip), findsOneWidget);
+
+    final row = find.byWidgetPredicate(
+        (w) => w is KubusOptionRow && w.label.startsWith('A8FtJ7'));
+    await tester.ensureVisible(row.first);
+    await tester.tap(row.first);
+    await tester.pumpAndSettle();
+    expect(find.text(_recipient), findsOneWidget);
+    // Nothing was typed yet, so nothing is wrong yet.
+    expect(find.text(l.sendTokenAmountRequiredError), findsNothing);
+    expect(
+      tester
+          .widgetList<KubusTokenChoiceRow>(find.byType(KubusTokenChoiceRow))
+          .where((choice) => choice.selected)
+          .single
+          .label,
+      contains('ABC'),
+    );
+  });
+
+  testWidgets('scanning is offered only where the app can scan',
+      (tester) async {
+    final l = await _open(tester, const SendTokenScreen(), _Wallet(),
+        platform: _NoScanner());
+    expect(find.text(l.sendTokenSidebarRecipientsTitle), findsWidgets);
+    expect(find.text(l.sendTokenScanQrTooltip), findsNothing);
+  });
+
   testWidgets('receive QR and copied request keep the second mint',
       (tester) async {
     final wallet = _Wallet();
@@ -705,57 +826,7 @@ void main() {
       (tester) async {
     const senderA = 'SenderFromAccountA111111111111111111111';
     const senderB = 'SenderFromAccountB222222222222222222222';
-    final service = _OwnershipWalletService(_address, _recipient)
-      ..history[_address] = <WalletTransaction>[
-        WalletTransaction(
-          id: 'account-a-incoming',
-          signature: 'account-a-incoming-signature',
-          type: TransactionType.receive,
-          status: TransactionStatus.confirmed,
-          token: 'SOL',
-          amount: 1,
-          fromAddress: senderA,
-          timestamp: DateTime.utc(2026, 12, 28),
-        ),
-      ]
-      ..history[_recipient] = <WalletTransaction>[
-        WalletTransaction(
-          id: 'account-b-incoming',
-          signature: 'account-b-incoming-signature',
-          type: TransactionType.receive,
-          status: TransactionStatus.confirmed,
-          token: 'SOL',
-          amount: 2,
-          fromAddress: senderB,
-          timestamp: DateTime.utc(2026, 12, 29),
-        ),
-      ];
-    final wallet =
-        WalletProvider(solanaWalletService: service, deferInit: true);
-    wallet.setCurrentWalletAddressForTesting(_address);
-    await wallet.ensureWalletData();
-    expect(wallet.getTransactionsByType(TransactionType.receive), hasLength(1));
-
-    BackendApiService().setHttpClient(
-      MockClient((_) async => http.Response('{}', 404)),
-    );
-    AccountSessionFixture.start(accountId: 'account-b', wallet: _recipient);
-    addTearDown(AccountSessionFixture.end);
-    addTearDown(wallet.dispose);
-    addTearDown(() => BackendApiService().setAuthTokenForTesting(null));
-    await wallet.applyAuthenticatedWalletResolution(
-      walletKnown: true,
-      walletAddress: _recipient,
-      accountKey: 'account-b',
-      loadWalletData: false,
-    );
-    expect(wallet.currentWalletAddress, _recipient);
-    expect(wallet.wallet?.address, _address);
-    expect(wallet.holdingsAreCurrent, isFalse);
-
-    service
-      ..historyStarted = Completer<void>()
-      ..releaseHistory = Completer<void>();
+    final (service, wallet) = await _walletOfBWithListOfA(senderA, senderB);
     final pending = wallet.ensureWalletData();
     await service.historyStarted!.future;
     final l10n = await _open(tester, const ReceiveTokenScreen(), wallet);
@@ -775,6 +846,39 @@ void main() {
     await tester.pump();
     expect(clipboard, senderB);
     expect(find.text(l10n.receiveTokenActivityDidNotLoad), findsNothing);
+  });
+
+  testWidgets('the history of a new wallet opens at once and waits for its own',
+      (tester) async {
+    const senderA = 'SenderFromAccountA111111111111111111111';
+    const senderB = 'SenderFromAccountB222222222222222222222';
+    final (service, wallet) = await _walletOfBWithListOfA(senderA, senderB);
+    final l10n = await _open(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => unawaited(showWalletTransactionHistory(context)),
+          child: const Text('history'),
+        ),
+      ),
+      wallet,
+    );
+
+    await tester.tap(find.text('history'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+        find.text(l10n.settingsTransactionHistoryDialogTitle), findsOneWidget);
+    expect(find.byType(InlineLoading), findsOneWidget);
+    expect(find.byType(WalletTransactionCard), findsNothing);
+
+    service.releaseHistory!.complete();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.byType(InlineLoading), findsNothing);
+    final card = tester
+        .widget<WalletTransactionCard>(find.byType(WalletTransactionCard));
+    expect(card.transaction.fromAddress, senderB);
   });
 
   for (final failedPart in <String>['balance', 'token list']) {

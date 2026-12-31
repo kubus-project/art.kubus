@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../config/config.dart';
 import '../../l10n/app_localizations.dart';
-import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
@@ -105,38 +104,14 @@ class _SupportFaqState extends State<SupportFaq> {
                     // The rights-holder entry, always last, points at the
                     // Terms section on notice and takedown.
                     if (i == entries.length - 1)
-                      const _Underlined(
-                          child: LegalDocumentLinkAction(
-                              document: LegalDocument.takedownNotice)),
+                      const LegalDocumentLinkAction(
+                          document: LegalDocument.takedownNotice),
                   ],
                 ),
               ),
             ),
         ],
       ],
-    );
-  }
-}
-
-/// Underlines the text action below, as the other actions of the page are.
-class _Underlined extends StatelessWidget {
-  const _Underlined({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final base = Theme.of(context).textButtonTheme.style ?? const ButtonStyle();
-    return TextButtonTheme(
-      data: TextButtonThemeData(
-        style: base.copyWith(
-          textStyle: WidgetStatePropertyAll(
-            KubusTypography.content(fontSize: 15, fontWeight: FontWeight.w600)
-                .copyWith(decoration: TextDecoration.underline),
-          ),
-        ),
-      ),
-      child: child,
     );
   }
 }

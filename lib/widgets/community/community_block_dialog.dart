@@ -6,7 +6,7 @@ import '../../providers/community_interactions_provider.dart';
 import '../../providers/community_session.dart';
 import '../../providers/profile_provider.dart';
 import '../../services/block_list_service.dart';
-import '../../utils/design_tokens.dart';
+import '../common/kubus_account_watch.dart';
 import '../glass_components.dart';
 import '../kubus_snackbar.dart';
 
@@ -26,13 +26,10 @@ Future<bool> confirmCommunityBlock(
     context: context,
     builder: (dialogContext) => KubusAlertDialog(
       size: KubusDialogSize.compact,
-      title: Text(l10n.userProfileBlockDialogTitle(name),
-          style: KubusTextStyles.sectionTitle),
-      content: Text(
-          signedIn
-              ? l10n.userProfileBlockDialogAccountDescription
-              : l10n.userProfileBlockDialogDescription,
-          style: KubusTextStyles.sectionSubtitle),
+      title: Text(l10n.userProfileBlockDialogTitle(name)),
+      content: Text(signedIn
+          ? l10n.userProfileBlockDialogAccountDescription
+          : l10n.userProfileBlockDialogDescription),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialogContext, false),
@@ -85,4 +82,28 @@ Future<bool> confirmCommunityBlock(
     ),
   );
   return true;
+}
+
+/// Takes a block back, from a profile or from the list in Settings, and says
+/// what came of it. The page may be gone by then, the account must not be.
+Future<void> unblockCommunityPerson(
+  BuildContext context, {
+  required String name,
+  required String targetId,
+}) async {
+  final l10n = AppLocalizations.of(context)!;
+  final messenger = ScaffoldMessenger.of(context);
+  final stillSame = kubusSameAccount(context);
+  var lifted = true;
+  try {
+    if (!await BlockListService().unblockWallet(targetId)) return;
+  } catch (_) {
+    lifted = false;
+  }
+  if (!stillSame() || !messenger.mounted) return;
+  messenger.showKubusSnackBar(SnackBar(
+    content: Text(lifted
+        ? l10n.settingsBlockedPeopleUnblocked(name)
+        : l10n.commonActionFailedToast),
+  ));
 }

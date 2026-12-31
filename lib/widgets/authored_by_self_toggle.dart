@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 
-import '../screens/settings/settings_check.dart';
+import 'common/settings_check.dart';
 import 'common/kubus_check_square.dart';
 
 /// The "I am the creator" checkbox of the artwork create and edit forms.

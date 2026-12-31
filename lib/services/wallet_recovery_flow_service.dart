@@ -413,7 +413,7 @@ class WalletRecoveryFlowService {
       title: l10n.authRestoreWalletTitle,
       description: l10n.authRestoreWalletForAccountDescription,
       actionLabel: l10n.authRestoreWalletAction,
-      incorrectPasswordMessage: l10n.walletRecoveryPasswordFailedTitle,
+      incorrectPasswordMessage: l10n.walletBackupPasswordRefused,
       verifyPassword: (password) async {
         if (!context.mounted || !accountHeld()) return true;
         try {
@@ -433,10 +433,13 @@ class WalletRecoveryFlowService {
               );
           refused = !signerRestored;
           return signerRestored;
-        } catch (_) {
+        } catch (error) {
           if (!context.mounted || !accountHeld()) return true;
-          refused = true;
-          return false;
+          // A backup that cannot be read for another reason ends the question:
+          // the choices then say that it did not open.
+          refused = error is EncryptedWalletBackupException &&
+              error.problem == WalletBackupProblem.password;
+          return !refused;
         }
       },
     );

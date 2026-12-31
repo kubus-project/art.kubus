@@ -15,6 +15,7 @@ import '../../common/kubus_offset_block.dart';
 import '../../map_overlay_blocker.dart';
 import 'map_route_sheet.dart';
 import '../../../widgets/kubus_snackbar.dart';
+import '../../../utils/kubus_date_format.dart';
 
 /// Where the OpenStreetMap licence (ODbL) notice links to.
 final Uri walkingRouteAttributionUri =
@@ -144,8 +145,7 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
         duration: _duration(l10n, navigation.remainingDurationSeconds),
         distance:
             formatDistanceMeters(l10n, navigation.remainingDistanceMeters),
-        arrival:
-            '${eta.hour.toString().padLeft(2, '0')}:${eta.minute.toString().padLeft(2, '0')}',
+        arrival: KubusDateFormat.clock(context, eta),
         walkAction: l10n.walkingNavigationResume,
         onWalk: onResume,
         onExternal: intent == null
@@ -161,7 +161,9 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
                     }));
                 if (!ok && context.mounted) {
                   ScaffoldMessenger.of(context).showKubusSnackBar(
-                      SnackBar(content: Text(l10n.commonSomethingWentWrong)));
+                    SnackBar(content: Text(l10n.commonSomethingWentWrong)),
+                    overMap: true,
+                  );
                 }
               });
   }

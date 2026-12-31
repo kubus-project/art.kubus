@@ -351,7 +351,7 @@ class InboxLoading extends StatelessWidget {
         child: InlineLoading.square(
           size: KubusSpace.s34,
           tileSize: 5,
-          color: KubusFamilyColors.of(context).ink,
+          color: KubusFamilyColors.of(context).active,
           semanticLabel: AppLocalizations.of(context)!.commonLoading,
         ),
       );

@@ -49,7 +49,10 @@ class MarkerSelect<T> extends StatelessWidget {
         label: label,
         child: KubusDropdown<T>(
             wraps: true,
-            decoration: kubusFieldDecoration(context),
+            // As high as the text fields beside it (CreatorTextBox).
+            decoration: kubusFlatFieldDecoration(context).copyWith(
+                contentPadding: const EdgeInsets.symmetric(
+                    horizontal: KubusSpace.s13, vertical: 11.5)),
             value: values.contains(selected) ? selected : null,
             selectedItemBuilder: (context) => [
                   for (final v in values)

@@ -49,7 +49,7 @@ class Season0Screen extends StatelessWidget {
             Text(
               l10n.season0ScreenSubtitle,
               style: KubusTypography.inter(
-                fontSize: 14,
+                fontSize: 15,
                 fontWeight: FontWeight.w500,
                 color: accent,
               ),

@@ -218,20 +218,21 @@ class _ExhibitionListScreenState extends State<ExhibitionListScreen> {
             initialExhibition: exhibition,
           ),
         ),
-      SubjectOptionsAction(
-        id: 'share',
-        label: l10n.commonShare,
-        onSelected: () {
-          ShareService().showShareSheet(
-            context,
-            target: ShareTarget.exhibition(
-              exhibitionId: exhibition.id,
-              title: exhibition.title,
-            ),
-            sourceScreen: 'exhibition_list',
-          );
-        },
-      ),
+      if (!exhibition.isDraft)
+        SubjectOptionsAction(
+          id: 'share',
+          label: l10n.commonShare,
+          onSelected: () {
+            ShareService().showShareSheet(
+              context,
+              target: ShareTarget.exhibition(
+                exhibitionId: exhibition.id,
+                title: exhibition.title,
+              ),
+              sourceScreen: 'exhibition_list',
+            );
+          },
+        ),
       if (canPublish)
         SubjectOptionsAction(
           id: exhibition.isPublished ? 'unpublish' : 'publish',

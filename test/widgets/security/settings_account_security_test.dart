@@ -61,6 +61,14 @@ AccountSecurityProvider _provider({
     )..bindAccount(
         accountId: 'sample', isSignedIn: true, hasAccountToken: true);
 
+/// The row may stand below the edge of the window.
+Future<void> _pressSignOutRow(WidgetTester tester, AppLocalizations l) async {
+  final row = find.text(l.securityHubSignOutEverywhereAction);
+  await tester.ensureVisible(row);
+  await tester.pumpAndSettle();
+  await tester.tap(row);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -251,7 +259,7 @@ void main() {
     final l = AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
 
     expect(find.text(l.settingsPagePasskeys), findsNothing);
-    await tester.tap(find.text(l.securityHubSignOutEverywhereAction));
+    await _pressSignOutRow(tester, l);
     await tester.pumpAndSettle();
 
     expect(
@@ -366,7 +374,7 @@ void main() {
       final l =
           AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
 
-      await tester.tap(find.text(l.securityHubSignOutEverywhereAction));
+      await _pressSignOutRow(tester, l);
       await tester.pumpAndSettle();
       await tester.tap(find.text(l.securityHubSignOutEverywhereAction).last);
       await tester.pump();
@@ -443,7 +451,7 @@ void main() {
     await openSetting(tester, 'settings_row_security');
     final l = AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
 
-    await tester.tap(find.text(l.securityHubSignOutEverywhereAction));
+    await _pressSignOutRow(tester, l);
     await tester.pumpAndSettle();
     await tester.tap(find.text(l.securityHubSignOutEverywhereAction).last);
     for (var i = 0; i < 12; i++) {
@@ -469,7 +477,7 @@ void main() {
     await openSetting(tester, 'settings_row_security');
     final l = AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
 
-    await tester.tap(find.text(l.securityHubSignOutEverywhereAction));
+    await _pressSignOutRow(tester, l);
     await tester.pumpAndSettle();
     await tester.tap(find.text(l.securityHubSignOutEverywhereAction).last);
     await tester.pump();
@@ -553,7 +561,7 @@ void main() {
         accountSecurityProvider: provider);
     await openSetting(tester, 'settings_row_security');
     final l = AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
-    await tester.tap(find.text(l.securityHubSignOutEverywhereAction));
+    await _pressSignOutRow(tester, l);
     await tester.pumpAndSettle();
     await tester.tap(find.text(l.securityHubSignOutEverywhereAction).last);
     await tester.pumpAndSettle();
@@ -564,7 +572,7 @@ void main() {
     await openSetting(tester, 'settings_row_security');
     await tester.pumpAndSettle();
     expect(find.text(l.securityHubSigningOut), findsOneWidget);
-    await tester.tap(find.text(l.securityHubSignOutEverywhereAction));
+    await _pressSignOutRow(tester, l);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('settings_confirmation')), findsNothing);
     expect(calls, 1);
@@ -658,7 +666,7 @@ void main() {
     await openSetting(tester, 'settings_row_security');
     final l = AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
 
-    await tester.tap(find.text(l.securityHubSignOutEverywhereAction));
+    await _pressSignOutRow(tester, l);
     await tester.pumpAndSettle();
     await tester.tap(find.text(l.securityHubSignOutEverywhereAction).last);
     await tester.pumpAndSettle();
@@ -666,7 +674,7 @@ void main() {
     final progress = find.text(l.securityHubSigningOut);
     expect(progress, findsOneWidget);
     expect(tester.getSemantics(progress).flagsCollection.isLiveRegion, isTrue);
-    await tester.tap(find.text(l.securityHubSignOutEverywhereAction));
+    await _pressSignOutRow(tester, l);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('settings_confirmation')), findsNothing);
     expect(calls, 1);
@@ -885,7 +893,7 @@ void main() {
         accountSecurityProvider: provider);
     await openSetting(tester, 'settings_row_security');
     final l = AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
-    await tester.tap(find.text(l.securityHubSignOutEverywhereAction));
+    await _pressSignOutRow(tester, l);
     await tester.pumpAndSettle();
     await tester.tap(find.text(l.securityHubSignOutEverywhereAction).last);
     await tester.pump();

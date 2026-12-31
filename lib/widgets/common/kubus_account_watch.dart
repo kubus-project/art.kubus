@@ -6,6 +6,8 @@ import 'package:provider/provider.dart';
 import '../../models/message.dart';
 import '../../providers/profile_provider.dart';
 import '../../services/backend_api_service.dart';
+import '../../utils/kubus_family_tokens.dart';
+import '../glass_components.dart';
 
 typedef _Account = ({String? id, String? wallet});
 
@@ -161,8 +163,8 @@ class KubusAccountBound extends StatelessWidget {
       );
 }
 
-// The raw Material openers, for a dialog or sheet that shows private things or
-// acts for an account: what they open closes with the account.
+// For a dialog or sheet that shows private things or acts for an account: what
+// they open closes with the account.
 
 Future<T?> showAccountDialog<T>({
   required BuildContext context,
@@ -170,14 +172,17 @@ Future<T?> showAccountDialog<T>({
   bool barrierDismissible = true,
   Color? barrierColor,
 }) =>
-    showDialog<T>(
+    showKubusDialog<T>(
       context: context,
       barrierDismissible: barrierDismissible,
       barrierColor: barrierColor,
-      builder: (context) =>
-          KubusAccountBound(enabled: true, child: Builder(builder: builder)),
+      closesWithAccount: true,
+      builder: builder,
     );
 
+/// A sheet hangs from the foot of a phone; a wider window shows the same content
+/// as the family panel in its middle, like [showKubusSheet]. [asPanel] is false
+/// only for a sheet that is itself as wide as the window.
 Future<T?> showAccountModalBottomSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -195,26 +200,40 @@ Future<T?> showAccountModalBottomSheet<T>({
   bool useSafeArea = false,
   RouteSettings? routeSettings,
   AnimationStyle? sheetAnimationStyle,
-}) =>
-    showModalBottomSheet<T>(
+  bool asPanel = true,
+}) {
+  if (asPanel && MediaQuery.sizeOf(context).width >= KubusGrid.tabletFrom) {
+    return showKubusDialog<T>(
       context: context,
-      backgroundColor: backgroundColor,
+      barrierDismissible: isDismissible,
+      tapBesideCloses: isDismissible,
       barrierColor: barrierColor,
-      elevation: elevation,
-      shape: shape,
-      clipBehavior: clipBehavior,
-      constraints: constraints,
-      isScrollControlled: isScrollControlled,
       useRootNavigator: useRootNavigator,
-      isDismissible: isDismissible,
-      enableDrag: enableDrag,
-      showDragHandle: showDragHandle,
-      useSafeArea: useSafeArea,
       routeSettings: routeSettings,
-      sheetAnimationStyle: sheetAnimationStyle,
-      builder: (context) =>
-          KubusAccountBound(enabled: true, child: Builder(builder: builder)),
+      closesWithAccount: true,
+      builder: (_) => KubusSheetPanel(child: Builder(builder: builder)),
     );
+  }
+  return showModalBottomSheet<T>(
+    context: context,
+    backgroundColor: backgroundColor,
+    barrierColor: barrierColor ?? kubusBarrierColor(context),
+    elevation: elevation,
+    shape: shape,
+    clipBehavior: clipBehavior,
+    constraints: constraints,
+    isScrollControlled: isScrollControlled,
+    useRootNavigator: useRootNavigator,
+    isDismissible: isDismissible,
+    enableDrag: enableDrag,
+    showDragHandle: showDragHandle,
+    useSafeArea: useSafeArea,
+    routeSettings: routeSettings,
+    sheetAnimationStyle: sheetAnimationStyle,
+    builder: (context) =>
+        KubusAccountBound(enabled: true, child: Builder(builder: builder)),
+  );
+}
 
 Future<T?> showAccountGeneralDialog<T>({
   required BuildContext context,

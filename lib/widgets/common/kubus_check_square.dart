@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import 'kubus_icon.dart';
 import 'kubus_pressable.dart';
 
-/// The settings square: 24 px, filled with a tick when on, a frame when off.
+/// The one tick of the app: 24 px, filled when on, a frame when off. Blue, or
+/// the accent a person chose.
 /// A drawing only; the row around it speaks the state and takes the press.
 class KubusCheckSquare extends StatelessWidget {
   const KubusCheckSquare({super.key, required this.value, this.enabled = true});
@@ -15,11 +17,13 @@ class KubusCheckSquare extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = KubusFamilyColors.of(context);
+    final roles = KubusColorRoles.of(context);
+    final ownAccent = roles.userAccent != roles.active;
     // Off duty it is pale, on or off.
     final tone = !enabled
         ? colors.secondary.withValues(alpha: 0.38)
         : value
-            ? colors.active
+            ? (ownAccent ? roles.userAccent : colors.active)
             : colors.secondary;
     return SizedBox.square(
         key: const Key('settings_square'),
@@ -30,7 +34,10 @@ class KubusCheckSquare extends StatelessWidget {
                 padding: const EdgeInsets.all(2),
                 child: value
                     ? KubusIcon(KubusGlyph.check,
-                        size: 20, color: colors.ground)
+                        size: 20,
+                        color: ownAccent && enabled
+                            ? roles.onUserAccent
+                            : colors.ground)
                     : ColoredBox(color: colors.ground))));
   }
 }

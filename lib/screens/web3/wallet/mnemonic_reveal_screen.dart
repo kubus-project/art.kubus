@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../services/secret_clipboard.dart';
+import '../../../widgets/common/kubus_whole_words.dart';
 
 /// Full-screen recovery phrase reveal used from wallet settings/security.
 ///
@@ -104,6 +105,10 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
   StoredRecoveryPhrase? _stored;
   bool _otherWalletAccepted = false;
   bool _masked = true;
+
+  /// Whether these words were on screen. Hidden again, they can still be
+  /// confirmed as backed up.
+  bool _wasShown = false;
   String? _error;
   late final String _accountKey;
   int _requestEpoch = 0;
@@ -140,6 +145,7 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
       _stored = null;
       _otherWalletAccepted = false;
       _masked = true;
+      _wasShown = false;
       _error = null;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -164,6 +170,7 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
       _stored = null;
       _otherWalletAccepted = false;
       _masked = true;
+      _wasShown = false;
     });
 
     final gate = Provider.of<SecurityGateProvider>(context, listen: false);
@@ -255,14 +262,19 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
   Future<void> _revealMnemonic() async {
     final requestEpoch = _requestEpoch;
     if (await _verifyReveal() && _requestIsCurrent(requestEpoch)) {
-      setState(() => _masked = false);
+      setState(() {
+        _masked = false;
+        _wasShown = true;
+      });
     }
   }
 
   Future<void> _markBackupComplete() async {
     final stored = _stored;
     final requestEpoch = _requestEpoch;
-    if (stored == null || _masked || !_requestIsCurrent(requestEpoch)) return;
+    if (stored == null || !_wasShown || !_requestIsCurrent(requestEpoch)) {
+      return;
+    }
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final wallet = Provider.of<WalletProvider>(context, listen: false);
@@ -358,8 +370,13 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Text('${index + 1}.', style: type.smallStrong),
-              const SizedBox(width: KubusSpace.s8),
+              // Room for two digits, so that the words of a column start on
+              // one line.
+              SizedBox(
+                width: MediaQuery.textScalerOf(context).scale(KubusSpace.s21) +
+                    KubusSpace.s8,
+                child: Text('${index + 1}.', style: type.smallStrong),
+              ),
               Expanded(
                 child: Text(
                   // Masked state shows fixed-width dots; revealed words wrap
@@ -380,8 +397,18 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
         final maxWidth = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : MediaQuery.of(context).size.width;
-        // Two columns on a phone, three where the form has a desktop width.
-        final columns = maxWidth >= 480 ? 3 : 2;
+        // Two columns on a phone, three where the form has a desktop width,
+        // fewer when large letters would break a word. The widest word of the
+        // list decides, never the phrase itself, so that hidden words and
+        // shown ones stand alike.
+        final wordRoom =
+            MediaQuery.textScalerOf(context).scale(KubusSpace.s21) +
+                KubusSpace.s8 +
+                kubusWidestWord(context, 'mushroom', type.control) +
+                1;
+        final columns = ((maxWidth + wordGap) / (wordRoom + wordGap))
+            .floor()
+            .clamp(1, maxWidth >= 480 ? 3 : 2);
         final itemWidth =
             ((maxWidth - wordGap * (columns - 1)) / columns).floorToDouble();
         // Shown words are read out; hidden ones are nowhere.
@@ -406,8 +433,11 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
       runSpacing: KubusSpace.s8,
       children: [
         KubusFlatLink(
-          onPressed: _revealMnemonic,
-          label: l10n.mnemonicRevealShowButton,
+          onPressed:
+              _masked ? _revealMnemonic : () => setState(() => _masked = true),
+          label: _masked
+              ? l10n.mnemonicRevealShowButton
+              : l10n.mnemonicRevealHideButton,
         ),
         KubusFlatLink(
           onPressed: _copyToClipboard,
@@ -459,7 +489,7 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
           )
         else
           KubusButton(
-            onPressed: _masked ? null : _markBackupComplete,
+            onPressed: _wasShown ? _markBackupComplete : null,
             label: l10n.walletBackupConfirmAction,
             isFullWidth: true,
             form: true,

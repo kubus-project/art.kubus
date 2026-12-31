@@ -333,21 +333,21 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
       return Semantics(
         selected: selected,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s13),
+          // Room for the bar that marks the one open beside the list.
+          padding:
+              EdgeInsetsDirectional.only(start: isWide ? KubusSpace.s13 : 0),
           child: Stack(
             clipBehavior: Clip.none,
             children: [
               row,
-              if (selected)
+              if (selected && isWide)
                 PositionedDirectional(
                   start: -KubusSpace.s13,
                   top: KubusSpace.s8,
-                  child: SizedBox(
-                    width: 4,
-                    height: 55,
-                    child: ColoredBox(
-                      color: KubusFamilyColors.of(context).ink,
-                    ),
+                  bottom: KubusSpace.s8,
+                  width: 4,
+                  child: ColoredBox(
+                    color: KubusFamilyColors.of(context).ink,
                   ),
                 ),
             ],

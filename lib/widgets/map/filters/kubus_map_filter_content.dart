@@ -10,6 +10,7 @@ import '../../common/kubus_square_title.dart';
 import '../map_family_chrome.dart';
 import '../map_request_failure.dart';
 import 'kubus_map_marker_layer_chips.dart';
+import '../../../utils/kubus_distance_format.dart';
 
 /// Semantic, live-update content for the shared map filter surface.
 ///
@@ -25,6 +26,7 @@ class KubusMapFilterContent extends StatelessWidget {
     this.nearMeRadiusEnabled = true,
     this.resultCount,
     this.onShow,
+    this.aboveShow,
     this.onRetry,
     this.onClose,
     this.loading = false,
@@ -41,6 +43,7 @@ class KubusMapFilterContent extends StatelessWidget {
   final bool nearMeRadiusEnabled;
   final int? resultCount;
   final VoidCallback? onShow;
+  final Widget? aboveShow;
   final VoidCallback? onRetry;
 
   /// Closes a panel that has no other way out on screen: the Near panel's Close.
@@ -66,23 +69,11 @@ class KubusMapFilterContent extends StatelessWidget {
         ? l10n.artDetailShowOnMap
         : l10n.mapFilterShowPlaces(count);
     Widget choice(String text, bool active, VoidCallback? press) =>
-        KubusPressable(
-            label: text,
-            selected: active,
-            onPressed: press,
-            child: Container(
-                constraints: const BoxConstraints(minHeight: 44),
-                color: active ? c.ink : null,
-                padding: const EdgeInsets.symmetric(horizontal: 13),
-                child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(text,
-                          style: active
-                              ? t.control.copyWith(color: c.ground)
-                              : t.body.copyWith(color: c.secondary))
-                    ])));
+        KubusMapFilterChoice(
+          label: text,
+          selected: active,
+          onPressed: press,
+        );
     Widget heading(String text) => Padding(
         padding: const EdgeInsets.only(top: 34, bottom: 13),
         child: Text(text,
@@ -96,13 +87,14 @@ class KubusMapFilterContent extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 11),
             child: Text(l10n.commonReset, style: t.link)));
     // "Active filters: 0" says nothing: the line appears with something to say.
+    // The quiet names above a choice, and the count, as drawn.
+    final quiet = t.smallStrong.copyWith(color: c.secondary);
     final countText = !loading && count == null && state.activeFilterCount == 0
         ? null
         : Semantics(
             key: const ValueKey('map_filter_active_count'),
             liveRegion: true,
-            child: Text(loading ? l10n.commonLoading : label,
-                style: t.smallStrong));
+            child: Text(loading ? l10n.commonLoading : label, style: quiet));
     final closing = onClose != null;
     return Padding(
         padding: EdgeInsets.fromLTRB(21, closing ? 13 : 3, 21, 34),
@@ -111,7 +103,8 @@ class KubusMapFilterContent extends StatelessWidget {
           if (closing)
             Row(children: [
               Expanded(child: countText ?? const SizedBox.shrink()),
-              MapSquare(l10n.commonClose, KubusGlyph.close, onClose)
+              MapSquare(l10n.commonClose, KubusGlyph.close, onClose,
+                  alignInkToEnd: true)
             ]),
           LayoutBuilder(builder: (context, box) {
             final compact = box.maxWidth < 320 ||
@@ -124,7 +117,7 @@ class KubusMapFilterContent extends StatelessWidget {
                 title: l10n.mapFiltersTitle,
                 square: closing ? 10 : 8,
                 maxWidth: closing ? 218 : null,
-                contentGap: 0,
+                contentGap: KubusSpace.s34,
                 underHighEnd: compact && shown != null
                     ? Align(alignment: Alignment.centerRight, child: shown)
                     : null);
@@ -145,7 +138,7 @@ class KubusMapFilterContent extends StatelessWidget {
           }),
           if (onRetry != null)
             MapRequestFailure(retry: onRetry!, filters: true),
-          Text(l10n.mapFilterWhere, style: t.smallStrong),
+          Text(l10n.mapFilterWhere, style: quiet),
           const SizedBox(height: 8),
           Wrap(spacing: 8, children: [
             choice(l10n.mapFilterAreaChoice, !near,
@@ -154,7 +147,7 @@ class KubusMapFilterContent extends StatelessWidget {
                 () => _emit(state.withScope(KubusMapScope.nearMe)))
           ]),
           const SizedBox(height: 21),
-          Text(l10n.mapFilterFoundByYou, style: t.smallStrong),
+          Text(l10n.mapFilterFoundByYou, style: quiet),
           const SizedBox(height: 8),
           Wrap(spacing: 8, children: [
             for (final entry in {
@@ -195,7 +188,8 @@ class KubusMapFilterContent extends StatelessWidget {
             for (final km in <num>{1, 5, 10, state.nearMeRadiusKm})
               if (km >= minNearMeRadiusKm && km <= maxNearMeRadiusKm)
                 choice(
-                    l10n.commonDistanceKm(km == km.round() ? km.round() : km),
+                    l10n.commonDistanceKm(
+                        formatRadiusNumber(l10n, km.toDouble())),
                     state.nearMeRadiusKm == km,
                     nearMeRadiusEnabled
                         ? () => _emit(state
@@ -210,6 +204,10 @@ class KubusMapFilterContent extends StatelessWidget {
                 min: minNearMeRadiusKm,
                 max: maxNearMeRadiusKm,
                 onChanged: (value) => _emit(state.withNearMeRadiusKm(value))),
+          if (aboveShow != null) ...[
+            const SizedBox(height: KubusSpace.s21),
+            aboveShow!,
+          ],
           if (onShow != null && onRetry == null && !loading) ...[
             const SizedBox(height: 34),
             KubusPressable(
@@ -223,6 +221,48 @@ class KubusMapFilterContent extends StatelessWidget {
                         Text(show, style: t.control.copyWith(color: c.ground))))
           ],
         ]));
+  }
+}
+
+/// A choice in the shared map filter surface, also used by its desktop sort.
+class KubusMapFilterChoice extends StatelessWidget {
+  const KubusMapFilterChoice({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    return KubusPressable(
+      label: label,
+      selected: selected,
+      onPressed: onPressed,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 44),
+        color: selected ? colors.ink : null,
+        padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s13),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: selected
+                  ? type.control.copyWith(color: colors.ground)
+                  : type.body.copyWith(color: colors.secondary),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -241,17 +281,12 @@ class _NearMeRadiusControl extends StatelessWidget {
   final double max;
   final ValueChanged<double> onChanged;
 
-  String _formatRadius(double radius) {
-    return radius == radius.roundToDouble()
-        ? radius.toStringAsFixed(0)
-        : radius.toStringAsFixed(1);
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final resolvedValue = value.clamp(min, max).toDouble();
-    final label = l10n.mapFilterNearMeRadiusLabel(_formatRadius(resolvedValue));
+    final label = l10n
+        .mapFilterNearMeRadiusLabel(formatRadiusNumber(l10n, resolvedValue));
     final divisions = ((max - min) * 2).round();
 
     return Semantics(
@@ -272,9 +307,9 @@ class _NearMeRadiusControl extends StatelessWidget {
             min: min,
             max: max,
             divisions: divisions,
-            label: _formatRadius(resolvedValue),
-            semanticFormatterCallback: (radius) =>
-                l10n.mapFilterNearMeRadiusLabel(_formatRadius(radius)),
+            label: formatRadiusNumber(l10n, resolvedValue),
+            semanticFormatterCallback: (radius) => l10n
+                .mapFilterNearMeRadiusLabel(formatRadiusNumber(l10n, radius)),
             onChanged: enabled ? onChanged : null,
           ),
         ],

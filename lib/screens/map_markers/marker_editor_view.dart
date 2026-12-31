@@ -33,9 +33,7 @@ import '../../widgets/map/panels/marker_composer.dart';
 import '../../widgets/map/panels/kubus_marker_form_content_parts.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/common/kubus_account_watch.dart';
-import '../../widgets/common/kubus_whole_words.dart';
 import '../../widgets/glass_components.dart';
-import '../../utils/kubus_color_roles.dart';
 import '../../widgets/map/marker_model.dart';
 
 class MarkerEditorView extends StatefulWidget {
@@ -674,13 +672,11 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
                       .toList(growable: false);
               final c = KubusFamilyColors.of(context),
                   t = KubusFamilyType.of(context);
-              return AlertDialog(
-                shape: const RoundedRectangleBorder(),
-                backgroundColor: c.ground,
-                surfaceTintColor: c.ground,
-                title: KubusWholeWords(child: Text(title, style: t.rowTitle)),
-                content: SizedBox(
-                  width: 520,
+              return KubusAlertDialog(
+                title: Text(title),
+                content: ConstrainedBox(
+                  constraints: BoxConstraints(
+                      maxHeight: MediaQuery.sizeOf(context).height / 2),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -718,7 +714,12 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
                                   final option = filtered[index];
                                   final isSelected = selected?.id == option.id;
                                   return ListTile(
+                                    contentPadding: EdgeInsets.zero,
                                     selected: isSelected,
+                                    trailing: isSelected
+                                        ? const KubusIcon(KubusGlyph.check,
+                                            size: 20)
+                                        : null,
                                     title: Text(option.title,
                                         style: t.body,
                                         maxLines: 1,
@@ -741,8 +742,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.of(dialogContext).pop(),
-                    child:
-                        Text(l10n.manageMarkersCancelButton, style: t.control),
+                    child: Text(l10n.manageMarkersCancelButton),
                   ),
                 ],
               );
@@ -1158,31 +1158,20 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
     }
 
     final l10n = AppLocalizations.of(context)!;
-    final c = KubusFamilyColors.of(context), t = KubusFamilyType.of(context);
     _deleteDialogOpenMarkerIds.add(marker.id);
     final confirm = await showAccountDialog<bool>(
       context: context,
-      builder: (dialog) => AlertDialog(
-          shape: const RoundedRectangleBorder(),
-          backgroundColor: c.ground,
-          surfaceTintColor: c.ground,
-          title: KubusWholeWords(
-              child: Text(l10n.manageMarkersDeleteConfirmTitle,
-                  style: t.rowTitle)),
-          content: Text(l10n.manageMarkersDeleteConfirmBody, style: t.body),
+      builder: (dialog) => KubusAlertDialog(
+          title: Text(l10n.manageMarkersDeleteConfirmTitle),
+          content: Text(l10n.manageMarkersDeleteConfirmBody),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(dialog, false),
-                child: Text(l10n.manageMarkersCancelButton, style: t.control)),
+                child: Text(l10n.manageMarkersCancelButton)),
             FilledButton(
-                style: FilledButton.styleFrom(
-                        minimumSize: const Size(44, 48),
-                        shape: const RoundedRectangleBorder())
-                    .merge(kubusDestructiveStyle(dialog)),
+                style: kubusDestructiveStyle(dialog),
                 onPressed: () => Navigator.pop(dialog, true),
-                child: Text(l10n.manageMarkersDeleteButton,
-                    style: t.control.copyWith(
-                        color: KubusColorRoles.of(dialog).onDestructive))),
+                child: Text(l10n.manageMarkersDeleteButton)),
           ]),
     ).whenComplete(() {
       _deleteDialogOpenMarkerIds.remove(marker.id);
@@ -1448,6 +1437,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
             _isStreetArtSelection
                 ? l10n.mapMarkerDialogStreetArtHint
                 : l10n.mapMarkerDialogMiscHint,
+            style: KubusFamilyType.of(context).body,
           ),
         if (_showOptionalArAsset(_subjectType)) ...[
           const SizedBox(height: KubusSpace.s13),

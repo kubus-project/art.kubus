@@ -9,6 +9,8 @@ import 'package:art_kubus/providers/promotion_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/promotion/promotion_builder_sheet.dart';
 import 'package:flutter/material.dart';
@@ -355,7 +357,10 @@ void main() {
     await tester.tap(find.text('Open sheet'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(BottomSheet), findsOneWidget);
+    final phone =
+        tester.view.physicalSize.width / tester.view.devicePixelRatio <
+            KubusGrid.tabletFrom;
+    expect(find.byType(phone ? BottomSheet : KubusSheetPanel), findsOneWidget);
 
     final launchError = tester.takeException();
     if (launchError != null) {
