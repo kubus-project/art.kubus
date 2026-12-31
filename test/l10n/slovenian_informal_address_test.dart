@@ -131,6 +131,18 @@ void main() {
     expect(arb['walletSetupSignedInAs'], 'Račun: {name}');
   });
 
+  test('nobody is invited as a man: no "prvi, ki" in Slovene', () async {
+    final arb = jsonDecode(await File('lib/l10n/app_sl.arb').readAsString())
+        as Map<String, dynamic>;
+    final gendered = RegExp(r'\bprv[ia], ki\b', caseSensitive: false);
+    expect([
+      for (final entry in arb.entries)
+        if (entry.value is String && gendered.hasMatch(entry.value as String))
+          entry.key,
+    ], isEmpty);
+    expect(arb['postDetailNoCommentsDescription'], 'Začni pogovor.');
+  });
+
   test('unknown short numbers use a dash in both app languages', () async {
     final en = jsonDecode(await File('lib/l10n/app_en.arb').readAsString())
         as Map<String, dynamic>;

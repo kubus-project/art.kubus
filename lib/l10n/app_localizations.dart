@@ -17765,7 +17765,7 @@ abstract class AppLocalizations {
   /// No description provided for @postDetailNoLikesDescription.
   ///
   /// In en, this message translates to:
-  /// **'Be the first to like this'**
+  /// **'Be the first to like this.'**
   String get postDetailNoLikesDescription;
 
   /// No description provided for @postDetailSharePostTitle.
@@ -17879,7 +17879,7 @@ abstract class AppLocalizations {
   /// No description provided for @postDetailNoCommentsDescription.
   ///
   /// In en, this message translates to:
-  /// **'Be the first to start the conversation'**
+  /// **'Be the first to start the conversation.'**
   String get postDetailNoCommentsDescription;
 
   /// No description provided for @postDetailReplyingToLabel.
@@ -19139,7 +19139,7 @@ abstract class AppLocalizations {
   /// No description provided for @communityNoRepostsDescription.
   ///
   /// In en, this message translates to:
-  /// **'Be the first to repost this'**
+  /// **'Be the first to repost this.'**
   String get communityNoRepostsDescription;
 
   /// No description provided for @communityUnrepostAction.

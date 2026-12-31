@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import '../support/qa_font_loader.dart';
 
 Widget surface(Widget child, {double scale = 1, String locale = 'en'}) =>
     MaterialApp(
@@ -751,6 +752,8 @@ void main() {
     for (final scale in [1.0, 2.0]) {
       testWidgets('Home reflows at $width / $scale and all actions respond',
           (tester) async {
+        // Whole or parted, a word is judged in its real letters.
+        await tester.runAsync(QaFontLoader.ensureLoaded);
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = Size(width, 2000);
         addTearDown(tester.view.reset);

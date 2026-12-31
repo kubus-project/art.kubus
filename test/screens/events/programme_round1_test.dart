@@ -1284,6 +1284,11 @@ void main() {
           final colors =
               KubusFamilyColors.of(tester.element(find.text('Reader')));
           expect(name.style!.color, id.isEmpty ? colors.ink : colors.active);
+          expect(
+              name.style!.decoration,
+              id.isEmpty
+                  ? isNot(TextDecoration.underline)
+                  : TextDecoration.underline);
           expect(_key('programme-host-link'),
               id.isEmpty ? findsNothing : findsOneWidget);
           await tester.pumpWidget(const SizedBox());

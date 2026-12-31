@@ -4404,7 +4404,7 @@
   "postDetailUpdateCommentLikeFailedToast": "Failed to update like.",
   "postDetailLoadLikesFailedMessage": "Failed to load likes.",
   "postDetailNoLikesTitle": "No likes yet",
-  "postDetailNoLikesDescription": "Be the first to like this",
+  "postDetailNoLikesDescription": "Be the first to like this.",
   "postDetailSharePostTitle": "Share post",
   "postDetailSearchProfilesHint": "Search for profiles…",
   "postDetailCopyLink": "Copy link",
@@ -4428,7 +4428,7 @@
   "postDetailRepostThoughtsHint": "Add your thoughts (optional)",
   "postDetailRepostingLabel": "Reposting:",
   "postDetailNoCommentsTitle": "No comments yet",
-  "postDetailNoCommentsDescription": "Be the first to start the conversation",
+  "postDetailNoCommentsDescription": "Be the first to start the conversation.",
   "postDetailReplyingToLabel": "Replying to {author}",
   "@postDetailReplyingToLabel": {
     "placeholders": {
@@ -4895,7 +4895,7 @@
   "communityRepostedByTitle": "Reposted by",
   "communityRepostsLoadFailedMessage": "Failed to load reposts.",
   "communityNoRepostsTitle": "No reposts yet",
-  "communityNoRepostsDescription": "Be the first to repost this",
+  "communityNoRepostsDescription": "Be the first to repost this.",
   "communityUnrepostAction": "Unrepost",
   "communityUnrepostTitle": "Remove repost?",
   "communityUnrepostConfirmBody": "Remove your repost of this post?",

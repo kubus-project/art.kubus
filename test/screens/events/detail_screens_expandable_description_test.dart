@@ -289,6 +289,8 @@ void main() {
   ]) {
     testWidgets('$localeName public exhibition shows civil dates and source',
         (tester) async {
+      // The months are judged in their real letters.
+      await tester.runAsync(QaFontLoader.ensureLoaded);
       _use24HourClock(tester);
       // The source stands below the opening.
       tester.view.physicalSize = const Size(2400, 7200);
@@ -430,6 +432,7 @@ void main() {
   ]) {
     testWidgets('$localeName date-only exhibition shows civil dates, no time',
         (tester) async {
+      await tester.runAsync(QaFontLoader.ensureLoaded);
       final exhibition = Exhibition.fromJson(const <String, dynamic>{
         'id': 'date-only-exhibition-fixture',
         'title': 'Synthetic date-only exhibition',

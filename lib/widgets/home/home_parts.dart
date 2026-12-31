@@ -67,6 +67,7 @@ class HomeLink extends StatelessWidget {
       this.ink = false,
       this.icon,
       this.start = false,
+      this.reference = false,
       this.destructive = false,
       this.fullWidth = false,
       this.minimumHeight = 44,
@@ -85,6 +86,10 @@ class HomeLink extends StatelessWidget {
   /// A link that closes a panel stands on the panel's left edge: with [start]
   /// its words begin where the 44 px target begins.
   final bool start;
+
+  /// A link that names somebody or a source instead of doing something: it is
+  /// set in the page's text, not in bold.
+  final bool reference;
 
   /// The spoken name, where [label] alone does not say what it acts on.
   final String? semanticLabel;
@@ -113,10 +118,15 @@ class HomeLink extends StatelessWidget {
                 label,
                 ink
                     ? type.control.copyWith(color: colors.ground)
-                    : type.link.copyWith(
-                        color: removes,
-                        decoration: TextDecoration.underline,
-                        decorationColor: removes ?? colors.active))));
+                    : (reference
+                            ? type.body.copyWith(
+                                color: colors.active,
+                                fontWeight: FontWeight.w400)
+                            : type.link)
+                        .copyWith(
+                            color: removes,
+                            decoration: TextDecoration.underline,
+                            decorationColor: removes ?? colors.active))));
     if (icon != null) {
       child = Row(mainAxisSize: MainAxisSize.min, children: [
         KubusIcon(icon!, size: 20, color: colors.active),
@@ -735,6 +745,11 @@ class HomeRow extends StatelessWidget {
           );
         }
         final titleStyle = type.body.copyWith(height: 21 / 17);
+        // A title on two lines keeps the row's height, so that lists beside
+        // each other stay in step: the air over and under it gives way first.
+        final air = compact
+            ? KubusSpace.s8
+            : ((height - 2 * KubusSpace.s21) / 2).clamp(0.0, KubusSpace.s8);
         final label = KubusFamilyBrandText(entry.title, style: titleStyle);
         // Beside the title the note ends on the row's right edge, also wrapped.
         final note = KubusFamilyBrandText(entry.detail ?? '',
@@ -769,8 +784,7 @@ class HomeRow extends StatelessWidget {
                   if (!flush) const SizedBox(width: KubusSpace.s13),
                   Expanded(
                       child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              vertical: KubusSpace.s8),
+                          padding: EdgeInsets.symmetric(vertical: air),
                           child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -908,16 +922,14 @@ class _HomeGalleryState extends State<HomeGallery> {
                                 )
                               : item.photo ?? const HomePhoto(null)),
                       const SizedBox(height: KubusSpace.s8),
-                      // One long word in a narrow column is set a little
-                      // smaller rather than broken before its last letter.
-                      LayoutBuilder(builder: (context, box) {
-                        final whole = kubusWholeWordsStyle(context, item.title,
-                            type.smallStrong, box.maxWidth);
-                        return KubusFamilyBrandText(item.title,
-                            style: whole.fontSize! >= 12
-                                ? whole
-                                : type.smallStrong);
-                      }),
+                      // Every title of the row keeps its size: a long word
+                      // in a narrow column is parted with a hyphen.
+                      LayoutBuilder(
+                          builder: (context, box) => KubusFamilyBrandText(
+                              kubusHyphenated(context, item.title,
+                                  type.smallStrong, box.maxWidth),
+                              semanticsLabel: item.title,
+                              style: type.smallStrong)),
                       if (item.detail case final detail?)
                         // A handle is one word: it is cut, never broken.
                         KubusFamilyBrandText(detail,

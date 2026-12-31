@@ -10338,7 +10338,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get postDetailNoLikesTitle => 'No likes yet';
 
   @override
-  String get postDetailNoLikesDescription => 'Be the first to like this';
+  String get postDetailNoLikesDescription => 'Be the first to like this.';
 
   @override
   String get postDetailSharePostTitle => 'Share post';
@@ -10400,7 +10400,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get postDetailNoCommentsDescription =>
-      'Be the first to start the conversation';
+      'Be the first to start the conversation.';
 
   @override
   String postDetailReplyingToLabel(Object author) {
@@ -11161,7 +11161,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get communityNoRepostsTitle => 'No reposts yet';
 
   @override
-  String get communityNoRepostsDescription => 'Be the first to repost this';
+  String get communityNoRepostsDescription => 'Be the first to repost this.';
 
   @override
   String get communityUnrepostAction => 'Unrepost';

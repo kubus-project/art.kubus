@@ -3936,7 +3936,7 @@
   "postDetailUpdateCommentLikeFailedToast": "Všečka ni bilo mogoče posodobiti.",
   "postDetailLoadLikesFailedMessage": "Všečkov ni bilo mogoče naložiti.",
   "postDetailNoLikesTitle": "Še ni všečkov",
-  "postDetailNoLikesDescription": "Bodi prvi, ki všečka to",
+  "postDetailNoLikesDescription": "Tvoj všeček je lahko prvi.",
   "postDetailSharePostTitle": "Deli objavo",
   "postDetailSearchProfilesHint": "Išči profile…",
   "postDetailCopyLink": "Kopiraj povezavo",
@@ -3960,7 +3960,7 @@
   "postDetailRepostThoughtsHint": "Dodaj svoje misli (neobvezno)",
   "postDetailRepostingLabel": "Ponovno objavljaš:",
   "postDetailNoCommentsTitle": "Še ni komentarjev",
-  "postDetailNoCommentsDescription": "Bodi prvi, ki začne pogovor",
+  "postDetailNoCommentsDescription": "Začni pogovor.",
   "postDetailReplyingToLabel": "Odgovarjaš uporabniku {author}",
   "@postDetailReplyingToLabel": {
     "placeholders": {
@@ -4138,7 +4138,7 @@
   "communityComposerKindLabel": "Vrsta",
   "communityComposerCategoryQuestionDescription": "Vprašaj skupnost",
   "communityGroupFeedEmptyTitle": "Še ni objav v tej skupini",
-  "communityGroupFeedEmptyDescription": "Bodi prvi, ki začne pogovor.",
+  "communityGroupFeedEmptyDescription": "Začni pogovor.",
   "communityGroupFeedShareText": "Oglej si objavo uporabnika {authorName} v skupini {groupName} na art.kubus.",
   "@communityGroupFeedShareText": {
     "placeholders": {
@@ -4424,7 +4424,7 @@
   "communityRepostedByTitle": "Ponovno objavili",
   "communityRepostsLoadFailedMessage": "Ponovnih objav ni bilo mogoče naložiti.",
   "communityNoRepostsTitle": "Še ni ponovnih objav",
-  "communityNoRepostsDescription": "Bodi prvi, ki ponovno objavi to",
+  "communityNoRepostsDescription": "Tvoja ponovna objava je lahko prva.",
   "communityUnrepostAction": "Prekliči ponovno objavo",
   "communityUnrepostTitle": "Odstranim ponovno objavo?",
   "communityUnrepostConfirmBody": "Ali želiš odstraniti svojo ponovno objavo te objave?",

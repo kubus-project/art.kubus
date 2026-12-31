@@ -31,6 +31,44 @@ TextStyle kubusWholeWordsStyle(
   return word > width ? style.apply(fontSizeFactor: (width - 1) / word) : style;
 }
 
+final RegExp _piece = RegExp(r'\s+|[^\s-]*-+|[^\s-]+');
+
+/// Where a syllable begins inside a word: a consonant, or two or three that
+/// are said as one, before a vowel.
+final RegExp _syllable = RegExp(
+    r'(?:sch|ck|ch|sh|ph|qu|lj|nj|(?<![sd])th|[bcčćdđfghjklłmnñpqrřsšśtvwxzžźż])'
+    r'(?=[aeiouyáàâäãåæąéèêëěęíìîïóòôöõøőúùûüůűýÿœ])',
+    caseSensitive: false);
+
+/// [text] for a column of [width]: a word that is wider than the column is
+/// parted with a hyphen where a syllable begins, as in print, so that every
+/// title of a row keeps one size. A word without such a place stays as it is.
+String kubusHyphenated(
+    BuildContext context, String text, TextStyle style, double width) {
+  bool fits(String word) => kubusWidestWord(context, word, style) <= width;
+  return text.replaceAllMapped(_piece, (match) {
+    var rest = match[0]!;
+    if (rest.trim().isEmpty) return rest;
+    final parts = <String>[];
+    while (!fits(rest)) {
+      final word = rest;
+      final cut = _syllable
+          .allMatches(word)
+          .map((place) => place.start)
+          .where((at) =>
+              at > 2 &&
+              word.length - at > 2 &&
+              fits('${word.substring(0, at)}-'))
+          .lastOrNull;
+      if (cut == null) break;
+      parts.add('${word.substring(0, cut)}-');
+      rest = word.substring(cut);
+    }
+    // The line may end after a hyphen only where a space without width says so.
+    return [...parts, rest].join('\u200b');
+  });
+}
+
 /// For a dialog title: no word is cut in two. Where the longest word is wider
 /// than the line (a narrow phone with large text), the whole title is drawn
 /// smaller until it fits, so the last sign stays with its word.

@@ -495,7 +495,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
           alignment: Alignment.centerLeft,
           child: KubusFamilyBrandText(
             name,
-            style: KubusFamilyType.of(context).small,
+            style: KubusFamilyType.of(context).body,
           ),
         ),
       );
@@ -510,6 +510,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
         ),
       ),
       start: true,
+      reference: true,
     );
   }
 
@@ -914,7 +915,8 @@ class CollectionArtworkCredit extends StatelessWidget {
     final author = artwork.authorProfile;
     final type = KubusFamilyType.of(context);
     final style = type.small;
-    if (author == null) return Text(credit!, style: style);
+    if (author == null) return KubusFamilyBrandText(credit!, style: style);
+    final active = KubusFamilyColors.of(context).active;
     final label =
         AppLocalizations.of(context)!.artworkAuthorOpenProfile(credit!);
     void open() => UserProfileNavigation.open(context,
@@ -929,7 +931,14 @@ class CollectionArtworkCredit extends StatelessWidget {
         onTap: open,
         child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
-            child: Text(credit, style: type.link)),
+            child: KubusFamilyBrandText(
+              credit,
+              style: style.copyWith(
+                color: active,
+                decoration: TextDecoration.underline,
+                decorationColor: active,
+              ),
+            )),
       ),
     );
   }

@@ -10461,7 +10461,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get postDetailNoLikesTitle => 'Še ni všečkov';
 
   @override
-  String get postDetailNoLikesDescription => 'Bodi prvi, ki všečka to';
+  String get postDetailNoLikesDescription => 'Tvoj všeček je lahko prvi.';
 
   @override
   String get postDetailSharePostTitle => 'Deli objavo';
@@ -10522,7 +10522,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get postDetailNoCommentsTitle => 'Še ni komentarjev';
 
   @override
-  String get postDetailNoCommentsDescription => 'Bodi prvi, ki začne pogovor';
+  String get postDetailNoCommentsDescription => 'Začni pogovor.';
 
   @override
   String postDetailReplyingToLabel(Object author) {
@@ -10986,8 +10986,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get communityGroupFeedEmptyTitle => 'Še ni objav v tej skupini';
 
   @override
-  String get communityGroupFeedEmptyDescription =>
-      'Bodi prvi, ki začne pogovor.';
+  String get communityGroupFeedEmptyDescription => 'Začni pogovor.';
 
   @override
   String communityGroupFeedShareText(Object authorName, Object groupName) {
@@ -11284,7 +11283,8 @@ class AppLocalizationsSl extends AppLocalizations {
   String get communityNoRepostsTitle => 'Še ni ponovnih objav';
 
   @override
-  String get communityNoRepostsDescription => 'Bodi prvi, ki ponovno objavi to';
+  String get communityNoRepostsDescription =>
+      'Tvoja ponovna objava je lahko prva.';
 
   @override
   String get communityUnrepostAction => 'Prekliči ponovno objavo';

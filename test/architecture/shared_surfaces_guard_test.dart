@@ -3,7 +3,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 Iterable<(String, String)> _sources() sync* {
-  for (final entity in Directory('lib').listSync(recursive: true)) {
+  // Every system lists a folder in its own order.
+  final entities = Directory('lib').listSync(recursive: true)
+    ..sort((a, b) => a.path.compareTo(b.path));
+  for (final entity in entities) {
     if (entity is! File || !entity.path.endsWith('.dart')) continue;
     final path = entity.path.replaceAll(r'\', '/');
     if (path.startsWith('lib/l10n/')) continue;

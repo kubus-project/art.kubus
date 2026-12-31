@@ -72,6 +72,30 @@ void main() {
     }
   });
 
+  testWidgets('the icon keeps clear of the edges of its face at every width',
+      (tester) async {
+    for (final (width, icon) in const [
+      (94.08, 24.0),
+      (77.25, 24.0),
+      (44.0, 17.6)
+    ]) {
+      await _pump(
+        tester,
+        Align(
+          alignment: Alignment.topLeft,
+          child: KubusCube(item: place('Hub'), width: width),
+        ),
+      );
+      final size = tester
+          .renderObject<RenderBox>(find.byWidgetPredicate(
+              (w) => w is CustomPaint && w.painter is KubusGlyphPainter))
+          .size;
+      expect(size.width, closeTo(icon, .01));
+      // A face is half as wide as its cube.
+      expect(width / 2 - size.width, greaterThan(4), reason: '$width');
+    }
+  });
+
   testWidgets('the icon stands on the dark face that looks along the slope',
       (tester) async {
     const colors = KubusFamilyColors.light;
