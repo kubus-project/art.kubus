@@ -108,6 +108,7 @@ class ArtworkWall extends StatefulWidget {
     this.maxColumns,
     this.tileRatio,
     this.step = columnStep,
+    this.rowGap = KubusSpace.s21,
     this.phoneFalls = false,
     this.profileLayout = false,
   }) : assert(pageSize > 0);
@@ -120,6 +121,9 @@ class ArtworkWall extends StatefulWidget {
 
   /// How much lower each column starts than the one before it.
   final double step;
+
+  /// Between a work and the next one under it.
+  final double rowGap;
 
   /// On a phone the right column stands lower, under a word that falls to it.
   final bool phoneFalls;
@@ -228,7 +232,7 @@ class _ArtworkWallState extends State<ArtworkWall>
                       Padding(
                         key: ValueKey('wall:${widget.items[i].id}'),
                         padding: EdgeInsets.only(
-                            top: i == column ? 0 : KubusSpace.s21),
+                            top: i == column ? 0 : widget.rowGap),
                         // Read and tabbed in the order given, not by column.
                         child: FocusTraversalOrder(
                           order: NumericFocusOrder(i.toDouble()),

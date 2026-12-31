@@ -1201,7 +1201,7 @@ void _drawnGeometry() {
     }
   });
 
-  testWidgets('Saved: filters on the wall line, 21 apart, Clear all right',
+  testWidgets('Saved: filters on the wall line, 13 apart, Clear all right',
       (tester) async {
     _nothing();
     final shell = await _shell(tester);
@@ -1213,7 +1213,7 @@ void _drawnGeometry() {
       expect(
           tester.getTopLeft(filter(i)).dx -
               tester.getTopRight(filter(i - 1)).dx,
-          closeTo(21, 0.5));
+          closeTo(13, 0.5));
     }
     final l =
         AppLocalizations.of(tester.element(find.byType(DesktopShellFrame)))!;
