@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:art_kubus/screens/desktop/desktop_home_screen.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/stats/stats_models.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/widgets/home/home_panels.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
+import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -184,6 +187,35 @@ void main() {
       number.press!();
     }
     expect(opened, ['artworks', 'arEnabledArtworks', 'posts', 'groups']);
+  });
+
+  testWidgets('a device that never says where it is does not hold Home',
+      (tester) async {
+    const channel = MethodChannel('flutter.baseflow.com/geolocator');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+        channel, (_) => Completer<Object?>().future);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final prior = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      size: const Size(1440, 900),
+      child: const DesktopHomeScreen(),
+    );
+    FlutterError.onError = prior;
+
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<HomePanels>(find.byType(HomePanels, skipOffstage: false))
+            .initialReadsComplete,
+        isTrue);
+    expect(
+        find.descendant(
+            of: find.byType(DesktopHomeScreen),
+            matching: find.byType(InlineLoading, skipOffstage: false),
+            skipOffstage: false),
+        findsNothing);
   });
 
   testWidgets('mounted desktop Home omits a successful all-zero platform panel',

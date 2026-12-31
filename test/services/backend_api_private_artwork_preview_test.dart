@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -914,6 +915,11 @@ void main() {
           ),
         );
 
+        // A page waits for an artwork as long as for anything else (N349).
+        expect(BackendApiService.recordReadWait, AppConfig.requestTimeout);
+        BackendApiService.recordReadWait = const Duration(milliseconds: 200);
+        addTearDown(
+            () => BackendApiService.recordReadWait = AppConfig.requestTimeout);
         await expectLater(read(), throwsA(isA<TimeoutException>()));
         await _settle();
         expect(body.chunksProduced, 1);

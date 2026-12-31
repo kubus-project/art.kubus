@@ -473,10 +473,12 @@ void main() {
       expect(seeded, isTrue);
       final store = _DeleteHangStore(PinAuthService.failedAttemptsKey)
         ..values.addAll(healthy.values);
+      final now = DateTime.utc(2026, 12, 29);
       final service = PinAuthService(
         store: store,
         policy: _policy,
         operationTimeout: timeout,
+        clock: () => now,
       );
       store.values[PinAuthService.failedAttemptsKey] = '0';
       store.values[PinAuthService.lockoutStageKey] = '1';

@@ -1115,9 +1115,6 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         ),
       );
     }
-    final ex = exactExhibition ??
-        Exhibition(id: widget.exhibitionId, title: l10n.commonExhibition);
-
     final poap = provider.poapStatusFor(widget.exhibitionId);
 
     // Only a record the provider holds for this account supplies permissions.
@@ -1126,11 +1123,15 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
         provider.myExhibitions
             .where((candidate) => candidate.id == widget.exhibitionId)
             .firstOrNull;
+    // The owner's own list already names it while the exact read is on its way.
+    final ex = exactExhibition ??
+        ownRecord ??
+        Exhibition(id: widget.exhibitionId, title: l10n.commonExhibition);
     final canManage = ownRecord != null && ownRecord.canManage;
     // Nobody else can open a draft, so it cannot be sent.
-    final canBeSent = !(loadedExhibition ?? ownRecord ?? ex).isDraft;
+    final canBeSent = !(ownRecord ?? ex).isDraft;
     final actions = _exhibitionActions(
-      loadedExhibition ?? ownRecord ?? ex,
+      ownRecord ?? ex,
       allowManagerActions: ownRecord != null,
       placeholder: exactExhibition == null && ownRecord == null,
       gallery: GalleryHostScope.maybeOf(context),
@@ -1210,7 +1211,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
                 ),
               );
           final details = _ExhibitionDetails(
-            loaded: exactExhibition != null,
+            loaded: exactExhibition != null || ownRecord != null,
             exhibition: ex,
             venueProjection: _venueProjectionForExhibition(ex),
             openMap: hasValidCoordinates

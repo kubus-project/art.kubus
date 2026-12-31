@@ -373,6 +373,8 @@ void main() {
       child: ExhibitionDetailScreen(exhibitionId: _exhibition.id),
     );
     FlutterError.onError = reportError;
+    // The owner's list names it already; only its exact read is on its way.
+    expect(find.text(_exhibition.title), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('exhibition-save-action')),
         findsOneWidget);
     expect(find.byKey(const ValueKey<String>('exhibition-invite-action')),
