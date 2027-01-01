@@ -7649,21 +7649,23 @@ class _MapScreenState extends State<MapScreen>
 
   Widget _buildFilterPanel() => MapOverlayBlocker(
       child: KubusOffsetBlock(
-          child: SingleChildScrollView(
-              primary: false,
-              child: ValueListenableBuilder<MapMarkerRead>(
-                  valueListenable: _markerRead,
-                  builder: (context, _, __) => KubusMapFilterContent(
-                      state: _filterState,
-                      onChanged: _handleFilterStateChanged,
-                      resultCount: _saidResultCount,
-                      loading: _filterLoading,
-                      onRetry: _filterRequestFailed && !_filterLoading
-                          ? () =>
-                              unawaited(_loadMarkersForCurrentView(force: true))
-                          : null,
-                      onShow: () => _closeTemporarySurface(
-                          MapContextSurface.filters))))));
+          child: LayoutBuilder(
+              builder: (context, panel) => SingleChildScrollView(
+                  primary: false,
+                  child: ValueListenableBuilder<MapMarkerRead>(
+                      valueListenable: _markerRead,
+                      builder: (context, _, __) => KubusMapFilterContent(
+                          state: _filterState,
+                          onChanged: _handleFilterStateChanged,
+                          room: panel.maxHeight,
+                          resultCount: _saidResultCount,
+                          loading: _filterLoading,
+                          onRetry: _filterRequestFailed && !_filterLoading
+                              ? () => unawaited(
+                                  _loadMarkersForCurrentView(force: true))
+                              : null,
+                          onShow: () => _closeTemporarySurface(
+                              MapContextSurface.filters)))))));
 
   /// Re-measures the Discovery Path card's platform backdrop region across its
   /// open/close size animation so the web DOM blur tracks the card instead of
