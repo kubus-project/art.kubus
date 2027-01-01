@@ -28,7 +28,7 @@ import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_ink_numeral.dart';
 import '../../widgets/common/kubus_square_title.dart';
 import '../../widgets/common/artwork_wall.dart';
-import '../../widgets/common/programme_place_row.dart' show GapAboveIfAny;
+import '../../widgets/common/gap_above_if_any.dart';
 import '../../widgets/detail/record_columns.dart';
 import '../../widgets/detail/record_opening.dart';
 import '../../widgets/navigation/kubus_rail_ground.dart';

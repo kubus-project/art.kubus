@@ -421,7 +421,10 @@ void main() {
         // Packet 3.5 keeps the owner head in the family identity parts at this
         // narrower shell width too.
         expect(find.byType(ProfilePortraitPlate), findsOneWidget);
-        expect(find.byType(ProfileLargePortrait), findsNothing);
+        expect(
+            find.byKey(
+                const ValueKey<String>('profile-opening-large-portrait')),
+            findsNothing);
         expect(
           find.byKey(const ValueKey<String>('profile-opening-cover')),
           findsOneWidget,

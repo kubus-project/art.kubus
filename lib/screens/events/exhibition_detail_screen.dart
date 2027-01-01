@@ -52,10 +52,11 @@ import '../../widgets/common/kubus_kind_square.dart';
 import '../../widgets/common/kubus_square_title.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/common/programme_load_failure.dart';
-import '../../widgets/common/programme_place_row.dart' show GapAboveIfAny;
+import '../../widgets/common/gap_above_if_any.dart';
 import '../../widgets/common/programme_host_line.dart';
 import '../../widgets/common/programme_source_credit.dart';
 import '../../widgets/detail/place_square.dart' show placeLinkStyle;
+import '../../widgets/detail/place_with_map_link.dart';
 import '../../widgets/kubus_button.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_opened_page.dart';
@@ -1728,11 +1729,12 @@ class _ExhibitionDetails extends StatelessWidget {
     }
 
     final phonePlace = hasPlace
-        ? RecordOpeningPhonePlace(
+        ? RecordPlace(
             key: const ValueKey<String>('exhibition-place'),
-            // Without a photograph the place stands under the name only.
-            label: coverUrl == null ? '' : placeLabel,
-            mapAction: openOnMap(beside: false),
+            label: placeLabel,
+            mapLink: openOnMap(beside: false) == null
+                ? null
+                : (beside) => openOnMap(beside: beside)!,
           )
         : null;
     final placeUnderName = placeLabel.isEmpty
@@ -1761,30 +1763,16 @@ class _ExhibitionDetails extends StatelessWidget {
                     child: Text(placeLabel),
                   ),
           );
-    // A phone has the way to the map at the square; from a tablet up it belongs
-    // to the place under the name: beside it, or below it in a narrow column.
-    // Larger letters need more room for both, so no word of the place breaks.
-    final besidePlace = placeUnderName != null &&
-        MediaQuery.sizeOf(context).width >
-            110 * MediaQuery.textScalerOf(context).scale(10);
-    final widePlaceAction = hasPlace ? openOnMap(beside: besidePlace) : null;
-    final widePlace = placeUnderName == null || widePlaceAction == null
-        ? placeUnderName ?? widePlaceAction
-        : besidePlace
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Flexible(child: placeUnderName),
-                  const SizedBox(width: KubusSpace.s21),
-                  widePlaceAction,
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [placeUnderName, widePlaceAction],
-              );
+    // Beside a photograph a phone has the way to the map at the square; else it
+    // belongs to the place under the name.
+    final placeAction = hasPlace ? openOnMap(beside: false) : null;
+    final placeAndMap = placeUnderName == null || placeAction == null
+        ? placeUnderName ?? placeAction
+        : PlaceWithMapLink(
+            words: placeLabel,
+            place: placeUnderName,
+            link: (beside) => openOnMap(beside: beside)!,
+          );
     final workCount = exhibition.artworkIds
         .map((id) => id.trim())
         .where((id) => id.isNotEmpty)
@@ -1890,10 +1878,15 @@ class _ExhibitionDetails extends StatelessWidget {
                 if (phonePlace != null) phonePlace,
               ],
             ),
+      phoneBareText: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: phoneWhen,
+      ),
       headTools: [if (share != null) share!, if (more != null) more!],
       phoneHeadTools: [phoneMore],
-      lineUnderName: widePlace,
-      lineUnderNameForPhoto: (_) => placeUnderName,
+      lineUnderName: placeAndMap,
+      lineUnderNameForPhoto: (photo) => photo ? placeUnderName : placeAndMap,
       captionCreditsRecord: true,
       pictureCaption: coverUrl != null &&
               ProgrammeSourceCredit.hasContent(exhibition.sourceAttribution)

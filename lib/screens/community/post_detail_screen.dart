@@ -61,7 +61,7 @@ import '../../widgets/community/community_post_card.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/community/community_post_media_carousel.dart';
 import '../../widgets/common/artwork_wall.dart';
-import '../../widgets/common/programme_place_row.dart' show GapAboveIfAny;
+import '../../widgets/common/gap_above_if_any.dart';
 import '../../widgets/detail/close_by_row.dart';
 import '../../widgets/detail/record_columns.dart';
 import '../../widgets/detail/record_opening.dart';
