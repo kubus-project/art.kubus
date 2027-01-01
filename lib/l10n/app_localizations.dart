@@ -26358,7 +26358,7 @@ abstract class AppLocalizations {
   /// No description provided for @eventDataAdaptation.
   ///
   /// In en, this message translates to:
-  /// **'Adapted to event facts.'**
+  /// **'Data adapted to show the event.'**
   String get eventDataAdaptation;
 
   /// No description provided for @eventDetailOfficialSource.

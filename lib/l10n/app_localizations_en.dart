@@ -15405,7 +15405,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get eventDataAdaptation => 'Adapted to event facts.';
+  String get eventDataAdaptation => 'Data adapted to show the event.';
 
   @override
   String eventDetailOfficialSource(String source) {

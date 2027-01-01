@@ -239,7 +239,7 @@ void main() {
       }
       expect(find.widgetWithText(TextButton, 'Linz open data'), findsOneWidget);
       expect(find.widgetWithText(TextButton, 'CC BY 4.0'), findsOneWidget);
-      expect(find.text('Adapted to event facts.'), findsOneWidget);
+      expect(find.text('Data adapted to show the event.'), findsOneWidget);
       expect(find.text('Exhibitions'), findsNothing);
       expect(find.text('Events'), findsNothing);
       await tester.scrollUntilVisible(
