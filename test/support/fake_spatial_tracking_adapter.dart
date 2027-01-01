@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:art_kubus/services/spatial_tracking_adapter.dart';
 import 'package:art_kubus/services/ar_placement_controller.dart';
+import 'package:art_kubus/services/ar_splat_placement.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
@@ -75,6 +76,7 @@ class FakeSpatialTrackingAdapter implements SpatialTrackingAdapter {
 
   void Function(List<ArPlacementAnchorPose> hits)? _onSurfaceTap;
   void Function()? _onSurfaceDetected;
+  void Function(String nodeName)? _onNodeRemoved;
 
   /// Frames handed out by [captureFrame], in order.
   int _frameIndex = 0;
@@ -84,6 +86,12 @@ class FakeSpatialTrackingAdapter implements SpatialTrackingAdapter {
 
   /// Every call recorded, so tests can assert ordering.
   final List<String> calls = <String>[];
+  Completer<void>? holdNextModelAdd;
+
+  /// Nodes whose removal fails.
+  final Set<String> undeletableNodes = <String>{};
+  Completer<void>? holdNextSplatAdd;
+  Completer<void>? modelAddStarted;
 
   bool _disposed = false;
   int _disposeCount = 0;
@@ -173,8 +181,13 @@ class FakeSpatialTrackingAdapter implements SpatialTrackingAdapter {
     bool enablePlaneDetection = true,
   }) {
     calls.add('buildTrackedView');
-    return const SizedBox.shrink();
+    return _TrackedViewProbe(this);
   }
+
+  /// How often the camera view was put into the tree, and taken out of it.
+  /// On a phone each time starts or ends a whole camera session.
+  int viewMounts = 0;
+  int viewUnmounts = 0;
 
   /// Nodes currently in the fake scene, with the transform last applied.
   ///
@@ -216,6 +229,13 @@ class FakeSpatialTrackingAdapter implements SpatialTrackingAdapter {
     required String name,
   }) async {
     if (_disposed) throw StateError('addAnchoredModel after dispose');
+    final held = holdNextModelAdd;
+    holdNextModelAdd = null;
+    final addStarted = modelAddStarted;
+    modelAddStarted = null;
+    addStarted?.complete();
+    await held?.future;
+    if (_disposed) throw StateError('addAnchoredModel after dispose');
     nodes[name] = FakeArNode(
       name: name,
       modelPath: modelPath,
@@ -225,6 +245,31 @@ class FakeSpatialTrackingAdapter implements SpatialTrackingAdapter {
     );
     calls.add(
         'addAnchoredModel:$name@${anchor.position.x},${anchor.position.y},${anchor.position.z}');
+  }
+
+  @override
+  Future<void> addAnchoredSplat({
+    required String splatPath,
+    required String format,
+    required ArSplatPlacementMetadata metadata,
+    required ArPlacementAnchorPose anchor,
+    required double localYawRadians,
+    required double localScale,
+    required String name,
+  }) async {
+    if (_disposed) throw StateError('addAnchoredSplat after dispose');
+    final held = holdNextSplatAdd;
+    holdNextSplatAdd = null;
+    await held?.future;
+    if (_disposed) throw StateError('addAnchoredSplat after dispose');
+    nodes[name] = FakeArNode(
+      name: name,
+      modelPath: splatPath,
+      anchor: anchor,
+      localScale: localScale,
+      localYawRadians: localYawRadians,
+    );
+    calls.add('addAnchoredSplat:$name:$format');
   }
 
   @override
@@ -252,8 +297,14 @@ class FakeSpatialTrackingAdapter implements SpatialTrackingAdapter {
 
   @override
   Future<void> removeNode(String name) async {
+    if (undeletableNodes.contains(name)) throw StateError('still held: $name');
     nodes.remove(name);
     calls.add('removeNode:$name');
+  }
+
+  void notifyNodeRemoved(String name) {
+    nodes.remove(name);
+    _onNodeRemoved?.call(name);
   }
 
   @override
@@ -311,6 +362,11 @@ class FakeSpatialTrackingAdapter implements SpatialTrackingAdapter {
   set onSessionError(ValueChanged<SpatialTrackingSessionError>? handler) {}
 
   @override
+  set onNodeRemoved(void Function(String nodeName)? handler) {
+    _onNodeRemoved = handler;
+  }
+
+  @override
   Future<void> disposeSession() async {
     calls.add('disposeSession');
     _disposeCount++;
@@ -326,4 +382,30 @@ class FakeSpatialTrackingAdapter implements SpatialTrackingAdapter {
   void dispose() {
     unawaited(disposeSession());
   }
+}
+
+class _TrackedViewProbe extends StatefulWidget {
+  const _TrackedViewProbe(this.adapter);
+
+  final FakeSpatialTrackingAdapter adapter;
+
+  @override
+  State<_TrackedViewProbe> createState() => _TrackedViewProbeState();
+}
+
+class _TrackedViewProbeState extends State<_TrackedViewProbe> {
+  @override
+  void initState() {
+    super.initState();
+    widget.adapter.viewMounts++;
+  }
+
+  @override
+  void dispose() {
+    widget.adapter.viewUnmounts++;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }

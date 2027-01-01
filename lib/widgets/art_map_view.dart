@@ -65,8 +65,7 @@ class ArtMapView extends StatefulWidget {
     required this.isDarkMode,
     required this.styleAsset,
     required this.onMapCreated,
-    this.attributionButtonPosition,
-    this.attributionButtonMargins,
+    this.hasOwnCredits = false,
     this.onStyleLoaded,
     this.onStyleReloading,
     this.onStyleFailure,
@@ -99,8 +98,12 @@ class ArtMapView extends StatefulWidget {
   final String styleAsset;
 
   final void Function(ml.MapLibreMapController controller) onMapCreated;
-  final ml.AttributionButtonPosition? attributionButtonPosition;
-  final math.Point<double>? attributionButtonMargins;
+
+  /// The page shows its own "Map credits". The round button that the map
+  /// library draws on a phone would stand a second time, half under our
+  /// controls, and it cannot be switched off: it is laid beside the map. On
+  /// the web `web/index.html` hides it.
+  final bool hasOwnCredits;
   final VoidCallback? onStyleLoaded;
 
   /// Called when this view determines that its style or platform view failed
@@ -150,6 +153,13 @@ class ArtMapView extends StatefulWidget {
   /// gating logic.
   ///
   /// This is intentionally a pure function with no widget state access.
+  /// Where the library's own credits button stands, from the lower left corner.
+  @visibleForTesting
+  static math.Point<double>? libraryCreditsMargins({
+    required bool hasOwnCredits,
+  }) =>
+      hasOwnCredits ? const math.Point<double>(-610, 0) : null;
+
   @visibleForTesting
   static bool isStyleReadyForTest({
     required bool styleLoaded,
@@ -993,8 +1003,12 @@ class _ArtMapViewState extends State<ArtMapView> {
                 // mobile (for native CompassView) and disable on web (JS
                 // NavigationControl handles it via webgl_context_handler.js).
                 compassEnabled: widget.compassEnabled ?? !kIsWeb,
-                attributionButtonPosition: widget.attributionButtonPosition,
-                attributionButtonMargins: widget.attributionButtonMargins,
+                attributionButtonPosition: widget.hasOwnCredits
+                    ? ml.AttributionButtonPosition.bottomLeft
+                    : null,
+                attributionButtonMargins: ArtMapView.libraryCreditsMargins(
+                  hasOwnCredits: widget.hasOwnCredits,
+                ),
                 myLocationEnabled: false,
                 onMapCreated: (controller) {
                   if (_disposed) {

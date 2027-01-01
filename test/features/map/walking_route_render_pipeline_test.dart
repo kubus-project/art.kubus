@@ -340,6 +340,30 @@ void main() {
       expect(events, <String>['fit', 'follow']);
     });
 
+    test('a new way around a wrong turn stays with the walker', () async {
+      final controller = _FakeMapLayersController();
+      final manager = await _initializedManager(controller, ids);
+      final events = <String>[];
+      final coordinator = WalkingNavigationMapCoordinator(
+        layersManager: () => manager,
+        isStyleReady: () => true,
+        shouldFollow: () => true,
+        followCamera: (_) async => events.add('follow'),
+        fitRouteBounds: (_) async => events.add('fit'),
+      );
+      final first = await _activeNavigation();
+      await coordinator.sync(first);
+      coordinator.resumeFollow(); // Start
+      final again = await _activeNavigation(); // another route object
+      await coordinator.sync(again);
+      expect(events, <String>['fit', 'follow']);
+
+      // The walk ends; the next destination is shown whole again.
+      await coordinator.sync(WalkingNavigationProvider());
+      await coordinator.sync(await _activeNavigation());
+      expect(events, <String>['fit', 'follow', 'fit']);
+    });
+
     test('does not fit again for the same route', () async {
       final controller = _FakeMapLayersController();
       final manager = await _initializedManager(controller, ids);

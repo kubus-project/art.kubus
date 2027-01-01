@@ -114,6 +114,20 @@ class KubusNodeTransportResolver implements KubusNodeTransport {
   /// test-injected ladder that reaches nothing real.
   NodeRungIdentityGuard? identityGuard;
 
+  /// Whether a rung may carry the person's own kubus sign-in.
+  ///
+  /// Asked only for a request that [KubusNodeRequest.carriesAccount]. Left
+  /// null, every rung but the plain one of the home network may.
+  bool Function(KubusNodeTransport transport)? mayCarryAccount;
+
+  bool _mayCarryAccount(KubusNodeTransport transport) =>
+      mayCarryAccount?.call(transport) ??
+      transport.kind != KubusNodeTransportKind.localDirect;
+
+  /// Whether a rung that may carry the person's sign-in is there now.
+  bool get hasAccountRoute =>
+      _transports.any((t) => t.isAvailable && _mayCarryAccount(t));
+
   final Map<KubusNodeTransportKind, TransportHealthRecord> _health =
       <KubusNodeTransportKind, TransportHealthRecord>{};
 
@@ -294,7 +308,12 @@ class KubusNodeTransportResolver implements KubusNodeTransport {
     TransportSelectionContext context, {
     NodeTransferCancellation? cancellation,
   }) async {
-    final ordered = candidates(context);
+    // A rung that may not carry the sign-in is left out before it is tried, so
+    // it is neither blamed for it nor put into cooldown.
+    final ordered = [
+      for (final transport in candidates(context))
+        if (!request.carriesAccount || _mayCarryAccount(transport)) transport,
+    ];
     if (ordered.isEmpty) {
       throw const KubusNodeUnreachableException(<KubusNodeTransportKind>[]);
     }

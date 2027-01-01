@@ -559,8 +559,6 @@ class AppConfig {
         return enableDAO;
       case 'daoOnchainTreasury':
         return enableDaoOnchainTreasury;
-      case 'walletConnect':
-        return enableWalletConnect;
       case 'emailAuth':
         return enableEmailAuth;
       case 'googleAuth':
@@ -713,11 +711,11 @@ class AppInfo {
   );
   static const int buildNumber = int.fromEnvironment(
     'KUBUS_BUILD_NUMBER',
-    defaultValue: 26123103,
+    defaultValue: 27010101,
   );
   static const String buildDate = String.fromEnvironment(
     'KUBUS_BUILD_DATE',
-    defaultValue: '2026-12-31',
+    defaultValue: '2027-01-01',
   );
 
   /// Get full version string

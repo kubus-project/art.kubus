@@ -1121,7 +1121,7 @@ class _AppInitializerState extends State<AppInitializer> {
               MaterialPageRoute(
                 builder: (context) => OnboardingFlowScreen(
                   forceDesktop: isDesktop,
-                  initialStepId: 'walletConnect',
+                  initialStepId: AuthOnboardingService.walletStepId,
                   requiresWalletSetup: true,
                   requirements: ProtectedActionRequirements.wallet,
                 ),
@@ -1244,7 +1244,8 @@ class _AppInitializerState extends State<AppInitializer> {
             hasActiveAccountLinkGuard &&
             !hasResolvedWallet;
         if (!hasValidSession || accountLinkNeedsWallet) {
-          final initialStepId = hasValidSession ? 'walletConnect' : 'account';
+          final initialStepId =
+              hasValidSession ? AuthOnboardingService.walletStepId : 'account';
           if (kDebugMode) {
             debugPrint(
               'AppInitializer: route -> OnboardingFlowScreen (onboarding guard, initialStep=$initialStepId)',

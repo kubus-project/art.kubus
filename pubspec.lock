@@ -89,13 +89,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.0.9"
-  arcore_flutter_plugin:
-    dependency: "direct main"
-    description:
-      path: "third_party/arcore_flutter_plugin"
-      relative: true
-    source: path
-    version: "0.1.0"
   args:
     dependency: transitive
     description:
@@ -1131,6 +1124,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.1.0"
+  kubus_ar_android:
+    dependency: "direct main"
+    description:
+      path: "third_party/kubus_ar_android"
+      relative: true
+    source: path
+    version: "0.1.0"
   kubus_lints:
     dependency: "direct dev"
     description:

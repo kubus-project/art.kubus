@@ -1037,7 +1037,9 @@ class _SignInScreenState extends State<SignInScreen>
   /// else out of sign-in.
   void _back() {
     if (_postAuthActive) return;
-    if (_showInlineWalletFlow && _walletBack.step()) return;
+    if (AppConfig.web3Enabled && _showInlineWalletFlow && _walletBack.step()) {
+      return;
+    }
     if (_busy) {
       // Confirming can be left at any moment: nothing is sent afterwards.
       if (widget.confirmingOnly) Navigator.of(context).pop(false);
@@ -1254,19 +1256,20 @@ class _SignInScreenState extends State<SignInScreen>
     final inlineWallet = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ConnectWallet(
-          embedded: true,
-          authInline: true,
-          back: widget.embedded ? null : _walletBack,
-          initialStep: _walletInlineInitialStep,
-          telemetryAuthFlow: 'signin',
-          requiredWalletAddress: _walletInlineRequiredWalletAddress,
-          onRequestClose: () => _completeInlineWalletFlow(),
-          onFlowComplete: (result) => _completeInlineWalletFlow(result),
-          onSigningInChanged: (value) {
-            if (mounted) setState(() => _walletSigningIn = value);
-          },
-        ),
+        if (AppConfig.web3Enabled)
+          ConnectWallet(
+            embedded: true,
+            authInline: true,
+            back: widget.embedded ? null : _walletBack,
+            initialStep: _walletInlineInitialStep,
+            telemetryAuthFlow: 'signin',
+            requiredWalletAddress: _walletInlineRequiredWalletAddress,
+            onRequestClose: () => _completeInlineWalletFlow(),
+            onFlowComplete: (result) => _completeInlineWalletFlow(result),
+            onSigningInChanged: (value) {
+              if (mounted) setState(() => _walletSigningIn = value);
+            },
+          ),
         const AccountTermsLine(),
       ],
     );

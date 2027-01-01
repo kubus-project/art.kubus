@@ -4136,6 +4136,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       case _OnboardingStep.verification:
         return _buildApprovalPage(l10n, stepIndex, stepCount, announcement);
       case _OnboardingStep.walletSetup:
+        if (!AppConfig.web3Enabled) {
+          return _buildAllowPage(l10n, stepIndex, stepCount, announcement);
+        }
         return WalletIntroductionPage(
           title: l10n.introWalletTitle,
           rows: const <IntroductionOptionRow>[],
@@ -4155,12 +4158,16 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           onBack: _goBackStep,
         );
       case _OnboardingStep.walletBackupIntro:
-        return _buildBackupPage(l10n, stepIndex, stepCount, announcement);
+        return AppConfig.web3Enabled
+            ? _buildBackupPage(l10n, stepIndex, stepCount, announcement)
+            : _buildAllowPage(l10n, stepIndex, stepCount, announcement);
       case _OnboardingStep.accountPermissions:
       case _OnboardingStep.guestPermissions:
         return _buildAllowPage(l10n, stepIndex, stepCount, announcement);
       case _OnboardingStep.walletBackup:
-        return _buildBackupPage(l10n, stepIndex, stepCount, announcement);
+        return AppConfig.web3Enabled
+            ? _buildBackupPage(l10n, stepIndex, stepCount, announcement)
+            : _buildAllowPage(l10n, stepIndex, stepCount, announcement);
       case _OnboardingStep.done:
         return _buildAllowPage(l10n, stepIndex, stepCount, announcement);
     }

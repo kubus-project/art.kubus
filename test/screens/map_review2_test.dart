@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/map/panels/kubus_detail_panel.dart';
 import 'package:art_kubus/widgets/map/overlays/kubus_marker_overlay_card_wrapper.dart';
 import 'package:art_kubus/widgets/map/marker_model.dart';
 import 'package:art_kubus/widgets/common/kubus_arrival.dart';
 import 'package:art_kubus/providers/walking_navigation_provider.dart';
 import 'package:art_kubus/widgets/map/navigation/kubus_walking_navigation_panel.dart';
+import 'package:art_kubus/widgets/map/navigation/map_route_sheet.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/models/public_venue_projection.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/features/map/capabilities/kubus_map_capabilities.dart';
@@ -16,6 +19,7 @@ import 'package:art_kubus/features/map/nearby/nearby_art_controller.dart';
 import 'package:art_kubus/features/map/map_layers_manager.dart';
 import 'package:art_kubus/widgets/art_map_view.dart';
 import 'package:art_kubus/widgets/map/filters/kubus_map_filter_content.dart';
+import 'package:art_kubus/widgets/map/map_result_rows.dart';
 import 'package:art_kubus/widgets/map/discovery/kubus_discovery_path_card.dart';
 import 'package:art_kubus/services/walking_location_service.dart';
 import 'package:art_kubus/features/map/navigation/walking_navigation_models.dart';
@@ -47,6 +51,7 @@ import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/tile_providers.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_map_screen.dart';
+import 'package:art_kubus/screens/map_core/map_ui_state_coordinator.dart';
 import 'package:art_kubus/screens/map_screen.dart';
 import 'package:art_kubus/features/map/shared/map_recenter_feedback.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -511,6 +516,50 @@ void main() {
     if (!phone) state.debugOpenNearbyPanelForTest();
     await tester.pump(const Duration(milliseconds: 500));
     return state;
+  }
+
+  for (final size in const [Size(390, 844), Size(360, 640), Size(320, 568)]) {
+    testWidgets(
+        'phone: an open card puts Nearby away, the map keeps its credits '
+        '(${size.width.toInt()}x${size.height.toInt()})', (tester) async {
+      final only = marker('marker-a', artworkId: 'a');
+      final state = await mount(tester,
+          phone: true, phoneSize: size, still: false, initialZoom: 13);
+      (state.context as BuildContext)
+          .read<ArtworkProvider>()
+          .addOrUpdateArtwork(work('a'));
+      state.debugSetLoadedMarkersForTest([only]);
+      await tester.pump(const Duration(milliseconds: 500));
+      final credits = find.text('Map credits').hitTestable();
+      expect(credits, findsOneWidget);
+      final row = tester.getRect(find.byType(MapNearbyPeek));
+      final island = size.height -
+          KubusIslandMetrics.top(tester.element(find.byType(MapNearbyPeek)));
+
+      state.debugSelectMarkerForTest(only);
+      await tester.pump(const Duration(milliseconds: 800));
+      final anchor = tester
+          .widget<KubusMarkerOverlayCardWrapper>(
+              find.byType(KubusMarkerOverlayCardWrapper))
+          .anchorListenable as ValueNotifier<Offset?>;
+      // A work low on the map: its card stands as low as a card may.
+      anchor.value = Offset(size.width / 2, size.height);
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+      final card = tester.getRect(find.byType(KubusMarkerOverlayCard));
+      expect(card.bottom, closeTo(row.bottom, 1));
+      expect(find.byType(MapNearbyPeek).hitTestable(), findsNothing);
+      expect(credits, findsOneWidget);
+      final words = tester.getRect(credits);
+      expect(words.top, greaterThan(card.bottom));
+      expect(words.bottom, lessThan(island));
+      await tester.tap(credits);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('OpenStreetMap'), findsOneWidget);
+      await done(tester);
+    });
   }
 
   testWidgets('desktop: under a clock row the controls start below it',
@@ -1510,6 +1559,47 @@ void main() {
   Future<void> settle(WidgetTester tester) async {
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 200));
+    }
+  }
+
+  for (final (surface, sheet) in const [
+    (MapContextSurface.filters, KubusMapFilterContent),
+    (MapContextSurface.searchResults, MapSearchSheet),
+  ]) {
+    for (final size in const [Size(390, 844), Size(320, 568), Size(844, 390)]) {
+      testWidgets(
+          'phone: under ${surface.name} the map keeps its credits '
+          '(${size.width.toInt()}x${size.height.toInt()})', (tester) async {
+        await mount(tester, phone: true, phoneSize: size, initialZoom: 13);
+        final credits = find.text('Map credits').hitTestable();
+        expect(credits, findsOneWidget);
+        final island = size.height -
+            KubusIslandMetrics.top(tester.element(find.byType(MapNearbyPeek)));
+
+        if (surface == MapContextSurface.filters) {
+          await openFilters(tester);
+        } else {
+          await tester.enterText(find.byType(EditableText).first, 'Ljubljana');
+        }
+        await settle(tester);
+        expect(find.byType(sheet), findsOneWidget);
+        expect(find.byType(MapNearbyPeek), findsNothing);
+        expect(credits, findsOneWidget);
+        // The filters scroll inside their sheet.
+        final frame = surface == MapContextSurface.filters
+            ? find.ancestor(
+                of: find.byType(sheet), matching: find.byType(KubusOffsetBlock))
+            : find.byType(sheet);
+        final words = tester.getRect(credits);
+        expect(words.top,
+            greaterThanOrEqualTo(tester.getRect(frame.first).bottom));
+        expect(words.bottom, lessThan(island));
+        await tester.tap(credits);
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.text('OpenStreetMap'), findsOneWidget);
+        await done(tester);
+      });
     }
   }
 
@@ -2790,6 +2880,61 @@ void main() {
         lessThanOrEqualTo(tester.getRect(rotatedSheet).bottom));
     await done(tester);
   });
+
+  for (final (size, scale) in const [
+    (Size(390, 844), 1.0),
+    (Size(390, 669), 1.0),
+    (Size(320, 568), 1.0),
+    (Size(320, 568), 2.0),
+    (Size(844, 390), 1.0),
+    (Size(568, 320), 1.0),
+  ]) {
+    testWidgets(
+        'ar28: the walking panel stands between the destination and the menu '
+        'at ${size.width.toInt()}x${size.height.toInt()}, text $scale',
+        (tester) async {
+      MapRecenterFeedback.debugIsWeb = true;
+      addTearDown(() => MapRecenterFeedback.debugIsWeb = null);
+      world();
+      await mount(tester,
+          phone: true,
+          phoneSize: size,
+          textScale: scale,
+          location: _Location(const WalkingLocationAccessResult(
+              WalkingLocationAccessStatus.permissionDeniedPermanently)),
+          walking: const WalkingNavigationIntent(
+              destinationId: 'artwork-1',
+              destinationLabel: 'Morning on the embankment wall',
+              destination: city));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      final panel = tester.getRect(find.byType(KubusWalkingNavigationPanel));
+      final credit = tester.getRect(find.byType(MapDesktopCredit));
+      final header = tester.getRect(find.byType(MapRouteHeader));
+      final buttons = tester.getRect(find.byType(KubusMapPrimaryControls));
+      final menu = KubusIslandMetrics.slot(
+          tester.element(find.byType(KubusWalkingNavigationPanel)));
+      final end = find.text(words(tester).walkingNavigationEnd);
+      await tester.ensureVisible(end);
+      await tester.pump();
+      final last = tester.getRect(end);
+      await done(tester);
+      expect(panel.bottom, lessThanOrEqualTo(size.height - menu));
+      expect(panel.height, greaterThanOrEqualTo(72));
+      expect(last.bottom, lessThanOrEqualTo(panel.bottom));
+      expect(credit.bottom, lessThanOrEqualTo(panel.top));
+      // The paper of the credit is the lower part of its 48 px.
+      expect(credit.bottom - 34, greaterThanOrEqualTo(header.bottom - 1));
+      // No room under the buttons on a phone on its side: the panel stands
+      // beside them.
+      if (size.width > size.height) {
+        expect(panel.right, lessThanOrEqualTo(buttons.left - 13));
+        expect(credit.right, lessThanOrEqualTo(buttons.left - 13));
+      } else {
+        expect(credit.top, greaterThanOrEqualTo(buttons.bottom));
+      }
+    });
+  }
 
   testWidgets('r8: phone, location blocked: the walking panel shows End',
       (tester) async {

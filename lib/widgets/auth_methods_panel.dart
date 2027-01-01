@@ -815,7 +815,9 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
   /// The page's one Back: out of the email or wallet step to the methods,
   /// else out of registration.
   void _back() {
-    if (_showInlineWalletFlow && _walletBack.step()) return;
+    if (AppConfig.web3Enabled && _showInlineWalletFlow && _walletBack.step()) {
+      return;
+    }
     if (_busy) return;
     if (_showInlineWalletFlow) {
       _completeInlineWalletFlow();

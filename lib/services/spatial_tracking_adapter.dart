@@ -6,6 +6,7 @@ import 'package:vector_math/vector_math_64.dart' as vector;
 
 import 'ar_manager.dart';
 import 'ar_placement_controller.dart';
+import 'ar_splat_placement.dart';
 
 abstract class SpatialTrackingAdapter {
   Future<bool> initialize();
@@ -29,6 +30,18 @@ abstract class SpatialTrackingAdapter {
   /// to the content child. No world position is ever a content transform.
   Future<void> addAnchoredModel({
     required String modelPath,
+    required ArPlacementAnchorPose anchor,
+    required double localYawRadians,
+    required double localScale,
+    required String name,
+  });
+
+  /// Adds a preflighted Gaussian scan beneath the same adjustable world anchor
+  /// used by ordinary model placements.
+  Future<void> addAnchoredSplat({
+    required String splatPath,
+    required String format,
+    required ArSplatPlacementMetadata metadata,
     required ArPlacementAnchorPose anchor,
     required double localYawRadians,
     required double localScale,
@@ -72,6 +85,9 @@ abstract class SpatialTrackingAdapter {
   /// of the adapter contract: a platform view is not allowed to fail silently
   /// behind a cached Flutter widget.
   set onSessionError(ValueChanged<SpatialTrackingSessionError>? handler);
+
+  /// Fired when native scene policy removes a node to meet its memory policy.
+  set onNodeRemoved(void Function(String nodeName)? handler);
 
   /// Tears the AR session down and waits for the camera to be released.
   ///
@@ -156,6 +172,26 @@ class PlatformSpatialTrackingAdapter implements SpatialTrackingAdapter {
       );
 
   @override
+  Future<void> addAnchoredSplat({
+    required String splatPath,
+    required String format,
+    required ArSplatPlacementMetadata metadata,
+    required ArPlacementAnchorPose anchor,
+    required double localYawRadians,
+    required double localScale,
+    required String name,
+  }) =>
+      _manager.addAnchoredSplat(
+        splatPath: splatPath,
+        format: format,
+        metadata: metadata,
+        anchor: anchor,
+        localYawRadians: localYawRadians,
+        localScale: localScale,
+        name: name,
+      );
+
+  @override
   Future<bool> updateAnchoredNode({
     required String name,
     ArPlacementAnchorPose? anchor,
@@ -222,6 +258,11 @@ class PlatformSpatialTrackingAdapter implements SpatialTrackingAdapter {
                 message: error.message,
               ),
             );
+  }
+
+  @override
+  set onNodeRemoved(void Function(String nodeName)? handler) {
+    _manager.onNodeRemoved = handler;
   }
 
   @override

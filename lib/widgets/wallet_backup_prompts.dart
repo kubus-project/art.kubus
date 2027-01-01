@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/web3/wallet/mnemonic_reveal_screen.dart';
@@ -27,6 +28,8 @@ Future<bool> showRecoveryPhraseDeletionConfirmation(
   String? replacedBy,
   VoidCallback? onSaveChosen,
 }) async {
+  // The store version holds no phrase and is built without these words.
+  if (!AppConfig.web3Enabled) return true;
   if (_askingBeforeDeletion[wallet] == true) return false;
   _askingBeforeDeletion[wallet] = true;
   try {

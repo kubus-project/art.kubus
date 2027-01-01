@@ -1,3 +1,4 @@
+import 'package:art_kubus/utils/plain_credit.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'marker_vocabulary.g.dart';
@@ -895,27 +896,27 @@ class ArtMarker {
 
   /// Photographer / author of the displayed image.
   String? get imageAuthor =>
-      _metadataString(const ['imageAuthor', 'image_author']);
+      plainCredit(_metadataString(const ['imageAuthor', 'image_author']));
 
   /// Licence of the displayed image (e.g. "CC BY-SA 4.0").
   String? get imageLicense =>
       _metadataString(const ['imageLicense', 'image_license']);
 
   /// Display-ready attribution line for the displayed image.
-  String? get imageAttribution => _metadataString(const [
+  String? get imageAttribution => plainCredit(_metadataString(const [
         'imageAttribution',
         'image_attribution',
         'coverImageAttribution',
         'cover_image_attribution',
-      ]);
+      ]));
 
   /// Source page of the displayed image (e.g. Wikimedia Commons file page).
   String? get imageSourceUrl =>
       _metadataString(const ['imageSourceUrl', 'image_source_url']);
 
   /// Data-source attribution (e.g. "© OpenStreetMap contributors").
-  String? get sourceAttribution =>
-      _metadataString(const ['sourceAttribution', 'source_attribution']);
+  String? get sourceAttribution => plainCredit(
+      _metadataString(const ['sourceAttribution', 'source_attribution']));
 
   /// Optional secondary line supplied by the marker payload.
   String? get subjectSubtitle =>

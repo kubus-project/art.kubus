@@ -1,3 +1,4 @@
+import 'package:art_kubus/utils/plain_credit.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../utils/map_coordinate_rules.dart';
@@ -314,13 +315,13 @@ class Artwork {
   }
 
   /// Photographer / author of the displayed image (attribution).
-  String? get imageAuthor => _metaString('imageAuthor');
+  String? get imageAuthor => plainCredit(_metaString('imageAuthor'));
 
   /// Licence of the displayed image (e.g. "CC BY-SA 4.0").
   String? get imageLicense => _metaString('imageLicense');
 
   /// Display-ready attribution line for the displayed image.
-  String? get imageAttribution => _metaString('imageAttribution');
+  String? get imageAttribution => plainCredit(_metaString('imageAttribution'));
 
   /// Source page of the displayed image (e.g. Wikimedia Commons file page).
   String? get imageSourceUrl => _metaString('imageSourceUrl');

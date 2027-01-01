@@ -12,6 +12,8 @@ import 'package:art_kubus/screens/art/ar_screen.dart';
 import 'package:art_kubus/screens/art/ar_status_presentation.dart';
 import 'package:art_kubus/services/camera_permission_coordinator.dart';
 import 'package:art_kubus/screens/download_app_screen.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -308,6 +310,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Open AR'), findsOneWidget);
     expect(find.byType(ArBlockedPage), findsNothing);
+  });
+
+  // The shell leaves the island of the AR tab to the page in it.
+  for (final (name, page) in <(String, Widget)>[
+    ('without a camera', const ArBlockedPage(kind: ArBlockedKind.cameraDenied)),
+    ('in a browser', const DownloadAppScreen()),
+  ]) {
+    testWidgets('the AR tab $name keeps the island', (tester) async {
+      await pump(tester, page);
+
+      expect(find.byKey(const Key('page_back')), findsNothing);
+      expect(
+        tester.widget<KubusPhoneIsland>(find.byType(KubusPhoneIsland)).current,
+        KubusPlace.ar,
+      );
+    });
+  }
+
+  testWidgets('a pushed blocked AR page has one island', (tester) async {
+    await pump(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  const ArBlockedPage(kind: ArBlockedKind.cameraDenied),
+            ),
+          ),
+          child: const Text('Open AR'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open AR'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(KubusPhoneIsland), findsOneWidget);
   });
 
   testWidgets('tab blocked-page continuation is invoked once', (tester) async {

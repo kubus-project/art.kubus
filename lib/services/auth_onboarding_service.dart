@@ -28,6 +28,12 @@ class AuthOnboardingService {
         'locale': languageCode.trim().toLowerCase() == 'sl' ? 'sl' : 'en',
       };
 
+  /// The wallet step by its public name, for a page that asks for it. Without a
+  /// wallet part (the store version) it is the account step, as
+  /// [normalizeStepId] says too.
+  static final String walletStepId =
+      AppConfig.web3Enabled ? _legacyWalletStepId : 'account';
+
   static final String _legacyWalletStepId = String.fromCharCodes(<int>[
     119,
     97,

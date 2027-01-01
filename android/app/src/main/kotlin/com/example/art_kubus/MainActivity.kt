@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.PersistableBundle
+import android.os.Build
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -44,6 +45,14 @@ class MainActivity: FlutterFragmentActivity() {
                     (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                         .setPrimaryClip(clip)
                     result.success(null)
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "art.kubus/system_ui")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "androidSdkLevel") {
+                    result.success(Build.VERSION.SDK_INT)
+                } else {
+                    result.notImplemented()
                 }
             }
     }

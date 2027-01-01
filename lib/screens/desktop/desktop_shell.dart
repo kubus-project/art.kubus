@@ -1144,6 +1144,18 @@ class _DesktopShellState extends State<DesktopShell> {
     if (!Web3EntryGate.canOpenRoute(route)) {
       return const DesktopHomeScreen();
     }
+    // Under a switch the compiler knows, so that the store version is built
+    // without these pages.
+    if (AppConfig.web3Enabled) {
+      switch (route) {
+        case '/governance':
+          return const DesktopGovernanceHubScreen();
+        case '/marketplace':
+          return const DesktopMarketplaceScreen();
+        case _walletRoute:
+          return const DesktopWalletScreen();
+      }
+    }
     switch (route) {
       case '/ar':
         return ARScreen();
@@ -1160,14 +1172,8 @@ class _DesktopShellState extends State<DesktopShell> {
         return const DesktopArtistStudioScreen();
       case '/institution':
         return const DesktopInstitutionHubScreen();
-      case '/governance':
-        return const DesktopGovernanceHubScreen();
-      case '/marketplace':
-        return const DesktopMarketplaceScreen();
       case _nodeRoute:
         return const KubusNodeScreen(embedded: true);
-      case _walletRoute:
-        return const DesktopWalletScreen();
       case '/home':
       default:
         return const DesktopHomeScreen();

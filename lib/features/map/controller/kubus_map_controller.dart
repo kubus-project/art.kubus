@@ -2919,6 +2919,37 @@ class KubusMapController {
     }
   }
 
+  /// The camera that shows a whole box inside [free] of the screen, on the
+  /// tilted map too.
+  ({LatLng center, double zoom, double bearing, double pitch}) cameraForBox(
+    LatLng southWest,
+    LatLng northEast, {
+    required Rect free,
+    required Size viewport,
+    required bool isometric,
+  }) {
+    final tilted = isometric && MapViewModePrefs.enabled;
+    final bearing = !tilted
+        ? 0.0
+        : _camera.bearing.abs() < 1
+            ? MapViewModePrefs.initialBearing
+            : _camera.bearing;
+    final pitch = tilted ? MapViewModePrefs.initialPitch : 0.0;
+    final camera = MapSpatialFraming.cameraForBox(
+        southWest: southWest,
+        northEast: northEast,
+        free: free,
+        viewport: viewport,
+        bearing: bearing,
+        pitch: pitch);
+    return (
+      center: camera.center,
+      zoom: camera.zoom,
+      bearing: bearing,
+      pitch: pitch
+    );
+  }
+
   Future<void> resetBearing() async {
     if (_camera.bearing.abs() < 0.5) return;
     await animateTo(

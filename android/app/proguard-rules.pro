@@ -8,7 +8,6 @@
 
 # ARCore
 -keep class com.google.ar.** { *; }
--keep class com.google.ar.sceneform.** { *; }
 -dontwarn com.google.ar.**
 
 # Solana Web3

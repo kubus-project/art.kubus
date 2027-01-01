@@ -38,10 +38,12 @@ abstract final class KubusIslandMetrics {
         MediaQuery.viewPaddingOf(context).bottom + KubusSpace.s8,
       );
 
+  /// From the screen's bottom edge to the island's upper edge.
+  static double top(BuildContext context) => bottomGap(context) + thickness;
+
   /// From the screen's bottom edge to 13 above the island: the room a sheet or
   /// a floating control leaves free.
-  static double slot(BuildContext context) =>
-      bottomGap(context) + thickness + KubusSpace.s13;
+  static double slot(BuildContext context) => top(context) + KubusSpace.s13;
 
   /// From the screen's bottom edge to where a page's last item may end.
   ///

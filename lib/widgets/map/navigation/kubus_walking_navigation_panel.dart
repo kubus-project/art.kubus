@@ -130,10 +130,16 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
           child: KubusOffsetBlock(
               child: SingleChildScrollView(
                   primary: false,
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    if (header != null) header,
-                    Padding(padding: const EdgeInsets.all(21), child: details)
-                  ]))));
+                  // As wide as its place, never as its longest line: the
+                  // browser's pointer shield lets go of the width.
+                  child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (header != null) header,
+                        Padding(
+                            padding: const EdgeInsets.all(21), child: details)
+                      ]))));
     }
     final eta = DateTime.now()
         .add(Duration(seconds: navigation.remainingDurationSeconds.ceil()));
@@ -146,7 +152,7 @@ class KubusWalkingNavigationPanel extends StatelessWidget {
         distance:
             formatDistanceMeters(l10n, navigation.remainingDistanceMeters),
         arrival: KubusDateFormat.clock(context, eta),
-        walkAction: l10n.walkingNavigationResume,
+        walkAction: l10n.mapCenterOnMeTooltip,
         onWalk: onResume,
         onExternal: intent == null
             ? null

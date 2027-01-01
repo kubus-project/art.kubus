@@ -344,5 +344,27 @@ void main() {
       credential = 'kubus_local_secret';
       expect(transport.isAvailable, isTrue);
     });
+
+    test('the sign-in goes to the checked address and no further', () async {
+      final followed = <bool>[];
+      final transport = HttpNodeTransport(
+        endpoint: () => Uri.parse('https://node.example'),
+        credential: () => 'kubus_local_token',
+        kind: KubusNodeTransportKind.remoteHttps,
+        client: MockClient((request) async {
+          followed.add(request.followRedirects);
+          return http.Response('{}', 200);
+        }),
+      );
+      for (final withAccount in [true, false]) {
+        await transport.request(KubusNodeRequest(
+          method: 'POST',
+          path: '/local/v1/compute/jobs',
+          jsonBody: const {},
+          carriesAccount: withAccount,
+        ));
+      }
+      expect(followed, [false, true]);
+    });
   });
 }

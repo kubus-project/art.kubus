@@ -1421,7 +1421,7 @@ test('Android workflow keeps bounded download retry before the ordinary test and
   const content = workflow('pr-validation.yml');
   const android = content.slice(content.indexOf('\n  android:'));
   const retryStart = android.indexOf('      - name: Retry transient Gradle dependency resolution');
-  const testsStart = android.indexOf('      - name: ARCore plugin JVM unit tests');
+  const testsStart = android.indexOf('      - name: AR plugin JVM unit tests');
   const apkStart = android.indexOf('      - run: flutter build apk --release');
   assert.ok(retryStart >= 0, 'Android job must keep the retry preflight step');
   assert.ok(testsStart > retryStart, 'retry preflight must precede the unit-test Gradle call');
@@ -1430,7 +1430,7 @@ test('Android workflow keeps bounded download retry before the ordinary test and
   const retryStep = android.slice(retryStart, testsStart);
   assert.match(retryStep, /working-directory: android/);
   assert.match(retryStep, /node \.\.\/scripts\/ci\/gradle_transient_retry\.mjs -- \.\/gradlew --init-script \.\.\/scripts\/ci\/resolve_android_preflight\.gradle help :app:resolveCiReleaseAndTestDependencies --console=plain/);
-  assert.doesNotMatch(retryStep, /:app:dependencies|:arcore_flutter_plugin:dependencies/);
+  assert.doesNotMatch(retryStep, /:app:dependencies|:kubus_ar_android:dependencies/);
 
   const contractSource = readFileSync(resolve(repositoryRoot, 'scripts/ci/gradle_transient_retry.mjs'), 'utf8');
   assert.match(contractSource, /export const MAX_ATTEMPTS = 4/);

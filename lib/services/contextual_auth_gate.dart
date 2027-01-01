@@ -16,6 +16,7 @@ import '../providers/wallet_provider.dart';
 import '../services/telemetry/telemetry_service.dart';
 import '../widgets/auth/contextual_activation_sheet.dart';
 import '../widgets/kubus_snackbar.dart';
+import 'auth_onboarding_service.dart';
 import 'backend_api_service.dart';
 import '../core/startup_trace.dart';
 
@@ -132,7 +133,7 @@ class ContextualAuthGate {
           return false;
         }
         if (owned) return true;
-        missingStep = 'walletConnect';
+        missingStep = AuthOnboardingService.walletStepId;
       }
       return await _ensureAuthenticated(
         context,
@@ -457,7 +458,7 @@ class ContextualAuthGate {
       }
       if (requirements.requiresWallet &&
           !context.read<WalletProvider>().hasWalletIdentity) {
-        return 'walletConnect';
+        return AuthOnboardingService.walletStepId;
       }
     } catch (_) {
       // Provider-less tests and route shells still need account acquisition.

@@ -3334,24 +3334,25 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         fitRouteBounds: _fitWalkingRouteBounds,
       );
 
-  /// Route overview padding: the desktop navigation panel and Nearby Art rail
-  /// occupy the leading edge, so the route is fitted into the remaining canvas.
+  /// The whole way at once, in what the panels leave of the map.
   Future<void> _fitWalkingRouteBounds(WalkingRouteBounds bounds) async {
     if (!mounted) return;
-    await _kubusMapController.fitBounds(
+    final size = _mapViewportSize() ?? MediaQuery.sizeOf(context);
+    final frame = MapDesktopFrame(size.width, _islandInset);
+    await _mapCameraController.showBox(
       bounds.southWest,
       bounds.northEast,
-      padding: EdgeInsets.only(
-        left: _walkingRouteOverviewSidePadding + _islandInset,
-        right: KubusSpacing.xl,
-        top: KubusSpacing.xl,
-        bottom: _walkingRouteOverviewBottomPadding,
-      ),
+      viewport: size,
+      isometric: _isometricViewEnabled,
+      // Beside the panel, before the map's buttons, over its credits; 34 more
+      // at the top for the marker that stands at the end of the way.
+      free: Rect.fromLTRB(
+          frame.left + frame.panelWidth + 34,
+          MapDesktopFrame.edge + _clockInset + 34,
+          size.width - 109 - 13,
+          size.height - 89),
     );
   }
-
-  static const double _walkingRouteOverviewSidePadding = 380;
-  static const double _walkingRouteOverviewBottomPadding = 120;
 
   void _resumeWalkingNavigation(WalkingNavigationProvider navigation) {
     final position = navigation.currentPosition;
@@ -4141,11 +4142,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           zoomLimits: _kubusMapController.zoomLimits,
           isDarkMode: isDark,
           styleAsset: styleAsset,
-          attributionButtonPosition: ml.AttributionButtonPosition.bottomLeft,
-          attributionButtonMargins: math.Point<double>(
-            24.0,
-            KubusSpacing.xl.toDouble(),
-          ),
+          hasOwnCredits: true,
           webResizeRecoveryToken: _webResizeRecoveryToken,
           onMapCreated: _handleMapCreated,
           onStyleReloading: () {
@@ -4259,6 +4256,12 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     final fix = result.fix;
     if (!mounted || !result.isAvailable || fix == null) return;
     if (revision != _recenter.revision || _recenter.hasPendingRequest) return;
+    // With a way found the walk moves the camera itself: the whole way first,
+    // then the walker. This fix would throw the way out of the view again.
+    if (_walkingIntent != null &&
+        (_walkingNavigationProvider?.hasActiveRoute ?? false)) {
+      return;
+    }
     final zoom = MapInitialViewport.followZoom(
       following: _autoFollow,
       deliberate: animate,

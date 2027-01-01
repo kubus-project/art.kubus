@@ -264,7 +264,7 @@ class _PlaceSquareState extends State<PlaceSquare> with RouteAware {
         maxZoom: 15,
         isDarkMode: isDark,
         styleAsset: tiles.mapStyleAsset(isDarkMode: isDark),
-        attributionButtonPosition: ml.AttributionButtonPosition.bottomLeft,
+        hasOwnCredits: true,
         onMapCreated: (controller) => _controller = controller,
         onStyleLoaded: () => unawaited(_showWithoutNames()),
         onStyleFailure: _onStyleFailure,

@@ -142,6 +142,7 @@ class KubusNodeService {
     // Installed here rather than passed to the factory because the factory
     // assembles the ladder while this service is still constructing.
     resolver?.identityGuard = _proveRungBeforeSend;
+    resolver?.mayCarryAccount = _isEncryptedRung;
     _resolver = resolver;
     _transport = transport ?? resolver!;
   }
@@ -881,6 +882,30 @@ class KubusNodeService {
   // recorded at pairing keeps resolving, to somebody else. Reachability is not
   // identity, so every rung proves who it is before it is trusted with the
   // Node credential or a private capture.
+
+  /// Whether others on the same network cannot read what this rung carries.
+  ///
+  /// The Node's address at home is usually plain HTTP. That is enough for the
+  /// Node's own credential, which is worth nothing anywhere else, but not for
+  /// the person's kubus sign-in, which opens their whole account.
+  bool _isEncryptedRung(KubusNodeTransport transport) {
+    final Uri? endpoint;
+    switch (transport.kind) {
+      case KubusNodeTransportKind.webRtcDirect:
+      case KubusNodeTransportKind.webRtcRelay:
+        return true;
+      case KubusNodeTransportKind.localDirect:
+        endpoint = _endpoint;
+      case KubusNodeTransportKind.remoteHttps:
+        endpoint = _remoteEndpoint;
+    }
+    if (endpoint == null) return false;
+    return endpoint.scheme == 'https' ||
+        const {'localhost', '127.0.0.1', '::1'}.contains(endpoint.host);
+  }
+
+  /// Whether a request with the person's sign-in could be sent right now.
+  bool get hasAccountRoute => _resolver?.hasAccountRoute ?? true;
 
   /// The guard the resolver runs before anything is sent on a rung.
   ///
@@ -1755,6 +1780,7 @@ class KubusNodeService {
         jsonBody: body,
         timeout: timeout,
         idempotencyKey: idempotencyKey,
+        carriesAccount: body?.containsKey('backendAuthorization') ?? false,
       ),
     );
   }

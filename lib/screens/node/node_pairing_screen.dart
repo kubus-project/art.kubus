@@ -165,6 +165,18 @@ class _NodePairingScreenState extends State<NodePairingScreen> {
     });
   }
 
+  /// The camera did not start: the code can still be typed in.
+  Widget _cameraFailed() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _stage != _PairingStage.scanning) return;
+      setState(() {
+        _stage = _PairingStage.manual;
+        _message = _l10n.arErrorCameraUnavailable;
+      });
+    });
+    return const ColoredBox(color: Colors.black);
+  }
+
   void _onDetect(BarcodeCapture capture) {
     if (_handledCode) return;
     for (final barcode in capture.barcodes) {
@@ -294,7 +306,11 @@ class _NodePairingScreenState extends State<NodePairingScreen> {
               child: Center(child: InlineLoading(width: 96, height: 4)),
             )
           else ...[
-            MobileScanner(controller: controller, onDetect: _onDetect),
+            MobileScanner(
+              controller: controller,
+              errorBuilder: (_, __) => _cameraFailed(),
+              onDetect: _onDetect,
+            ),
             const _ScannerReticle(),
           ],
           NodeScannerChrome(
