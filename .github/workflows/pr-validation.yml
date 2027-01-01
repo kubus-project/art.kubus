@@ -583,8 +583,8 @@ jobs:
           package-manager-cache: false
       - run: node scripts/ci/backend_gitlink_contract.mjs
       - run: node scripts/sync_all_versions.mjs --check --target frontend
-      - name: Record private backend trust boundary
-        run: echo 'Private backend execution stays in trusted scheduled/backend CI; PR code receives no cross-repository credential.'
+      - name: Record server check boundary
+        run: echo "The server's checks run in the server's own repository."
 
   android:
     name: Android release compile without signing

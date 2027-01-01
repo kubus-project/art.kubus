@@ -36,6 +36,13 @@ import {
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const workflow = (name) => readFileSync(resolve(repositoryRoot, '.github/workflows', name), 'utf8');
+function filesUnder(directory) {
+  return readdirSync(resolve(repositoryRoot, directory), { withFileTypes: true })
+    .flatMap((entry) => {
+      const path = join(directory, entry.name);
+      return entry.isDirectory() ? filesUnder(path) : [path];
+    });
+}
 
 test('store owner profiles use the account-filtered posts path', () => {
   for (const file of ['lib/screens/community/profile_screen.dart',
@@ -788,7 +795,7 @@ test('mobile and scheduled work remain outside normal branch deployment', () => 
   assert.doesNotMatch(scheduled, /SFTP_|HTTP_BASIC_/);
 });
 
-test('the weekly browser, Windows and backend checks can start', () => {
+test('the weekly browser and Windows checks can start', () => {
   const artifact = workflow('web-artifact.yml');
   const scheduled = workflow('scheduled-quality.yml');
   // The browser list is comma separated and the cache action refuses commas.
@@ -801,9 +808,20 @@ test('the weekly browser, Windows and backend checks can start', () => {
   // A job stopped at its time limit is cancelled: its pictures are kept too.
   assert.match(jobBlock(scheduled, 'flutter_platform_matrix'),
     /if: failure\(\) \|\| cancelled\(\)\n\s*uses: actions\/upload-artifact/);
-  const backend = jobBlock(scheduled, 'trusted_backend');
-  assert.ok(backend.indexOf('npm@${{ env.BACKEND_NPM_VERSION }}') > 0 &&
-    backend.indexOf('npm@${{ env.BACKEND_NPM_VERSION }}') < backend.indexOf('run: npm ci'));
+});
+
+test('server checks run only in the server repository', () => {
+  for (const file of [
+    ...filesUnder('.github/workflows'),
+    ...filesUnder('.github/actions'),
+  ]) {
+    const source = readFileSync(resolve(repositoryRoot, file), 'utf8');
+    assert.doesNotMatch(source, /BACKEND_SUBMODULE_SSH_KEY/, file);
+    assert.doesNotMatch(source, /checkout_backend_submodules/, file);
+    assert.doesNotMatch(source, /working-directory:\s*backend\b/, file);
+    assert.doesNotMatch(source, /verify:account-node-contract/, file);
+    assert.doesNotMatch(source, /submodules:\s*['"]?(?:true|recursive)\b/i, file);
+  }
 });
 
 test('the unsigned iOS build is manual, secret-free and never publishes', () => {
