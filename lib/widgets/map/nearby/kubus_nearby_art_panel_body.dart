@@ -58,6 +58,7 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
     required this.onClose,
     required this.onRadiusTap,
     required this.onExpand,
+    this.nearbyPeekFocusNode,
     required this.scrollController,
     required this.onSortChanged,
     required this.onToggleGrid,
@@ -92,6 +93,7 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
   final VoidCallback? onClose;
   final VoidCallback? onRadiusTap;
   final VoidCallback? onExpand;
+  final FocusNode? nearbyPeekFocusNode;
   final ScrollController scrollController;
   final ValueChanged<KubusNearbyArtSort> onSortChanged;
   final VoidCallback onToggleGrid;
@@ -414,15 +416,18 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
               right: 0,
               top: 0,
               child: Offstage(
-                  child: SizeChangedLayoutNotifier(
-                      child: MapNearbyPeek(
-                          key: headerMeasurementKey,
-                          count: shownCount,
-                          countKnown: knownCount,
-                          loading: loading,
-                          read: markerRead,
-                          retry: onRetry,
-                          expand: onExpand!)))),
+                  child: ExcludeFocus(
+                      excluding: true,
+                      child: ExcludeSemantics(
+                          child: SizeChangedLayoutNotifier(
+                              child: MapNearbyPeek(
+                                  key: headerMeasurementKey,
+                                  count: shownCount,
+                                  countKnown: knownCount,
+                                  loading: loading,
+                                  read: markerRead,
+                                  retry: onRetry,
+                                  expand: onExpand!)))))),
         if (!peek)
           const Positioned.fill(
               child: KubusOffsetBlock(child: SizedBox.expand())),
@@ -444,7 +449,8 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
                             read: markerRead,
                             retry: onRetry,
                             expand: onExpand!,
-                            titleKey: titleKey)))
+                            titleKey: titleKey,
+                            focusNode: nearbyPeekFocusNode)))
               else ...[
                 SliverToBoxAdapter(
                   child: SizeChangedLayoutNotifier(
@@ -473,6 +479,7 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
                       onClose: onClose,
                       onRadiusTap: onRadiusTap,
                       onExpand: onExpand,
+                      collapseFocusNode: nearbyPeekFocusNode,
                       onToggleGrid: onToggleGrid,
                       onSortChanged: onSortChanged,
                       showTools: markerRead != MapMarkerRead.noLocation &&

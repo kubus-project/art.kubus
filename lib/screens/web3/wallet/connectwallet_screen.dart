@@ -16,6 +16,7 @@ import '../../../providers/app_refresh_provider.dart';
 import '../../../providers/notification_provider.dart';
 import '../../../providers/recent_activity_provider.dart';
 import '../../../providers/security_gate_provider.dart';
+import '../../../services/auth/two_factor_required.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../services/app_bootstrap_service.dart';
 import '../../../services/security/post_auth_security_setup_service.dart';
@@ -398,27 +399,37 @@ class _ConnectWalletState extends State<ConnectWallet>
     final userId = profileProvider?.heldProfile?.accountId;
     final providers = _walletSessionProviders();
     final attempt = AuthAttempt();
-    await runWithRecentSignIn(
-      context,
-      () => const WalletSessionSyncService().bindAuthenticatedWallet(
-        isSessionCurrent: () => attempt.current,
-        providers: providers,
-        walletAddress: normalizedWallet,
-        userId: userId,
-        loadProfile: true,
-        syncBackend: true,
-        requireBackendSync: true,
-      ),
-      offerWallet: false,
-      attempt: attempt,
-    );
-    if (!mounted || !attempt.current) return;
-    await profileProvider?.loadAuthenticatedProfile();
-    if (!mounted || !attempt.current) return;
-    _closeFlow(<String, dynamic>{
-      'walletAddress': normalizedWallet,
-      if ((userId ?? '').toString().trim().isNotEmpty) 'userId': userId,
-    });
+    try {
+      await runWithRecentSignIn(
+        context,
+        () => const WalletSessionSyncService().bindAuthenticatedWallet(
+          isSessionCurrent: () => attempt.current,
+          providers: providers,
+          walletAddress: normalizedWallet,
+          userId: userId,
+          loadProfile: true,
+          syncBackend: true,
+          requireBackendSync: true,
+        ),
+        offerWallet: false,
+        attempt: attempt,
+      );
+      if (!mounted || !attempt.current) return;
+      try {
+        await profileProvider?.loadAuthenticatedProfile();
+      } catch (_) {
+        // The wallet is linked already: a profile that could not be read
+        // again does not undo it.
+      }
+      if (!mounted || !attempt.current) return;
+      _closeFlow(<String, dynamic>{
+        'walletAddress': normalizedWallet,
+        if ((userId ?? '').toString().trim().isNotEmpty) 'userId': userId,
+      });
+    } catch (error) {
+      if (!mounted || !attempt.current || isRecentSignInRequired(error)) return;
+      _showWalletAuthNoSessionError();
+    }
   }
 
   void _closeConnectedWalletFlow() {

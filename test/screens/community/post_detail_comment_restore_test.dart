@@ -132,6 +132,7 @@ class _CommentEntryRestoredExecutor implements PendingActionExecutor {
     required PendingActionIntent intent,
     required ArtworkProvider artworkProvider,
     required SavedItemsProvider savedItemsProvider,
+    required bool Function() isStillCurrent,
   }) async {
     calls++;
     return const PendingActionExecutionResult(

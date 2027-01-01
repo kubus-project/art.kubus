@@ -233,6 +233,11 @@ class ProfileIdentityData {
     );
   }
 
+  /// The account a profile row belongs to, or null where it names none. A
+  /// person's drawn portrait comes from it, so one person has one portrait.
+  static String? accountIdOf(Map<String, dynamic> raw) =>
+      _profileAccountId(raw, _normalizeText(raw['id']));
+
   factory ProfileIdentityData.fromProfileMap(
     Map<String, dynamic> raw, {
     required String fallbackLabel,

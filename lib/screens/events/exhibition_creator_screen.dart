@@ -23,8 +23,10 @@ import '../../utils/media_url_resolver.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/common/kubus_cached_image.dart';
 import '../../widgets/common/kubus_family_brand.dart';
+import '../../widgets/common/programme_load_failure.dart';
 import '../../providers/exhibitions_provider.dart';
 import '../../services/account_identity.dart';
+import '../../services/public_entity_load_outcome.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../desktop/desktop_shell.dart';
@@ -81,6 +83,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _locationController = TextEditingController();
+  final _poapFormKey = GlobalKey<FormState>();
 
   DateTime? _startsAt;
   DateTime? _endsAt;
@@ -110,6 +113,8 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
 
   late final CreatorPoapConfig _poapConfig = CreatorPoapConfig();
   bool _poapPreviouslyConfigured = false;
+  bool _poapReadPending = false;
+  bool _poapReadFailed = false;
   bool _remoteStateRequested = false;
 
   static const List<String> _relationTypeOptions = <String>[
@@ -142,9 +147,8 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
         _poapConfig.enabled,
         _poapConfig.titleController.text,
         _poapConfig.descriptionController.text,
-        _poapConfig.rewardController.text,
+        _poapConfig.rewardKub8,
         _poapConfig.rarity,
-        _poapConfig.proofType,
         _poapConfig.iconFileName,
       ].join('\u0000');
 
@@ -173,6 +177,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
   @override
   void initState() {
     super.initState();
+    _poapReadPending = widget.initialExhibition != null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _loadRemoteCreatorState();
@@ -218,32 +223,60 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       debugPrint('ExhibitionCreator: program load failed: $e');
     }
 
+    await _loadExhibitionBadge(initial.id);
+  }
+
+  Future<void> _loadExhibitionBadge(String exhibitionId) async {
+    if (!mounted) return;
+    setState(() {
+      _poapReadPending = true;
+      _poapReadFailed = false;
+    });
     try {
-      final poap = await provider.fetchExhibitionPoap(initial.id, force: true);
-      if (!mounted || poap == null || _badgeTouched) return;
+      final poap = await context
+          .read<ExhibitionsProvider>()
+          .fetchExhibitionPoap(exhibitionId, force: true);
+      if (!mounted) return;
+      final badge = poap?.poap;
       setState(() {
-        _poapPreviouslyConfigured = true;
-        _poapConfig
-          ..enabled = true
-          ..rarity = poap.poap.rarity.trim().isNotEmpty
-              ? poap.poap.rarity.trim().toLowerCase()
-              : 'common'
-          ..iconUrl = poap.poap.iconUrl;
-        if (!kPoapRarities.contains(_poapConfig.rarity)) {
-          _poapConfig.rarity = 'common';
-        }
-        _poapConfig.titleController.text = poap.poap.title;
-        _poapConfig.descriptionController.text = poap.poap.description ?? '';
-        _poapConfig.rewardController.text =
-            poap.poap.rewardKub8 > 0 ? poap.poap.rewardKub8.toString() : '';
-        if ((poap.proofType ?? '') == 'scan_proof') {
-          _poapConfig.proofType = 'scan_proof';
+        _poapReadPending = false;
+        _poapReadFailed = false;
+        if (badge != null &&
+            (badge.id.isNotEmpty || badge.title.trim().isNotEmpty) &&
+            !_badgeTouched) {
+          _poapPreviouslyConfigured = true;
+          _poapConfig
+            ..enabled = true
+            ..rarity = badge.rarity.trim().isNotEmpty
+                ? badge.rarity.trim().toLowerCase()
+                : 'common'
+            ..proofType = 'marker_attendance'
+            ..iconUrl = badge.iconUrl
+            ..rewardKub8 = badge.rewardKub8;
+          if (!kPoapRarities.contains(_poapConfig.rarity)) {
+            _poapConfig.rarity = 'common';
+          }
+          _poapConfig.titleController.text = badge.title;
+          _poapConfig.descriptionController.text = badge.description ?? '';
         }
       });
-    } catch (e) {
-      // 404 simply means no POAP is configured yet.
-      debugPrint('ExhibitionCreator: POAP load failed: $e');
+    } catch (error) {
+      if (!mounted) return;
+      final notFound = isEntityNotFoundError(error);
+      if (!notFound) {
+        debugPrint('ExhibitionCreator: POAP load failed: $error');
+      }
+      setState(() {
+        _poapReadPending = false;
+        _poapReadFailed = !notFound;
+      });
     }
+  }
+
+  void _retryExhibitionBadgeRead() {
+    final exhibitionId = widget.initialExhibition?.id;
+    if (exhibitionId == null) return;
+    unawaited(_loadExhibitionBadge(exhibitionId));
   }
 
   void _seedInitialExhibitionIfNeeded() {
@@ -447,7 +480,8 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       }
     }
 
-    if (_poapConfig.enabled || _poapPreviouslyConfigured) {
+    final badgeNeedsWrite = _badgeTouched || !_poapPreviouslyConfigured;
+    if ((_poapConfig.enabled || _poapPreviouslyConfigured) && badgeNeedsWrite) {
       try {
         String? uploadedIconUrl;
         if (_poapConfig.iconBytes != null) {
@@ -465,6 +499,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
         );
         if (!accountIsCurrent()) return true;
         _poapPreviouslyConfigured = _poapConfig.enabled;
+        _badgeTouched = false;
       } catch (e) {
         if (!accountIsCurrent()) return true;
         debugPrint('ExhibitionCreator: POAP sync failed: $e');
@@ -493,9 +528,11 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
           return l10n.exhibitionCreatorEndDateAfterStartError;
         }
       case _CreatorStep.publish:
-        if (_poapConfig.enabled && !_poapConfig.hasTitle) {
-          return l10n.creatorPoapTitleRequired;
-        }
+        return creatorPoapTitleValidationError(
+          _poapConfig.titleController.text,
+          l10n,
+          isRequired: _poapConfig.enabled,
+        );
       case _CreatorStep.works:
         break;
     }
@@ -507,6 +544,11 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       final error = _errorFor(step);
       if (error == null) continue;
       _changeStep(step, error: error);
+      if (step == _CreatorStep.publish) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _step == step) _poapFormKey.currentState?.validate();
+        });
+      }
       return false;
     }
     return true;
@@ -810,16 +852,36 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     ]);
   }
 
-  Widget _badge(AppLocalizations l10n) => CreatorPoapSection(
-        config: _poapConfig,
-        inlineTitle: l10n.exhibitionCreatorAttendanceBadge,
-        inlineSubtitle: l10n.exhibitionCreatorAttendanceHint,
-        enabled: !_submitting,
-        onChanged: () => setState(() {
-          _badgeTouched = true;
-          _validationError = null;
-        }),
-        onPickIcon: _pickPoapIcon,
+  Widget _badge(AppLocalizations l10n) => Form(
+        key: _poapFormKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CreatorPoapSection(
+              config: _poapConfig,
+              inlineTitle: l10n.exhibitionCreatorAttendanceBadge,
+              inlineSubtitle: l10n.exhibitionCreatorAttendanceHint,
+              enabled: !_submitting && !_poapReadPending && !_poapReadFailed,
+              onChanged: () => setState(() {
+                _badgeTouched = true;
+                _validationError = null;
+              }),
+              onPickIcon: _pickPoapIcon,
+            ),
+            if (_poapReadPending) ...[
+              const CreatorFieldSpacing(),
+              Text(l10n.commonLoading,
+                  style: KubusFamilyType.of(context).small),
+            ],
+            if (_poapReadFailed) ...[
+              const CreatorFieldSpacing(),
+              ProgrammeLoadFailure(
+                message: l10n.commonDidNotLoad,
+                onRetry: _retryExhibitionBadgeRead,
+              ),
+            ],
+          ],
+        ),
       );
 
   Widget _collaboration(AppLocalizations l10n) {

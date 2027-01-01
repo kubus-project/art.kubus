@@ -1709,9 +1709,6 @@ class _ExhibitionDetails extends StatelessWidget {
             code: poap!.poap.code,
             iconUrl: poap!.poap.iconUrl,
             rarityLabel: localizedPoapRarityLabel(l10n, poap!.poap.rarity),
-            rewardLabel: AppConfig.web3Enabled && poap!.poap.rewardKub8 > 0
-                ? '+${poap!.poap.rewardKub8} KUB8'
-                : null,
             stateLabel: poap!.claimed
                 ? l10n.exhibitionDetailPoapClaimedStatus
                 : l10n.exhibitionDetailPoapNotClaimedStatus,

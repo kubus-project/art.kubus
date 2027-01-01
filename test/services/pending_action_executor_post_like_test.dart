@@ -1,6 +1,7 @@
 import 'package:art_kubus/models/pending_action_intent.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/pending_action_executor.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -47,6 +48,7 @@ void main() {
           intent: _postLike(),
           artworkProvider: artworks,
           savedItemsProvider: saved,
+          isStillCurrent: () => true,
         );
 
     test('a post the account does not like yet is liked once', () async {
@@ -58,7 +60,10 @@ void main() {
         loadPostLiked: reads.call,
         likePost: (postId) async {
           likeRequests.add(postId);
-          return 4;
+          return const PostLikeMutationResult(
+            accepted: true,
+            likeCount: 4,
+          );
         },
       );
 
@@ -77,7 +82,10 @@ void main() {
         ]).call,
         likePost: (postId) async {
           likeRequests.add(postId);
-          return 9;
+          return const PostLikeMutationResult(
+            accepted: true,
+            likeCount: 9,
+          );
         },
       );
 
@@ -93,7 +101,10 @@ void main() {
         loadPostLiked: _Reads(<PostLikeSnapshot?>[null]).call,
         likePost: (postId) async {
           likeRequests.add(postId);
-          return 4;
+          return const PostLikeMutationResult(
+            accepted: true,
+            likeCount: 4,
+          );
         },
       );
 
@@ -164,13 +175,61 @@ void main() {
           if (reads.calls >= 1) throw Exception('state unavailable');
           return reads.call(postId);
         },
-        likePost: (postId) async => 4,
+        likePost: (postId) async => const PostLikeMutationResult(
+          accepted: true,
+          likeCount: 4,
+        ),
       );
 
       final result = await run(executor);
 
       expect(result.outcome, PendingActionOutcome.completed);
       expect(result.postLike, (isLiked: true, likeCount: 4));
+    });
+
+    test('a queued like with an unreadable state remains retryable', () async {
+      final reads = _Reads(<PostLikeSnapshot?>[
+        (isLiked: false, likeCount: 3),
+        null,
+      ]);
+      final executor = PendingActionExecutor(
+        loadPostLiked: (postId) async {
+          if (reads.calls >= 1) throw StateError('state unavailable');
+          return reads.call(postId);
+        },
+        likePost: (postId) async {
+          likeRequests.add(postId);
+          return const PostLikeMutationResult(pending: true);
+        },
+      );
+
+      final result = await run(executor);
+
+      expect(result.outcome, PendingActionOutcome.failed);
+      expect(result.postLike, isNull);
+      expect(likeRequests, <String>['post-1']);
+    });
+
+    test('an acknowledged like without a count stands when reread fails',
+        () async {
+      final reads = _Reads(<PostLikeSnapshot?>[
+        (isLiked: false, likeCount: 3),
+        null,
+      ]);
+      final executor = PendingActionExecutor(
+        loadPostLiked: (postId) async {
+          if (reads.calls >= 1) throw StateError('state unavailable');
+          return reads.call(postId);
+        },
+        likePost: (postId) async => const PostLikeMutationResult(
+          accepted: true,
+        ),
+      );
+
+      final result = await run(executor);
+
+      expect(result.outcome, PendingActionOutcome.completed);
+      expect(result.postLike, (isLiked: true, likeCount: null));
     });
 
     test('claim and marker intents restore their entry surfaces', () async {
@@ -208,6 +267,7 @@ void main() {
           intent: intent,
           artworkProvider: artworks,
           savedItemsProvider: saved,
+          isStillCurrent: () => true,
         );
         expect(result.outcome, PendingActionOutcome.entryRestored);
       }

@@ -4,6 +4,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../models/profile_identity_data.dart';
 import '../../providers/community_hub_provider.dart';
 import '../../services/account_cache_store.dart';
 import '../../services/account_identity.dart';
@@ -493,6 +494,10 @@ class ProfilePersonRow extends StatelessWidget {
         : null;
     final avatar = KubusIdentityAvatar(
       wallet: entry.wallet,
+      subjectId: switch (entry.payload) {
+        final row? => ProfileIdentityData.accountIdOf(row),
+        null => null,
+      },
       avatarUrl: entry.avatarUrl,
       radius: 24,
       enableProfileNavigation: false,

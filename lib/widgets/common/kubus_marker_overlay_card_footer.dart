@@ -61,6 +61,17 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
                 credits: creditValues.isNotEmpty,
               )
             : ordered.length;
+        // Where only one of the two has room, directions stand and Share goes
+        // into the menu.
+        final share =
+            ordered.indexWhere((s) => (s.id ?? '').endsWith('_share'));
+        final directions =
+            ordered.indexWhere((s) => s.id == 'marker_directions');
+        if (share >= 0 &&
+            share < visibleActionLimit &&
+            directions >= visibleActionLimit) {
+          ordered.insert(share, ordered.removeAt(directions));
+        }
         final overflowActions = ordered.skip(visibleActionLimit);
         final showMoreMenu =
             overflowActions.isNotEmpty || creditValues.isNotEmpty;

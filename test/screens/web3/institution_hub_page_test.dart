@@ -82,7 +82,8 @@ void main() {
     }
     expect(find.text(l10n.hubMarkers), _markers);
     expect(find.text('6'), _markers);
-    expect(find.text(l10n.commonNotifications), findsOneWidget);
+    expect(find.text(l10n.homeBoardUpdates), findsOneWidget,
+        reason: 'N22 the institution bell names the Updates page');
     expect(find.text(l10n.hubPromote('Cukrarna')),
         AppConfig.web3Enabled ? findsOneWidget : findsNothing);
     for (final key in ['hub-help', 'hub-invites', 'hub-settings']) {
@@ -127,7 +128,8 @@ void main() {
         expect(_key(key), findsOneWidget, reason: key);
       }
       expect(find.text(l10n.hubMarkers), _markers);
-      expect(find.text(l10n.commonNotifications), findsOneWidget);
+      expect(find.text(l10n.homeBoardUpdates), findsOneWidget,
+          reason: 'N22 the institution bell names the Updates page');
       // The desktop boards: three cubes and a link from 1024; below it the
       // fourth cube. The manager stands beside the page where there is room.
       final desktop = width >= 1024;

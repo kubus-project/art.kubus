@@ -91,6 +91,7 @@ class _ConfirmingLikeExecutor implements PendingActionExecutor {
     required PendingActionIntent intent,
     required ArtworkProvider artworkProvider,
     required SavedItemsProvider savedItemsProvider,
+    required bool Function() isStillCurrent,
   }) async {
     return const PendingActionExecutionResult(
       PendingActionOutcome.completed,

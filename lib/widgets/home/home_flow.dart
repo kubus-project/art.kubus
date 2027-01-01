@@ -86,7 +86,7 @@ class HomeHeader extends StatelessWidget {
               ]
             ])));
     final actions = [
-      HomeSquare(KubusGlyph.bell, l.commonNotifications, notifications,
+      HomeSquare(KubusGlyph.bell, l.homeBoardUpdates, notifications,
           unread: unread),
       HomeSquare(KubusGlyph.settings, l.settingsTitle, settings),
     ];

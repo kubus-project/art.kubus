@@ -149,6 +149,46 @@ void main() {
   });
 
   group('ExhibitionPoapStatus badge configuration', () {
+    test('keeps badge proof separate from viewer eligibility', () {
+      final status = ExhibitionPoapStatus.fromJson(const {
+        'exhibitionId': 'x-1',
+        'claimed': false,
+        'poap': {
+          'id': 'badge-1',
+          'code': 'exhibition_poap_x-1',
+          'title': 'Badge',
+          'rewardKub8': 0,
+          'rarity': 'common',
+          'proofType': 'scan_proof',
+          'isPoap': true,
+        },
+        'eligibility': {'proofType': 'marker_attendance'},
+      });
+
+      expect(status.poap.proofType, 'scan_proof');
+      expect(status.proofType, 'marker_attendance');
+    });
+
+    test('eligibility remains the fallback when the badge omits proof type',
+        () {
+      final status = ExhibitionPoapStatus.fromJson(const {
+        'exhibitionId': 'x-2',
+        'claimed': false,
+        'poap': {
+          'id': 'badge-2',
+          'code': 'exhibition_poap_x-2',
+          'title': 'Badge',
+          'rewardKub8': 0,
+          'rarity': 'common',
+          'isPoap': true,
+        },
+        'eligibility': {'proofType': 'scan_proof'},
+      });
+
+      expect(status.poap.proofType, isNull);
+      expect(status.proofType, 'scan_proof');
+    });
+
     test('an absent or empty poap payload is not a configured badge', () {
       final absent = ExhibitionPoapStatus.fromJson(const {
         'exhibitionId': 'absent',

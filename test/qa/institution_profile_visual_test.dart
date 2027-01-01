@@ -5,14 +5,19 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/pending_action_intent.dart';
+import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/utils/activation_copy.dart';
 import 'package:art_kubus/widgets/detail/record_opening.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/secure_storage_absent.dart';
@@ -895,6 +900,53 @@ void main() {
       debugNetworkImageHttpClientProvider = previous;
     }
   });
+
+  for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+    testWidgets('guest follow on a linked museum account stays neutral $locale',
+        (tester) async {
+      BackendApiService().setAuthTokenForTesting(null);
+      final pending = PendingActionProvider();
+      addTearDown(pending.dispose);
+      final payload = _withVerifiedAccount(
+        _syntheticPayload()
+          ..remove('coverImageUrl')
+          ..remove('logoUrl')
+          ..remove('coverAttribution')
+          ..remove('logoAttribution'),
+        username: null,
+      );
+      _serveInstitution(payload);
+      final onError = FlutterError.onError;
+      final errors = await pumpProductSurface(
+        tester,
+        locale: locale,
+        size: const Size(390, 844),
+        extraProviders: [ChangeNotifierProvider.value(value: pending)],
+        child: const InstitutionDetailScreen(institutionId: 'inst-visual'),
+      );
+      FlutterError.onError = onError;
+      expect(errors, isEmpty);
+      final l10n = AppLocalizations.of(
+          tester.element(find.byType(InstitutionDetailScreen)))!;
+      final follow = find.text(l10n.venueFollowAccount, skipOffstage: false);
+      await tester.ensureVisible(follow);
+      await tester.pumpAndSettle();
+      await tester.tap(follow);
+      await tester.pumpAndSettle();
+
+      expect(find.text(l10n.activationGateFollowTitle), findsOneWidget);
+      expect(find.text(l10n.introActionBeforeMethod), findsOneWidget);
+      final intent = pending.pending;
+      expect(intent?.targetType, PendingActionTargetType.user);
+      expect(intent?.targetId, _qaUserId);
+      expect(
+        ActivationCopy.confirmationQuestion(l10n, intent!),
+        l10n.activationConfirmFollow,
+      );
+      await tester.tap(find.text(l10n.activationGateNotNow));
+      await tester.pumpAndSettle();
+    });
+  }
 
   testWidgets(
       'the cover credit stands once under the picture, and is absent without a credit',

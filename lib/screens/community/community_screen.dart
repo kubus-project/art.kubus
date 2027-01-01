@@ -14,6 +14,7 @@ import 'package:art_kubus/utils/kubus_family_tokens.dart'
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import '../../widgets/community/community_post_media_carousel.dart';
 import '../../widgets/community/community_post_token_chip.dart';
+import '../../widgets/community/community_place_name_dialog.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../utils/wallet_utils.dart';
 import '../../utils/community_search_results.dart';

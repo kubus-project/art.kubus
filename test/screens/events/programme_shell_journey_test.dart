@@ -57,7 +57,7 @@ ExhibitionPoapStatus _exhibitionBadge({
         id: 'exhibition-badge',
         code: 'exhibition-badge-code',
         title: _badgeTitle,
-        rewardKub8: 0,
+        rewardKub8: 24,
         rarity: 'common',
         exhibitionId: _exhibition.id,
         isPoap: true,
@@ -83,6 +83,7 @@ class _Events extends EventsProvider {
 
   /// What the server says about every event here.
   String? status;
+  EventPoapStatus? eventBadge;
 
   @override
   KubusEvent? eventById(String id) => status == null
@@ -94,7 +95,11 @@ class _Events extends EventsProvider {
     String eventId, {
     bool force = false,
   }) async =>
-      null;
+      eventBadge;
+
+  @override
+  EventPoapStatus? poapStatusFor(String eventId) =>
+      eventId == _first.id ? eventBadge : null;
 
   @override
   List<Exhibition> exhibitionsForEvent(String eventId) =>
@@ -397,6 +402,8 @@ void main() {
       final aggregationHint = l10n.eventDetailPoapAggregationHint;
 
       expect(find.text(_badgeTitle), findsOneWidget);
+      expect(find.textContaining('KUB8'), findsNothing,
+          reason: 'N435: a visitor card does not show organiser badge amounts');
       expect(
         find.text(aggregationHint),
         findsNothing,
@@ -429,6 +436,41 @@ void main() {
     });
   }
 
+  testWidgets('N435: the event detail card hides its badge amount',
+      (tester) async {
+    events.eventBadge = EventPoapStatus.fromJson({
+      'eventId': _first.id,
+      'claimed': false,
+      'poap': {
+        'id': 'event-badge',
+        'title': 'Event attendance badge',
+        'rewardKub8': 24,
+        'rarity': 'common',
+        'isPoap': true,
+      },
+    });
+    await openFirst(tester, signedIn: true);
+
+    expect(find.byType(PoapDetailCard), findsOneWidget);
+    expect(find.text('Event attendance badge'), findsOneWidget);
+    expect(find.textContaining('KUB8'), findsNothing,
+        reason: 'N435: an event visitor card hides organiser badge amounts');
+    await finish(tester);
+  });
+
+  testWidgets('N435: the exhibition detail card hides its badge amount',
+      (tester) async {
+    exhibitions.setBadgeStatus(_exhibitionBadge(claimed: false));
+    await openFirst(tester, signedIn: true);
+    await press(tester, find.text(_exhibition.title));
+
+    expect(find.byType(PoapDetailCard), findsOneWidget);
+    expect(find.text(_badgeTitle), findsOneWidget);
+    expect(find.textContaining('KUB8'), findsNothing,
+        reason: 'N435: the exhibition visitor card hides organiser amounts');
+    await finish(tester);
+  });
+
   testWidgets(
       'event only shows configured linked exhibition POAPs from API JSON',
       (tester) async {
@@ -455,7 +497,7 @@ void main() {
         'id': 'configured-badge-id',
         'code': 'configured-badge-code',
         'title': 'Configured badge detail',
-        'rewardKub8': 0,
+        'rewardKub8': 24,
         'rarity': 'common',
         'isPoap': true,
       },
@@ -471,6 +513,8 @@ void main() {
     final detail = tester.widget<PoapDetailCard>(find.byType(PoapDetailCard));
     expect(detail.title, _configuredPoapExhibition.title);
     expect(find.text('Configured badge detail'), findsOneWidget);
+    expect(find.textContaining('KUB8'), findsNothing,
+        reason: 'N435: an event page card does not show the badge amount');
     expect(find.textContaining('configured-badge-id'), findsNothing);
     expect(find.textContaining('configured-badge-code'), findsNothing);
     expect(

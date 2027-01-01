@@ -25,6 +25,33 @@ void main() {
   for (final language in ['en', 'sl']) {
     for (final size in const [Size(390, 844), Size(1440, 900)]) {
       testWidgets(
+          'About version uses the localized build label $language $size',
+          (t) async {
+        await settingsFixture(t, size, language: language);
+        await openSetting(
+            t,
+            size.width < 600
+                ? 'settings_row_about'
+                : 'settings_category_about');
+        await openSetting(t, 'settings_row_version');
+
+        final l = AppLocalizations.of(t.element(find.byType(SettingsScreen)))!;
+        if (size.width >= 600) {
+          // The desktop shows the row's own page first.
+          await t.tap(find.text(l.commonContinue));
+          await t.pumpAndSettle();
+        }
+        expect(find.text(l.settingsBuildValue(AppInfo.buildNumber)),
+            findsOneWidget);
+        if (language == 'sl') {
+          expect(find.text('Številka gradnje: ${AppInfo.buildNumber}'),
+              findsOneWidget);
+        }
+      });
+    }
+
+    for (final size in const [Size(390, 844), Size(1440, 900)]) {
+      testWidgets(
           'the transactions in Settings are the wallet\'s own list '
           '$language $size', (t) async {
         await settingsFixture(

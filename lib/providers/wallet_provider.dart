@@ -2800,6 +2800,9 @@ class WalletProvider extends ChangeNotifier {
       );
     }
 
+    if (_backupAnswerStands(targetWallet, walletAtStart)) {
+      _encryptedWalletBackupError = null;
+    }
     final work = _beginBackupWork(targetWallet, walletAtStart);
     try {
       final definition =
@@ -2817,7 +2820,8 @@ class WalletProvider extends ChangeNotifier {
       }
       return savedDefinition;
     } catch (e) {
-      if (_backupAnswerStands(targetWallet, walletAtStart)) {
+      if (_backupAnswerStands(targetWallet, walletAtStart) &&
+          !isRecentSignInRequired(e)) {
         _encryptedWalletBackupError = e.toString();
       }
       rethrow;
@@ -2938,6 +2942,9 @@ class WalletProvider extends ChangeNotifier {
       );
     }
 
+    if (_backupAnswerStands(targetWallet, walletAtStart)) {
+      _encryptedWalletBackupError = null;
+    }
     final work = _beginBackupWork(targetWallet, walletAtStart);
     try {
       await _apiService.recovery.deleteEncryptedWalletBackup(
@@ -2956,7 +2963,8 @@ class WalletProvider extends ChangeNotifier {
         );
       }
     } catch (e) {
-      if (_backupAnswerStands(targetWallet, walletAtStart)) {
+      if (_backupAnswerStands(targetWallet, walletAtStart) &&
+          !isRecentSignInRequired(e)) {
         _encryptedWalletBackupError = e.toString();
       }
       rethrow;

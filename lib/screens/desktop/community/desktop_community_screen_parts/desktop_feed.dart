@@ -153,34 +153,43 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
       });
 
   Widget _feedIcon(KubusGlyph glyph, String label, VoidCallback onTap,
-          {bool unread = false}) =>
-      IconButton(
-          onPressed: onTap,
-          tooltip: label,
-          style: IconButton.styleFrom(
-              shape: const RoundedRectangleBorder(),
-              minimumSize: const Size.square(48)),
-          icon: Stack(clipBehavior: Clip.none, children: [
-            KubusIcon(glyph,
-                size: 24, color: KubusFamilyColors.of(context).ink),
-            if (unread)
-              Positioned(
-                  right: 0,
-                  top: 0,
-                  child: SizedBox.square(
-                      dimension: KubusSpace.s8,
-                      child: ColoredBox(
-                          color: KubusFamilyColors.of(context).active))),
-          ]));
+      {bool unread = false, String? semanticLabel}) {
+    final button = IconButton(
+        onPressed: onTap,
+        tooltip: semanticLabel == null ? label : null,
+        style: IconButton.styleFrom(
+            shape: const RoundedRectangleBorder(),
+            minimumSize: const Size.square(48)),
+        icon: Stack(clipBehavior: Clip.none, children: [
+          KubusIcon(glyph, size: 24, color: KubusFamilyColors.of(context).ink),
+          if (unread)
+            Positioned(
+                right: 0,
+                top: 0,
+                child: SizedBox.square(
+                    dimension: KubusSpace.s8,
+                    child: ColoredBox(
+                        color: KubusFamilyColors.of(context).active))),
+        ]));
+    if (semanticLabel == null) return button;
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: MergeSemantics(
+        child: Semantics(label: semanticLabel, child: button),
+      ),
+    );
+  }
 
   Widget _feedLink(
     String label,
     VoidCallback tap, {
     EdgeInsets inset = EdgeInsets.zero,
+    String? semanticLabel,
   }) =>
       KubusFlatTap(
         onTap: tap,
-        semanticLabel: label,
+        semanticLabel: semanticLabel ?? label,
         child: Container(
           constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
           padding: inset,
@@ -223,8 +232,11 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
     final tab = _tabs[_tabController.index];
     final chat = context.watch<ChatProvider?>();
     final profile = context.watch<ProfileProvider>();
-    final unread = profile.isSignedIn &&
-        (chat?.unreadCounts.values.any((n) => n > 0) ?? false);
+    final unreadCount = profile.isSignedIn
+        ? chat?.unreadCounts.values
+                .fold<int>(0, (total, count) => total + count) ??
+            0
+        : 0;
     final actions =
         Wrap(spacing: KubusSpace.s8, alignment: WrapAlignment.end, children: [
       _feedIcon(
@@ -242,7 +254,10 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
         if (_feedScroll.hasClients) _feedScroll.jumpTo(0);
       }),
       _feedIcon(KubusGlyph.mail, l.messagesTitle, _openMessages,
-          unread: unread),
+          unread: unreadCount > 0,
+          semanticLabel: unreadCount > 0
+              ? '${l.messagesTitle}, ${l.messagesUnreadCount(unreadCount)}'
+              : null),
       _feedIcon(KubusGlyph.add, l.communityFabNewPost, () {
         if (_tabController.index < 2) {
           unawaited(_requestComposer(
@@ -281,14 +296,18 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                 : Padding(
                     padding: const EdgeInsets.only(top: KubusSpace.s8),
                     child: sections));
-        return compact
+        final content = compact
             ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                actions,
-                title,
+                KubusReadingOrderPart(order: 0, child: actions),
+                KubusReadingOrderPart(order: 1, child: title),
                 const SizedBox(height: KubusSpace.s13),
-                sections
+                KubusReadingOrderPart(order: 2, child: sections),
               ])
-            : Stack(alignment: Alignment.topRight, children: [title, actions]);
+            : Stack(alignment: Alignment.topRight, children: [
+                KubusReadingOrderPart(order: 0, child: actions),
+                KubusReadingOrderPart(order: 1, child: title),
+              ]);
+        return KubusReadingOrder(child: content);
       }),
       if (_createOpen) ...[
         if (tab == 'groups') ...[
@@ -512,12 +531,29 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
           : gapAbove
               ? EdgeInsets.only(top: reach)
               : EdgeInsets.only(bottom: reach);
-      final words = Text(text, style: type.subheading);
+      final l = AppLocalizations.of(context)!;
+      final words = Semantics(
+        header: true,
+        headingLevel: 2,
+        child: Text(text, style: type.subheading),
+      );
       final heading =
           first ? _onFieldLine(words) : Padding(padding: inset, child: words);
       final action = refresh
-          ? _feedIcon(KubusGlyph.refresh, label, onTap)
-          : _feedLink(label, onTap, inset: inset);
+          ? _feedIcon(
+              KubusGlyph.refresh,
+              label,
+              onTap,
+              semanticLabel: l.desktopCommunityRefreshSection(text),
+            )
+          : _feedLink(
+              label,
+              onTap,
+              inset: inset,
+              semanticLabel: label == l.commonViewAll
+                  ? l.desktopCommunityViewAllSection(text)
+                  : null,
+            );
       return Padding(
           padding: refresh
               ? EdgeInsets.zero
@@ -537,7 +573,8 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
   }
 
   Widget _railEntry(String title, String detail, VoidCallback? onTap,
-      {Widget? leading, bool unread = false}) {
+      {Widget? leading, int unreadCount = 0}) {
+    final l = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
     final body = ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 48),
@@ -558,12 +595,25 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis)
               ])),
-          if (unread)
+          if (unreadCount > 0)
             SizedBox.square(
                 dimension: KubusSpace.s13,
                 child: ColoredBox(color: KubusFamilyColors.of(context).active))
         ]));
-    return onTap == null ? body : KubusFlatTap(onTap: onTap, child: body);
+    final semanticLabel = unreadCount > 0
+        ? <String>[
+            title,
+            if (detail.isNotEmpty) detail,
+            l.messagesUnreadCount(unreadCount),
+          ].join(', ')
+        : null;
+    return onTap == null
+        ? body
+        : KubusFlatTap(
+            onTap: onTap,
+            semanticLabel: semanticLabel,
+            child: body,
+          );
   }
 
   Future<void> _toggleEvent(String id, String title) async {
@@ -671,9 +721,12 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                 padding: EdgeInsets.only(top: index == 0 ? 0 : KubusSpace.s13),
                 child: _railEntry(_conversationName(item, l),
                     item.lastMessage ?? '', () => _openMessages(item.id),
-                    unread: (chat.unreadCounts[item.id] ?? 0) > 0,
+                    unreadCount: chat.unreadCounts[item.id] ?? 0,
                     leading: KubusIdentityAvatar(
                         wallet: _resolveConversationOtherWallet(item),
+                        subjectId: item.isGroup
+                            ? item.id
+                            : item.counterpartProfile?.userId,
                         avatarUrl: item.displayAvatar,
                         displayName: _conversationName(item, l),
                         radius: 24,
@@ -695,10 +748,17 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
       if (events.isNotEmpty)
         section([
           if (comingFirst)
-            _onFieldLine(
-                Text(l.desktopCommunityComingUp, style: type.subheading))
+            _onFieldLine(Semantics(
+              header: true,
+              headingLevel: 2,
+              child: Text(l.desktopCommunityComingUp, style: type.subheading),
+            ))
           else
-            Text(l.desktopCommunityComingUp, style: type.subheading),
+            Semantics(
+              header: true,
+              headingLevel: 2,
+              child: Text(l.desktopCommunityComingUp, style: type.subheading),
+            ),
           for (final (index, ref) in events.take(2).indexed)
             Padding(
                 padding: EdgeInsets.only(
@@ -822,7 +882,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
           hub.addTag(tag);
           _appendComposerToken('#$tag');
         }));
-      })
+      }, semanticLabel: l.desktopCommunityAddTagToPost('#$tag'))
     ]);
   }
 }

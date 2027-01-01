@@ -453,6 +453,35 @@ void main() {
       expect(find.byIcon(Icons.brush_rounded), findsNothing);
     });
 
+    testWidgets('a portrait is drawn from the account, whatever names it',
+        (tester) async {
+      for (final wallet in <String?>[null, _wallet, 'ana.artist']) {
+        final identity = ProfileIdentityData.fromProfileMap(
+          {
+            'id': 'u9',
+            'username': 'ana.artist',
+            'displayName': 'Ana Artist',
+            if (wallet == _wallet) 'walletAddress': _wallet,
+          },
+          fallbackLabel: 'Unknown',
+        );
+        await tester.pumpWidget(_app(KubusIdentityAvatar.fromIdentity(
+          identity,
+          wallet: wallet,
+          enableProfileNavigation: false,
+          fetchMissingAvatar: false,
+        )));
+        await tester.pump();
+        expect(
+          tester
+              .widget<DefaultPortrait>(find.byType(DefaultPortrait))
+              .subjectId,
+          'u9',
+          reason: 'named by $wallet',
+        );
+      }
+    });
+
     testWidgets('a name that sounds like a role is not a role', (tester) async {
       final identity = ProfileIdentityData.fromValues(
         fallbackLabel: 'Unknown',

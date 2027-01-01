@@ -320,6 +320,42 @@ void main() {
       expect(coordinator.isRouteOverviewActive, isTrue);
     });
 
+    test('reliable compass headings leave the overview camera with the route',
+        () async {
+      final controller = _FakeMapLayersController();
+      final manager = await _initializedManager(controller, ids);
+      final events = <String>[];
+      final coordinator = WalkingNavigationMapCoordinator(
+        layersManager: () => manager,
+        isStyleReady: () => true,
+        shouldFollow: () => true,
+        followCamera: (_) async => events.add('follow'),
+        fitRouteBounds: (_) async => events.add('fit'),
+      );
+      final navigation = await _activeNavigation();
+
+      await coordinator.sync(navigation);
+      coordinator.applyHeadingToCamera(
+        32,
+        passiveCameraAllowed: true,
+        rotateCamera: (heading) => events.add('heading:$heading'),
+      );
+      coordinator.applyHeadingToCamera(
+        76,
+        passiveCameraAllowed: true,
+        rotateCamera: (heading) => events.add('heading:$heading'),
+      );
+      expect(events, <String>['fit']);
+
+      coordinator.resumeFollow();
+      coordinator.applyHeadingToCamera(
+        111,
+        passiveCameraAllowed: true,
+        rotateCamera: (heading) => events.add('heading:$heading'),
+      );
+      expect(events, <String>['fit', 'heading:111.0']);
+    });
+
     test('resume hands the camera back to follow mode', () async {
       final controller = _FakeMapLayersController();
       final manager = await _initializedManager(controller, ids);

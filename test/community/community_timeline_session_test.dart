@@ -112,6 +112,84 @@ void main() {
     },
   );
 
+  test('removeBlocked drops reposts whose displayed original author is blocked',
+      () async {
+    const blockedAuthorId = '6f1c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f';
+    AccountIdentity.setAccountKey(_accountA);
+    final blocks = BlockListService();
+    blocks.setReadAccountSetOverrideForTesting(
+      (_) async => <String>{blockedAuthorId},
+    );
+    addTearDown(() => blocks.setReadAccountSetOverrideForTesting(null));
+    await blocks.readBlockedWallets();
+
+    CommunityPost repost({String type = 'repost'}) => CommunityPost(
+          id: 'repost-by-x-$type',
+          authorId: 'reposter-x',
+          authorName: 'X',
+          content: '',
+          postType: type,
+          originalPost: CommunityPost(
+            id: 'original-by-y',
+            authorId: blockedAuthorId,
+            authorName: 'Y',
+            content: 'Words from Y',
+            timestamp: DateTime.utc(2026, 12, 12),
+          ),
+          timestamp: DateTime.utc(2026, 12, 13),
+        );
+
+    final timeline = CommunityTimeline(false)
+      ..posts = <CommunityPost>[
+        repost(),
+        repost(type: 'shared_post'),
+      ];
+    expect(timeline.removeBlocked(), 2);
+    expect(timeline.posts, isEmpty);
+
+    blocks.setReadAccountSetOverrideForTesting((_) async => <String>{});
+    await blocks.readBlockedWallets();
+    timeline.posts = <CommunityPost>[repost()];
+    expect(timeline.removeBlocked(), 0);
+    expect(timeline.posts.single.originalPost?.content, 'Words from Y');
+  });
+
+  test('removeBlocked follows whether a repost displays its original',
+      () async {
+    const blockedAuthorId = '6f1c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f';
+    AccountIdentity.setAccountKey(_accountA);
+    final blocks = BlockListService();
+    blocks.setReadAccountSetOverrideForTesting(
+      (_) async => <String>{blockedAuthorId},
+    );
+    addTearDown(() => blocks.setReadAccountSetOverrideForTesting(null));
+    await blocks.readBlockedWallets();
+
+    CommunityPost repost(String type) => CommunityPost(
+          id: 'repost-$type',
+          authorId: 'reposter-x',
+          authorName: 'X',
+          content: 'X words of their own',
+          postType: type,
+          originalPost: CommunityPost(
+            id: 'original-by-y',
+            authorId: blockedAuthorId,
+            authorName: 'Y',
+            content: 'Words from Y',
+            timestamp: DateTime.utc(2026, 12, 12),
+          ),
+          timestamp: DateTime.utc(2026, 12, 13),
+        );
+
+    final ownTextRepost = repost('repost');
+    final ownTextSharedPost = repost('shared_post');
+    final timeline = CommunityTimeline(false)
+      ..posts = <CommunityPost>[ownTextRepost, ownTextSharedPost];
+
+    expect(timeline.removeBlocked(), 1);
+    expect(timeline.posts, <CommunityPost>[ownTextSharedPost]);
+  });
+
   test(
     'a refresh requested during paging runs after the page settles',
     () async {

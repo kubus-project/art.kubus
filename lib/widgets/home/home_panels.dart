@@ -157,12 +157,14 @@ class HomeInfrastructure extends StatelessWidget {
                         HomeEntry(l.homeWeb3MarketplaceTitle, editions!,
                             detail: l.homeBoardLabsShort),
                         height: 44,
+                        leastAir: KubusSpace.s8,
                         inset: true),
                   if (governance != null)
                     HomeRow(
                         HomeEntry(l.homeWeb3DaoTitle, governance!,
                             detail: l.homeBoardLabsShort),
                         height: 44,
+                        leastAir: KubusSpace.s8,
                         inset: true),
                 ])))
     ];

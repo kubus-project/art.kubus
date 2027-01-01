@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../../../utils/wallet_transfer.dart';
-import '../../../utils/token_amounts.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:kubus_web3_runtime/solana.dart' show Ed25519HDPublicKey;
@@ -713,9 +712,6 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
     return l10n.sendTokenSendFailedToast;
   }
 
-  String _formatScannedAmount(double amount) =>
-      TokenAmounts.formatActivity(amount);
-
   String _shortAddress(String address) {
     if (address.length <= 14) return address;
     return '${address.substring(0, 6)}...${address.substring(address.length - 6)}';
@@ -819,18 +815,16 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
       if (_isLoading) return;
       final mint = structured?.paymentMint;
       final detectedToken = walletProvider.transactionToken(mint);
-      final params = Uri.tryParse(structured?.rawValue ?? '')?.queryParameters;
-      final amountText = params?['amount'] ??
-          params?['amt'] ??
-          (structured?.hasAmount == true
-              ? _formatScannedAmount(structured!.amount!)
-              : null);
+      final amountText = structured?.displayAmountText;
 
       setState(() {
         _addressController.text = address;
         if (mint != null) _selectedMint = mint;
         if (amountText != null) {
           _amountController.text = amountText;
+        } else if (structured?.amountText != null) {
+          _amountController.clear();
+          _amountEdited = false;
         }
       });
 

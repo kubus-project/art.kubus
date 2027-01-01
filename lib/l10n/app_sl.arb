@@ -533,8 +533,16 @@
   "activationGateSavePostTitle": "Shrani to objavo v svojo zbirko",
   "activationGateLikeArtworkTitle": "Všečkaj to umetnino",
   "activationGateLikePostTitle": "Všečkaj to objavo",
-  "activationGateFollowTitle": "Spremljaj tega umetnika",
+  "activationGateFollowTitle": "Sledi temu računu",
   "activationGateFollowVenueTitle": "Spremljaj dogodke tega prizorišča",
+  "activationGateFollowVenueAgainBody": "Ustvari račun ali se prijavi. Potem še enkrat pritisni {button}.",
+  "@activationGateFollowVenueAgainBody": {
+    "placeholders": {
+      "button": {
+        "type": "String"
+      }
+    }
+  },
   "activationGateCommentTitle": "Pridruži se pogovoru",
   "activationGateContributeTitle": "Prispevaj k javnemu zemljevidu umetnosti",
   "activationGateAddMarkerTitle": "Dodaj kraj na zemljevid",
@@ -550,12 +558,12 @@
   "activationConfirmSaveArtwork": "Želiš shraniti to umetnino?",
   "activationConfirmSaveEvent": "Želiš shraniti ta dogodek?",
   "activationConfirmSaveInstitution": "Želiš shraniti to institucijo?",
-  "activationConfirmSaveExhibition": "Želiš shraniti ta kraj?",
+  "activationConfirmSaveExhibition": "Želiš shraniti to razstavo?",
   "activationConfirmSaveCollection": "Želiš shraniti to zbirko?",
   "activationConfirmSavePost": "Želiš shraniti to objavo?",
   "activationConfirmLikeArtwork": "Želiš všečkati to umetnino?",
   "activationConfirmLikePost": "Želiš všečkati to objavo?",
-  "activationConfirmFollow": "Želiš spremljati tega umetnika?",
+  "activationConfirmFollow": "Želiš slediti temu računu?",
   "activationConfirmComment": "Želiš napisati komentar?",
   "activationConfirmClaimInstitution": "Želiš odpreti obrazec za prevzem profila institucije?",
   "activationConfirmClaimMarker": "Želiš odpreti obrazec za zahtevek glede označevalca?",
@@ -568,7 +576,7 @@
   "activationConfirmContinueCta": "Nadaljuj",
   "activationActionSavedToast": "Shranjeno v tvojo zbirko",
   "activationActionLikedToast": "Všečkano",
-  "activationActionFollowedToast": "Spremljaš",
+  "activationActionFollowedToast": "Slediš",
   "activationActionTargetUnavailableToast": "To ni več na voljo. Morda je bilo odstranjeno ali skrito.",
   "entityUnavailableBody": "Tega zdaj ni bilo mogoče naložiti. Preveri povezavo in poskusi znova.",
   "activationActionUnauthorizedToast": "Za to nimaš dovoljenja.",
@@ -682,6 +690,7 @@
   "commentEditTitle": "Uredi komentar",
   "commentUpdatedToast": "Komentar posodobljen",
   "commentEditFailedToast": "Komentarja ni bilo mogoče posodobiti. Poskusi znova.",
+  "commentEditStillSaving": "Tvoja prejšnja sprememba se še shranjuje. Poskusi znova čez trenutek.",
   "commentDeleteConfirmTitle": "Izbrišem komentar?",
   "commentDeleteConfirmMessage": "To bo izbrisalo komentar in vse odgovore.",
   "commentDeletedToast": "Komentar izbrisan",
@@ -1414,7 +1423,7 @@
       "version": {}
     }
   },
-  "settingsBuildValue": "Build: {build}",
+  "settingsBuildValue": "Številka gradnje: {build}",
   "@settingsBuildValue": {
     "placeholders": {
       "build": {}
@@ -1707,6 +1716,7 @@
       "value": {}
     }
   },
+  "detailSamePlace": "Na istem mestu",
   "commonPercentComplete": "{percent}% dokončano",
   "@commonPercentComplete": {
     "placeholders": {
@@ -2285,6 +2295,9 @@
   "messagesWriteFirst": "Napiši prvo sporočilo.",
   "messagesDayYesterday": "Včeraj",
   "messagesUnreadCount": "{count, plural, one{{count} neprebrano} two{{count} neprebrani} few{{count} neprebrana} other{{count} neprebranih}}",
+  "messagesReceiptSent": "Poslano",
+  "messageStateSending": "Pošiljanje",
+  "messagesReceiptRead": "Prebrano",
   "messagesGuestTitle": "Prijavi se in piši drugim",
   "messagesGuestDescription": "Ko se prijaviš, lahko pišeš umetnikom, institucijam in drugim članom.",
   "messagesLoadFailed": "Sporočila se niso naložila.",
@@ -4176,6 +4189,7 @@
     }
   },
   "communityNameThisPlaceTitle": "Poimenuj ta kraj",
+  "communityPlaceNameWriteHint": "Napiši ime kraja.",
   "communityNamePlaceHint": "npr. Mestni park",
   "communityConnectWalletFirstToast": "Najprej se prijavi; dostop do denarnice je potreben samo za dejanja, vezana nanjo.",
   "communityPostingNeedsWalletToast": "Za objavo v skupnosti potrebuješ povezano denarnico. Povežeš jo lahko v razdelku Denarnica.",
@@ -5615,7 +5629,6 @@
   "desktopCommunitySuggestionsLoadFailedTapToRetry": "Predlogov ni bilo mogoče naložiti. Tapni za ponovni poskus.",
   "desktopCommunityAddTagDialogTitle": "Dodaj oznako",
   "desktopCommunityAddTagDialogHint": "Vnesi oznako (npr. art, fotografija)",
-  "desktopCommunityTagLocationDialogTitle": "Označi lokacijo",
   "desktopCommunityClearSelectionButtonLabel": "Počisti izbor",
   "desktopCommunityJoinGroupToPostToast": "Pridruži se skupini za objavo.",
   "desktopCommunityCreateGroupNameLabel": "Ime skupine",
@@ -5806,6 +5819,30 @@
   "desktopCommunityBrowseTagsTooltip": "Prebrskaj oznake",
   "desktopCommunityFindProfilesTooltip": "Poišči profile",
   "desktopCommunityAddToPostTooltip": "Dodaj objavi",
+  "desktopCommunityViewAllSection": "Prikaži vse: {section}",
+  "@desktopCommunityViewAllSection": {
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopCommunityRefreshSection": "Osveži: {section}",
+  "@desktopCommunityRefreshSection": {
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopCommunityAddTagToPost": "Dodaj {tag} v objavo",
+  "@desktopCommunityAddTagToPost": {
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
   "desktopCommunityTagLocationButtonLabel": "Označi lokacijo",
   "desktopCommunityTargetCommunityOptionalTitle": "Izberi skupnost (neobvezno)",
   "desktopCommunityTargetCommunityNoGroupHint": "Objave deljene v skupine takoj obvestijo člane.",
@@ -6074,7 +6111,7 @@
   "scanProofClaimingToast": "Prevzemam dokaz obiska.",
   "scanProofAlreadyClaimedToast": "Dokaz obiska je že prevzet.",
   "scanProofExpiredToast": "Dokaz je potekel. Skeniraj znova.",
-  "exhibitionDetailPoapAttendanceHint": "Obisk potrdi na prizorišču.",
+  "exhibitionDetailPoapAttendanceHint": "Za potrditev obiska obišči razstavo ali skeniraj njeno kodo.",
   "exhibitionDetailPoapEligibilityClaimed": "Že prevzeto",
   "exhibitionDetailPoapEligibilityVerified": "Prisotnost potrjena",
   "exhibitionDetailPoapEligibilityVisitRequired": "Zahtevan obisk",
@@ -6085,8 +6122,8 @@
   "exhibitionDetailPoapEligibilityMarkerLinkRequired": "Povezava do označevalca je potrebna",
   "exhibitionDetailPoapEligibilityMarkerLinkHint": "Odpri povezani označevalec ali pot QR, da odkleniš možnost prevzema.",
   "exhibitionDetailPoapEligibilityAttendanceRequired": "Potrebna je prisotnost",
-  "exhibitionDetailPoapEligibilityAttendanceHint": "Pred prevzemom značke potrdi obisk na prizorišču.",
-  "exhibitionDetailPoapProofTypeMarkerAttendance": "Prisotnost pri označevalcu",
+  "exhibitionDetailPoapEligibilityAttendanceHint": "Za prevzem značke obišči razstavo ali skeniraj njeno kodo.",
+  "exhibitionDetailPoapProofTypeMarkerAttendance": "Obisk razstave ali skeniranje kode",
   "exhibitionDetailPoapLinkedMarkersLabel": "Povezani označevalci",
   "exhibitionDetailPoapLatestCheckInLabel": "Zadnja prijava",
   "exhibitionDetailAttendanceConfirmAction": "Potrdi prisotnost",
@@ -6107,6 +6144,18 @@
   "savedItemsCollectionLabel": "zbirke",
   "savedItemsExhibitionLabel": "razstave",
   "savedItemsPostLabel": "objave",
+  "savedItemsPostByAuthor": "Avtor: {author}",
+  "@savedItemsPostByAuthor": {
+    "placeholders": {
+      "author": {}
+    }
+  },
+  "savedItemsPostSharedBy": "Objavo deli {name}",
+  "@savedItemsPostSharedBy": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "savedItemsArtistLabel": "umetniki",
   "savedItemsInstitutionLabel": "institucije",
   "savedItemsFilterPlaces": "Kraji",
@@ -6138,6 +6187,12 @@
   "savedItemsRemoveDialogMessage": "Odstranim ta shranjeni element iz shranjenih vsebin?",
   "savedItemsRemoveDialogAction": "Odstrani",
   "savedItemsRemovedToast": "Odstranjeno iz shranjenih vsebin",
+  "savedItemsRemoveNamed": "Odstrani {name} iz shranjenih",
+  "@savedItemsRemoveNamed": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "savedItemsGone": "Ni več na voljo.",
   "savedMarkersHeading": "Označevalci",
   "savedItemsSavedAtLabel": "Shranjeno {timestamp}",
@@ -6522,12 +6577,10 @@
   "creatorPoapDescriptionLabel": "Opis značke",
   "creatorPoapIconLabel": "Ikona značke",
   "creatorPoapRarityLabel": "Redkost",
-  "creatorPoapRewardLabel": "Nagrada KUB8",
-  "creatorPoapProofTypeLabel": "Dokazilo za prevzem",
-  "creatorPoapProofMarkerAttendance": "Prisotnost pri označevalcu",
-  "creatorPoapProofScan": "Dokazilo QR / skeniranje",
+  "creatorPoapEventProof": "Potrjen obisk dogodka",
   "creatorPoapPreviewLabel": "Predogled",
   "creatorPoapTitleRequired": "Naslov značke je obvezen",
+  "creatorPoapTitleTooLong": "Največ 100 znakov.",
   "creatorPoapSyncFailedWarning": "Shranjeno, vendar značke prisotnosti ni bilo mogoče posodobiti. Poskusi znova v urejevalniku.",
   "creatorRelationSyncFailedWarning": "Shranjeno, vendar povezovanja ni bilo mogoče dokončati. Poskusi znova v urejevalniku.",
   "creatorDescriptionTooLongError": "Opis je predolg (največ 10.000 znakov).",
@@ -7722,6 +7775,7 @@
   "communityComposerRateLimitedGeneric": "Objavljanje je začasno omejeno. Pred ponovnim poskusom počakaj. Osnutek je ohranjen.",
   "communityComposerDiscardDraft": "Želiš zavreči ta osnutek?",
   "communityComposerAlreadyCommitted": "Objava je morda že v viru. Osnutek je ohranjen. Preden ga izbrišeš ali začneš novo objavo, preveri vir objav.",
+  "communityComposerEarlierVersionPublished": "Prejšnja različica te objave je že v viru. Preveri vir objav. Če še enkrat pritisneš »Objavi«, bo ta različica nova objava.",
   "communityComposerCheckFeed": "Preveri vir objav",
   "supportCenterSectionFaq": "Vprašanja",
   "supportCenterSectionContact": "Piši nam",
@@ -8831,7 +8885,7 @@
   "settingsPageSecurity": "Prijava in varnost",
   "settingsPagePasskeys": "Ključi za dostop",
   "settingsPagePrivacy": "Zasebnost in lokacija",
-  "settingsPagePrivate": "Zaseben",
+  "settingsPagePrivate": "Zasebno",
   "settingsPageProgress": "{count} od {total}",
   "settingsPageLooks": "Jezik in videz",
   "settingsPageData": "Podatki in shramba",
@@ -8880,7 +8934,7 @@
   "settingsPageCacheQ": "Želiš počistiti predpomnilnik?",
   "settingsPageCacheA": "Odstranili bomo le začasne datoteke.",
   "settingsPageClear": "Počisti predpomnilnik",
-  "settingsPagePublic": "Javen",
+  "settingsPagePublic": "Javno",
   "settingsPageDeepBlue": "Temno modra",
   "settingsPageSteel": "Jekleno modra",
   "settingsPageForest": "Gozdno zelena",

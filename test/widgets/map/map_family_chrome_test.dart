@@ -13,11 +13,18 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(QaFontLoader.ensureLoaded);
   for (final locale in ['en', 'sl']) {
-    for (final width in [320.0, 360.0, 390.0]) {
+    // Three phones held upright, the smallest also held sideways.
+    for (final phone in const [
+      Size(320, 568),
+      Size(360, 740),
+      Size(390, 844),
+      Size(568, 320)
+    ]) {
+      final width = phone.width;
       for (final count in [0, 177, 1024]) {
         testWidgets('Nearby and $count stay on one line, $locale $width',
             (tester) async {
-          tester.view.physicalSize = Size(width, 200);
+          tester.view.physicalSize = phone;
           tester.view.devicePixelRatio = 1;
           addTearDown(tester.view.reset);
           await tester.pumpWidget(MaterialApp(

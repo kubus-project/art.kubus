@@ -1,9 +1,12 @@
 import 'package:kubus_web3_runtime/solana.dart' show Ed25519HDPublicKey;
 
+import '../utils/token_amounts.dart';
+
 /// Represents the structured data embedded inside a scanned QR payload.
 class QRScanResult {
   final String address;
   final double? amount;
+  final String? amountText;
   final String? tokenMint;
   final String? label;
   final String? message;
@@ -12,13 +15,26 @@ class QRScanResult {
   const QRScanResult({
     required this.address,
     this.amount,
+    this.amountText,
     this.tokenMint,
     this.label,
     this.message,
     required this.rawValue,
   });
 
-  bool get hasAmount => amount != null && amount! > 0;
+  bool get hasAmount => displayAmountText != null;
+
+  /// The exact plain decimal from the QR, or Send's shared fallback format for
+  /// a result constructed with a numeric amount.
+  String? get displayAmountText {
+    final sourceText = amountText;
+    if (sourceText != null) {
+      return _isPositiveDecimal(sourceText) ? sourceText : null;
+    }
+    final fallback = amount;
+    if (fallback == null || !fallback.isFinite || fallback <= 0) return null;
+    return TokenAmounts.formatActivity(fallback);
+  }
 
   static QRScanResult? tryParse(String raw) {
     final trimmed = raw.trim();
@@ -50,11 +66,14 @@ class QRScanResult {
 
       final amountParam =
           uri.queryParameters['amount'] ?? uri.queryParameters['amt'];
-      final amount = amountParam != null ? double.tryParse(amountParam) : null;
+      final amountText = amountParam;
+      final parsedAmount =
+          _isPositiveDecimal(amountText) ? double.tryParse(amountText!) : null;
 
       return QRScanResult(
         address: address,
-        amount: amount,
+        amount: parsedAmount,
+        amountText: amountText,
         tokenMint: uri.queryParameters['spl-token'],
         label: uri.queryParameters['label'],
         message: uri.queryParameters['message'] ?? uri.queryParameters['memo'],
@@ -64,6 +83,13 @@ class QRScanResult {
       return null;
     }
   }
+
+  static final RegExp _plainDecimalPattern = RegExp(r'^\d+(?:\.\d+)?$');
+
+  static bool _isPositiveDecimal(String? value) =>
+      value != null &&
+      _plainDecimalPattern.hasMatch(value) &&
+      RegExp(r'[1-9]').hasMatch(value);
 
   static bool _isValidSolanaAddress(String value) {
     try {

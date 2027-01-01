@@ -497,7 +497,8 @@ void main() {
         expect(rect.overlaps(titleRect), isFalse);
         expect(rect.overlaps(composerRect), isFalse);
       }
-      expect(find.byTooltip(l10n.commonNotifications), findsOneWidget);
+      expect(find.byTooltip(l10n.homeBoardUpdates), findsOneWidget,
+          reason: 'N22 the bell names the Updates page');
       expect(find.byTooltip(l10n.messagesTitle), findsOneWidget);
       expect(
         find.descendant(
@@ -1567,8 +1568,9 @@ void main() {
       expect(find.byKey(const ValueKey<String>('feed_unread_mark')),
           findsNWidgets(2));
       expect(
-        tester.getSemantics(find.bySemanticsLabel(l10n.commonNotifications)),
+        tester.getSemantics(find.bySemanticsLabel(l10n.homeBoardUpdates)),
         isSemantics(isButton: true, value: '2'),
+        reason: 'N22 the unread sign stays on the Updates button',
       );
       expect(
         tester.getSemantics(find.bySemanticsLabel(l10n.messagesTitle)),
@@ -5548,7 +5550,7 @@ void main() {
       // Home updates screen. Only its opening is asserted here.
       final handler = FlutterError.onError;
       FlutterError.onError = (_) {};
-      await tester.tap(find.byTooltip(l10n.commonNotifications));
+      await tester.tap(find.byTooltip(l10n.homeBoardUpdates));
       for (var i = 0; i < 4; i++) {
         await tester.runAsync(
             () => Future<void>.delayed(const Duration(milliseconds: 300)));
@@ -6744,6 +6746,141 @@ void main() {
       });
     }
 
+    for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+      for (final width in <double>[1280, 1440]) {
+        testWidgets(
+            'desktop Feed reads tools first and names its actions $locale $width',
+            (tester) async {
+          final semantics = tester.ensureSemantics();
+          final backend = _FakeBackend(const [])
+            ..groups = <Map<String, dynamic>>[
+              <String, dynamic>{
+                'id': 'named-board-group',
+                'name': 'River painters',
+                'isPublic': true,
+                'isMember': false,
+                'memberCount': 5,
+              },
+            ]
+            ..artists = <Map<String, dynamic>>[
+              <String, dynamic>{
+                'id': 'named-board-artist',
+                'walletAddress': 'named-board-artist-wallet',
+                'username': 'klara',
+                'displayName': 'Klara Svit',
+              },
+            ]
+            ..trendingTags = <Map<String, dynamic>>[
+              <String, dynamic>{'tag': 'river', 'count': 4},
+              <String, dynamic>{'tag': 'museum', 'count': 2},
+            ];
+          final chat = _UnreadRailChat();
+          final errors = await _pumpCommunity(
+            tester,
+            size: Size(width, 1200),
+            locale: locale,
+            backend: backend,
+            signedIn: _owner(),
+            chat: chat,
+          );
+          await _letFeedLoad(tester);
+          final l10n = AppLocalizations.of(
+              tester.element(find.byType(DesktopCommunityScreen)))!;
+          await tester.tap(find.text(l10n.communityForYouTab));
+          await _letFeedLoad(tester);
+
+          final unread = l10n.messagesUnreadCount(2);
+          final messagesName = '${l10n.messagesTitle}, $unread';
+          expect(find.bySemanticsLabel(messagesName), findsOneWidget);
+          expect(
+              find.bySemanticsLabel(
+                  RegExp('^Maja Kos,.*${RegExp.escape(unread)}')),
+              findsOneWidget,
+              reason: 'the unread count belongs to its conversation row');
+          expect(find.bySemanticsLabel(RegExp(r'^Thread 1')), findsOneWidget,
+              reason: 'a read row keeps its existing name');
+          chat.clearUnread();
+          await tester.pump();
+          expect(find.bySemanticsLabel(messagesName), findsNothing);
+          expect(find.bySemanticsLabel(l10n.messagesTitle), findsOneWidget);
+          expect(find.bySemanticsLabel(RegExp(r'^Maja Kos')), findsOneWidget);
+          expect(
+              find.bySemanticsLabel(
+                  RegExp('^Maja Kos,.*${RegExp.escape(unread)}')),
+              findsNothing);
+
+          final viewMessages =
+              l10n.desktopCommunityViewAllSection(l10n.messagesTitle);
+          final viewCommunities = l10n.desktopCommunityViewAllSection(
+              l10n.desktopCommunityActiveCommunitiesTitle);
+          expect(find.bySemanticsLabel(viewMessages), findsOneWidget);
+          expect(find.bySemanticsLabel(viewCommunities), findsOneWidget);
+          for (final tag in <String>['#river', '#museum']) {
+            expect(
+                find.bySemanticsLabel(l10n.desktopCommunityAddTagToPost(tag)),
+                findsOneWidget,
+                reason: tag);
+          }
+          for (final section in <String>[
+            l10n.desktopCommunityTrendingTitle,
+            l10n.desktopCommunityWhoToFollowTitle,
+            l10n.messagesTitle,
+            l10n.desktopCommunityActiveCommunitiesTitle,
+          ]) {
+            final heading = tester.getSemantics(find.text(section).first);
+            expect(heading.flagsCollection.isHeader, isTrue, reason: section);
+            expect(heading.headingLevel, 2, reason: section);
+          }
+          expect(
+              find.bySemanticsLabel(l10n.desktopCommunityRefreshSection(
+                  l10n.desktopCommunityTrendingTitle)),
+              findsOneWidget);
+          expect(
+              find.bySemanticsLabel(l10n.desktopCommunityRefreshSection(
+                  l10n.desktopCommunityWhoToFollowTitle)),
+              findsOneWidget);
+
+          final spoken = readingOrder(tester);
+          expectInOrder(spoken, <Pattern>[
+            l10n.commonSearch,
+            RegExp('^${RegExp.escape(l10n.messagesTitle)}'),
+            l10n.communityFabNewPost,
+            l10n.commonFeed,
+            l10n.communityForYouTab,
+          ]);
+          final tabs = await tabOrder(tester, 40);
+          expectInOrder(tabs, <Pattern>[
+            l10n.commonSearch,
+            RegExp('^${RegExp.escape(l10n.messagesTitle)}'),
+            l10n.communityFabNewPost,
+            l10n.communityForYouTab,
+          ]);
+          final reverseTabs = <String>[];
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+          for (var i = 0; i < 6; i++) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+            await tester.pump();
+            final focused = [
+              for (final node in spokenNodes(tester))
+                if (node.flagsCollection.isFocused == Tristate.isTrue) node,
+            ];
+            reverseTabs.add(focused.isEmpty
+                ? ''
+                : focused.last.label.isEmpty
+                    ? focused.last.tooltip
+                    : focused.last.label);
+          }
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+          // The first step back leaves the last stop.
+          expect(reverseTabs, tabs.reversed.skip(1).take(6).toList());
+          expect(errors, isEmpty);
+          semantics.dispose();
+          await _closeFeed(tester);
+          chat.dispose();
+        });
+      }
+    }
+
     testWidgets(
         'board signed-in rail shows conversations, memberships and New group',
         (tester) async {
@@ -7816,6 +7953,18 @@ class _RailChat extends _SilentChat {
             lastMessage: 'Hello'),
         Conversation(id: 'thread-4', title: 'Thread 4', lastMessage: 'Hello'),
       ];
+}
+
+class _UnreadRailChat extends _RailChat {
+  Map<String, int> currentUnread = const <String, int>{'thread-2': 2};
+
+  @override
+  Map<String, int> get unreadCounts => currentUnread;
+
+  void clearUnread() {
+    currentUnread = const <String, int>{};
+    notifyListeners();
+  }
 }
 
 class _SilentChat extends ChatProvider {

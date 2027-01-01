@@ -102,35 +102,14 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
     final fence = CommunitySessionFence(
       context.read<CommunityHubProvider>(),
     );
-    final controller = TextEditingController(text: _selectedLocation ?? '');
-    final result = await showKubusDialog<String>(
-      context: context,
-      builder: (context) {
-        final l10n = AppLocalizations.of(context)!;
-        return KubusAlertDialog(
-          title: Text(l10n.desktopCommunityTagLocationDialogTitle),
-          content: TextField(
-            controller: controller,
-            decoration: InputDecoration(
-              hintText: l10n.desktopCommunityLocationSearchHint,
-            ),
-            style: KubusFamilyType.of(context).body,
-            autofocus: true,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(l10n.commonCancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, controller.text.trim()),
-              child: Text(l10n.commonSave),
-            ),
-          ],
-        );
-      },
+    final l10n = AppLocalizations.of(context)!;
+    final result = await showCommunityPlaceNameDialog(
+      context,
+      title: l10n.communityNameThisPlaceTitle,
+      hintText: l10n.desktopCommunityLocationSearchHint,
+      initialValue: _composerPlace ?? '',
     );
-    if (!mounted) return;
+    if (!mounted || !fence.isCurrent) return;
     if (result != null && result.isNotEmpty && fence.isCurrent) {
       _applyState(() => _selectedLocation = result);
       Provider.of<CommunityHubProvider>(context, listen: false)

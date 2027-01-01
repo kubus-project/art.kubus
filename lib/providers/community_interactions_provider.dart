@@ -39,6 +39,7 @@ class CommunityInteractionsProvider extends CommunitySession {
   final Map<String, Future<List<CommunityLikeUser>>> _commentLikeFutures = {};
   final Map<String, List<CommunityLikeUser>> _commentLikeUsers = {};
   final Map<String, DateTime> _commentLikeFetchedAt = {};
+  final _commentLikesUnderWay = <String>{};
 
   CommunityEntityInteractionState? cachedPostState(String postId) =>
       _postStates[postId];
@@ -415,12 +416,15 @@ class CommunityInteractionsProvider extends CommunitySession {
     }
   }
 
+  /// A second press is ignored until the first has its answer.
   Future<void> toggleCommentLike({
     required String postId,
     required Comment comment,
   }) async {
     if (isDisposed) throw const CommunitySessionChanged();
-    if (postId.trim().isEmpty) return;
+    if (postId.trim().isEmpty || !_commentLikesUnderWay.add(comment.id)) {
+      return;
+    }
     final fence = CommunitySessionFence(this);
     final previousLiked = comment.isLiked;
     final previousCount = comment.likeCount;
@@ -448,6 +452,8 @@ class CommunityInteractionsProvider extends CommunitySession {
       comment.likeCount = previousCount;
       notifyListeners();
       rethrow;
+    } finally {
+      if (fence.isCurrent) _commentLikesUnderWay.remove(comment.id);
     }
   }
 
@@ -557,6 +563,7 @@ class CommunityInteractionsProvider extends CommunitySession {
     _commentLikeFutures.clear();
     _commentLikeUsers.clear();
     _commentLikeFetchedAt.clear();
+    _commentLikesUnderWay.clear();
   }
 
   void _forgetPostState(String postId) {

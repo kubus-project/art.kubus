@@ -122,7 +122,7 @@ class ShellRoutes {
     if (SettingsEntryScreen.routeFor(routeLookupUri(uri)) != null) return true;
     // Analytics is a cold entry only after AppInitializer has hydrated the
     // existing provider tree. Query values are deliberately inert here.
-    if (uri.path == analytics) return true;
+    if (shellRouteOf(uri) == analytics) return true;
     if (!initializerWrapped.contains(uri.path) &&
         _localizedShellRoute(uri) == null) {
       return false;
@@ -151,6 +151,9 @@ class ShellRoutes {
     if (parts == null) return null;
     final destination = AppDestination.resolve(uri);
     if (destination.id != null || destination.target != null) return null;
+    // The shell's own word behind either language (`/sl/map`, `/en/main`).
+    final plain = '/${parts.last}';
+    if (initializerWrapped.contains(plain)) return plain;
     return switch (destination.kind) {
       AppDestination.marker => map,
       AppDestination.post => community,

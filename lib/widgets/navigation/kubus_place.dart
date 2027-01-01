@@ -127,7 +127,7 @@ enum KubusPlace {
         node => l10n.desktopShellNavNode,
         saved => l10n.islandSaved,
         invites => l10n.profileInvitesTooltip,
-        notifications => l10n.commonNotifications,
+        notifications => l10n.homeBoardUpdates,
         settings => l10n.navigationScreenSettings,
         wallet => l10n.navigationScreenWallet,
         editions => l10n.desktopShellNavTrade,

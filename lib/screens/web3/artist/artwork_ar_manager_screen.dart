@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/config/config.dart';
@@ -20,6 +19,7 @@ import '../../../providers/profile_provider.dart';
 import '../../../providers/wallet_provider.dart';
 import '../../../providers/web3provider.dart';
 import '../../../utils/kubus_color_roles.dart';
+import '../../../utils/image_dimensions.dart';
 import '../../../utils/maplibre_style_utils.dart';
 import '../../../utils/media_url_resolver.dart';
 import '../../../utils/artwork_media_resolver.dart';
@@ -283,15 +283,8 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
     return false;
   }
 
-  Future<ui.Image?> _decodeImage(Uint8List bytes) async {
-    try {
-      final codec = await ui.instantiateImageCodec(bytes);
-      final frame = await codec.getNextFrame();
-      return frame.image;
-    } catch (_) {
-      return null;
-    }
-  }
+  Future<ImageDimensions?> _decodeImage(Uint8List bytes) =>
+      readImageDimensions(bytes);
 
   String _resolveWalletAddress(BuildContext context) {
     final profileProvider = context.read<ProfileProvider>();

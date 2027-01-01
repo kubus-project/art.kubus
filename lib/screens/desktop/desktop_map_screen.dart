@@ -1557,6 +1557,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     // marker card is visible. The tutorial remains manually launchable.
     if (_hasInitialDirectTarget) return;
     if (_askedForPlace) return;
+    if (_somethingIsOpen) return;
     if (_mapTutorialStartScheduled) return;
     if (_mapTutorialCoordinator.visible) return;
     if (_mapTutorialStartAttempts >= _maxMapTutorialStartAttempts) return;
@@ -1609,14 +1610,48 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       // Guest-first: bindings stay configured (tutorial remains launchable) but
       // we don't auto-pop it for cold visitors who came to explore.
       if (await GuestSessionService.isGuestActive()) return;
-      if (_askedForPlace || !_isMapTutorialOwnerActive(generation)) return;
-      unawaited(_mapTutorialCoordinator.maybeStart());
+      if (_askedForPlace ||
+          _somethingIsOpen ||
+          !_isMapTutorialOwnerActive(generation)) {
+        return;
+      }
+      unawaited(_offerFirstTour(generation));
     });
+  }
+
+  Future<void> _offerFirstTour(int generation) async {
+    if (!_isMapTutorialOwnerActive(generation) ||
+        _askedForPlace ||
+        _somethingIsOpen ||
+        _hasInitialDirectTarget) {
+      return;
+    }
+    await _mapTutorialCoordinator.maybeStart(
+        mayShow: () =>
+            !_somethingIsOpen &&
+            !_askedForPlace &&
+            !_hasInitialDirectTarget &&
+            _isMapTutorialOwnerActive(generation));
   }
 
   /// The shell handed this map a place somebody asked for: that place is what
   /// they came to see, so the first tour waits for the next time.
   bool _askedForPlace = false;
+
+  /// Somebody who has already opened a panel, a card or a search is not
+  /// interrupted: the first tour waits until the map is free.
+  bool get _somethingIsOpen =>
+      _mapUiStateCoordinator.value.contextSurface != MapContextSurface.none ||
+      _mapSearchController.state.isOverlayVisible;
+
+  void _resumeMapTutorialWhenFree({required String reason}) {
+    if (_somethingIsOpen || _askedForPlace || _hasInitialDirectTarget) return;
+    if (_mapTutorialCoordinator.startPending) {
+      _mapTutorialCoordinator.retryPendingStart();
+      return;
+    }
+    _scheduleMapTutorialStartIfEligible(reason: reason);
+  }
 
   bool get _hasInitialDirectTarget => <String?>[
         widget.initialMarkerId,
@@ -2177,6 +2212,22 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     _openNearbyArtPanel();
   }
 
+  @visibleForTesting
+  void debugCloseNearbyPanelForTest() => _closeNearbyArtPanel();
+
+  /// Starts a one-step tour through the automatic map gate. For tests.
+  @visibleForTesting
+  Future<void> debugRequestAutomaticTutorialForTest() {
+    _mapTutorialCoordinator.configure(bindings: const <MapTutorialStepBinding>[
+      MapTutorialStepBinding(
+          id: 'test', step: TutorialStepDefinition(title: '', body: '')),
+    ]);
+    return _offerFirstTour(_mapTutorialOwnerGeneration);
+  }
+
+  @visibleForTesting
+  bool get debugTutorialShownForTest => _mapTutorialCoordinator.visible;
+
   /// A venue read to use in place of the backend's, for tests.
   @visibleForTesting
   Future<List<PublicVenueProjection>> Function(
@@ -2194,19 +2245,6 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
 
   @visibleForTesting
   void debugHandleCameraIdleForTest() => _handleCameraIdle();
-
-  /// Opens a one-step tour, as the first visit does. For tests.
-  @visibleForTesting
-  Future<void> debugOpenTutorialForTest() {
-    _mapTutorialCoordinator.configure(bindings: const <MapTutorialStepBinding>[
-      MapTutorialStepBinding(
-          id: 'test', step: TutorialStepDefinition(title: '', body: '')),
-    ]);
-    return _mapTutorialCoordinator.maybeStart();
-  }
-
-  @visibleForTesting
-  bool get debugTutorialShownForTest => _mapTutorialCoordinator.visible;
 
   /// Selects a marker as a tap would. For tests.
   @visibleForTesting
@@ -2357,6 +2395,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
 
   void _tellOpenPanel() {
     final open = _panelIsOpen;
+    if (!open) _resumeMapTutorialWhenFree(reason: 'surface-closed');
     if (open == _panelWasOpen) return;
     _panelWasOpen = open;
     PublicEntryNavigation.instance.visibilityChanged();
@@ -3429,16 +3468,20 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   Future<void> _retryWalkingNavigation(
     WalkingNavigationProvider navigation,
   ) async {
+    final lease = _walkingNavigationLease;
+    if (lease == null) return;
     if (!navigation.needsLiveLocation) {
-      await navigation.retry(lease: _walkingNavigationLease);
+      await navigation.retry(lease: lease);
       return;
     }
-    await navigation.retry(lease: _walkingNavigationLease);
-    await _refreshUserLocation(animate: true, requestPermission: true);
-    if (!mounted) return;
-    if (!navigation.needsLiveLocation) {
-      await navigation.retry(lease: _walkingNavigationLease);
-    }
+    await navigation.retry(lease: lease);
+    if (!mounted || !identical(lease, _walkingNavigationLease)) return;
+    // The acquired fix starts the one route request through updatePosition.
+    await _refreshUserLocation(
+      animate: true,
+      requestPermission: true,
+      expectedWalkingLease: lease,
+    );
   }
 
   Future<void> _syncPendingMarker() async {
@@ -4073,17 +4116,16 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                                   constraints: BoxConstraints(
                                       maxHeight: math.max(
                                           48,
-                                          MediaQuery.sizeOf(context).height -
-                                              _clockInset -
-                                              142)),
+                                          _mapHeight -
+                                              (_toolsFillTheEdge ? 42 : 142))),
                                   child: SingleChildScrollView(
                                       clipBehavior: Clip.none,
                                       child:
                                           _buildMapControls(themeProvider))))),
                     if (!_isCreateMarkerPanelOpen)
                       Positioned(
-                          right: 40,
-                          bottom: 40,
+                          right: _toolsFillTheEdge ? 40 + 48 + 21 : 40,
+                          bottom: _toolsFillTheEdge ? 21 : 40,
                           child: MapDesktopCredit(
                               open: () => unawaited(
                                   showKubusMapAttributionDialog(context)))),
@@ -4248,10 +4290,16 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   Future<void> _refreshUserLocation({
     bool animate = false,
     bool requestPermission = false,
+    WalkingNavigationSessionLease? expectedWalkingLease,
   }) async {
     final revision = _recenter.revision;
-    final lease = _walkingNavigationLease;
-    final result = await _acquireUserFix(requestPermission: requestPermission);
+    final lease = expectedWalkingLease ?? _walkingNavigationLease;
+    if (!identical(lease, _walkingNavigationLease)) return;
+    final result = await _acquireUserFix(
+      requestPermission: requestPermission,
+      expectedWalkingLease: lease,
+      hasExpectedWalkingLease: true,
+    );
     if (!identical(lease, _walkingNavigationLease)) return;
     final fix = result.fix;
     if (!mounted || !result.isAvailable || fix == null) return;
@@ -4276,11 +4324,20 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   /// moves the camera; callers decide that.
   Future<WalkingLocationAccessResult> _acquireUserFix({
     required bool requestPermission,
+    WalkingNavigationSessionLease? expectedWalkingLease,
+    bool hasExpectedWalkingLease = false,
   }) async {
     final navigation = _walkingNavigationProvider;
-    final lease = _walkingNavigationLease;
+    final lease = hasExpectedWalkingLease
+        ? expectedWalkingLease
+        : _walkingNavigationLease;
+    if (!identical(lease, _walkingNavigationLease)) {
+      return const WalkingLocationAccessResult(
+        WalkingLocationAccessStatus.liveLocationUnavailable,
+      );
+    }
     if (requestPermission && navigation?.isVisible == true) {
-      navigation!.beginLocationRequest(lease: _walkingNavigationLease);
+      navigation!.beginLocationRequest(lease: lease);
     }
     if (requestPermission && mounted) {
       _locationFailure = null;
@@ -4295,7 +4352,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       if (navigation?.isVisible == true) {
         navigation!.reportLocationAccess(
           result.status,
-          lease: _walkingNavigationLease,
+          lease: lease,
         );
       }
       _locationFailure = result.status;
@@ -4323,7 +4380,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       await walkingNavigation.updatePosition(
         current,
         accuracyMeters: fix.accuracyMeters,
-        lease: _walkingNavigationLease,
+        lease: lease,
       );
       if (!mounted) return result;
       _startWalkingPositionStream();
@@ -4856,7 +4913,6 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                 : null,
         stateLabel: l10n.exhibitionDetailPoapNotClaimedStatus,
         eligibilityLabel: l10n.exhibitionDetailPoapEligibilityVisitRequired,
-        eligibilityHint: l10n.exhibitionDetailPoapAttendanceHint,
         isClaimed: false,
         canClaim: false,
         claimActionLabel: l10n.exhibitionDetailPoapClaimAction,
@@ -5073,10 +5129,6 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                 code: poap.poap.code,
                 iconUrl: poap.poap.iconUrl,
                 rarityLabel: localizedPoapRarityLabel(l10n, poap.poap.rarity),
-                rewardLabel: AppConfig.web3Enabled && poap.poap.rewardKub8 > 0
-                    ? l10n.recentActivityKub8AmountDescription(
-                        poap.poap.rewardKub8)
-                    : null,
                 stateLabel: poap.claimed
                     ? l10n.exhibitionDetailPoapClaimedStatus
                     : l10n.exhibitionDetailPoapNotClaimedStatus,
@@ -5309,6 +5361,12 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
                 ])));
   }
 
+  double get _mapHeight => MediaQuery.sizeOf(context).height - _clockInset;
+
+  /// In a low window, such as a large phone held sideways, the tools need the
+  /// whole right edge and the credits stand beside them.
+  bool get _toolsFillTheEdge => _mapHeight < 522;
+
   Widget _buildMapControls(ThemeProvider themeProvider) {
     final l10n = AppLocalizations.of(context)!;
 
@@ -5323,6 +5381,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
           centerOnMeActive: _autoFollow,
           centerOnMeTooltip: l10n.mapCenterOnMeTooltip,
           showCreate: AppConfig.markerWritesEnabled,
+          // Lower still, the fingers and the wheel zoom.
+          showZoomControls: _mapHeight >= 450,
           onCreateMarker: () {
             if (_isCreateMarkerPanelOpen) {
               unawaited(_leaveMarkerForm());
@@ -5814,6 +5874,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     if (searchRestrictsMarkers != _searchRestrictsMarkers) {
       _searchRestrictsMarkers = searchRestrictsMarkers;
       unawaited(_loadMarkersForCurrentView(force: true));
+    }
+    if (!_somethingIsOpen) {
+      _resumeMapTutorialWhenFree(reason: 'search-closed');
     }
   }
 

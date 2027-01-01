@@ -138,6 +138,43 @@ void main() {
     expect(find.text('Artist of record'), findsNothing);
   });
 
+  testWidgets('cover and gallery resolve an identical credit exactly once',
+      (tester) async {
+    const url = 'https://example.test/credited-cover.jpg';
+    const rawAuthor = 'Darij &amp;amp; Ana';
+    final artwork = _artwork(metadata: const {
+      'imageAuthor': rawAuthor,
+      'imageLicense': 'CC BY 4.0',
+      'imageAttribution': rawAuthor,
+      'imageSourceUrl': 'https://source.example/credited-cover',
+    }).copyWith(
+      imageUrl: url,
+      galleryUrls: const [url],
+      galleryMeta: const [
+        {
+          'url': url,
+          'author': rawAuthor,
+          'license': 'CC BY 4.0',
+          'creditText': rawAuthor,
+          'sourceUrl': 'https://source.example/credited-cover',
+        }
+      ],
+    );
+    final cover = ArtworkProvenanceSection(artwork: artwork);
+    expect(cover.repeatsCoverCredit(0, coverIndex: null), isTrue);
+
+    await tester.pumpWidget(_app(cover));
+    expect(find.text('Darij &amp; Ana'), findsOneWidget);
+    expect(find.text('Darij & Ana'), findsNothing);
+
+    await tester.pumpWidget(_app(ArtworkProvenanceSection(
+      artwork: artwork,
+      galleryIndex: 0,
+    )));
+    expect(find.text('Darij &amp; Ana'), findsOneWidget);
+    expect(find.text('Darij & Ana'), findsNothing);
+  });
+
   testWidgets('combines matching photo credit formats and keeps source/licence',
       (tester) async {
     for (final attribution in const [

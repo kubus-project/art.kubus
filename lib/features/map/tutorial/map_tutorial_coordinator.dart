@@ -68,6 +68,8 @@ class MapTutorialCoordinator extends ChangeNotifier
   List<String> _resolvedStepIds = const <String>[];
   bool _startRequested = false;
   bool _startInFlight = false;
+  bool _retryAfterCurrentStart = false;
+  bool Function()? _mayShow;
   bool _disposed = false;
   int _ownerGeneration = 0;
   Timer? _startRetryTimer;
@@ -88,6 +90,7 @@ class MapTutorialCoordinator extends ChangeNotifier
 
   bool get show => _state.show;
   int get index => _state.index;
+  bool get startPending => _startRequested;
 
   @override
   bool get visible => show;
@@ -183,15 +186,31 @@ class MapTutorialCoordinator extends ChangeNotifier
     }
   }
 
-  Future<void> maybeStart() async {
+  Future<void> maybeStart({bool Function()? mayShow}) async {
     if (_disposed) return;
     _debugLog(
       'maybeStart: requested show=${_state.show} '
       'steps=${_resolvedSteps.length} index=${_state.index}',
     );
+    _mayShow = mayShow;
     _startRequested = true;
     _startRetryAttempts = 0;
+    if (_startInFlight) {
+      _retryAfterCurrentStart = true;
+      return;
+    }
     await _tryStartIfRequested();
+  }
+
+  /// Rechecks an automatic start that waited while the map had an open
+  /// surface. Screens call this on surface changes, not once per frame.
+  void retryPendingStart() {
+    if (_disposed || !_startRequested || _state.show) return;
+    if (_startInFlight) {
+      _retryAfterCurrentStart = true;
+      return;
+    }
+    unawaited(_tryStartIfRequested());
   }
 
   Future<void> _tryStartIfRequested() async {
@@ -218,6 +237,10 @@ class MapTutorialCoordinator extends ChangeNotifier
         _cancelStartRetry();
         return;
       }
+      if (_mayShow?.call() == false) {
+        _debugLog('maybeStart: map is busy; waiting for a surface change');
+        return;
+      }
       _setState(
         _state.copyWith(
           show: true,
@@ -236,6 +259,10 @@ class MapTutorialCoordinator extends ChangeNotifier
     } finally {
       if (!_disposed && ownerGeneration == _ownerGeneration) {
         _startInFlight = false;
+        final retry =
+            _retryAfterCurrentStart && _startRequested && !_state.show;
+        _retryAfterCurrentStart = false;
+        if (retry) unawaited(_tryStartIfRequested());
       }
     }
   }
@@ -295,6 +322,7 @@ class MapTutorialCoordinator extends ChangeNotifier
     );
     _setState(_state.copyWith(show: false));
     _startRequested = false;
+    _retryAfterCurrentStart = false;
     _cancelStartRetry();
     _visibleReconfigureRetryTimer?.cancel();
     _visibleReconfigureRetryTimer = null;
@@ -310,6 +338,7 @@ class MapTutorialCoordinator extends ChangeNotifier
       'index=${_state.index} persistedSeen=false',
     );
     _startRequested = false;
+    _retryAfterCurrentStart = false;
     _startInFlight = false;
     _cancelStartRetry();
     _visibleReconfigureRetryTimer?.cancel();
@@ -323,6 +352,7 @@ class MapTutorialCoordinator extends ChangeNotifier
       'step="${_currentStepTitle()}" persistedSeen=true',
     );
     _startRequested = false;
+    _retryAfterCurrentStart = false;
     _cancelStartRetry();
     await _persistSeen();
   }

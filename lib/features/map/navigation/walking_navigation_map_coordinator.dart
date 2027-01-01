@@ -62,6 +62,17 @@ class WalkingNavigationMapCoordinator {
 
   bool get isRouteOverviewActive => _routeOverviewActive;
 
+  /// Applies a compass bearing only after the overview has handed the camera
+  /// back to the walker. The location sign can keep updating independently.
+  void applyHeadingToCamera(
+    double heading, {
+    required bool passiveCameraAllowed,
+    required void Function(double) rotateCamera,
+  }) {
+    if (!passiveCameraAllowed || _routeOverviewActive) return;
+    rotateCamera(heading);
+  }
+
   /// Leaves route-overview mode and hands the camera back to follow mode.
   void resumeFollow() {
     _routeOverviewActive = false;
@@ -138,6 +149,14 @@ class WalkingNavigationMapCoordinator {
     _pendingNavigation = navigation;
     // The next destination is shown whole again.
     if (navigation.route == null) _started = false;
+    final incomingRoute = navigation.route;
+    if (incomingRoute != null &&
+        !_started &&
+        !identical(incomingRoute, _fittedRoute)) {
+      // Take camera ownership as soon as a new route exists. Rendering and its
+      // fit can wait for the style, but compass events cannot steal that view.
+      _routeOverviewActive = true;
+    }
     final manager = layersManager();
     if (manager == null || !isStyleReady()) {
       // The controller or style is not usable yet. Nothing external is

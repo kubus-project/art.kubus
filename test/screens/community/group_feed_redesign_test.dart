@@ -28,6 +28,7 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/community/community_place_name_dialog.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/states/kubus_product_states.dart';
 import 'package:flutter/material.dart';
@@ -816,6 +817,48 @@ void main() {
     }
     expect(
         find.descendant(of: form, matching: find.byType(Card)), findsNothing);
+  });
+
+  testWidgets('group place naming opens from the shared draft label',
+      (tester) async {
+    final hub = _IdleGroupHub()..setDraftLocation(null, label: 'River lane');
+    await tester.pumpWidget(_surface(
+      hub: hub,
+      profile: _SignedInProfile(),
+      child: GroupFeedScreen(
+        group: _group(isPublic: true).copyWith(isMember: true),
+      ),
+    ));
+    await tester.pump();
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(GroupFeedScreen)))!;
+
+    Future<Finder> open() async {
+      final place =
+          find.text(l10n.desktopCommunityComposerAddLocationTooltip).first;
+      await tester.ensureVisible(place);
+      await tester.pumpAndSettle();
+      await tester.tap(place);
+      await tester.pumpAndSettle();
+      final field = find.descendant(
+        of: find.byType(CommunityPlaceNameDialog),
+        matching: find.byType(TextField),
+      );
+      expect(tester.widget<TextField>(field).controller!.text, 'River lane');
+      return field;
+    }
+
+    await open();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(hub.draft.locationLabel, 'River lane');
+
+    final field = await open();
+    await tester.enterText(field, 'Riverside path');
+    await tester.tap(find.text(l10n.commonSave));
+    await tester.pumpAndSettle();
+    expect(hub.draft.locationLabel, 'Riverside path');
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(

@@ -33,6 +33,7 @@ Targeted commands:
 npm run verify:flutter:analyze
 npm run verify:flutter:smoke
 npm run backend:status
+npm run verify:account-node-contract
 npm run verify:backend:lint
 npm run verify:backend:smoke
 npm run docs:doctor
@@ -49,12 +50,8 @@ present and aligned, then runs canonical backend lint plus the complete serial
 Jest suite. `verify:all` adds pinned-toolchain, architecture, documentation, and
 Android debug/unsigned-release build gates.
 
-Root GitHub Actions jobs clone the private backend gitlinks after the public
-root checkout. Configure `BACKEND_SUBMODULE_SSH_KEY` as the private half of a
-dedicated read-only deploy key installed on `art.kubus-backend`. The checkout
-script verifies GitHub's published Ed25519 host fingerprint and removes the
-temporary runner key material after every fetch. Do not reuse a developer PAT
-or a write-capable deployment key for this secret.
+`npm run verify:account-node-contract` remains a local check. The server's
+checks run in the server's own repository.
 
 `qa:web` is a Playwright browser smoke. Install its nested dependencies once
 with `npm run qa:web:install`. It captures screenshots and diagnostics under

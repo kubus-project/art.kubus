@@ -66,6 +66,7 @@ void main() {
           intent: _follow(targetId),
           artworkProvider: artworks,
           savedItemsProvider: saved,
+          isStillCurrent: () => true,
         );
 
     PendingActionExecutor executor({
@@ -157,6 +158,7 @@ void main() {
         intent: _follow(_accountUuid),
         artworkProvider: ArtworkProvider(),
         savedItemsProvider: SavedItemsProvider(),
+        isStillCurrent: () => true,
       );
 
       expect(result.outcome, PendingActionOutcome.completed);

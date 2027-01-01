@@ -4,6 +4,7 @@ import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/collab/invites_inbox_screen.dart';
 import 'package:art_kubus/widgets/common/kubus_flat_link.dart';
+import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -68,6 +69,11 @@ void main() {
     expect(find.text('Your role: Editor'), findsOneWidget);
     expect(find.textContaining('Received'), findsOneWidget);
     expect(find.textContaining('Expires'), findsOneWidget);
+    // The sender's drawn portrait is the account's, as on their profile.
+    expect(
+      tester.widget<DefaultPortrait>(find.byType(DefaultPortrait)).subjectId,
+      'u-ana',
+    );
   });
 
   // V3 point 13: the third action is a text link (R64) and, where it starts a

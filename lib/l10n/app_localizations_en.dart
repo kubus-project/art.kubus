@@ -1041,11 +1041,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get activationGateLikePostTitle => 'Like this post';
 
   @override
-  String get activationGateFollowTitle => 'Follow this artist';
+  String get activationGateFollowTitle => 'Follow this account';
 
   @override
   String get activationGateFollowVenueTitle =>
       'See this venue’s events in Following';
+
+  @override
+  String activationGateFollowVenueAgainBody(String button) {
+    return 'Create an account or sign in. After that press $button again.';
+  }
 
   @override
   String get activationGateCommentTitle => 'Join this discussion';
@@ -1095,7 +1100,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get activationConfirmSaveInstitution => 'Save this institution?';
 
   @override
-  String get activationConfirmSaveExhibition => 'Save this place?';
+  String get activationConfirmSaveExhibition => 'Save this exhibition?';
 
   @override
   String get activationConfirmSaveCollection => 'Save this collection?';
@@ -1110,7 +1115,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get activationConfirmLikePost => 'Like this post?';
 
   @override
-  String get activationConfirmFollow => 'Follow this artist?';
+  String get activationConfirmFollow => 'Follow this account?';
 
   @override
   String get activationConfirmComment => 'Write your comment?';
@@ -1476,6 +1481,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get commentEditFailedToast =>
       'Failed to update comment. Please try again.';
+
+  @override
+  String get commentEditStillSaving =>
+      'Your earlier change is still being saved. Try again in a moment.';
 
   @override
   String get commentDeleteConfirmTitle => 'Delete comment?';
@@ -4610,6 +4619,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get detailSamePlace => 'At the same place';
+
+  @override
   String commonPercentComplete(Object percent) {
     return '$percent% complete';
   }
@@ -5706,6 +5718,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get savedItemsPostLabel => 'posts';
 
   @override
+  String savedItemsPostByAuthor(Object author) {
+    return 'by $author';
+  }
+
+  @override
+  String savedItemsPostSharedBy(Object name) {
+    return 'Shared by $name';
+  }
+
+  @override
   String get savedItemsArtistLabel => 'artists';
 
   @override
@@ -5766,6 +5788,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String messagesUnreadCount(int count) {
     return '$count unread';
   }
+
+  @override
+  String get messagesReceiptSent => 'Sent';
+
+  @override
+  String get messageStateSending => 'Sending';
+
+  @override
+  String get messagesReceiptRead => 'Read';
 
   @override
   String get messagesGuestTitle => 'Sign in to write to people';
@@ -10918,6 +10949,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get communityNameThisPlaceTitle => 'Name this place';
 
   @override
+  String get communityPlaceNameWriteHint => 'Write a name for the place.';
+
+  @override
   String get communityNamePlaceHint => 'e.g. City park';
 
   @override
@@ -14377,10 +14411,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopCommunityAddToPostTooltip => 'Add to post';
 
   @override
-  String get desktopCommunityTagLocationButtonLabel => 'Tag a location';
+  String desktopCommunityViewAllSection(String section) {
+    return 'View all $section';
+  }
 
   @override
-  String get desktopCommunityTagLocationDialogTitle => 'Tag a location';
+  String desktopCommunityRefreshSection(String section) {
+    return 'Refresh $section';
+  }
+
+  @override
+  String desktopCommunityAddTagToPost(String tag) {
+    return 'Add $tag to post';
+  }
+
+  @override
+  String get desktopCommunityTagLocationButtonLabel => 'Tag a location';
 
   @override
   String get desktopCommunityLocationSearchHint => 'e.g. Ljubljana, Slovenia';
@@ -14708,6 +14754,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get savedItemsRemovedToast => 'Removed from saved items';
+
+  @override
+  String savedItemsRemoveNamed(Object name) {
+    return 'Remove $name from Saved';
+  }
 
   @override
   String get savedItemsGone => 'No longer available.';
@@ -15525,7 +15576,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get exhibitionDetailPoapAttendanceHint =>
-      'Confirm your visit at the venue.';
+      'Visit the exhibition or scan its code to confirm your attendance.';
 
   @override
   String get exhibitionDetailPoapEligibilityClaimed => 'Already recorded';
@@ -15564,11 +15615,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get exhibitionDetailPoapEligibilityAttendanceHint =>
-      'Confirm your visit at the venue before claiming the badge.';
+      'Visit the exhibition or scan its code to claim this badge.';
 
   @override
   String get exhibitionDetailPoapProofTypeMarkerAttendance =>
-      'Marker attendance';
+      'Exhibition visit or code scan';
 
   @override
   String get exhibitionDetailPoapLinkedMarkersLabel => 'Linked markers';
@@ -15742,22 +15793,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get creatorPoapRarityLabel => 'Rarity';
 
   @override
-  String get creatorPoapRewardLabel => 'KUB8 reward';
-
-  @override
-  String get creatorPoapProofTypeLabel => 'Claim proof';
-
-  @override
-  String get creatorPoapProofMarkerAttendance => 'Marker attendance';
-
-  @override
-  String get creatorPoapProofScan => 'QR / scan proof';
+  String get creatorPoapEventProof => 'Confirmed visit to the event';
 
   @override
   String get creatorPoapPreviewLabel => 'Preview';
 
   @override
   String get creatorPoapTitleRequired => 'Badge title is required';
+
+  @override
+  String get creatorPoapTitleTooLong => 'At most 100 characters.';
 
   @override
   String get creatorPoapSyncFailedWarning =>
@@ -18457,6 +18502,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get communityComposerAlreadyCommitted =>
       'Your post may already be published. Your draft is kept. Check your feed before clearing it or starting a new post.';
+
+  @override
+  String get communityComposerEarlierVersionPublished =>
+      'An earlier version of this post is already published. Check your feed. If you press \"Post\" again, this version becomes a new post.';
 
   @override
   String get communityComposerCheckFeed => 'Check feed';

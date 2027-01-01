@@ -1484,9 +1484,6 @@ class _EventPoapCard extends StatelessWidget {
             code: status.poap.code,
             iconUrl: status.poap.iconUrl,
             rarityLabel: localizedPoapRarityLabel(l10n, status.poap.rarity),
-            rewardLabel: AppConfig.web3Enabled && status.poap.rewardKub8 > 0
-                ? '+${status.poap.rewardKub8} KUB8'
-                : null,
             stateLabel: status.claimed
                 ? l10n.exhibitionDetailPoapClaimedStatus
                 : l10n.exhibitionDetailPoapNotClaimedStatus,
@@ -1840,9 +1837,6 @@ class _LinkedExhibitionPoapSection extends StatelessWidget {
           code: poap.poap.code,
           iconUrl: poap.poap.iconUrl,
           rarityLabel: localizedPoapRarityLabel(l10n, poap.poap.rarity),
-          rewardLabel: AppConfig.web3Enabled && poap.poap.rewardKub8 > 0
-              ? '+${poap.poap.rewardKub8} KUB8'
-              : null,
           stateLabel: poap.claimed
               ? l10n.exhibitionDetailPoapClaimedStatus
               : l10n.exhibitionDetailPoapNotClaimedStatus,

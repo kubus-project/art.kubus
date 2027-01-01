@@ -1,6 +1,12 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:art_kubus/config/config.dart';
+import 'package:art_kubus/features/map/tutorial/map_tutorial_coordinator.dart';
+import 'package:art_kubus/widgets/tutorial/interactive_tutorial_overlay.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 String _readNormalized(String path) =>
     File(path).readAsStringSync().replaceAll('\r\n', '\n');
@@ -93,6 +99,51 @@ void main() {
         expect(source, contains('widget.initialMarkerId'));
         expect(source, contains('widget.initialArtworkId'));
         expect(source, contains('widget.initialSubjectId'));
+      }
+    });
+
+    test('the shared start gate waits for a panel to close on both layouts',
+        () async {
+      for (final layout in const ['phone', 'desktop']) {
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final preferences = await SharedPreferences.getInstance();
+        final heldRead = Completer<SharedPreferences>();
+        var reads = 0;
+        var panelOpen = false;
+        var visibleChanges = 0;
+        final coordinator = MapTutorialCoordinator(
+          seenPreferenceKey: layout == 'phone'
+              ? PreferenceKeys.mapOnboardingMobileSeenV2
+              : PreferenceKeys.mapOnboardingDesktopSeenV2,
+          sharedPreferencesLoader: () => ++reads == 1
+              ? heldRead.future
+              : Future<SharedPreferences>.value(preferences),
+        );
+        coordinator.configure(bindings: <MapTutorialStepBinding>[
+          _binding(layout),
+        ]);
+        coordinator.addListener(() {
+          if (coordinator.visible) visibleChanges += 1;
+        });
+
+        final pendingStart = coordinator.maybeStart(
+          mayShow: () => !panelOpen,
+        );
+        expect(reads, 1, reason: '$layout starts its final read');
+        panelOpen = true;
+        heldRead.complete(preferences);
+        await pendingStart;
+
+        expect(coordinator.visible, isFalse,
+            reason: '$layout opened a panel during the final wait');
+        panelOpen = false;
+        coordinator.retryPendingStart();
+        await Future<void>.delayed(Duration.zero);
+        expect(coordinator.visible, isTrue,
+            reason: '$layout starts after the panel closes');
+        expect(visibleChanges, 1,
+            reason: '$layout starts the unseen tour once');
+        coordinator.dispose();
       }
     });
 
@@ -198,7 +249,7 @@ void main() {
         readinessFailureIndex,
       );
       final maybeStartIndex = source.indexOf(
-        '_mapTutorialCoordinator.maybeStart()',
+        '_mapTutorialCoordinator.maybeStart(',
         readinessFailureIndex,
       );
 
@@ -245,3 +296,12 @@ void main() {
     });
   });
 }
+
+MapTutorialStepBinding _binding(String id) => MapTutorialStepBinding(
+      id: id,
+      step: TutorialStepDefinition(
+        targetKey: GlobalKey(debugLabel: 'target_$id'),
+        title: 'Title $id',
+        body: 'Body $id',
+      ),
+    );

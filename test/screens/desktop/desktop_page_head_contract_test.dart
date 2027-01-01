@@ -447,6 +447,26 @@ Future<http.Response> _fixture(http.Request request) async {
           headers: {'content-type': 'application/json'});
     }
   }
+  // A saved post shows its words only once its answer is here (N419).
+  final savedPost = RegExp(r'^/api/community/posts/saved-post-(\d+)$')
+      .firstMatch(request.url.path);
+  if (savedPost != null) {
+    return http.Response(
+      jsonEncode(<String, Object?>{
+        'success': true,
+        'data': <String, Object?>{
+          'id': 'saved-post-${savedPost[1]}',
+          'userId': '00000000-0000-4000-8000-000000000a01',
+          'authorName': 'Maja Novak',
+          'authorUsername': 'maja',
+          'content': 'Saved post ${savedPost[1]}',
+          'createdAt': '2026-12-01T10:00:00.000Z',
+        },
+      }),
+      200,
+      headers: const <String, String>{'content-type': 'application/json'},
+    );
+  }
   final data = switch (request.url.path) {
     '/api/institutions' => {
         'institutions': [
@@ -2141,6 +2161,8 @@ void main() {
         await tester.tap(place);
         await _settle(tester);
         await tester.enterText(find.byType(EditableText).last, 'River lane');
+        // Save wakes up with the first letter (N413).
+        await tester.pump();
         await tester.tap(find.text(l.commonSave));
         await _settle(tester);
         await back();
@@ -3275,9 +3297,19 @@ void main() {
       (tester) async {
     try {
       final l = await openInline(tester);
+      hubOf(tester).setDraftLocation(null, label: 'River lane');
       await tapAndSettle(tester,
           find.byTooltip(l.desktopCommunityComposerAddLocationTooltip).first);
-      await tester.enterText(find.byType(EditableText).last, 'River lane');
+      var field = find.byType(EditableText).last;
+      expect(tester.widget<EditableText>(field).controller.text, 'River lane');
+      await tester.binding.handlePopRoute();
+      await _settle(tester);
+      expect(hubOf(tester).draft.locationLabel, 'River lane');
+      await tapAndSettle(tester,
+          find.byTooltip(l.desktopCommunityComposerAddLocationTooltip).first);
+      field = find.byType(EditableText).last;
+      expect(tester.widget<EditableText>(field).controller.text, 'River lane');
+      await tester.enterText(field, 'River lane');
       await tapAndSettle(tester, find.text(l.commonSave));
       await tapAndSettle(tester, find.byTooltip('Back'));
       expect(find.text(l.creatorLeaveTitle), findsNothing);
@@ -3974,6 +4006,8 @@ void main() {
     await _pumpDesktopShell(tester, savedItemsProvider: savedItems);
     try {
       await _openSavedFromActivity(tester);
+      // The posts are read three at a time, each with its block check (N419).
+      await _settle(tester);
       final savedPage = find.byType(SavedItemsScreen);
       expect(find.text('Saved post 4'), findsOneWidget);
       final savedState = tester.state(savedPage);

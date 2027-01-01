@@ -362,6 +362,7 @@ class InviteRow extends StatelessWidget {
                 KubusIdentityAvatar(
                   avatarUrl: invitedBy?.avatarUrl,
                   wallet: seed,
+                  subjectId: invite.invitedByUserId,
                   radius: 22,
                   allowFabricatedFallback: true,
                   enableProfileNavigation: false,

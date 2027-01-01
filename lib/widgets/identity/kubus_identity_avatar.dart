@@ -260,7 +260,7 @@ class KubusIdentityAvatar extends StatefulWidget {
     return KubusIdentityAvatar(
       key: key,
       wallet: avatarWallet,
-      subjectId: subjectId,
+      subjectId: subjectId ?? identity.userId,
       walletAliases: <String>[
         if (identity.walletSeed.trim().isNotEmpty &&
             identity.walletSeed.trim() != avatarWallet &&

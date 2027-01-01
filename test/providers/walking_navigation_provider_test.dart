@@ -153,6 +153,206 @@ void main() {
     expect(provider.status, WalkingNavigationStatus.active);
   });
 
+  for (final outcome in const ['success', 'failure']) {
+    test('arrival retires a held reroute before its late $outcome', () async {
+      var now = DateTime(2026, 1, 1);
+      const rerouteOrigin = LatLng(46.0600, 14.5000);
+      final initialRequest = Completer<WalkingRoute>();
+      final rerouteRequest = Completer<WalkingRoute>();
+      final api = _CompleterDirectionsApi(<Completer<WalkingRoute>>[
+        initialRequest,
+        rerouteRequest,
+      ]);
+      final provider = WalkingNavigationProvider(
+        directionsApi: api,
+        now: () => now,
+      );
+      addTearDown(provider.dispose);
+      final lease = provider.start(intent)!;
+      final initialPending = provider.updatePosition(origin, lease: lease);
+      final originalRoute = _route(origin, destination);
+      initialRequest.complete(originalRoute);
+      await initialPending;
+
+      now = now.add(WalkingNavigationProvider.minimumRerouteInterval);
+      await provider.updatePosition(rerouteOrigin, lease: lease);
+      await provider.updatePosition(rerouteOrigin, lease: lease);
+      await provider.updatePosition(rerouteOrigin, lease: lease);
+      expect(provider.status, WalkingNavigationStatus.rerouting);
+      expect(api.destinations, <LatLng>[destination, destination]);
+
+      await provider.updatePosition(destination, lease: lease);
+      await provider.updatePosition(destination, lease: lease);
+      expect(provider.status, WalkingNavigationStatus.arrived);
+      expect(provider.remainingDistanceMeters, 0);
+      expect(provider.remainingDurationSeconds, 0);
+      final arrivedStep = provider.activeStepIndex;
+
+      if (outcome == 'success') {
+        rerouteRequest.complete(_route(rerouteOrigin, destination));
+      } else {
+        rerouteRequest.completeError(
+          const WalkingDirectionsException(
+            'no route',
+            type: WalkingDirectionsErrorType.noRoute,
+          ),
+        );
+      }
+      await Future<void>.delayed(Duration.zero);
+
+      expect(provider.status, WalkingNavigationStatus.arrived);
+      expect(provider.route, same(originalRoute));
+      expect(provider.remainingDistanceMeters, 0);
+      expect(provider.remainingDurationSeconds, 0);
+      expect(provider.activeStepIndex, arrivedStep);
+    });
+  }
+
+  test('a held first route projects from the newest position when it arrives',
+      () async {
+    const midpoint = LatLng(46.05715, 14.50635);
+    final request = Completer<WalkingRoute>();
+    final api = _CompleterDirectionsApi(<Completer<WalkingRoute>>[request]);
+    final provider = WalkingNavigationProvider(directionsApi: api);
+    addTearDown(provider.dispose);
+    final route = WalkingRoute(
+      points: const <LatLng>[origin, midpoint, destination],
+      steps: const <WalkingRouteStep>[],
+      distanceMeters: 200,
+      durationSeconds: 150,
+    );
+    final lease = provider.start(intent)!;
+    final pending = provider.updatePosition(origin, lease: lease);
+    await provider.updatePosition(midpoint, lease: lease);
+    expect(provider.currentPosition, midpoint);
+
+    request.complete(route);
+    await pending;
+
+    final expectedRemaining = const Distance().as(
+      LengthUnit.Meter,
+      midpoint,
+      destination,
+    );
+    expect(provider.remainingDistanceMeters, closeTo(expectedRemaining, 1));
+    expect(provider.status, WalkingNavigationStatus.active);
+  });
+
+  for (final (name, loseLocation, failureKind) in <(
+    String,
+    void Function(WalkingNavigationProvider, WalkingNavigationSessionLease),
+    WalkingNavigationFailureKind
+  )>[
+    (
+      'stream loss',
+      (provider, lease) => provider.reportLocationUnavailable(lease: lease),
+      WalkingNavigationFailureKind.locationUnavailable,
+    ),
+    (
+      'service disabled',
+      (provider, lease) => provider.reportLocationAccess(
+            WalkingLocationAccessStatus.serviceDisabled,
+            lease: lease,
+          ),
+      WalkingNavigationFailureKind.locationServicesDisabled,
+    ),
+  ]) {
+    test('a late route answer cannot clear $name', () async {
+      final request = Completer<WalkingRoute>();
+      final api = _CompleterDirectionsApi(<Completer<WalkingRoute>>[request]);
+      final provider = WalkingNavigationProvider(directionsApi: api);
+      addTearDown(provider.dispose);
+      final lease = provider.start(intent)!;
+      final pending = provider.updatePosition(origin, lease: lease);
+
+      loseLocation(provider, lease);
+
+      expect(provider.status, WalkingNavigationStatus.error);
+      expect(provider.failureKind, failureKind);
+      expect(provider.currentPosition, isNull);
+      expect(provider.needsLiveLocation, isTrue);
+      request.complete(_route(origin, destination));
+      await pending;
+
+      expect(provider.status, WalkingNavigationStatus.error);
+      expect(provider.failureKind, failureKind);
+      expect(provider.route, isNull);
+      expect(provider.currentPosition, isNull);
+      expect(provider.needsLiveLocation, isTrue);
+    });
+  }
+
+  test('a newer position owns its route question after an old one is cancelled',
+      () async {
+    const recovered = LatLng(46.0572, 14.5061);
+    final oldRequest = Completer<WalkingRoute>();
+    final recoveredRequest = Completer<WalkingRoute>();
+    final api = _CompleterDirectionsApi(<Completer<WalkingRoute>>[
+      oldRequest,
+      recoveredRequest,
+    ]);
+    final provider = WalkingNavigationProvider(directionsApi: api);
+    addTearDown(provider.dispose);
+    final lease = provider.start(intent)!;
+    final oldPending = provider.updatePosition(origin, lease: lease);
+
+    provider.reportLocationUnavailable(lease: lease);
+    final recoveredPending = provider.updatePosition(recovered, lease: lease);
+    expect(api.destinations, <LatLng>[destination, destination]);
+    expect(provider.currentPosition, recovered);
+
+    oldRequest.complete(_route(origin, destination));
+    await oldPending;
+    expect(provider.status, WalkingNavigationStatus.calculating);
+    expect(provider.currentPosition, recovered);
+    expect(provider.route, isNull);
+
+    final recoveredRoute = _route(recovered, destination);
+    recoveredRequest.complete(recoveredRoute);
+    await recoveredPending;
+    expect(provider.route, same(recoveredRoute));
+    expect(provider.status, WalkingNavigationStatus.active);
+  });
+
+  test('a recovered fix starts one fast route after Retry', () async {
+    final api = _FakeDirectionsApi(_route(origin, destination));
+    final provider = WalkingNavigationProvider(directionsApi: api);
+    addTearDown(provider.dispose);
+    final lease = provider.start(intent)!;
+    provider.reportLocationAccess(
+      WalkingLocationAccessStatus.timedOut,
+      lease: lease,
+    );
+
+    await provider.retry(lease: lease);
+    await provider.updatePosition(origin, lease: lease);
+
+    expect(api.requests, 1);
+    expect(provider.status, WalkingNavigationStatus.active);
+  });
+
+  test('a held recovered route remains one request through its answer',
+      () async {
+    final request = Completer<WalkingRoute>();
+    final api = _CompleterDirectionsApi(<Completer<WalkingRoute>>[request]);
+    final provider = WalkingNavigationProvider(directionsApi: api);
+    addTearDown(provider.dispose);
+    final lease = provider.start(intent)!;
+    provider.reportLocationAccess(
+      WalkingLocationAccessStatus.timedOut,
+      lease: lease,
+    );
+
+    await provider.retry(lease: lease);
+    final pending = provider.updatePosition(origin, lease: lease);
+    expect(api.destinations, <LatLng>[destination]);
+    request.complete(_route(origin, destination));
+    await pending;
+
+    expect(api.destinations, <LatLng>[destination]);
+    expect(provider.status, WalkingNavigationStatus.active);
+  });
+
   test('replacing or ending a session cancels pending directions', () {
     final api = _CancellableDirectionsApi();
     final provider = WalkingNavigationProvider(directionsApi: api);

@@ -133,7 +133,11 @@ void main() {
     await tester.tap(find.text('follow'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Follow this artist'), findsOneWidget);
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(Scaffold).first))!;
+    expect(find.text(l10n.activationGateFollowTitle), findsOneWidget);
+    expect(find.text(l10n.introActionBeforeMethod), findsOneWidget,
+        reason: 'a real account follow with its target remains kept');
   });
 
   testWidgets('a guest sees the place wallet note before choosing sign-in', (

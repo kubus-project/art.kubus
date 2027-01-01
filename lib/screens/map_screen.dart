@@ -147,6 +147,7 @@ import '../widgets/map_overlay_blocker.dart';
 import '../widgets/map/navigation/kubus_walking_navigation_panel.dart';
 import '../widgets/map/navigation/kubus_walking_navigation_binding.dart';
 import '../widgets/map/map_desktop_chrome.dart' show MapDesktopCredit;
+import '../widgets/map/discovery/kubus_discovery_path_card.dart';
 import '../widgets/map/map_family_chrome.dart';
 import '../widgets/map/map_world_chrome.dart';
 import '../widgets/navigation/kubus_family_header.dart';
@@ -263,6 +264,11 @@ class _MapScreenState extends State<MapScreen>
   late final Future<void> _legacyLocationPreferencesCleanup;
   @visibleForTesting
   LatLng? get debugCurrentPositionForTest => _currentPosition;
+  @visibleForTesting
+  double? get debugDirectionForTest => _direction;
+  @visibleForTesting
+  void debugUpdateDirectionForTest(double? heading) =>
+      _updateDirection(heading);
   @visibleForTesting
   Future<WalkingLocationAccessResult?> debugGetLocationForTest({
     bool promptForPermission = false,
@@ -1433,6 +1439,9 @@ class _MapScreenState extends State<MapScreen>
       _searchRestrictsMarkers = searchRestrictsMarkers;
       unawaited(_loadMarkersForCurrentView(force: true));
     }
+    if (!_somethingIsOpen) {
+      _resumeMapTutorialWhenFree(reason: 'search-closed');
+    }
   }
 
   void _handleMapTutorialStateChanged() {
@@ -1508,6 +1517,7 @@ class _MapScreenState extends State<MapScreen>
 
   void _tellOpenPanel() {
     final open = _panelIsOpen;
+    if (!open) _resumeMapTutorialWhenFree(reason: 'surface-closed');
     if (open == _panelWasOpen) return;
     _panelWasOpen = open;
     PublicEntryNavigation.instance.visibilityChanged();
@@ -1842,6 +1852,7 @@ class _MapScreenState extends State<MapScreen>
     // marker card is visible. The tutorial remains manually launchable.
     if (_hasInitialDirectTarget) return;
     if (_askedForPlace) return;
+    if (_somethingIsOpen) return;
     if (_mapTutorialStartScheduled) return;
     if (_mapTutorialCoordinator.visible) return;
     if (_mapTutorialStartAttempts >= _maxMapTutorialStartAttempts) return;
@@ -1894,14 +1905,50 @@ class _MapScreenState extends State<MapScreen>
       // Guest-first: bindings are configured (so the tutorial stays launchable),
       // but we don't auto-pop it for cold visitors who came to explore.
       if (await GuestSessionService.isGuestActive()) return;
-      if (_askedForPlace || !_isMapTutorialOwnerActive(generation)) return;
-      unawaited(_mapTutorialCoordinator.maybeStart());
+      if (_askedForPlace ||
+          _somethingIsOpen ||
+          !_isMapTutorialOwnerActive(generation)) {
+        return;
+      }
+      unawaited(_offerFirstTour(generation));
     });
+  }
+
+  Future<void> _offerFirstTour(int generation) async {
+    if (!_isMapTutorialOwnerActive(generation) ||
+        _askedForPlace ||
+        _somethingIsOpen ||
+        _hasInitialDirectTarget) {
+      return;
+    }
+    await _mapTutorialCoordinator.maybeStart(
+        mayShow: () =>
+            !_somethingIsOpen &&
+            !_askedForPlace &&
+            !_hasInitialDirectTarget &&
+            _isMapTutorialOwnerActive(generation));
   }
 
   /// The shell handed this map a place somebody asked for: that place is what
   /// they came to see, so the first tour waits for the next time.
   bool _askedForPlace = false;
+
+  /// Somebody who has already opened a panel, a card or a search is not
+  /// interrupted: the first tour waits until the map is free.
+  bool get _somethingIsOpen =>
+      _mapUiStateCoordinator.value.contextSurface != MapContextSurface.none ||
+      _mapSearchController.state.isOverlayVisible ||
+      (_isSheetBlocking &&
+          _nearbySheetExtentNotifier.value > _nearbySheetBlockingOnThreshold);
+
+  void _resumeMapTutorialWhenFree({required String reason}) {
+    if (_somethingIsOpen || _askedForPlace || _hasInitialDirectTarget) return;
+    if (_mapTutorialCoordinator.startPending) {
+      _mapTutorialCoordinator.retryPendingStart();
+      return;
+    }
+    _scheduleMapTutorialStartIfEligible(reason: reason);
+  }
 
   bool get _hasInitialDirectTarget => <String?>[
         widget.initialMarkerId,
@@ -4059,6 +4106,9 @@ class _MapScreenState extends State<MapScreen>
     } else if (!blocking && activeSurface == MapContextSurface.nearby) {
       _closeTemporarySurface(MapContextSurface.nearby);
     }
+    if (!blocking && !_somethingIsOpen) {
+      _resumeMapTutorialWhenFree(reason: 'nearby-sheet-lowered');
+    }
   }
 
   void _setSheetBlocking(bool value, double extent) {
@@ -5176,12 +5226,30 @@ class _MapScreenState extends State<MapScreen>
 
       // A heading update re-aims a follow camera, but never restarts a
       // deliberate move that owns the camera (see MapRecenterController).
-      if (_autoFollow && _recenter.allowsPassiveCamera) {
-        unawaited(
-          _animateMapTo(
-            _currentPosition ?? _cameraCenter,
-            zoom: _lastZoom,
-            rotation: heading,
+      final navigationMap = _walkingNavigationMapCoordinator;
+      final canFollow = _autoFollow && _recenter.allowsPassiveCamera;
+      final routeAwaitingOverview = _walkingIntent != null &&
+          (_walkingNavigationProvider?.hasActiveRoute ?? false);
+      if (navigationMap == null) {
+        if (canFollow && !routeAwaitingOverview) {
+          unawaited(
+            _animateMapTo(
+              _currentPosition ?? _cameraCenter,
+              zoom: _lastZoom,
+              rotation: heading,
+            ),
+          );
+        }
+      } else {
+        navigationMap.applyHeadingToCamera(
+          heading,
+          passiveCameraAllowed: canFollow,
+          rotateCamera: (rotation) => unawaited(
+            _animateMapTo(
+              _currentPosition ?? _cameraCenter,
+              zoom: _lastZoom,
+              rotation: rotation,
+            ),
           ),
         );
       }
@@ -5269,6 +5337,14 @@ class _MapScreenState extends State<MapScreen>
                 true,
               _ => false,
             };
+            final toolsBeside =
+                !_isWalkingFocusedMode && MapNearbyPeek.besideTools(context);
+            final tools = _buildPrimaryControls(
+              ui,
+              viewportHeight: constraints.maxHeight,
+              reservedBottom: reservedBottom,
+              beside: toolsBeside,
+            );
             return PopScope(
               // The tabs share one route: a hidden map must not hold its Back.
               canPop: ui.contextSurface == MapContextSurface.none ||
@@ -5330,14 +5406,7 @@ class _MapScreenState extends State<MapScreen>
                       ),
                     // One layout at every zoom: the globe has the same
                     // controls, search row and Nearby as the city.
-                    if (ui.contextSurface == MapContextSurface.none ||
-                        ui.contextSurface == MapContextSurface.nearby ||
-                        ui.contextSurface == MapContextSurface.markerPreview)
-                      _buildPrimaryControls(
-                        ui,
-                        viewportHeight: constraints.maxHeight,
-                        reservedBottom: reservedBottom,
-                      ),
+                    if (nearbyStands && !toolsBeside) tools,
                     // Walking navigation is a focused, full-bleed mode: the
                     // browse chrome (search, Discovery Path, Nearby Art) is
                     // suppressed so only the map, the route, the instruction
@@ -5349,6 +5418,9 @@ class _MapScreenState extends State<MapScreen>
                         discoveryProgress,
                         reservedBottom: reservedBottom,
                       ),
+                    // The sheet takes every press of its strip: beside it the
+                    // tools come after it.
+                    if (nearbyStands && toolsBeside) tools,
                     if (!_isWalkingFocusedMode)
                       _buildTopOverlays(theme, taskProvider),
                     // Engagement prompt. Only in the plain browse state, and
@@ -5380,7 +5452,7 @@ class _MapScreenState extends State<MapScreen>
                     if (!_isWalkingFocusedMode)
                       Positioned(
                           left: 21,
-                          right: 21,
+                          right: MapNearbyPeek.endInset(context),
                           bottom: KubusIslandMetrics.top(context),
                           height: _creditsRoom(context),
                           child: _buildCreditsWithoutNearby(
@@ -5745,6 +5817,10 @@ class _MapScreenState extends State<MapScreen>
     );
   }
 
+  @visibleForTesting
+  void debugCloseNearbyPanelForTest() =>
+      _closeTemporarySurface(MapContextSurface.nearby);
+
   /// A venue read to use in place of the backend's, for tests.
   @visibleForTesting
   Future<List<PublicVenueProjection>> Function(
@@ -5767,14 +5843,14 @@ class _MapScreenState extends State<MapScreen>
   String? get debugSelectedMarkerIdForTest =>
       _kubusMapController.selectedMarkerId;
 
-  /// Opens a one-step tour, as the first visit does. For tests.
+  /// Starts a one-step tour through the automatic map gate. For tests.
   @visibleForTesting
-  Future<void> debugOpenTutorialForTest() {
+  Future<void> debugRequestAutomaticTutorialForTest() {
     _mapTutorialCoordinator.configure(bindings: const <MapTutorialStepBinding>[
       MapTutorialStepBinding(
           id: 'test', step: TutorialStepDefinition(title: '', body: '')),
     ]);
-    return _mapTutorialCoordinator.maybeStart();
+    return _offerFirstTour(_mapTutorialOwnerGeneration);
   }
 
   @visibleForTesting
@@ -6304,10 +6380,10 @@ class _MapScreenState extends State<MapScreen>
       reason: 'walking_navigation_retry',
     );
     if (!_ownsLocationRequest(lease)) return;
-    if (status == WalkingLocationAccessStatus.available &&
-        _hasLiveLocationFix) {
-      await navigation.retry(lease: lease);
-    } else {
+    // `_applyLocation` hands the recovered fix to updatePosition, which owns
+    // the first route request. Do not retry again after a fast first answer.
+    if (status != WalkingLocationAccessStatus.available ||
+        !_hasLiveLocationFix) {
       _reportWalkingLocationStartupOutcome(status);
     }
   }
@@ -6890,6 +6966,12 @@ class _MapScreenState extends State<MapScreen>
       MapSearchRow.height(context) +
       24;
 
+  /// In a low window held sideways there is no room for a row of Nearby under
+  /// the search row: the raised sheet takes the search row's place.
+  bool _nearbyTakesSearch(BuildContext context, double availableHeight) =>
+      MapNearbyPeek.besideTools(context) &&
+      availableHeight - _sheetTop(context) < 144;
+
   Widget _buildTopOverlays(
     ThemeData theme,
     TaskProvider? taskProvider,
@@ -6898,9 +6980,6 @@ class _MapScreenState extends State<MapScreen>
         taskProvider?.getActiveTaskProgress().length ?? 0;
     final hasDiscovery = discoveryTaskCount > 0;
     final activeSurface = _mapUiStateCoordinator.value.contextSurface;
-    // Keep both the selected model and its tether clear of the task strip.
-    final showDiscovery =
-        hasDiscovery && mapContextAllowsDiscoveryChrome(activeSurface);
 
     final top = MediaQuery.paddingOf(context).top + 24;
     final sheetTop = _sheetTop(context);
@@ -6912,16 +6991,30 @@ class _MapScreenState extends State<MapScreen>
           0.0, media.viewInsets.bottom - (media.size.height - box.maxHeight));
       final bottom =
           math.max(keyboard, KubusIslandMetrics.contentClearance(context));
+      final room = math.max(0.0, box.maxHeight - bottom - sheetTop);
+      final discoveryOpen = activeSurface == MapContextSurface.discovery;
+      // Keep both the selected model and its tether clear of the task strip.
+      // In a low window the strip never lies over the row "Nearby".
+      final showDiscovery = hasDiscovery &&
+          mapContextAllowsDiscoveryChrome(activeSurface) &&
+          (discoveryOpen ||
+              room - (_nearbySheetMinHeight ?? 55) >=
+                  KubusDiscoveryPathCard.closedHeight);
+      // Held sideways, the open strip takes the whole room over the island and
+      // scrolls in it.
+      final openSideways = discoveryOpen && MapNearbyPeek.besideTools(context);
       return Stack(children: [
-        Positioned(
-            top: top,
-            left: 21,
-            right: 21,
-            child: MapOverlayBlocker(
-                child: _buildPassiveMapChrome(
-                    measurementKey: _searchSurfaceKey,
-                    isOccluded: (plan) => plan.searchOccluded,
-                    child: _buildSearchCard()))),
+        if (activeSurface != MapContextSurface.nearby ||
+            !_nearbyTakesSearch(context, box.maxHeight - bottom))
+          Positioned(
+              top: top,
+              left: 21,
+              right: 21,
+              child: MapOverlayBlocker(
+                  child: _buildPassiveMapChrome(
+                      measurementKey: _searchSurfaceKey,
+                      isOccluded: (plan) => plan.searchOccluded,
+                      child: _buildSearchCard()))),
         if (filters || results)
           Positioned(
               top: sheetTop,
@@ -6950,14 +7043,18 @@ class _MapScreenState extends State<MapScreen>
           Positioned(
               top: sheetTop,
               left: 21,
-              right: 82,
+              // Cut where it scrolls, never through the offset block.
+              right: openSideways ? 82 - 6 : 82,
               child: ConstrainedBox(
                   key: _searchExtraContentKey,
                   constraints: BoxConstraints(
                       maxHeight:
-                          math.max(0, box.maxHeight - bottom - sheetTop - 88)),
+                          openSideways ? room + 6 : math.max(0, room - 88)),
                   child: SingleChildScrollView(
-                      clipBehavior: Clip.none,
+                      clipBehavior: openSideways ? Clip.hardEdge : Clip.none,
+                      padding: openSideways
+                          ? const EdgeInsets.only(right: 6, bottom: 6)
+                          : null,
                       // Without it every tap here falls through to the map.
                       child: MapOverlayBlocker(
                           child: Column(
@@ -7628,6 +7725,7 @@ class _MapScreenState extends State<MapScreen>
     MapUiStateSnapshot ui, {
     required double viewportHeight,
     required double reservedBottom,
+    required bool beside,
   }) {
     final l10n = AppLocalizations.of(context)!;
     final route = _isWalkingFocusedMode;
@@ -7636,11 +7734,19 @@ class _MapScreenState extends State<MapScreen>
     return ValueListenableBuilder<double>(
         valueListenable: _nearbySheetExtentNotifier,
         builder: (context, extent, _) {
+          // Held sideways, the tools stand beside the lowered sheet and the
+          // island. The raised sheet takes their place.
+          if (beside && extent > _nearbySheetBlockingOffThreshold) {
+            return const SizedBox.shrink();
+          }
           final room = math.max(
               0.0,
-              (viewportHeight - reservedBottom) * (route ? 1 : 1 - extent) -
-                  top -
-                  8);
+              beside
+                  ? viewportHeight - top - 21
+                  : (viewportHeight - reservedBottom) *
+                          (route ? 1 : 1 - extent) -
+                      top -
+                      8);
           return Positioned(
               top: top,
               right: 21,
@@ -7734,7 +7840,9 @@ class _MapScreenState extends State<MapScreen>
       final reservedBottom = _pendingNearbyReservedBottom;
       final availableHeight =
           math.max(0.0, latestViewport.height - reservedBottom);
-      final topClear = _sheetTop(context);
+      final topClear = _nearbyTakesSearch(context, availableHeight)
+          ? media.padding.top + 24
+          : _sheetTop(context);
       final signature = <Object?>[
         latestViewport.width,
         latestViewport.height,

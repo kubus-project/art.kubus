@@ -250,6 +250,7 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
         wallet: (walletAddr != null && walletAddr.isNotEmpty)
             ? walletAddr
             : username,
+        subjectId: ProfileIdentityData.accountIdOf(profile),
         avatarUrl: avatar,
         isArtist: statedRoles.isArtist,
         isInstitution: statedRoles.isInstitution,

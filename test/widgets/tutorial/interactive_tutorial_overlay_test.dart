@@ -376,6 +376,76 @@ void main() {
     expect(nextCount, 0);
   });
 
+  for (final (size, scale) in const [
+    (Size(844, 390), 1.0),
+    (Size(667, 375), 1.0),
+    (Size(640, 320), 1.0),
+    (Size(667, 375), 2.0),
+  ]) {
+    testWidgets(
+        'a phone held sideways keeps the way on in the card '
+        '(${size.width.toInt()}x${size.height.toInt()}, ${scale}x)',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.reset);
+      final l10n = AppLocalizationsSl();
+      final mapKey = GlobalKey();
+      var went = 0;
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('sl'),
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
+            child: Scaffold(
+              body: Stack(children: [
+                Positioned.fill(child: SizedBox(key: mapKey)),
+                InteractiveTutorialOverlay(
+                  steps: [
+                    TutorialStepDefinition(
+                      targetKey: mapKey,
+                      title: l10n.mapTutorialStepMapTitle,
+                      body: l10n.mapTutorialStepMapBody,
+                    ),
+                  ],
+                  currentIndex: 0,
+                  onNext: () => went++,
+                  onBack: () {},
+                  onSkip: () {},
+                  skipLabel: 'Preskoči',
+                  backLabel: 'Nazaj',
+                  nextLabel: 'Naprej',
+                  doneLabel: 'Končano',
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.takeException(), isNull);
+
+      final next = find.text('Končano');
+      // With large text all of the card scrolls.
+      if (scale > 1) {
+        await tester.ensureVisible(next);
+        await tester.pump();
+      } else {
+        expect(find.text('Preskoči').hitTestable(), findsOneWidget);
+      }
+      expect(next.hitTestable(), findsOneWidget);
+      expect(
+          tester
+              .getRect(find.byKey(InteractiveTutorialOverlay.tooltipKey))
+              .contains(tester.getCenter(next)),
+          isTrue);
+      await tester.tap(next);
+      expect(went, 1);
+    });
+  }
+
   testWidgets('descriptive highlight tap does not advance', (tester) async {
     int nextCount = 0;
     final targetKey = GlobalKey();

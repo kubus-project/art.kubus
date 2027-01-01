@@ -127,9 +127,10 @@ class _FlatPostCard extends StatelessWidget {
                     onTap: () => card.onOpenPostDetail(post),
                     child: Container(
                       padding: desktop ? const EdgeInsets.only(top: 8) : null,
-                      constraints:
-                          desktop ? const BoxConstraints(minHeight: 48) : null,
-                      alignment: desktop ? AlignmentDirectional.topStart : null,
+                      constraints: BoxConstraints(minHeight: desktop ? 48 : 44),
+                      alignment: desktop
+                          ? AlignmentDirectional.topStart
+                          : AlignmentDirectional.centerStart,
                       child: CommunityPostCaption(
                         text: post.content,
                         hasMedia: hasMedia,
@@ -399,12 +400,16 @@ class _ProfilePostRow extends StatelessWidget {
                   child: _OpenPostSurface(
                     flat: true,
                     onTap: () => card.onOpenPostDetail(post),
-                    child: CommunityPostCaption(
-                      text: post.content,
-                      hasMedia: mediaUrls.isNotEmpty,
-                      initiallyExpanded: card.expandCaption,
-                      style: captionStyle,
-                      flat: true,
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      alignment: AlignmentDirectional.centerStart,
+                      child: CommunityPostCaption(
+                        text: post.content,
+                        hasMedia: mediaUrls.isNotEmpty,
+                        initiallyExpanded: card.expandCaption,
+                        style: captionStyle,
+                        flat: true,
+                      ),
                     ),
                   ),
                 ),

@@ -222,6 +222,19 @@ void main() {
     );
   });
 
+  test('analytics figures keep the shell start across localized addresses', () {
+    for (final address in <String>[
+      '/analytics?metric=views&scope=private',
+      '/sl/analytics?metric=views&scope=private',
+      '/en/analytics?metric=views&scope=private',
+    ]) {
+      final uri = Uri.parse(address);
+      expect(ShellRoutes.shouldWrapInitialUri(uri), isTrue, reason: address);
+      expect(ShellRoutes.shellRouteOf(uri), ShellRoutes.analytics,
+          reason: address);
+    }
+  });
+
   test('direct utility addresses wait for shell initialization', () {
     final destinations = <String, AppDestination>{
       '/saved': AppDestination.saved,
@@ -294,6 +307,11 @@ void main() {
       '/en/map': ShellRoutes.map,
       '/en/map/': ShellRoutes.map,
       '/sl/zemljevid': ShellRoutes.map,
+      '/sl/map': ShellRoutes.map,
+      '/sl/map?lat=46.05&lng=14.51': ShellRoutes.map,
+      '/en/main': ShellRoutes.main,
+      '/sl/main?utm_source=search': ShellRoutes.main,
+      '/sl/analytics': ShellRoutes.analytics,
       '/en/map?utm_source=search': ShellRoutes.map,
       '/en/map?lat=46.05&lng=14.51&z=12': ShellRoutes.map,
       '/sl/zemljevid?lat=46.05&lng=14.51': ShellRoutes.map,
@@ -311,6 +329,7 @@ void main() {
     for (final address in [
       '/en/map/marker-1',
       '/en/map?id=marker-1',
+      '/sl/map?id=marker-1',
       '/sl/zemljevid/marker-1',
       '/en/map?redirect=/admin',
       '/en/map?lat=91&lng=14.51',

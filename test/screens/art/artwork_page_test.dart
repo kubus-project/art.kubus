@@ -1545,6 +1545,7 @@ void main() {
       await choose('Save');
       expect(p.calls.where((c) => c.startsWith('edit:')), isEmpty);
       await tester.enterText(find.byType(TextField), '  New words ');
+      await tester.pump();
       await choose('Save');
       expect(p.calls, contains('edit:first:New words'));
       for (final confirm in [false, true]) {

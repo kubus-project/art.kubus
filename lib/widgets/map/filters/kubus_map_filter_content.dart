@@ -96,12 +96,48 @@ class KubusMapFilterContent extends StatelessWidget {
             liveRegion: true,
             child: Text(loading ? l10n.commonLoading : label, style: quiet));
     final closing = onClose != null;
+    // A large phone on its side: the panel is the wide window's, and as low as
+    // a phone's. The word stands small in the first line, so that the first
+    // choices are in sight.
+    final low = closing && MapNearbyPeek.besideTools(context);
+    final where = Wrap(spacing: 8, children: [
+      choice(l10n.mapFilterAreaChoice, !near,
+          () => _emit(state.withScope(KubusMapScope.currentViewport))),
+      choice(l10n.mapFilterScopeNearMe, near,
+          () => _emit(state.withScope(KubusMapScope.nearMe)))
+    ]);
+    final whereName = Text(l10n.mapFilterWhere, style: quiet);
+    final foundByYou = [
+      const SizedBox(height: 21),
+      Text(l10n.mapFilterFoundByYou, style: quiet),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, children: [
+        for (final entry in {
+          KubusMapDiscoveryStatus.all: l10n.mapFilterAll,
+          KubusMapDiscoveryStatus.undiscovered: l10n.mapFilterNotYet,
+          KubusMapDiscoveryStatus.discovered: l10n.mapFilterFound
+        }.entries)
+          choice(entry.value, state.discoveryStatus == entry.key,
+              () => _emit(state.withDiscoveryStatus(entry.key)))
+      ]),
+    ];
+    final failure = onRetry == null
+        ? null
+        : MapRequestFailure(retry: onRetry!, filters: true);
     return Padding(
         padding: EdgeInsets.fromLTRB(21, closing ? 13 : 3, 21, 34),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (closing)
             Row(children: [
+              if (low) ...[
+                Semantics(
+                    header: true,
+                    child: Text(l10n.mapFiltersTitle,
+                        style: t.rowTitle
+                            .copyWith(fontSize: 21, height: 25 / 21))),
+                const SizedBox(width: 13),
+              ],
               Expanded(child: countText ?? const SizedBox.shrink()),
               MapSquare(l10n.commonClose, KubusGlyph.close, onClose,
                   alignInkToEnd: true)
@@ -109,8 +145,29 @@ class KubusMapFilterContent extends StatelessWidget {
           LayoutBuilder(builder: (context, box) {
             final compact = box.maxWidth < 320 ||
                 MediaQuery.textScalerOf(context).scale(17) > 19;
+            // A phone on its side has no height for the word above the choices:
+            // they stand beside it.
+            final sideBySide =
+                !closing && !compact && MapNearbyPeek.besideTools(context);
             // Reset is there only with something to reset (R59/9).
             final shown = state.isDefault ? null : reset;
+            if (low) {
+              return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 8),
+                    if (failure != null) failure,
+                    whereName,
+                    const SizedBox(height: 8),
+                    Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: where),
+                          if (shown != null) shown,
+                        ]),
+                    ...foundByYou,
+                  ]);
+            }
             // The closing panel is the desktop one: the word is drawn as
             // "Near" is in the panel that shares its place.
             final title = KubusSquareTitle(
@@ -121,7 +178,38 @@ class KubusMapFilterContent extends StatelessWidget {
                 underHighEnd: compact && shown != null
                     ? Align(alignment: Alignment.centerRight, child: shown)
                     : null);
-            return compact
+            if (sideBySide) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(width: 144, child: title),
+                  const SizedBox(width: 34),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (failure != null) failure,
+                        Row(children: [
+                          Expanded(child: whereName),
+                          if (countText != null) countText,
+                        ]),
+                        const SizedBox(height: 8),
+                        Row(
+                          // Two rows of choices: Reset stays by the first.
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: where),
+                            if (shown != null) shown,
+                          ],
+                        ),
+                        ...foundByYou,
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            }
+            final top = compact
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -135,29 +223,17 @@ class KubusMapFilterContent extends StatelessWidget {
                     if (shown != null)
                       Positioned(top: 92, right: 0, child: shown)
                   ]);
+            return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  top,
+                  if (failure != null) failure,
+                  whereName,
+                  const SizedBox(height: 8),
+                  where,
+                  ...foundByYou,
+                ]);
           }),
-          if (onRetry != null)
-            MapRequestFailure(retry: onRetry!, filters: true),
-          Text(l10n.mapFilterWhere, style: quiet),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, children: [
-            choice(l10n.mapFilterAreaChoice, !near,
-                () => _emit(state.withScope(KubusMapScope.currentViewport))),
-            choice(l10n.mapFilterScopeNearMe, near,
-                () => _emit(state.withScope(KubusMapScope.nearMe)))
-          ]),
-          const SizedBox(height: 21),
-          Text(l10n.mapFilterFoundByYou, style: quiet),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, children: [
-            for (final entry in {
-              KubusMapDiscoveryStatus.all: l10n.mapFilterAll,
-              KubusMapDiscoveryStatus.undiscovered: l10n.mapFilterNotYet,
-              KubusMapDiscoveryStatus.discovered: l10n.mapFilterFound
-            }.entries)
-              choice(entry.value, state.discoveryStatus == entry.key,
-                  () => _emit(state.withDiscoveryStatus(entry.key)))
-          ]),
           Semantics(
               key: const ValueKey('map_filter_layer_count'),
               label: l10n.mapFilterVisibleLayerCountLabel(

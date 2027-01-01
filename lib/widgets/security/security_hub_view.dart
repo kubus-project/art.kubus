@@ -15,6 +15,7 @@ import '../../providers/wallet_provider.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
 import '../../screens/web3/wallet/mnemonic_reveal_screen.dart';
 import '../../services/backend_api_service.dart';
+import '../../services/auth/two_factor_required.dart';
 import '../../services/encrypted_wallet_backup_service.dart';
 import '../../services/passkey_error_mapper.dart';
 import '../../services/passkey_protection_service.dart';
@@ -179,16 +180,17 @@ class _SecurityHubViewState extends State<SecurityHubView> {
   /// The account and wallet a step begins with. A question, a password or a
   /// fingerprint may take minutes: what was asked about one wallet is never
   /// done to the next.
-  ({String wallet, bool Function() held}) _holdIdentity() {
+  ({String wallet, bool Function() held, bool Function() sameOwner})
+      _holdIdentity() {
     final provider = context.read<WalletProvider>();
     final wallet = (provider.currentWalletAddress ?? '').trim();
     final accountHeld = kubusAccountHeld(context);
+    bool sameOwner() =>
+        accountHeld() && (provider.currentWalletAddress ?? '').trim() == wallet;
     return (
       wallet: wallet,
-      held: () =>
-          mounted &&
-          accountHeld() &&
-          (provider.currentWalletAddress ?? '').trim() == wallet,
+      held: () => mounted && sameOwner(),
+      sameOwner: sameOwner,
     );
   }
 
@@ -669,7 +671,9 @@ class _SecurityHubViewState extends State<SecurityHubView> {
         tone: KubusSnackBarTone.success,
       );
     } catch (error) {
-      if (!mounted || !attempt.current) return;
+      if (!mounted || !attempt.current || isRecentSignInRequired(error)) {
+        return;
+      }
       messenger.showKubusSnackBar(
         SnackBar(content: Text(_friendlySecurityError(error, l10n))),
         tone: KubusSnackBarTone.error,
@@ -740,11 +744,11 @@ class _SecurityHubViewState extends State<SecurityHubView> {
         nickname: nickname,
         walletAddress: step.wallet,
       );
-      if (passkey == null) return;
-      if (!mounted) return;
+      if (passkey == null || !step.held()) return;
       await _refresh();
+      if (!mounted || !step.held()) return;
       await widget.onBackupStateChanged?.call();
-      if (!mounted) return;
+      if (!mounted || !step.held()) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
@@ -780,16 +784,22 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     if (!mounted) return;
     final walletProvider = context.read<WalletProvider>();
     final messenger = ScaffoldMessenger.of(context);
+    final attempt = AuthAttempt(accountHeld: step.held);
     setState(() => _busy = true);
     try {
-      await walletProvider.revokeEncryptedWalletBackupPasskey(
-        id,
-        walletAddress: step.wallet,
+      await runWithRecentSignIn(
+        context,
+        () => walletProvider.revokeEncryptedWalletBackupPasskey(
+          id,
+          walletAddress: step.wallet,
+        ),
+        attempt: attempt,
       );
-      if (!mounted) return;
+      if (!mounted || !step.held()) return;
       await _refresh();
+      if (!mounted || !step.held()) return;
       await widget.onBackupStateChanged?.call();
-      if (!mounted) return;
+      if (!mounted || !step.held()) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
@@ -798,8 +808,8 @@ class _SecurityHubViewState extends State<SecurityHubView> {
         ),
         tone: KubusSnackBarTone.success,
       );
-    } catch (_) {
-      if (!mounted) return;
+    } catch (error) {
+      if (!mounted || !step.held() || isRecentSignInRequired(error)) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
@@ -953,24 +963,29 @@ class _SecurityHubViewState extends State<SecurityHubView> {
       confirm: true,
       actionLabel: l10n.securityHubSaveEncryptedBackup,
     );
-    if (password == null || !step.held()) return;
+    if (!mounted || password == null || !step.held()) return;
+    final attempt = AuthAttempt(accountHeld: step.held);
     setState(() => _busy = true);
     try {
-      final definition = await walletProvider.createEncryptedWalletBackup(
-        recoveryPassword: password,
-        walletAddress: step.wallet,
+      final definition = await runWithRecentSignIn(
+        context,
+        () => walletProvider.createEncryptedWalletBackup(
+          recoveryPassword: password,
+          walletAddress: step.wallet,
+        ),
+        attempt: attempt,
       );
-      if (definition == null) return;
-      if (!mounted) return;
+      if (definition == null || !step.held()) return;
       await _refresh();
+      if (!mounted || !step.held()) return;
       await widget.onBackupStateChanged?.call();
-      if (!mounted) return;
+      if (!mounted || !step.held()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.walletBackupProtectionBackupSavedToast)),
         tone: KubusSnackBarTone.success,
       );
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || !step.held() || isRecentSignInRequired(error)) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(_friendlySecurityError(error, l10n))),
         tone: KubusSnackBarTone.error,
@@ -1021,9 +1036,11 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     try {
       if (failure case final Object error) throw error;
       if (!opened) return;
+      if (!step.held()) return;
       await _refresh();
+      if (!mounted || !step.held()) return;
       await widget.onBackupStateChanged?.call();
-      if (!mounted) return;
+      if (!mounted || !step.held()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.walletBackupProtectionBackupVerifiedToast)),
         tone: KubusSnackBarTone.success,
@@ -1061,21 +1078,27 @@ class _SecurityHubViewState extends State<SecurityHubView> {
       );
       return;
     }
+    final attempt = AuthAttempt(accountHeld: step.held);
     setState(() => _busy = true);
     try {
-      await walletProvider.deleteEncryptedWalletBackup(
-        walletAddress: step.wallet,
+      await runWithRecentSignIn(
+        context,
+        () => walletProvider.deleteEncryptedWalletBackup(
+          walletAddress: step.wallet,
+        ),
+        attempt: attempt,
       );
-      if (!mounted) return;
+      if (!mounted || !step.held()) return;
       await _refresh();
+      if (!mounted || !step.held()) return;
       await widget.onBackupStateChanged?.call();
-      if (!mounted) return;
+      if (!mounted || !step.held()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.walletBackupProtectionBackupDeletedToast)),
         tone: KubusSnackBarTone.success,
       );
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || !step.held() || isRecentSignInRequired(error)) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(_friendlySecurityError(error, l10n))),
         tone: KubusSnackBarTone.error,
@@ -1091,21 +1114,21 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     final walletProvider = context.read<WalletProvider>();
     final gate = context.read<SecurityGateProvider>();
     final messenger = ScaffoldMessenger.of(context);
-    final walletAddress = (walletProvider.currentWalletAddress ?? '').trim();
-    if (walletAddress.isEmpty) return;
+    final step = _holdIdentity();
+    if (step.wallet.isEmpty) return;
     setState(() => _busy = true);
     try {
       final result =
           await const WalletRecoveryFlowService().recoverSignerForAccountWallet(
         context: context,
-        walletAddress: walletAddress,
+        walletAddress: step.wallet,
         walletProvider: walletProvider,
         securityGateProvider: gate,
         origin: WalletRecoveryOrigin.walletSecurityScreen,
       );
-      if (!mounted) return;
+      if (!mounted || !step.held()) return;
       await _refresh();
-      if (!mounted) return;
+      if (!mounted || !step.held()) return;
       final cleanupPending =
           result.error is LocalSecurityCleanupPendingException;
       messenger.showKubusSnackBar(
@@ -1123,7 +1146,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
                 : KubusSnackBarTone.neutral,
       );
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || !step.held()) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(_friendlySecurityError(error, l10n))),
         tone: KubusSnackBarTone.error,
@@ -1134,6 +1157,8 @@ class _SecurityHubViewState extends State<SecurityHubView> {
   }
 
   Future<void> _revealRecoveryPhrase() async {
+    final step = _holdIdentity();
+    if (step.wallet.isEmpty) return;
     final shell = DesktopShellScope.of(context);
     if (shell != null) {
       // Inside the desktop shell the phrase opens in the content column like
@@ -1145,7 +1170,8 @@ class _SecurityHubViewState extends State<SecurityHubView> {
         MnemonicRevealScreen(
           onShellExit: (_) {
             shell.popScreen();
-            unawaited(onBackupStateChanged?.call());
+            // This view is gone while the phrase stands in its place.
+            if (step.sameOwner()) unawaited(onBackupStateChanged?.call());
           },
         ),
       );
@@ -1154,8 +1180,9 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const MnemonicRevealScreen()),
     );
-    if (!mounted) return;
+    if (!mounted || !step.held()) return;
     await _refresh();
+    if (!mounted || !step.held()) return;
     await widget.onBackupStateChanged?.call();
   }
 

@@ -180,6 +180,115 @@ void main() {
     await _close(tester);
   });
 
+  for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+    testWidgets('message times are spoken once with shown receipts $locale',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      final chat = ThreadChat(thread: <ChatMessage>[
+        threadMessage(
+          'plain',
+          'Room booked.',
+          wallet: _mine,
+          minute: 7,
+          readers: const <Map<String, dynamic>>[
+            <String, dynamic>{'wallet_address': threadOther},
+          ],
+        ),
+        threadMessage('other-plain', 'All right.',
+            wallet: threadOther, minute: 8),
+        threadMessage(
+          'reply',
+          'Yes, Friday.',
+          wallet: _mine,
+          minute: 9,
+          replyTo: const MessageReply(
+            messageId: 'original',
+            senderWallet: threadOther,
+            senderDisplayName: 'Gallery Sample',
+            message: 'Can we meet on Friday?',
+          ),
+        ),
+        threadMessage('other-reply', 'That works.',
+            wallet: threadOther, minute: 10),
+        threadMessage(
+          'attachment',
+          '',
+          wallet: _mine,
+          minute: 11,
+          data: const <String, dynamic>{
+            'attachment': <String, dynamic>{
+              'url': 'https://example.test/plan.pdf',
+              'filename': 'plan.pdf',
+              'mimeType': 'application/pdf',
+            },
+          },
+        ),
+        threadMessage('other-attachment', 'I will look.',
+            wallet: threadOther, minute: 12),
+        threadMessage(
+          'temp-sending',
+          'Still sending.',
+          wallet: _mine,
+          minute: 13,
+          data: const <String, dynamic>{'sendStatus': 'sending'},
+        ),
+        threadMessage('other-sending', 'Received.',
+            wallet: threadOther, minute: 14),
+        threadMessage(
+          'temp-failed',
+          'Needs a retry.',
+          wallet: _mine,
+          minute: 15,
+          data: const <String, dynamic>{'sendStatus': 'failed'},
+        ),
+      ]);
+      // Tall enough that every message of the list stands at once.
+      await _pump(tester, chat, locale: locale, size: const Size(390, 1800));
+      final l10n = _l10n(tester);
+
+      final plainLabel = tester.getSemantics(_key('thread_bubble_plain')).label;
+      String shownTime(String id) => tester
+          .widget<Text>(find.descendant(
+              of: _key('thread_meta_$id'), matching: find.byType(Text)))
+          .data!;
+      final plainTime = shownTime('plain');
+      expect(plainLabel, contains('Room booked.'));
+      expect(plainLabel.split(plainTime), hasLength(2));
+      final plainMeta = tester.getSemantics(_key('thread_meta_plain')).label;
+      expect(plainMeta, isNot(contains(plainTime)),
+          reason: 'the visible time is hidden from semantics after the bubble');
+      expect(find.bySemanticsLabel(l10n.messagesReceiptRead), findsOneWidget);
+
+      final replyMeta = tester.getSemantics(_key('thread_meta_reply')).label;
+      final attachmentMeta =
+          tester.getSemantics(_key('thread_meta_attachment')).label;
+      expect(replyMeta, contains(shownTime('reply')));
+      expect(attachmentMeta, contains(shownTime('attachment')));
+      // The tick is a spoken element of its own.
+      Finder tick(String id, String label) => find.descendant(
+          of: _key('thread_meta_$id'), matching: find.bySemanticsLabel(label));
+      expect(tick('reply', l10n.messagesReceiptSent), findsOneWidget);
+      expect(tick('attachment', l10n.messagesReceiptSent), findsOneWidget);
+      expect(tick('temp-sending', l10n.messageStateSending), findsOneWidget,
+          reason: 'N21 the reserved 14 px slot speaks while sending');
+      expect(
+        tester.getSize(tick('temp-sending', l10n.messageStateSending)).width,
+        14,
+        reason: 'N21 keeps the 14 px slot',
+      );
+      expect(tick('temp-sending', l10n.messagesReceiptSent), findsNothing,
+          reason: 'N21 pending is not Sent');
+      expect(tick('temp-sending', l10n.messagesReceiptRead), findsNothing);
+      expect(find.text(l10n.messageStateSending), findsNothing,
+          reason: 'N21 sending adds no visible text');
+      expect(_key('thread_meta_temp-failed'), findsNothing,
+          reason: 'a failed message has no sent mark');
+      expect(find.text(l10n.messagesNotSentRetry), findsOneWidget);
+      semantics.dispose();
+      await _close(tester);
+    });
+  }
+
   testWidgets('reply, reactions and a failed send keep their actions',
       (tester) async {
     final chat = ThreadChat(

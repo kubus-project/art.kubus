@@ -47,6 +47,7 @@ import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/community/community_post_card.dart';
 import '../../widgets/community/community_post_options_sheet.dart';
 import '../../widgets/community/community_subject_picker.dart';
+import '../../widgets/community/community_place_name_dialog.dart';
 import '../../widgets/inline_loading.dart';
 import 'post_detail_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
@@ -1084,36 +1085,13 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
 
   Future<void> _pickComposerLocation(CommunityHubProvider hub) async {
     final fence = CommunitySessionFence(hub);
-    final controller = TextEditingController(
-      text: hub.draft.locationLabel ?? hub.draft.location?.name ?? '',
+    final l10n = AppLocalizations.of(context)!;
+    final result = await showCommunityPlaceNameDialog(
+      context,
+      title: l10n.communityNameThisPlaceTitle,
+      hintText: l10n.desktopCommunityLocationSearchHint,
+      initialValue: hub.draft.locationLabel ?? hub.draft.location?.name ?? '',
     );
-    final result = await showKubusDialog<String>(
-      context: context,
-      builder: (context) {
-        final l10n = AppLocalizations.of(context)!;
-        return KubusAlertDialog(
-          title: Text(l10n.desktopCommunityTagLocationDialogTitle),
-          content: TextField(
-            controller: controller,
-            decoration: InputDecoration(
-              hintText: l10n.desktopCommunityLocationSearchHint,
-            ),
-            autofocus: true,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(l10n.commonCancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, controller.text.trim()),
-              child: Text(l10n.commonSave),
-            ),
-          ],
-        );
-      },
-    );
-    controller.dispose();
     if (!mounted || !fence.isCurrent || result == null || result.isEmpty) {
       return;
     }

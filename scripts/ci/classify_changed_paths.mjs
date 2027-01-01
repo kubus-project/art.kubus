@@ -100,7 +100,7 @@ export function classifyPaths(paths) {
       result.ios = true;
       recognized = true;
     }
-    if (path === 'backend' || /^scripts\/ci\/(?:checkout_backend_submodules\.sh|backend_gitlink_contract\.mjs)$/.test(path)) {
+    if (path === 'backend' || path === 'scripts/ci/backend_gitlink_contract.mjs') {
       result.backend = true;
       recognized = true;
     }

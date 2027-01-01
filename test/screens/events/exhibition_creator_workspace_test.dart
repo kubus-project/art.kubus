@@ -23,6 +23,7 @@ import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/events/exhibition_creator_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/widgets/creator/creator_poap_section.dart';
+import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:art_kubus/widgets/creator/flat/unsaved_guard.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -38,6 +39,7 @@ import '../../support/qa_font_loader.dart';
 class _Shows extends ExhibitionsProvider {
   int creates = 0, updates = 0, linkedWorks = 0, linkedEvents = 0;
   int badgeUpdates = 0;
+  final badgePayloads = <Map<String, dynamic>>[];
   bool failSave = false, failLink = false;
   String expectedExhibitionId = 'created-show';
   List<String> expectedArtworkIds = const ['mine'];
@@ -46,6 +48,10 @@ class _Shows extends ExhibitionsProvider {
   final linkedEventIds = <List<String>>[];
   Completer<void>? badgeUploadStarted;
   Completer<String?>? heldBadgeUpload;
+  Completer<void>? badgeReadStarted;
+  Completer<ExhibitionPoapStatus?>? heldBadgeRead;
+  Object? badgeReadError;
+  int badgeReadCount = 0;
   Map<String, dynamic>? payload;
   final program = <KubusEvent>[];
 
@@ -108,6 +114,7 @@ class _Shows extends ExhibitionsProvider {
     Map<String, dynamic> payload,
   ) async {
     badgeUpdates++;
+    badgePayloads.add(Map.of(payload));
   }
 
   @override
@@ -130,9 +137,38 @@ class _Shows extends ExhibitionsProvider {
 
   @override
   Future<ExhibitionPoapStatus?> fetchExhibitionPoap(String id,
-          {bool force = false}) async =>
-      badge;
+      {bool force = false}) async {
+    badgeReadCount++;
+    final started = badgeReadStarted;
+    if (started != null && !started.isCompleted) started.complete();
+    final held = heldBadgeRead;
+    if (held != null) return held.future;
+    final error = badgeReadError;
+    if (error != null) throw error;
+    return badge;
+  }
 }
+
+ExhibitionPoapStatus _configuredExhibitionBadge(
+        {String? proofType = 'scan_proof'}) =>
+    ExhibitionPoapStatus.fromJson({
+      'exhibitionId': 'old-show',
+      'exhibitionStatus': 'published',
+      'claimed': false,
+      'poap': <String, dynamic>{
+        'id': 'badge-1',
+        'code': 'exhibition_poap_old-show',
+        'title': 'Opening badge',
+        'rewardKub8': 0,
+        'rarity': 'common',
+        if (proofType != null) 'proofType': proofType,
+        'isPoap': true,
+      },
+      'eligibility': <String, dynamic>{
+        'proofType': 'marker_attendance',
+        'state': 'needs_marker_attendance',
+      },
+    });
 
 class _Picture extends FilePicker with MockPlatformInterfaceMixin {
   @override
@@ -738,6 +774,368 @@ void main() {
     expect(shows.payload!.containsKey('endsAt'), isFalse);
     expect(shows.payload!.containsKey('status'), isFalse);
   });
+
+  testWidgets('a title-only save leaves the stored badge untouched',
+      (tester) async {
+    final shows = _Shows()..badge = _configuredExhibitionBadge(proofType: null);
+    await _pump(
+      tester,
+      shows,
+      initial: const Exhibition(
+        id: 'old-show',
+        title: 'Saved show',
+        myRole: 'owner',
+        status: 'published',
+      ),
+    );
+    await tester.enterText(_title, 'Renamed show');
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+
+    expect(
+      find.byWidgetPredicate((widget) => widget is CreatorChoice),
+      findsOneWidget,
+      reason: 'N434: an exhibition has no proof choice beside rarity',
+    );
+    await _tap(tester, _next);
+
+    expect(shows.updates, 1);
+    expect(shows.badgeUpdates, 0,
+        reason: 'a title-only exhibition save does not rewrite the badge');
+  });
+
+  testWidgets('N434: exhibitions use attendance proof and save it once',
+      (tester) async {
+    final shows = _Shows()..badge = _configuredExhibitionBadge();
+    await _pump(
+      tester,
+      shows,
+      initial: const Exhibition(
+        id: 'old-show',
+        title: 'Saved show',
+        myRole: 'owner',
+        status: 'published',
+      ),
+    );
+    await tester.enterText(_title, 'Renamed show');
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ExhibitionCreatorScreen)),
+    )!;
+    expect(
+      find.byWidgetPredicate((widget) => widget is CreatorChoice),
+      findsOneWidget,
+      reason: 'N434: rarity is the only remaining badge choice',
+    );
+    expect(find.text(l10n.exhibitionDetailPoapProofTypeMarkerAttendance),
+        findsOneWidget,
+        reason: 'N434: the preview says a confirmed visit to the place counts');
+    final titleField = find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) =>
+            widget is CreatorTextBox &&
+            widget.label == l10n.creatorPoapTitleLabel,
+      ),
+      matching: find.byType(EditableText),
+    );
+    await tester.enterText(titleField, 'Updated attendance badge');
+    await tester.pump();
+    await _tap(tester, _next);
+
+    expect(shows.badgeUpdates, 1);
+    expect(shows.badgePayloads.single['enabled'], isTrue);
+    expect(shows.badgePayloads.single['proofType'], 'marker_attendance');
+  });
+
+  testWidgets(
+      'N435: title edits preserve an exhibition badge amount without KUB8',
+      (tester) async {
+    final shows = _Shows()
+      ..badge = ExhibitionPoapStatus.fromJson({
+        'exhibitionId': 'old-show',
+        'poap': {
+          'id': 'badge-1',
+          'title': 'Opening badge',
+          'rewardKub8': 24,
+          'rarity': 'common',
+        },
+      });
+    await _pump(
+      tester,
+      shows,
+      initial: const Exhibition(
+        id: 'old-show',
+        title: 'Saved show',
+        myRole: 'owner',
+        status: 'published',
+      ),
+    );
+    await tester.enterText(_title, 'Renamed show');
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ExhibitionCreatorScreen)),
+    )!;
+    expect(find.textContaining('KUB8'), findsNothing,
+        reason: 'N435: the editor hides badge amounts');
+    final titleField = find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) =>
+            widget is CreatorTextBox &&
+            widget.label == l10n.creatorPoapTitleLabel,
+      ),
+      matching: find.byType(EditableText),
+    );
+    await tester.enterText(titleField, 'Updated attendance badge');
+    await tester.pump();
+    expect(find.textContaining('KUB8'), findsNothing,
+        reason: 'N435: the preview hides badge amounts');
+    await _tap(tester, _next);
+
+    expect(shows.badgeUpdates, 1);
+    expect(shows.badgePayloads.single['title'], 'Updated attendance badge');
+    expect(shows.badgePayloads.single['rewardKub8'], 24,
+        reason: 'N435: the stored amount is sent back unchanged');
+  });
+
+  testWidgets(
+      'N436: an existing exhibition badge stays closed during a held read',
+      (tester) async {
+    final shows = _Shows()
+      ..badgeReadStarted = Completer<void>()
+      ..heldBadgeRead = Completer<ExhibitionPoapStatus?>();
+    await _pump(
+      tester,
+      shows,
+      initial: const Exhibition(
+        id: 'old-show',
+        title: 'Saved show',
+        myRole: 'owner',
+        status: 'published',
+      ),
+    );
+    await tester.runAsync(() async => shows.badgeReadStarted!.future);
+    for (var i = 0; i < 3; i++) {
+      await _tap(tester, _next);
+    }
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ExhibitionCreatorScreen)),
+    )!;
+    await _tap(tester, find.text(l10n.exhibitionCreatorAttendanceBadge));
+    expect(
+        find.byWidgetPredicate((widget) =>
+            widget is CreatorTextBox &&
+            widget.label == l10n.creatorPoapTitleLabel),
+        findsNothing,
+        reason: 'N436: the saved configuration is unknown until read ends');
+
+    shows.heldBadgeRead!.complete(_configuredExhibitionBadge(proofType: null));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+        find.descendant(
+            of: find.byWidgetPredicate((widget) =>
+                widget is CreatorTextBox &&
+                widget.controller.text == 'Opening badge'),
+            matching: find.byType(EditableText)),
+        findsOneWidget,
+        reason: 'N436: the stored badge opens after a successful read');
+  });
+
+  testWidgets('N436: a new exhibition badge opens without a server read',
+      (tester) async {
+    final shows = _Shows();
+    await _pump(tester, shows);
+    await tester.enterText(_title, 'New show');
+    await tester.pump();
+    for (var i = 0; i < 3; i++) {
+      await _tap(tester, _next);
+    }
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ExhibitionCreatorScreen)),
+    )!;
+    await _tap(tester, find.text(l10n.exhibitionCreatorAttendanceBadge));
+    expect(
+        find.byWidgetPredicate((widget) =>
+            widget is CreatorTextBox &&
+            widget.label == l10n.creatorPoapTitleLabel),
+        findsOneWidget,
+        reason: 'N436: a new exhibition starts with an open badge row');
+    expect(shows.badgeReadCount, 0);
+  });
+
+  testWidgets(
+      'N436: a failed exhibition badge read stays closed until Retry reads',
+      (tester) async {
+    final shows = _Shows()..badgeReadError = Exception('Request failed: 503');
+    await _pump(
+      tester,
+      shows,
+      initial: const Exhibition(
+        id: 'old-show',
+        title: 'Saved show',
+        myRole: 'owner',
+        status: 'published',
+      ),
+    );
+    for (var i = 0; i < 3; i++) {
+      await _tap(tester, _next);
+    }
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ExhibitionCreatorScreen)),
+    )!;
+    expect(find.text(l10n.commonDidNotLoad), findsOneWidget,
+        reason: 'N436: an outage is not an empty badge');
+    await _tap(tester, find.text(l10n.exhibitionCreatorAttendanceBadge));
+    expect(
+        find.byWidgetPredicate((widget) =>
+            widget is CreatorTextBox &&
+            widget.label == l10n.creatorPoapTitleLabel),
+        findsNothing,
+        reason: 'N436: an unread badge cannot be switched on');
+
+    shows.badgeReadError = null;
+    await _tap(tester, find.text(l10n.commonRetry));
+    expect(shows.badgeReadCount, 2, reason: 'N436: Retry repeats the read');
+    expect(find.text(l10n.commonDidNotLoad), findsNothing);
+    await _tap(tester, find.text(l10n.exhibitionCreatorAttendanceBadge));
+    expect(
+        find.byWidgetPredicate((widget) =>
+            widget is CreatorTextBox &&
+            widget.label == l10n.creatorPoapTitleLabel),
+        findsOneWidget,
+        reason: 'N436: an empty successful answer opens the badge form');
+  });
+
+  testWidgets('N436: a 404 opens an empty exhibition badge form',
+      (tester) async {
+    final missing = _Shows()..badgeReadError = Exception('Request failed: 404');
+    await _pump(
+      tester,
+      missing,
+      initial: const Exhibition(
+        id: 'old-show',
+        title: 'Saved show',
+        myRole: 'owner',
+        status: 'published',
+      ),
+    );
+    for (var i = 0; i < 3; i++) {
+      await _tap(tester, _next);
+    }
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ExhibitionCreatorScreen)),
+    )!;
+    expect(find.text(l10n.commonDidNotLoad), findsNothing,
+        reason: 'N436: an explicit 404 means no badge exists');
+    await _tap(tester, find.text(l10n.exhibitionCreatorAttendanceBadge));
+    expect(
+        find.byWidgetPredicate((widget) =>
+            widget is CreatorTextBox &&
+            widget.label == l10n.creatorPoapTitleLabel),
+        findsOneWidget,
+        reason: 'N436: a 404 opens an empty badge form');
+  });
+
+  testWidgets(
+      'N436: an exhibition title save after a failed badge read writes no badge',
+      (tester) async {
+    final shows = _Shows()..badgeReadError = Exception('Request failed: 503');
+    await _pump(
+      tester,
+      shows,
+      initial: const Exhibition(
+        id: 'old-show',
+        title: 'Saved show',
+        myRole: 'owner',
+        status: 'published',
+      ),
+    );
+    await tester.enterText(_title, 'Renamed show');
+    await tester.pump();
+    for (var i = 0; i < 4; i++) {
+      await _tap(tester, _next);
+    }
+
+    expect(shows.updates, 1);
+    expect(shows.badgeUpdates, 0,
+        reason: 'N436: unread badge state must not be overwritten');
+  });
+
+  testWidgets(
+      'N436: disabling a long-titled exhibition badge omits its title and warning',
+      (tester) async {
+    const family = '\u{1f468}\u200d\u{1f469}\u200d\u{1f467}\u200d\u{1f466}';
+    final title = '${List<String>.filled(94, 'a').join()}$family';
+    final shows = _Shows()
+      ..badge = ExhibitionPoapStatus.fromJson({
+        'exhibitionId': 'old-show',
+        'poap': {
+          'id': 'badge-1',
+          'title': title,
+          'rarity': 'common',
+        },
+      });
+    await _pump(
+      tester,
+      shows,
+      initial: const Exhibition(
+        id: 'old-show',
+        title: 'Saved show',
+        myRole: 'owner',
+        status: 'published',
+      ),
+    );
+    for (var i = 0; i < 3; i++) {
+      await _tap(tester, _next);
+    }
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ExhibitionCreatorScreen)),
+    )!;
+    await _tap(tester, find.text(l10n.exhibitionCreatorAttendanceBadge));
+    expect(find.text(l10n.creatorPoapTitleTooLong), findsNothing,
+        reason: 'N436: a disabled title is not validated');
+    expect(find.text(l10n.creatorPoapTitleRequired), findsNothing,
+        reason: 'N436: a disabled title does not show a required warning');
+    await _tap(tester, _next);
+
+    expect(shows.badgeUpdates, 1);
+    expect(shows.badgePayloads.single['enabled'], isFalse);
+    expect(shows.badgePayloads.single, isNot(contains('title')),
+        reason: 'N436: disabling preserves the stored server title');
+  });
+
+  testWidgets('disabling a stored badge writes the disabled state once',
+      (tester) async {
+    final shows = _Shows()..badge = _configuredExhibitionBadge();
+    await _pump(
+      tester,
+      shows,
+      initial: const Exhibition(
+        id: 'old-show',
+        title: 'Saved show',
+        myRole: 'owner',
+        status: 'published',
+      ),
+    );
+    await tester.enterText(_title, 'Renamed show');
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ExhibitionCreatorScreen)),
+    )!;
+    await _tap(tester, find.text(l10n.exhibitionCreatorAttendanceBadge));
+    await _tap(tester, _next);
+
+    expect(shows.badgeUpdates, 1);
+    expect(shows.badgePayloads.single['enabled'], isFalse);
+  });
+
   for (final (locale, thisYear, nextYear) in [
     ('en', RegExp(r'^[A-Z][a-z]{2} 5 March$'), 'March 9'),
     ('sl', RegExp(r'^[a-z\u010d]{3}\., 5\. marec$'), 'marec 9'),

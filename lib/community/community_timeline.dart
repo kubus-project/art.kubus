@@ -57,8 +57,21 @@ class CommunityTimeline {
     }
   }
 
-  static bool isBlocked(CommunityPost post) => BlockListService()
-      .currentlyBlocks(wallet: post.authorWallet, accountId: post.authorUserId);
+  static bool isBlocked(CommunityPost post) {
+    final blocks = BlockListService();
+    bool authorIsBlocked(CommunityPost item) => blocks.currentlyBlocks(
+          wallet: item.authorWallet,
+          accountId: item.authorUserId,
+        );
+
+    if (authorIsBlocked(post)) return true;
+    final type = (post.postType ?? '').trim().toLowerCase();
+    final displaysOriginal = type == 'repost' ||
+        (type == 'shared_post' && post.content.trim().isEmpty);
+    return displaysOriginal &&
+        post.originalPost != null &&
+        authorIsBlocked(post.originalPost!);
+  }
 
   int removeBlocked() {
     final before = posts.length;

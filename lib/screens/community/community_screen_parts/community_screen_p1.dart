@@ -464,7 +464,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
               onPressed: _toggleCommunitySearch,
             ),
             CommunityFeedActionButton(
-              tooltip: l10n.commonNotifications,
+              tooltip: l10n.homeBoardUpdates,
               unreadCount: _bellUnreadCount,
               icon: KubusIcon(
                 KubusGlyph.bell,

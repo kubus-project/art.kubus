@@ -297,6 +297,26 @@ void main() {
     }
   });
 
+  testWidgets('Scan. success panel retains the exact payment amount',
+      (tester) async {
+    for (final amountText in <String>['0.000000001', '1.00004']) {
+      await _pumpPage(
+        tester,
+        width: 390,
+        buildPage: (_) => const QRScannerScreen(),
+      );
+      final scannerState =
+          tester.state(find.byType(QRScannerScreen)) as dynamic;
+      scannerState.handleRawValueForTesting(
+        'solana:$_walletAddress?amt=$amountText',
+      );
+      await tester.pump();
+      expect(find.text(amountText), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 2));
+    }
+  });
+
   testWidgets('Editions. fits and keeps its empty state action reachable',
       (tester) async {
     for (final width in <double>[390, 1440]) {

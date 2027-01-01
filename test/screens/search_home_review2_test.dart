@@ -275,7 +275,8 @@ void main() {
       await _pumps(tester);
       // Removing one item asks nothing: it goes at once and Undo brings it
       // back, so no destructive question is left to draw.
-      await tester.tap(find.byTooltip(l.commonRemove).first);
+      await tester
+          .tap(find.byTooltip(l.savedItemsRemoveNamed('Kept title')).first);
       await _pumps(tester);
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.text(l.commonUndo), findsOneWidget);

@@ -553,6 +553,7 @@ class _RecordingIntroActionExecutor implements PendingActionExecutor {
     required PendingActionIntent intent,
     required ArtworkProvider artworkProvider,
     required SavedItemsProvider savedItemsProvider,
+    required bool Function() isStillCurrent,
   }) async {
     calls += 1;
     return const PendingActionExecutionResult(PendingActionOutcome.completed);

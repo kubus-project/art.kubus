@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -67,7 +68,67 @@ import '../desktop/desktop_shell_scope.dart';
 String _formatDay(AppLocalizations l10n, DateTime time) =>
     KubusDateFormat.dMMMy(l10n.localeName).format(time.toLocal());
 
-enum _Lookup { loading, gone, failed, done }
+enum _Lookup { loading, gone, hidden, failed, done }
+
+class _QueuedSavedPostLookup {
+  _QueuedSavedPostLookup({
+    required this.id,
+    required this.account,
+    required this.generation,
+  });
+
+  final String id;
+  final String account;
+  final int generation;
+  final Completer<void> completer = Completer<void>();
+  bool started = false;
+}
+
+class _SavedPostPresentation {
+  const _SavedPostPresentation({
+    required this.content,
+    required this.linkedTitle,
+    required this.authorName,
+    required this.sharedByName,
+    required this.imageUrl,
+    required this.hasVideo,
+  });
+
+  final String content;
+  final String? linkedTitle;
+  final String authorName;
+  final String sharedByName;
+  final String? imageUrl;
+  final bool hasVideo;
+
+  String titleOr(String fallback) => content.isNotEmpty
+      ? content
+      : linkedTitle ?? (authorName.isNotEmpty ? authorName : fallback);
+
+  String subtitle(
+    AppLocalizations l10n,
+    DateTime timestamp,
+    String title,
+  ) {
+    final attribution = <String>[
+      if (authorName.isNotEmpty && authorName != title)
+        l10n.savedItemsPostByAuthor(authorName),
+      if (sharedByName.isNotEmpty && sharedByName != title)
+        l10n.savedItemsPostSharedBy(sharedByName),
+    ];
+    if (sharedByName.isNotEmpty && attribution.isNotEmpty) {
+      return attribution.join(' · ');
+    }
+    if (content.isNotEmpty) {
+      final name = sharedByName.isNotEmpty ? sharedByName : authorName;
+      return '${l10n.commonPost} · '
+          '${name.isNotEmpty && name != title ? name : _formatDay(l10n, timestamp)}';
+    }
+    return attribution.isEmpty
+        ? '${l10n.commonPost} · ${_formatDay(l10n, timestamp)}'
+        : attribution.join(' · ');
+  }
+}
 
 class SavedItemsScreen extends StatefulWidget implements DesktopStripTitle {
   const SavedItemsScreen({super.key, this.embedded = false});
@@ -94,8 +155,23 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
     for (final type in SavedItemType.values) type: 50,
   };
   bool _prefetching = false;
+  int? _prefetchGeneration;
+  String? _prefetchAccount;
+  Future<void>? _prefetchFuture;
+  bool _prefetchPrimaryForce = false;
+  bool _forceAfterCurrentPrefetch = false;
+  bool _forcedPrefetchStarted = false;
+  String? _refreshAccount;
+  int? _refreshGeneration;
+  Future<void>? _refreshFuture;
   final Map<String, _Lookup> _lookups = <String, _Lookup>{};
   final Map<String, CommunityPost> _posts = <String, CommunityPost>{};
+  final Queue<_QueuedSavedPostLookup> _postLookupQueue =
+      Queue<_QueuedSavedPostLookup>();
+  final Map<String, _QueuedSavedPostLookup> _postLookupRequests =
+      <String, _QueuedSavedPostLookup>{};
+  final Set<_QueuedSavedPostLookup> _activePostLookups =
+      <_QueuedSavedPostLookup>{};
 
   /// Posts by people this account has blocked: never shown, and back in their
   /// place when the block is taken back.
@@ -145,7 +221,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
       (blocked ? _posts : _blockedPosts).remove(id);
       (blocked ? _blockedPosts : _posts)[id] = post;
       _lookups['${SavedItemType.communityPost.name}:$id'] =
-          blocked ? _Lookup.gone : _Lookup.done;
+          blocked ? _Lookup.hidden : _Lookup.done;
     }
     if (changed && mounted) setState(() {});
   }
@@ -154,6 +230,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
   void dispose() {
     SettingsService.showAnimals.removeListener(_onShowAnimalsChanged);
     BlockListService().removeListener(_onBlockedPeopleChanged);
+    _dropQueuedPostLookups();
     super.dispose();
   }
 
@@ -195,13 +272,41 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
     unawaited(_prefetchMissingEntities());
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refresh() {
+    final account = AccountIdentity.accountKey;
+    final generation = _accountGeneration;
+    final inFlight = _refreshFuture;
+    if (inFlight != null &&
+        account == _refreshAccount &&
+        generation == _refreshGeneration) {
+      return inFlight;
+    }
+    _refreshAccount = account;
+    _refreshGeneration = generation;
+    final refresh = _refreshFor(account, generation);
+    _refreshFuture = refresh;
+    return refresh.whenComplete(() {
+      if (identical(_refreshFuture, refresh)) {
+        _refreshFuture = null;
+        _refreshAccount = null;
+        _refreshGeneration = null;
+      }
+    });
+  }
+
+  Future<void> _refreshFor(String account, int generation) async {
     final savedProvider = context.read<SavedItemsProvider>();
     await savedProvider.reloadFromDisk();
-    if (!mounted) return;
+    if (!mounted ||
+        account != AccountIdentity.accountKey ||
+        generation != _accountGeneration) {
+      return;
+    }
     // A pull asks again for what did not arrive.
-    _lookups.removeWhere((_, state) => state != _Lookup.loading);
-    await _prefetchMissingEntities();
+    _lookups.removeWhere(
+      (_, state) => state != _Lookup.loading && state != _Lookup.hidden,
+    );
+    await _prefetchMissingEntities(refreshHeld: true);
   }
 
   /// The record itself, once it is here.
@@ -221,7 +326,12 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         _ => null,
       };
 
-  Future<Object?> _fetch(SavedItemType type, String id) => switch (type) {
+  Future<Object?> _fetch(
+    SavedItemType type,
+    String id, {
+    bool refresh = false,
+  }) =>
+      switch (type) {
         SavedItemType.artwork =>
           context.read<ArtworkProvider>().fetchArtworkIfNeeded(id),
         SavedItemType.event => context.read<EventsProvider>().fetchEvent(id),
@@ -235,6 +345,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
           BackendApiService().getCommunityPostById(id),
         SavedItemType.artist => UserService.getUserById(
             id,
+            forceRefresh: refresh,
             includeAchievements: false,
             includeFollowState: false,
             rethrowErrors: true,
@@ -244,17 +355,132 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         _ => Future<Object?>.value(null),
       };
 
-  /// Asks for one missing record once, and keeps what became of the question.
-  Future<void> _lookUp(SavedItemType type, String id) async {
-    final key = '${type.name}:$id';
-    if (_lookups.containsKey(key) || _record(type, id) != null) return;
-    if (type == SavedItemType.institution &&
-        !InstitutionNavigation.looksLikeInstitutionRecordId(id)) {
-      return;
+  /// Every post read, including the ones rows ask for as they appear, shares
+  /// the same three request slots.
+  Future<void> _lookUp(
+    SavedItemType type,
+    String id, {
+    bool force = false,
+  }) {
+    if (type == SavedItemType.communityPost) {
+      return _queuePostLookup(id, force: force);
     }
-    _lookups[key] = _Lookup.loading;
+    return _readLookup(type, id, force: force);
+  }
+
+  Future<void> _queuePostLookup(String id, {bool force = false}) {
+    final key = '${SavedItemType.communityPost.name}:$id';
     final account = AccountIdentity.accountKey;
     final generation = _accountGeneration;
+    final existing = _postLookupRequests[key];
+    if (existing != null && existing.generation == generation) {
+      return existing.completer.future;
+    }
+    if (existing != null) {
+      _postLookupQueue.remove(existing);
+      if (!existing.completer.isCompleted && !existing.started) {
+        existing.completer.complete();
+      }
+      _postLookupRequests.remove(key);
+    }
+    if (_lookups[key] == _Lookup.loading ||
+        (!force &&
+            (_lookups.containsKey(key) ||
+                _record(SavedItemType.communityPost, id) != null))) {
+      return Future<void>.value();
+    }
+    final request = _QueuedSavedPostLookup(
+      id: id,
+      account: account,
+      generation: generation,
+    );
+    _postLookupRequests[key] = request;
+    // Keep an already blocked answer hidden until its fresh block check lands.
+    if (_lookups[key] != _Lookup.hidden) _lookups[key] = _Lookup.loading;
+    _postLookupQueue.addLast(request);
+    _pumpPostLookupQueue();
+    return request.completer.future;
+  }
+
+  void _pumpPostLookupQueue() {
+    while (mounted &&
+        _activePostLookups.length < 3 &&
+        _postLookupQueue.isNotEmpty) {
+      final request = _postLookupQueue.removeFirst();
+      if (request.account != AccountIdentity.accountKey ||
+          request.generation != _accountGeneration) {
+        final key = '${SavedItemType.communityPost.name}:${request.id}';
+        if (identical(_postLookupRequests[key], request)) {
+          _postLookupRequests.remove(key);
+        }
+        if (!request.completer.isCompleted) request.completer.complete();
+        continue;
+      }
+      request.started = true;
+      _activePostLookups.add(request);
+      unawaited(_runQueuedPostLookup(request));
+    }
+  }
+
+  Future<void> _runQueuedPostLookup(_QueuedSavedPostLookup request) async {
+    final key = '${SavedItemType.communityPost.name}:${request.id}';
+    try {
+      await _readLookup(
+        SavedItemType.communityPost,
+        request.id,
+        force: true,
+        loadingAlreadySet: true,
+        accountOverride: request.account,
+        generationOverride: request.generation,
+      );
+    } finally {
+      _activePostLookups.remove(request);
+      if (identical(_postLookupRequests[key], request)) {
+        _postLookupRequests.remove(key);
+      }
+      if (!request.completer.isCompleted) request.completer.complete();
+      _pumpPostLookupQueue();
+    }
+  }
+
+  void _dropQueuedPostLookups() {
+    while (_postLookupQueue.isNotEmpty) {
+      final request = _postLookupQueue.removeFirst();
+      final key = '${SavedItemType.communityPost.name}:${request.id}';
+      if (identical(_postLookupRequests[key], request)) {
+        _postLookupRequests.remove(key);
+      }
+      if (!request.completer.isCompleted) request.completer.complete();
+    }
+    _postLookupRequests.clear();
+  }
+
+  Future<void> _readLookup(
+    SavedItemType type,
+    String id, {
+    bool force = false,
+    bool loadingAlreadySet = false,
+    String? accountOverride,
+    int? generationOverride,
+  }) async {
+    final key = '${type.name}:$id';
+    final account = accountOverride ?? AccountIdentity.accountKey;
+    final generation = generationOverride ?? _accountGeneration;
+    final preserveHiddenPost = type == SavedItemType.communityPost &&
+        loadingAlreadySet &&
+        _lookups[key] == _Lookup.hidden;
+    if (!loadingAlreadySet) {
+      if (_lookups[key] == _Lookup.loading ||
+          (!force &&
+              (_lookups.containsKey(key) || _record(type, id) != null))) {
+        return;
+      }
+      if (type == SavedItemType.institution &&
+          !InstitutionNavigation.looksLikeInstitutionRecordId(id)) {
+        return;
+      }
+      _lookups[key] = _Lookup.loading;
+    }
     var outcome = _Lookup.done;
     try {
       // 404/410 are gone, as is a collection's 403 (private). Null is also
@@ -264,7 +490,12 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
       // asked for at all.
       final service = PublicFallbackService();
       final wasOut = service.isIpfsFallbackMode;
-      final fetched = await _fetch(type, id);
+      final fetched = await _fetch(type, id, refresh: force);
+      if (!mounted ||
+          account != AccountIdentity.accountKey ||
+          generation != _accountGeneration) {
+        return;
+      }
       if (fetched == null) {
         outcome = switch (type) {
           SavedItemType.institution || SavedItemType.artist => _Lookup.gone,
@@ -281,7 +512,8 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
           return;
         }
         if (CommunityTimeline.isBlocked(fetched)) {
-          outcome = _Lookup.gone;
+          outcome = _Lookup.hidden;
+          _posts.remove(id);
           _blockedPosts[id] = fetched;
         } else {
           _blockedPosts.remove(id);
@@ -297,6 +529,32 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
           (type == SavedItemType.collection && isEntityForbiddenError(error));
       outcome = gone ? _Lookup.gone : _Lookup.failed;
     }
+    // Exceptions can arrive after this screen started showing a different
+    // account's answer. Check before any body is removed or marked gone.
+    if (!mounted ||
+        account != AccountIdentity.accountKey ||
+        generation != _accountGeneration) {
+      return;
+    }
+    if (preserveHiddenPost && outcome == _Lookup.failed) {
+      outcome = _Lookup.hidden;
+    }
+    if (outcome == _Lookup.gone) {
+      switch (type) {
+        case SavedItemType.communityPost:
+          _posts.remove(id);
+          _blockedPosts.remove(id);
+          break;
+        case SavedItemType.artist:
+          _artists.remove(id);
+          break;
+        case SavedItemType.marker:
+          _markers.remove(id);
+          break;
+        default:
+          break;
+      }
+    }
     // An answer asked for by another account says nothing to this one.
     if (mounted &&
         account == AccountIdentity.accountKey &&
@@ -305,40 +563,82 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
     }
   }
 
-  Future<void> _prefetchMissingEntities() async {
-    if (_prefetching) return;
-    _prefetching = true;
+  Future<void> _prefetchMissingEntities({bool refreshHeld = false}) {
     final account = AccountIdentity.accountKey;
     final generation = _accountGeneration;
+    if (_prefetching &&
+        _prefetchGeneration == generation &&
+        _prefetchAccount == account) {
+      if (refreshHeld && !_prefetchPrimaryForce && !_forcedPrefetchStarted) {
+        _forceAfterCurrentPrefetch = true;
+      }
+      return _prefetchFuture ?? Future<void>.value();
+    }
+    _prefetching = true;
+    _prefetchGeneration = generation;
+    _prefetchAccount = account;
+    _prefetchPrimaryForce = refreshHeld;
+    _forceAfterCurrentPrefetch = false;
+    _forcedPrefetchStarted = false;
+    final future = _runSavedPrefetch(account, generation, refreshHeld);
+    _prefetchFuture = future;
+    return future;
+  }
 
-    try {
+  Future<void> _runSavedPrefetch(
+    String account,
+    int generation,
+    bool refreshHeld,
+  ) async {
+    Future<void> readSavedItems({required bool forceHeld}) async {
+      if (!mounted ||
+          account != AccountIdentity.accountKey ||
+          generation != _accountGeneration) {
+        return;
+      }
       final saved = context.read<SavedItemsProvider>();
-      await Future.wait([
-        for (final record in [
+      await Future.wait<void>([
+        for (final record in <SavedItemRecord>[
           ...saved.savedArtworkItems,
           ...saved.savedEventItems,
           ...saved.savedCollectionItems,
           ...saved.savedExhibitionItems,
           ...saved.savedInstitutionItems,
+          ...saved.savedPostItems,
           ...saved.savedArtistItems,
           ...saved.savedMarkerItems,
         ])
-          _lookUp(record.type, record.id),
+          _lookUp(
+            record.type,
+            record.id,
+            force: forceHeld &&
+                (record.type == SavedItemType.communityPost ||
+                    record.type == SavedItemType.artist ||
+                    record.type == SavedItemType.marker),
+          ),
       ]);
-      final posts = saved.savedPostItems;
-      for (var start = 0; start < posts.length; start += 3) {
-        if (!mounted ||
-            account != AccountIdentity.accountKey ||
-            generation != _accountGeneration) {
-          return;
-        }
-        await Future.wait([
-          for (final record in posts.skip(start).take(3))
-            _lookUp(record.type, record.id),
-        ]);
+    }
+
+    try {
+      await readSavedItems(forceHeld: refreshHeld);
+      if (mounted &&
+          account == AccountIdentity.accountKey &&
+          generation == _accountGeneration &&
+          _forceAfterCurrentPrefetch) {
+        _forcedPrefetchStarted = true;
+        _forceAfterCurrentPrefetch = false;
+        await readSavedItems(forceHeld: true);
       }
     } finally {
-      _prefetching = false;
+      if (_prefetchGeneration == generation && _prefetchAccount == account) {
+        _prefetching = false;
+        _prefetchGeneration = null;
+        _prefetchAccount = null;
+        _prefetchFuture = null;
+        _prefetchPrimaryForce = false;
+        _forceAfterCurrentPrefetch = false;
+        _forcedPrefetchStarted = false;
+      }
     }
   }
 
@@ -371,6 +671,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
     }
     return switch (state) {
       _Lookup.gone => l10n.savedItemsGone,
+      _Lookup.hidden => null,
       _Lookup.failed || _Lookup.done => null,
       _ => l10n.commonLoading,
     };
@@ -379,15 +680,13 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
   /// The name kept when it was saved, or else its kind.
   String _keptTitle(AppLocalizations l10n, SavedItemRecord record) {
     final kept = (record.title ?? '').trim();
-    return kept.isNotEmpty ? kept : _heading(l10n, record.type);
+    return kept.isNotEmpty ? kept : _kindName(l10n, record.type);
   }
 
-  /// While a post is not read its name is the one kept when it was saved. Of
-  /// one that is gone, or of somebody blocked, nothing kept is shown.
-  String _unreadPostTitle(AppLocalizations l10n, SavedItemRecord record) {
-    final kept = (record.title ?? '').trim();
-    final gone = _lookups['${record.type.name}:${record.id}'] == _Lookup.gone;
-    return gone || kept.isEmpty ? l10n.commonPost : kept;
+  /// Until a post is read and its author passes the block check, saved words
+  /// and pictures stay hidden because the bookmark does not identify authors.
+  String _unreadPostTitle(AppLocalizations l10n) {
+    return l10n.commonPost;
   }
 
   String _savedEntityTitle(AppLocalizations l10n, SavedItemRecord record) {
@@ -485,6 +784,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
     if (_account != AccountIdentity.accountKey) {
       _account = AccountIdentity.accountKey;
       _accountGeneration++;
+      _dropQueuedPostLookups();
       _starting = false;
       _startFailed = false;
       _lookups.clear();
@@ -861,16 +1161,30 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
           // answered by its own Retry.
           if (!(failed && items.isEmpty) && more.isNotEmpty) ...[
             const SizedBox(height: KubusSpace.s21),
-            _LoadMore(
-              label: l10n.savedItemsLoadMoreButton,
-              onPressed: savedProvider.isRefreshInFlight
-                  ? null
-                  : () {
-                      for (final type in more) {
-                        unawaited(savedProvider.loadMore(type));
-                      }
-                    },
-            ),
+            if (more.any(savedProvider.loadMoreFailed))
+              HomeMessage(
+                l10n.commonDidNotLoad,
+                retry: savedProvider.isRefreshInFlight
+                    ? null
+                    : () {
+                        for (final type in more) {
+                          if (savedProvider.loadMoreFailed(type)) {
+                            unawaited(savedProvider.loadMore(type));
+                          }
+                        }
+                      },
+              )
+            else
+              _LoadMore(
+                label: l10n.savedItemsLoadMoreButton,
+                onPressed: savedProvider.isRefreshInFlight
+                    ? null
+                    : () {
+                        for (final type in more) {
+                          unawaited(savedProvider.loadMore(type));
+                        }
+                      },
+              ),
           ],
         ],
       );
@@ -888,12 +1202,19 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
     InstitutionProvider institutionProvider,
   ) {
     var title = switch (record.type) {
-      SavedItemType.communityPost => _unreadPostTitle(l10n, record),
+      SavedItemType.communityPost => _unreadPostTitle(l10n),
       SavedItemType.artist ||
       SavedItemType.marker =>
         _savedEntityTitle(l10n, record),
       _ => _keptTitle(l10n, record),
     };
+    // A person or place without a name shows a loading or missing line there:
+    // its button says the kind instead.
+    var removeName = (record.type == SavedItemType.artist ||
+                record.type == SavedItemType.marker) &&
+            (record.title ?? '').trim().isEmpty
+        ? _kindName(l10n, record.type)
+        : null;
     // One fact from what is already loaded, or why the record cannot be read.
     // Without either, the kind's own name.
     var fact = '';
@@ -904,6 +1225,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
     var postFilmWithoutStill = false;
     String? words;
     Widget? drawing;
+    var postWithoutAnswer = false;
     switch (record.type) {
       case SavedItemType.artwork:
         final artwork = artworkProvider.getArtworkById(record.id);
@@ -927,9 +1249,8 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         imageUrl =
             MediaUrlResolver.resolveDisplayUrl(event?.coverUrl) ?? imageUrl;
         programme = ProgrammeCoverKind.event;
-        if (event?.startsAt case final starts?) {
-          fact = KubusDateFormat.eeeeDMMMM(l10n.localeName)
-              .format(starts.toLocal());
+        if (event?.startWall case final starts?) {
+          fact = KubusDateFormat.eeeeDMMMM(l10n.localeName).format(starts);
         }
         break;
       case SavedItemType.collection:
@@ -954,13 +1275,11 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         imageUrl = MediaUrlResolver.resolveDisplayUrl(exhibition?.coverUrl) ??
             imageUrl;
         programme = ProgrammeCoverKind.exhibition;
-        if (exhibition?.endsAt case final ends?) {
-          fact = l10n.savedItemsFactUntil(KubusDateFormat.dayMonth(
-              ends.toLocal(),
-              locale: l10n.localeName));
-        } else if (exhibition?.startsAt case final starts?) {
-          fact =
-              KubusDateFormat.dMMMM(l10n.localeName).format(starts.toLocal());
+        if (exhibition?.endWall case final ends?) {
+          fact = l10n.savedItemsFactUntil(
+              KubusDateFormat.dayMonth(ends, locale: l10n.localeName));
+        } else if (exhibition?.startWall case final starts?) {
+          fact = KubusDateFormat.dMMMM(l10n.localeName).format(starts);
         }
         break;
       case SavedItemType.institution:
@@ -982,34 +1301,31 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
       case SavedItemType.communityPost:
         final post = _record(record.type, record.id) as CommunityPost?;
         if (post == null) {
-          fact = _missingLine(l10n, record) ?? l10n.commonPost;
+          postWithoutAnswer = true;
+          removeName = l10n.commonPost;
+          fact = _missingLine(l10n, record) ?? '';
           break;
         }
-        final displayPost = _postDisplaySource(post);
-        final content = displayPost.content.trim();
-        final linkedTitle = _postLinkedTitle(displayPost);
-        final author = _postAuthorName(post);
-        imageUrl = _postPreviewUrl(displayPost);
+        final display = _savedPostPresentation(post);
+        final content = display.content;
+        final postTitle = display.titleOr(l10n.commonPost);
+        removeName = _savedPostRemovalName(post, postTitle);
+        imageUrl = display.imageUrl;
         final hasPicture = MediaUrlResolver.resolveDisplayUrl(imageUrl) != null;
         if (hasPicture) {
-          title = content.isNotEmpty
-              ? content
-              : linkedTitle ?? (author.isNotEmpty ? author : l10n.commonPost);
-          fact = '${l10n.commonPost} · '
-              '${author.isNotEmpty ? author : _formatDay(l10n, post.timestamp)}';
+          title = postTitle;
+          fact = display.subtitle(l10n, post.timestamp, title);
           // The words stand under the picture; never twice in one tile.
           drawing = null;
         } else {
-          final previewText = content.isNotEmpty
-              ? content
-              : linkedTitle ?? (author.isNotEmpty ? author : l10n.commonPost);
-          title = content.isEmpty && linkedTitle != null
-              ? linkedTitle
-              : author.isNotEmpty
-                  ? author
-                  : l10n.commonPost;
-          fact = '${l10n.commonPost} · ${_formatDay(l10n, post.timestamp)}';
-          postFilmWithoutStill = _postHasVideo(displayPost);
+          final previewText = content.isNotEmpty ? content : postTitle;
+          title = content.isNotEmpty
+              ? display.authorName.isNotEmpty
+                  ? display.authorName
+                  : l10n.commonPost
+              : postTitle;
+          fact = display.subtitle(l10n, post.timestamp, title);
+          postFilmWithoutStill = display.hasVideo;
           drawing = _SavedPostTextPreview(
             text: previewText,
             hasVideo: postFilmWithoutStill,
@@ -1023,7 +1339,9 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
           fact = _missingLine(l10n, record) ?? fact;
         } else {
           final name = artist.name.trim();
-          if (name.isNotEmpty && name != 'Unknown artist') title = name;
+          if (name.isNotEmpty && name != 'Unknown artist') {
+            removeName = title = name;
+          }
           imageUrl = MediaUrlResolver.resolveDisplayUrl(
                 artist.profileImageUrl,
               ) ??
@@ -1038,7 +1356,9 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         if (marker == null) {
           fact = _missingLine(l10n, record) ?? fact;
         } else {
-          if (marker.name.trim().isNotEmpty) title = marker.name.trim();
+          if (marker.name.trim().isNotEmpty) {
+            removeName = title = marker.name.trim();
+          }
           imageUrl = MediaUrlResolver.resolveDisplayUrl(marker.coverImageUrl) ??
               imageUrl;
           // What stands at the place says more than the point itself, which
@@ -1055,7 +1375,9 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         }
         break;
     }
-    if (fact.isEmpty) fact = _kindName(l10n, record.type);
+    if (fact.isEmpty && !postWithoutAnswer) {
+      fact = _kindName(l10n, record.type);
+    }
     return ArtworkWallItem(
       id: '${record.type.name}:${record.id}',
       title: title,
@@ -1078,21 +1400,45 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
             ? () => _openDesktopSavedRecord(record, title)
             : null,
         onRemove: () => _removeSavedItem(record: record),
-        removeLabel: l10n.commonRemove,
+        removeLabel: l10n.savedItemsRemoveNamed(removeName ?? title),
       ),
     );
   }
 
-  CommunityPost _postDisplaySource(CommunityPost post) {
+  _SavedPostPresentation _savedPostPresentation(CommunityPost post) {
     final type = (post.postType ?? '').trim().toLowerCase();
     final plainRepost = (type == 'repost' || type == 'shared_post') &&
         post.content.trim().isEmpty;
-    return plainRepost ? post.originalPost ?? post : post;
+    final source = plainRepost ? post.originalPost ?? post : post;
+    final author = _postAuthorName(source);
+    final sharedBy = plainRepost ? _postAuthorName(post) : '';
+    return _SavedPostPresentation(
+      content: source.content.trim(),
+      linkedTitle: _postLinkedTitle(source),
+      authorName: author,
+      sharedByName: sharedBy == author ? '' : sharedBy,
+      imageUrl: _postPreviewUrl(source),
+      hasVideo: _postHasVideo(source),
+    );
+  }
+
+  String _savedPostRemovalName(CommunityPost? post, String fallback) {
+    if (post == null) return fallback;
+    final words = _savedPostPresentation(post).content;
+    if (words.isEmpty) return fallback;
+    final runes = words.trim().runes.toList(growable: false);
+    if (runes.length <= 60) return words.trim();
+    final prefix = String.fromCharCodes(runes.take(60));
+    final boundary = prefix.lastIndexOf(RegExp(r'\s'));
+    final excerpt = boundary > 0
+        ? prefix.substring(0, boundary).trimRight()
+        : prefix.trimRight();
+    return '$excerpt…';
   }
 
   String _postAuthorName(CommunityPost post) {
     final name = post.authorName.trim();
-    return name == 'Unknown author' ? '' : name;
+    return name.toLowerCase() == 'unknown author' ? '' : name;
   }
 
   String? _postLinkedTitle(CommunityPost post) {
@@ -1398,22 +1744,26 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
     SavedItemRecord record,
   ) {
     final post = _record(record.type, record.id) as CommunityPost?;
-    final displayPost = post == null ? null : _postDisplaySource(post);
+    final display = post == null ? null : _savedPostPresentation(post);
     final missing = post == null ? _missingLine(l10n, record) : null;
+    final title = display?.titleOr(l10n.commonPost) ?? _unreadPostTitle(l10n);
     return _PostSavedTile(
       l10n: l10n,
       record: record,
       post: post,
-      content: displayPost?.content.trim() ?? '',
-      imageUrl: displayPost == null ? null : _postPreviewUrl(displayPost),
-      hasVideo: displayPost != null && _postHasVideo(displayPost),
-      missing: missing,
-      unreadTitle:
-          post == null ? _unreadPostTitle(l10n, record) : l10n.commonPost,
+      title: title,
+      subtitle: display == null
+          ? missing ?? ''
+          : display.subtitle(l10n, post!.timestamp, title),
+      imageUrl: display?.imageUrl,
+      hasVideo: display?.hasVideo ?? false,
       onTap: () {
         unawaited(PostDetailScreen.openById(context, record.id));
       },
       onRemove: () => _removeSavedItem(record: record),
+      removeLabel: l10n.savedItemsRemoveNamed(
+        _savedPostRemovalName(post, title),
+      ),
     );
   }
 
@@ -1472,9 +1822,10 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
     return _SnapshotSavedTile(
       l10n: l10n,
       record: record,
+      removalKind: _kindName(l10n, type),
       typeLabel: isNamedEntity
           ? _savedEntityTitle(l10n, record)
-          : _heading(l10n, type),
+          : _kindName(l10n, type),
       resolvedTitle: resolvedTitle,
       resolvedImageUrl: resolvedImageUrl,
       onTap: () => _openSnapshotRecord(record),
@@ -1533,7 +1884,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         ? institutionName!
         : (record.title ?? '').trim().isNotEmpty
             ? record.title!.trim()
-            : _heading(l10n, record.type);
+            : _kindName(l10n, record.type);
     final address = institution?.address.trim();
     final subtitle = address?.isNotEmpty == true
         ? address!
@@ -1579,6 +1930,21 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
   }) {
     if (totalVisible >= totalKnown && !savedProvider.hasMore(type)) {
       return null;
+    }
+    if (savedProvider.loadMoreFailed(type)) {
+      return HomeMessage(
+        l10n.commonDidNotLoad,
+        retry: savedProvider.isRefreshInFlight
+            ? null
+            : () => unawaited(
+                  _loadMore(
+                    savedProvider,
+                    type,
+                    totalVisible: totalVisible,
+                    totalKnown: totalKnown,
+                  ),
+                ),
+      );
     }
     return _LoadMore(
       label: l10n.savedItemsLoadMoreButton,
@@ -1875,6 +2241,7 @@ class _SavedItemTile extends StatelessWidget {
     required this.leadingBuilder,
     required this.onTap,
     required this.onRemove,
+    this.removeLabel,
     this.savedAt,
     this.dates,
   });
@@ -1888,6 +2255,7 @@ class _SavedItemTile extends StatelessWidget {
   final Widget Function(double size) leadingBuilder;
   final VoidCallback onTap;
   final VoidCallback onRemove;
+  final String? removeLabel;
   final String? savedAt;
 
   @override
@@ -1912,7 +2280,7 @@ class _SavedItemTile extends StatelessWidget {
       icon: KubusIcon(KubusGlyph.saved,
           color: KubusFamilyColors.of(context).active),
       onPressed: onRemove,
-      tooltip: l10n.commonRemove,
+      tooltip: removeLabel ?? l10n.savedItemsRemoveNamed(title),
       constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
     );
     return LayoutBuilder(builder: (context, box) {
@@ -2223,40 +2591,28 @@ class _PostSavedTile extends StatelessWidget {
     required this.l10n,
     required this.record,
     required this.post,
-    required this.content,
+    required this.title,
+    required this.subtitle,
     required this.imageUrl,
     required this.hasVideo,
-    required this.missing,
-    required this.unreadTitle,
     required this.onTap,
     required this.onRemove,
+    required this.removeLabel,
   });
 
   final AppLocalizations l10n;
   final SavedItemRecord record;
   final CommunityPost? post;
-  final String content;
+  final String title;
+  final String subtitle;
   final String? imageUrl;
   final bool hasVideo;
-  final String? missing;
-  final String unreadTitle;
   final VoidCallback onTap;
   final VoidCallback onRemove;
+  final String removeLabel;
 
   @override
   Widget build(BuildContext context) {
-    final author = (post?.authorName ?? '').trim();
-    final namedAuthor = author == 'Unknown author' ? '' : author;
-    final text = content.trim();
-    final title = text.isNotEmpty
-        ? text
-        : namedAuthor.isNotEmpty
-            ? namedAuthor
-            : unreadTitle;
-    final subtitle = post == null
-        ? missing ?? ''
-        : '${l10n.commonPost} · '
-            '${namedAuthor.isNotEmpty ? namedAuthor : _formatDay(l10n, post!.timestamp)}';
     final resolvedImageUrl = MediaUrlResolver.resolveDisplayUrl(imageUrl);
 
     return _SavedItemTile(
@@ -2266,6 +2622,7 @@ class _PostSavedTile extends StatelessWidget {
       savedAt: _formatDay(l10n, record.savedAt),
       onTap: onTap,
       onRemove: onRemove,
+      removeLabel: removeLabel,
       leadingBuilder: (size) {
         if (resolvedImageUrl != null) {
           return _MediaThumbnail(
@@ -2301,6 +2658,7 @@ class _SnapshotSavedTile extends StatelessWidget {
   const _SnapshotSavedTile({
     required this.l10n,
     required this.record,
+    required this.removalKind,
     required this.typeLabel,
     required this.onTap,
     required this.onRemove,
@@ -2310,6 +2668,7 @@ class _SnapshotSavedTile extends StatelessWidget {
 
   final AppLocalizations l10n;
   final SavedItemRecord record;
+  final String removalKind;
   final String typeLabel;
   final String? resolvedTitle;
   final String? resolvedImageUrl;
@@ -2320,11 +2679,8 @@ class _SnapshotSavedTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final resolved = (resolvedTitle ?? '').trim();
     final kept = (record.title ?? '').trim();
-    final title = resolved.isNotEmpty
-        ? resolved
-        : kept.isNotEmpty
-            ? kept
-            : typeLabel;
+    final name = resolved.isNotEmpty ? resolved : kept;
+    final title = name.isNotEmpty ? name : typeLabel;
     // The heading already names the kind.
     final subtitle = (record.subtitle ?? '').trim();
     final imageUrl = MediaUrlResolver.resolveDisplayUrl(
@@ -2335,6 +2691,9 @@ class _SnapshotSavedTile extends StatelessWidget {
       l10n: l10n,
       title: title,
       subtitle: subtitle,
+      // A loading or missing line is not a name: the button says the kind.
+      removeLabel:
+          l10n.savedItemsRemoveNamed(name.isNotEmpty ? name : removalKind),
       savedAt: _formatDay(l10n, record.savedAt),
       onTap: onTap,
       onRemove: onRemove,

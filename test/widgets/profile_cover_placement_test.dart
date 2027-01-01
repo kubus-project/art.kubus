@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show Tristate;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/screens/community/profile_cover_placement_screen.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
@@ -11,6 +13,7 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:art_kubus/widgets/profile/profile_cover_placement.dart';
+import 'package:art_kubus/widgets/common/kubus_square_button.dart';
 import 'package:art_kubus/widgets/profile/profile_opening_geometry.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -645,6 +648,7 @@ void main() {
 
     testWidgets('keeps the selected placement after upload failure and retries',
         (tester) async {
+      final semantics = tester.ensureSemantics();
       _useTallPhoneSurface(tester);
       final key = GlobalKey<ProfileCoverPlacementScreenState>();
       var attempts = 0;
@@ -676,18 +680,60 @@ void main() {
       await tester.ensureVisible(find.byKey(const Key('profile_cover_use')));
       await tester.tap(find.byKey(const Key('profile_cover_use')));
       await _settle(tester);
+      final l10n = AppLocalizations.of(
+          tester.element(find.byType(ProfileCoverPlacementScreen)))!;
+      final busyAction =
+          find.bySemanticsLabel(l10n.profileCoverPlacementUseCover);
+      expect(busyAction, findsOneWidget);
+      var busyNode = tester.getSemantics(busyAction);
+      final busyFlags = busyNode.getSemanticsData().flagsCollection;
+      expect(busyFlags.isButton, isTrue);
+      expect(busyFlags.isEnabled, Tristate.isFalse);
+      expect(busyNode.label, l10n.profileCoverPlacementUseCover);
+      expect(busyNode.value, l10n.commonLoading);
       await tester.tap(find.byKey(const Key('profile_cover_use')));
       expect(attempts, 1);
       gate.complete(false);
       await _settle(tester);
       expect(find.text('Cover image upload failed. Please try again.'),
           findsOneWidget);
+      final restoredAction = find.bySemanticsLabel(l10n.commonRetry);
+      expect(restoredAction, findsOneWidget);
+      busyNode = tester.getSemantics(restoredAction);
+      expect(busyNode.value, isEmpty,
+          reason: 'loading is announced only while the upload is pending');
       expect(key.currentState!.debugFocus, focus);
       expect(key.currentState!.debugZoom, zoom);
 
       await tester.tap(find.byKey(const Key('profile_cover_retry')));
       await _settle(tester);
       expect(attempts, 2);
+      semantics.dispose();
+    });
+
+    testWidgets('a permanently disabled square action has no loading value',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      final theme = ThemeProvider();
+      await tester.pumpWidget(MaterialApp(
+        theme: theme.darkTheme,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(
+          body: KubusSquareButton(
+            label: 'Disabled action',
+            onPressed: null,
+          ),
+        ),
+      ));
+
+      final disabled =
+          tester.getSemantics(find.bySemanticsLabel('Disabled action'));
+      final flags = disabled.getSemanticsData().flagsCollection;
+      expect(flags.isButton, isTrue);
+      expect(flags.isEnabled, Tristate.isFalse);
+      expect(disabled.value, isEmpty);
+      semantics.dispose();
     });
 
     testWidgets('closes an idle placement when its account changes',

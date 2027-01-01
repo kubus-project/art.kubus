@@ -12,12 +12,14 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/web3/wallet/connectwallet_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/mnemonic_reveal_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/receive_token_screen.dart';
+import 'package:art_kubus/screens/web3/wallet/qr_scanner_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/send_token_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/token_swap.dart';
 import 'package:art_kubus/screens/web3/wallet/wallet_home.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/utils/wallet_transfer.dart';
+import 'package:art_kubus/utils/token_amounts.dart';
 import 'package:art_kubus/widgets/common/kubus_sheet.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
@@ -471,6 +473,73 @@ void main() {
     expect(mint('solana:$_address?spl-token=MintB'), 'MintB');
     expect(_Wallet().transactionToken(mint('solana:$_address?spl-token=mintb')),
         isNull);
+  });
+
+  test('scanner and Send preserve exact positive QR amount text', () async {
+    final inputs = <String>['0.000000001', '1.00004'];
+    for (final amountText in inputs) {
+      final parsed = QRScanResult.tryParse(
+        'solana:$_recipient?amt=$amountText',
+      )!;
+      expect(parsed.amountText, amountText);
+      expect(parsed.displayAmountText, amountText);
+
+      final invalid = QRScanResult.tryParse(
+        'solana:$_recipient?amount=1e3',
+      )!;
+      expect(invalid.displayAmountText, isNull);
+    }
+
+    for (final amountText in <String>['0', '0.0', '-1', '1e3', 'NaN']) {
+      final parsed = QRScanResult.tryParse(
+        'solana:$_recipient?amount=$amountText',
+      )!;
+      expect(parsed.displayAmountText, isNull, reason: amountText);
+    }
+
+    const numericFallback = QRScanResult(
+      address: _recipient,
+      amount: 0.00000001,
+      rawValue: 'test numeric fallback',
+    );
+    expect(
+      numericFallback.displayAmountText,
+      TokenAmounts.formatActivity(numericFallback.amount!),
+    );
+  });
+
+  testWidgets('QR success panel and Send show the same exact amt value',
+      (tester) async {
+    final l = await _open(
+      tester,
+      const SendTokenScreen(),
+      _Wallet(),
+      platform: PlatformProvider(),
+    );
+
+    for (final amountText in <String>['0.000000001', '1.00004']) {
+      await tester.tap(find.text(l.sendTokenScanQrTooltip));
+      // The scanner keeps looking: it never settles.
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      final scannerState =
+          tester.state(find.byType(QRScannerScreen)) as dynamic;
+      scannerState.handleRawValueForTesting(
+        'solana:$_recipient?amt=$amountText',
+      );
+      await tester.pump();
+      expect(find.text(amountText), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 1200));
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      final amountField = tester
+          .widgetList<TextField>(find.byType(TextField))
+          .singleWhere((field) => field.controller?.text == amountText);
+      expect(amountField.controller!.text, amountText);
+    }
   });
 
   // Only SOL and KUB8 validated. Symbols selected both rows, then the first mint.

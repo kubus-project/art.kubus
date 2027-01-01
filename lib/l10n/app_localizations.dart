@@ -1716,7 +1716,7 @@ abstract class AppLocalizations {
   /// No description provided for @activationGateFollowTitle.
   ///
   /// In en, this message translates to:
-  /// **'Follow this artist'**
+  /// **'Follow this account'**
   String get activationGateFollowTitle;
 
   /// No description provided for @activationGateFollowVenueTitle.
@@ -1724,6 +1724,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'See this venue’s events in Following'**
   String get activationGateFollowVenueTitle;
+
+  /// No description provided for @activationGateFollowVenueAgainBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Create an account or sign in. After that press {button} again.'**
+  String activationGateFollowVenueAgainBody(String button);
 
   /// No description provided for @activationGateCommentTitle.
   ///
@@ -1818,7 +1824,7 @@ abstract class AppLocalizations {
   /// No description provided for @activationConfirmSaveExhibition.
   ///
   /// In en, this message translates to:
-  /// **'Save this place?'**
+  /// **'Save this exhibition?'**
   String get activationConfirmSaveExhibition;
 
   /// No description provided for @activationConfirmSaveCollection.
@@ -1848,7 +1854,7 @@ abstract class AppLocalizations {
   /// No description provided for @activationConfirmFollow.
   ///
   /// In en, this message translates to:
-  /// **'Follow this artist?'**
+  /// **'Follow this account?'**
   String get activationConfirmFollow;
 
   /// No description provided for @activationConfirmComment.
@@ -2540,6 +2546,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Failed to update comment. Please try again.'**
   String get commentEditFailedToast;
+
+  /// No description provided for @commentEditStillSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Your earlier change is still being saved. Try again in a moment.'**
+  String get commentEditStillSaving;
 
   /// No description provided for @commentDeleteConfirmTitle.
   ///
@@ -8038,6 +8050,12 @@ abstract class AppLocalizations {
   /// **'{value} m'**
   String commonDistanceM(Object value);
 
+  /// No description provided for @detailSamePlace.
+  ///
+  /// In en, this message translates to:
+  /// **'At the same place'**
+  String get detailSamePlace;
+
   /// No description provided for @commonPercentComplete.
   ///
   /// In en, this message translates to:
@@ -9910,6 +9928,18 @@ abstract class AppLocalizations {
   /// **'posts'**
   String get savedItemsPostLabel;
 
+  /// No description provided for @savedItemsPostByAuthor.
+  ///
+  /// In en, this message translates to:
+  /// **'by {author}'**
+  String savedItemsPostByAuthor(Object author);
+
+  /// No description provided for @savedItemsPostSharedBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared by {name}'**
+  String savedItemsPostSharedBy(Object name);
+
   /// No description provided for @savedItemsArtistLabel.
   ///
   /// In en, this message translates to:
@@ -10029,6 +10059,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} unread'**
   String messagesUnreadCount(int count);
+
+  /// No description provided for @messagesReceiptSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get messagesReceiptSent;
+
+  /// No description provided for @messageStateSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending'**
+  String get messageStateSending;
+
+  /// No description provided for @messagesReceiptRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Read'**
+  String get messagesReceiptRead;
 
   /// No description provided for @messagesGuestTitle.
   ///
@@ -18764,6 +18812,12 @@ abstract class AppLocalizations {
   /// **'Name this place'**
   String get communityNameThisPlaceTitle;
 
+  /// No description provided for @communityPlaceNameWriteHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Write a name for the place.'**
+  String get communityPlaceNameWriteHint;
+
   /// No description provided for @communityNamePlaceHint.
   ///
   /// In en, this message translates to:
@@ -24663,17 +24717,29 @@ abstract class AppLocalizations {
   /// **'Add to post'**
   String get desktopCommunityAddToPostTooltip;
 
+  /// No description provided for @desktopCommunityViewAllSection.
+  ///
+  /// In en, this message translates to:
+  /// **'View all {section}'**
+  String desktopCommunityViewAllSection(String section);
+
+  /// No description provided for @desktopCommunityRefreshSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh {section}'**
+  String desktopCommunityRefreshSection(String section);
+
+  /// No description provided for @desktopCommunityAddTagToPost.
+  ///
+  /// In en, this message translates to:
+  /// **'Add {tag} to post'**
+  String desktopCommunityAddTagToPost(String tag);
+
   /// No description provided for @desktopCommunityTagLocationButtonLabel.
   ///
   /// In en, this message translates to:
   /// **'Tag a location'**
   String get desktopCommunityTagLocationButtonLabel;
-
-  /// No description provided for @desktopCommunityTagLocationDialogTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Tag a location'**
-  String get desktopCommunityTagLocationDialogTitle;
 
   /// No description provided for @desktopCommunityLocationSearchHint.
   ///
@@ -25214,6 +25280,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Removed from saved items'**
   String get savedItemsRemovedToast;
+
+  /// No description provided for @savedItemsRemoveNamed.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name} from Saved'**
+  String savedItemsRemoveNamed(Object name);
 
   /// No description provided for @savedItemsGone.
   ///
@@ -26568,7 +26640,7 @@ abstract class AppLocalizations {
   /// No description provided for @exhibitionDetailPoapAttendanceHint.
   ///
   /// In en, this message translates to:
-  /// **'Confirm your visit at the venue.'**
+  /// **'Visit the exhibition or scan its code to confirm your attendance.'**
   String get exhibitionDetailPoapAttendanceHint;
 
   /// No description provided for @exhibitionDetailPoapEligibilityClaimed.
@@ -26634,13 +26706,13 @@ abstract class AppLocalizations {
   /// No description provided for @exhibitionDetailPoapEligibilityAttendanceHint.
   ///
   /// In en, this message translates to:
-  /// **'Confirm your visit at the venue before claiming the badge.'**
+  /// **'Visit the exhibition or scan its code to claim this badge.'**
   String get exhibitionDetailPoapEligibilityAttendanceHint;
 
   /// No description provided for @exhibitionDetailPoapProofTypeMarkerAttendance.
   ///
   /// In en, this message translates to:
-  /// **'Marker attendance'**
+  /// **'Exhibition visit or code scan'**
   String get exhibitionDetailPoapProofTypeMarkerAttendance;
 
   /// No description provided for @exhibitionDetailPoapLinkedMarkersLabel.
@@ -26955,29 +27027,11 @@ abstract class AppLocalizations {
   /// **'Rarity'**
   String get creatorPoapRarityLabel;
 
-  /// No description provided for @creatorPoapRewardLabel.
+  /// No description provided for @creatorPoapEventProof.
   ///
   /// In en, this message translates to:
-  /// **'KUB8 reward'**
-  String get creatorPoapRewardLabel;
-
-  /// No description provided for @creatorPoapProofTypeLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Claim proof'**
-  String get creatorPoapProofTypeLabel;
-
-  /// No description provided for @creatorPoapProofMarkerAttendance.
-  ///
-  /// In en, this message translates to:
-  /// **'Marker attendance'**
-  String get creatorPoapProofMarkerAttendance;
-
-  /// No description provided for @creatorPoapProofScan.
-  ///
-  /// In en, this message translates to:
-  /// **'QR / scan proof'**
-  String get creatorPoapProofScan;
+  /// **'Confirmed visit to the event'**
+  String get creatorPoapEventProof;
 
   /// No description provided for @creatorPoapPreviewLabel.
   ///
@@ -26990,6 +27044,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Badge title is required'**
   String get creatorPoapTitleRequired;
+
+  /// No description provided for @creatorPoapTitleTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'At most 100 characters.'**
+  String get creatorPoapTitleTooLong;
 
   /// No description provided for @creatorPoapSyncFailedWarning.
   ///
@@ -31473,6 +31533,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your post may already be published. Your draft is kept. Check your feed before clearing it or starting a new post.'**
   String get communityComposerAlreadyCommitted;
+
+  /// No description provided for @communityComposerEarlierVersionPublished.
+  ///
+  /// In en, this message translates to:
+  /// **'An earlier version of this post is already published. Check your feed. If you press \"Post\" again, this version becomes a new post.'**
+  String get communityComposerEarlierVersionPublished;
 
   /// No description provided for @communityComposerCheckFeed.
   ///

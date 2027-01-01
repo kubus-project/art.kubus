@@ -118,6 +118,12 @@ void main() {
               targetType: PendingActionTargetType.user,
               fallbackActionLabel: 'follow'),
           l.activationGateFollowTitle);
+      expect(
+          find.text(
+              l.activationGateFollowVenueAgainBody(l.institutionFollowVenue)),
+          findsOneWidget);
+      expect(find.text(l.introActionBeforeMethod), findsNothing,
+          reason: 'the venue choice is not carried through sign-in');
       expect(pending.pending, isNull);
       expect(await const PendingActionService().read(), isNull);
       await tester.tap(find.text(l.activationGateNotNow));

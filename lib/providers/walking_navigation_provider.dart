@@ -39,6 +39,7 @@ class WalkingNavigationProvider extends ChangeNotifier {
   Future<void>? _routeRequest;
   int? _routeRequestGeneration;
   int _requestGeneration = 0;
+  int _routeQuestionGeneration = 0;
   double? _positionAccuracyMeters;
   int _arrivalSamples = 0;
 
@@ -87,12 +88,7 @@ class WalkingNavigationProvider extends ChangeNotifier {
 
   void prepare(WalkingNavigationIntent intent) {
     _requestGeneration += 1;
-    final directions = _directionsApi;
-    if (directions is CancellableWalkingDirections) {
-      (directions as CancellableWalkingDirections).cancelPending();
-    }
-    _routeRequest = null;
-    _routeRequestGeneration = null;
+    _invalidateRouteQuestion();
     _intent = intent;
     _route = null;
     _currentPosition = null;
@@ -163,6 +159,7 @@ class WalkingNavigationProvider extends ChangeNotifier {
 
     _updateProgress(position, route);
     if (_status == WalkingNavigationStatus.arrived) {
+      if (_routeRequest != null) _invalidateRouteQuestion();
       notifyListeners();
       return;
     }
@@ -217,11 +214,10 @@ class WalkingNavigationProvider extends ChangeNotifier {
   }) {
     if (!_ownsSession(lease) || _intent == null) return;
     if (status == WalkingLocationAccessStatus.available) return;
+    _invalidateRouteQuestion();
     _currentPosition = null;
     _positionAccuracyMeters = null;
     _status = WalkingNavigationStatus.error;
-    _currentPosition = null;
-    _positionAccuracyMeters = null;
     _failureKind = switch (status) {
       WalkingLocationAccessStatus.permissionDenied =>
         WalkingNavigationFailureKind.locationPermissionDenied,
@@ -257,6 +253,9 @@ class WalkingNavigationProvider extends ChangeNotifier {
         (_isLocationFailure(_failureKind) || isOutOfCoverage)) {
       return;
     }
+    _invalidateRouteQuestion();
+    _currentPosition = null;
+    _positionAccuracyMeters = null;
     _status = WalkingNavigationStatus.error;
     _failureKind = WalkingNavigationFailureKind.locationUnavailable;
     WalkingNavigationDiagnostics.record(
@@ -279,12 +278,7 @@ class WalkingNavigationProvider extends ChangeNotifier {
 
   void stop() {
     _requestGeneration += 1;
-    final directions = _directionsApi;
-    if (directions is CancellableWalkingDirections) {
-      (directions as CancellableWalkingDirections).cancelPending();
-    }
-    _routeRequest = null;
-    _routeRequestGeneration = null;
+    _invalidateRouteQuestion();
     _status = WalkingNavigationStatus.idle;
     _intent = null;
     _route = null;
@@ -302,13 +296,14 @@ class WalkingNavigationProvider extends ChangeNotifier {
     required bool preserveCurrentRoute,
   }) {
     final inFlight = _routeRequest;
-    if (inFlight != null && _routeRequestGeneration == _requestGeneration) {
+    if (inFlight != null &&
+        _routeRequestGeneration == _routeQuestionGeneration) {
       return inFlight;
     }
 
     final intent = _intent;
     if (intent == null) return Future<void>.value();
-    final generation = _requestGeneration;
+    final generation = ++_routeQuestionGeneration;
     if (preserveCurrentRoute &&
         _outOfCoverageRequests.contains(_requestKey(origin, intent))) {
       // A reroute from ground already refused as outside coverage: the refusal
@@ -346,7 +341,7 @@ class WalkingNavigationProvider extends ChangeNotifier {
           origin: origin,
           destination: intent.destination,
         );
-        if (generation != _requestGeneration || _intent != intent) return;
+        if (generation != _routeQuestionGeneration) return;
         final features = route.toGeoJson()['features'];
         if (features is! List || features.isEmpty) {
           throw const WalkingDirectionsException(
@@ -358,14 +353,14 @@ class WalkingNavigationProvider extends ChangeNotifier {
         _status = WalkingNavigationStatus.active;
         _failureKind = null;
         _resetRouteProgress();
-        _updateProgress(origin, route);
+        _updateProgress(_currentPosition ?? origin, route);
         WalkingNavigationDiagnostics.record(
           'route_created',
           reason: 'points=${route.points.length}',
         );
         notifyListeners();
       } catch (error) {
-        if (generation != _requestGeneration || _intent != intent) return;
+        if (generation != _routeQuestionGeneration) return;
         final refusedAsOutOfCoverage = error is WalkingDirectionsException &&
             error.type == WalkingDirectionsErrorType.outOfCoverage;
         if (refusedAsOutOfCoverage) {
@@ -392,6 +387,19 @@ class WalkingNavigationProvider extends ChangeNotifier {
     _routeRequest = request;
     _routeRequestGeneration = generation;
     return request;
+  }
+
+  /// Nobody waits any longer for the route that was asked for. Every session
+  /// that begins or ends does this too, so one number decides whether an answer
+  /// still counts.
+  void _invalidateRouteQuestion() {
+    _routeQuestionGeneration += 1;
+    final directions = _directionsApi;
+    if (directions is CancellableWalkingDirections) {
+      (directions as CancellableWalkingDirections).cancelPending();
+    }
+    _routeRequest = null;
+    _routeRequestGeneration = null;
   }
 
   WalkingNavigationFailureKind _failureFor(Object error) {
@@ -578,6 +586,7 @@ class WalkingNavigationProvider extends ChangeNotifier {
   @override
   void dispose() {
     _requestGeneration += 1;
+    _routeQuestionGeneration += 1;
     _routeRequest = null;
     _routeRequestGeneration = null;
     _directionsApi.dispose();

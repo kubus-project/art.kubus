@@ -1103,6 +1103,81 @@ void main() {
     );
   });
 
+  testWidgets('actionable profile figures get 44 px targets at either edge',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+      for (final width in <double>[360, 390]) {
+        final opened = <String>[];
+        tester.view.physicalSize = Size(width, 800);
+        tester.view.devicePixelRatio = 1;
+        final firstLabel = locale.languageCode == 'sl' ? 'Sledi' : 'Follows';
+        final lastLabel = locale.languageCode == 'sl' ? 'Dela' : 'Works';
+        Widget harness(List<ProfileFactValue> items) => MaterialApp(
+              locale: locale,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                body: Align(
+                  alignment: AlignmentDirectional.topStart,
+                  child: SizedBox(
+                    width: width,
+                    child: ProfileFactsStatistics.items(
+                      items: items,
+                      desktop: false,
+                    ),
+                  ),
+                ),
+              ),
+            );
+        await tester.pumpWidget(harness([
+          ProfileFactValue(label: firstLabel, value: 1),
+          ProfileFactValue(label: lastLabel, value: 0),
+        ]));
+        await tester.pump();
+        final originalLastTextRight =
+            tester.getRect(find.text(lastLabel)).right;
+
+        await tester.pumpWidget(harness([
+          ProfileFactValue(
+            label: firstLabel,
+            value: 1,
+            onTap: () => opened.add('first'),
+          ),
+          ProfileFactValue(
+            label: lastLabel,
+            value: 0,
+            onTap: () => opened.add('last'),
+          ),
+        ]));
+        await tester.pump();
+
+        final first = find.bySemanticsLabel('1 $firstLabel');
+        final last = find.bySemanticsLabel('0 $lastLabel');
+        final firstRect = tester.getRect(first);
+        final lastRect = tester.getRect(last);
+        expect(firstRect.width, greaterThanOrEqualTo(44),
+            reason: '$locale, $width first');
+        expect(lastRect.width, greaterThanOrEqualTo(44),
+            reason: '$locale, $width last');
+        final lastText = tester.getRect(find.text(lastLabel));
+        expect(lastRect.right, closeTo(lastText.right, 1),
+            reason: 'the last caption keeps its right edge (whole pixels)');
+        expect(lastText.right, closeTo(originalLastTextRight, 0.5),
+            reason: 'adding press room does not move the painted caption');
+
+        await tester.tapAt(Offset(firstRect.left + 1, firstRect.center.dy));
+        await tester.tapAt(Offset(firstRect.right - 1, firstRect.center.dy));
+        await tester.tapAt(Offset(lastRect.left + 1, lastRect.center.dy));
+        await tester.tapAt(Offset(lastRect.right - 1, lastRect.center.dy));
+        expect(opened, <String>['first', 'first', 'last', 'last'],
+            reason: '$locale, $width edges invoke only their own counter');
+      }
+    }
+    handle.dispose();
+    tester.view.reset();
+  });
+
   testWidgets('one\'s own page says whom I follow, another\'s whom they do',
       (tester) async {
     for (final own in [true, false]) {

@@ -76,12 +76,118 @@ void main() {
     // As drawn: 34 px under the word, and the names above a choice are quiet.
     final word = tester.widget<KubusSquareTitle>(find.byType(KubusSquareTitle));
     expect(word.contentGap, 34);
+    expect(
+      tester.getTopLeft(find.text('Where')).dy,
+      greaterThanOrEqualTo(
+          tester.getRect(find.byType(KubusSquareTitle)).bottom),
+    );
     final secondary =
         KubusFamilyColors.of(tester.element(find.text('Where'))).secondary;
     for (final title in ['Where', 'Found by you']) {
       expect(tester.widget<Text>(find.text(title)).style?.color, secondary,
           reason: title);
     }
+  });
+
+  for (final size in <Size>[const Size(844, 390), const Size(667, 375)]) {
+    for (final locale in <String>['en', 'sl']) {
+      for (final hasCount in <bool>[false, true]) {
+        for (final hasReset in <bool>[false, true]) {
+          testWidgets(
+              'low wide filters show Where beside the word '
+              '(${size.width.toInt()}x${size.height.toInt()}, $locale, '
+              'count $hasCount, reset $hasReset)', (tester) async {
+            tester.view.physicalSize = size;
+            tester.view.devicePixelRatio = 1;
+            addTearDown(tester.view.reset);
+            final state = hasReset
+                ? KubusMapFilterState.defaults().withScope(KubusMapScope.nearMe)
+                : KubusMapFilterState.defaults();
+            await tester.pumpWidget(MaterialApp(
+              locale: Locale(locale),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: KubusMapFilterContent(
+                    state: state,
+                    onChanged: (_) {},
+                    resultCount: hasCount ? 12 : null,
+                    onShow: () {},
+                  ),
+                ),
+              ),
+            ));
+            await tester.pumpAndSettle();
+
+            final l10n = AppLocalizations.of(
+              tester.element(find.byType(KubusMapFilterContent)),
+            )!;
+            final title = tester.getRect(find.byType(KubusSquareTitle));
+            final where = tester.getRect(find.text(l10n.mapFilterWhere));
+            final firstChoice = tester.getRect(
+              find.text(l10n.mapFilterAreaChoice).hitTestable(),
+            );
+            final found = tester.getRect(find.text(l10n.mapFilterFoundByYou));
+            expect(where.left, greaterThan(title.left + 144));
+            expect(where.top, lessThan(title.top + 21));
+            // Both first questions stand beside the word.
+            expect(found.left, where.left);
+            if (hasCount) {
+              final count = tester.getRect(
+                find.byKey(const ValueKey('map_filter_active_count')),
+              );
+              expect(count.right, closeTo(size.width - 21, 1));
+              expect(count.center.dy, closeTo(where.center.dy, 1));
+            }
+            if (hasReset) {
+              final reset = tester.getRect(find.text(l10n.commonReset));
+              expect(reset.right, closeTo(size.width - 21, 1));
+              expect(reset.center.dy, closeTo(firstChoice.center.dy, 2));
+            } else {
+              expect(find.text(l10n.commonReset), findsNothing);
+            }
+          });
+        }
+      }
+    }
+  }
+
+  testWidgets('large text stacks the filter heading and choices in one scroll',
+      (tester) async {
+    tester.view.physicalSize = const Size(667, 375);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var showed = false;
+    await tester.pumpWidget(MaterialApp(
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      home: MediaQuery(
+        data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+        child: Scaffold(
+          body: SingleChildScrollView(
+            child: KubusMapFilterContent(
+              state: KubusMapFilterState.defaults(),
+              onChanged: (_) {},
+              onShow: () => showed = true,
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final title = tester.getRect(find.byType(KubusSquareTitle));
+    final where = tester.getRect(find.text('Where'));
+    expect(where.top, greaterThanOrEqualTo(title.bottom));
+    final show = find.text(
+      AppLocalizations.of(tester.element(find.byType(KubusMapFilterContent)))!
+          .artDetailShowOnMap,
+    );
+    await tester.ensureVisible(show);
+    expect(show.hitTestable(), findsOneWidget);
+    await tester.tap(show);
+    expect(showed, isTrue);
   });
 
   testWidgets('desktop sort slot uses a filled choice above Show places',
