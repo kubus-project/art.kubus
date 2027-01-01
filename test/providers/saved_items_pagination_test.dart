@@ -214,6 +214,42 @@ void main() {
     expect(provider.hasMore(SavedItemType.artwork), isFalse);
   });
 
+  test('a failed load more keeps its cursor and rows until a successful retry',
+      () async {
+    final firstItems = _items('first', 100);
+    final retryItems = _items('retry', 4);
+    final (provider, repository) = await _loadSavedItems(<Object>[
+      SavedItemsPage(items: firstItems, nextCursor: 'cursor-1'),
+      StateError('page two unavailable'),
+      SavedItemsPage(items: retryItems, nextCursor: 'cursor-2'),
+      StateError('page three unavailable'),
+      SavedItemsPage(items: _items('refreshed', 100), nextCursor: 'fresh-1'),
+    ]);
+    addTearDown(provider.dispose);
+
+    expect(await provider.loadMore(SavedItemType.artwork), isFalse);
+    expect(provider.loadMoreFailed(SavedItemType.artwork), isTrue);
+    expect(provider.savedArtworkIds, firstItems.map((item) => item.id).toSet());
+    expect(provider.hasMore(SavedItemType.artwork), isTrue);
+
+    expect(await provider.loadMore(SavedItemType.artwork), isTrue);
+    expect(provider.loadMoreFailed(SavedItemType.artwork), isFalse);
+    expect(repository.artworkCursors, <String?>[null, 'cursor-1', 'cursor-1']);
+    expect(provider.savedArtworkIds, <String>{
+      ...firstItems.map((item) => item.id),
+      ...retryItems.map((item) => item.id),
+    });
+
+    expect(await provider.loadMore(SavedItemType.artwork), isFalse);
+    expect(provider.loadMoreFailed(SavedItemType.artwork), isTrue);
+    await provider.refreshFromBackend();
+    expect(provider.loadMoreFailed(SavedItemType.artwork), isFalse);
+
+    AccountIdentity.setAccountKey('account-b');
+    await provider.identityCleanupForTesting;
+    expect(provider.loadMoreFailed(SavedItemType.artwork), isFalse);
+  });
+
   test('a held page returns cancelled after provider disposal', () async {
     final stalePage = Completer<SavedItemsPage>();
     final (provider, repository) = await _loadSavedItems(<Object>[
@@ -627,12 +663,11 @@ void main() {
     ]);
     addTearDown(provider.dispose);
 
-    await expectLater(
-      provider.loadMore(SavedItemType.artwork),
-      throwsA(isA<StateError>()),
-    );
+    expect(await provider.loadMore(SavedItemType.artwork), isFalse);
+    expect(provider.loadMoreFailed(SavedItemType.artwork), isTrue);
     expect(provider.hasMore(SavedItemType.artwork), isTrue);
     await provider.loadMore(SavedItemType.artwork);
+    expect(provider.loadMoreFailed(SavedItemType.artwork), isFalse);
 
     expect(repository.artworkCursors, <String?>[null, 'cursor-1', 'cursor-1']);
     expect(provider.hasMore(SavedItemType.artwork), isTrue);

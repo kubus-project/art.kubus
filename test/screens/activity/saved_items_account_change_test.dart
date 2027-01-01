@@ -113,7 +113,7 @@ void main() {
     expect(ways('marker record'), [isNotNull, isNotNull]);
     expect(ways('group record'), [isNull, isNull]);
 
-    await tester.tap(find.byTooltip('Remove').first);
+    await tester.tap(find.byTooltip(RegExp(r'^Remove .+ from Saved$')).first);
     await tester.pump();
     expect(provider.removals, 1);
     AccountIdentity.setAccountKey('saved-account-b');

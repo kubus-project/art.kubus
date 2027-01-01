@@ -508,7 +508,7 @@ void main() {
     final errors = await _pumpSavedItems(tester, provider: provider);
     expect(errors, isEmpty);
 
-    await tester.tap(find.byTooltip('Remove'));
+    await tester.tap(find.byTooltip('Remove Synthetic Library from Saved'));
     await tester.pumpAndSettle();
 
     expect(find.byType(AlertDialog), findsNothing);
@@ -535,7 +535,8 @@ void main() {
 
     final errors = await _pumpSavedItems(tester, provider: provider);
     expect(errors, isEmpty);
-    await tester.tap(find.byTooltip('Remove'));
+    await tester
+        .tap(find.byTooltip('Remove Synthetic Reading Room from Saved'));
     await tester.pumpAndSettle();
 
     expect(find.text('Synthetic Reading Room'), findsOneWidget);
@@ -561,7 +562,7 @@ void main() {
     final errors = await _pumpSavedItems(tester, provider: provider);
     expect(errors, isEmpty);
 
-    await tester.tap(find.byTooltip('Remove'));
+    await tester.tap(find.byTooltip('Remove Synthetic Atrium from Saved'));
     await tester.pumpAndSettle();
     final lastSave =
         provider.setInstitutionSaved(id, true, title: record.title);
@@ -593,7 +594,7 @@ void main() {
     final errors = await _pumpSavedItems(tester, provider: provider);
     expect(errors, isEmpty);
 
-    await tester.tap(find.byTooltip('Remove'));
+    await tester.tap(find.byTooltip('Remove Synthetic Museum from Saved'));
     await tester.pumpAndSettle();
     repository.releaseSave(record);
 

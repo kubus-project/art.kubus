@@ -70,6 +70,8 @@ class SavedItemsProvider extends ChangeNotifier {
   };
   final Map<SavedItemType, Future<bool>> _loadMoreRequests =
       <SavedItemType, Future<bool>>{};
+  final Map<SavedItemType, bool> _loadMoreFailedByType =
+      <SavedItemType, bool>{};
   final Map<String, int> _itemMutationSequences = <String, int>{};
   final Map<String, int> _inFlightItemMutations = <String, int>{};
   int _itemMutationSequence = 0;
@@ -214,6 +216,9 @@ class SavedItemsProvider extends ChangeNotifier {
   bool hasMore(SavedItemType type) =>
       _pageProgressByType[type]?.hasMore ?? true;
 
+  bool loadMoreFailed(SavedItemType type) =>
+      _loadMoreFailedByType[type] ?? false;
+
   DateTime? get mostRecentSave {
     DateTime? latest;
     for (final items in _itemsByType.values) {
@@ -259,6 +264,7 @@ class SavedItemsProvider extends ChangeNotifier {
       session.start();
     }
     _loadMoreRequests.clear();
+    _loadMoreFailedByType.clear();
     _replaceAll(const <SavedItemRecord>[]);
     _isInitialized = false;
     _syncFailed = false;
@@ -382,6 +388,7 @@ class SavedItemsProvider extends ChangeNotifier {
     final mutationSequence = _itemMutationSequence;
     _refreshInFlight = true;
     _syncFailed = false;
+    _loadMoreFailedByType.clear();
     notifyListeners();
     final sessionIds = <SavedItemType, int>{
       for (final type in SavedItemType.values)
@@ -493,14 +500,49 @@ class SavedItemsProvider extends ChangeNotifier {
     final initialIds = _itemsByType[type]!.keys.toSet();
     final mutationSequence = _itemMutationSequence;
     late final Future<bool> request;
-    request = _loadMorePage(type, session, initialIds, mutationSequence)
-        .whenComplete(() {
+    request = _runLoadMorePage(
+      type,
+      session,
+      initialIds,
+      mutationSequence,
+    ).whenComplete(() {
       if (identical(_loadMoreRequests[type], request)) {
         _loadMoreRequests.remove(type);
       }
     });
     _loadMoreRequests[type] = request;
     return request;
+  }
+
+  Future<bool> _runLoadMorePage(
+    SavedItemType type,
+    int session,
+    Set<String> initialIds,
+    int mutationSequence,
+  ) async {
+    final generation = _identityGeneration;
+    try {
+      final succeeded = await _loadMorePage(
+        type,
+        session,
+        initialIds,
+        mutationSequence,
+      );
+      if (succeeded &&
+          _isCurrentIdentity(generation) &&
+          _pageSessions[type]!.isCurrent(session) &&
+          _loadMoreFailedByType.remove(type) != null) {
+        notifyListeners();
+      }
+      return succeeded;
+    } catch (_) {
+      if (_isCurrentIdentity(generation) &&
+          _pageSessions[type]!.isCurrent(session)) {
+        _loadMoreFailedByType[type] = true;
+        notifyListeners();
+      }
+      return false;
+    }
   }
 
   Future<bool> _loadMorePage(SavedItemType type, int session,
@@ -558,6 +600,10 @@ class SavedItemsProvider extends ChangeNotifier {
         .where((item) => !changedKeys.contains(_itemKey(item)))
         .toList(growable: false);
     final pageSaves = [...safePendingSaves, ...confirmedSaves];
+    final previousItems = Map<String, SavedItemRecord>.of(_itemsByType[type]!);
+    final previousCursor = _nextCursorByType[type];
+    final previousPageLoaded = _typePageLoaded[type]!;
+    final previousProgress = _pageProgressByType[type]!;
     final nextCursor = _usableCursor(page.nextCursor);
     _nextCursorByType[type] = nextCursor;
     _typePageLoaded[type] = true;
@@ -590,7 +636,35 @@ class SavedItemsProvider extends ChangeNotifier {
       );
       _upsertAll(pageSaves.where((item) => item.type == type));
     }
-    await _persistCurrentItems(generation);
+    try {
+      await _persistCurrentItems(generation);
+    } catch (_) {
+      if (_isCurrentIdentity(generation) &&
+          _pageSessions[type]!.isCurrent(session)) {
+        final prefix = '${type.storageKey}:';
+        final concurrentlyChanged = <String, SavedItemRecord?>{};
+        for (final key in _itemKeysChangedSince(mutationSequence)) {
+          if (!key.startsWith(prefix)) continue;
+          final id = key.substring(prefix.length);
+          concurrentlyChanged[id] = _itemsByType[type]![id];
+        }
+        _itemsByType[type]!
+          ..clear()
+          ..addAll(previousItems);
+        for (final entry in concurrentlyChanged.entries) {
+          final item = entry.value;
+          if (item == null) {
+            _itemsByType[type]!.remove(entry.key);
+          } else {
+            _itemsByType[type]![entry.key] = item;
+          }
+        }
+        _nextCursorByType[type] = previousCursor;
+        _typePageLoaded[type] = previousPageLoaded;
+        _pageProgressByType[type] = previousProgress;
+      }
+      rethrow;
+    }
     if (!_isCurrentIdentity(generation) ||
         !_pageSessions[type]!.isCurrent(session)) {
       return false;

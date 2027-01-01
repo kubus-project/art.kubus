@@ -374,11 +374,13 @@ void main() {
       intent: intent,
       artworkProvider: ArtworkProvider(),
       savedItemsProvider: provider,
+      isStillCurrent: () => true,
     );
     final second = await executor.execute(
       intent: intent,
       artworkProvider: ArtworkProvider(),
       savedItemsProvider: provider,
+      isStillCurrent: () => true,
     );
 
     expect(first.outcome, PendingActionOutcome.completed);
@@ -409,6 +411,7 @@ void main() {
         intent: intent,
         artworkProvider: ArtworkProvider(),
         savedItemsProvider: firstSession,
+        isStillCurrent: () => true,
       );
       firstSession.dispose();
 
